@@ -1,0 +1,17 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/functone-core",
+    "crates/functone-dsp",
+    "crates/functone-cli",
+    "crates/functone-wasm",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+rust-version = "1.85"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"

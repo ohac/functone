@@ -1,0 +1,9 @@
+[package]
+name = "functone-dsp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+functone-core = { path = "../functone-core" }
