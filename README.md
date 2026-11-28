@@ -12,7 +12,7 @@ See [architecture](docs/ARCHITECTURE.md), [decisions](docs/DECISIONS.md), [repro
 
 License intent: MIT. Copyright holder/year must be confirmed before public release.
 
-## Development (M0)
+## Development (M1 in progress)
 
 The workspace uses Rust 1.85.1 (edition 2024). On NixOS, enter the pinned
 development environment with `nix develop`; it provides Rust, Cargo, rustfmt,
@@ -34,9 +34,10 @@ cargo build --target wasm32-unknown-unknown -p functone-wasm --release
 Workspace layout: `crates/functone-core` and `crates/functone-dsp` are
 portable libraries, `crates/functone-cli` is the native `functone` binary, and
 `crates/functone-wasm` is the portable adapter library. `.github/workflows/ci.yml`
-runs the Rust checks on pushes and pull requests. M0 contains only compiling
-skeletons: audio arithmetic, graph processing, bindings and browser execution
-are not implemented. `flake.lock` pins nixpkgs unstable and rust-overlay;
+runs the Rust checks on pushes and pull requests. M1 is in development. Planned
+scope is documented in the roadmap; do not assume features are complete until
+the implementation and tests are present. A graph, mixing, browser UI, and
+browser execution are outside M1. `flake.lock` pins nixpkgs unstable and rust-overlay;
 `Cargo.lock` records the dependency-free Rust workspace. The WASM checks above
 verify compilation and linking only, not execution in a browser or WASM
 runtime.

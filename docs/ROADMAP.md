@@ -26,10 +26,20 @@ nix flake check
 If Nix or WASM tooling is unavailable, document actual failure and exact follow-up command; do not mark unverified items as passed. A WASM build is not proof of browser execution; browser runtime testing is later. No remote repository creation, publish, commit, DSP implementation, graph schema, server, MCP or UI in M0.
 
 ## Later milestones (provisional)
-- M1: validated planar i32 buffers, frame types, numeric contract, sine generation, WAV output.
+- M1 (approved): Q4.28 `Sample`, checked frame types, validated planar
+  `AudioBuffer`/`PositionedAudio`, PCM16/24 WAV byte conversion, pure sine
+  generation, and a noninteractive native CLI WAV renderer. No graph/mixer.
 - M2: module graph, gain, mix, reverse, routing.
 - M3: reproducibility metadata, exact/approximate comparison, cache.
 - M4: FM/additive/sampler/EQ/compressor, sequencer, microtones and MIDI.
 - M5: project persistence, Git LFS, change-triggered rendering.
 - M6: WebUI, playback of rendered outputs, browser WASM subset.
 - M7: HTTP API/MCP, analysis and external harnesses. Machine-readable operations should exist from early milestones, not only M7.
+
+### M1 acceptance checks
+
+See the user-approved M1 specification in the task request. In addition to
+M0 checks, run debug and release workspace tests, CLI WAV generation, portable
+WASM compilation, and an actual WASM execution test using an available
+runtime. Report compilation separately from execution; unsupported execution
+must remain explicitly unverified.

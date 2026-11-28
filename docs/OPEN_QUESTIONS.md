@@ -1,10 +1,13 @@
 # Open questions (do not resolve silently)
 
-Before M1:
-- i32 sample interpretation: normalized signed PCM/Q31 or another convention? Full-scale endpoints, conversion rules, clipping, saturation vs errors, rounding, wider accumulators and headroom. Can DSP use f64 internally with explicit quantization at node boundaries? How to handle NaN/Inf? Integer buffer format is confirmed; these policies are not.
-- Frame types, negative origin, checked arithmetic, bounds and empty buffers.
-- Initial WAV import/export formats and conversion, channel order, sample-rate mismatch handling.
-- Buffer ownership, memory layout implementation and memory limits; planar is confirmed.
+Before/within M1 implementation:
+- CLI syntax and amplitude argument representation (decimal amplitude versus raw Q4.28 integer).
+- For future WAV import CLI behavior, what action to take when an externally requested sample rate differs from the WAV rate. Core decode retains the file rate and does not resample.
+- WASM runtime test harness and the execution environment available in CI.
+
+Resolved by the approved M1 specification: Q4.28 scale, PCM endpoints,
+ties-to-even rounding, saturation, planar buffer invariants, frame coordinate
+types and half-open ranges, PCM16/24 conversion, and sine input validation.
 
 Before graph/project milestones:
 - Module input/output types, parameters, port IDs, frame ranges and tail handling; noncausal dependencies; DAG restrictions.

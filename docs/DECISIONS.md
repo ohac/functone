@@ -9,6 +9,19 @@
 - Git for project state; Git LFS for large source audio and frozen assets.
 - The project name is **functone**. The user confirmed the name after checking
   GitHub and crates.io for existing projects with the same name.
+- Internal samples use signed Q4.28 in `i32`, with ±1.0 represented as
+  ±268435456. This preserves substantial DSP headroom while defining a
+  predictable PCM reference level. Arithmetic uses ties-to-even rounding and
+  saturation; the detailed contract is in `NUMERIC_FORMAT.md`.
+- Audio buffers are planar with positive channel counts, equal channel lengths,
+  and permit zero frames. Timeline positions are signed sample frames and are
+  separate from buffer storage.
+- M1 WAV scope is integer PCM16/PCM24. Core converts WAV byte slices and PCM;
+  only the native CLI performs filesystem I/O. There is no implicit channel
+  mapping, normalization, dithering, or resampling.
+- M1 sine generation accepts arbitrary finite frequency in Hz, Q4.28
+  amplitude, frame count, sample rate, and phase in cycles. Floating point
+  sine output is classified Pure.
 
 ## M0 bootstrap decisions
 - Workspace and package version start at `0.1.0`; Rust 1.85.1 is pinned because
@@ -18,9 +31,9 @@
 - `rust-toolchain.toml`, Nix dev shell, and CI all target Rust 1.85.1; the
   Nix shell obtains that toolchain through rust-overlay and includes rustfmt,
   Clippy, `wasm32-unknown-unknown`, Git and Git LFS.
-- Portable crate smoke tests verify that each crate is built with its expected
-  Cargo package name and workspace version. They add no public API or audio
-  behavior. The CLI prints its Cargo package version.
+- M0 portable crate smoke tests verify expected Cargo package metadata. M1
+  replaces them with behavior tests for the confirmed sample, buffer, PCM,
+  frame, and sine contracts.
 - The MIT license uses conspicuous `[YEAR]` and `[COPYRIGHT HOLDER]`
   placeholders; replace them before release.
 - Nixpkgs tracks `nixpkgs-unstable` to match the NixOS host; its revision and
