@@ -1,0 +1,13 @@
+# Reproducibility
+
+- Exact: bit-identical PCM under a specified compatibility contract.
+- Pure: deterministic given declared inputs and implementation/environment; numerical differences across environments may be tolerated under an explicit verification policy.
+- Impure: may depend on hidden external state or nondeterminism. VST3 harnesses belong here by policy.
+
+These are module/output classifications, not proof of correctness. Integer storage does not guarantee Exact: overflow, rounding, operation order, conversion and floating intermediates matter. Existing immutable PCM can serve as Exact input under a specified lossless decoding contract. A frozen Impure result is a fixed asset, not a retroactive proof that the generator is Exact.
+
+Proposed propagation: downstream result inherits weakest relevant upstream or local classification (Exact > Pure > Impure); freezing creates a new immutable input boundary.
+
+Future verification: file hashes, canonical PCM hashes including shape/rate, peak and RMS error, null-test audio. Compare aligned buffers and reject incompatible dimensions/rates unless an explicit conversion is requested. Approximate equality is not a cache identity. Widen subtraction and accumulation to avoid overflow. Normalization and tolerance policy remain open.
+
+Future cache keys include declared inputs, module implementation/config, seed where relevant, sample rate, format and compatible execution environment. Impure result reuse requires an explicit policy; no hidden cache hits presented as reproducibility proof.

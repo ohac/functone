@@ -1,0 +1,35 @@
+# Roadmap
+
+## M0 — bootstrap (authorized scope for initial Codex task)
+
+1. Inspect existing directory/repository; preserve supplied docs and unrelated files.
+2. Create a Cargo workspace with four minimal crates: functone-core, functone-dsp, functone-cli, functone-wasm. Use Rust stable pinned to an actually available version; record edition and rationale. Keep dependencies minimal. Commit-ready Cargo.lock, but do not commit unless requested.
+3. Add a native CLI smoke command (`functone --version`) and minimal portable smoke tests; no sample arithmetic or graph implementation.
+4. Add Nix flake dev shell suitable for NixOS (Rust, cargo, rustfmt, clippy, WASM target via a suitable pinned toolchain mechanism; Git/Git LFS). Generate flake.lock if tooling/network permits. Ensure toolchain declarations agree. Do not fabricate lockfiles. Add CI workflow for fmt, clippy, native tests and portable wasm32-unknown-unknown checks. Native CLI must not be included in WASM checks.
+5. Add .gitignore for build outputs and caches. Do not configure broad Git LFS patterns for source code; audio asset rules can wait for project format. Add MIT license text with clearly identified placeholder copyright holder/year if not supplied; note that it needs replacement before release.
+6. Update README with actual build commands, layout, known limitations and M0 status. Record consequential bootstrap decisions in docs/DECISIONS.md or a small ADR.
+
+### Acceptance checks
+
+Run and report (adapt only with explanation):
+
+```sh
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+cargo run -p functone-cli -- --version
+cargo check --target wasm32-unknown-unknown -p functone-core -p functone-dsp -p functone-wasm
+cargo build --target wasm32-unknown-unknown -p functone-wasm --release
+nix flake check
+```
+
+If Nix or WASM tooling is unavailable, document actual failure and exact follow-up command; do not mark unverified items as passed. A WASM build is not proof of browser execution; browser runtime testing is later. No remote repository creation, publish, commit, DSP implementation, graph schema, server, MCP or UI in M0.
+
+## Later milestones (provisional)
+- M1: validated planar i32 buffers, frame types, numeric contract, sine generation, WAV output.
+- M2: module graph, gain, mix, reverse, routing.
+- M3: reproducibility metadata, exact/approximate comparison, cache.
+- M4: FM/additive/sampler/EQ/compressor, sequencer, microtones and MIDI.
+- M5: project persistence, Git LFS, change-triggered rendering.
+- M6: WebUI, playback of rendered outputs, browser WASM subset.
+- M7: HTTP API/MCP, analysis and external harnesses. Machine-readable operations should exist from early milestones, not only M7.
