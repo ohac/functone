@@ -12,6 +12,7 @@ Before graph/project milestones:
 - Cache environment fingerprint, exact compatibility contract, tolerance metrics and freeze lifecycle.
 - Sequencer format, arbitrary tuning and MIDI interchange.
 - External process/WASM plugin protocols and security boundaries.
-- License copyright holder and year; namespace/trademark review; final public name and tagline.
+- License copyright holder and year; trademark review; final tagline. GitHub
+  and crates.io name availability for functone have been checked.
 
 M0 may propose toolchain/CI/dependency choices, documenting rationale. Do not block infrastructure on later DSP questions. If an M0 choice affects public API or later numeric semantics, defer it.
