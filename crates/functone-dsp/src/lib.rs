@@ -44,11 +44,13 @@ pub struct CacheStats {
 #[derive(Default)]
 pub struct MemoryRenderCache {
     entries: BTreeMap<RenderKey, Arc<PositionedAudio>>,
+    control_entries: BTreeMap<RenderKey, Arc<ControlSignal>>,
     stats: CacheStats,
 }
 impl MemoryRenderCache {
     pub fn clear(&mut self) {
         self.entries.clear();
+        self.control_entries.clear();
         self.stats = CacheStats::default()
     }
     pub const fn stats(&self) -> CacheStats {
@@ -77,6 +79,30 @@ impl MemoryRenderCache {
         }
         Ok(value)
     }
+
+    fn get_or_render_control<F>(
+        &mut self,
+        key: RenderKey,
+        class: Reproducibility,
+        render: F,
+    ) -> Result<Arc<ControlSignal>, GraphError>
+    where
+        F: FnOnce() -> Result<ControlSignal, GraphError>,
+    {
+        if class != Reproducibility::Impure {
+            if let Some(value) = self.control_entries.get(&key) {
+                self.stats.hits += 1;
+                return Ok(value.clone());
+            }
+        }
+        self.stats.misses += 1;
+        self.stats.renders += 1;
+        let value = Arc::new(render()?);
+        if class != Reproducibility::Impure {
+            self.control_entries.insert(key, value.clone());
+        }
+        Ok(value)
+    }
 }
 
 pub type NodeId = u32;
@@ -87,14 +113,236 @@ pub enum Reproducibility {
     Pure,
     Impure,
 }
+
+/// Interpolation from a control point toward the following point.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Interpolation {
+    Step,
+    Linear,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ControlPoint {
+    pub position: FramePosition,
+    pub value: f64,
+    /// Selects interpolation from this point to the next point.
+    pub interpolation: Interpolation,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Envelope {
+    points: Vec<ControlPoint>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ControlError {
+    EmptyCurve,
+    UnorderedPoints,
+    NonFiniteValue,
+    PositionOverflow,
+    InvalidFrequency,
+    InvalidAmplitude,
+    InvalidPhase,
+    Allocation,
+}
+
+impl Envelope {
+    pub fn new(points: Vec<ControlPoint>) -> Result<Self, ControlError> {
+        if points.is_empty() {
+            return Err(ControlError::EmptyCurve);
+        }
+        if points.iter().any(|point| !point.value.is_finite()) {
+            return Err(ControlError::NonFiniteValue);
+        }
+        if points
+            .windows(2)
+            .any(|pair| pair[0].position >= pair[1].position)
+        {
+            return Err(ControlError::UnorderedPoints);
+        }
+        Ok(Self { points })
+    }
+
+    pub fn points(&self) -> &[ControlPoint] {
+        &self.points
+    }
+
+    pub fn value_at(&self, frame: FramePosition) -> f64 {
+        if frame <= self.points[0].position {
+            return self.points[0].value;
+        }
+        let last = self.points.len() - 1;
+        if frame >= self.points[last].position {
+            return self.points[last].value;
+        }
+        let right = self.points.partition_point(|point| point.position <= frame);
+        let left_point = self.points[right - 1];
+        let right_point = self.points[right];
+        match left_point.interpolation {
+            Interpolation::Step => left_point.value,
+            Interpolation::Linear => {
+                let span =
+                    (right_point.position.get() as i128 - left_point.position.get() as i128) as f64;
+                let offset = (frame.get() as i128 - left_point.position.get() as i128) as f64;
+                left_point.value + (right_point.value - left_point.value) * (offset / span)
+            }
+        }
+    }
+
+    fn is_exact(&self) -> bool {
+        self.points
+            .iter()
+            .all(|point| point.interpolation == Interpolation::Step)
+    }
+}
+
+/// Scalar control over sample frames. Constants are global; curves hold their
+/// endpoint values; sampled controls return zero outside their stored range.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ControlSignal {
+    kind: ControlKind,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+enum ControlKind {
+    Constant(f64),
+    Curve(Envelope),
+    Samples {
+        start: FramePosition,
+        values: Arc<[f64]>,
+    },
+}
+
+impl ControlSignal {
+    pub fn constant(value: f64) -> Result<Self, ControlError> {
+        if !value.is_finite() {
+            return Err(ControlError::NonFiniteValue);
+        }
+        Ok(Self {
+            kind: ControlKind::Constant(value),
+        })
+    }
+
+    pub fn curve(envelope: Envelope) -> Self {
+        Self {
+            kind: ControlKind::Curve(envelope),
+        }
+    }
+
+    pub fn samples(start: FramePosition, values: Vec<f64>) -> Result<Self, ControlError> {
+        if values.iter().any(|value| !value.is_finite()) {
+            return Err(ControlError::NonFiniteValue);
+        }
+        let len = i64::try_from(values.len()).map_err(|_| ControlError::PositionOverflow)?;
+        start
+            .get()
+            .checked_add(len)
+            .ok_or(ControlError::PositionOverflow)?;
+        Ok(Self {
+            kind: ControlKind::Samples {
+                start,
+                values: values.into(),
+            },
+        })
+    }
+
+    pub fn value_at(&self, frame: FramePosition) -> f64 {
+        match &self.kind {
+            ControlKind::Constant(value) => *value,
+            ControlKind::Curve(envelope) => envelope.value_at(frame),
+            ControlKind::Samples { start, values } => {
+                let index = frame.get() as i128 - start.get() as i128;
+                usize::try_from(index)
+                    .ok()
+                    .and_then(|index| values.get(index))
+                    .copied()
+                    .unwrap_or(0.0)
+            }
+        }
+    }
+
+    pub fn reproducibility(&self) -> Reproducibility {
+        match &self.kind {
+            ControlKind::Constant(_) | ControlKind::Samples { .. } => Reproducibility::Exact,
+            ControlKind::Curve(envelope) if envelope.is_exact() => Reproducibility::Exact,
+            ControlKind::Curve(_) => Reproducibility::Pure,
+        }
+    }
+
+    pub fn canonical_hash(&self) -> AudioHash {
+        let mut hash = Sha256::new();
+        hash.update(b"functone/control-signal\0");
+        hash.update(1_u32.to_le_bytes());
+        match &self.kind {
+            ControlKind::Constant(value) => {
+                hash.update([0]);
+                hash.update(value.to_bits().to_le_bytes());
+            }
+            ControlKind::Curve(envelope) => {
+                hash.update([1]);
+                hash.update((envelope.points.len() as u64).to_le_bytes());
+                for point in &envelope.points {
+                    hash.update(point.position.get().to_le_bytes());
+                    hash.update(point.value.to_bits().to_le_bytes());
+                    hash.update([match point.interpolation {
+                        Interpolation::Step => 0,
+                        Interpolation::Linear => 1,
+                    }]);
+                }
+            }
+            ControlKind::Samples { start, values } => {
+                hash.update([2]);
+                hash.update(start.get().to_le_bytes());
+                hash.update((values.len() as u64).to_le_bytes());
+                for value in values.iter() {
+                    hash.update(value.to_bits().to_le_bytes());
+                }
+            }
+        }
+        hash.finalize().into()
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PortType {
+    Audio,
+    Control,
+}
+
+#[derive(Clone)]
+enum SignalValue {
+    Audio(Arc<PositionedAudio>),
+    Control(Arc<ControlSignal>),
+}
+
 #[derive(Clone)]
 pub enum AudioOp {
     Source(Arc<PositionedAudio>),
     SourceWithReproducibility(Arc<PositionedAudio>, Reproducibility),
     Gain(Sample),
     Reverse,
-    Mix { matrix: Vec<Vec<Sample>> },
+    Mix {
+        matrix: Vec<Vec<Sample>>,
+    },
+    /// Fixed-frequency/fixed-amplitude mono oscillator.
     Sine(SineSpec),
+    /// Emits a Control output without allocating a per-frame array for constants.
+    ControlSource(ControlSignal),
+    /// Input 0 is frequency in Hz; input 1 is a linear amplitude multiplier.
+    ControlledSine(ControlledSineSpec),
+    /// Input 0 is a dimensionless output-amplitude envelope.
+    Additive(AdditiveSpec),
+    /// Inputs: Audio, then scalar amplitude multiplier.
+    ControlGain,
+    /// Inputs: dimensionless frequency modulator, then scalar amplitude multiplier.
+    Fm(FmSpec),
+    /// Inputs: dimensionless phase modulator, then scalar amplitude multiplier.
+    Pm(PmSpec),
+    /// Fixed-seed mono source using the specified integer PRNG.
+    Noise {
+        seed: u64,
+        frames: FrameCount,
+    },
 }
 fn op_key(op: &AudioOp, rate: SampleRate) -> (&'static str, Vec<u8>) {
     let mut p = Vec::new();
@@ -131,14 +379,59 @@ fn op_key(op: &AudioOp, rate: SampleRate) -> (&'static str, Vec<u8>) {
             p.extend_from_slice(&s.phase_cycles.to_bits().to_le_bytes());
             "dsp.sine"
         }
+        AudioOp::ControlSource(control) => {
+            p.extend_from_slice(&control.canonical_hash());
+            "control.source.v1"
+        }
+        AudioOp::ControlledSine(spec) => {
+            p.extend_from_slice(&spec.frames.get().to_le_bytes());
+            p.extend_from_slice(&spec.sample_rate.get().to_le_bytes());
+            p.extend_from_slice(&spec.phase_cycles.to_bits().to_le_bytes());
+            "dsp.sine.controlled.v1"
+        }
+        AudioOp::Additive(spec) => {
+            p.extend_from_slice(&spec.frames.get().to_le_bytes());
+            p.extend_from_slice(&spec.sample_rate.get().to_le_bytes());
+            p.extend_from_slice(&(spec.partials.len() as u64).to_le_bytes());
+            for partial in &spec.partials {
+                p.extend_from_slice(&partial.frequency_hz.to_bits().to_le_bytes());
+                p.extend_from_slice(&partial.amplitude.raw().to_le_bytes());
+                p.extend_from_slice(&partial.phase_cycles.to_bits().to_le_bytes());
+            }
+            "dsp.additive.v1"
+        }
+        AudioOp::ControlGain => "dsp.control-gain.v1",
+        AudioOp::Fm(spec) => {
+            p.extend_from_slice(&spec.carrier_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.deviation_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.amplitude.raw().to_le_bytes());
+            p.extend_from_slice(&spec.frames.get().to_le_bytes());
+            p.extend_from_slice(&spec.sample_rate.get().to_le_bytes());
+            p.extend_from_slice(&spec.phase_cycles.to_bits().to_le_bytes());
+            "dsp.fm.v1"
+        }
+        AudioOp::Pm(spec) => {
+            p.extend_from_slice(&spec.carrier_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.depth_cycles.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.amplitude.raw().to_le_bytes());
+            p.extend_from_slice(&spec.frames.get().to_le_bytes());
+            p.extend_from_slice(&spec.sample_rate.get().to_le_bytes());
+            p.extend_from_slice(&spec.phase_cycles.to_bits().to_le_bytes());
+            "dsp.pm.v1"
+        }
+        AudioOp::Noise { seed, frames } => {
+            p.extend_from_slice(&seed.to_le_bytes());
+            p.extend_from_slice(&frames.get().to_le_bytes());
+            "dsp.noise.white.splitmix64.v1"
+        }
     };
     (id, p)
 }
 #[derive(Clone)]
 struct GraphNode {
     op: AudioOp,
-    inputs: usize,
-    outputs: usize,
+    input_types: Vec<PortType>,
+    output_types: Vec<PortType>,
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum GraphError {
@@ -149,6 +442,7 @@ pub enum GraphError {
     MissingInput,
     Cycle,
     RenderFailure,
+    TypeMismatch,
 }
 #[derive(Default, Clone)]
 pub struct AudioGraph {
@@ -163,22 +457,44 @@ impl AudioGraph {
         input_ports: usize,
         output_ports: usize,
     ) -> Result<(), GraphError> {
-        if output_ports == 0
-            || (matches!(
-                op,
-                AudioOp::Source(_) | AudioOp::SourceWithReproducibility(_, _) | AudioOp::Sine(_)
-            ) && input_ports != 0)
-        {
+        let output_type = match op {
+            AudioOp::ControlSource(_) => PortType::Control,
+            _ => PortType::Audio,
+        };
+        let expected_inputs = match op {
+            AudioOp::Source(_)
+            | AudioOp::SourceWithReproducibility(_, _)
+            | AudioOp::Sine(_)
+            | AudioOp::ControlSource(_)
+            | AudioOp::Noise { .. } => Some(0),
+            AudioOp::Additive(_) => Some(1),
+            AudioOp::ControlledSine(_) | AudioOp::Fm(_) | AudioOp::Pm(_) => Some(2),
+            AudioOp::Gain(_) | AudioOp::Reverse => Some(1),
+            AudioOp::ControlGain => Some(2),
+            AudioOp::Mix { .. } => None,
+        };
+        if output_ports == 0 || expected_inputs.is_some_and(|count| count != input_ports) {
             return Err(GraphError::InvalidPort);
         }
+        let input_types = match &op {
+            AudioOp::ControlledSine(_) | AudioOp::Fm(_) | AudioOp::Pm(_) => {
+                vec![PortType::Control; input_ports]
+            }
+            AudioOp::Additive(_) => vec![PortType::Control],
+            AudioOp::ControlGain => vec![PortType::Audio, PortType::Control],
+            AudioOp::Gain(_) | AudioOp::Reverse | AudioOp::Mix { .. } => {
+                vec![PortType::Audio; input_ports]
+            }
+            _ => vec![],
+        };
         if self
             .nodes
             .insert(
                 id,
                 GraphNode {
                     op,
-                    inputs: input_ports,
-                    outputs: output_ports,
+                    input_types,
+                    output_types: vec![output_type; output_ports],
                 },
             )
             .is_some()
@@ -189,12 +505,20 @@ impl AudioGraph {
     }
     pub fn intrinsic_reproducibility(&self, node: NodeId) -> Result<Reproducibility, GraphError> {
         let n = self.nodes.get(&node).ok_or(GraphError::UnknownNode)?;
-        Ok(match n.op {
-            AudioOp::Source(_) | AudioOp::Gain(_) | AudioOp::Reverse | AudioOp::Mix { .. } => {
-                Reproducibility::Exact
-            }
-            AudioOp::SourceWithReproducibility(_, r) => r,
-            AudioOp::Sine(_) => Reproducibility::Pure,
+        Ok(match &n.op {
+            AudioOp::Source(_)
+            | AudioOp::Gain(_)
+            | AudioOp::Reverse
+            | AudioOp::Mix { .. }
+            | AudioOp::Noise { .. } => Reproducibility::Exact,
+            AudioOp::ControlGain => Reproducibility::Pure,
+            AudioOp::ControlSource(control) => control.reproducibility(),
+            AudioOp::SourceWithReproducibility(_, r) => *r,
+            AudioOp::Sine(_)
+            | AudioOp::ControlledSine(_)
+            | AudioOp::Additive(_)
+            | AudioOp::Fm(_)
+            | AudioOp::Pm(_) => Reproducibility::Pure,
         })
     }
     pub fn effective_reproducibility(
@@ -202,7 +526,7 @@ impl AudioGraph {
         output: (NodeId, PortId),
     ) -> Result<Reproducibility, GraphError> {
         let node = self.nodes.get(&output.0).ok_or(GraphError::UnknownNode)?;
-        if output.1 as usize >= node.outputs {
+        if output.1 as usize >= node.output_types.len() {
             return Err(GraphError::InvalidPort);
         }
         let mut needed = BTreeSet::new();
@@ -253,8 +577,11 @@ impl AudioGraph {
     ) -> Result<(), GraphError> {
         let a = self.nodes.get(&from).ok_or(GraphError::UnknownNode)?;
         let b = self.nodes.get(&to).ok_or(GraphError::UnknownNode)?;
-        if out as usize >= a.outputs || input as usize >= b.inputs {
+        if out as usize >= a.output_types.len() || input as usize >= b.input_types.len() {
             return Err(GraphError::InvalidPort);
+        }
+        if a.output_types[out as usize] != b.input_types[input as usize] {
+            return Err(GraphError::TypeMismatch);
         }
         if self.edges.iter().any(|&(_, _, n, p)| n == to && p == input) {
             return Err(GraphError::InputAlreadyConnected);
@@ -292,7 +619,19 @@ impl AudioGraph {
         seen != self.nodes.len()
     }
     pub fn render(&self, requested: (NodeId, PortId)) -> Result<Arc<PositionedAudio>, GraphError> {
-        self.render_impl(requested, None)
+        match self.render_signal(requested, None)? {
+            SignalValue::Audio(value) => Ok(value),
+            SignalValue::Control(_) => Err(GraphError::TypeMismatch),
+        }
+    }
+    pub fn render_control(
+        &self,
+        requested: (NodeId, PortId),
+    ) -> Result<Arc<ControlSignal>, GraphError> {
+        match self.render_signal(requested, None)? {
+            SignalValue::Control(value) => Ok(value),
+            SignalValue::Audio(_) => Err(GraphError::TypeMismatch),
+        }
     }
     pub fn render_cached(
         &self,
@@ -301,20 +640,33 @@ impl AudioGraph {
         environment: &str,
         cache: &mut MemoryRenderCache,
     ) -> Result<Arc<PositionedAudio>, GraphError> {
-        self.render_impl(requested, Some((rate, environment, cache)))
+        match self.render_signal(requested, Some((rate, environment, cache)))? {
+            SignalValue::Audio(value) => Ok(value),
+            SignalValue::Control(_) => Err(GraphError::TypeMismatch),
+        }
     }
-    fn render_impl(
+    pub fn render_control_cached(
+        &self,
+        requested: (NodeId, PortId),
+        rate: SampleRate,
+        environment: &str,
+        cache: &mut MemoryRenderCache,
+    ) -> Result<Arc<ControlSignal>, GraphError> {
+        match self.render_signal(requested, Some((rate, environment, cache)))? {
+            SignalValue::Control(value) => Ok(value),
+            SignalValue::Audio(_) => Err(GraphError::TypeMismatch),
+        }
+    }
+    fn render_signal(
         &self,
         requested: (NodeId, PortId),
         mut caching: Option<(SampleRate, &str, &mut MemoryRenderCache)>,
-    ) -> Result<Arc<PositionedAudio>, GraphError> {
-        if self
+    ) -> Result<SignalValue, GraphError> {
+        let requested_node = self
             .nodes
             .get(&requested.0)
-            .ok_or(GraphError::UnknownNode)?
-            .outputs
-            <= requested.1 as usize
-        {
+            .ok_or(GraphError::UnknownNode)?;
+        if requested.1 as usize >= requested_node.output_types.len() {
             return Err(GraphError::InvalidPort);
         }
         let mut needed = BTreeSet::new();
@@ -352,10 +704,10 @@ impl AudioGraph {
                 }
             }
         }
-        let mut values: BTreeMap<NodeId, Vec<Arc<PositionedAudio>>> = BTreeMap::new();
+        let mut values: BTreeMap<NodeId, Vec<SignalValue>> = BTreeMap::new();
         for n in order {
             let node = &self.nodes[&n];
-            let mut ins = vec![None; node.inputs];
+            let mut ins = vec![None; node.input_types.len()];
             for &(src, op, dst, ip) in &self.edges {
                 if dst == n {
                     ins[ip as usize] = Some(values[&src][op as usize].clone())
@@ -364,26 +716,25 @@ impl AudioGraph {
             if ins.iter().any(Option::is_none) {
                 return Err(GraphError::MissingInput);
             }
-            let args: Vec<_> = ins.into_iter().flatten().map(|x| (*x).clone()).collect();
-            let (module, params) = op_key(
-                &node.op,
-                caching
-                    .as_ref()
-                    .map(|c| c.0)
-                    .unwrap_or_else(|| SampleRate::new(1).unwrap()),
-            );
-            let input_hashes: Vec<_> = args
-                .iter()
-                .map(|a| {
-                    functone_core::positioned_hash(
-                        a,
-                        caching
-                            .as_ref()
-                            .map(|c| c.0)
-                            .unwrap_or_else(|| SampleRate::new(1).unwrap()),
-                    )
-                })
-                .collect();
+            let args: Vec<_> = ins.into_iter().flatten().collect();
+            for (arg, expected) in args.iter().zip(&node.input_types) {
+                if signal_type(arg) != *expected {
+                    return Err(GraphError::TypeMismatch);
+                }
+            }
+            let rate = caching
+                .as_ref()
+                .map(|c| c.0)
+                .unwrap_or_else(|| match &node.op {
+                    AudioOp::Sine(spec) => spec.sample_rate,
+                    AudioOp::ControlledSine(spec) => spec.sample_rate,
+                    AudioOp::Additive(spec) => spec.sample_rate,
+                    AudioOp::Fm(spec) => spec.sample_rate,
+                    AudioOp::Pm(spec) => spec.sample_rate,
+                    _ => SampleRate::new(1).expect("positive sample rate"),
+                });
+            let (module, params) = op_key(&node.op, rate);
+            let input_hashes: Vec<_> = args.iter().map(|value| signal_hash(value, rate)).collect();
             let key = caching.as_ref().map(|(rate, env, _)| {
                 RenderKey::new(
                     module,
@@ -399,49 +750,144 @@ impl AudioGraph {
                     0,
                 )
             });
-            let render_node = || -> Result<PositionedAudio, GraphError> {
-                let result = match &node.op {
-                    AudioOp::Source(v) | AudioOp::SourceWithReproducibility(v, _) => {
-                        vec![(**v).clone()]
-                    }
-                    AudioOp::Sine(spec) => vec![
-                        PositionedAudio::new(
-                            FramePosition::new(0),
-                            sine(*spec).map_err(|_| GraphError::RenderFailure)?,
-                        )
-                        .ok_or(GraphError::RenderFailure)?,
-                    ],
-                    AudioOp::Gain(g) => vec![
-                        PositionedAudio::new(
-                            args[0].start(),
-                            gain(args[0].buffer(), *g).map_err(|_| GraphError::RenderFailure)?,
-                        )
-                        .ok_or(GraphError::RenderFailure)?,
-                    ],
-                    AudioOp::Reverse => vec![
-                        PositionedAudio::new(
-                            args[0].start(),
-                            reverse(args[0].buffer()).map_err(|_| GraphError::RenderFailure)?,
-                        )
-                        .ok_or(GraphError::RenderFailure)?,
-                    ],
-                    AudioOp::Mix { matrix } => {
-                        vec![mix(&args, matrix).map_err(|_| GraphError::RenderFailure)?]
-                    }
-                };
-                result.into_iter().next().ok_or(GraphError::RenderFailure)
+            let rendered = match node.output_types.first() {
+                Some(PortType::Audio) => {
+                    let render_node = || render_audio_node(&node.op, &args);
+                    let shared = if let (Some(key), Some((_, _, cache))) = (key, caching.as_mut()) {
+                        cache.get_or_render(key, self.intrinsic_reproducibility(n)?, render_node)?
+                    } else {
+                        Arc::new(render_node()?)
+                    };
+                    SignalValue::Audio(shared)
+                }
+                Some(PortType::Control) => {
+                    let render_node = || render_control_node(&node.op);
+                    let shared = if let (Some(key), Some((_, _, cache))) = (key, caching.as_mut()) {
+                        cache.get_or_render_control(
+                            key,
+                            self.intrinsic_reproducibility(n)?,
+                            render_node,
+                        )?
+                    } else {
+                        Arc::new(render_node()?)
+                    };
+                    SignalValue::Control(shared)
+                }
+                None => return Err(GraphError::InvalidPort),
             };
-            let shared = if let (Some(key), Some((_, _, cache))) = (key, caching.as_mut()) {
-                cache.get_or_render(key, self.intrinsic_reproducibility(n)?, render_node)?
-            } else {
-                Arc::new(render_node()?)
-            };
-            values.insert(n, vec![shared; node.outputs]);
+            values.insert(n, vec![rendered; node.output_types.len()]);
         }
-        Ok(values
+        values
             .remove(&requested.0)
             .ok_or(GraphError::RenderFailure)?
-            .remove(requested.1 as usize))
+            .get(requested.1 as usize)
+            .cloned()
+            .ok_or(GraphError::InvalidPort)
+    }
+}
+
+fn signal_type(signal: &SignalValue) -> PortType {
+    match signal {
+        SignalValue::Audio(_) => PortType::Audio,
+        SignalValue::Control(_) => PortType::Control,
+    }
+}
+
+fn signal_hash(signal: &SignalValue, rate: SampleRate) -> AudioHash {
+    match signal {
+        SignalValue::Audio(audio) => functone_core::positioned_hash(audio, rate),
+        SignalValue::Control(control) => control.canonical_hash(),
+    }
+}
+
+fn control_arg(args: &[SignalValue], index: usize) -> Result<&ControlSignal, GraphError> {
+    match args.get(index) {
+        Some(SignalValue::Control(control)) => Ok(control),
+        _ => Err(GraphError::TypeMismatch),
+    }
+}
+
+fn audio_arg(args: &[SignalValue], index: usize) -> Result<&PositionedAudio, GraphError> {
+    match args.get(index) {
+        Some(SignalValue::Audio(audio)) => Ok(audio),
+        _ => Err(GraphError::TypeMismatch),
+    }
+}
+
+fn render_control_node(op: &AudioOp) -> Result<ControlSignal, GraphError> {
+    match op {
+        AudioOp::ControlSource(control) => Ok(control.clone()),
+        _ => Err(GraphError::RenderFailure),
+    }
+}
+
+fn render_audio_node(op: &AudioOp, args: &[SignalValue]) -> Result<PositionedAudio, GraphError> {
+    let positioned = |buffer: AudioBuffer, start: FramePosition| {
+        PositionedAudio::new(start, buffer).ok_or(GraphError::RenderFailure)
+    };
+    match op {
+        AudioOp::Source(value) | AudioOp::SourceWithReproducibility(value, _) => {
+            Ok((**value).clone())
+        }
+        AudioOp::Sine(spec) => positioned(
+            sine(*spec).map_err(|_| GraphError::RenderFailure)?,
+            FramePosition::new(0),
+        ),
+        AudioOp::ControlSource(_) => Err(GraphError::TypeMismatch),
+        AudioOp::ControlledSine(spec) => positioned(
+            controlled_sine(control_arg(args, 0)?, control_arg(args, 1)?, *spec)
+                .map_err(|_| GraphError::RenderFailure)?,
+            FramePosition::new(0),
+        ),
+        AudioOp::Additive(spec) => positioned(
+            additive_with_amplitude(spec, control_arg(args, 0)?)
+                .map_err(|_| GraphError::RenderFailure)?,
+            FramePosition::new(0),
+        ),
+        AudioOp::ControlGain => {
+            let input = audio_arg(args, 0)?;
+            positioned(
+                control_gain(input.buffer(), input.start(), control_arg(args, 1)?)
+                    .map_err(|_| GraphError::RenderFailure)?,
+                input.start(),
+            )
+        }
+        AudioOp::Fm(spec) => positioned(
+            fm_with_amplitude(spec, control_arg(args, 0)?, control_arg(args, 1)?)
+                .map_err(|_| GraphError::RenderFailure)?,
+            FramePosition::new(0),
+        ),
+        AudioOp::Pm(spec) => positioned(
+            pm_with_amplitude(spec, control_arg(args, 0)?, control_arg(args, 1)?)
+                .map_err(|_| GraphError::RenderFailure)?,
+            FramePosition::new(0),
+        ),
+        AudioOp::Noise { seed, frames } => positioned(
+            white_noise(*seed, *frames).map_err(|_| GraphError::RenderFailure)?,
+            FramePosition::new(0),
+        ),
+        AudioOp::Gain(amount) => {
+            let input = audio_arg(args, 0)?;
+            positioned(
+                gain(input.buffer(), *amount).map_err(|_| GraphError::RenderFailure)?,
+                input.start(),
+            )
+        }
+        AudioOp::Reverse => {
+            let input = audio_arg(args, 0)?;
+            positioned(
+                reverse(input.buffer()).map_err(|_| GraphError::RenderFailure)?,
+                input.start(),
+            )
+        }
+        AudioOp::Mix { matrix } => {
+            let inputs = args
+                .iter()
+                .enumerate()
+                .map(|(index, _)| audio_arg(args, index).cloned())
+                .collect::<Result<Vec<_>, _>>()?;
+            mix(&inputs, matrix).map_err(|_| GraphError::RenderFailure)
+        }
     }
 }
 
@@ -453,10 +899,281 @@ pub struct SineSpec {
     pub sample_rate: SampleRate,
     pub phase_cycles: f64,
 }
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ControlledSineSpec {
+    pub frames: FrameCount,
+    pub sample_rate: SampleRate,
+    /// Initial oscillator phase, measured in cycles at frame zero.
+    pub phase_cycles: f64,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct SinePartial {
+    pub frequency_hz: f64,
+    pub amplitude: Sample,
+    /// Initial phase in cycles at frame zero.
+    pub phase_cycles: f64,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct AdditiveSpec {
+    pub partials: Vec<SinePartial>,
+    pub frames: FrameCount,
+    pub sample_rate: SampleRate,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct FmSpec {
+    pub carrier_hz: f64,
+    /// Instantaneous frequency offset per unit of modulator value, in Hz.
+    pub deviation_hz: f64,
+    pub amplitude: Sample,
+    pub frames: FrameCount,
+    pub sample_rate: SampleRate,
+    pub phase_cycles: f64,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct PmSpec {
+    pub carrier_hz: f64,
+    /// Phase offset per unit of modulator value, in cycles.
+    pub depth_cycles: f64,
+    pub amplitude: Sample,
+    pub frames: FrameCount,
+    pub sample_rate: SampleRate,
+    pub phase_cycles: f64,
+}
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum SineError {
     InvalidFrequency,
     InvalidAmplitude,
+}
+
+fn frame_len(frames: FrameCount) -> Result<usize, ControlError> {
+    usize::try_from(frames.get()).map_err(|_| ControlError::Allocation)
+}
+
+fn validate_frequency(frequency: f64, sample_rate: SampleRate) -> Result<(), ControlError> {
+    if !frequency.is_finite() || frequency < 0.0 || frequency >= sample_rate.get() as f64 / 2.0 {
+        Err(ControlError::InvalidFrequency)
+    } else {
+        Ok(())
+    }
+}
+
+fn validate_phase(phase: f64) -> Result<(), ControlError> {
+    if phase.is_finite() {
+        Ok(())
+    } else {
+        Err(ControlError::InvalidPhase)
+    }
+}
+
+fn amplitude_sample(amplitude: f64) -> Result<Sample, ControlError> {
+    Sample::from_f64(amplitude).ok_or(ControlError::InvalidAmplitude)
+}
+
+fn mono_buffer(frames: usize) -> Result<AudioBuffer, ControlError> {
+    silence_buffer(1, frames)
+}
+
+fn silence_buffer(channels: usize, frames: usize) -> Result<AudioBuffer, ControlError> {
+    let mut output = Vec::new();
+    output
+        .try_reserve_exact(channels)
+        .map_err(|_| ControlError::Allocation)?;
+    for _ in 0..channels {
+        let mut channel = Vec::new();
+        channel
+            .try_reserve_exact(frames)
+            .map_err(|_| ControlError::Allocation)?;
+        channel.resize(frames, Sample::SILENCE);
+        output.push(channel);
+    }
+    AudioBuffer::from_channels(output).map_err(|_| ControlError::Allocation)
+}
+
+/// Sine with per-frame frequency (Hz) and amplitude controls. Control values
+/// are read at the corresponding absolute output frame starting at frame zero.
+/// Phase is in cycles and advances after each sample using that frame's
+/// instantaneous frequency.
+pub fn controlled_sine(
+    frequency: &ControlSignal,
+    amplitude: &ControlSignal,
+    spec: ControlledSineSpec,
+) -> Result<AudioBuffer, ControlError> {
+    validate_phase(spec.phase_cycles)?;
+    let mut output = mono_buffer(frame_len(spec.frames)?)?;
+    let channel = output.channel_mut(0).ok_or(ControlError::Allocation)?;
+    let mut phase = spec.phase_cycles.rem_euclid(1.0);
+    let rate = spec.sample_rate.get() as f64;
+    for (index, sample) in channel.iter_mut().enumerate() {
+        let position =
+            FramePosition::new(i64::try_from(index).map_err(|_| ControlError::PositionOverflow)?);
+        let hz = frequency.value_at(position);
+        validate_frequency(hz, spec.sample_rate)?;
+        let level = amplitude.value_at(position);
+        if !level.is_finite() {
+            return Err(ControlError::InvalidAmplitude);
+        }
+        *sample = amplitude_sample(level * (core::f64::consts::TAU * phase).sin())?;
+        phase = (phase + hz / rate).rem_euclid(1.0);
+    }
+    Ok(output)
+}
+
+/// Adds arbitrary sine partials without normalization, summing in f64 and
+/// quantizing/saturating once at each output sample.
+pub fn additive(spec: &AdditiveSpec) -> Result<AudioBuffer, ControlError> {
+    additive_with_amplitude(spec, &ControlSignal::constant(1.0).expect("finite unity"))
+}
+
+/// Additive synthesis with a sampled output amplitude control.
+pub fn additive_with_amplitude(
+    spec: &AdditiveSpec,
+    amplitude: &ControlSignal,
+) -> Result<AudioBuffer, ControlError> {
+    for partial in &spec.partials {
+        validate_frequency(partial.frequency_hz, spec.sample_rate)?;
+        validate_phase(partial.phase_cycles)?;
+    }
+    let mut output = mono_buffer(frame_len(spec.frames)?)?;
+    let rate = spec.sample_rate.get() as f64;
+    for (index, sample) in output
+        .channel_mut(0)
+        .ok_or(ControlError::Allocation)?
+        .iter_mut()
+        .enumerate()
+    {
+        let mut sum = 0.0_f64;
+        for partial in &spec.partials {
+            let phase = (partial.phase_cycles.rem_euclid(1.0)
+                + partial.frequency_hz * index as f64 / rate)
+                .rem_euclid(1.0);
+            sum += partial.amplitude.to_f64() * (core::f64::consts::TAU * phase).sin();
+        }
+        let frame =
+            FramePosition::new(i64::try_from(index).map_err(|_| ControlError::PositionOverflow)?);
+        let level = amplitude.value_at(frame);
+        if !level.is_finite() {
+            return Err(ControlError::InvalidAmplitude);
+        }
+        *sample = amplitude_sample(sum * level)?;
+    }
+    Ok(output)
+}
+
+/// Frequency modulation: `carrier_hz + deviation_hz * modulator(frame)` is
+/// integrated into phase each frame. The modulator is dimensionless.
+pub fn fm(spec: &FmSpec, modulator: &ControlSignal) -> Result<AudioBuffer, ControlError> {
+    fm_with_amplitude(
+        spec,
+        modulator,
+        &ControlSignal::constant(1.0).expect("finite unity"),
+    )
+}
+
+/// FM with an independently sampled amplitude control, suitable for a
+/// connected envelope or sample-rate modulation signal.
+pub fn fm_with_amplitude(
+    spec: &FmSpec,
+    modulator: &ControlSignal,
+    amplitude: &ControlSignal,
+) -> Result<AudioBuffer, ControlError> {
+    validate_phase(spec.phase_cycles)?;
+    if !spec.carrier_hz.is_finite() || !spec.deviation_hz.is_finite() {
+        return Err(ControlError::InvalidFrequency);
+    }
+    let mut output = mono_buffer(frame_len(spec.frames)?)?;
+    let mut phase = spec.phase_cycles.rem_euclid(1.0);
+    let rate = spec.sample_rate.get() as f64;
+    for (index, sample) in output
+        .channel_mut(0)
+        .ok_or(ControlError::Allocation)?
+        .iter_mut()
+        .enumerate()
+    {
+        let frame =
+            FramePosition::new(i64::try_from(index).map_err(|_| ControlError::PositionOverflow)?);
+        let modulation = modulator.value_at(frame);
+        let hz = spec.carrier_hz + spec.deviation_hz * modulation;
+        validate_frequency(hz, spec.sample_rate)?;
+        let level = spec.amplitude.to_f64() * amplitude.value_at(frame);
+        if !level.is_finite() {
+            return Err(ControlError::InvalidAmplitude);
+        }
+        *sample = amplitude_sample(level * (core::f64::consts::TAU * phase).sin())?;
+        phase = (phase + hz / rate).rem_euclid(1.0);
+    }
+    Ok(output)
+}
+
+/// Phase modulation: adds `depth_cycles * modulator(frame)` to carrier phase.
+/// The unmodulated carrier phase advances at constant `carrier_hz`.
+pub fn pm(spec: &PmSpec, modulator: &ControlSignal) -> Result<AudioBuffer, ControlError> {
+    pm_with_amplitude(
+        spec,
+        modulator,
+        &ControlSignal::constant(1.0).expect("finite unity"),
+    )
+}
+
+/// PM with an independently sampled amplitude control.
+pub fn pm_with_amplitude(
+    spec: &PmSpec,
+    modulator: &ControlSignal,
+    amplitude: &ControlSignal,
+) -> Result<AudioBuffer, ControlError> {
+    validate_frequency(spec.carrier_hz, spec.sample_rate)?;
+    validate_phase(spec.phase_cycles)?;
+    if !spec.depth_cycles.is_finite() {
+        return Err(ControlError::InvalidPhase);
+    }
+    let mut output = mono_buffer(frame_len(spec.frames)?)?;
+    let mut phase = spec.phase_cycles.rem_euclid(1.0);
+    let rate = spec.sample_rate.get() as f64;
+    for (index, sample) in output
+        .channel_mut(0)
+        .ok_or(ControlError::Allocation)?
+        .iter_mut()
+        .enumerate()
+    {
+        let frame =
+            FramePosition::new(i64::try_from(index).map_err(|_| ControlError::PositionOverflow)?);
+        let modulation = modulator.value_at(frame);
+        let shifted_phase = phase + spec.depth_cycles * modulation;
+        if !shifted_phase.is_finite() {
+            return Err(ControlError::InvalidPhase);
+        }
+        let level = spec.amplitude.to_f64() * amplitude.value_at(frame);
+        if !level.is_finite() {
+            return Err(ControlError::InvalidAmplitude);
+        }
+        *sample = amplitude_sample(level * (core::f64::consts::TAU * shifted_phase).sin())?;
+        phase = (phase + spec.carrier_hz / rate).rem_euclid(1.0);
+    }
+    Ok(output)
+}
+
+/// Deterministic mono white noise. SplitMix64 is seeded explicitly; each
+/// output sample is the upper 32 bits of the next word interpreted as i32.
+pub fn white_noise(seed: u64, frames: FrameCount) -> Result<AudioBuffer, ControlError> {
+    let mut output = mono_buffer(frame_len(frames)?)?;
+    let mut state = seed;
+    for sample in output
+        .channel_mut(0)
+        .ok_or(ControlError::Allocation)?
+        .iter_mut()
+    {
+        state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut word = state;
+        word = (word ^ (word >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        word = (word ^ (word >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        word ^= word >> 31;
+        *sample = Sample::from_raw((word >> 32) as u32 as i32);
+    }
+    Ok(output)
 }
 
 /// Generates one mono sine buffer. Floating point evaluation is classified Pure.
@@ -495,6 +1212,37 @@ pub fn gain(input: &AudioBuffer, amount: Sample) -> Result<AudioBuffer, SineErro
             .ok_or(SineError::InvalidAmplitude)?;
         for (out, sample) in dst.iter_mut().zip(src) {
             *out = amount.saturating_mul(*sample);
+        }
+    }
+    Ok(output)
+}
+
+/// Applies a per-frame scalar control to every channel. This is an explicit
+/// Audio × Control operation; it quantizes once per output sample and keeps
+/// the input shape unchanged.
+pub fn control_gain(
+    input: &AudioBuffer,
+    start: FramePosition,
+    amount: &ControlSignal,
+) -> Result<AudioBuffer, ControlError> {
+    let mut output = silence_buffer(input.channel_count(), input.frame_count())?;
+    for channel_index in 0..input.channel_count() {
+        let source = input
+            .channel(channel_index)
+            .ok_or(ControlError::Allocation)?;
+        let destination = output
+            .channel_mut(channel_index)
+            .ok_or(ControlError::Allocation)?;
+        for (offset, (out, sample)) in destination.iter_mut().zip(source).enumerate() {
+            let frame = start
+                .get()
+                .checked_add(i64::try_from(offset).map_err(|_| ControlError::PositionOverflow)?)
+                .ok_or(ControlError::PositionOverflow)?;
+            let level = amount.value_at(FramePosition::new(frame));
+            if !level.is_finite() {
+                return Err(ControlError::InvalidAmplitude);
+            }
+            *out = amplitude_sample(sample.to_f64() * level)?;
         }
     }
     Ok(output)
@@ -575,6 +1323,496 @@ mod tests {
     fn package_metadata_is_available() {
         assert_eq!(env!("CARGO_PKG_NAME"), "functone-dsp");
         assert_eq!(env!("CARGO_PKG_VERSION"), "0.1.0");
+    }
+
+    #[test]
+    fn envelope_validation_ranges_and_interpolation_are_explicit() {
+        assert_eq!(Envelope::new(vec![]), Err(ControlError::EmptyCurve));
+        assert_eq!(
+            Envelope::new(vec![
+                ControlPoint {
+                    position: FramePosition::new(2),
+                    value: 0.0,
+                    interpolation: Interpolation::Linear
+                },
+                ControlPoint {
+                    position: FramePosition::new(2),
+                    value: 1.0,
+                    interpolation: Interpolation::Step
+                },
+            ]),
+            Err(ControlError::UnorderedPoints)
+        );
+        assert_eq!(
+            Envelope::new(vec![ControlPoint {
+                position: FramePosition::new(0),
+                value: f64::INFINITY,
+                interpolation: Interpolation::Step
+            }]),
+            Err(ControlError::NonFiniteValue)
+        );
+        let curve = Envelope::new(vec![
+            ControlPoint {
+                position: FramePosition::new(-2),
+                value: -1.0,
+                interpolation: Interpolation::Linear,
+            },
+            ControlPoint {
+                position: FramePosition::new(2),
+                value: 1.0,
+                interpolation: Interpolation::Step,
+            },
+            ControlPoint {
+                position: FramePosition::new(4),
+                value: 3.0,
+                interpolation: Interpolation::Linear,
+            },
+        ])
+        .unwrap();
+        assert_eq!(curve.value_at(FramePosition::new(-3)), -1.0);
+        assert_eq!(curve.value_at(FramePosition::new(-2)), -1.0);
+        assert_eq!(curve.value_at(FramePosition::new(0)), 0.0);
+        assert_eq!(curve.value_at(FramePosition::new(2)), 1.0);
+        assert_eq!(curve.value_at(FramePosition::new(3)), 1.0);
+        assert_eq!(curve.value_at(FramePosition::new(5)), 3.0);
+        assert!(!curve.is_exact());
+        let samples = ControlSignal::samples(FramePosition::new(-1), vec![0.25, -0.5]).unwrap();
+        assert_eq!(samples.value_at(FramePosition::new(-2)), 0.0);
+        assert_eq!(samples.value_at(FramePosition::new(-1)), 0.25);
+        assert_eq!(samples.value_at(FramePosition::new(1)), 0.0);
+        assert_eq!(
+            ControlSignal::samples(FramePosition::new(0), vec![f64::NAN]),
+            Err(ControlError::NonFiniteValue)
+        );
+    }
+
+    #[test]
+    fn control_hash_and_classification_follow_canonical_values() {
+        let a = ControlSignal::constant(1.5).unwrap();
+        let b = ControlSignal::constant(1.5).unwrap();
+        let changed = ControlSignal::constant(f64::from_bits(1.5_f64.to_bits() + 1)).unwrap();
+        assert_eq!(a.canonical_hash(), b.canonical_hash());
+        assert_ne!(a.canonical_hash(), changed.canonical_hash());
+        assert_eq!(a.reproducibility(), Reproducibility::Exact);
+        assert_eq!(
+            ControlSignal::curve(
+                Envelope::new(vec![
+                    ControlPoint {
+                        position: FramePosition::new(-1),
+                        value: 0.0,
+                        interpolation: Interpolation::Step
+                    },
+                    ControlPoint {
+                        position: FramePosition::new(1),
+                        value: 1.0,
+                        interpolation: Interpolation::Step
+                    },
+                ])
+                .unwrap()
+            )
+            .reproducibility(),
+            Reproducibility::Exact
+        );
+        assert_eq!(
+            ControlSignal::curve(
+                Envelope::new(vec![
+                    ControlPoint {
+                        position: FramePosition::new(-1),
+                        value: 0.0,
+                        interpolation: Interpolation::Linear
+                    },
+                    ControlPoint {
+                        position: FramePosition::new(1),
+                        value: 1.0,
+                        interpolation: Interpolation::Step
+                    },
+                ])
+                .unwrap()
+            )
+            .reproducibility(),
+            Reproducibility::Pure
+        );
+        assert_eq!(
+            a.canonical_hash(),
+            [
+                0xe8, 0x72, 0x88, 0x20, 0xaf, 0x23, 0x0f, 0xd2, 0x05, 0x11, 0xb0, 0x70, 0x15, 0x91,
+                0xb6, 0x49, 0x36, 0xfb, 0x88, 0xc2, 0xc6, 0xa8, 0x04, 0x28, 0x32, 0x4f, 0x3a, 0x82,
+                0x33, 0xea, 0x3e, 0x58
+            ]
+        );
+    }
+
+    #[test]
+    fn controlled_sine_tracks_frequency_continuously_and_validates_controls() {
+        let rate = SampleRate::new(48_000).unwrap();
+        let frequency =
+            ControlSignal::samples(FramePosition::new(0), vec![12_000.0, 0.0, 0.0, 0.0]).unwrap();
+        let amplitude = ControlSignal::constant(1.0).unwrap();
+        let audio = controlled_sine(
+            &frequency,
+            &amplitude,
+            ControlledSineSpec {
+                frames: FrameCount::new(4),
+                sample_rate: rate,
+                phase_cycles: 0.0,
+            },
+        )
+        .unwrap();
+        let values: Vec<_> = audio
+            .channel(0)
+            .unwrap()
+            .iter()
+            .map(|sample| sample.raw())
+            .collect();
+        assert_eq!(values[0], 0);
+        assert_eq!(values[1], Sample::ONE.raw());
+        assert_eq!(values[2], Sample::ONE.raw());
+        assert_eq!(values[3], Sample::ONE.raw());
+        assert_eq!(
+            controlled_sine(
+                &ControlSignal::constant(24_000.0).unwrap(),
+                &amplitude,
+                ControlledSineSpec {
+                    frames: FrameCount::new(2),
+                    sample_rate: rate,
+                    phase_cycles: 0.0
+                }
+            ),
+            Err(ControlError::InvalidFrequency)
+        );
+    }
+
+    #[test]
+    fn additive_fm_pm_and_seeded_noise_have_defined_results() {
+        let rate = SampleRate::new(48_000).unwrap();
+        let additive_audio = additive(&AdditiveSpec {
+            partials: vec![
+                SinePartial {
+                    frequency_hz: 100.0,
+                    amplitude: Sample::from_f64(0.75).unwrap(),
+                    phase_cycles: 0.25,
+                },
+                SinePartial {
+                    frequency_hz: 200.0,
+                    amplitude: Sample::from_f64(0.75).unwrap(),
+                    phase_cycles: 0.25,
+                },
+            ],
+            frames: FrameCount::new(1),
+            sample_rate: rate,
+        })
+        .unwrap();
+        assert_eq!(
+            additive_audio.channel(0).unwrap()[0],
+            Sample::from_f64(1.5).unwrap()
+        );
+        let modulator =
+            ControlSignal::samples(FramePosition::new(0), vec![0.0, 1.0, 0.0, -1.0]).unwrap();
+        let fm_audio = fm(
+            &FmSpec {
+                carrier_hz: 1000.0,
+                deviation_hz: 500.0,
+                amplitude: Sample::ONE,
+                frames: FrameCount::new(4),
+                sample_rate: rate,
+                phase_cycles: 0.0,
+            },
+            &modulator,
+        )
+        .unwrap();
+        let pm_audio = pm(
+            &PmSpec {
+                carrier_hz: 1000.0,
+                depth_cycles: 0.25,
+                amplitude: Sample::ONE,
+                frames: FrameCount::new(4),
+                sample_rate: rate,
+                phase_cycles: 0.0,
+            },
+            &modulator,
+        )
+        .unwrap();
+        assert_eq!(fm_audio.frame_count(), 4);
+        assert_eq!(pm_audio.frame_count(), 4);
+        assert_ne!(fm_audio, pm_audio);
+        let noise = white_noise(123, FrameCount::new(6)).unwrap();
+        let raw: Vec<_> = noise
+            .channel(0)
+            .unwrap()
+            .iter()
+            .map(|sample| sample.raw())
+            .collect();
+        assert_eq!(
+            raw,
+            [
+                -1_260_610_604,
+                -100_516_631,
+                -602_746_095,
+                -1_345_190_900,
+                -1_348_253_996,
+                -1_429_835_134
+            ]
+        );
+        assert_eq!(noise, white_noise(123, FrameCount::new(6)).unwrap());
+        assert_ne!(noise, white_noise(124, FrameCount::new(6)).unwrap());
+    }
+
+    #[test]
+    fn typed_graph_rejects_audio_control_mix_and_hashes_control_dependencies() {
+        let mut graph = AudioGraph::default();
+        graph
+            .add_node(
+                1,
+                AudioOp::Sine(SineSpec {
+                    frequency_hz: 440.0,
+                    amplitude: Sample::ONE,
+                    frames: FrameCount::new(4),
+                    sample_rate: SampleRate::new(48_000).unwrap(),
+                    phase_cycles: 0.0,
+                }),
+                0,
+                1,
+            )
+            .unwrap();
+        graph
+            .add_node(
+                2,
+                AudioOp::ControlledSine(ControlledSineSpec {
+                    frames: FrameCount::new(4),
+                    sample_rate: SampleRate::new(48_000).unwrap(),
+                    phase_cycles: 0.0,
+                }),
+                2,
+                1,
+            )
+            .unwrap();
+        assert_eq!(graph.connect(1, 0, 2, 0), Err(GraphError::TypeMismatch));
+
+        let mut controlled = AudioGraph::default();
+        controlled
+            .add_node(
+                1,
+                AudioOp::ControlSource(ControlSignal::constant(440.0).unwrap()),
+                0,
+                1,
+            )
+            .unwrap();
+        controlled
+            .add_node(
+                2,
+                AudioOp::ControlSource(ControlSignal::constant(1.0).unwrap()),
+                0,
+                1,
+            )
+            .unwrap();
+        controlled
+            .add_node(
+                3,
+                AudioOp::ControlledSine(ControlledSineSpec {
+                    frames: FrameCount::new(4),
+                    sample_rate: SampleRate::new(48_000).unwrap(),
+                    phase_cycles: 0.0,
+                }),
+                2,
+                1,
+            )
+            .unwrap();
+        controlled.connect(1, 0, 3, 0).unwrap();
+        controlled.connect(2, 0, 3, 1).unwrap();
+        assert_eq!(
+            controlled.effective_reproducibility((3, 0)),
+            Ok(Reproducibility::Pure)
+        );
+        let mut cache = MemoryRenderCache::default();
+        controlled
+            .render_cached(
+                (3, 0),
+                SampleRate::new(48_000).unwrap(),
+                "native",
+                &mut cache,
+            )
+            .unwrap();
+        controlled
+            .render_cached(
+                (3, 0),
+                SampleRate::new(48_000).unwrap(),
+                "native",
+                &mut cache,
+            )
+            .unwrap();
+        assert_eq!(cache.stats().hits, 3);
+        let mut changed = AudioGraph::default();
+        changed
+            .add_node(
+                1,
+                AudioOp::ControlSource(ControlSignal::constant(441.0).unwrap()),
+                0,
+                1,
+            )
+            .unwrap();
+        changed
+            .add_node(
+                2,
+                AudioOp::ControlSource(ControlSignal::constant(1.0).unwrap()),
+                0,
+                1,
+            )
+            .unwrap();
+        changed
+            .add_node(
+                3,
+                AudioOp::ControlledSine(ControlledSineSpec {
+                    frames: FrameCount::new(4),
+                    sample_rate: SampleRate::new(48_000).unwrap(),
+                    phase_cycles: 0.0,
+                }),
+                2,
+                1,
+            )
+            .unwrap();
+        changed.connect(1, 0, 3, 0).unwrap();
+        changed.connect(2, 0, 3, 1).unwrap();
+        let before = cache.stats().renders;
+        changed
+            .render_cached(
+                (3, 0),
+                SampleRate::new(48_000).unwrap(),
+                "native",
+                &mut cache,
+            )
+            .unwrap();
+        assert!(cache.stats().renders > before);
+    }
+
+    #[test]
+    fn control_gain_uses_positioned_frames_and_preserves_audio_shape() {
+        let input = AudioBuffer::from_channels(vec![
+            vec![Sample::ONE, Sample::ONE, Sample::ONE],
+            vec![Sample::NEG_ONE, Sample::NEG_ONE, Sample::NEG_ONE],
+        ])
+        .unwrap();
+        let amount = ControlSignal::curve(
+            Envelope::new(vec![
+                ControlPoint {
+                    position: FramePosition::new(-1),
+                    value: 0.0,
+                    interpolation: Interpolation::Step,
+                },
+                ControlPoint {
+                    position: FramePosition::new(1),
+                    value: 0.5,
+                    interpolation: Interpolation::Step,
+                },
+            ])
+            .unwrap(),
+        );
+        let output = control_gain(&input, FramePosition::new(-1), &amount).unwrap();
+        assert_eq!(output.channel_count(), 2);
+        assert_eq!(output.frame_count(), 3);
+        assert_eq!(
+            output.channel(0).unwrap(),
+            &[
+                Sample::SILENCE,
+                Sample::SILENCE,
+                Sample::from_f64(0.5).unwrap()
+            ]
+        );
+        assert_eq!(
+            output.channel(1).unwrap(),
+            &[
+                Sample::SILENCE,
+                Sample::SILENCE,
+                Sample::from_f64(-0.5).unwrap()
+            ]
+        );
+    }
+
+    #[test]
+    fn additive_and_fm_pm_graph_nodes_accept_envelopes_and_render() {
+        let rate = SampleRate::new(48_000).unwrap();
+        let frames = FrameCount::new(8);
+        let mut graph = AudioGraph::default();
+        graph
+            .add_node(
+                1,
+                AudioOp::ControlSource(ControlSignal::constant(0.25).unwrap()),
+                0,
+                1,
+            )
+            .unwrap();
+        graph
+            .add_node(
+                2,
+                AudioOp::Additive(AdditiveSpec {
+                    partials: vec![SinePartial {
+                        frequency_hz: 440.0,
+                        amplitude: Sample::ONE,
+                        phase_cycles: 0.25,
+                    }],
+                    frames,
+                    sample_rate: rate,
+                }),
+                1,
+                1,
+            )
+            .unwrap();
+        graph.connect(1, 0, 2, 0).unwrap();
+        assert_eq!(
+            graph.render((2, 0)).unwrap().buffer().channel(0).unwrap()[0],
+            Sample::from_f64(0.25).unwrap()
+        );
+
+        graph
+            .add_node(
+                3,
+                AudioOp::ControlSource(ControlSignal::constant(0.0).unwrap()),
+                0,
+                1,
+            )
+            .unwrap();
+        graph
+            .add_node(
+                4,
+                AudioOp::Fm(FmSpec {
+                    carrier_hz: 440.0,
+                    deviation_hz: 10.0,
+                    amplitude: Sample::ONE,
+                    frames,
+                    sample_rate: rate,
+                    phase_cycles: 0.25,
+                }),
+                2,
+                1,
+            )
+            .unwrap();
+        graph.connect(3, 0, 4, 0).unwrap();
+        graph.connect(1, 0, 4, 1).unwrap();
+        assert_eq!(
+            graph.render((4, 0)).unwrap().buffer().channel(0).unwrap()[0],
+            Sample::from_f64(0.25).unwrap()
+        );
+
+        graph
+            .add_node(
+                5,
+                AudioOp::Pm(PmSpec {
+                    carrier_hz: 440.0,
+                    depth_cycles: 0.25,
+                    amplitude: Sample::ONE,
+                    frames,
+                    sample_rate: rate,
+                    phase_cycles: 0.25,
+                }),
+                2,
+                1,
+            )
+            .unwrap();
+        graph.connect(3, 0, 5, 0).unwrap();
+        graph.connect(1, 0, 5, 1).unwrap();
+        assert_eq!(
+            graph.render((5, 0)).unwrap().buffer().channel(0).unwrap()[0],
+            Sample::from_f64(0.25).unwrap()
+        );
     }
     #[test]
     fn render_keys_and_cache_follow_classification() {

@@ -59,6 +59,14 @@ M3 provides `content_hash`, `positioned_hash`, `audio_diff`, `null_audio`, and
 `freeze` in core, plus `RenderKey` and `MemoryRenderCache` in DSP. M4.1 adds
 distinct typed Control values, frame-based envelopes, controlled sine,
 additive, FM/PM, and explicitly seeded white noise. Control-to-Audio conversion
-is never implicit. M4.1 usage examples will be documented as implementation
-lands. Musical time, tuning, sequencers, sampling, filters, analysis and MIDI
-are not implemented in M4.1.
+is never implicit. Generate five one-second PCM24 examples (enveloped sine,
+enveloped additive, enveloped FM, enveloped PM, and seeded white noise) with:
+
+```sh
+cargo run -p functone-cli --example m4_1_render -- ./m4_1_output
+```
+
+Each generated WAV is mono at 48 kHz. Musical time, tuning, sequencers,
+sampling, filters, analysis and MIDI are not implemented in M4.1.
+The example's generic envelope uses frame-positioned points for attack,
+decay, sustain, and release; there is no ADSR-only envelope type.

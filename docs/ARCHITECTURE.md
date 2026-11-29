@@ -108,3 +108,13 @@ SplitMix64 and explicit seeds, with no ambient entropy. Floating-point
 oscillators and interpolation are Pure; seeded integer noise and raw control
 data are Exact. M4.1 does not introduce musical time, note naming, MIDI,
 samplers, analysis, or filters.
+
+`ControlGain` is an explicit Audio × Control node that evaluates controls at
+the positioned audio frames, preserves the audio range and shape, and
+quantizes each output sample once. Additive, FM, and PM graph nodes accept
+Control input ports for amplitude envelopes; their other controls represent
+frequency or dimensionless modulation according to the operation contract.
+Frequency controls are Hz. Amplitude controls are linear multipliers with
+`1.0` as the +1.0 Q4.28 / 0 dBFS reference; values may exceed [0, 1]. FM
+modulation is dimensionless and scales frequency deviation in Hz. PM
+modulation is dimensionless and scales phase depth in cycles.

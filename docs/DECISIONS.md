@@ -93,6 +93,14 @@
   finite `f64` controls in constant, point-curve, and sampled forms. Graph port
   contracts specify meaning and units; Audio/Control connections are rejected
   instead of implicitly converted.
+- Applying a Control to Audio is an explicit `ControlGain` processing node;
+  it samples at the positioned audio frame, preserves the audio shape and
+  position, and quantizes each product once to Q4.28. Additive, FM, and PM
+  graph nodes accept explicit Control inputs for amplitude envelopes.
+- Frequency controls are in Hz. Amplitude controls are linear multipliers
+  where `1.0` is the +1.0 Q4.28 / 0 dBFS reference; values are not restricted
+  to [0, 1]. FM modulation is dimensionless and scales deviation in Hz; PM
+  modulation is dimensionless and scales phase depth in cycles.
 - Constants span every frame. A point curve holds its endpoint values beyond
   its first/last point; each point selects Step or Linear interpolation toward
   the next point. Curves require at least one point, finite values, and
