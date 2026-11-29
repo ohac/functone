@@ -315,6 +315,75 @@ enum SignalValue {
     Control(Arc<ControlSignal>),
 }
 
+/// A half-open range of local frame indices in a sampler source.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct SamplerRange {
+    start: u64,
+    end: u64,
+}
+
+impl SamplerRange {
+    pub fn new(start: u64, end: u64) -> Option<Self> {
+        (start <= end).then_some(Self { start, end })
+    }
+
+    pub const fn start(self) -> u64 {
+        self.start
+    }
+
+    pub const fn end(self) -> u64 {
+        self.end
+    }
+
+    pub const fn len(self) -> u64 {
+        self.end - self.start
+    }
+
+    pub const fn is_empty(self) -> bool {
+        self.start == self.end
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SamplerInterpolation {
+    NearestNeighbor,
+    Linear,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SamplerLoop {
+    OneShot,
+    Forward(SamplerRange),
+    PingPong(SamplerRange),
+}
+
+/// Source frames advance by `playback_rate * source_rate / output_rate`.
+/// Source positions are local to the input buffer, independent of its timeline
+/// position. The rates are explicit so the sampler is the explicit conversion
+/// boundary when the rates differ.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SamplerSpec {
+    pub source_range: SamplerRange,
+    pub initial_position: f64,
+    pub output_start: FramePosition,
+    pub output_frames: FrameCount,
+    pub source_rate: SampleRate,
+    pub output_rate: SampleRate,
+    pub interpolation: SamplerInterpolation,
+    pub loop_mode: SamplerLoop,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SamplerError {
+    InvalidSourceRange,
+    InvalidLoopRange,
+    InvalidInitialPosition,
+    InvalidPlaybackRate,
+    InvalidAmplitude,
+    PositionOverflow,
+    Allocation,
+}
+
 #[derive(Clone)]
 pub enum AudioOp {
     Source(Arc<PositionedAudio>),
@@ -338,6 +407,8 @@ pub enum AudioOp {
     Fm(FmSpec),
     /// Inputs: dimensionless phase modulator, then scalar amplitude multiplier.
     Pm(PmSpec),
+    /// Inputs: source Audio, playback-rate multiplier, linear amplitude.
+    Sampler(SamplerSpec),
     /// Fixed-seed mono source using the specified integer PRNG.
     Noise {
         seed: u64,
@@ -424,6 +495,33 @@ fn op_key(op: &AudioOp, rate: SampleRate) -> (&'static str, Vec<u8>) {
             p.extend_from_slice(&frames.get().to_le_bytes());
             "dsp.noise.white.splitmix64.v1"
         }
+        AudioOp::Sampler(spec) => {
+            p.extend_from_slice(&spec.source_range.start().to_le_bytes());
+            p.extend_from_slice(&spec.source_range.end().to_le_bytes());
+            p.extend_from_slice(&spec.initial_position.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.output_start.get().to_le_bytes());
+            p.extend_from_slice(&spec.output_frames.get().to_le_bytes());
+            p.extend_from_slice(&spec.source_rate.get().to_le_bytes());
+            p.extend_from_slice(&spec.output_rate.get().to_le_bytes());
+            p.push(match spec.interpolation {
+                SamplerInterpolation::NearestNeighbor => 0,
+                SamplerInterpolation::Linear => 1,
+            });
+            match spec.loop_mode {
+                SamplerLoop::OneShot => p.push(0),
+                SamplerLoop::Forward(range) => {
+                    p.push(1);
+                    p.extend_from_slice(&range.start().to_le_bytes());
+                    p.extend_from_slice(&range.end().to_le_bytes());
+                }
+                SamplerLoop::PingPong(range) => {
+                    p.push(2);
+                    p.extend_from_slice(&range.start().to_le_bytes());
+                    p.extend_from_slice(&range.end().to_le_bytes());
+                }
+            }
+            "dsp.sampler.v1"
+        }
     };
     (id, p)
 }
@@ -469,6 +567,7 @@ impl AudioGraph {
             | AudioOp::Noise { .. } => Some(0),
             AudioOp::Additive(_) => Some(1),
             AudioOp::ControlledSine(_) | AudioOp::Fm(_) | AudioOp::Pm(_) => Some(2),
+            AudioOp::Sampler(_) => Some(3),
             AudioOp::Gain(_) | AudioOp::Reverse => Some(1),
             AudioOp::ControlGain => Some(2),
             AudioOp::Mix { .. } => None,
@@ -482,6 +581,7 @@ impl AudioGraph {
             }
             AudioOp::Additive(_) => vec![PortType::Control],
             AudioOp::ControlGain => vec![PortType::Audio, PortType::Control],
+            AudioOp::Sampler(_) => vec![PortType::Audio, PortType::Control, PortType::Control],
             AudioOp::Gain(_) | AudioOp::Reverse | AudioOp::Mix { .. } => {
                 vec![PortType::Audio; input_ports]
             }
@@ -512,6 +612,7 @@ impl AudioGraph {
             | AudioOp::Mix { .. }
             | AudioOp::Noise { .. } => Reproducibility::Exact,
             AudioOp::ControlGain => Reproducibility::Pure,
+            AudioOp::Sampler(_) => Reproducibility::Pure,
             AudioOp::ControlSource(control) => control.reproducibility(),
             AudioOp::SourceWithReproducibility(_, r) => *r,
             AudioOp::Sine(_)
@@ -731,10 +832,20 @@ impl AudioGraph {
                     AudioOp::Additive(spec) => spec.sample_rate,
                     AudioOp::Fm(spec) => spec.sample_rate,
                     AudioOp::Pm(spec) => spec.sample_rate,
+                    AudioOp::Sampler(spec) => spec.output_rate,
                     _ => SampleRate::new(1).expect("positive sample rate"),
                 });
             let (module, params) = op_key(&node.op, rate);
-            let input_hashes: Vec<_> = args.iter().map(|value| signal_hash(value, rate)).collect();
+            let input_hashes: Vec<_> = args
+                .iter()
+                .enumerate()
+                .map(|(index, value)| match (&node.op, index, value) {
+                    (AudioOp::Sampler(spec), 0, SignalValue::Audio(audio)) => {
+                        functone_core::content_hash(audio.buffer(), spec.source_rate)
+                    }
+                    _ => signal_hash(value, rate),
+                })
+                .collect();
             let key = caching.as_ref().map(|(rate, env, _)| {
                 RenderKey::new(
                     module,
@@ -866,6 +977,13 @@ fn render_audio_node(op: &AudioOp, args: &[SignalValue]) -> Result<PositionedAud
             white_noise(*seed, *frames).map_err(|_| GraphError::RenderFailure)?,
             FramePosition::new(0),
         ),
+        AudioOp::Sampler(spec) => sampler(
+            audio_arg(args, 0)?.buffer(),
+            control_arg(args, 1)?,
+            control_arg(args, 2)?,
+            *spec,
+        )
+        .map_err(|_| GraphError::RenderFailure),
         AudioOp::Gain(amount) => {
             let input = audio_arg(args, 0)?;
             positioned(
@@ -972,6 +1090,183 @@ fn validate_phase(phase: f64) -> Result<(), ControlError> {
 
 fn amplitude_sample(amplitude: f64) -> Result<Sample, ControlError> {
     Sample::from_f64(amplitude).ok_or(ControlError::InvalidAmplitude)
+}
+
+/// Samples an in-memory source into a separately positioned output. Playback
+/// rate and amplitude are evaluated at each absolute output frame. The read
+/// head is read before it advances for the next output frame.
+pub fn sampler(
+    source: &AudioBuffer,
+    playback_rate: &ControlSignal,
+    amplitude: &ControlSignal,
+    spec: SamplerSpec,
+) -> Result<PositionedAudio, SamplerError> {
+    if !spec.initial_position.is_finite() {
+        return Err(SamplerError::InvalidInitialPosition);
+    }
+    spec.output_start
+        .checked_add(spec.output_frames)
+        .ok_or(SamplerError::PositionOverflow)?;
+    let source_frames =
+        u64::try_from(source.frame_count()).map_err(|_| SamplerError::InvalidSourceRange)?;
+    if spec.source_range.end() > source_frames {
+        return Err(SamplerError::InvalidSourceRange);
+    }
+    match spec.loop_mode {
+        SamplerLoop::OneShot => {}
+        SamplerLoop::Forward(range) | SamplerLoop::PingPong(range) => {
+            if range.is_empty()
+                || range.start() < spec.source_range.start()
+                || range.end() > spec.source_range.end()
+            {
+                return Err(SamplerError::InvalidLoopRange);
+            }
+        }
+    }
+
+    let frames = usize::try_from(spec.output_frames.get()).map_err(|_| SamplerError::Allocation)?;
+    let mut output =
+        silence_buffer(source.channel_count(), frames).map_err(|_| SamplerError::Allocation)?;
+    let mut source_position = spec.initial_position;
+    let rate_scale = spec.source_rate.get() as f64 / spec.output_rate.get() as f64;
+    let q28 = Sample::ONE.raw() as f64;
+
+    for offset in 0..frames {
+        let frame_offset = u64::try_from(offset).map_err(|_| SamplerError::PositionOverflow)?;
+        let output_frame = spec
+            .output_start
+            .checked_add(FrameCount::new(frame_offset))
+            .ok_or(SamplerError::PositionOverflow)?;
+        let rate = playback_rate.value_at(output_frame);
+        let level = amplitude.value_at(output_frame);
+        if !rate.is_finite() {
+            return Err(SamplerError::InvalidPlaybackRate);
+        }
+        if !level.is_finite() {
+            return Err(SamplerError::InvalidAmplitude);
+        }
+        let read_position = map_loop_position(source_position, spec.loop_mode);
+
+        for channel_index in 0..source.channel_count() {
+            let input = source
+                .channel(channel_index)
+                .ok_or(SamplerError::InvalidSourceRange)?;
+            let destination = output
+                .channel_mut(channel_index)
+                .ok_or(SamplerError::Allocation)?;
+            let raw = match spec.interpolation {
+                SamplerInterpolation::NearestNeighbor => {
+                    read_nearest(input, read_position, spec.source_range, spec.loop_mode)
+                }
+                SamplerInterpolation::Linear => {
+                    read_linear(input, read_position, spec.source_range, spec.loop_mode)
+                }
+            };
+            destination[offset] =
+                Sample::from_f64((raw / q28) * level).ok_or(SamplerError::InvalidAmplitude)?;
+        }
+
+        if offset + 1 < frames {
+            let step = rate * rate_scale;
+            if !step.is_finite() {
+                return Err(SamplerError::InvalidPlaybackRate);
+            }
+            source_position += step;
+            if !source_position.is_finite() {
+                return Err(SamplerError::PositionOverflow);
+            }
+        }
+    }
+
+    PositionedAudio::new(spec.output_start, output).ok_or(SamplerError::PositionOverflow)
+}
+
+fn map_loop_position(position: f64, mode: SamplerLoop) -> f64 {
+    match mode {
+        SamplerLoop::OneShot => position,
+        SamplerLoop::Forward(range) => {
+            range.start() as f64 + (position - range.start() as f64).rem_euclid(range.len() as f64)
+        }
+        SamplerLoop::PingPong(range) => {
+            if range.len() == 1 {
+                return range.start() as f64;
+            }
+            let endpoint = (range.len() - 1) as f64;
+            let period = endpoint * 2.0;
+            let phase = (position - range.start() as f64).rem_euclid(period);
+            range.start() as f64
+                + if phase <= endpoint {
+                    phase
+                } else {
+                    period - phase
+                }
+        }
+    }
+}
+
+fn read_nearest(
+    channel: &[Sample],
+    position: f64,
+    source_range: SamplerRange,
+    mode: SamplerLoop,
+) -> f64 {
+    let lower = position.floor();
+    let fraction = position - lower;
+    let rounded = if fraction < 0.5 {
+        lower
+    } else if fraction > 0.5 {
+        lower + 1.0
+    } else if (lower as i128) & 1 == 0 {
+        lower
+    } else {
+        lower + 1.0
+    };
+    let rounded = match mode {
+        SamplerLoop::Forward(range) if rounded >= range.end() as f64 => range.start() as f64,
+        _ => rounded,
+    };
+    read_tap(channel, rounded, source_range, mode) as f64
+}
+
+fn read_linear(
+    channel: &[Sample],
+    position: f64,
+    source_range: SamplerRange,
+    mode: SamplerLoop,
+) -> f64 {
+    let left = position.floor();
+    let fraction = position - left;
+    let mut right = left + 1.0;
+    if let SamplerLoop::Forward(range) = mode {
+        if right >= range.end() as f64 {
+            right = range.start() as f64;
+        }
+    }
+    let a = read_tap(channel, left, source_range, mode) as f64;
+    let b = read_tap(channel, right, source_range, mode) as f64;
+    a + (b - a) * fraction
+}
+
+fn read_tap(channel: &[Sample], index: f64, source_range: SamplerRange, mode: SamplerLoop) -> i32 {
+    if !index.is_finite() || index < 0.0 || index.fract() != 0.0 {
+        return 0;
+    }
+    let Ok(index) = usize::try_from(index as u64) else {
+        return 0;
+    };
+    let local = index as u64;
+    let in_range = local >= source_range.start() && local < source_range.end();
+    let in_loop = match mode {
+        SamplerLoop::OneShot => true,
+        SamplerLoop::Forward(range) | SamplerLoop::PingPong(range) => {
+            local >= range.start() && local < range.end()
+        }
+    };
+    if in_range && in_loop {
+        channel.get(index).map_or(0, |sample| sample.raw())
+    } else {
+        0
+    }
 }
 
 fn mono_buffer(frames: usize) -> Result<AudioBuffer, ControlError> {
@@ -1323,6 +1618,440 @@ mod tests {
     fn package_metadata_is_available() {
         assert_eq!(env!("CARGO_PKG_NAME"), "functone-dsp");
         assert_eq!(env!("CARGO_PKG_VERSION"), "0.1.0");
+    }
+
+    fn sampler_spec(
+        source_range: SamplerRange,
+        initial_position: f64,
+        output_start: i64,
+        output_frames: u64,
+        interpolation: SamplerInterpolation,
+        loop_mode: SamplerLoop,
+    ) -> SamplerSpec {
+        SamplerSpec {
+            source_range,
+            initial_position,
+            output_start: FramePosition::new(output_start),
+            output_frames: FrameCount::new(output_frames),
+            source_rate: SampleRate::new(48_000).unwrap(),
+            output_rate: SampleRate::new(48_000).unwrap(),
+            interpolation,
+            loop_mode,
+        }
+    }
+
+    fn raw_source(channels: Vec<Vec<i32>>) -> AudioBuffer {
+        AudioBuffer::from_channels(
+            channels
+                .into_iter()
+                .map(|channel| channel.into_iter().map(Sample::from_raw).collect())
+                .collect(),
+        )
+        .unwrap()
+    }
+
+    fn constant(value: f64) -> ControlSignal {
+        ControlSignal::constant(value).unwrap()
+    }
+
+    #[test]
+    fn sampler_nearest_equal_rate_preserves_pcm_and_separates_positions() {
+        let source = raw_source(vec![vec![11, 22, 33], vec![-11, -22, -33]]);
+        let source = PositionedAudio::new(FramePosition::new(950), source).unwrap();
+        let mut spec = sampler_spec(
+            SamplerRange::new(0, 3).unwrap(),
+            0.0,
+            -7,
+            3,
+            SamplerInterpolation::NearestNeighbor,
+            SamplerLoop::OneShot,
+        );
+        spec.source_rate = SampleRate::new(48_000).unwrap();
+        spec.output_rate = SampleRate::new(48_000).unwrap();
+        let output = sampler(source.buffer(), &constant(1.0), &constant(1.0), spec).unwrap();
+        assert_eq!(output.start(), FramePosition::new(-7));
+        assert_eq!(output.buffer().channel_count(), 2);
+        assert_eq!(
+            output.buffer().channel(0).unwrap(),
+            source.buffer().channel(0).unwrap()
+        );
+        assert_eq!(
+            output.buffer().channel(1).unwrap(),
+            source.buffer().channel(1).unwrap()
+        );
+    }
+
+    #[test]
+    fn sampler_rate_control_is_continuous_and_can_hold_or_reverse() {
+        let source = raw_source(vec![(0..8).map(|value| value * 100).collect()]);
+        let rate =
+            ControlSignal::samples(FramePosition::new(-2), vec![1.0, 2.0, 0.0, -1.0]).unwrap();
+        let output = sampler(
+            &source,
+            &rate,
+            &constant(1.0),
+            sampler_spec(
+                SamplerRange::new(0, 8).unwrap(),
+                0.0,
+                -2,
+                4,
+                SamplerInterpolation::NearestNeighbor,
+                SamplerLoop::OneShot,
+            ),
+        )
+        .unwrap();
+        assert_eq!(
+            output.buffer().channel(0).unwrap(),
+            &[0, 100, 300, 300].map(Sample::from_raw)
+        );
+    }
+
+    #[test]
+    fn sampler_linear_interpolation_and_amplitude_quantize_once() {
+        let source = raw_source(vec![vec![0, 100, 200]]);
+        let output = sampler(
+            &source,
+            &constant(0.5),
+            &constant(0.5),
+            sampler_spec(
+                SamplerRange::new(0, 3).unwrap(),
+                0.0,
+                0,
+                3,
+                SamplerInterpolation::Linear,
+                SamplerLoop::OneShot,
+            ),
+        )
+        .unwrap();
+        assert_eq!(
+            output.buffer().channel(0).unwrap(),
+            &[0, 25, 50].map(Sample::from_raw)
+        );
+        let edge = sampler(
+            &source,
+            &constant(1.0),
+            &constant(1.0),
+            sampler_spec(
+                SamplerRange::new(0, 3).unwrap(),
+                2.5,
+                0,
+                1,
+                SamplerInterpolation::Linear,
+                SamplerLoop::OneShot,
+            ),
+        )
+        .unwrap();
+        assert_eq!(edge.buffer().channel(0).unwrap(), &[Sample::from_raw(100)]);
+
+        let source = raw_source(vec![vec![100; 3]]);
+        let time_varying_amplitude =
+            ControlSignal::samples(FramePosition::new(4), vec![0.0, 0.5, 1.0]).unwrap();
+        let controlled = sampler(
+            &source,
+            &constant(0.0),
+            &time_varying_amplitude,
+            sampler_spec(
+                SamplerRange::new(0, 3).unwrap(),
+                0.0,
+                4,
+                3,
+                SamplerInterpolation::NearestNeighbor,
+                SamplerLoop::OneShot,
+            ),
+        )
+        .unwrap();
+        assert_eq!(
+            controlled.buffer().channel(0).unwrap(),
+            &[0, 50, 100].map(Sample::from_raw)
+        );
+    }
+
+    #[test]
+    fn sampler_nearest_neighbor_uses_ties_to_even_and_forward_loop_wraps_linear_tap() {
+        let source = raw_source(vec![vec![10, 20, 30, 40]]);
+        for (position, expected) in [(0.5, 10), (1.5, 30), (2.5, 30)] {
+            let output = sampler(
+                &source,
+                &constant(0.0),
+                &constant(1.0),
+                sampler_spec(
+                    SamplerRange::new(0, 4).unwrap(),
+                    position,
+                    0,
+                    1,
+                    SamplerInterpolation::NearestNeighbor,
+                    SamplerLoop::OneShot,
+                ),
+            )
+            .unwrap();
+            assert_eq!(
+                output.buffer().channel(0).unwrap(),
+                &[Sample::from_raw(expected)]
+            );
+        }
+        let edge = sampler(
+            &source,
+            &constant(0.0),
+            &constant(1.0),
+            sampler_spec(
+                SamplerRange::new(0, 4).unwrap(),
+                2.5,
+                0,
+                1,
+                SamplerInterpolation::Linear,
+                SamplerLoop::Forward(SamplerRange::new(1, 3).unwrap()),
+            ),
+        )
+        .unwrap();
+        assert_eq!(edge.buffer().channel(0).unwrap(), &[Sample::from_raw(25)]);
+    }
+
+    #[test]
+    fn sampler_forward_and_ping_pong_loops_define_endpoints() {
+        let source = raw_source(vec![vec![10, 20, 30, 40]]);
+        let range = SamplerRange::new(0, 3).unwrap();
+        let render = |mode, start, speed| {
+            sampler(
+                &source,
+                &constant(speed),
+                &constant(1.0),
+                sampler_spec(
+                    SamplerRange::new(0, 4).unwrap(),
+                    start,
+                    0,
+                    7,
+                    SamplerInterpolation::NearestNeighbor,
+                    mode,
+                ),
+            )
+            .unwrap()
+        };
+        let forward = render(SamplerLoop::Forward(range), 0.0, 1.0);
+        assert_eq!(
+            forward.buffer().channel(0).unwrap(),
+            &[10, 20, 30, 10, 20, 30, 10].map(Sample::from_raw)
+        );
+        let reverse = render(SamplerLoop::Forward(range), 2.0, -1.0);
+        assert_eq!(
+            reverse.buffer().channel(0).unwrap(),
+            &[30, 20, 10, 30, 20, 10, 30].map(Sample::from_raw)
+        );
+        let ping_pong = render(SamplerLoop::PingPong(range), 0.0, 1.0);
+        assert_eq!(
+            ping_pong.buffer().channel(0).unwrap(),
+            &[10, 20, 30, 20, 10, 20, 30].map(Sample::from_raw)
+        );
+        let large_step = sampler(
+            &source,
+            &constant(5.0),
+            &constant(1.0),
+            sampler_spec(
+                SamplerRange::new(0, 4).unwrap(),
+                0.0,
+                0,
+                3,
+                SamplerInterpolation::NearestNeighbor,
+                SamplerLoop::Forward(range),
+            ),
+        )
+        .unwrap();
+        assert_eq!(
+            large_step.buffer().channel(0).unwrap(),
+            &[10, 30, 20].map(Sample::from_raw)
+        );
+    }
+
+    #[test]
+    fn sampler_single_frame_loop_holds_and_invalid_shapes_are_rejected() {
+        let source = raw_source(vec![vec![10, 20, 30]]);
+        let one = SamplerRange::new(1, 2).unwrap();
+        for mode in [SamplerLoop::Forward(one), SamplerLoop::PingPong(one)] {
+            let output = sampler(
+                &source,
+                &constant(-100.0),
+                &constant(1.0),
+                sampler_spec(
+                    SamplerRange::new(0, 3).unwrap(),
+                    -30.0,
+                    0,
+                    3,
+                    SamplerInterpolation::Linear,
+                    mode,
+                ),
+            )
+            .unwrap();
+            assert_eq!(
+                output.buffer().channel(0).unwrap(),
+                &[20, 20, 20].map(Sample::from_raw)
+            );
+        }
+        assert_eq!(SamplerRange::new(2, 1), None);
+        assert_eq!(
+            sampler(
+                &source,
+                &constant(1.0),
+                &constant(1.0),
+                sampler_spec(
+                    SamplerRange::new(0, 3).unwrap(),
+                    0.0,
+                    0,
+                    1,
+                    SamplerInterpolation::Linear,
+                    SamplerLoop::Forward(SamplerRange::new(1, 1).unwrap()),
+                ),
+            ),
+            Err(SamplerError::InvalidLoopRange)
+        );
+        assert_eq!(
+            sampler(
+                &source,
+                &constant(1.0),
+                &constant(1.0),
+                sampler_spec(
+                    SamplerRange::new(0, 4).unwrap(),
+                    0.0,
+                    0,
+                    1,
+                    SamplerInterpolation::Linear,
+                    SamplerLoop::OneShot,
+                ),
+            ),
+            Err(SamplerError::InvalidSourceRange)
+        );
+        assert_eq!(
+            sampler(
+                &source,
+                &constant(1.0),
+                &constant(1.0),
+                sampler_spec(
+                    SamplerRange::new(0, 3).unwrap(),
+                    0.0,
+                    0,
+                    1,
+                    SamplerInterpolation::Linear,
+                    SamplerLoop::PingPong(SamplerRange::new(2, 4).unwrap()),
+                ),
+            ),
+            Err(SamplerError::InvalidLoopRange)
+        );
+        let mut non_finite_start = sampler_spec(
+            SamplerRange::new(0, 3).unwrap(),
+            0.0,
+            0,
+            1,
+            SamplerInterpolation::Linear,
+            SamplerLoop::OneShot,
+        );
+        non_finite_start.initial_position = f64::NAN;
+        assert_eq!(
+            sampler(&source, &constant(1.0), &constant(1.0), non_finite_start,),
+            Err(SamplerError::InvalidInitialPosition)
+        );
+    }
+
+    #[test]
+    fn sampler_handles_empty_source_rate_conversion_and_overflow() {
+        let empty = AudioBuffer::silence(2, 0).unwrap();
+        let output = sampler(
+            &empty,
+            &constant(1.0),
+            &constant(1.0),
+            sampler_spec(
+                SamplerRange::new(0, 0).unwrap(),
+                0.0,
+                4,
+                2,
+                SamplerInterpolation::Linear,
+                SamplerLoop::OneShot,
+            ),
+        )
+        .unwrap();
+        assert_eq!(output.buffer().channel_count(), 2);
+        assert!(
+            output
+                .buffer()
+                .channel(0)
+                .unwrap()
+                .iter()
+                .all(|x| *x == Sample::SILENCE)
+        );
+
+        let source = raw_source(vec![(0..8).map(|value| value * 100).collect()]);
+        let mut spec = sampler_spec(
+            SamplerRange::new(0, 8).unwrap(),
+            0.0,
+            0,
+            3,
+            SamplerInterpolation::NearestNeighbor,
+            SamplerLoop::OneShot,
+        );
+        spec.source_rate = SampleRate::new(96_000).unwrap();
+        spec.output_rate = SampleRate::new(48_000).unwrap();
+        let converted = sampler(&source, &constant(1.0), &constant(1.0), spec).unwrap();
+        assert_eq!(
+            converted.buffer().channel(0).unwrap(),
+            &[0, 200, 400].map(Sample::from_raw)
+        );
+
+        let mut bad_position = spec;
+        bad_position.output_start = FramePosition::new(i64::MAX);
+        bad_position.output_frames = FrameCount::new(1);
+        assert_eq!(
+            sampler(&source, &constant(1.0), &constant(1.0), bad_position),
+            Err(SamplerError::PositionOverflow)
+        );
+        assert_eq!(
+            sampler(&source, &constant(f64::MAX), &constant(1.0), spec),
+            Err(SamplerError::InvalidPlaybackRate)
+        );
+        let headroom = sampler(
+            &raw_source(vec![vec![Sample::ONE.raw()]]),
+            &constant(0.0),
+            &constant(2.0),
+            sampler_spec(
+                SamplerRange::new(0, 1).unwrap(),
+                0.0,
+                0,
+                1,
+                SamplerInterpolation::NearestNeighbor,
+                SamplerLoop::OneShot,
+            ),
+        )
+        .unwrap();
+        assert_eq!(
+            headroom.buffer().channel(0).unwrap(),
+            &[Sample::ONE.saturating_add(Sample::ONE)]
+        );
+        let saturated = sampler(
+            &raw_source(vec![vec![Sample::MAX.raw()]]),
+            &constant(0.0),
+            &constant(2.0),
+            sampler_spec(
+                SamplerRange::new(0, 1).unwrap(),
+                0.0,
+                0,
+                1,
+                SamplerInterpolation::Linear,
+                SamplerLoop::OneShot,
+            ),
+        )
+        .unwrap();
+        assert_eq!(saturated.buffer().channel(0).unwrap(), &[Sample::MAX]);
+        let empty_output = sampler(
+            &source,
+            &constant(1.0),
+            &constant(1.0),
+            sampler_spec(
+                SamplerRange::new(0, 8).unwrap(),
+                0.0,
+                0,
+                0,
+                SamplerInterpolation::NearestNeighbor,
+                SamplerLoop::OneShot,
+            ),
+        )
+        .unwrap();
+        assert_eq!(empty_output.buffer().frame_count(), 0);
     }
 
     #[test]
@@ -1921,6 +2650,134 @@ mod tests {
             .render_cached((2, 0), rate, "host", &mut cache)
             .unwrap();
         assert!(cache.stats().renders > before.renders);
+    }
+
+    #[test]
+    fn sampler_graph_hashes_controls_and_reuses_only_identical_results() {
+        let source = Arc::new(
+            PositionedAudio::new(
+                FramePosition::new(500),
+                raw_source(vec![vec![10, 20, 30, 40]]),
+            )
+            .unwrap(),
+        );
+        let make_graph = |rate| {
+            let mut graph = AudioGraph::default();
+            graph
+                .add_node(1, AudioOp::Source(source.clone()), 0, 1)
+                .unwrap();
+            graph.add_node(2, AudioOp::Gain(Sample::ONE), 1, 1).unwrap();
+            graph
+                .add_node(3, AudioOp::ControlSource(constant(rate)), 0, 1)
+                .unwrap();
+            graph
+                .add_node(4, AudioOp::ControlSource(constant(1.0)), 0, 1)
+                .unwrap();
+            graph
+                .add_node(
+                    5,
+                    AudioOp::Sampler(sampler_spec(
+                        SamplerRange::new(0, 4).unwrap(),
+                        0.0,
+                        -5,
+                        3,
+                        SamplerInterpolation::NearestNeighbor,
+                        SamplerLoop::OneShot,
+                    )),
+                    3,
+                    1,
+                )
+                .unwrap();
+            graph.connect(1, 0, 2, 0).unwrap();
+            graph.connect(2, 0, 5, 0).unwrap();
+            graph.connect(3, 0, 5, 1).unwrap();
+            graph.connect(4, 0, 5, 2).unwrap();
+            graph
+        };
+        let graph = make_graph(1.0);
+        assert_eq!(
+            graph.effective_reproducibility((5, 0)),
+            Ok(Reproducibility::Pure)
+        );
+        let uncached = graph.render((5, 0)).unwrap();
+        let mut cache = MemoryRenderCache::default();
+        let cached = graph
+            .render_cached(
+                (5, 0),
+                SampleRate::new(48_000).unwrap(),
+                "native",
+                &mut cache,
+            )
+            .unwrap();
+        assert_eq!(&*cached, &*uncached);
+        let again = graph
+            .render_cached(
+                (5, 0),
+                SampleRate::new(48_000).unwrap(),
+                "native",
+                &mut cache,
+            )
+            .unwrap();
+        assert_eq!(&*again, &*cached);
+        assert_eq!(cache.stats().hits, 6);
+
+        let changed = make_graph(2.0);
+        let output = changed
+            .render_cached(
+                (5, 0),
+                SampleRate::new(48_000).unwrap(),
+                "native",
+                &mut cache,
+            )
+            .unwrap();
+        assert_ne!(&*output, &*cached);
+        assert_eq!(cache.stats().misses, 6);
+    }
+
+    #[test]
+    fn sampler_render_key_parameters_cover_every_output_setting() {
+        let base = sampler_spec(
+            SamplerRange::new(1, 5).unwrap(),
+            1.25,
+            -2,
+            8,
+            SamplerInterpolation::Linear,
+            SamplerLoop::Forward(SamplerRange::new(2, 4).unwrap()),
+        );
+        let base_key = op_key(&AudioOp::Sampler(base), base.output_rate);
+        let mut variants = Vec::new();
+
+        let mut changed = base;
+        changed.source_range = SamplerRange::new(0, 5).unwrap();
+        variants.push(changed);
+        let mut changed = base;
+        changed.initial_position = 1.5;
+        variants.push(changed);
+        let mut changed = base;
+        changed.output_start = FramePosition::new(-1);
+        variants.push(changed);
+        let mut changed = base;
+        changed.output_frames = FrameCount::new(9);
+        variants.push(changed);
+        let mut changed = base;
+        changed.source_rate = SampleRate::new(44_100).unwrap();
+        variants.push(changed);
+        let mut changed = base;
+        changed.output_rate = SampleRate::new(44_100).unwrap();
+        variants.push(changed);
+        let mut changed = base;
+        changed.interpolation = SamplerInterpolation::NearestNeighbor;
+        variants.push(changed);
+        let mut changed = base;
+        changed.loop_mode = SamplerLoop::PingPong(SamplerRange::new(2, 4).unwrap());
+        variants.push(changed);
+
+        for variant in variants {
+            assert_ne!(
+                op_key(&AudioOp::Sampler(variant), variant.output_rate),
+                base_key
+            );
+        }
     }
     #[test]
     fn sine_length_amplitude_and_fractional_frequency() {
