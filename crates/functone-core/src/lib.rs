@@ -159,6 +159,21 @@ pub enum PcmFormat {
     Pcm16,
     Pcm24,
 }
+impl PcmFormat {
+    pub const fn bits_per_sample(self) -> u16 {
+        match self {
+            Self::Pcm16 => 16,
+            Self::Pcm24 => 24,
+        }
+    }
+}
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct WavInfo {
+    pub sample_rate: SampleRate,
+    pub channels: usize,
+    pub frames: usize,
+    pub format: PcmFormat,
+}
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum WavError {
     InvalidData,
@@ -234,6 +249,16 @@ pub fn decode_wav(bytes: &[u8]) -> Result<(AudioBuffer, SampleRate, PcmFormat), 
     if bytes.get(0..4) != Some(b"RIFF") || bytes.get(8..12) != Some(b"WAVE") {
         return Err(WavError::InvalidData);
     }
+    let riff_size = u32::from_le_bytes(
+        bytes
+            .get(4..8)
+            .ok_or(WavError::InvalidData)?
+            .try_into()
+            .map_err(|_| WavError::InvalidData)?,
+    ) as usize;
+    if riff_size.checked_add(8) != Some(bytes.len()) {
+        return Err(WavError::InvalidData);
+    }
     let mut pos = 12_usize;
     let mut fmt = None;
     let mut data = None;
@@ -303,6 +328,16 @@ pub fn decode_wav(bytes: &[u8]) -> Result<(AudioBuffer, SampleRate, PcmFormat), 
         SampleRate::new(rate).ok_or(WavError::InvalidSampleRate)?,
         format,
     ))
+}
+
+pub fn inspect_wav(bytes: &[u8]) -> Result<WavInfo, WavError> {
+    let (buffer, sample_rate, format) = decode_wav(bytes)?;
+    Ok(WavInfo {
+        sample_rate,
+        channels: buffer.channel_count(),
+        frames: buffer.frame_count(),
+        format,
+    })
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -458,5 +493,36 @@ mod tests {
                 &[Sample::NEG_ONE, Sample::SILENCE, positive_one_quantized]
             );
         }
+    }
+    #[test]
+    fn wav_saturates_internal_headroom_and_rejects_malformed_inputs() {
+        let b = AudioBuffer::from_channels(vec![vec![Sample::MAX, Sample::MIN]]).unwrap();
+        let encoded = encode_wav(&b, SampleRate::new(48_000).unwrap(), PcmFormat::Pcm16).unwrap();
+        let (decoded, _, _) = decode_wav(&encoded).unwrap();
+        assert_eq!(
+            decoded.channel(0).unwrap(),
+            &[Sample::from_pcm16(i16::MAX), Sample::NEG_ONE]
+        );
+        for bad in [&b""[..], &b"RIFF\0\0\0\0WAVE"[..], &encoded[..20]] {
+            assert!(decode_wav(bad).is_err());
+        }
+        let mut unsupported = encoded.clone();
+        unsupported[20] = 3;
+        unsupported[21] = 0;
+        assert!(decode_wav(&unsupported).is_err());
+        let mut bad_size = encoded.clone();
+        bad_size[4..8].copy_from_slice(&u32::MAX.to_le_bytes());
+        assert!(decode_wav(&bad_size).is_err());
+        let mut truncated = encoded.clone();
+        truncated.pop();
+        assert!(decode_wav(&truncated).is_err());
+    }
+    #[test]
+    fn frame_ranges_are_half_open() {
+        let r = FrameRange::new(FramePosition::new(-3), FramePosition::new(2)).unwrap();
+        assert_eq!(r.count(), FrameCount::new(5));
+        assert_eq!(r.start().get(), -3);
+        assert_eq!(r.end().get(), 2);
+        assert!(FrameRange::new(FramePosition::new(1), FramePosition::new(0)).is_none());
     }
 }

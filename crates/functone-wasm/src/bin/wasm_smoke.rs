@@ -1,17 +1,10 @@
-use functone_core::{FrameCount, Q28_SCALE, Sample, SampleRate};
+#[path = "../../../functone-core/tests/exact_vectors.rs"]
+mod exact_vectors;
+use functone_core::{FrameCount, Sample, SampleRate};
 use functone_dsp::{SineSpec, sine};
 
 fn main() {
-    assert_eq!(
-        Sample::from_raw(3)
-            .saturating_mul(Sample::from_raw(Q28_SCALE as i32 / 2))
-            .raw(),
-        2
-    );
-    assert_eq!(
-        Sample::from_raw(i32::MAX).saturating_add(Sample::ONE).raw(),
-        i32::MAX
-    );
+    exact_vectors::verify_exact_vectors();
     let audio = sine(SineSpec {
         frequency_hz: 440.5,
         amplitude: Sample::ONE,
