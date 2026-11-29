@@ -60,7 +60,10 @@ smoke vectors; unknown-unknown build; Nix check.
   Pure classification. No gate/expander, Linear Phase, True Peak,
   oversampling, multiband or convolution processing.
 - M4.5: analysis modules and additional data types.
-- M4.6: MIDI import/export.
+- M4.6 (approved): SMF Format 0/1 PPQ import/export in `functone-seq`, exact
+  rational beat/tempo mapping, provenance and unsupported-event diagnostics,
+  strict-by-default pitch/time conversion, explicit loss reports and
+  deterministic output; no realtime/device MIDI.
 - M5: project persistence, Git LFS, change-triggered rendering.
 - M6: WebUI, playback of rendered outputs, browser WASM subset.
 - M7: HTTP API/MCP, analysis and external harnesses. Machine-readable operations should exist from early milestones, not only M7.
@@ -139,6 +142,17 @@ PCM16/24 WAV. Preserve M0–M4.3. Run fmt, strict Clippy, Debug/Release workspac
 tests, unknown-unknown WASM build, WASI Debug/Release Wasmtime smoke, exact
 shared vectors, Pure numerical tolerance tests, and `nix flake check`. Browser
 execution remains deferred to M6. M4.5 and later are out of scope.
+
+### M4.6 acceptance checks
+
+Implement the approved MIDI decisions in DECISIONS.md and `MIDI_M4_6.md`.
+Test Format 0/1, PPQ and rational tempo mapping, note pairing/provenance,
+velocity-zero Note On, unsupported-event diagnostics, strict and approximate
+pitch/time export, deterministic bytes, malformed data, resource limits,
+semantic round trips and sequence/audio integration. Run fmt, strict Clippy,
+workspace Debug/Release tests, unknown-unknown WASM build, WASI Debug/Release
+exact smoke tests and `nix flake check`. Preserve M0–M4.5; M5+ is out of
+scope.
 
 ### M4.5 acceptance checks
 

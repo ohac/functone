@@ -13,7 +13,6 @@ Before project milestones:
 - Cross-process Pure compatibility fingerprints and persistent cache policy.
 - A project-wide tolerance policy for future approximate metrics beyond the
   module-specific Pure comparison rules already documented for M3/M4.4/M4.5.
-- MIDI import/export mapping and round-trip policy (M4.6).
 - External process/WASM plugin protocols and security boundaries.
 - License copyright holder and year; trademark review; final tagline. GitHub
   and crates.io name availability for functone have been checked.
@@ -51,7 +50,8 @@ limits; signal-level noise-floor/dynamic-range heuristics; Mono/Stereo-only
 loudness with explicit mapping, integrated/momentary/short-term/LRA semantics,
 and True Peak reported as not measured; explicit Analysis-to-Control; mixed
 multi-output graph values; and Exact explicit peak normalization. See
-DECISIONS.md, ARCHITECTURE.md, and DSP_M4_5.md. M4.6 MIDI mapping remains open
-and is not part of this milestone.
+DECISIONS.md, ARCHITECTURE.md, DSP_M4_5.md, and MIDI_M4_6.md. MIDI conversion
+to M4.2 rational sequence types is resolved; remaining M4.6 exclusions are
+listed in MIDI_M4_6.md.
 
 M0 may propose toolchain/CI/dependency choices, documenting rationale. Do not block infrastructure on later DSP questions. If an M0 choice affects public API or later numeric semantics, defer it.

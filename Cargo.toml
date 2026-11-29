@@ -17,6 +17,7 @@ rust-version = "1.85"
 [workspace.dependencies]
 sha2 = "0.10"
 rustfft = "6.4"
+midly = { version = "0.5.3", default-features = false, features = ["std"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

@@ -1,5 +1,14 @@
 # Architecture
 
+## MIDI boundary (M4.6)
+
+`functone-seq::midi` parses and generates SMF byte slices and returns
+sequence-domain values with track/channel provenance and structured
+diagnostics. Filesystem access remains at the caller. MIDI tracks remain
+separate sequence tracks, and tempo maps to the existing rational `TempoMap`.
+Import does not render or select an instrument. Export reports losses and
+uses deterministic event ordering. Core remains free of MIDI concepts.
+
 ## M0 workspace (proposed)
 
 ```text

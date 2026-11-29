@@ -14,7 +14,7 @@ M4.5's analysis definitions and resource limits are in [DSP_M4_5.md](docs/DSP_M4
 
 License intent: MIT. Copyright holder/year must be confirmed before public release.
 
-## Development (M4.5)
+## Development (M4.6)
 
 The workspace uses Rust 1.85.1 (edition 2024). On NixOS, enter the pinned
 development environment with `nix develop`; it provides Rust, Cargo, rustfmt,
@@ -84,8 +84,8 @@ oscillators using:
 cargo run -p functone-seq --example m4_2_music -- ./m4_2_music.wav
 ```
 
-The example writes PCM24 WAV. CLI commands are unchanged; MIDI conversion
-remains planned for M4.6.
+The example writes PCM24 WAV. CLI commands are unchanged; MIDI interchange is
+provided by the M4.6 `functone-seq` API and example below.
 
 M4.3 adds the in-memory multichannel sampler to the DSP graph. The sampler
 supports explicit source/output sample rates, variable forward and reverse
@@ -143,3 +143,16 @@ waveforms or spectrograms. Loudness reports Integrated, Momentary,
 Short-term, and Loudness Range separately; True Peak is explicitly marked as
 not measured. FFT and loudness results are Pure and not promised bit-identical
 across execution environments.
+
+M4.6 provides Standard MIDI File Format 0/1 import and export at the
+`functone-seq` boundary. It preserves track/channel provenance and maps MIDI
+ticks to rational beats. MIDI remains an interchange format. Run the
+self-contained MIDI round-trip and PCM24 render example with:
+
+```sh
+cargo run -p functone-seq --example m4_6_midi -- ./m4_6_output
+cargo run -p functone-seq --example m4_6_midi -- ./m4_6_output input.mid
+```
+
+The second form imports a supplied file. Conversion and loss rules are in
+[MIDI_M4_6.md](docs/MIDI_M4_6.md).

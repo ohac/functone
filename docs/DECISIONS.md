@@ -1,5 +1,26 @@
 # Decisions and design direction
 
+## M4.6 — Standard MIDI File interoperability
+
+- MIDI is an interchange boundary in `functone-seq`, not an internal pitch or
+  time model. SMF Format 0/1 with PPQ is supported; Format 2, SMPTE and device
+  I/O are excluded.
+- Absolute ticks map exactly to normalized rational beats. Tempo uses the
+  rational `60_000_000 / microseconds_per_quarter` BPM and defaults to 120.
+  Conflicts at a shared tick resolve by ascending track and event order, with
+  the last event taking effect.
+- Import preserves track/channel/note provenance. Repeated same-pitch Note On
+  events pair FIFO within each track/channel. Velocity maps to velocity/127;
+  Note Off velocity is preserved as provenance, not used as amplitude.
+- Default import pitch mapping is 12-TET A4=440Hz. Export is strict by
+  default for pitch and tick positions; explicit approximation reports
+  semitone cents error, velocity error, tempo quantization and PPQ timing
+  error. Note Off precedes Note On at a shared tick; zero-length notes fail.
+- Unsupported events are counted and located in diagnostics. MIDI cannot
+  preserve render tails, arbitrary control signals, or Note Duration
+  separately from Gate Duration. Precise byte and malformed-data rules live
+  in `MIDI_M4_6.md`.
+
 ## Confirmed
 - Rust implementation; MIT license intended.
 - Offline-only rendering, no realtime processing requirements. Recording uses a separate tool.

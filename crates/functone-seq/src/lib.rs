@@ -7,6 +7,8 @@ use functone_core::{AudioBuffer, FrameCount, FramePosition, PositionedAudio, Sam
 use functone_dsp::{Reproducibility, mix};
 use std::cmp::Ordering;
 
+pub mod midi;
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum RationalError {
     ZeroDenominator,
@@ -263,6 +265,10 @@ impl TempoMap {
         &self.changes
     }
 
+    pub const fn base_bpm(&self) -> Bpm {
+        self.base_bpm
+    }
+
     pub fn frame_at(&self, position: BeatPosition) -> Result<FramePosition, TempoError> {
         if position.rational().numerator == 0 {
             return Ok(FramePosition::new(0));
@@ -516,6 +522,22 @@ impl NoteEvent {
             pitch,
             amplitude,
         })
+    }
+
+    pub const fn start(&self) -> BeatPosition {
+        self.start
+    }
+    pub const fn note_duration(&self) -> BeatDuration {
+        self.note_duration
+    }
+    pub const fn gate_duration(&self) -> BeatDuration {
+        self.gate_duration
+    }
+    pub const fn pitch(&self) -> Pitch {
+        self.pitch
+    }
+    pub const fn amplitude(&self) -> f64 {
+        self.amplitude
     }
 }
 
