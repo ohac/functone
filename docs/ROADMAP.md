@@ -46,7 +46,13 @@ smoke vectors; unknown-unknown build; Nix check.
   direct-Hz pitches; polyphonic note events planned into per-note controls and
   positioned audio for Mix Matrix summation. No MIDI, tempo ramps, or realtime
   voice management.
-- M4.3: sampler.
+- M4.3 (approved): in-memory multichannel sampler over AudioBuffer/PositionedAudio,
+  with explicit source/output rates, source range and local start, positioned
+  output, frame count, positive/zero/negative and time-varying playback rate,
+  linear amplitude control, Nearest Neighbor/Linear interpolation, and One
+  Shot/Forward/Ping Pong loops. Integrate with the Audio DAG and M4.2
+  per-note sequencing/tuning without adding musical types to DSP. No file I/O
+  in portable DSP, band-limited resampling, loop crossfade, or gate release.
 - M4.4: EQ, filters and dynamics.
 - M4.5: analysis modules and additional data types.
 - M4.6: MIDI import/export.
@@ -96,3 +102,20 @@ Run fmt, strict Clippy, debug/release workspace tests, unknown-unknown WASM
 build, WASI Debug/Release Wasmtime execution with shared Exact vectors, and
 `nix flake check`. Browser execution remains deferred to M6. M4.3 and later
 are out of scope.
+
+### M4.3 acceptance checks
+
+Implement the approved sampler decisions in DECISIONS.md and ARCHITECTURE.md.
+Test same-rate 1.0 Nearest Neighbor PCM preservation; variable, zero, positive,
+and negative playback rates; amplitude controls; both interpolation methods;
+multichannel input; source/output positioning and differing explicit sample
+rates; One Shot range edges; Forward and Ping Pong loop boundaries, reverse
+playback, large steps, one-frame loops and invalid empty/out-of-range loops;
+overflow and empty input; Pure classification, cache invalidation/hits and
+cached/uncached identity. Exercise exact sampler vectors in Native Debug and
+Release and WASI Debug and Release. Add a self-contained audible WAV example,
+optionally accepting an external WAV, with speed changes, reverse, loops,
+envelope, and M4.2 note/tuning use. Preserve M0–M4.2. Run fmt, strict Clippy,
+workspace Debug/Release tests, unknown-unknown WASM build, WASI Debug/Release
+Wasmtime execution, and `nix flake check`. Browser execution remains deferred
+to M6. M4.4 and later are out of scope.

@@ -158,3 +158,48 @@
   classification and `RenderedSequence` propagates the weakest classification
   across the voice and tuning dependencies. Empty output is Exact. The model
   has no voice stealing, realtime scheduling, or MIDI note numbering.
+
+## M4.3 — sampler
+- A sampler is an ordinary offline DSP operation over an in-memory
+  `AudioBuffer`; a graph node can consume any `PositionedAudio` output,
+  including audio rendered by another DSP. File access and WAV decoding stay
+  outside DSP. The source's timeline start is not its local sample coordinate:
+  sampler ranges index the source buffer from frame zero, while output
+  placement has a separate timeline start.
+- Sampler configuration specifies a half-open source range, initial local
+  source position, output start and frame count, source and output sample
+  rates, interpolation, and loop mode. Sample-rate conversion is explicit in
+  the sampler: source frames per output frame are `playback_rate *
+  source_rate / output_rate`; playback rate 1.0 preserves playback speed
+  while the explicit rate ratio accounts for differing sample rates.
+- Playback rate and linear amplitude are `ControlSignal`s evaluated at each
+  absolute output frame. Playback rate may be positive, zero, or negative;
+  the source read head starts at the configured local position, reads before
+  advancing, then advances by that frame's rate. Amplitude is a linear
+  multiplier with 1.0 as unity. Output retains source channel count.
+- Nearest Neighbor chooses an integer source frame with nearest-even ties.
+  Linear interpolation blends adjacent Q4.28 values in `f64`, multiplies by
+  amplitude, then quantizes and saturates once to Q4.28 using the existing
+  nearest-even rule. It does not normalize or reduce internal headroom.
+  One Shot returns silence for each out-of-range interpolation tap; linear
+  interpolation at a range edge therefore blends with silence. Neither mode
+  is band-limited, so playback that skips source frames may alias.
+- Forward Loop and Ping Pong Loop use non-empty half-open subranges contained
+  within the source range. Loop mapping applies from the initial position.
+  Forward mapping wraps modulo range length; Ping Pong reflects over sample
+  endpoints without duplicating the turnaround endpoint (period
+  `2 * (length - 1)`). A one-frame loop holds its sample; an empty loop is
+  invalid. Linear interpolation at Forward Loop's end wraps its second tap to
+  the loop start; Ping Pong interpolation follows the reflected coordinate.
+  One Shot has no loop range. Crossfade and gate-based loop release are out.
+- The sampler is Pure because fractional read-head accumulation and
+  interpolation use floating point. Nearest Neighbor at equal source/output
+  rates and constant playback rate 1.0 preserves each Q4.28 source bit exactly
+  in output; this tested subcase does not upgrade the general node
+  classification. Render Keys include all sampler configuration; audio and
+  both controls are ordered graph inputs and contribute their hashes. Sampler
+  nodes use the existing Pure same-process/environment cache policy.
+- In `functone-seq`, target Hz divided by the sample's declared reference Hz
+  supplies a note's playback-rate multiplier. Musical pitch resolution stays
+  in sequencing; sampler DSP remains frame/rate based. Per-note rendering
+  retains independent positioned voices and explicit mixing.

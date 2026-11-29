@@ -52,3 +52,13 @@ mapping is Exact when it succeeds. Tuning frequency calculation uses
 floating-point ratios/powers and is Pure. A sequenced render inherits its
 voice renderer's audio classification; integer frame bookkeeping does not
 upgrade a Pure sound source to Exact.
+
+M4.3 sampling is Pure because its read-head position and linear interpolation
+use floating point. The output key includes the source audio hash, source and
+output sample rates, local range/start position, output placement/length,
+interpolation and loop configuration; ordered playback-rate and amplitude
+Control hashes are graph inputs. Pure cache reuse follows the existing
+same-process runtime-identity policy. At equal rates with constant 1.0 speed,
+Nearest Neighbor reads integer source positions and preserves PCM bits exactly;
+this verified special case does not change the sampler's general Pure class.
+The sampler is not band-limited, so faster playback may alias.

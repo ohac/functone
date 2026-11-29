@@ -149,3 +149,42 @@ Matrix. A `RenderedVoice` supplies its intrinsic classification; the
 pitch/tuning resolution. Degree lookup is Pure, direct-Hz planning and
 integer-time mapping are Exact. No MIDI, realtime voice limits, or event-loop
 scheduling is added.
+
+## Sampler (M4.3)
+
+The sampler is a DSP transform over an in-memory `AudioBuffer`; a typed Audio
+graph input may provide a `PositionedAudio` from a fixed source or another
+DSP. The source timeline position is ignored for local sample indexing. A
+validated half-open source range and an initial local position define the
+read region; output start and length independently define timeline placement.
+Output channel count is inherited from the source.
+
+Source and output sample rates are explicit. For each output frame the read
+head advances by `playback_rate * source_rate / output_rate` source frames.
+Playback rate is a per-frame Control value: 1 preserves speed, 0 holds the
+current location, positive values move forward, and negative values move
+backward. The read occurs before advancing; controls are sampled at the
+absolute output frame. This is explicit sample-rate conversion inside the
+sampler, with no implicit graph conversion.
+
+Nearest Neighbor chooses the nearest source frame with ties-to-even. Linear
+interpolation uses adjacent raw Q4.28 samples, treats missing One Shot taps as
+silence, applies linear amplitude, and quantizes/saturates once per output
+sample using the Q4.28 ties-to-even rule. The operation does not normalize.
+Neither method applies an anti-alias filter; playback that skips source frames
+can alias.
+
+One Shot reads only the source range and yields silence outside it. Forward
+Loop and Ping Pong Loop map positions into an explicitly nested, non-empty
+half-open range. Forward Loop wraps modulo its frame length and wraps the
+linear interpolation tap at the end. Ping Pong reflects without repeating
+turnaround endpoints; a one-frame loop holds its only sample. Empty loop
+ranges are rejected. Initial positions are mapped into the chosen loop. No
+crossfade or gate-triggered release behavior is implemented. Fractional
+read-head accumulation makes sampler nodes Pure; same-rate, 1.0 playback with
+Nearest Neighbor is nevertheless bit-exact and covered by a shared vector.
+
+`functone-seq` can drive a sampler per note: target Hz divided by the
+recorded reference Hz sets the playback-rate multiplier. Note/tuning resolution
+stays outside DSP. Examples decode optional WAV input in the native example
+program only; neither core nor DSP accesses files.

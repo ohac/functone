@@ -12,7 +12,7 @@ See [architecture](docs/ARCHITECTURE.md), [decisions](docs/DECISIONS.md), [repro
 
 License intent: MIT. Copyright holder/year must be confirmed before public release.
 
-## Development (M4.2)
+## Development (M4.3)
 
 The workspace uses Rust 1.85.1 (edition 2024). On NixOS, enter the pinned
 development environment with `nix develop`; it provides Rust, Cargo, rustfmt,
@@ -84,3 +84,26 @@ cargo run -p functone-seq --example m4_2_music -- ./m4_2_music.wav
 
 The example writes PCM24 WAV. CLI commands are unchanged; MIDI conversion
 remains planned for M4.6.
+
+M4.3 adds the in-memory multichannel sampler to the DSP graph. The sampler
+supports explicit source/output sample rates, variable forward and reverse
+playback, Nearest Neighbor or Linear interpolation, One Shot/Forward/Ping Pong
+loops, and playback-rate/amplitude controls. Generate self-contained sampler
+WAV examples (including a sequenced sample melody) with:
+
+```sh
+cargo run -p functone-seq --example m4_3_sampler -- ./m4_3_output
+```
+
+To use a supported PCM16/PCM24 WAV as the source instead of the built-in
+generated sample, pass its path after the output directory:
+
+```sh
+cargo run -p functone-seq --example m4_3_sampler -- ./m4_3_output input.wav
+```
+
+The example emits PCM24 files for 1x/half/double/reverse playback, loops,
+controlled playback rate, an envelope, and M4.2 note sequencing. Portable
+libraries only decode WAV byte slices; the example owns file access. Linear
+and nearest-neighbor playback are not band-limited and can alias when the
+source is played faster.

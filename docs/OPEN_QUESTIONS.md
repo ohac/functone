@@ -31,4 +31,10 @@ within-period ratios; direct-Hz pitches; note/gate duration rules; polyphonic
 note plans converted one way to positioned rendered voices and Mix Matrix
 summation. See DECISIONS.md and ARCHITECTURE.md.
 
+Resolved for M4.3: sampler source/output range and position semantics,
+explicit sample-rate handling, per-frame playback-rate/amplitude controls,
+Nearest Neighbor/Linear interpolation and quantization, One Shot/Forward/Ping
+Pong loop endpoints and short-loop behavior, Pure classification, and
+sequencer playback-rate derivation. See DECISIONS.md and ARCHITECTURE.md.
+
 M0 may propose toolchain/CI/dependency choices, documenting rationale. Do not block infrastructure on later DSP questions. If an M0 choice affects public API or later numeric semantics, defer it.
