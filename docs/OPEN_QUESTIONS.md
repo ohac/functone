@@ -86,10 +86,9 @@ Before project milestones:
   frame rounding, optional Tuning for empty or Hertz-only sequences, preserving
   logical output extents, and representing note-local fields in Runtime
   bindings.
-- Whether `note_gate` needs a dedicated lazy ControlSignal representation for
-  allocation-free evaluation and full u64 frame-count coverage. A Step curve
-  represents ordinary signed-frame gates exactly, but current controls use
-  signed frame positions and store point arrays.
+- Whether profiling later justifies an allocation-free lazy ControlSignal
+  variant for `note_gate`; the specified three-point Step Curve expresses its
+  exact value over the full signed FramePosition domain with O(1) storage.
 - How per-note Voice Graph expansion is composed with the existing flat
   Runtime DAG, including positioned Audio placement and logical silence
   ranges; existing `mix()` only derives range from nonempty positioned inputs.

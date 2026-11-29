@@ -171,10 +171,12 @@ specified, but are not implemented. Tuning, Tempo Map, Ratio, Time Position,
 default resolution and absolute-frame rounding policies are also specified.
 Sequence Renderer and ordinary Voice Graph integration are now specified,
 including per-note bindings, positioned tails, output extents, cache inputs and
-reproducibility propagation; runtime time-coordinate APIs, exact lazy Gate
-Control, and render orchestration remain open. Persistent named IDs, per-kind
-namespaces, structured references, and separate definition/instance provenance are
-documented policies; detailed schemas and resolution are still being designed.
+reproducibility propagation. Project Control Definitions now specify
+Constant, Curve and Samples signals, frame/seconds/beat coordinates,
+conversion and hash semantics; implementation and render orchestration remain
+open. Persistent named IDs, per-kind namespaces, structured references, and
+separate definition/instance provenance are documented policies; detailed
+schemas and resolution are still being designed.
 Numeric policy distinguishes lossless Project values from explicit Runtime
 quantization and keeps canonical JSON independent from Render Keys. See
 [architecture](docs/ARCHITECTURE.md#project-data-and-serialization-policy-m51),

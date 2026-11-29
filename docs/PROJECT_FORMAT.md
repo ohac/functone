@@ -204,7 +204,7 @@ DSP/runtime functionality:
 | `reverse` | `AudioOp::Reverse` | Per-channel frame reversal. |
 | `mix_matrix` | `AudioOp::Mix` | Variable ordered Audio inputs and explicit matrix. |
 | `sine` | `AudioOp::Sine` | Static oscillator. |
-| `control_source` | `AudioOp::ControlSource` | Constant/curve/sample Control. |
+| `control_source` | `AudioOp::ControlSource` | Builds a Control from a `control_definition` parameter. |
 | `controlled_sine` | `AudioOp::ControlledSine` | Control frequency/amplitude. |
 | `additive` | `AudioOp::Additive` | Control amplitude input. |
 | `control_gain` | `AudioOp::ControlGain` | Audio plus Control; distinct from `gain`. |
@@ -341,6 +341,8 @@ matrices; there is no general Matrix type. Rectangularity and dimensions are
 operation-specific constraints. Enum choices must be unique. Enum ordering,
 empty-enum validity, and the full built-in type catalog remain to be specified.
 No user-defined Record or Union type is introduced initially.
+The `control_definition` built-in structured type is specified in the Control
+Signal Definition section; other built-in type schemas remain component work.
 
 Semantic Parameter Types may distinguish values with identical JSON forms:
 
@@ -1355,15 +1357,11 @@ context. It produces a Control whose value at Voice-local integer frame `f`
 is 0 when `f < 0`, 1 when `0 <= f < gate_frames`, and 0 when
 `f >= gate_frames`; the interval is half-open and a zero-frame Gate is all
 zero. It does not synthesize an envelope. The Voice Graph decides how to use
-the Gate. Existing `ControlSignal` constants, Step/Linear curves and samples
-were checked: a Step curve can represent this exactly for representable
-gate endpoints by placing transitions at local frames -1, 0 and
-`gate_frames` (or using constant zero when Gate is zero), since curves hold
-their endpoint values. However, the present API has no dedicated lazy Gate
-variant, and very large unsigned frame counts may exceed its signed control
-coordinate. An exact, allocation-free representation and its interaction
-with Voice evaluation are Runtime/API design requirements, not implemented
-here.
+the Gate. The exact bounded-size Step-curve representation, including
+`gate_frames` above the signed coordinate maximum, is specified in the
+Control Signal section. The current Control API can express it on its signed
+`FramePosition` query domain; an allocation-free dedicated variant is only a
+future optimization if profiling warrants it.
 
 ### Voice inputs and time coordinates
 
@@ -1439,12 +1437,13 @@ design step. A Project-layer orchestrator and/or additive sequence/runtime
 APIs may be needed; no single flat DSP DAG operation is presumed to cover
 all orchestration.
 
-The existing step envelope can express `note_gate` exactly for signed-frame
-representable gates, but it is stored as points and uses f64 Control values.
-A dedicated Gate Control representation would avoid per-voice point
-allocation and remove the unsigned/signed range mismatch. Its public shape,
-hash encoding and cache identity must be designed together if needed.
-Positioning may be performed by the sequence orchestration layer using
+The existing Step envelope can express `note_gate` exactly with at most three
+points across the full signed `FramePosition` domain, including larger u64
+Gate durations; no per-frame sample array or dedicated semantic variant is
+needed. A dedicated lazy representation could avoid a small point-vector
+allocation, but is optional and would need hash/cache integration if profiling
+later justifies it. Positioning may be performed by the sequence
+orchestration layer using
 `PositionedAudio` and Mix, or by explicit Runtime operations; that choice is
 not fixed here.
 
@@ -1549,3 +1548,254 @@ Tempo Map, Voice Graph and the containing Graph Definition must exist. It
 does not establish any implicit operation port names. Sequence Renderer,
 note-field/gate execution, positioned orchestration and Runtime expansion are
 specified as design only and have not been implemented.
+
+## Control Signal Definition
+
+### Model and reuse
+
+Control is a scalar, typed signal over the frame-based execution coordinate,
+not an automation-only subsystem. The Project stores a static Control
+Definition; Runtime uses the existing `ControlSignal`. Audio-like
+multichannel Control is not introduced. There is no root `controls` map:
+Control is produced by ordinary Primitive Nodes and reused/composed through
+Graph Definitions, Graph Instances, Parameters, and typed Ports.
+
+The built-in Parameter Type is `builtin/control_definition`, represented by
+the JSON object `{"kind":"builtin","name":"control_definition"}`. A
+Control Definition is plain structured data bound as a whole by the existing
+Static Binding forms; its interior is not
+recursively interpreted as Bindings and supports no expression evaluation.
+Its tagged variants have fixed field order with `kind` first:
+
+| `kind` | Fields, in canonical order | Runtime behavior |
+| --- | --- | --- |
+| `constant` | `kind`, `value` | Finite f64 returned at every frame |
+| `curve` | `kind`, `time`, `points` | Frame-positioned Envelope; endpoint values are held outside its points |
+| `samples` | `kind`, `start`, `values` | Per-frame values on a half-open range; zero outside |
+
+The Project Operation is `control_source`, with a required `definition`
+Parameter of type `builtin/control_definition`, no inputs, and one Control
+output named `control`. This is the Project catalog contract, independent of
+Rust variants and cache module IDs. It maps to existing
+`AudioOp::ControlSource(ControlSignal)`, which has zero inputs, one output,
+produces `PortType::Control`, hashes the Control's canonical content as
+parameters, and uses the Control's intrinsic reproducibility. Existing
+control-source caching therefore differentiates changed Control content
+through that canonical hash, without making Project JSON bytes the Render
+Key. The control-source parameter/default and Port mapping must be included
+in the single Operation Catalog when implemented.
+
+### Constant and Constant Signal Binding
+
+A `constant` Control Definition has required `value: f64`, which is finite.
+It has no finite start or length and returns the same value at all frame
+positions. This is distinct from the `constant` Signal Binding: in a
+Control Definition the value is a direct f64 literal; in a Signal Binding it
+is a Static Binding that resolves to f64. The Signal Binding creates a
+Constant Control directly and does not require a `control_source` Node.
+Normalization never converts one Project form into the other, even though
+both may lower to equivalent Runtime Control Signals.
+
+```json
+{
+  "kind":"primitive",
+  "op":"control_source",
+  "parameters":{
+    "definition":{
+      "kind":"literal",
+      "value":{"kind":"constant","value":440.0}
+    }
+  },
+  "inputs":{}
+}
+```
+
+### Curve and Control Point
+
+A `curve` has required `time` and nonempty ordered `points`. Points have
+required fields in canonical order `at`, `value`, `interpolation`; there is
+no persistent point ID. `value` is a finite f64 and `interpolation` is
+`step` or `linear`. Positions must be strictly increasing; duplicates are
+invalid. A point's interpolation applies from that point toward the next:
+Step holds its value until the next point; Linear interpolates between the
+two values and the next point's own value is used at its position. Step and
+Linear segments may coexist. The final point retains its explicitly stored
+interpolation even though it has no following segment. No sorting, merging,
+or final-point rewriting occurs during normalization.
+
+Before the first point, the first value is held; after the last, the last is
+held. A single-point Curve is valid and constant over all frame positions.
+Curve has no finite signal length and no configurable extrapolation fields.
+This differs from Constant only in its stored representation/hash and from
+Samples in its endpoint-hold behavior.
+
+`time` selects one coordinate system for the entire Curve:
+
+| `time` | Object | `at` representation | Resolution |
+| --- | --- | --- | --- |
+| Frame | `{"kind":"frame"}` | signed i64 decimal string | Direct frame coordinate at the Project sample rate |
+| Seconds | `{"kind":"seconds"}` | Rational seconds string | Convert each absolute point position using `roundEven(seconds × sample_rate)` |
+| Beat | `{"kind":"beat","tempo_map":"main"}` | Rational beat string | Requires the explicit Tempo Map; map beat zero is time/frame zero and each absolute point is mapped using existing TempoMap rules |
+
+All forms allow negative positions. Beat Curves require an explicit valid
+Tempo Map reference; they do not inherit Project defaults, Sequence Renderer
+tempo, or its Performance Tempo Map. Curve placement/origin is not added.
+Within a Sequence Renderer Voice, the curve runs in that Voice's local frame
+coordinate. Renderer Placement and Tempo Origin are not applied implicitly.
+External signals retain the Voice-local semantics specified above.
+
+Frame example:
+
+```json
+{
+  "kind":"curve",
+  "time":{"kind":"frame"},
+  "points":[
+    {"at":"0","value":0.0,"interpolation":"linear"},
+    {"at":"48000","value":1.0,"interpolation":"step"}
+  ]
+}
+```
+
+Seconds example:
+
+```json
+{
+  "kind":"curve",
+  "time":{"kind":"seconds"},
+  "points":[
+    {"at":"0/1","value":0.0,"interpolation":"linear"},
+    {"at":"1/1","value":1.0,"interpolation":"step"}
+  ]
+}
+```
+
+Seconds and Beat positions are converted to integer frame coordinates
+before evaluating Runtime interpolation. Thus Linear always means linear
+with respect to frames/time, not linear in beat coordinates. With tempo
+changes, the values at beat 0, 2 and 4 described by points `(0,0)` and
+`(4,1)` under 120 BPM for beats 0–2 and 60 BPM for beats 2–4 are 0, about
+1/3, and 1 respectively at those frame positions; beat-linear interpolation
+would yield 1/2 at beat 2 and is not this format's meaning. Supporting
+beat-domain interpolation later requires a distinct explicit semantic and
+must not redefine `linear` silently.
+
+Map each absolute point position independently to a frame using exact
+Rational time conversion and nearest-even rounding; do not use f64 for time
+positions or round intervals cumulatively. If conversion causes distinct
+valid Project points to collide or cease to be strictly increasing, Runtime
+conversion fails. It does not select, average, shift, or delete points.
+Such a Curve remains saveable and is not rewritten with rounded positions.
+Interpolation of the resulting frame-based Envelope retains the existing
+DSP f64 calculation and reproducibility classification.
+
+```json
+{
+  "kind":"curve",
+  "time":{"kind":"beat","tempo_map":"main"},
+  "points":[
+    {"at":"0/1","value":0.0,"interpolation":"linear"},
+    {"at":"4/1","value":1.0,"interpolation":"step"}
+  ]
+}
+```
+
+### Samples
+
+A `samples` Control Definition has required `start` as signed i64 decimal
+string and required ordered `values` as a finite-f64 array. Each element is
+the Control value at one consecutive frame using the Project sample rate;
+Samples are frame-based only and have no separate time or sample-rate field.
+Negative starts and an empty array are valid. Its half-open stored range is
+`[start, start + values.len())`; outside it, the existing Runtime returns
+0.0. Empty Samples return 0.0 everywhere but remain `samples` in canonical
+Project JSON, not rewritten to Constant 0.0. No resampling occurs if Project
+sample rate changes. Checked range arithmetic and Runtime allocation limits
+must be applied before construction.
+
+```json
+{
+  "kind":"samples",
+  "start":"-2",
+  "values":[0.0,0.25,0.5,1.0,0.5,0.25,0.0]
+}
+```
+
+Small Samples arrays are allowed in JSON. Large control data may later use
+external Assets, but no Control Asset kind or binary encoding is specified
+now. User-authored Definitions, external Control Assets, DSP-generated or
+Analysis-derived Runtime Signals, and cached Signals are distinct; generated
+Runtime data is never written back implicitly. Resource ceilings are Runtime
+policy rather than semantic limits in this schema.
+
+### Parameter reuse, value range and operations
+
+A Graph Definition may expose a `control_definition` Parameter with a direct
+Control Definition default. A `control_source.definition` may bind to that
+Parameter, allowing callers to replace the whole definition while reusing
+the graph. Individual point positions/values or aggregate fields cannot be
+bound separately. Control has no universal unit or `[0,1]` range; meaning
+and operation-specific constraints come from the consuming Port and
+Operation. All authored values must be finite. A finite input does not
+guarantee every later interpolation or DSP result remains finite; existing
+Runtime validation remains authoritative.
+
+No ADSR, LFO, arithmetic, clamping, or arbitrary algorithm is embedded in
+Control Definition. Such features, if added, are ordinary Control-in/Control-
+out DSP operations. Candidate future operations include Control Add,
+Multiply, Clamp, LFO, ADSR, Shift, Smooth and Noise, but no IDs or schemas are
+decided here. Static Parameter expression evaluation remains separate from
+signal processing.
+
+### `note_gate` compatibility
+
+The `note_gate` Signal Binding defined for Sequence Renderer Voices remains
+an implicit Runtime signal and is never serialized as a Curve. It can be
+represented exactly over the existing signed `FramePosition` query domain
+with at most three Step points and constant-size storage. For `gate_frames`
+from 1 through `i64::MAX`, use `(at=-1,value=0)`, `(at=0,value=1)`, and
+`(at=gate_frames,value=0)`. This gives zero before onset, one on the
+half-open Gate interval, and zero at/after Gate. For zero frames, use
+Constant 0. For `gate_frames > i64::MAX`, every representable nonnegative
+`FramePosition` is still before the Gate end, so use the first two points
+and a final `(at=i64::MAX,value=1)` plateau. Curves hold endpoints, so this
+matches the required function on every representable frame. Three points
+are O(1) per Voice rather than a per-frame array. A dedicated lazy Gate
+variant is therefore not required for semantic coverage; it remains an
+optional allocation optimization if later profiling justifies it. Step
+curves classify Exact under the current implementation.
+
+### Hashes, reproducibility and normalization
+
+Runtime Control Content Hash is the existing versioned SHA-256 encoding,
+with distinct tags for Constant, Curve and Samples. It includes f64 bit
+patterns (therefore signed zero), Curve point order, each point's frame,
+value and interpolation—including the final point's interpolation—and
+Samples start, length and ordered values. Thus equal mathematical functions
+expressed as Constant, Curve, or Samples can have different hashes, and
+single-point/final interpolation representation remains significant to the
+existing hash and class behavior. No equivalence normalization is added.
+`control_source` incorporates the Runtime Control hash into its existing
+Render Key parameters. Project whitespace, IDs, names and authored
+seconds/beat representation are not themselves cache identity; if tempo,
+sample rate or conversion changes the resulting Runtime signal, its Content
+Hash changes accordingly.
+
+Preserve current classifications: Constant and Samples are Exact; a Curve
+whose every stored interpolation is Step is Exact; any Linear interpolation
+stored in the Curve makes it Pure (including the last point's field, even
+though it has no following segment). Mapping Rational Seconds/Beat point
+positions to frames is Exact; the resulting curve's class follows its
+interpolation. No class or existing Content Hash/Render Key encoding is
+changed here.
+
+Canonical output preserves the chosen `constant`/`curve`/`samples` form,
+time kind, control point order, final interpolation, sample order, signed
+zero and finite-f64 round trips. It does not sort or merge points, convert
+time kinds, write rounded positions back, resolve a Parameter into its
+literal, resample values, or persist Runtime Signals/hashes. Structural
+validation, Runtime convertibility, and renderability remain distinct; a
+structurally valid Curve may be unrenderable at a given sample rate or Tempo
+Map due to point collisions. Structured diagnostics for malformed kinds,
+values, ordering, missing Tempo Maps, conversion overflow/collisions and
+resource limits follow the existing diagnostics policy.

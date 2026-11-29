@@ -766,6 +766,43 @@
   Voice's own classification.
 - A per-note Voice dependency graph cannot contain a Sequence Renderer.
   Other Graphs may contain multiple renderers and combine them normally.
-  Sequence-aware instruments remain a future mode. Exact lazy Gate Control,
-  placement/extent orchestration, Runtime DAG expansion, and resource caps
-  remain implementation/design follow-ups.
+  Sequence-aware instruments remain a future mode. Placement/extent
+  orchestration, Runtime DAG expansion, and resource caps remain
+  implementation/design follow-ups. Gate semantics are specified below.
+
+## M5.1 — Control Signal Definition
+
+- Project Control Definitions use the built-in structured Parameter Type
+  `control_definition`, with tagged `constant`, `curve`, and `samples` forms.
+  Control is scalar and is reused through ordinary Graph Definitions and
+  typed Control Ports; there is no root `controls` map. `control_source`
+  takes a `definition` Parameter, no inputs and emits one `control` output.
+  Constant Signal Binding remains a separate inline Constant Control form.
+- Curves have one explicit coordinate kind: signed frame, Rational seconds,
+  or Rational beat with an explicit Tempo Map ID. All control points are
+  strictly increasing, finite, ordered values with Step/Linear interpolation
+  from each point to its successor. Endpoints hold outside the point range;
+  the last point's interpolation remains stored and semantically participates
+  in the existing hash and reproducibility classification.
+- Seconds and beats are mapped to absolute frame positions with exact
+  Rational time conversion and nearest-even rounding before interpolation.
+  Curve Linear interpolation is in frame/time coordinates, not musical beat
+  coordinates. Colliding mapped positions are Runtime conversion errors;
+  valid authored positions remain unchanged in Project JSON.
+- Samples use signed frame start and ordered finite f64 values, return zero
+  outside their half-open range, and allow empty arrays. They are never
+  implicitly resampled or changed into Constant signals. Large sample arrays
+  and external Control Assets remain future work.
+- Runtime hashes and classes remain unchanged: Constant/Samples and all-Step
+  curves are Exact; a Curve containing any Linear point is Pure, including a
+  Linear final point. Runtime hashes encode variant and authored Runtime
+  representation, including signed-zero bits and final-point interpolation;
+  mathematical equivalence does not imply hash equality.
+- The existing Step Envelope can encode `note_gate` over the entire signed
+  FramePosition query domain using at most three points, including u64 Gate
+  durations above i64::MAX by holding 1 through i64::MAX. Zero Gate uses
+  Constant 0. This is O(1) storage and requires no new signal variant for
+  correctness; an allocation-free Gate variant is optional pending profiling.
+- No generic expressions, embedded ADSR/LFO, Control Asset format, beat-linear
+  interpolation, or new Control DSP operations are introduced. Existing
+  Content Hash, Render Key, and Exact/Pure/Impure rules are not changed.

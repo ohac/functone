@@ -53,6 +53,17 @@ take precedence, and an invalid explicit value does not fall back to a
 default. Exact Parameter Type and Binding rules are recorded in
 [PROJECT_FORMAT.md](PROJECT_FORMAT.md).
 
+Project Control is a scalar signal with no root-level `controls` collection.
+The built-in `control_definition` value describes a Constant, frame-based
+Curve, or Samples signal; the `control_source` operation lowers it to the
+existing `ControlSignal`. Constant Signal Binding remains a separate inline
+way to create a Constant Control. Curves in frames, Rational seconds, or
+beats are converted to frame-positioned points before Runtime interpolation;
+Linear therefore interpolates in frames, and beat-domain interpolation is a
+future distinct feature. Runtime Control Content Hash, cache identity and
+Exact/Pure classification continue to use existing DSP semantics. See
+[PROJECT_FORMAT.md](PROJECT_FORMAT.md) for the data and conversion rules.
+
 Definitions may express Track, Bus, Instrument, Effect, Mixer, Analyzer and
 Modulator structures compositionally. Definition reuse, signal fan-out and
 render-cache reuse remain separate: instances have independent arguments and
@@ -123,8 +134,10 @@ only. `NoteSequence::render_with()` already preserves order, negative
 relative Voice positions, channel checks and weakest-class propagation, but
 does not provide Project placement/logical extent or nonzero-position empty
 output. Existing `mix()` likewise derives extent only from nonempty inputs.
-The orchestration API, exact allocation-efficient Gate Control support, and
-composition with the flat Runtime DAG remain implementation questions.
+The orchestration API, Voice-local Control conversion, and composition with
+the flat Runtime DAG remain implementation questions. The specified Gate
+signal is representable by a bounded-size Step Curve; an allocation-free
+variant is only an optional optimization.
 Resolved notes are runtime intermediates. Future sequence-aware instruments
 may consume a whole resolved sequence for cross-note state and interaction
 without replacing the shared sequence expansion and time/tuning resolution
