@@ -20,7 +20,8 @@
 - Standard output is deterministic UTF-8 JSON without BOM, uses LF, two-space
   indentation and a final newline, and orders object keys deterministically.
   Meaningful array order is preserved. No timestamps, runtime details or
-  random values are inserted automatically. Field order, number formatting,
+  random values are inserted automatically. Root field order is fixed by the
+  M5.1 root-structure decision; component field order, number formatting,
   defaults/omission, and whether to adopt RFC 8785 remain undecided.
 - Project serialization is distinct from semantic hashes and Render Keys.
   Whitespace and key-order changes must not affect render identity. Existing
@@ -285,6 +286,48 @@
   reader/writer library, exponent rules, per-field integer widths, exact
   omission behavior, unknown-field handling, formatter CLI behavior and
   Property-based test dependencies remain future design work.
+
+## M5.1 — Project root structure
+
+- The Project JSON root is an object with canonical field order:
+  `format_version`, `metadata`, `settings`, `defaults`, `tunings`,
+  `tempo_maps`, `sequences`, `assets`, `graphs`, `targets`. Input key order is
+  irrelevant. `format_version` is required JSON integer `1` initially and is
+  independent of all software/runtime/revision versions.
+- `metadata` is optional and initially contains only optional `name` and
+  `description` strings. It is non-acoustic and does not affect Render Keys;
+  empty metadata is omitted. No automatic timestamps, saver, author/license
+  fields, or project UUID are added.
+- Required `settings` contains required `sample_rate` JSON integer validated
+  by SampleRate. No implicit rate, global channel count, or fixed Project
+  duration is introduced. Optional `defaults` contains optional typed `tuning`
+  and `tempo_map` ID references. Empty defaults are omitted; missing required
+  musical context is an error, not a 12-TET/120 BPM fallback.
+- `tunings`, `tempo_maps`, `sequences`, `assets`, `graphs`, and `targets` are
+  maps keyed by their per-kind logical IDs; the mapped definition does not
+  repeat the key ID. Input may omit a map as equivalent to empty; canonical
+  output always emits every such map, including `{}`, sorted by ASCII ID.
+  Ordering is not evaluation ordering. Empty/in-progress Projects and
+  definition-only Projects are valid. `null` is not the same as omission or an
+  empty map.
+- No reserved master/entry target exists. Targets conceptually request public
+  outputs of graph instances, potentially Audio, Control or Analysis. Target
+  schema and whether a target instantiates a definition or references a
+  top-level instance remain open; sharing between targets, especially for
+  Impure nodes, also remains open.
+- Project metadata is separate from exported-file metadata. Output title and
+  related fields may later belong to target/export settings and cannot affect
+  DSP Render Keys or AudioHash. Audio rendering is distinct from encoding and
+  metadata chunk writing.
+- Initial Project data excludes rendered audio, persistent caches/keys, Git
+  state/LFS configuration, runtime/device settings, file watching, UI
+  Presentation/Workspace data, and external generator programs. One document
+  represents the complete logical model. A future manifest/resolved-project
+  distinction and file loading belong to M5.2.
+- A JSON Schema is planned after component schemas are defined. The root does
+  not carry `$schema`; `format_version` selects the format. Editors may link a
+  schema externally. Structural JSON Schema validation is distinct from
+  semantic reference/cycle/type/normalization validation.
 
 ## M4.6 — Standard MIDI File interoperability
 

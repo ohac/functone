@@ -161,7 +161,8 @@ M5.1 establishes the project serialization policy: JSON is the sole standard
 project format, shared by Native and WASM. The format is declarative; external
 programs may generate project JSON but are not evaluated by Functone. This is
 policy documentation only: no project data schema, serializer, project crate,
-or CLI/WASM project API has been implemented. The graph policy distinguishes
+or CLI/WASM project API has been implemented; the root data model is now
+specified, while component schemas remain open. The graph policy distinguishes
 reusable definitions, independent instances, typed ports and static
 parameters; hierarchical definitions are intended to expand to the existing
 flat runtime DAG. Musical Sequence Definitions/Instances and per-note voice
@@ -173,4 +174,6 @@ distinguishes lossless Project values from explicit runtime quantization and
 keeps canonical JSON independent from render keys. See
 [architecture](docs/ARCHITECTURE.md#project-data-and-serialization-policy-m51),
 [decisions](docs/DECISIONS.md#m51--project-serialization-policy-policy-only),
-and [open questions](docs/OPEN_QUESTIONS.md).
+the current root structure in [PROJECT_FORMAT.md](docs/PROJECT_FORMAT.md),
+and [open questions](docs/OPEN_QUESTIONS.md). The root structure is specified,
+but component schemas and implementation remain future work.

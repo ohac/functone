@@ -65,32 +65,33 @@ smoke vectors; unknown-unknown build; Nix check.
   strict-by-default pitch/time conversion, explicit loss reports and
   deterministic output; no realtime/device MIDI.
 - M5.1: project-format serialization policy (JSON only) is decided; concrete
-  project data model/schema and implementation remain future work.
+  root Project Data Model is being specified; serialization implementation
+  remains future work.
 - M5.2+: project persistence, Git LFS, change-triggered rendering.
 
 ### M5.1 scope and remaining design work
 
-M5.1 establishes the policy in DECISIONS.md and ARCHITECTURE.md only. JSON is
-the sole standard serialization; no project crate, schema, serializer,
+M5.1 establishes serialization policy and incrementally specifies the Project
+Data Model. The root object, its fields/order, required settings, defaults,
+named maps, empty-project normalization, target role, and JSON Schema policy
+are specified in PROJECT_FORMAT.md. No project crate, serializer,
 deserializer, graph expansion, CLI or WASM API is introduced. Before
-implementation, decide the graph definition/instance schema, public interface
-and parameter type forms, parameter binding rules, identifiers/namespaces,
-source provenance mappings, and validation/error reporting. M5.1 has settled
-the ID grammar and namespace/reference principles, but not concrete ID types,
-JSON shapes, duplicate-key parser behavior, instance-path encoding or
-diagnostic forms. Numeric policy is also settled: i64/u64 decimal strings,
-reduced Rational strings, lossless finite f64 round trips including signed
-zero, explicit Runtime quantization, deterministic canonical formatting and
-separation from Render Keys. Concrete reader/writer choices, field encodings
-and validation remain open. Musical sequence
+implementation, decide component schemas, public interface and parameter
+types, binding rules, concrete ID/Rust types, source provenance mappings,
+duplicate-key parsing and semantic diagnostics. Numeric policy is settled for
+i64/u64 strings, Rational strings, lossless finite f64 round trips including
+signed zero, explicit Runtime quantization, deterministic canonical formatting
+and separation from Render Keys; concrete reader/writer choices and field
+encodings remain open. Musical sequence
 definitions/instances, tuning resolution, tempo-map references and voice
 mapping policies are now conceptually constrained by DECISIONS.md, but their
 schema, precedence and validation details remain open. Also decide the format
 version placement, field ordering and number encodings, defaults/omission,
 unknown-field compatibility and migrations, references and physical layout,
 assets/Git LFS, and Project vs Presentation vs Workspace persistence. Static
-hierarchy is intended to expand into the flat runtime DAG in M5.2. M5.1 policy
-decisions are recorded but M5.1 as a whole is not complete.
+hierarchy is intended to expand into the flat runtime DAG in M5.2. M5.1 root
+design is recorded but component specifications and M5.1 overall are not
+complete.
 - M6: WebUI, playback of rendered outputs, browser WASM subset.
 - M7: HTTP API/MCP, analysis and external harnesses. Machine-readable operations should exist from early milestones, not only M7.
 

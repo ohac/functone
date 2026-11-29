@@ -20,6 +20,18 @@ independent of eventual multi-file layout. Project, presentation and workspace
 state are conceptually distinct. This policy intentionally does not establish
 a JSON schema, concrete Rust types, file layout or migration behavior.
 
+The root schema decision is documented in [PROJECT_FORMAT.md](PROJECT_FORMAT.md).
+It is an object whose canonical order is `format_version`, `metadata`,
+`settings`, `defaults`, `tunings`, `tempo_maps`, `sequences`, `assets`,
+`graphs`, `targets`. `format_version` is required and starts at 1. Settings
+requires the Project's explicit sample rate. Per-kind maps use logical IDs as
+keys and are emitted sorted, including when empty; they do not imply execution
+order. Project name/description is non-rendering metadata. Targets name
+renderable outputs without a reserved master. Rendered audio, cache state,
+device/runtime settings, presentation/workspace state, and generators are not
+root Project data. Component structures and semantic compilation remain
+future design work.
+
 ### Graph definitions and composition policy
 
 The future model distinguishes reusable Graph Definitions from Graph

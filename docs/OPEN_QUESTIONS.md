@@ -10,8 +10,14 @@ types and half-open ranges, PCM16/24 conversion, and sine input validation.
 
 Before project milestones:
 - M5.1 concrete Project Data Model, schema, and Rust type boundaries.
-- JSON field ordering, integer/rational/fixed/floating encodings, negative
-  zero and non-finite value policy, and representation of hashes/seeds.
+- Component-level schemas for Graph, Sequence, Tuning, Tempo Map, Asset, and
+  Render Target; target instantiation/reference and cross-target sharing.
+- Metadata export settings and output-container metadata encoding.
+- Project Format compatibility and migration policy; complete JSON Schema
+  publication process after component structures are specified.
+- M5.2 manifest/resolved-project model and physical multi-file loading.
+- Component JSON field ordering and per-field integer/Rational/fixed/floating
+  selection; root ordering and numeric policy are specified.
 - Default-value omission and canonical numeric formatting; whether any
   profile based on RFC 8785 is useful.
 - Format-version compatibility, migrations and unknown-field handling.
