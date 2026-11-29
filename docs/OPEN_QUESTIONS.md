@@ -9,7 +9,7 @@ ties-to-even rounding, saturation, planar buffer invariants, frame coordinate
 types and half-open ranges, PCM16/24 conversion, and sine input validation.
 
 Before project milestones:
-- Project serialization (JSON/TOML/etc.) and project-level canonical hashing.
+- Project serialization (JSON/TOML/etc.).
 - Cross-process Pure compatibility fingerprints and persistent cache policy.
 - Approximate metrics policy beyond M3's explicitly defined raw-unit RMS.
 - Sequencer format, arbitrary tuning and MIDI interchange.

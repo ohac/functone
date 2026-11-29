@@ -1,6 +1,249 @@
 //! Portable audio values, checked frame coordinates, and PCM conversion.
 
 use core::fmt;
+use sha2::{Digest, Sha256};
+
+pub type AudioHash = [u8; 32];
+fn hash_prefix(domain: &[u8]) -> Sha256 {
+    let mut h = Sha256::new();
+    h.update((domain.len() as u32).to_le_bytes());
+    h.update(domain);
+    h
+}
+pub fn content_hash(audio: &AudioBuffer, sample_rate: SampleRate) -> AudioHash {
+    let mut h = hash_prefix(b"functone/content");
+    h.update(1_u32.to_le_bytes());
+    h.update(sample_rate.get().to_le_bytes());
+    h.update((audio.channel_count() as u32).to_le_bytes());
+    h.update((audio.frame_count() as u64).to_le_bytes());
+    for channel in &audio.channels {
+        for sample in channel {
+            h.update(sample.raw().to_le_bytes());
+        }
+    }
+    h.finalize().into()
+}
+pub fn positioned_hash(audio: &PositionedAudio, sample_rate: SampleRate) -> AudioHash {
+    let mut h = hash_prefix(b"functone/positioned");
+    h.update(1_u32.to_le_bytes());
+    h.update(content_hash(audio.buffer(), sample_rate));
+    h.update(audio.start().get().to_le_bytes());
+    h.finalize().into()
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DiffStats {
+    pub exact: bool,
+    pub compared_samples: u64,
+    pub different_samples: u64,
+    pub max_abs_error: u64,
+    pub rms_error: f64,
+    pub first_difference: Option<(FramePosition, usize)>,
+}
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum DiffError {
+    ShapeMismatch,
+    AccumulatorOverflow,
+}
+pub fn audio_diff(
+    a: &PositionedAudio,
+    b: &PositionedAudio,
+    rate_a: SampleRate,
+    rate_b: SampleRate,
+) -> Result<DiffStats, DiffError> {
+    if rate_a != rate_b
+        || a.start() != b.start()
+        || a.buffer().channel_count() != b.buffer().channel_count()
+        || a.buffer().frame_count() != b.buffer().frame_count()
+    {
+        return Err(DiffError::ShapeMismatch);
+    }
+    let mut count = 0_u64;
+    let mut different = 0_u64;
+    let mut max = 0_u64;
+    let mut squares = 0_u128;
+    let mut first = None;
+    for ch in 0..a.buffer().channel_count() {
+        let ac = a.buffer().channel(ch).unwrap();
+        let bc = b.buffer().channel(ch).unwrap();
+        for (i, (x, y)) in ac.iter().zip(bc).enumerate() {
+            count += 1;
+            let d = x.raw() as i64 - y.raw() as i64;
+            let abs = d.unsigned_abs();
+            if abs > 0 {
+                different += 1;
+                if first.is_none() {
+                    first = Some((FramePosition::new(a.start().get() + i as i64), ch));
+                }
+            }
+            max = max.max(abs);
+            squares = squares
+                .checked_add(
+                    (d.unsigned_abs() as u128)
+                        .checked_mul(d.unsigned_abs() as u128)
+                        .ok_or(DiffError::AccumulatorOverflow)?,
+                )
+                .ok_or(DiffError::AccumulatorOverflow)?;
+        }
+    }
+    let rms = if count == 0 {
+        0.0
+    } else {
+        (squares as f64 / count as f64).sqrt()
+    };
+    Ok(DiffStats {
+        exact: different == 0,
+        compared_samples: count,
+        different_samples: different,
+        max_abs_error: max,
+        rms_error: rms,
+        first_difference: first,
+    })
+}
+pub fn within_tolerance(stats: DiffStats, max_error: u64, rms_error: f64) -> bool {
+    stats.max_abs_error <= max_error && stats.rms_error <= rms_error
+}
+pub fn null_audio(
+    a: &PositionedAudio,
+    b: &PositionedAudio,
+    rate_a: SampleRate,
+    rate_b: SampleRate,
+) -> Result<PositionedAudio, DiffError> {
+    audio_diff(a, b, rate_a, rate_b)?;
+    let mut channels = Vec::new();
+    for ch in 0..a.buffer().channel_count() {
+        channels.push(
+            a.buffer()
+                .channel(ch)
+                .unwrap()
+                .iter()
+                .zip(b.buffer().channel(ch).unwrap())
+                .map(|(x, y)| {
+                    Sample::from_raw(
+                        (x.raw() as i64 - y.raw() as i64).clamp(i32::MIN as i64, i32::MAX as i64)
+                            as i32,
+                    )
+                })
+                .collect(),
+        );
+    }
+    Ok(PositionedAudio::new(a.start(), AudioBuffer::from_channels(channels).unwrap()).unwrap())
+}
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct FrozenAudio {
+    pub audio: PositionedAudio,
+    pub sample_rate: SampleRate,
+}
+pub fn freeze(audio: &PositionedAudio, sample_rate: SampleRate) -> FrozenAudio {
+    FrozenAudio {
+        audio: audio.clone(),
+        sample_rate,
+    }
+}
+
+#[cfg(test)]
+mod m3_tests {
+    use super::*;
+    #[test]
+    fn hashes_are_shape_sensitive_and_position_is_separate() {
+        let rate = SampleRate::new(48_000).unwrap();
+        let b = AudioBuffer::from_channels(vec![vec![Sample::from_raw(1), Sample::from_raw(-2)]])
+            .unwrap();
+        let p = PositionedAudio::new(FramePosition::new(-4), b.clone()).unwrap();
+        let h = content_hash(&b, rate);
+        assert_eq!(h, content_hash(&b, rate));
+        assert_ne!(
+            h,
+            content_hash(
+                &AudioBuffer::from_channels(vec![vec![Sample::from_raw(2), Sample::from_raw(-2)]])
+                    .unwrap(),
+                rate
+            )
+        );
+        assert_ne!(h, content_hash(&b, SampleRate::new(44_100).unwrap()));
+        assert_ne!(
+            positioned_hash(&p, rate),
+            positioned_hash(
+                &PositionedAudio::new(FramePosition::new(-3), b).unwrap(),
+                rate
+            )
+        );
+    }
+    #[test]
+    fn canonical_content_hash_known_vector() {
+        let audio = AudioBuffer::silence(1, 1).unwrap();
+        let rate = SampleRate::new(48_000).unwrap();
+        assert_eq!(
+            content_hash(&audio, rate),
+            [
+                0xaa, 0x72, 0x11, 0x2e, 0xc4, 0x76, 0xee, 0xf7, 0x06, 0xe2, 0x0e, 0x0c, 0x89, 0x83,
+                0xcb, 0x97, 0xdb, 0xb0, 0xfc, 0xe0, 0x92, 0x3c, 0x11, 0xf3, 0xaa, 0x68, 0x87, 0x9d,
+                0x2c, 0x9f, 0xd3, 0xbe
+            ]
+        );
+    }
+    #[test]
+    fn diff_null_freeze_and_empty_contracts() {
+        let rate = SampleRate::new(48_000).unwrap();
+        let a = PositionedAudio::new(
+            FramePosition::new(10),
+            AudioBuffer::from_channels(vec![vec![Sample::ONE, Sample::ONE]]).unwrap(),
+        )
+        .unwrap();
+        let b = PositionedAudio::new(
+            FramePosition::new(10),
+            AudioBuffer::from_channels(vec![vec![Sample::ONE, Sample::from_raw(0)]]).unwrap(),
+        )
+        .unwrap();
+        let stats = audio_diff(&a, &b, rate, rate).unwrap();
+        assert!(!stats.exact);
+        assert_eq!(stats.compared_samples, 2);
+        assert_eq!(stats.different_samples, 1);
+        assert_eq!(stats.first_difference, Some((FramePosition::new(11), 0)));
+        assert_eq!(stats.max_abs_error, Q28_SCALE as u64);
+        assert!((stats.rms_error - (Q28_SCALE as f64 / 2.0_f64.sqrt())).abs() < 1e-6);
+        assert_eq!(
+            null_audio(&a, &b, rate, rate)
+                .unwrap()
+                .buffer()
+                .channel(0)
+                .unwrap()[0],
+            Sample::SILENCE
+        );
+        let frozen = freeze(&a, rate);
+        assert_eq!(frozen.audio, a);
+        assert_eq!(frozen.sample_rate, rate);
+        let high = PositionedAudio::new(
+            FramePosition::new(0),
+            AudioBuffer::from_channels(vec![vec![Sample::MAX]]).unwrap(),
+        )
+        .unwrap();
+        let low = PositionedAudio::new(
+            FramePosition::new(0),
+            AudioBuffer::from_channels(vec![vec![Sample::MIN]]).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            null_audio(&high, &low, rate, rate)
+                .unwrap()
+                .buffer()
+                .channel(0)
+                .unwrap()[0],
+            Sample::MAX
+        );
+        assert_eq!(
+            audio_diff(&a, &b, rate, SampleRate::new(44_100).unwrap()),
+            Err(DiffError::ShapeMismatch)
+        );
+        let empty =
+            PositionedAudio::new(FramePosition::new(0), AudioBuffer::silence(1, 0).unwrap())
+                .unwrap();
+        let s = audio_diff(&empty, &empty, rate, rate).unwrap();
+        assert!(s.exact);
+        assert_eq!(s.rms_error, 0.0);
+        assert_eq!(s.compared_samples, 0);
+    }
+}
 
 pub const Q28_SCALE: i64 = 1_i64 << 28;
 

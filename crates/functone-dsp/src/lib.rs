@@ -1,8 +1,83 @@
 //! Portable built-in DSP operations.
 
+use functone_core::AudioHash;
 use functone_core::{AudioBuffer, FrameCount, FramePosition, PositionedAudio, Sample, SampleRate};
+use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
+pub struct RenderKey(pub AudioHash);
+impl RenderKey {
+    pub fn new(
+        module_id: &str,
+        implementation_version: u32,
+        parameters: &[u8],
+        inputs: &[AudioHash],
+        sample_rate: SampleRate,
+        environment: &str,
+        output_port: PortId,
+    ) -> Self {
+        let mut h = Sha256::new();
+        h.update(b"functone/render-key\0");
+        h.update(1_u32.to_le_bytes());
+        for bytes in [module_id.as_bytes(), parameters, environment.as_bytes()] {
+            h.update((bytes.len() as u64).to_le_bytes());
+            h.update(bytes);
+        }
+        h.update(implementation_version.to_le_bytes());
+        h.update((inputs.len() as u64).to_le_bytes());
+        for input in inputs {
+            h.update(input);
+        }
+        h.update(sample_rate.get().to_le_bytes());
+        h.update(output_port.to_le_bytes());
+        Self(h.finalize().into())
+    }
+}
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct CacheStats {
+    pub hits: u64,
+    pub misses: u64,
+    pub renders: u64,
+}
+#[derive(Default)]
+pub struct MemoryRenderCache {
+    entries: BTreeMap<RenderKey, Arc<PositionedAudio>>,
+    stats: CacheStats,
+}
+impl MemoryRenderCache {
+    pub fn clear(&mut self) {
+        self.entries.clear();
+        self.stats = CacheStats::default()
+    }
+    pub const fn stats(&self) -> CacheStats {
+        self.stats
+    }
+    pub fn get_or_render<F>(
+        &mut self,
+        key: RenderKey,
+        class: Reproducibility,
+        render: F,
+    ) -> Result<Arc<PositionedAudio>, GraphError>
+    where
+        F: FnOnce() -> Result<PositionedAudio, GraphError>,
+    {
+        if class != Reproducibility::Impure {
+            if let Some(v) = self.entries.get(&key) {
+                self.stats.hits += 1;
+                return Ok(v.clone());
+            }
+        }
+        self.stats.misses += 1;
+        self.stats.renders += 1;
+        let value = Arc::new(render()?);
+        if class != Reproducibility::Impure {
+            self.entries.insert(key, value.clone());
+        }
+        Ok(value)
+    }
+}
 
 pub type NodeId = u32;
 pub type PortId = u32;
@@ -20,6 +95,44 @@ pub enum AudioOp {
     Reverse,
     Mix { matrix: Vec<Vec<Sample>> },
     Sine(SineSpec),
+}
+fn op_key(op: &AudioOp, rate: SampleRate) -> (&'static str, Vec<u8>) {
+    let mut p = Vec::new();
+    let id = match op {
+        AudioOp::Source(a) => {
+            p.extend_from_slice(&functone_core::positioned_hash(a, rate));
+            "source.pcm.v1"
+        }
+        AudioOp::SourceWithReproducibility(a, r) => {
+            p.extend_from_slice(&functone_core::positioned_hash(a, rate));
+            p.push(*r as u8);
+            "source.declared.v1"
+        }
+        AudioOp::Gain(g) => {
+            p.extend_from_slice(&g.raw().to_le_bytes());
+            "dsp.gain"
+        }
+        AudioOp::Reverse => "dsp.reverse",
+        AudioOp::Mix { matrix } => {
+            p.extend_from_slice(&(matrix.len() as u64).to_le_bytes());
+            for row in matrix {
+                p.extend_from_slice(&(row.len() as u64).to_le_bytes());
+                for x in row {
+                    p.extend_from_slice(&x.raw().to_le_bytes())
+                }
+            }
+            "dsp.mix-matrix"
+        }
+        AudioOp::Sine(s) => {
+            p.extend_from_slice(&s.frequency_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.amplitude.raw().to_le_bytes());
+            p.extend_from_slice(&s.frames.get().to_le_bytes());
+            p.extend_from_slice(&s.sample_rate.get().to_le_bytes());
+            p.extend_from_slice(&s.phase_cycles.to_bits().to_le_bytes());
+            "dsp.sine"
+        }
+    };
+    (id, p)
 }
 #[derive(Clone)]
 struct GraphNode {
@@ -179,6 +292,22 @@ impl AudioGraph {
         seen != self.nodes.len()
     }
     pub fn render(&self, requested: (NodeId, PortId)) -> Result<Arc<PositionedAudio>, GraphError> {
+        self.render_impl(requested, None)
+    }
+    pub fn render_cached(
+        &self,
+        requested: (NodeId, PortId),
+        rate: SampleRate,
+        environment: &str,
+        cache: &mut MemoryRenderCache,
+    ) -> Result<Arc<PositionedAudio>, GraphError> {
+        self.render_impl(requested, Some((rate, environment, cache)))
+    }
+    fn render_impl(
+        &self,
+        requested: (NodeId, PortId),
+        mut caching: Option<(SampleRate, &str, &mut MemoryRenderCache)>,
+    ) -> Result<Arc<PositionedAudio>, GraphError> {
         if self
             .nodes
             .get(&requested.0)
@@ -236,36 +365,77 @@ impl AudioGraph {
                 return Err(GraphError::MissingInput);
             }
             let args: Vec<_> = ins.into_iter().flatten().map(|x| (*x).clone()).collect();
-            let result = match &node.op {
-                AudioOp::Source(v) | AudioOp::SourceWithReproducibility(v, _) => {
-                    vec![(**v).clone()]
-                }
-                AudioOp::Sine(spec) => vec![
-                    PositionedAudio::new(
-                        FramePosition::new(0),
-                        sine(*spec).map_err(|_| GraphError::RenderFailure)?,
+            let (module, params) = op_key(
+                &node.op,
+                caching
+                    .as_ref()
+                    .map(|c| c.0)
+                    .unwrap_or_else(|| SampleRate::new(1).unwrap()),
+            );
+            let input_hashes: Vec<_> = args
+                .iter()
+                .map(|a| {
+                    functone_core::positioned_hash(
+                        a,
+                        caching
+                            .as_ref()
+                            .map(|c| c.0)
+                            .unwrap_or_else(|| SampleRate::new(1).unwrap()),
                     )
-                    .ok_or(GraphError::RenderFailure)?,
-                ],
-                AudioOp::Gain(g) => vec![
-                    PositionedAudio::new(
-                        args[0].start(),
-                        gain(args[0].buffer(), *g).map_err(|_| GraphError::RenderFailure)?,
-                    )
-                    .ok_or(GraphError::RenderFailure)?,
-                ],
-                AudioOp::Reverse => vec![
-                    PositionedAudio::new(
-                        args[0].start(),
-                        reverse(args[0].buffer()).map_err(|_| GraphError::RenderFailure)?,
-                    )
-                    .ok_or(GraphError::RenderFailure)?,
-                ],
-                AudioOp::Mix { matrix } => {
-                    vec![mix(&args, matrix).map_err(|_| GraphError::RenderFailure)?]
-                }
+                })
+                .collect();
+            let key = caching.as_ref().map(|(rate, env, _)| {
+                RenderKey::new(
+                    module,
+                    1,
+                    &params,
+                    &input_hashes,
+                    *rate,
+                    if self.intrinsic_reproducibility(n) == Ok(Reproducibility::Exact) {
+                        ""
+                    } else {
+                        env
+                    },
+                    0,
+                )
+            });
+            let render_node = || -> Result<PositionedAudio, GraphError> {
+                let result = match &node.op {
+                    AudioOp::Source(v) | AudioOp::SourceWithReproducibility(v, _) => {
+                        vec![(**v).clone()]
+                    }
+                    AudioOp::Sine(spec) => vec![
+                        PositionedAudio::new(
+                            FramePosition::new(0),
+                            sine(*spec).map_err(|_| GraphError::RenderFailure)?,
+                        )
+                        .ok_or(GraphError::RenderFailure)?,
+                    ],
+                    AudioOp::Gain(g) => vec![
+                        PositionedAudio::new(
+                            args[0].start(),
+                            gain(args[0].buffer(), *g).map_err(|_| GraphError::RenderFailure)?,
+                        )
+                        .ok_or(GraphError::RenderFailure)?,
+                    ],
+                    AudioOp::Reverse => vec![
+                        PositionedAudio::new(
+                            args[0].start(),
+                            reverse(args[0].buffer()).map_err(|_| GraphError::RenderFailure)?,
+                        )
+                        .ok_or(GraphError::RenderFailure)?,
+                    ],
+                    AudioOp::Mix { matrix } => {
+                        vec![mix(&args, matrix).map_err(|_| GraphError::RenderFailure)?]
+                    }
+                };
+                result.into_iter().next().ok_or(GraphError::RenderFailure)
             };
-            let shared = Arc::new(result.into_iter().next().ok_or(GraphError::RenderFailure)?);
+            let shared = if let (Some(key), Some((_, _, cache))) = (key, caching.as_mut()) {
+                cache.get_or_render(key, self.intrinsic_reproducibility(n)?, render_node)?
+            } else {
+                Arc::new(render_node()?)
+            };
             values.insert(n, vec![shared; node.outputs]);
         }
         Ok(values
@@ -405,6 +575,114 @@ mod tests {
     fn package_metadata_is_available() {
         assert_eq!(env!("CARGO_PKG_NAME"), "functone-dsp");
         assert_eq!(env!("CARGO_PKG_VERSION"), "0.1.0");
+    }
+    #[test]
+    fn render_keys_and_cache_follow_classification() {
+        let rate = SampleRate::new(48_000).unwrap();
+        let h = [7_u8; 32];
+        let k = RenderKey::new("gain", 1, &[1, 2], &[h], rate, "runtime-A", 0);
+        assert_eq!(
+            k,
+            RenderKey::new("gain", 1, &[1, 2], &[h], rate, "runtime-A", 0)
+        );
+        assert_ne!(
+            k,
+            RenderKey::new("gain", 2, &[1, 2], &[h], rate, "runtime-A", 0)
+        );
+        assert_ne!(
+            k,
+            RenderKey::new("gain", 1, &[2, 1], &[h], rate, "runtime-A", 0)
+        );
+        assert_ne!(
+            k,
+            RenderKey::new("gain", 1, &[1, 2], &[h], rate, "runtime-B", 0)
+        );
+        let audio = Arc::new(
+            PositionedAudio::new(FramePosition::new(0), AudioBuffer::silence(1, 0).unwrap())
+                .unwrap(),
+        );
+        let mut cache = MemoryRenderCache::default();
+        let mut count = 0;
+        for _ in 0..2 {
+            let _ = cache
+                .get_or_render(k, Reproducibility::Exact, || {
+                    count += 1;
+                    Ok((*audio).clone())
+                })
+                .unwrap();
+        }
+        assert_eq!(count, 1);
+        assert_eq!(
+            cache.stats(),
+            CacheStats {
+                hits: 1,
+                misses: 1,
+                renders: 1
+            }
+        );
+        for _ in 0..2 {
+            let _ = cache
+                .get_or_render(k, Reproducibility::Impure, || {
+                    count += 1;
+                    Ok((*audio).clone())
+                })
+                .unwrap();
+        }
+        assert_eq!(count, 3);
+        cache.clear();
+        assert_eq!(cache.stats(), CacheStats::default());
+    }
+    #[test]
+    fn graph_cache_reuses_shared_nodes_and_impure_is_never_cached() {
+        let pcm = Arc::new(
+            PositionedAudio::new(
+                FramePosition::new(0),
+                AudioBuffer::from_channels(vec![vec![Sample::ONE]]).unwrap(),
+            )
+            .unwrap(),
+        );
+        let mut graph = AudioGraph::default();
+        graph.add_node(1, AudioOp::Source(pcm), 0, 1).unwrap();
+        graph.add_node(2, AudioOp::Gain(Sample::ONE), 1, 1).unwrap();
+        graph.connect(1, 0, 2, 0).unwrap();
+        let mut cache = MemoryRenderCache::default();
+        let rate = SampleRate::new(48_000).unwrap();
+        let first = graph
+            .render_cached((2, 0), rate, "host", &mut cache)
+            .unwrap();
+        let second = graph
+            .render_cached((2, 0), rate, "host", &mut cache)
+            .unwrap();
+        assert_eq!(first, second);
+        assert_eq!(
+            cache.stats(),
+            CacheStats {
+                hits: 2,
+                misses: 2,
+                renders: 2
+            }
+        );
+        let mut changed = AudioGraph::default();
+        changed
+            .add_node(
+                1,
+                AudioOp::SourceWithReproducibility(first.clone(), Reproducibility::Impure),
+                0,
+                1,
+            )
+            .unwrap();
+        changed
+            .add_node(2, AudioOp::Gain(Sample::ONE), 1, 1)
+            .unwrap();
+        changed.connect(1, 0, 2, 0).unwrap();
+        changed
+            .render_cached((2, 0), rate, "host", &mut cache)
+            .unwrap();
+        let before = cache.stats();
+        changed
+            .render_cached((2, 0), rate, "host", &mut cache)
+            .unwrap();
+        assert!(cache.stats().renders > before.renders);
     }
     #[test]
     fn sine_length_amplitude_and_fractional_frequency() {

@@ -35,6 +35,10 @@ If Nix or WASM tooling is unavailable, document actual failure and exact follow-
 - M3 (approved): versioned SHA-256 Content/Positioned hashes and Render Keys,
   process-local reproducibility-aware cache, Audio Diff, A-B Null Test, and
   in-memory Freeze. Persistent cache remains deferred.
+
+M3 acceptance: deterministic canonical hash vectors; diff/null/freeze tests;
+cache policy/statistics and key mutation tests; debug/release native and WASI
+smoke vectors; unknown-unknown build; Nix check.
 - M4: FM/additive/sampler/EQ/compressor, sequencer, microtones and MIDI.
 - M5: project persistence, Git LFS, change-triggered rendering.
 - M6: WebUI, playback of rendered outputs, browser WASM subset.

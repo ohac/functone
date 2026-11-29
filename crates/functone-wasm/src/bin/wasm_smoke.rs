@@ -1,11 +1,22 @@
 #[path = "../../../functone-core/tests/exact_vectors.rs"]
 mod exact_vectors;
-use functone_core::{AudioBuffer, FrameCount, FramePosition, PositionedAudio, Sample, SampleRate};
+use functone_core::{
+    AudioBuffer, FrameCount, FramePosition, PositionedAudio, Sample, SampleRate, content_hash,
+};
 use functone_dsp::{AudioGraph, AudioOp, Reproducibility, SineSpec, gain, mix, reverse, sine};
 use std::sync::Arc;
 
 fn main() {
     exact_vectors::verify_exact_vectors();
+    let hash_audio = AudioBuffer::silence(1, 1).unwrap();
+    assert_eq!(
+        content_hash(&hash_audio, SampleRate::new(48_000).unwrap()),
+        [
+            0xaa, 0x72, 0x11, 0x2e, 0xc4, 0x76, 0xee, 0xf7, 0x06, 0xe2, 0x0e, 0x0c, 0x89, 0x83,
+            0xcb, 0x97, 0xdb, 0xb0, 0xfc, 0xe0, 0x92, 0x3c, 0x11, 0xf3, 0xaa, 0x68, 0x87, 0x9d,
+            0x2c, 0x9f, 0xd3, 0xbe
+        ]
+    );
     let audio = sine(SineSpec {
         frequency_hz: 440.5,
         amplitude: Sample::ONE,

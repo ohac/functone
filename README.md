@@ -12,7 +12,7 @@ See [architecture](docs/ARCHITECTURE.md), [decisions](docs/DECISIONS.md), [repro
 
 License intent: MIT. Copyright holder/year must be confirmed before public release.
 
-## Development (M2)
+## Development (M3)
 
 The workspace uses Rust 1.85.1 (edition 2024). On NixOS, enter the pinned
 development environment with `nix develop`; it provides Rust, Cargo, rustfmt,
@@ -54,3 +54,8 @@ M2 API sketch: create `AudioGraph`, register `AudioOp::Source`, `Gain`,
 Direct DSP usage is also available, for example `gain(&buffer, Sample::ONE)`
 or `reverse(&buffer)`. Mix matrix rows are output channels; columns flatten
 input ports and their channels in input order.
+
+M3 adds `content_hash`, `positioned_hash`, `audio_diff`, `null_audio`, and
+`freeze` in core, plus `RenderKey` and `MemoryRenderCache` in DSP. Example:
+`let digest = content_hash(buffer, sample_rate);`. Cache keys are exact and
+versioned; approximate audio similarity never merges keys.
