@@ -23,3 +23,11 @@ PCM16 to Q4.28 shifts left 13 bits; PCM24 shifts left 5 bits. The inverse
 conversion rounds ties-to-even and saturates to the destination PCM range.
 No implicit normalization, dithering, channel conversion, or resampling is
 performed. M1 WAV supports signed integer PCM16 and PCM24.
+
+## Mix matrix (M2)
+
+Each Q4.28 input sample is multiplied by its Q4.28 coefficient without
+intermediate rounding or saturation. All products for one output sample are
+summed in i128; the sum is divided by 2^28 once using ties-to-even, then
+saturated to i32. Matrix columns follow ordered input ports and their channel
+order; rows are output channels.

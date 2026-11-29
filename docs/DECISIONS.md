@@ -22,6 +22,16 @@
 - M1 sine generation accepts arbitrary finite frequency in Hz, Q4.28
   amplitude, frame count, sample rate, and phase in cycles. Floating point
   sine output is classified Pure.
+- M2 uses a DAG with typed ports; only Audio ports are implemented. Output
+  fan-out is allowed and an input has at most one connection. Graph evaluation
+  is demand-driven, topological, sequential, and evaluates each needed node
+  once. Cycles, caching, parallelism and partial evaluation are excluded.
+- M2 Mix uses an explicit row-major Q4.28 matrix, ordered by input port then
+  channel, with i128 accumulation and one final ties-to-even quantization and
+  saturation. The output spans the union of nonempty input ranges; all-empty
+  inputs produce an empty buffer at frame zero.
+- M2 classification propagates the weakest dependency/local classification;
+  Gain, Reverse, Shift and Mix are Exact under the specified integer contract.
 
 ## M0 bootstrap decisions
 - Workspace and package version start at `0.1.0`; Rust 1.85.1 is pinned because

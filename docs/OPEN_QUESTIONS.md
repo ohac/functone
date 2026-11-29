@@ -8,8 +8,7 @@ Resolved by the approved M1 specification: Q4.28 scale, PCM endpoints,
 ties-to-even rounding, saturation, planar buffer invariants, frame coordinate
 types and half-open ranges, PCM16/24 conversion, and sine input validation.
 
-Before graph/project milestones:
-- Module input/output types, parameters, port IDs, frame ranges and tail handling; noncausal dependencies; DAG restrictions.
+Before project milestones:
 - Project serialization (JSON/TOML/etc.), versioning and canonical hashing.
 - Cache environment fingerprint, exact compatibility contract, tolerance metrics and freeze lifecycle.
 - Sequencer format, arbitrary tuning and MIDI interchange.

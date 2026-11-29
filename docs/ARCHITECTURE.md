@@ -57,4 +57,22 @@ fixed realtime block size.
 
 See [numeric format](NUMERIC_FORMAT.md) for the Q4.28 contract.
 
+## Rendering graph (M2)
+
+The graph is a DAG with typed input/output ports; M2 implements Audio ports
+only. Audio values are `PositionedAudio`; channel count is a runtime property,
+separate from port count. Nodes have zero or more inputs and one or more
+outputs. Outputs may fan out; each input accepts at most one connection.
+Multiple inputs are combined explicitly by a Mix node. Validation rejects
+unknown nodes/ports, type mismatches, missing required inputs, duplicate input
+connections, and cycles. Rendering follows topological order and evaluates
+only dependencies of requested output ports, once each, sequentially.
+
+Mix uses a row-major Q4.28 coefficient matrix: rows are output channels and
+columns follow input-port order, then channel order within each input. Products
+accumulate in i128 and quantize/saturate once per output sample. The default
+time range is the minimum contiguous range covering nonempty inputs; empty
+inputs do not expand it. When all inputs are empty the output is empty at frame
+position zero. Out-of-range input samples are silence.
+
 Module protocol will support generation, transformation, multiple inputs/outputs and analysis. Do not commit to trait signatures, serialized project format, cache layout or buffering strategy in M0.

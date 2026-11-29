@@ -29,7 +29,9 @@ If Nix or WASM tooling is unavailable, document actual failure and exact follow-
 - M1 (approved): Q4.28 `Sample`, checked frame types, validated planar
   `AudioBuffer`/`PositionedAudio`, PCM16/24 WAV byte conversion, pure sine
   generation, and a noninteractive native CLI WAV renderer. No graph/mixer.
-- M2: module graph, gain, mix, reverse, routing.
+- M2 (approved): Audio-only typed-port DAG renderer, explicit Mix Matrix,
+  Gain, Reverse and routing. Events/Control/Analysis extensions, cache,
+  parallelism, partial rendering and cycles are excluded.
 - M3: reproducibility metadata, exact/approximate comparison, cache.
 - M4: FM/additive/sampler/EQ/compressor, sequencer, microtones and MIDI.
 - M5: project persistence, Git LFS, change-triggered rendering.
