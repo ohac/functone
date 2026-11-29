@@ -12,3 +12,26 @@ Read README.md and docs/ before making changes. Implement only the currently req
 - Do not silently resolve open architectural questions. Record proposals and ask before implementing consequential unresolved decisions.
 - Run formatting, linting, native tests and portable WASM checks. Report actual commands, results, blockers and changes. Never claim unexecuted checks passed.
 - Avoid unrelated changes, premature implementation, Git commits or remote pushes unless requested.
+
+## Autonomy and Task Completion
+
+- Continue working autonomously until all acceptance criteria of the assigned task or milestone are satisfied.
+- Do not end a turn with only a progress report, partial implementation, or a list of remaining tasks.
+- A failed test is not a reason to stop. Investigate, fix, and rerun the tests.
+- Do not weaken or remove valid tests merely to make them pass.
+- Make reasonable and reversible implementation decisions within the approved specifications.
+- Ask the user only when a significant unresolved design decision, destructive operation, or genuine blocker requires their intervention.
+- Before finishing, review all acceptance criteria against actual implementation and verification results.
+- Distinguish completed, failed, and unverified checks.
+- Do not mark a milestone as complete without sufficient evidence.
+- Do not proceed beyond the currently assigned milestone.
+
+## Development environment
+
+- Use the Nix flake development environment.
+- Check that the required Rust toolchain is available
+  before starting implementation.
+- If necessary, run build and test commands via
+  `nix develop -c`.
+- Do not install missing development tools globally.
+- Report environment problems explicitly.

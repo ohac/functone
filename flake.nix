@@ -13,7 +13,7 @@
       forAllSystems = nixpkgs.lib.genAttrs systems;
       toolchain = pkgs: pkgs.rust-bin.stable."1.85.1".default.override {
         extensions = [ "rustfmt" "clippy" ];
-        targets = [ "wasm32-unknown-unknown" ];
+        targets = [ "wasm32-unknown-unknown" "wasm32-wasip1" ];
       };
     in {
       devShells = forAllSystems (system:
@@ -28,6 +28,7 @@
               pkgs.cargo
               pkgs.git
               pkgs.git-lfs
+              pkgs.wasmtime
             ];
           };
         });

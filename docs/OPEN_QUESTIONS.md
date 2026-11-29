@@ -1,9 +1,8 @@
 # Open questions (do not resolve silently)
 
 Before/within M1 implementation:
-- CLI syntax and amplitude argument representation (decimal amplitude versus raw Q4.28 integer).
-- For future WAV import CLI behavior, what action to take when an externally requested sample rate differs from the WAV rate. Core decode retains the file rate and does not resample.
-- WASM runtime test harness and the execution environment available in CI.
+- For a future WAV import CLI, behavior when an externally requested sample rate differs from the WAV rate. Core decode retains the file rate and does not resample.
+- Browser-based WASM execution and browser compatibility testing.
 
 Resolved by the approved M1 specification: Q4.28 scale, PCM endpoints,
 ties-to-even rounding, saturation, planar buffer invariants, frame coordinate

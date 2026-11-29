@@ -26,18 +26,24 @@ Useful checks and the CLI smoke command:
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
+cargo test --workspace --release
 cargo run -p functone-cli -- --version
 cargo check --target wasm32-unknown-unknown -p functone-core -p functone-dsp -p functone-wasm
 cargo build --target wasm32-unknown-unknown -p functone-wasm --release
+cargo build --target wasm32-wasip1 -p functone-wasm --bin wasm-smoke --release
+wasmtime target/wasm32-wasip1/release/wasm-smoke.wasm
 ```
 
 Workspace layout: `crates/functone-core` and `crates/functone-dsp` are
 portable libraries, `crates/functone-cli` is the native `functone` binary, and
 `crates/functone-wasm` is the portable adapter library. `.github/workflows/ci.yml`
-runs the Rust checks on pushes and pull requests. M1 is in development. Planned
-scope is documented in the roadmap; do not assume features are complete until
-the implementation and tests are present. A graph, mixing, browser UI, and
-browser execution are outside M1. `flake.lock` pins nixpkgs unstable and rust-overlay;
-`Cargo.lock` records the dependency-free Rust workspace. The WASM checks above
-verify compilation and linking only, not execution in a browser or WASM
-runtime.
+runs the Rust checks on pushes and pull requests.
+
+M1 currently provides Q4.28 samples, planar buffers, frame coordinates,
+PCM16/PCM24 WAV byte conversion, sine generation, and a native CLI renderer.
+Example: `cargo run -p functone-cli -- sine 440.5 0.8 48000 48000 out.wav`.
+The CLI writes mono PCM24 WAV. Graph processing, mixing, WAV input through the
+CLI, browser bindings, and browser execution are not implemented. `flake.lock`
+pins nixpkgs unstable and rust-overlay. WASM cargo checks verify compilation
+and linking only. The separate WASI smoke binary is executed with wasmtime;
+this is a runtime test, not browser execution.

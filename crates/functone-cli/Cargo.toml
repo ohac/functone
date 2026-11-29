@@ -5,6 +5,10 @@ edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 
+[dependencies]
+functone-core = { path = "../functone-core" }
+functone-dsp = { path = "../functone-dsp" }
+
 [[bin]]
 name = "functone"
 path = "src/main.rs"

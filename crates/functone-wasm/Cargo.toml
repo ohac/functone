@@ -8,6 +8,10 @@ rust-version.workspace = true
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+[[bin]]
+name = "wasm-smoke"
+path = "src/bin/wasm_smoke.rs"
+
 [dependencies]
 functone-core = { path = "../functone-core" }
 functone-dsp = { path = "../functone-dsp" }
