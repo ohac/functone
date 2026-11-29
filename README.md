@@ -12,7 +12,7 @@ See [architecture](docs/ARCHITECTURE.md), [decisions](docs/DECISIONS.md), [repro
 
 License intent: MIT. Copyright holder/year must be confirmed before public release.
 
-## Development (M4.1)
+## Development (M4.2)
 
 The workspace uses Rust 1.85.1 (edition 2024). On NixOS, enter the pinned
 development environment with `nix develop`; it provides Rust, Cargo, rustfmt,
@@ -28,15 +28,16 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 cargo test --workspace --release
 cargo run -p functone-cli -- --version
-cargo check --target wasm32-unknown-unknown -p functone-core -p functone-dsp -p functone-wasm
+cargo check --target wasm32-unknown-unknown -p functone-core -p functone-dsp -p functone-seq -p functone-wasm
 cargo build --target wasm32-unknown-unknown -p functone-wasm --release
 cargo build --target wasm32-wasip1 -p functone-wasm --bin wasm-smoke --release
 wasmtime target/wasm32-wasip1/release/wasm-smoke.wasm
 ```
 
-Workspace layout: `crates/functone-core` and `crates/functone-dsp` are
-portable libraries, `crates/functone-cli` is the native `functone` binary, and
-`crates/functone-wasm` is the portable adapter library. `.github/workflows/ci.yml`
+Workspace layout: `crates/functone-core`, `crates/functone-dsp`, and
+`crates/functone-seq` are portable libraries, `crates/functone-cli` is the
+native `functone` binary, and `crates/functone-wasm` is the portable adapter.
+`.github/workflows/ci.yml`
 runs the Rust checks on pushes and pull requests.
 
 The current milestones provide Q4.28 samples, planar buffers, frame

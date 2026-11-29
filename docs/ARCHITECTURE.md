@@ -144,4 +144,8 @@ resolves each absolute boundary separately. A voice-render callback receives
 the planned frame positions and produces audio relative to note onset; its
 buffer may extend before onset or past gate end to include attack/release.
 The sequencer shifts and combines these voices with the existing explicit Mix
-Matrix. No MIDI, realtime voice limits, or event-loop scheduling is added.
+Matrix. A `RenderedVoice` supplies its intrinsic classification; the
+`RenderedSequence` result propagates the weakest class from its renderers and
+pitch/tuning resolution. Degree lookup is Pure, direct-Hz planning and
+integer-time mapping are Exact. No MIDI, realtime voice limits, or event-loop
+scheduling is added.

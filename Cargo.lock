@@ -70,11 +70,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "functone-seq"
+version = "0.1.0"
+dependencies = [
+ "functone-core",
+ "functone-dsp",
+]
+
+[[package]]
 name = "functone-wasm"
 version = "0.1.0"
 dependencies = [
  "functone-core",
  "functone-dsp",
+ "functone-seq",
 ]
 
 [[package]]

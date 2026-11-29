@@ -1,5 +1,7 @@
 #[path = "../../../functone-core/tests/exact_vectors.rs"]
 mod exact_vectors;
+#[path = "../../../functone-seq/tests/m4_2_vectors.rs"]
+mod m4_2_vectors;
 #[path = "../../../functone-dsp/tests/m4_vectors.rs"]
 mod m4_vectors;
 use functone_core::{
@@ -11,6 +13,7 @@ use std::sync::Arc;
 fn main() {
     exact_vectors::verify_exact_vectors();
     m4_vectors::verify_m4_exact_vectors();
+    m4_2_vectors::verify_m4_2_exact_vectors();
     let hash_audio = AudioBuffer::silence(1, 1).unwrap();
     assert_eq!(
         content_hash(&hash_audio, SampleRate::new(48_000).unwrap()),

@@ -153,5 +153,8 @@
   positioned relative audio; its actual buffer extent is the render duration
   and may include pre-onset audio or release tails after gate/note end. The
   sequencer shifts voices onto the timeline and sums them through the existing
-  Mix Matrix; it has no voice stealing, realtime scheduling, or MIDI note
-  numbering.
+  Mix Matrix. Scheduled scale-degree pitches are Pure due to floating tuning;
+  direct-Hz pitch planning is Exact. `RenderedVoice` declares the renderer's
+  classification and `RenderedSequence` propagates the weakest classification
+  across the voice and tuning dependencies. Empty output is Exact. The model
+  has no voice stealing, realtime scheduling, or MIDI note numbering.

@@ -5,6 +5,7 @@ members = [
     "crates/functone-dsp",
     "crates/functone-cli",
     "crates/functone-wasm",
+    "crates/functone-seq",
 ]
 
 [workspace.package]
