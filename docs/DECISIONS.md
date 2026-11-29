@@ -203,3 +203,45 @@
   supplies a note's playback-rate multiplier. Musical pitch resolution stays
   in sequencing; sampler DSP remains frame/rate based. Per-note rendering
   retains independent positioned voices and explicit mixing.
+
+## M4.4 — EQ, filters, compressor, and limiter
+- Biquad uses the RBJ Audio EQ Cookbook equations and direct-form I state
+  (`y=b0*x+b1*x1+b2*x2-a1*y1-a2*y2`). Coefficients are normalized by `a0`;
+  Low Pass, High Pass, constant-peak Band Pass, Notch, Peaking EQ, Low Shelf,
+  High Shelf, and All Pass are supported. Frequency is Hz, Q dimensionless,
+  gain and levels are dB relative to normalized Q4.28 amplitude 1.0 (dBFS),
+  and shelf slope S is in `(0,1]`. Frequency is strictly between zero and
+  Nyquist; Q must be positive.
+- Biquad controls are sampled at each absolute input frame. Coefficients are
+  recomputed only when relevant sampled parameter bits change. Per-channel
+  input/output delay state begins at zero for each render and persists across
+  coefficient changes; updates do not reset history. Non-finite parameters,
+  coefficients, state, or output fail the render. Filters quantize/saturate
+  once per output sample and preserve position and channel count. They are
+  Pure because they use f64.
+- Compressor uses linked peak detection: the maximum absolute normalized
+  amplitude over detector channels, converted by `20*log10(peak)`; zero maps
+  to negative infinity and requests unity gain. Lookahead L examines absolute
+  frames `[t,t+L]`, inclusive, with silence outside the detector range. It
+  affects gain timing, never output position or length. External sidechain
+  channels need not match main channels; channels are reduced to one linked
+  detector value and aligned by absolute frame position.
+- Hard knee follows the threshold/ratio static law. Soft knee uses quadratic
+  dB interpolation over a specified knee width. Attack/release are frame
+  counts and use a one-pole gain smoother with `alpha=exp(-1/N)` for nonzero N;
+  attack applies when gain decreases and release when gain increases. Initial
+  gain is unity. Threshold and makeup gain are Control inputs sampled at the
+  main frame. One linked gain is applied to all main channels, preserving
+  stereo image.
+- Sample Peak Limiter uses the same linked peak and inclusive forward
+  lookahead. Gain reduction is immediate; recovery toward unity uses the
+  release one-pole. No real-time delay is added and main placement is
+  unchanged. After Q4.28 quantization, a boundary guard limits raw samples to
+  the greatest representable integer not exceeding the ceiling. This is not
+  True Peak limiting and gives no inter-sample guarantee.
+- Biquad, compressor, and limiter are Pure. State is local to each render, not
+  carried between requests. Processing parameters and ordered input/control
+  hashes enter existing Render Keys; Pure cache reuse follows the same-process
+  runtime-identity policy. Gate/Expander, Linear Phase EQ, oversampling,
+  multiband processing, and True Peak limiting remain out of scope.
+  Normative coefficient and level equations are in `DSP_M4_4.md`.

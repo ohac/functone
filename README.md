@@ -9,10 +9,11 @@ The project name is functone. GitHub and crates.io name availability have been c
 The engine treats audio rendering as a reproducible build: compose modules, render outputs, and preserve source state in Git. No realtime constraints; recording is a separate tool. Native CLI/WebUI/API/MCP and a potential browser-only WASM subset share portable libraries.
 
 See [architecture](docs/ARCHITECTURE.md), [decisions](docs/DECISIONS.md), [reproducibility](docs/REPRODUCIBILITY.md), [open questions](docs/OPEN_QUESTIONS.md), and [roadmap](docs/ROADMAP.md).
+M4.4's normative filter and dynamics equations are in [DSP_M4_4.md](docs/DSP_M4_4.md).
 
 License intent: MIT. Copyright holder/year must be confirmed before public release.
 
-## Development (M4.3)
+## Development (M4.4)
 
 The workspace uses Rust 1.85.1 (edition 2024). On NixOS, enter the pinned
 development environment with `nix develop`; it provides Rust, Cargo, rustfmt,
@@ -107,3 +108,22 @@ controlled playback rate, an envelope, and M4.2 note sequencing. Portable
 libraries only decode WAV byte slices; the example owns file access. Linear
 and nearest-neighbor playback are not band-limited and can alias when the
 source is played faster.
+
+M4.4 adds Biquad EQ/filter nodes, a linked peak Compressor with optional
+sidechain and offline lookahead, and a Sample Peak Limiter. Generate before
+and after PCM24 WAVs for noise filters, Peaking EQ, a filter sweep, compression,
+sidechain ducking, and limiting with:
+
+```sh
+cargo run -p functone-dsp --example m4_4_dynamics -- ./m4_4_output
+```
+
+An optional supported PCM16/PCM24 WAV can be supplied as a source:
+
+```sh
+cargo run -p functone-dsp --example m4_4_dynamics -- ./m4_4_output input.wav
+```
+
+The example writes unnormalized before/after pairs. Filter and dynamics
+processing is Pure and uses render-local floating-point state; no realtime
+audio delay or True Peak guarantee is implied.

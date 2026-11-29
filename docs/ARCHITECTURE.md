@@ -188,3 +188,48 @@ Nearest Neighbor is nevertheless bit-exact and covered by a shared vector.
 recorded reference Hz sets the playback-rate multiplier. Note/tuning resolution
 stays outside DSP. Examples decode optional WAV input in the native example
 program only; neither core nor DSP accesses files.
+
+## Filters, EQ, dynamics (M4.4)
+
+Biquad filters use RBJ Audio EQ Cookbook coefficient equations, normalized by
+`a0`, and direct-form I difference equations. Frequency controls are Hz and
+are sampled at each absolute input frame; Q, gain dB and shelf slope are
+sampled likewise where applicable. Constant parameters reuse coefficients;
+changed parameters replace coefficients while preserving each channel's two
+input and two output history samples. Every render starts histories at zero.
+Invalid parameters, non-finite coefficients, or a non-finite state/output fail
+the render. Each output sample is converted from f64 once through Q4.28
+nearest-even rounding and saturation.
+
+Supported modes are Low Pass, High Pass, constant-peak Band Pass, Notch,
+Peaking EQ, Low Shelf, High Shelf, and All Pass. Frequency is strictly
+between zero and Nyquist, Q is positive, and shelf slope is in `(0,1]`.
+Peaking/shelf gain is dB relative to normalized amplitude 1.0. Cascading
+ordinary Biquad graph nodes builds multi-band EQ.
+
+Compressor detector level is the maximum absolute normalized amplitude across
+detector channels. It maps to dBFS using `20*log10(level)`; silence is negative
+infinity and yields unity gain. A lookahead L examines inclusive absolute
+frames `[t,t+L]`; missing detector frames are zero. The same detector drives
+every main channel. External sidechain channel count is independent and its
+range aligns by absolute frames. Lookahead is analysis only: main output
+position, channel count, and frame count are unchanged.
+
+Hard knee follows the threshold/ratio static curve. Soft knee quadratically
+blends uncompressed and compressed dB regions. Gain reduction uses a linear
+gain-domain one-pole smoother. For attack or release N frames its coefficient
+is `exp(-1/N)`; N=0 applies the new gain immediately. Initial gain is unity.
+Threshold and makeup gain are per-frame Controls in dBFS/dB. Linked gain is
+common across main channels, preserving stereo balance.
+
+Sample Peak Limiter uses forward peak lookahead, immediate gain reduction,
+and a release one-pole toward unity. Ceiling is dBFS. A final raw-Q4.28 guard
+ensures quantization does not exceed the requested sample peak. There is no
+artificial output delay. Sample Peak limiting checks stored samples only; it
+does not detect reconstructed inter-sample peaks as a True Peak limiter would.
+Filters, compressor and limiter are Pure, with fresh local state for every
+render. No automatic normalization or tail extension occurs; callers
+explicitly pad input when they need more filter decay frames.
+
+Exact coefficient tables and compressor/limiter equations are specified in
+[DSP_M4_4.md](DSP_M4_4.md).

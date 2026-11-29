@@ -37,4 +37,10 @@ Nearest Neighbor/Linear interpolation and quantization, One Shot/Forward/Ping
 Pong loop endpoints and short-loop behavior, Pure classification, and
 sequencer playback-rate derivation. See DECISIONS.md and ARCHITECTURE.md.
 
+Resolved for M4.4: RBJ Biquad equations and parameter ranges; coefficient
+updates with continuous per-channel state; linked peak detection; dBFS
+threshold, hard/soft knee, frame-count attack/release smoothing; inclusive
+absolute-frame sidechain lookahead; Sample Peak ceiling guard; Pure
+classification and render-local state. See DECISIONS.md and ARCHITECTURE.md.
+
 M0 may propose toolchain/CI/dependency choices, documenting rationale. Do not block infrastructure on later DSP questions. If an M0 choice affects public API or later numeric semantics, defer it.

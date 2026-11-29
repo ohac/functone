@@ -53,7 +53,12 @@ smoke vectors; unknown-unknown build; Nix check.
   Shot/Forward/Ping Pong loops. Integrate with the Audio DAG and M4.2
   per-note sequencing/tuning without adding musical types to DSP. No file I/O
   in portable DSP, band-limited resampling, loop crossfade, or gate release.
-- M4.4: EQ, filters and dynamics.
+- M4.4 (approved): RBJ Biquad Low/High Pass, Band Pass, Notch, Peaking EQ,
+  Low/High Shelf and All Pass; linked peak Compressor with optional external
+  sidechain, frame-count attack/release and offline lookahead; Sample Peak
+  Limiter with ceiling and release. Use Q4.28 at boundaries, f64 state and
+  Pure classification. No gate/expander, Linear Phase, True Peak,
+  oversampling, multiband or convolution processing.
 - M4.5: analysis modules and additional data types.
 - M4.6: MIDI import/export.
 - M5: project persistence, Git LFS, change-triggered rendering.
@@ -119,3 +124,18 @@ envelope, and M4.2 note/tuning use. Preserve M0–M4.2. Run fmt, strict Clippy,
 workspace Debug/Release tests, unknown-unknown WASM build, WASI Debug/Release
 Wasmtime execution, and `nix flake check`. Browser execution remains deferred
 to M6. M4.4 and later are out of scope.
+
+### M4.4 acceptance checks
+
+Implement M4.4 decisions in DECISIONS.md and ARCHITECTURE.md. Test RBJ
+coefficient vectors, impulse/DC/frequency response, shelving/peaking behavior,
+per-channel state, coefficient modulation and invalid/non-finite settings;
+compressor static curves, hard/soft knee, attack/release, linked channels,
+sidechain alignment and silence ranges, inclusive lookahead and output extent;
+and limiter quantized sample-ceiling guarantees. Cover Q4.28 headroom, empty
+and short buffers, render-local state, cache keys/reuse and cached/uncached
+identity. Add the before/after WAV example, optionally accepting supported
+PCM16/24 WAV. Preserve M0–M4.3. Run fmt, strict Clippy, Debug/Release workspace
+tests, unknown-unknown WASM build, WASI Debug/Release Wasmtime smoke, exact
+shared vectors, Pure numerical tolerance tests, and `nix flake check`. Browser
+execution remains deferred to M6. M4.5 and later are out of scope.

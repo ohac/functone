@@ -62,3 +62,11 @@ same-process runtime-identity policy. At equal rates with constant 1.0 speed,
 Nearest Neighbor reads integer source positions and preserves PCM bits exactly;
 this verified special case does not change the sampler's general Pure class.
 The sampler is not band-limited, so faster playback may alias.
+
+M4.4 Biquad filters, compressor, and Sample Peak Limiter use f64 equations
+and state and are classified Pure. Each independent render starts from the
+documented zero/unit state; cache hits cannot inherit state from a prior
+request. Render Keys include coefficient-affecting Controls, timing/topology
+parameters, ordered main/sidechain audio hashes, and sample rate. Numerical
+response tests use documented tolerances; tolerances never merge cache
+identities. Native/WASI bit identity is not promised for these operations.
