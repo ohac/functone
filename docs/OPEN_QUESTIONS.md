@@ -10,9 +10,8 @@ types and half-open ranges, PCM16/24 conversion, and sine input validation.
 
 Before project milestones:
 - M5.1 concrete Project Data Model, schema, and Rust type boundaries.
-- Remaining component schemas for Asset and Render Target; Sequence Renderer
-  schema and runtime wiring; full Graph Operation schemas, target
-  instantiation/reference and cross-target sharing.
+- Remaining component schemas for Asset and Render Target; full Graph
+  Operation schemas, target instantiation/reference and cross-target sharing.
 - Metadata export settings and output-container metadata encoding.
 - Project Format compatibility and migration policy; complete JSON Schema
   publication process after component structures are specified.
@@ -78,12 +77,27 @@ Before project milestones:
 - Adapting `NoteSequence::plan()` so Tuning is optional for empty or
   Hertz-only sequences, and ensuring renderers handle notes that round to
   zero-frame Duration or Gate without silent correction.
-- Exact output-extent behavior for an empty Sequence and complete
-  Sequence-Renderer schema/wiring for Placement, Performance Tempo Map,
-  Tempo Origin, and graph attributes.
+- Exact Project/runtime resource limits and preflight estimates for expanded
+  per-note Voice instances, Runtime Nodes, output frames/channels and silence
+  ranges.
 - Future continuous tempo curves and Meter Map schema/interaction.
-- Note-to-Graph parameter/port mapping representation and how Per-note Voice
-  expansion fits the future Runtime DAG expansion.
+- A Project-layer orchestration/runtime API for Sequence Renderer expansion:
+  combining fractional Placement and Performance Tempo before one final
+  frame rounding, optional Tuning for empty or Hertz-only sequences, preserving
+  logical output extents, and representing note-local fields in Runtime
+  bindings.
+- Whether `note_gate` needs a dedicated lazy ControlSignal representation for
+  allocation-free evaluation and full u64 frame-count coverage. A Step curve
+  represents ordinary signed-frame gates exactly, but current controls use
+  signed frame positions and store point arrays.
+- How per-note Voice Graph expansion is composed with the existing flat
+  Runtime DAG, including positioned Audio placement and logical silence
+  ranges; existing `mix()` only derives range from nonempty positioned inputs.
+- How nested Sequence Renderer nodes are detected throughout a Voice
+  dependency closure, and how expanded provenance maps to Runtime IDs.
+- How output extent is represented for empty Sequences and zero-frame Audio
+  at a nonzero Placement; current `NoteSequence::render_with()` and all-empty
+  `mix()` return an empty result at frame zero.
 - Sequence-aware instrument contracts for stateful cross-note behavior,
   including cache keys/granularity, checkpoints, and state persistence.
 - Beat-domain versus elapsed-time interpolation for project automation under

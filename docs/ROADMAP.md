@@ -82,7 +82,10 @@ schemas are now specified, including ordered persistent IDs, rational beat
 transforms, and deterministic hierarchy expansion semantics. Tuning, Tempo
 Map, Ratio, Sequence defaults, Time Position, Placement/Performance
 map/origin resolution, and final absolute-frame rounding are specified as
-well. No project crate, serializer, deserializer, graph expansion, CLI or
+well. Sequence Renderer/Voice Graph integration is also specified: per-note
+Voice bindings, typed Note fields and Gate, transforms, positioning, output
+extent/channels, cache/reproducibility expectations and constraints. No
+project crate, serializer, deserializer, graph expansion, CLI or
 WASM API is introduced. Before implementation, decide individual Operation
 schemas and the full Operation Catalog, concrete ID/Rust types, source
 provenance mappings, duplicate-key parsing and semantic diagnostics. Numeric
@@ -90,9 +93,9 @@ policy is settled for
 i64/u64 strings, Rational strings, lossless finite f64 round trips including
 signed zero, explicit Runtime quantization, deterministic canonical formatting
 and separation from Render Keys; concrete reader/writer choices and remaining
-component-specific field encodings remain open. Sequence Renderer schema and
-runtime time-coordinate API, note-to-graph mapping and voice planning, as well
-as other component schemas, remain open. Also decide unknown-field
+component-specific field encodings remain open. Runtime time-coordinate and
+render orchestration APIs, exact Gate Control support, and target integration
+remain open, as do other component schemas. Also decide unknown-field
 compatibility and migrations, remaining references and physical layout,
 assets/Git LFS, and Project vs Presentation vs Workspace persistence. Static
 hierarchy is intended to expand into the flat runtime DAG in M5.2. M5.1 root

@@ -163,7 +163,7 @@ Every Node has an explicit `kind` discriminator, with initial values:
 - `primitive`: a built-in operation selected by `op`.
 - `graph`: an instance of another Graph Definition.
 - `sequence_renderer`: a sequence-to-audio processing unit; its structure is
-  not yet specified.
+  specified in the Sequence Renderer section below.
 
 All kinds share the containing Graph Definition's `nodes` namespace. Node ID
 is the map key. Nodes may carry optional `name` and `description`. Kind is not
@@ -353,10 +353,12 @@ Semantic Parameter Types may distinguish values with identical JSON forms:
 | `asset_ref` | Typed logical Asset ID reference |
 | `tuning_ref` | Typed logical Tuning ID reference |
 | `tempo_map_ref` | Typed logical Tempo Map ID reference |
+| `sequence_ref` | Typed logical Sequence ID reference |
+| `time_position` | Tagged Time Position value (beat, seconds, or frame) |
 
-This semantic type list is an initial set to support the model; the exact
-reference-type vocabulary and applicable operation fields are confirmed
-alongside component schemas. Human-authored amplitude and gain values use
+This semantic type list is an initial set to support the model; additional
+reference types and applicable operation fields are confirmed alongside
+component schemas. Human-authored amplitude and gain values use
 `f64`; conversion to Q4.28 occurs explicitly during Runtime construction
 according to the existing rounding and saturation rules. The quantized
 Runtime value is never written back into Project data. A field that stores a
@@ -392,7 +394,9 @@ or deletes explicit default-equal Arguments.
 ### Static Binding
 
 Static Bindings have explicit `kind` tags and no direct-literal shorthand at
-binding sites. Their initial forms are:
+binding sites. Their general forms are `literal` and `parameter`. In the
+Sequence Renderer Voice-argument context only, `note_field` is an additional
+form described below. The general forms are:
 
 ```json
 {"kind":"literal","value":440.0}
@@ -406,6 +410,9 @@ inside `value` is never recursively interpreted as another Binding.
 Definition (lexical scope). A parent passes its value to a child using that
 child Graph Instance's `arguments`; a child cannot reach an ancestor's
 Parameter directly. Reference type must match the destination type exactly.
+The narrowly scoped `note_field` exception is available only while binding
+the arguments of a Sequence Renderer Voice; it does not alter lexical
+Parameter scope or enable a Note reference inside a Graph Definition.
 
 For a Graph Instance Argument, resolution order is: explicit Static Binding,
 then the referenced Graph Definition's Parameter default, otherwise
@@ -431,6 +438,11 @@ Signal Bindings also have explicit `kind` tags. The initial forms are:
 {"kind":"constant","value":{"kind":"literal","value":0.8}}
 {"kind":"constant","value":{"kind":"parameter","parameter":"volume"}}
 ```
+
+The `note_gate` Signal Binding is an additional form available only in the
+`inputs` of a Sequence Renderer Voice. It produces the current Note's
+voice-local Gate Control as specified in the Sequence Renderer section. It is
+not a general Graph signal source.
 
 `node_output` names an Output Port of a Node in the same Graph Definition;
 `graph_input` names one of its public Input Ports. `constant.value` is a Static
@@ -1126,8 +1138,9 @@ time, including note positions and any Sequence Length needed to determine
 render extent. A beat Placement also requires its explicitly named Placement
 Tempo Map. A seconds or frame Placement has no such Placement-map dependency,
 but beat-domain Sequence content may still require a Performance Map. The
-precise output/extent behavior for an empty Sequence is a Sequence Renderer
-design question.
+empty-Sequence render extent and Placement result are defined in the Sequence
+Renderer section; implementing them requires preserving a logical range that
+current `render_with()`/`mix()` do not accept as a separate input.
 
 Children's Sequence Definition defaults do not override the top-level
 Sequence's resolved Tuning or Performance Tempo Map. A child Definition's
@@ -1240,5 +1253,299 @@ renderable by itself. Sequence Renderer binding and use are specified later.
 ```
 
 The Tuning, Tempo Map, Time Position, and Sequence default decisions are
-specified here; Ratio conversion details, the complete Sequence Renderer
-schema, and changes needed to runtime APIs are design/implementation work.
+specified here. Sequence Renderer and Voice integration is specified in the
+following section; the Runtime APIs needed to execute it remain future work.
+
+## Sequence Renderer and Voice Graph Integration
+
+### Role and Node shape
+
+A Sequence Renderer is a Project-layer orchestration Node that joins an
+instrument-independent Sequence Definition to an ordinary Graph Definition
+used as a Voice. It resolves and expands musical data, creates a per-note
+instance of the Voice Graph, places each resulting `PositionedAudio`, and
+mixes the voices. It is not one DSP primitive and does not add musical types
+to `functone-core` or DSP. Its output is one Audio port named `audio`.
+
+The Node uses `kind: "sequence_renderer"`. Canonical field order is:
+`kind`, `mode`, `name`, `description`, `sequence`, `placement`, `tuning`,
+`tempo_map`, `tempo_origin`, `transpose`, `time_scale`, `amplitude_scale`,
+`repeat`, `output_channels`, `voice`. `name` and `description` are optional.
+`mode` is required and is explicitly `per_note` initially. Future modes such
+as sequence-aware instruments may be added without changing the meaning of
+this mode. `voice` is required. The Renderer’s Node ID is its key in the
+containing Graph Definition’s `nodes` map.
+
+`voice` is an object with canonical field order `graph`, `output`,
+`arguments`, `inputs`. `graph` is a fixed Graph ID and `output` is a fixed
+public Output Port ID; neither is a Binding. `arguments` and `inputs` bind
+the Voice Graph’s public interface and canonical output emits both maps,
+including when empty. The selected output must be Audio. Other Voice outputs
+are not implicitly exposed. No conventional Parameter or Port names are
+required, and the same Graph Definition remains usable by ordinary Graph
+Instances, Render Targets and other Graph Definitions.
+
+### Renderer settings and bindings
+
+Renderer settings use Static Bindings, with only `literal` and `parameter`
+forms. `parameter` refers lexically to a public Parameter of the containing
+Graph Definition. `sequence_ref` and `time_position` are added to the semantic
+Parameter Type vocabulary; `tuning_ref` and `tempo_map_ref` retain their
+typed-reference semantics. Binding destinations are:
+
+| Renderer field | Parameter Type |
+| --- | --- |
+| `sequence` | `sequence_ref` |
+| `placement` | `time_position` |
+| `tuning` | `tuning_ref` |
+| `tempo_map` | `tempo_map_ref` |
+| `tempo_origin` | `rational` |
+| `transpose` | `i64` |
+| `time_scale` | `rational` |
+| `amplitude_scale` | `f64` |
+| `repeat` | `u32` |
+| `output_channels` | `u32` |
+
+`sequence`, `placement`, `transpose`, `time_scale`, `amplitude_scale`,
+`repeat`, and `output_channels` are required for a renderable Renderer;
+`mode` and `voice` are required structural configuration. Missing required
+settings may be retained in an editable Project under the incomplete-graph
+policy, but are not silently supplied at execution. Fixed input defaults are
+placement at frame 0, transpose 0, time scale 1/1, amplitude scale 1.0,
+repeat 1. Canonical output expresses each as an explicit `literal` Binding.
+`output_channels` is a positive u32 and is explicit; it has no inferred
+default. `tuning`, `tempo_map` and `tempo_origin` may be omitted and resolve
+under the previously specified Sequence/Project defaults and Tempo Origin
+rules. An invalid explicit Binding or reference never falls back to a fixed
+default or inherited value. Resolved values are not written into Project
+data during normalization.
+
+The Renderer’s `transpose`, `time_scale`, `amplitude_scale` and `repeat`
+apply to the top-level Sequence as the outermost Sequence Instance transform,
+using the same checked Rational/i64 arithmetic, inner-to-outer f64
+multiplication order, and finite-repeat rules already specified for child
+instances. The logical extent is `SequenceLength × time_scale × repeat`.
+Neither this extent nor repeat boundaries crop Notes or Voice audio.
+
+### Note field and Gate bindings
+
+`note_field` extends Static Binding only in `voice.arguments`. It reads a
+typed attribute of the currently planned Note; it is invalid in an ordinary
+Graph Instance, in the Voice Graph’s own internal bindings, or anywhere
+outside this Voice context. Initially supported fields are:
+
+| `field` | Type | Meaning |
+| --- | --- | --- |
+| `frequency_hz` | `f64` | Resolved positive frequency |
+| `amplitude` | `f64` | Note amplitude after all hierarchy and Renderer amplitude scales |
+| `duration_frames` | `frame_count` | `note_end_frame - start_frame` |
+| `gate_frames` | `frame_count` | `gate_end_frame - start_frame` |
+| `start_frame` | `frame_position` | Absolute onset on the common frame timeline |
+
+The field type must exactly match the Voice Graph Parameter type; no numeric
+conversion is implicit. A `note_field` of type `f64` may be used as the
+Static Binding inside an explicit `constant` Signal Binding, then becomes a
+constant Control. Frame counts and frame positions do not convert to f64.
+Note ID, pitch provenance, repeat indices and expanded-note ordinal are
+retained as provenance/diagnostic information, not exposed to Voice bindings
+initially.
+
+`note_gate` is a Signal Binding available only in the same current-Note Voice
+context. It produces a Control whose value at Voice-local integer frame `f`
+is 0 when `f < 0`, 1 when `0 <= f < gate_frames`, and 0 when
+`f >= gate_frames`; the interval is half-open and a zero-frame Gate is all
+zero. It does not synthesize an envelope. The Voice Graph decides how to use
+the Gate. Existing `ControlSignal` constants, Step/Linear curves and samples
+were checked: a Step curve can represent this exactly for representable
+gate endpoints by placing transitions at local frames -1, 0 and
+`gate_frames` (or using constant zero when Gate is zero), since curves hold
+their endpoint values. However, the present API has no dedicated lazy Gate
+variant, and very large unsigned frame counts may exceed its signed control
+coordinate. An exact, allocation-free representation and its interaction
+with Voice evaluation are Runtime/API design requirements, not implemented
+here.
+
+### Voice inputs and time coordinates
+
+Voice `arguments` accept `literal`, `parameter`, and `note_field`; a
+`parameter` refers to the Renderer’s containing Graph Definition, not to the
+Voice Graph or an ancestor. Voice Graph Defaults and constraints still
+resolve normally. Voice `inputs` accept `node_output`, `graph_input`,
+`constant`, and `note_gate`. The first two reference signals in the
+Renderer’s containing Graph Definition. Signal kinds and Analysis subtypes
+must exactly match Voice public Input Ports. There is no dynamic or
+variadic public Graph input.
+
+External Audio, Control and Analysis signals are passed in Voice-local time
+coordinates without shifting them to each Note onset. Reusing one changing
+Control for several notes therefore supplies the same local-frame values to
+each Voice. Existing signal positions/ranges are not rewritten. A future
+explicit mapping may be needed for a Voice that wants common-timeline-aligned
+external signals.
+
+The Voice Graph renders with its own local onset at frame zero. Its returned
+`PositionedAudio` may start before zero or extend past Gate/Duration. Its
+absolute start is checked `start_frame + voice_audio.start`; no clipping,
+zero-origin clamp, or Duration/Gate crop occurs. The selected Voice output
+must have exactly `output_channels`; no channel duplication, truncation,
+fold-down, or inference from the first Voice is performed. Empty Sequences
+still have the explicit output channel count. Mix uses existing ordered Q4.28
+Mix Matrix summation, preserving hierarchy-expansion order. No polyphony
+normalization, automatic amplitude gain, limiter, or panning is added.
+
+### Output extent and empty Sequences
+
+The output extent is the smallest contiguous half-open frame interval
+covering both the transformed Sequence’s logical placement extent and all
+placed Voice audio. Uncovered frames in that interval are silence. This
+preserves leading/trailing rests, negative beat events, notes outside
+Sequence Length, pre-onset Voice audio and release tails, without padding
+from global frame zero to the output start. A positive logical extent with
+no Notes yields positioned silence. If logical extent and all Voice buffers
+have zero length, the intended result is zero-frame Audio at the Placement
+position, with `output_channels` channels. Existing `mix()` drops empty
+inputs when choosing range and returns all-empty output at frame zero, so it
+cannot alone implement this rule. The render orchestrator must preserve the
+logical range explicitly or the Mix/runtime API must be extended. Empty
+sequence behavior in current `NoteSequence::render_with()` is likewise a
+zero-frame result at frame 0 and does not retain a requested Placement or
+logical Sequence Length.
+
+### Resolution, expansion and Runtime execution
+
+The intended pipeline is: resolve Renderer Static Bindings and typed
+references; resolve Tuning, Placement Tempo Map, Performance Tempo Map and
+Tempo Origin using the existing precedence; flatten hierarchical sequence
+transforms; resolve pitch and absolute onset/note-end/gate-end frame
+coordinates; construct a resolved-note intermediate; bind each Note’s
+attributes/signals to a Voice Graph instance; expand each Voice into the
+existing typed Runtime DAG; render selected Audio output; position the Voice
+audio; and mix in deterministic expansion order. The resolved notes are
+execution intermediates, not duplicate Project JSON. The same resolved-note
+foundation may later serve sequence-aware instruments.
+
+Existing `NoteSequence::plan()` and `render_with()` provide a strong baseline:
+they preserve NoteSequence order, resolve each absolute onset/end/gate-end
+independently, call one Voice renderer per plan, accept negative relative
+PositionedAudio, check absolute start addition, require matching output
+channels, and propagate the weakest pitch/Voice reproducibility class.
+The current API requires a Tuning even for empty or Hertz-only sequences,
+does not encode Project hierarchy, Renderer Placement, Tempo Origin or
+logical extent, and empty rendering returns frame-zero empty audio. The
+current `mix()` retains the union of nonempty input ranges and sums in input
+order, but does not retain a separate silence-only logical interval. These
+are integration gaps, not reasons to change existing API semantics in this
+design step. A Project-layer orchestrator and/or additive sequence/runtime
+APIs may be needed; no single flat DSP DAG operation is presumed to cover
+all orchestration.
+
+The existing step envelope can express `note_gate` exactly for signed-frame
+representable gates, but it is stored as points and uses f64 Control values.
+A dedicated Gate Control representation would avoid per-voice point
+allocation and remove the unsigned/signed range mismatch. Its public shape,
+hash encoding and cache identity must be designed together if needed.
+Positioning may be performed by the sequence orchestration layer using
+`PositionedAudio` and Mix, or by explicit Runtime operations; that choice is
+not fixed here.
+
+### Cache and reproducibility
+
+Voice Graph Instance identity is independent per Note, while reuse of
+calculated output follows the existing Render Key/cache rules. The Voice
+Render Key depends on its module/implementation identity, resolved static
+arguments, effective input hashes, necessary render context and environment,
+and selected output as required by the existing contract. Do not add the
+whole Sequence hash, Note/Instance IDs, Instance Path, repeat ordinal,
+unused Note fields or placement merely as provenance. Any field actually
+bound into a Voice (including absolute `start_frame`) is an effective input
+and must affect the key. Frame placement itself occurs after Voice render
+and does not invalidate otherwise reusable Voice PCM. Thus changing one
+Note need not evict unrelated Voice results; returning to an earlier
+effective input can reuse a retained entry. Impure operations remain
+uncacheable under the existing policy. Shared Definition identity alone does
+not establish cache sharing.
+
+No per-note random seed is derived from IDs, path, ordinal, repeat or onset.
+An explicit seed is passed unchanged. A future deterministic rule for
+distinct per-note seeds is separate work; Impure processing gains no
+determinism or cacheability guarantee from this design.
+
+Sequence expansion and rational tempo mapping are Exact where their existing
+checked integer/rational contracts apply; Degree-to-frequency resolution is
+Pure; direct Hertz resolution follows the existing Exact planning
+classification; Voice processing and Mix propagate their existing classes.
+The combined result takes the weakest applicable class. Amplitude scaling
+uses the specified ordered f64 multiplication; implementation must classify
+the resulting pipeline consistently with existing reproducibility rules and
+must not claim Exact solely because the rest of scheduling uses integers.
+Resolved frequencies/values must not lose the classification that produced
+them before the final effective classification is assigned.
+
+### Limits, validation and future modes
+
+The renderer must diagnose invalid/missing Sequence, Graph or Audio output
+references; unknown mode; invalid binding context/type; unresolved required
+arguments/inputs; nonpositive output channels; channel mismatch; invalid
+Tuning/Tempo/Placement context; coordinate overflow; invalid zero-frame
+Voice constraints; recursive definitions; nested Sequence Renderer in a
+per-note Voice dependency closure; and runtime resource-limit failures. A
+per-note Voice may not contain a Sequence Renderer, directly or through a
+referenced Graph. Other Graphs may contain multiple Sequence Renderers and
+compose them as ordinary Graph Instances. Definition recursion and signal
+cycles remain prohibited.
+
+Runtime limits should cover expanded Notes, Voice instances, Runtime Nodes,
+output frames/channels, silent-range allocation and compute/memory. Limits
+must fail explicitly, never silently omit voices or frames. Exact values and
+preflight strategy remain implementation decisions. Sequence-aware
+instruments, cross-note state, checkpoints and state-aware cache granularity
+remain future work; `per_note` does not constrain those later modes.
+
+### JSON illustration
+
+This schematic example shows a one-channel sine Voice Graph, and a Renderer
+binding Note fields to its public interface. Primitive operation contracts
+remain subject to the Operation Catalog; names here illustrate the mapping,
+not a newly finalized `controlled_sine` schema.
+
+```json
+{
+  "kind": "sequence_renderer",
+  "mode": "per_note",
+  "sequence": {"kind":"literal","value":"melody"},
+  "placement": {
+    "kind":"literal",
+    "value":{"kind":"frame","value":"0"}
+  },
+  "tuning": {"kind":"literal","value":"edo12"},
+  "tempo_map": {"kind":"literal","value":"main"},
+  "tempo_origin": {"kind":"literal","value":"0/1"},
+  "transpose": {"kind":"literal","value":"0"},
+  "time_scale": {"kind":"literal","value":"1/1"},
+  "amplitude_scale": {"kind":"literal","value":1.0},
+  "repeat": {"kind":"literal","value":1},
+  "output_channels": {"kind":"literal","value":1},
+  "voice": {
+    "graph":"sine_voice",
+    "output":"audio",
+    "arguments": {"frames":{"kind":"note_field","field":"duration_frames"}},
+    "inputs": {
+      "amplitude": {
+        "kind":"constant",
+        "value":{"kind":"note_field","field":"amplitude"}
+      },
+      "frequency": {
+        "kind":"constant",
+        "value":{"kind":"note_field","field":"frequency_hz"}
+      },
+      "gate":{"kind":"note_gate"}
+    }
+  }
+}
+```
+
+This is not a complete project example: the referenced Sequence, Tuning,
+Tempo Map, Voice Graph and the containing Graph Definition must exist. It
+does not establish any implicit operation port names. Sequence Renderer,
+note-field/gate execution, positioned orchestration and Runtime expansion are
+specified as design only and have not been implemented.

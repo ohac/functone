@@ -112,11 +112,23 @@ per note and mixes each positioned voice. A note-to-graph mapping explicitly
 binds only needed attributes to declared Parameters/Ports. Duration, Gate,
 instrument Release and actual Audio Length remain distinct; tails may extend
 past a finite Sequence Length and repeat boundaries do not silently cut them.
-Sequence Renderer and Voice Graph name roles, not new DSP primitives or signal
-port types. Resolved notes are runtime intermediates. Future sequence-aware
-instruments may consume a whole resolved sequence for cross-note state and
-interaction without replacing the shared sequence expansion and time/tuning
-resolution stages.
+The specified `sequence_renderer` Project Node uses `per_note`, ordinary
+Voice Graph Definitions, explicit typed `note_field`/`note_gate` bindings, a
+selected Audio output and explicit output channel count. Renderer transforms
+reuse Sequence Instance semantics. Voice audio is positioned relative to
+note onset, placed without clipping, and summed in deterministic expansion
+order; output extent includes both logical Sequence placement and all Voice
+tails. No Note/Event/MIDI DSP port is added. This schema is a design decision
+only. `NoteSequence::render_with()` already preserves order, negative
+relative Voice positions, channel checks and weakest-class propagation, but
+does not provide Project placement/logical extent or nonzero-position empty
+output. Existing `mix()` likewise derives extent only from nonempty inputs.
+The orchestration API, exact allocation-efficient Gate Control support, and
+composition with the flat Runtime DAG remain implementation questions.
+Resolved notes are runtime intermediates. Future sequence-aware instruments
+may consume a whole resolved sequence for cross-note state and interaction
+without replacing the shared sequence expansion and time/tuning resolution
+stages.
 
 ### Identity and references
 

@@ -728,3 +728,44 @@
 - Loudness equations summarize ITU-R BS.1770-5 and EBU Tech 3341 v4 / Tech
   3342 v4 (Nov 2023); document links and implementation caveats are in
   `DSP_M4_5.md`.
+
+## M5.1 — Sequence Renderer and Voice Graph integration
+
+- The Project Node `sequence_renderer` has a single Audio output and an
+  explicit `per_note` mode. It reuses an ordinary Graph Definition as its
+  Voice; the selected public Voice output must be Audio, and the Voice maps
+  only its needed public Parameters and Input Ports. It is Project-layer
+  orchestration, not a DSP primitive or new musical DSP Port.
+- Renderer settings use typed Static Bindings. `sequence_ref` and
+  `time_position` join the semantic Parameter Type vocabulary. Renderer
+  transforms use Sequence Instance arithmetic. Format-fixed transform
+  defaults are serialized explicitly; Tuning, Tempo Map and Tempo Origin
+  continue to use the already specified resolution rules.
+- Voice arguments may use a context-limited `note_field`; Voice inputs may
+  use context-limited `note_gate`. Note fields have explicit types and no
+  implicit conversion. External signals pass in Voice-local coordinates.
+  Gate is half-open, zero before onset and after its end, and does not imply
+  an envelope.
+- Voices render from local onset zero and their positioned relative audio is
+  shifted to the absolute onset, including negative pre-onset and release
+  tails. Output channels are explicit and must match every Voice. Existing
+  Q4.28 Mix semantics and deterministic expansion order apply, without
+  automatic gain or polyphony normalization. Output extent includes both
+  logical Sequence placement and all Voice audio ranges.
+- Existing `NoteSequence::render_with()` supplies ordered per-note planning,
+  positioned tails, channel validation, Mix and weakest-class propagation.
+  It does not express Project placement, logical silent extent, or an empty
+  output at nonzero placement. Existing `mix()` likewise ignores empty inputs
+  in extent calculation. A Project orchestration layer and possibly additive
+  runtime/control APIs are needed; existing method semantics are not changed.
+- Render Keys include effective Voice inputs and only used bindings, not
+  provenance IDs or unbound note fields. Placement after Voice rendering is
+  not a Voice cache dependency unless a field such as `start_frame` is bound.
+  Per-note seeds are never derived implicitly. Sequence scheduling and Mix
+  propagate Exact/Pure/Impure conservatively, including Pure tuning and the
+  Voice's own classification.
+- A per-note Voice dependency graph cannot contain a Sequence Renderer.
+  Other Graphs may contain multiple renderers and combine them normally.
+  Sequence-aware instruments remain a future mode. Exact lazy Gate Control,
+  placement/extent orchestration, Runtime DAG expansion, and resource caps
+  remain implementation/design follow-ups.
