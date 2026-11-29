@@ -32,7 +32,9 @@ If Nix or WASM tooling is unavailable, document actual failure and exact follow-
 - M2 (approved): Audio-only typed-port DAG renderer, explicit Mix Matrix,
   Gain, Reverse and routing. Events/Control/Analysis extensions, cache,
   parallelism, partial rendering and cycles are excluded.
-- M3: hashes, exact/approximate comparison, persistent cache and Freeze.
+- M3 (approved): versioned SHA-256 Content/Positioned hashes and Render Keys,
+  process-local reproducibility-aware cache, Audio Diff, A-B Null Test, and
+  in-memory Freeze. Persistent cache remains deferred.
 - M4: FM/additive/sampler/EQ/compressor, sequencer, microtones and MIDI.
 - M5: project persistence, Git LFS, change-triggered rendering.
 - M6: WebUI, playback of rendered outputs, browser WASM subset.

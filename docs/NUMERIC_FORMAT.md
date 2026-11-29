@@ -31,3 +31,11 @@ intermediate rounding or saturation. All products for one output sample are
 summed in i128; the sum is divided by 2^28 once using ties-to-even, then
 saturated to i32. Matrix columns follow ordered input ports and their channel
 order; rows are output channels.
+
+## Diff statistics (M3)
+
+Errors are signed `i64` differences in raw Q4.28 units. Maximum absolute
+error is reported in those same integer units. RMS is the square root of the
+mean squared raw-unit error, expressed in Q4.28 integer units as `f64`; the
+sum of squares uses `u128`. Null output is A-B and saturates to Q4.28 only
+when converted to `AudioBuffer`.

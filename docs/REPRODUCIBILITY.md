@@ -21,6 +21,14 @@ and Freeze remain deferred to M3.
 
 These are module/output classifications, not proof of correctness. Integer storage does not guarantee Exact: overflow, rounding, operation order, conversion and floating intermediates matter. Existing immutable PCM can serve as Exact input under a specified lossless decoding contract. A frozen Impure result is a fixed asset, not a retroactive proof that the generator is Exact.
 
+M3 uses SHA-256 with versioned domain separation for Content Hash, Positioned
+Hash, and Render Key. Content hashes include sample rate and shape with
+canonical planar little-endian Q4.28 bytes. Pure memory-cache reuse is limited
+to the current process and includes a runtime compatibility identifier.
+Impure processing is never skipped; its already-produced PCM can still feed
+an Exact downstream operation by content hash. Freeze creates an Exact
+in-memory PCM source while retaining the original graph unchanged.
+
 Proposed propagation: downstream result inherits weakest relevant upstream or local classification (Exact > Pure > Impure); freezing creates a new immutable input boundary.
 
 Future verification: file hashes, canonical PCM hashes including shape/rate, peak and RMS error, null-test audio. Compare aligned buffers and reject incompatible dimensions/rates unless an explicit conversion is requested. Approximate equality is not a cache identity. Widen subtraction and accumulation to avoid overflow. Normalization and tolerance policy remain open.

@@ -9,8 +9,9 @@ ties-to-even rounding, saturation, planar buffer invariants, frame coordinate
 types and half-open ranges, PCM16/24 conversion, and sine input validation.
 
 Before project milestones:
-- Project serialization (JSON/TOML/etc.), versioning and canonical hashing.
-- Cache environment fingerprint, exact compatibility contract, tolerance metrics and freeze lifecycle.
+- Project serialization (JSON/TOML/etc.) and project-level canonical hashing.
+- Cross-process Pure compatibility fingerprints and persistent cache policy.
+- Approximate metrics policy beyond M3's explicitly defined raw-unit RMS.
 - Sequencer format, arbitrary tuning and MIDI interchange.
 - External process/WASM plugin protocols and security boundaries.
 - License copyright holder and year; trademark review; final tagline. GitHub

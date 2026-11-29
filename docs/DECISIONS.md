@@ -36,6 +36,17 @@
   Nodes expose intrinsic and effective values; effective values aggregate only
   dependencies of the requested output. Fixed PCM sources default to Exact;
   generated sources take an explicit classification. Sine nodes are Pure.
+- M3 uses SHA-256 via RustCrypto `sha2`, with separate domain-separated
+  Content Hash, Positioned Hash, and Render Key encodings. Canonical audio
+  bytes encode sample rate, channels, frames, then planar little-endian Q4.28.
+- Pure cache entries are scoped to the current process and include a runtime
+  compatibility identifier; Impure computations are never skipped. Exact
+  computations may consume any already-rendered input by its content hash.
+- Audio diff reports exact integer statistics; RMS is in Q4.28 units using
+  f64 square root, while integer differences/counts remain authoritative.
+  Null audio uses A-B and saturates only when materialized as AudioBuffer.
+- Freeze copies rendered Q4.28 PCM into an Exact Source without mutating the
+  graph. Persistent storage remains deferred to M5.
 
 ## M0 bootstrap decisions
 - Workspace and package version start at `0.1.0`; Rust 1.85.1 is pinned because

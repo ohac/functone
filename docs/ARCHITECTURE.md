@@ -75,4 +75,13 @@ time range is the minimum contiguous range covering nonempty inputs; empty
 inputs do not expand it. When all inputs are empty the output is empty at frame
 position zero. Out-of-range input samples are silence.
 
+## Reproducibility utilities (M3)
+
+Core exposes streaming SHA-256 Content/Positioned hashes, shape-checked Audio
+Diff statistics, A-B null buffers, and in-memory PCM Freeze. The DSP layer
+builds versioned Render Keys and owns cache policy/storage. Its first storage
+is process-local memory; portable core remains free of filesystem, network,
+clock, and entropy dependencies. Pure cache entries include runtime identity;
+Impure nodes are evaluated every request. M3 does not persist cache entries.
+
 Module protocol will support generation, transformation, multiple inputs/outputs and analysis. Do not commit to trait signatures, serialized project format, cache layout or buffering strategy in M0.
