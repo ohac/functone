@@ -70,3 +70,16 @@ Each generated WAV is mono at 48 kHz. Musical time, tuning, sequencers,
 sampling, filters, analysis and MIDI are not implemented in M4.1.
 The example's generic envelope uses frame-positioned points for attack,
 decay, sustain, and release; there is no ADSR-only envelope type.
+
+M4.2 adds rational musical time, tempo maps, arbitrary-ratio tunings, and
+polyphonic note sequencing in `functone-seq`; core still uses sample frames
+only. Generate an example with an arpeggio, chord, triplets, septuplets,
+tempo changes, alternate tunings, overlapping release tails, and M4.1
+oscillators using:
+
+```sh
+cargo run -p functone-seq --example m4_2_music -- ./m4_2_music.wav
+```
+
+The example writes PCM24 WAV. CLI commands are unchanged; MIDI conversion
+remains planned for M4.6.

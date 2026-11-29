@@ -41,7 +41,11 @@ cache policy/statistics and key mutation tests; debug/release native and WASI
 smoke vectors; unknown-unknown build; Nix check.
 - M4.1 (approved): basic sources, generic Step/Linear envelopes, typed scalar
   Control signals, controlled sine, additive, FM/PM, and seeded white noise.
-- M4.2: musical time, arbitrary tuning and sequencer.
+- M4.2 (approved): rational beat positions and durations; piecewise-constant
+  rational-BPM tempo maps; arbitrary-period ratio tunings and equal divisions;
+  direct-Hz pitches; polyphonic note events planned into per-note controls and
+  positioned audio for Mix Matrix summation. No MIDI, tempo ramps, or realtime
+  voice management.
 - M4.3: sampler.
 - M4.4: EQ, filters and dynamics.
 - M4.5: analysis modules and additional data types.
@@ -78,3 +82,17 @@ Preserve M0–M3 checks. Run fmt, strict Clippy, debug/release workspace tests,
 wasm32-unknown-unknown build, WASI debug/release Wasmtime execution, and Nix
 flake check. Browser execution remains deferred to M6. M4.2 and later are out
 of scope.
+
+### M4.2 acceptance checks
+
+See the approved M4.2 decisions in the task request and DECISIONS.md. Implement
+musical time and tuning only in `functone-seq`, leaving `functone-core`
+frame-only. Test normalized rational arithmetic and overflow, tempo changes
+across positive/negative positions, beat-zero/frame-zero, negative nearest-even
+rounding and tie boundaries, signed tuning degrees/period crossings,
+equal-division and non-octave scales, polyphonic note/gate planning, release
+overlap and negative relative voice placement, and M4.1 source integration.
+Run fmt, strict Clippy, debug/release workspace tests, unknown-unknown WASM
+build, WASI Debug/Release Wasmtime execution with shared Exact vectors, and
+`nix flake check`. Browser execution remains deferred to M6. M4.3 and later
+are out of scope.

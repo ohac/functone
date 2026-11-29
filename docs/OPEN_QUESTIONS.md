@@ -12,7 +12,7 @@ Before project milestones:
 - Project serialization (JSON/TOML/etc.).
 - Cross-process Pure compatibility fingerprints and persistent cache policy.
 - Approximate metrics policy beyond M3's explicitly defined raw-unit RMS.
-- Sequencer format, arbitrary tuning and MIDI interchange.
+- MIDI import/export mapping and round-trip policy (M4.6).
 - External process/WASM plugin protocols and security boundaries.
 - License copyright holder and year; trademark review; final tagline. GitHub
   and crates.io name availability for functone have been checked.
@@ -22,5 +22,13 @@ and interpolation, scalar control port meanings, oscillator phase units and
 frequency-change behavior, FM/PM definitions, additive accumulation policy,
 and seeded white-noise algorithm and sample mapping. See DECISIONS.md and
 ARCHITECTURE.md.
+
+Resolved for M4.2: rational beat positions with quarter note as one beat;
+piecewise-constant rational-BPM tempo maps with base tempo before the first
+change; beat-zero/frame-zero alignment; checked cumulative segment conversion
+and final nearest-even frame rounding; period-ratio tunings with repeating
+within-period ratios; direct-Hz pitches; note/gate duration rules; polyphonic
+note plans converted one way to positioned rendered voices and Mix Matrix
+summation. See DECISIONS.md and ARCHITECTURE.md.
 
 M0 may propose toolchain/CI/dependency choices, documenting rationale. Do not block infrastructure on later DSP questions. If an M0 choice affects public API or later numeric semantics, defer it.

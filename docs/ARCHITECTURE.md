@@ -15,6 +15,7 @@ crates/
   functone-dsp/
   functone-cli/
   functone-wasm/
+  functone-seq/
 docs/
 .github/workflows/ci.yml
 ```
@@ -23,6 +24,8 @@ docs/
 - dsp: portable built-in processing (future); depends on core.
 - cli: native binary named functone; depends on core/dsp as needed.
 - wasm: thin bindings layer; depends on portable crates; no browser UI yet.
+- seq: portable musical time, tuning, and note sequencing; depends on core/DSP
+  and does not add music-specific types to core.
 
 M0 creates only minimal compiling skeletons. Do not implement speculative interfaces or DSP. A simple version command and smoke tests are sufficient. WASM crate may use cdylib/rlib; introduce wasm-bindgen only if a minimal binding smoke test needs it, not a JS framework.
 
@@ -118,3 +121,27 @@ Frequency controls are Hz. Amplitude controls are linear multipliers with
 `1.0` as the +1.0 Q4.28 / 0 dBFS reference; values may exceed [0, 1]. FM
 modulation is dimensionless and scales frequency deviation in Hz. PM
 modulation is dimensionless and scales phase depth in cycles.
+
+## Musical time and sequencing (M4.2)
+
+`functone-seq` owns rational beat positions/durations, rational BPM tempo maps,
+arbitrary-ratio tunings, and note events. A beat is a quarter note. Tempo maps
+are piecewise constant; their base tempo applies before their first change and
+each change applies from its beat onward. Beat zero corresponds to frame zero.
+Conversion integrates all crossed tempo segments in checked rational
+arithmetic and rounds only the final absolute frame position to nearest-even.
+Note/gate frame lengths are differences between independently converted
+absolute endpoints. Tempo ramps and PPQ are not part of M4.2.
+
+Tunings map signed degrees through a repeating ratio list under any finite
+period ratio greater than one. They can generate equal divisions but do not
+special-case 12-TET or assume an octave. Arbitrary positive Hz pitches are
+also accepted. Frequency calculation uses floating point and is Pure.
+
+Note sequences allow polyphony. Each event carries start beat, note duration,
+gate duration, pitch (scale degree or Hz), and linear amplitude. Planning
+resolves each absolute boundary separately. A voice-render callback receives
+the planned frame positions and produces audio relative to note onset; its
+buffer may extend before onset or past gate end to include attack/release.
+The sequencer shifts and combines these voices with the existing explicit Mix
+Matrix. No MIDI, realtime voice limits, or event-loop scheduling is added.

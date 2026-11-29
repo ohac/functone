@@ -123,3 +123,35 @@
   generated word's upper 32 bits directly to signed Q4.28 `i32` raw samples.
   The algorithm and mapping are fixed and tested across Native/WASI; noise is
   Exact. OS entropy and wall-clock state are not consulted.
+
+## M4.2 — musical time, tuning, and sequencing
+- Musical concepts live in a new portable `functone-seq` crate depending on
+  core/DSP; `functone-core` continues to expose only integer sample-frame
+  coordinates. One quarter note is one beat. Beat positions and durations
+  are normalized signed rational values, permitting negative positions and
+  non-PPQ subdivisions without quantizing the sequence model.
+- Tempo is a positive rational BPM. A tempo map has a positive sample rate,
+  base tempo, and strictly ordered piecewise-constant changes at arbitrary
+  rational beats. The base tempo applies before the first change; each change
+  applies from its beat onward. Beat zero maps exactly to frame zero. Frame
+  conversion integrates crossed segments as exact rational arithmetic,
+  rounds the final absolute position once to nearest-even, and converts a
+  duration by subtracting independently converted start/end positions.
+  Tempo ramps and MIDI PPQ conversion remain excluded (M4.6 owns MIDI).
+- Tuning maps signed scale degrees using a reference frequency/degree, an
+  ascending list of positive within-period ratios beginning at 1.0, and a
+  finite period ratio greater than 1. Ratios are not restricted to octave
+  scales or 12 divisions. Equal divisions are generated from the supplied
+  period ratio. Direct frequency-in-Hz events remain available. Floating
+  frequency calculation is Pure and rejects non-finite/non-positive inputs
+  and results.
+- A note event has an absolute beat start, positive note duration, positive
+  gate duration no longer than note duration, either a scale degree or direct
+  Hz pitch, and finite linear amplitude. Sequences permit arbitrary
+  polyphony. Planning converts start, note end, and gate end independently
+  to absolute frames. A per-note renderer receives this plan and returns
+  positioned relative audio; its actual buffer extent is the render duration
+  and may include pre-onset audio or release tails after gate/note end. The
+  sequencer shifts voices onto the timeline and sums them through the existing
+  Mix Matrix; it has no voice stealing, realtime scheduling, or MIDI note
+  numbering.

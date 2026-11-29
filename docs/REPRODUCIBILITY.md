@@ -45,3 +45,10 @@ signed Q4.28 samples are fixed integer operations. Control hashes use
 canonical variant tags, lengths, signed frame positions, and little-endian
 `f64` bit patterns; the hash affects Render Keys while reproducibility remains
 independently propagated.
+
+M4.2 rational beat/BPM arithmetic and absolute tempo-map frame conversion use
+checked integer operations and nearest-even final frame rounding. Their
+mapping is Exact when it succeeds. Tuning frequency calculation uses
+floating-point ratios/powers and is Pure. A sequenced render inherits its
+voice renderer's audio classification; integer frame bookkeeping does not
+upgrade a Pure sound source to Exact.
