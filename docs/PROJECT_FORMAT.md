@@ -136,7 +136,7 @@ The complete schema is deferred until component schemas are designed.
 
 ## Deferred details
 
-Sequence, Tuning, Tempo Map, Asset and Render Target internals; musical default
+Tuning, Tempo Map, Asset and Render Target internals; musical default
 resolution precedence; compatibility/migrations; external manifests; target
 sharing; exported-file metadata; complete Operation Catalog; full details of
 semantic/reference and built-in structured Parameter Types; enum edge cases;
@@ -552,3 +552,285 @@ type catalog; built-in structured type schemas; accepted noncanonical numeric
 input grammar; and per-Operation constraints/defaults remain open. These do
 not reopen the Binding tags, scope, resolution precedence, or no-implicit-
 conversion rules specified above.
+
+## Sequence Definition and Instance
+
+### Sequence Definition
+
+A Sequence Definition is a value in the root `sequences` map. Its logical ID
+is the map key and is not repeated inside the value. It is independent of
+instruments, Voice Graphs, and DSP implementations. A definition may be reused
+with different sound sources, tunings, tempos, and placements. The initial
+canonical field order is `name`, `description`, `length`, `notes`, `instances`.
+`name` and `description` are optional strings; `length` is required and is a
+nonnegative Rational beat length. `notes` and `instances` are ordered arrays;
+input may omit either and treats omission as an empty array, while canonical
+output emits both. An empty definition is valid. Zero length is valid even
+when events lie outside that zero-length range. No instrument or Voice Graph
+reference is stored on a Sequence Definition. Tuning and Tempo Map defaults
+may be added, but their fields and
+resolution rules belong to the subsequent tuning/time-coordinate design.
+
+### Note Event
+
+Each Note Event is an object in the `notes` array, with required fields in
+canonical order: `id`, `start`, `duration`, `gate`, `pitch`, `amplitude`.
+`id` is a persistent ID unique within the containing Sequence Definition's
+Note Events and follows the existing ASCII ID grammar. It is required on
+input; loading never invents it. Event identity is independent of array index
+and event content, so editing a note preserves its ID when it remains
+logically the same event.
+
+`start`, `duration`, and `gate` are Rational strings measured in quarter-note
+beats (one quarter note is `1/1`). Start is relative to the containing
+Sequence Definition and may be negative. Duration and gate are positive, and
+gate must not exceed duration. They remain independent required values: there
+is no implicit gate equal to duration and no Gate Ratio field. Pitch has an
+explicit tag:
+
+```json
+{"kind":"degree","value":"7"}
+{"kind":"hertz","value":440.0}
+```
+
+`degree.value` is a signed i64 decimal string and denotes a Scale Degree in
+the effective Tuning, never a MIDI note number or semitone count. `hertz.value`
+is a positive finite f64 absolute frequency. Degree resolution happens after
+hierarchical expansion. Note amplitude is any finite f64 linear value: values
+below zero, above one, and zero are valid. Zero-amplitude notes are not
+removed during normalization. Existing finite-f64 round-trip rules, including
+negative zero, apply. Specific voice interfaces may add constraints, but
+Sequence amplitude has no general 0-to-1 restriction.
+
+The array order is preserved in canonical output; notes are not sorted by
+start, pitch, or ID. Unsorted starts are valid. Position comes from `start`,
+not array index. A time-ordered consumer may use a stable sort by resolved
+position, retaining the pre-sort order for ties. ID order is never an implicit
+evaluation or Mix order. This matches the existing flat `NoteSequence`, which
+stores a `Vec<NoteEvent>`, plans events in that order, renders voices in plan
+order, and feeds them to Mix in that order.
+
+### Sequence Length and events outside it
+
+`length` is a nonnegative Rational and is explicit; it is not inferred from
+notes or child instances. It describes the musical unit's extent, including
+trailing rests and repeat spacing, not an audio crop. Zero-length definitions
+are valid; events remain preserved even if they lie outside that zero-length
+range. An event or child may start before zero, begin after the
+length, extend beyond the length, or cross a repeat boundary. None is
+implicitly clipped, deleted, or used to change the Sequence Length. Release
+and pre-onset audio remain voice properties and can overlap later material.
+Length-outside diagnostics may be offered later, but presence outside the
+range alone is not an error. Meter, bar number, and barline data are not part
+of this initial event model.
+
+### Sequence Instance
+
+A child Sequence Instance in the `instances` array has canonical field order
+`id`, `sequence`, `name`, `description`, `start`, `transpose`, `time_scale`,
+`amplitude_scale`, `repeat`. `id` and `sequence` are required. The instance ID
+is unique within the containing definition's instances array and uses the
+ASCII ID grammar. Note Event IDs and Sequence Instance IDs are separate
+namespaces, so they may have the same text. `sequence` is a reference to a
+Sequence Definition ID. `name` and `description` are optional strings.
+
+The remaining values are fixed-transform fields, not Parameter Bindings or
+expressions:
+
+| Field | Type and constraint | Fixed default on input | Canonical output |
+| --- | --- | --- | --- |
+| `start` | Rational parent-relative beat position | `0/1` | Always emit |
+| `transpose` | Signed i64 decimal string, Scale Degree steps | `0` | Always emit |
+| `time_scale` | Positive Rational | `1/1` | Always emit |
+| `amplitude_scale` | Finite f64 | `1.0` | Always emit |
+| `repeat` | Positive u32 | `1` | Always emit |
+
+Omitted transform fields resolve to these format-fixed defaults; canonical
+serialization writes them explicitly. User-selected defaults are not
+introduced here. The `sequence` reference and ID are never defaulted. No
+general Parameter Binding, arithmetic expression, or dynamic control is
+allowed in these fields. A zero-length referenced Sequence may be used once
+(`repeat: 1`), but repeating it multiple times is invalid.
+
+### Time scaling and repetition
+
+`time_scale` multiplies musical durations and positions, not playback speed:
+`1/2` makes the musical span half as long; `2/1` doubles it. It must be
+positive. It affects descendant note starts, durations and gates, and nested
+instance placements, but does not affect pitch or amplitude. Audio time
+stretching and reverse playback are unrelated.
+
+For a child instance with parent-relative placement `p`, time scale `s`,
+referenced definition length `L`, repeat index `r` starting at zero, and
+descendant note start `t`, the expanded start in the parent is:
+
+```text
+t' = p + s * (r * L + t)
+d' = s * d
+g' = s * g
+RepeatInterval = L * s
+```
+
+All of these operations use checked Rational arithmetic. No conversion to
+floating point or sample frames occurs during hierarchy expansion. Overflow
+or unrepresentable values are errors, never rounded or saturated. Repetition
+is finite, with a positive u32 count; one means a single use. Repeat spacing
+depends only on referenced Sequence Length and Time Scale, not on event extent
+or voice audio length. Boundaries do not truncate notes or audio tails. There
+is no separate repeat-interval field; explicitly placed sibling instances
+can express irregular spacing.
+
+### Pitch transpose and amplitude composition
+
+Transpose is a signed i64 addition in Scale Degree steps, not MIDI notes or
+semitones. It applies only to `degree` pitches; `hertz` pitches are unchanged
+and never implicitly converted. Nested transpose values add with checked i64
+arithmetic. An out-of-range result is an error. Mixing Degree and Hertz notes
+in one definition is valid.
+
+`amplitude_scale` multiplies the note's linear amplitude, not the generated
+audio afterward. For nesting, multiplication is evaluated from the original
+note outward, applying inner instance scales before outer scales. Preserve
+this order; do not reassociate floating-point multiplication. Any non-finite
+intermediate result is an error. A zero-amplitude note remains present.
+
+### Deterministic hierarchy expansion and provenance
+
+The initial expansion order is: emit the containing definition's Note Events
+in array order; then visit child instances in array order; for each instance,
+expand repeat indices in ascending order; recursively apply the same rule to
+the referenced definition. This produces deterministic flattened event
+order. Expansion order is distinct from chronological order; if chronological
+processing is needed, stable-sort by onset and preserve expansion order for
+equal positions. The existing Per-note Voice path must preserve the resulting
+event order when rendering and mixing.
+
+Each expanded event can retain its source Sequence Definition ID, source Note
+Event ID, structured Sequence Instance Path, and a structured repeat index
+for each hierarchy level. No random IDs are generated for expanded events,
+and expanded events are runtime intermediates rather than duplicated Project
+JSON. Direct and indirect Sequence Definition recursion is prohibited.
+
+Persistent source IDs, expansion order, and provenance leave room for future
+Sequence-aware instruments and explicit Note Relations (for example a legato
+relation between two Note Events). This initial model adds no `relations`
+field, generic event union, pedal event, or instrument-specific event. Such
+instruments may consume a resolved note sequence for cross-note state and
+interaction; their interface, event semantics, state and cache granularity
+remain future design work.
+
+### Tuning and tempo attachment
+
+Sequence Definitions may later select default Tuning and Tempo Map references,
+but those fields and precedence are not fixed in this section. The existing
+policy remains: one effective Tuning and one effective performance Tempo Map
+per audio-producing unit, resolved after flattening the relative beat
+hierarchy. Children do not independently establish nested tempo maps or
+tunings. Missing required context is an error; there is no implicit 12-TET or
+120 BPM fallback. Project Default, Sequence-level default, and
+Sequence-Renderer selection precedence; global/local tempo origin; beat
+placement; and conversion to frames are resolved in the time/tuning design.
+
+### Validation and expansion limits
+
+Validation can distinguish malformed IDs or duplicate IDs within the
+corresponding local namespace, dangling Sequence references, recursion,
+invalid Rational values, negative Sequence Length, non-positive Duration or
+Gate, gate longer than duration, invalid pitch/amplitude, non-positive time
+scale or repeat count, repeated zero-length sequences, and arithmetic
+overflow/non-finite amplitude during expansion. Events outside Sequence
+Length and degree transpose on Hertz pitches are valid and may generate
+informational diagnostics.
+
+Definition recursion is forbidden, but finite expansion can still yield an
+excessive number of events. Runtime resource limits (such as hierarchy depth,
+expanded event count, memory and computation) are separate from Project
+meaning. Estimate size before allocation where practical; on limit or
+allocation failure, report an error rather than dropping or partially
+rendering events. Exact limits and diagnostics remain open.
+
+### Example
+
+This design example has an instrument-independent four-beat phrase, then
+reuses it unchanged, as a shortened two-repeat variation, and as a transposed
+ending. It yields twelve flattened note events and includes trailing rests
+through the explicit Sequence Length. It intentionally has no Tuning, Tempo
+Map, Voice Graph, or Sequence Renderer assignment.
+
+```json
+{
+  "sequences": {
+    "phrase": {
+      "name": "Three-note Phrase",
+      "length": "4/1",
+      "notes": [
+        {
+          "id": "n1",
+          "start": "0/1",
+          "duration": "1/1",
+          "gate": "3/4",
+          "pitch": {"kind": "degree", "value": "0"},
+          "amplitude": 0.8
+        },
+        {
+          "id": "n2",
+          "start": "1/1",
+          "duration": "1/1",
+          "gate": "3/4",
+          "pitch": {"kind": "degree", "value": "4"},
+          "amplitude": 0.7
+        },
+        {
+          "id": "n3",
+          "start": "2/1",
+          "duration": "1/1",
+          "gate": "1/1",
+          "pitch": {"kind": "degree", "value": "7"},
+          "amplitude": 0.9
+        }
+      ],
+      "instances": []
+    },
+    "song": {
+      "name": "Phrase Variations",
+      "length": "12/1",
+      "notes": [],
+      "instances": [
+        {
+          "id": "original",
+          "sequence": "phrase",
+          "start": "0/1",
+          "transpose": "0",
+          "time_scale": "1/1",
+          "amplitude_scale": 1.0,
+          "repeat": 1
+        },
+        {
+          "id": "variation",
+          "sequence": "phrase",
+          "start": "4/1",
+          "transpose": "5",
+          "time_scale": "1/2",
+          "amplitude_scale": 0.8,
+          "repeat": 2
+        },
+        {
+          "id": "ending",
+          "sequence": "phrase",
+          "start": "8/1",
+          "transpose": "-2",
+          "time_scale": "1/1",
+          "amplitude_scale": 0.6,
+          "repeat": 1
+        }
+      ]
+    }
+  }
+}
+```
+
+The Sequence schemas and expansion rules above are design decisions, not an
+implementation claim. `functone-seq` currently supplies the flat Rational,
+Pitch, NoteEvent, NoteSequence, tuning/tempo resolution and Per-note Voice
+foundation; Project IDs, hierarchical instances, transforms, expansion,
+provenance, and resource limits are not implemented.

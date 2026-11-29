@@ -120,12 +120,44 @@
   `functone-core` or DSP. Existing `functone-seq` Rational, Tuning, TempoMap,
   NoteEvent, and scheduling semantics are the reference implementation.
 - Project data distinguishes reusable, instrument-independent Sequence
-  Definitions from Sequence Instances. Definitions may contain notes and
-  child instances. Child positions are parent-relative beats. Instances may
-  place, degree-transpose, positively time-scale with Rational, scale
-  amplitude, and repeat a finite number of times. Recursive references,
-  arbitrary code, general transform functions, and unbounded repetition are
-  prohibited; complex generation belongs in external JSON authoring tools.
+  Definitions from Sequence Instances. A Definition has optional name and
+  description, required nonnegative Rational `length`, and ordered `notes`
+  and `instances` arrays (omitted input arrays mean empty; canonical output
+  emits both). It contains no instrument/Voice Graph reference. Note Events
+  have stable local IDs and ordered fields `id`, `start`, `duration`, `gate`,
+  `pitch`, `amplitude`. Start is a signed relative Rational beat coordinate;
+  Duration and Gate are positive Rational beat lengths with Gate no longer
+  than Duration. Pitch is a tagged Scale Degree (signed i64 decimal string)
+  or positive finite Hertz value. Amplitude is any finite f64, including
+  negative, greater-than-one and zero values. Notes are not reordered or
+  removed during canonicalization.
+- Sequence Length is explicit, may be zero, and describes musical extent,
+  not an audio crop. Negative starts and notes/children outside Length,
+  including across repeat boundaries, are allowed and never implicitly
+  clipped. Sequence Instance IDs and Note Event IDs use separate local
+  namespaces. Instances have required ID and Sequence reference, optional
+  presentation fields, and fixed transforms: parent-relative Rational start,
+  signed i64 degree transpose, positive Rational time scale, finite f64
+  amplitude scale, and positive finite u32 repeat count. Input may omit
+  transforms, resolving to format-fixed defaults (0, 0, 1, 1.0, 1); canonical
+  serialization emits every transform. A zero-Length sequence may be used
+  once, but not repeated.
+- Hierarchical timing stays exact Rational until flattening completes. For
+  parent placement `p`, scale `s`, child Length `L`, repeat index `r`, and
+  child note start `t`, expansion uses `p + s * (r * L + t)`; note Duration
+  and Gate are each multiplied by `s`. Repeat interval is `L * s` and ignores
+  event/audio extent. Degree transpose adds through hierarchy with checked
+  i64 arithmetic and does not affect Hertz pitches. Amplitude scales apply
+  from the note outward, preserving that f64 evaluation order. Overflow and
+  non-finite intermediates are errors.
+- Deterministic expansion emits local notes in array order, then child
+  instances in array order, each repeat in ascending index, recursively.
+  This expansion order is distinct from chronological order; any onset sort
+  is stable, preserving expansion order for ties. Provenance includes source
+  Definition, Note Event ID, Instance Path, and structured repeat indices.
+  Recursive references are prohibited. Runtime event/depth/memory limits may
+  reject an excessive expansion but never silently truncate it; exact limits
+  remain open.
 - Hierarchical sequences expand into a flat beat-based note list before
   applying tempo and tuning. One applicable Tempo Map is used for a voice
   rendering unit; per-level tempo inheritance/warping is excluded. Multiple
@@ -148,15 +180,14 @@
   expanded first and tempo is applied afterward; differently timed sources
   meet on the common frame timeline. Negative-time, boundary, and rounding
   details remain open.
-- Sequence Definition has explicit finite Sequence Length, distinct from
-  note-event extent and rendered Audio Length. Audio may extend beyond
-  Sequence Length because of release; repeated sequence boundaries do not
-  implicitly truncate tails. The policy does not yet settle notes extending
-  beyond Sequence Length.
+- Sequence Definition Length is distinct from note-event extent and rendered
+  Audio Length. Audio may extend beyond Sequence Length because of release;
+  repeated sequence boundaries do not implicitly truncate tails. Events
+  outside Length are valid and are not clipped.
 - Musical expansion/tempo/tuning resolution is separate from sound
-  generation. A resolved note list is an execution intermediate and need not
-  be duplicated in Project JSON. Existing sequence types should be reused
-  where suitable; no resolved-note type name or layout is fixed here.
+  generation. A resolved note list is an execution intermediate and is not
+  duplicated in Project JSON. Existing sequence types should be reused where
+  suitable.
 - Initial voicing is Per-note Voice: each note instantiates a normal graph,
   produces positioned audio, and mixes on the frame timeline. “Voice Graph”
   and “Sequence Renderer” are roles/compositions, not special primitive
@@ -214,8 +245,8 @@
   They are not array indices, content hashes, positions or pitches; editing a
   note in place preserves its ID. Standard Project Data Model and JSON retain
   them, and loading does not generate random IDs. Child Sequence Instances
-  likewise have persistent local IDs; whether child instances share the note
-  namespace is undecided. Finite expansion identifies derived events with
+  likewise have persistent local IDs in a namespace separate from Note
+  Events. Finite expansion identifies derived events with
   source Sequence Instance Path, structured repeat indices, and source Note
   Event ID. Expansion does not generate random IDs and these derived IDs need
   not be serialized back into the project.

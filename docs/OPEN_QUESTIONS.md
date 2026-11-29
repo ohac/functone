@@ -10,9 +10,9 @@ types and half-open ranges, PCM16/24 conversion, and sine input validation.
 
 Before project milestones:
 - M5.1 concrete Project Data Model, schema, and Rust type boundaries.
-- Remaining component schemas for Sequence, Tuning, Tempo Map, Asset, and
-  Render Target; full Graph Operation schemas, target instantiation/reference
-  and cross-target sharing.
+- Remaining component schemas for Tuning, Tempo Map, Asset, and Render Target;
+  Sequence tuning/tempo attachment and resolution; full Graph Operation
+  schemas, target instantiation/reference and cross-target sharing.
 - Metadata export settings and output-container metadata encoding.
 - Project Format compatibility and migration policy; complete JSON Schema
   publication process after component structures are specified.
@@ -57,27 +57,24 @@ Before project milestones:
   specified in PROJECT_FORMAT.md.
 - Concrete typed ID wrapper types, JSON representation, duplicate-key
   detection behavior in the chosen parser, and structured diagnostic formats.
-- Whether child Sequence Instance IDs share a namespace with note IDs, and
-  concrete representation of Definition Location, Instance Path, repeat
+- Concrete representation of Definition Location, Instance Path, repeat
   indices, and Runtime Node ID provenance.
 - Cycle/error diagnostics across both definition references and expanded
   signal connections; expansion limits and failure behavior.
 - How project graph interfaces and per-note sequence instances will
-  eventually integrate with voice planning, tuning, gate and release.
-- Sequence Definition/Instance schema, finite-repeat boundary semantics,
-  note events beyond Sequence Length, and composition order for nested
-  transposition, scaling, placement and amplitude.
+  integrate with voice planning, resolved pitch, and release-tail rendering.
+- Runtime limits for hierarchy depth, expanded event count, memory, and
+  computation, including preflight estimates and diagnostic behavior.
 - Effective tuning selection precedence among Project default, Sequence
-  Definition and use-site; handling a degree-transpose operation over an
-  absolute-Hz note beyond the approved no-implicit-conversion rule.
+  Definition and use-site.
 - Sequence placement coordinate types and how a beat placement names its
   Tempo Map. Performance map versus placement map references and origin
-  resolution need concrete validation rules; negative positions and mapping
-  boundary/rounding semantics remain open.
+  resolution need concrete validation rules; negative placement positions and
+  mapping boundary/rounding semantics remain open.
 - Whether/how multiple tempo maps are assigned to audio-producing units and
   how finite output length is chosen for release tails.
-- Note-to-Graph parameter/port mapping representation, duration/gate meaning,
-  and how Per-note Voice expansion fits the future Runtime DAG expansion.
+- Note-to-Graph parameter/port mapping representation and how Per-note Voice
+  expansion fits the future Runtime DAG expansion.
 - Sequence-aware instrument contracts for stateful cross-note behavior,
   including cache keys/granularity, checkpoints, and state persistence.
 - Beat-domain versus elapsed-time interpolation for project automation under

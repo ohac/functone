@@ -71,7 +71,16 @@ Project Sequence Definitions are reusable and instrument-independent;
 instances may place, degree-transpose, rationally time-scale, amplitude-scale,
 and finitely repeat them. Nested children use parent-relative beats, cannot
 recurse, and expand into flat beat-domain notes before one tempo/tuning
-resolution step.
+resolution step. The Project JSON model has an explicit nonnegative Sequence
+Length, ID-bearing ordered Note Event and Sequence Instance arrays, tagged
+Degree/Hertz pitches, and explicit Duration and Gate. Event arrays retain
+their stored order; hierarchy expansion has a deterministic depth-first
+ordering, while any chronological sort is stable. Transforms use checked
+Rational time arithmetic, degree-only checked transposition, and fixed
+inner-to-outer amplitude multiplication order. Length does not crop events or
+audio tails. These hierarchical Project structures are specified but not yet
+implemented; `functone-seq` currently supplies the flat note/tuning/tempo and
+per-note voice foundation.
 
 Tempo and tuning are project resources, not global DSP state. A voice-rendering
 unit resolves one effective tuning, with missing tuning an error rather than
