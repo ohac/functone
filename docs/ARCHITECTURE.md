@@ -40,9 +40,18 @@ ports and typed static Parameters; instances bind arguments and connect ports.
 Definitions may contain built-in DSP nodes and other graph instances at
 arbitrary finite hierarchy. Instances are encapsulated by their declared
 interface; internal nodes are not implicitly addressable from outside.
-Parameter values are static construction data, while evaluated signals flow
-through Ports. Constant values can use Constant Control; convenient literal
-syntax is not yet specified. No general-purpose evaluator is introduced.
+Parameter values are static construction data resolved during graph
+expansion, while evaluated signals flow through typed Ports. Static and signal
+bindings have explicit tags: literal or local Parameter reference for static
+values; node output, graph input, or Constant Control for signals. Constant
+Control resolves an f64 Static Binding and then creates the existing constant
+Control Signal. Parameter references are lexically scoped to the current
+Graph Definition, with parent-to-child values passed through instance
+arguments. No implicit type conversion or general expression evaluator is
+introduced. Parameter defaults are direct typed literals; explicit arguments
+take precedence, and an invalid explicit value does not fall back to a
+default. Exact Parameter Type and Binding rules are recorded in
+[PROJECT_FORMAT.md](PROJECT_FORMAT.md).
 
 Definitions may express Track, Bus, Instrument, Effect, Mixer, Analyzer and
 Modulator structures compositionally. Definition reuse, signal fan-out and

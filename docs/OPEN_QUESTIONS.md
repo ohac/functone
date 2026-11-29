@@ -10,16 +10,19 @@ types and half-open ranges, PCM16/24 conversion, and sine input validation.
 
 Before project milestones:
 - M5.1 concrete Project Data Model, schema, and Rust type boundaries.
-- Component-level schemas for Graph, Sequence, Tuning, Tempo Map, Asset, and
-  Render Target; target instantiation/reference and cross-target sharing.
+- Remaining component schemas for Sequence, Tuning, Tempo Map, Asset, and
+  Render Target; full Graph Operation schemas, target instantiation/reference
+  and cross-target sharing.
 - Metadata export settings and output-container metadata encoding.
 - Project Format compatibility and migration policy; complete JSON Schema
   publication process after component structures are specified.
 - M5.2 manifest/resolved-project model and physical multi-file loading.
-- Component JSON field ordering and per-field integer/Rational/fixed/floating
-  selection; root ordering and numeric policy are specified.
-- Default-value omission and canonical numeric formatting; whether any
-  profile based on RFC 8785 is useful.
+- Remaining component-specific JSON field order and per-field numeric type
+  selection. Root and Graph/Parameter ordering and base numeric encodings are
+  specified.
+- Exact canonical f64 reader/writer choices and whether a profile based on
+  RFC 8785 is useful; canonical formatting principles and numeric policies
+  are specified.
 - Format-version compatibility, migrations and unknown-field handling.
 - Project directory and multi-file references, reference resolution,
   namespaces, asset storage and Git LFS integration.
@@ -28,18 +31,30 @@ Before project milestones:
   remain semantic and independent of serialized bytes regardless.
 - Exact exponent spelling and numeric writer/parser options for canonical f64
   text; exact accepted noncanonical decimal and integer-string grammar.
-- Per-field integer widths, fields using Rational/f64/raw Sample, and exact
-  null/empty-container omission and fixed-default policy.
+- Remaining component-specific integer widths and fields using Rational,
+  f64, or raw Sample; root and Parameter-level omission/default rules are
+  specified, while other component rules remain open.
 - How the selected parser detects duplicate keys and how unknown fields behave
   across Project Format versions.
 - Shared canonicalization API boundaries between Rust Native and WASM and
   JavaScript bridge representations preserving i64/u64, signed zero and f64
   bits; no specific WASM API is chosen.
 - Hash prefixes and Asset content-hash semantics remain M5.3 work.
-- Graph Definition and Graph Instance JSON representation; typed port and
-  Parameter vocabularies; defaulting and validation semantics.
-- How parent Parameters bind through nested definitions, and how convenient
-  Constant Control literals are represented.
+- Full per-Operation Parameter/Port schemas and the complete Operation
+  Catalog, including exact built-in structured Parameter type names, fields,
+  and constraints.
+- The complete semantic/reference Parameter Type vocabulary and the component
+  fields that use each reference type.
+- Enum edge cases: whether empty enums are valid, how enum choice order is
+  normalized, and how enum identity is compared across definitions.
+- Accepted noncanonical input spellings for numeric values and the precise
+  enum/aggregate normalization rules.
+- Parameter constraints for non-ordered values; only inclusive min/max on
+  ordered numeric types are currently specified.
+- Exact handling of a missing Parameter when a rendering path requires it,
+  including validation phase and diagnostic code; binding scope, types,
+  Argument/default precedence, and explicit Constant Control forms are now
+  specified in PROJECT_FORMAT.md.
 - Concrete typed ID wrapper types, JSON representation, duplicate-key
   detection behavior in the chosen parser, and structured diagnostic formats.
 - Whether child Sequence Instance IDs share a namespace with note IDs, and

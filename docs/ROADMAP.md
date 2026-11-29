@@ -74,20 +74,22 @@ smoke vectors; unknown-unknown build; Nix check.
 M5.1 establishes serialization policy and incrementally specifies the Project
 Data Model. The root object, its fields/order, required settings, defaults,
 named maps, empty-project normalization, target role, and JSON Schema policy
-are specified in PROJECT_FORMAT.md. No project crate, serializer,
-deserializer, graph expansion, CLI or WASM API is introduced. Before
-implementation, decide component schemas, public interface and parameter
-types, binding rules, concrete ID/Rust types, source provenance mappings,
-duplicate-key parsing and semantic diagnostics. Numeric policy is settled for
+are specified in PROJECT_FORMAT.md. Graph Definition, Node, Port, Parameter,
+Argument and Binding policies are also specified there, including typed
+values, lexical Parameter references, explicit Constant Control, and no
+implicit conversion. No project crate, serializer, deserializer, graph
+expansion, CLI or WASM API is introduced. Before implementation, decide
+individual Operation schemas and the full Operation Catalog, concrete ID/Rust
+types, source provenance mappings, duplicate-key parsing and semantic
+diagnostics. Numeric policy is settled for
 i64/u64 strings, Rational strings, lossless finite f64 round trips including
 signed zero, explicit Runtime quantization, deterministic canonical formatting
-and separation from Render Keys; concrete reader/writer choices and field
-encodings remain open. Musical sequence
+and separation from Render Keys; concrete reader/writer choices and remaining
+component-specific field encodings remain open. Musical sequence
 definitions/instances, tuning resolution, tempo-map references and voice
 mapping policies are now conceptually constrained by DECISIONS.md, but their
-schema, precedence and validation details remain open. Also decide the format
-version placement, field ordering and number encodings, defaults/omission,
-unknown-field compatibility and migrations, references and physical layout,
+schema, precedence and validation details remain open. Also decide unknown-
+field compatibility and migrations, remaining references and physical layout,
 assets/Git LFS, and Project vs Presentation vs Workspace persistence. Static
 hierarchy is intended to expand into the flat runtime DAG in M5.2. M5.1 root
 design is recorded but component specifications and M5.1 overall are not

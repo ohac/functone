@@ -15,14 +15,17 @@
   its generator nor reconstructs it after JSON edits.
 - Declarative reuse remains in scope for future model design: reusable graph
   definitions and references, instances, typed ports, static parameters and
-  bindings, and hierarchical composition. This policy does not define their
-  representation or semantics.
+  bindings, and hierarchical composition. Their concrete Project Format
+  decisions are recorded in the subsequent M5.1 sections and
+  PROJECT_FORMAT.md.
 - Standard output is deterministic UTF-8 JSON without BOM, uses LF, two-space
   indentation and a final newline, and orders object keys deterministically.
   Meaningful array order is preserved. No timestamps, runtime details or
   random values are inserted automatically. Root field order is fixed by the
-  M5.1 root-structure decision; component field order, number formatting,
-  defaults/omission, and whether to adopt RFC 8785 remain undecided.
+  M5.1 root-structure decision; component-specific field order and
+  defaults/omission are specified incrementally in PROJECT_FORMAT.md. Exact
+  canonical f64 writer/parser choices and whether to adopt RFC 8785 remain
+  implementation/design questions where not otherwise specified.
 - Project serialization is distinct from semantic hashes and Render Keys.
   Whitespace and key-order changes must not affect render identity. Existing
   audio/control/analysis hashes and Render Key schemes are unchanged here.
@@ -48,17 +51,44 @@
   are composable processing units. Zero-input and multi-input/multi-output
   definitions are allowed.
 - Port types follow the existing Audio, Control, and typed Analysis kinds.
-  Static Parameters are construction-time values (including structural,
-  integer, enum, and seed values); Ports carry evaluated signals. Time-varying
-  numeric modulation uses Control where a DSP node supports it. Constants may
-  be represented as Constant Control. A shorthand that omits an explicit
-  Constant Control node is a future syntax decision.
-- Definitions may publish typed Parameters with literal Arguments, defaults,
-  parent-Parameter references, and bindings to child instances/internal
-  nodes. Types and values are validated. Project JSON does not gain general
-  expression evaluation, conditionals, loops, functions, or arbitrary node
-  generation; external programs may generate JSON under the M5.1 serialization
-  policy.
+  Static Parameters are resolved during graph expansion; Ports carry
+  evaluated signals. Time-varying numeric modulation uses Control where a DSP
+  node supports it. Static values become Constant Control only through an
+  explicit tagged Signal Binding; no shorthand or implicit reverse conversion
+  is used. Parameter Types are distinct from Port Types and use tagged objects.
+- Static Binding is explicitly `literal` or a lexically scoped reference to a
+  public Parameter in the current Graph Definition. Signal Binding is
+  explicitly `node_output`, `graph_input`, or `constant`. Graph Instance
+  Arguments use Static Bindings; Node inputs and Graph Output sources use
+  Signal Bindings. Child arguments receive parent Parameter values explicitly;
+  children cannot access ancestor scope. An explicit Argument takes
+  precedence over the Definition default; invalid explicit values do not
+  fall back. Omitted Arguments use a default if present, otherwise remain
+  unresolved. Omission and explicit default-equal values remain distinct.
+- Initial Parameter Types include primitive, semantic, array, enum, and named
+  built-in structured types. Bindings are whole-value only for composites;
+  literals are opaque data. Types match exactly, with no implicit widening,
+  semantic conversion, or unit conversion. Human-facing gain/amplitude values
+  use f64 and are quantized to Runtime Q4.28 only during explicit Runtime
+  construction; raw Sample fields use i32. Simple inclusive min/max constraints
+  may validate ordered numeric Parameters. Defaults are direct typed literals,
+  not expressions. Static expression evaluation, nested field bindings, and
+  user-defined Record/Union types are excluded; external authoring programs
+  may generate JSON under the M5.1 serialization policy.
+- Structural Parameters that determine a Primitive's port shape, port types,
+  or AnalysisKind are initially literal-only and cannot be exposed as Graph
+  Parameters. The Operation Catalog declares these constraints. Project-wide
+  sample rate is supplied from settings at Runtime construction; it is not
+  redundantly stored per Node, and Asset source rates remain distinct.
+- Rationale: separate static construction from evaluated signals so graph
+  shape and Runtime configuration cannot change implicitly during rendering;
+  tagged bindings make literal data, references, and signal flow
+  unambiguous to editors and generators. Lexical scope preserves graph
+  encapsulation, while omitting expression evaluation keeps Project JSON
+  declarative and leaves computation to external authoring tools or explicit
+  DSP nodes. Exact type matching avoids silent precision, semantic, and unit
+  changes; the Runtime conversion boundary is where documented quantization
+  belongs.
 - Definitions can contain instances of other definitions at arbitrary finite
   hierarchy. Track, Bus, Instrument, Effect, Mixer, Analyzer, and Modulator
   are compositions or UI classifications, not special model primitives.

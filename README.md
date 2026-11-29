@@ -168,12 +168,14 @@ parameters; hierarchical definitions are intended to expand to the existing
 flat runtime DAG. Musical Sequence Definitions/Instances and per-note voice
 rendering are also specified conceptually, while tempo/tuning resolution and
 their schema remain open. Persistent named IDs, per-kind namespaces,
-structured typed references, and separate definition/instance provenance
-are also policy decisions; their JSON forms are not set. Numeric policy
-distinguishes lossless Project values from explicit runtime quantization and
-keeps canonical JSON independent from render keys. See
+structured references, and separate definition/instance provenance are
+documented policies; detailed schemas and resolution are still being designed.
+Numeric policy distinguishes lossless Project values from explicit Runtime
+quantization and keeps canonical JSON independent from Render Keys. See
 [architecture](docs/ARCHITECTURE.md#project-data-and-serialization-policy-m51),
 [decisions](docs/DECISIONS.md#m51--project-serialization-policy-policy-only),
-the current root structure in [PROJECT_FORMAT.md](docs/PROJECT_FORMAT.md),
-and [open questions](docs/OPEN_QUESTIONS.md). The root structure is specified,
-but component schemas and implementation remain future work.
+the current root structure, Graph/Node/Port structure, and Parameter,
+Argument, and Binding rules in [PROJECT_FORMAT.md](docs/PROJECT_FORMAT.md),
+and [open questions](docs/OPEN_QUESTIONS.md). These are design decisions only:
+complete per-operation schemas, remaining component schemas, and implementation
+remain future work.
