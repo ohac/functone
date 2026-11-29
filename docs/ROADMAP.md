@@ -45,3 +45,11 @@ M0 checks, run debug and release workspace tests, CLI WAV generation, portable
 WASM compilation, and an actual WASM execution test using an available
 runtime. Report compilation separately from execution; unsupported execution
 must remain explicitly unverified.
+
+### M2 acceptance checks
+
+Run formatting, strict Clippy, debug/release workspace tests, unknown-unknown
+WASM builds, WASI debug/release smoke execution, and `nix flake check`. Tests
+cover graph validation, fan-out/fan-in, demand-driven execution, Mix Matrix
+shape and arithmetic, and Gain/Reverse behavior. Keep browser execution,
+parallelism, caching, partial rendering, and cycles out of scope.

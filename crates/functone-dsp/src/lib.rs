@@ -1,6 +1,200 @@
-//! Portable DSP crate; processing is introduced in a later milestone.
+//! Portable built-in DSP operations.
 
-use functone_core::{AudioBuffer, FrameCount, Sample, SampleRate};
+use functone_core::{AudioBuffer, FrameCount, FramePosition, PositionedAudio, Sample, SampleRate};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::sync::Arc;
+
+pub type NodeId = u32;
+pub type PortId = u32;
+#[derive(Clone)]
+pub enum AudioOp {
+    Source(Arc<PositionedAudio>),
+    Gain(Sample),
+    Reverse,
+    Mix { matrix: Vec<Vec<Sample>> },
+}
+#[derive(Clone)]
+struct GraphNode {
+    op: AudioOp,
+    inputs: usize,
+    outputs: usize,
+}
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum GraphError {
+    DuplicateNode,
+    UnknownNode,
+    InvalidPort,
+    InputAlreadyConnected,
+    MissingInput,
+    Cycle,
+    RenderFailure,
+}
+#[derive(Default, Clone)]
+pub struct AudioGraph {
+    nodes: BTreeMap<NodeId, GraphNode>,
+    edges: Vec<(NodeId, PortId, NodeId, PortId)>,
+}
+impl AudioGraph {
+    pub fn add_node(
+        &mut self,
+        id: NodeId,
+        op: AudioOp,
+        input_ports: usize,
+        output_ports: usize,
+    ) -> Result<(), GraphError> {
+        if output_ports == 0 || (matches!(op, AudioOp::Source(_)) && input_ports != 0) {
+            return Err(GraphError::InvalidPort);
+        }
+        if self
+            .nodes
+            .insert(
+                id,
+                GraphNode {
+                    op,
+                    inputs: input_ports,
+                    outputs: output_ports,
+                },
+            )
+            .is_some()
+        {
+            return Err(GraphError::DuplicateNode);
+        }
+        Ok(())
+    }
+    pub fn connect(
+        &mut self,
+        from: NodeId,
+        out: PortId,
+        to: NodeId,
+        input: PortId,
+    ) -> Result<(), GraphError> {
+        let a = self.nodes.get(&from).ok_or(GraphError::UnknownNode)?;
+        let b = self.nodes.get(&to).ok_or(GraphError::UnknownNode)?;
+        if out as usize >= a.outputs || input as usize >= b.inputs {
+            return Err(GraphError::InvalidPort);
+        }
+        if self.edges.iter().any(|&(_, _, n, p)| n == to && p == input) {
+            return Err(GraphError::InputAlreadyConnected);
+        }
+        self.edges.push((from, out, to, input));
+        if self.has_cycle() {
+            self.edges.pop();
+            return Err(GraphError::Cycle);
+        }
+        Ok(())
+    }
+    fn has_cycle(&self) -> bool {
+        let mut indeg: BTreeMap<_, usize> = self.nodes.keys().map(|&n| (n, 0)).collect();
+        for &(_, _, n, _) in &self.edges {
+            *indeg.get_mut(&n).unwrap() += 1;
+        }
+        let mut q: VecDeque<_> = indeg
+            .iter()
+            .filter(|(_, d)| **d == 0)
+            .map(|(&n, _)| n)
+            .collect();
+        let mut seen = 0;
+        while let Some(n) = q.pop_front() {
+            seen += 1;
+            for &(from, _, to, _) in &self.edges {
+                if from == n {
+                    let d = indeg.get_mut(&to).unwrap();
+                    *d -= 1;
+                    if *d == 0 {
+                        q.push_back(to)
+                    }
+                }
+            }
+        }
+        seen != self.nodes.len()
+    }
+    pub fn render(&self, requested: (NodeId, PortId)) -> Result<Arc<PositionedAudio>, GraphError> {
+        if self
+            .nodes
+            .get(&requested.0)
+            .ok_or(GraphError::UnknownNode)?
+            .outputs
+            <= requested.1 as usize
+        {
+            return Err(GraphError::InvalidPort);
+        }
+        let mut needed = BTreeSet::new();
+        let mut stack = vec![requested.0];
+        while let Some(n) = stack.pop() {
+            if needed.insert(n) {
+                for &(src, _, dst, _) in &self.edges {
+                    if dst == n {
+                        stack.push(src)
+                    }
+                }
+            }
+        }
+        let mut order = Vec::new();
+        let mut indeg: BTreeMap<_, usize> = needed.iter().map(|&n| (n, 0)).collect();
+        for &(_, _, dst, _) in &self.edges {
+            if needed.contains(&dst) {
+                *indeg.get_mut(&dst).unwrap() += 1
+            }
+        }
+        let mut q: VecDeque<_> = indeg
+            .iter()
+            .filter(|(_, d)| **d == 0)
+            .map(|(&n, _)| n)
+            .collect();
+        while let Some(n) = q.pop_front() {
+            order.push(n);
+            for &(src, _, dst, _) in &self.edges {
+                if src == n && needed.contains(&dst) {
+                    let d = indeg.get_mut(&dst).unwrap();
+                    *d -= 1;
+                    if *d == 0 {
+                        q.push_back(dst)
+                    }
+                }
+            }
+        }
+        let mut values: BTreeMap<NodeId, Vec<Arc<PositionedAudio>>> = BTreeMap::new();
+        for n in order {
+            let node = &self.nodes[&n];
+            let mut ins = vec![None; node.inputs];
+            for &(src, op, dst, ip) in &self.edges {
+                if dst == n {
+                    ins[ip as usize] = Some(values[&src][op as usize].clone())
+                }
+            }
+            if ins.iter().any(Option::is_none) {
+                return Err(GraphError::MissingInput);
+            }
+            let args: Vec<_> = ins.into_iter().flatten().map(|x| (*x).clone()).collect();
+            let result = match &node.op {
+                AudioOp::Source(v) => vec![(**v).clone()],
+                AudioOp::Gain(g) => vec![
+                    PositionedAudio::new(
+                        args[0].start(),
+                        gain(args[0].buffer(), *g).map_err(|_| GraphError::RenderFailure)?,
+                    )
+                    .ok_or(GraphError::RenderFailure)?,
+                ],
+                AudioOp::Reverse => vec![
+                    PositionedAudio::new(
+                        args[0].start(),
+                        reverse(args[0].buffer()).map_err(|_| GraphError::RenderFailure)?,
+                    )
+                    .ok_or(GraphError::RenderFailure)?,
+                ],
+                AudioOp::Mix { matrix } => {
+                    vec![mix(&args, matrix).map_err(|_| GraphError::RenderFailure)?]
+                }
+            };
+            let shared = Arc::new(result.into_iter().next().ok_or(GraphError::RenderFailure)?);
+            values.insert(n, vec![shared; node.outputs]);
+        }
+        Ok(values
+            .remove(&requested.0)
+            .ok_or(GraphError::RenderFailure)?
+            .remove(requested.1 as usize))
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SineSpec {
@@ -38,6 +232,93 @@ pub fn sine(spec: SineSpec) -> Result<AudioBuffer, SineError> {
     Ok(out)
 }
 
+/// Applies one Q4.28 gain per sample. Each output sample is quantized once
+/// using the core's ties-to-even and saturation rules.
+pub fn gain(input: &AudioBuffer, amount: Sample) -> Result<AudioBuffer, SineError> {
+    let mut output = AudioBuffer::silence(input.channel_count(), input.frame_count())
+        .map_err(|_| SineError::InvalidAmplitude)?;
+    for channel_index in 0..input.channel_count() {
+        let src = input
+            .channel(channel_index)
+            .ok_or(SineError::InvalidAmplitude)?;
+        let dst = output
+            .channel_mut(channel_index)
+            .ok_or(SineError::InvalidAmplitude)?;
+        for (out, sample) in dst.iter_mut().zip(src) {
+            *out = amount.saturating_mul(*sample);
+        }
+    }
+    Ok(output)
+}
+
+/// Reverses frame order independently in every channel.
+pub fn reverse(input: &AudioBuffer) -> Result<AudioBuffer, SineError> {
+    let channels = (0..input.channel_count())
+        .map(|i| {
+            input
+                .channel(i)
+                .map(|channel| channel.iter().rev().copied().collect())
+                .ok_or(SineError::InvalidAmplitude)
+        })
+        .collect::<Result<Vec<Vec<Sample>>, _>>()?;
+    AudioBuffer::from_channels(channels).map_err(|_| SineError::InvalidAmplitude)
+}
+
+/// Applies a row-major output-channel × flattened-input-channel Q4.28 matrix.
+/// Columns are ordered by input slice, then by channel. Empty inputs are
+/// ignored when selecting the output range; all-empty inputs yield empty audio
+/// at frame zero.
+pub fn mix(
+    inputs: &[PositionedAudio],
+    matrix: &[Vec<Sample>],
+) -> Result<PositionedAudio, SineError> {
+    let columns: usize = inputs.iter().map(|x| x.buffer().channel_count()).sum();
+    if matrix.is_empty() || matrix.iter().any(|row| row.len() != columns) {
+        return Err(SineError::InvalidAmplitude);
+    }
+    let nonempty: Vec<_> = inputs
+        .iter()
+        .filter(|x| x.buffer().frame_count() != 0)
+        .collect();
+    let start = nonempty.iter().map(|x| x.start().get()).min().unwrap_or(0);
+    let end = nonempty
+        .iter()
+        .map(|x| {
+            x.start()
+                .checked_add(FrameCount::new(x.buffer().frame_count() as u64))
+                .map(|p| p.get())
+                .unwrap_or(i64::MAX)
+        })
+        .max()
+        .unwrap_or(start);
+    let frames = usize::try_from((end as i128 - start as i128) as u128)
+        .map_err(|_| SineError::InvalidAmplitude)?;
+    let mut output =
+        AudioBuffer::silence(matrix.len(), frames).map_err(|_| SineError::InvalidAmplitude)?;
+    for (row_index, row) in matrix.iter().enumerate() {
+        let channel = output
+            .channel_mut(row_index)
+            .ok_or(SineError::InvalidAmplitude)?;
+        for (offset, dst) in channel.iter_mut().enumerate() {
+            let pos = FramePosition::new(
+                start
+                    .checked_add(offset as i64)
+                    .ok_or(SineError::InvalidAmplitude)?,
+            );
+            let mut sum = 0_i128;
+            let mut col = 0;
+            for input in inputs {
+                for ch in 0..input.buffer().channel_count() {
+                    sum += input.sample_or_silence(ch, pos).raw() as i128 * row[col].raw() as i128;
+                    col += 1;
+                }
+            }
+            *dst = Sample::from_q56_accumulator(sum);
+        }
+    }
+    PositionedAudio::new(FramePosition::new(start), output).ok_or(SineError::InvalidAmplitude)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -70,5 +351,145 @@ mod tests {
             phase_cycles: 0.0,
         };
         assert_eq!(sine(spec), Err(SineError::InvalidFrequency));
+    }
+    #[test]
+    fn gain_preserves_shape_and_saturates() {
+        let input = AudioBuffer::from_channels(vec![
+            vec![Sample::ONE, Sample::MAX],
+            vec![Sample::NEG_ONE, Sample::MIN],
+        ])
+        .unwrap();
+        let out = gain(&input, Sample::from_raw(2 * (1 << 28))).unwrap();
+        assert_eq!(out.channel_count(), 2);
+        assert_eq!(out.frame_count(), 2);
+        assert_eq!(
+            out.channel(0).unwrap(),
+            &[Sample::from_raw(2 * (1 << 28)), Sample::MAX]
+        );
+        assert_eq!(
+            out.channel(1).unwrap(),
+            &[Sample::from_raw(-2 * (1 << 28)), Sample::MIN]
+        );
+    }
+    #[test]
+    fn reverse_is_per_channel_and_handles_empty() {
+        let input = AudioBuffer::from_channels(vec![
+            vec![Sample::from_raw(1), Sample::from_raw(2)],
+            vec![Sample::from_raw(3), Sample::from_raw(4)],
+        ])
+        .unwrap();
+        let out = reverse(&input).unwrap();
+        assert_eq!(
+            out.channel(0).unwrap(),
+            &[Sample::from_raw(2), Sample::from_raw(1)]
+        );
+        assert_eq!(
+            out.channel(1).unwrap(),
+            &[Sample::from_raw(4), Sample::from_raw(3)]
+        );
+        assert_eq!(
+            reverse(&AudioBuffer::silence(1, 0).unwrap())
+                .unwrap()
+                .frame_count(),
+            0
+        );
+    }
+    #[test]
+    fn graph_fanout_merge_cycle_and_dead_nodes() {
+        let audio = PositionedAudio::new(
+            FramePosition::new(-1),
+            AudioBuffer::from_channels(vec![vec![Sample::ONE, Sample::ONE]]).unwrap(),
+        )
+        .unwrap();
+        let mut g = AudioGraph::default();
+        g.add_node(1, AudioOp::Source(Arc::new(audio)), 0, 1)
+            .unwrap();
+        g.add_node(2, AudioOp::Gain(Sample::ONE), 1, 1).unwrap();
+        g.add_node(3, AudioOp::Reverse, 1, 1).unwrap();
+        g.add_node(
+            4,
+            AudioOp::Mix {
+                matrix: vec![vec![Sample::ONE, Sample::NEG_ONE]],
+            },
+            2,
+            1,
+        )
+        .unwrap();
+        g.add_node(
+            99,
+            AudioOp::Source(Arc::new(
+                PositionedAudio::new(FramePosition::new(0), AudioBuffer::silence(1, 0).unwrap())
+                    .unwrap(),
+            )),
+            0,
+            1,
+        )
+        .unwrap();
+        g.connect(1, 0, 2, 0).unwrap();
+        g.connect(1, 0, 3, 0).unwrap();
+        g.connect(2, 0, 4, 0).unwrap();
+        g.connect(3, 0, 4, 1).unwrap();
+        assert_eq!(
+            g.render((4, 0)).unwrap().buffer().channel(0).unwrap(),
+            &[Sample::SILENCE, Sample::SILENCE]
+        );
+        assert_eq!(g.connect(4, 0, 1, 0), Err(GraphError::InvalidPort));
+        assert_eq!(
+            g.connect(3, 0, 4, 0),
+            Err(GraphError::InputAlreadyConnected)
+        );
+        let mut cyclic = AudioGraph::default();
+        cyclic
+            .add_node(10, AudioOp::Gain(Sample::ONE), 1, 1)
+            .unwrap();
+        cyclic.add_node(11, AudioOp::Reverse, 1, 1).unwrap();
+        cyclic.connect(10, 0, 11, 0).unwrap();
+        assert_eq!(cyclic.connect(11, 0, 10, 0), Err(GraphError::Cycle));
+        assert_eq!(g.render((500, 0)).unwrap_err(), GraphError::UnknownNode);
+    }
+
+    #[test]
+    fn mix_matrix_conversion_cancellation_and_time_union() {
+        let a = PositionedAudio::new(
+            FramePosition::new(-2),
+            AudioBuffer::from_channels(vec![
+                vec![Sample::ONE, Sample::ONE],
+                vec![Sample::ONE, Sample::ONE],
+            ])
+            .unwrap(),
+        )
+        .unwrap();
+        let mono = mix(
+            &[a.clone()],
+            &[vec![Sample::from_raw(1 << 27), Sample::from_raw(1 << 27)]],
+        )
+        .unwrap();
+        assert_eq!(mono.start().get(), -2);
+        assert_eq!(mono.buffer().channel_count(), 1);
+        assert_eq!(mono.buffer().channel(0).unwrap(), &[Sample::ONE; 2]);
+        let b = PositionedAudio::new(
+            FramePosition::new(-1),
+            AudioBuffer::from_channels(vec![vec![Sample::NEG_ONE]]).unwrap(),
+        )
+        .unwrap();
+        let stereo = mix(
+            &[a, b],
+            &[
+                vec![Sample::ONE, Sample::SILENCE, Sample::ONE],
+                vec![Sample::SILENCE, Sample::ONE, Sample::SILENCE],
+            ],
+        )
+        .unwrap();
+        assert_eq!(stereo.start().get(), -2);
+        assert_eq!(stereo.buffer().frame_count(), 2);
+        assert_eq!(stereo.buffer().channel(0).unwrap()[1], Sample::SILENCE);
+        let empty =
+            PositionedAudio::new(FramePosition::new(9), AudioBuffer::silence(1, 0).unwrap())
+                .unwrap();
+        let out = mix(&[empty], &[vec![Sample::ONE]]).unwrap();
+        assert_eq!(out.start().get(), 0);
+        assert_eq!(out.buffer().frame_count(), 0);
+        assert!(mix(&[], &[vec![]]).is_ok());
+        assert!(mix(&[mono], &[vec![]]).is_err());
     }
 }

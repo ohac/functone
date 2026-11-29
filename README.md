@@ -12,7 +12,7 @@ See [architecture](docs/ARCHITECTURE.md), [decisions](docs/DECISIONS.md), [repro
 
 License intent: MIT. Copyright holder/year must be confirmed before public release.
 
-## Development (M1 in progress)
+## Development (M2 in progress)
 
 The workspace uses Rust 1.85.1 (edition 2024). On NixOS, enter the pinned
 development environment with `nix develop`; it provides Rust, Cargo, rustfmt,
@@ -39,11 +39,18 @@ portable libraries, `crates/functone-cli` is the native `functone` binary, and
 `crates/functone-wasm` is the portable adapter library. `.github/workflows/ci.yml`
 runs the Rust checks on pushes and pull requests.
 
-M1 currently provides Q4.28 samples, planar buffers, frame coordinates,
-PCM16/PCM24 WAV byte conversion, sine generation, and a native CLI renderer.
+The current milestones provide Q4.28 samples, planar buffers, frame
+coordinates, PCM16/PCM24 WAV byte conversion, sine generation, and a native
+CLI renderer. M2 adds Gain, Reverse, explicit Mix Matrix, and an Audio DAG.
 Example: `cargo run -p functone-cli -- sine 440.5 0.8 48000 48000 out.wav`.
-The CLI writes mono PCM24 WAV. Graph processing, mixing, WAV input through the
-CLI, browser bindings, and browser execution are not implemented. `flake.lock`
+The CLI writes mono PCM24 WAV. Browser bindings and browser execution are not
+implemented. `flake.lock`
 pins nixpkgs unstable and rust-overlay. WASM cargo checks verify compilation
 and linking only. The separate WASI smoke binary is executed with wasmtime;
 this is a runtime test, not browser execution.
+
+M2 API sketch: create `AudioGraph`, register `AudioOp::Source`, `Gain`,
+`Reverse`, or `Mix`, connect node/port pairs, then call `render((node, port))`.
+Direct DSP usage is also available, for example `gain(&buffer, Sample::ONE)`
+or `reverse(&buffer)`. Mix matrix rows are output channels; columns flatten
+input ports and their channels in input order.

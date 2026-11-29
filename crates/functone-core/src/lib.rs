@@ -24,6 +24,11 @@ impl Sample {
     pub const fn raw(self) -> i32 {
         self.0
     }
+    /// Quantizes a signed Q56 accumulator to Q4.28 once, using ties-to-even
+    /// rounding and i32 saturation. Intended for exact multi-product sums.
+    pub fn from_q56_accumulator(value: i128) -> Self {
+        Self(saturate(round_div_even(value, Q28_SCALE as i128)))
+    }
     pub fn from_f64(value: f64) -> Option<Self> {
         if !value.is_finite() {
             return None;
