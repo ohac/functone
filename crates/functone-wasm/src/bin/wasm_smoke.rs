@@ -1,7 +1,8 @@
 #[path = "../../../functone-core/tests/exact_vectors.rs"]
 mod exact_vectors;
 use functone_core::{AudioBuffer, FrameCount, FramePosition, PositionedAudio, Sample, SampleRate};
-use functone_dsp::{SineSpec, gain, mix, reverse, sine};
+use functone_dsp::{AudioGraph, AudioOp, Reproducibility, SineSpec, gain, mix, reverse, sine};
+use std::sync::Arc;
 
 fn main() {
     exact_vectors::verify_exact_vectors();
@@ -27,5 +28,15 @@ fn main() {
     assert_eq!(
         mixed.buffer().channel(0).unwrap(),
         &[Sample::ONE, Sample::NEG_ONE]
+    );
+    let mut graph = AudioGraph::default();
+    graph
+        .add_node(1, AudioOp::Source(Arc::new(mixed)), 0, 1)
+        .unwrap();
+    graph.add_node(2, AudioOp::Gain(Sample::ONE), 1, 1).unwrap();
+    graph.connect(1, 0, 2, 0).unwrap();
+    assert_eq!(
+        graph.effective_reproducibility((2, 0)),
+        Ok(Reproducibility::Exact)
     );
 }

@@ -32,6 +32,10 @@
   inputs produce an empty buffer at frame zero.
 - M2 classification propagates the weakest dependency/local classification;
   Gain, Reverse, Shift and Mix are Exact under the specified integer contract.
+- Reproducibility ordering is Exact, Pure, Impure from strongest to weakest.
+  Nodes expose intrinsic and effective values; effective values aggregate only
+  dependencies of the requested output. Fixed PCM sources default to Exact;
+  generated sources take an explicit classification. Sine nodes are Pure.
 
 ## M0 bootstrap decisions
 - Workspace and package version start at `0.1.0`; Rust 1.85.1 is pinned because

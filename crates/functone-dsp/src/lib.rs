@@ -6,12 +6,20 @@ use std::sync::Arc;
 
 pub type NodeId = u32;
 pub type PortId = u32;
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
+pub enum Reproducibility {
+    Exact,
+    Pure,
+    Impure,
+}
 #[derive(Clone)]
 pub enum AudioOp {
     Source(Arc<PositionedAudio>),
+    SourceWithReproducibility(Arc<PositionedAudio>, Reproducibility),
     Gain(Sample),
     Reverse,
     Mix { matrix: Vec<Vec<Sample>> },
+    Sine(SineSpec),
 }
 #[derive(Clone)]
 struct GraphNode {
@@ -42,7 +50,12 @@ impl AudioGraph {
         input_ports: usize,
         output_ports: usize,
     ) -> Result<(), GraphError> {
-        if output_ports == 0 || (matches!(op, AudioOp::Source(_)) && input_ports != 0) {
+        if output_ports == 0
+            || (matches!(
+                op,
+                AudioOp::Source(_) | AudioOp::SourceWithReproducibility(_, _) | AudioOp::Sine(_)
+            ) && input_ports != 0)
+        {
             return Err(GraphError::InvalidPort);
         }
         if self
@@ -60,6 +73,63 @@ impl AudioGraph {
             return Err(GraphError::DuplicateNode);
         }
         Ok(())
+    }
+    pub fn intrinsic_reproducibility(&self, node: NodeId) -> Result<Reproducibility, GraphError> {
+        let n = self.nodes.get(&node).ok_or(GraphError::UnknownNode)?;
+        Ok(match n.op {
+            AudioOp::Source(_) | AudioOp::Gain(_) | AudioOp::Reverse | AudioOp::Mix { .. } => {
+                Reproducibility::Exact
+            }
+            AudioOp::SourceWithReproducibility(_, r) => r,
+            AudioOp::Sine(_) => Reproducibility::Pure,
+        })
+    }
+    pub fn effective_reproducibility(
+        &self,
+        output: (NodeId, PortId),
+    ) -> Result<Reproducibility, GraphError> {
+        let node = self.nodes.get(&output.0).ok_or(GraphError::UnknownNode)?;
+        if output.1 as usize >= node.outputs {
+            return Err(GraphError::InvalidPort);
+        }
+        let mut needed = BTreeSet::new();
+        let mut stack = vec![output.0];
+        while let Some(n) = stack.pop() {
+            if needed.insert(n) {
+                for &(src, _, dst, _) in &self.edges {
+                    if dst == n {
+                        stack.push(src)
+                    }
+                }
+            }
+        }
+        let mut levels: BTreeMap<NodeId, Reproducibility> = BTreeMap::new();
+        while levels.len() < needed.len() {
+            let mut progress = false;
+            for &n in &needed {
+                if levels.contains_key(&n) {
+                    continue;
+                }
+                let deps: Vec<_> = self
+                    .edges
+                    .iter()
+                    .filter(|e| e.2 == n)
+                    .map(|e| e.0)
+                    .collect();
+                if deps.iter().all(|d| levels.contains_key(d)) {
+                    let mut r = self.intrinsic_reproducibility(n)?;
+                    for d in deps {
+                        r = r.max(levels[&d]);
+                    }
+                    levels.insert(n, r);
+                    progress = true;
+                }
+            }
+            if !progress {
+                return Err(GraphError::Cycle);
+            }
+        }
+        Ok(levels[&output.0])
     }
     pub fn connect(
         &mut self,
@@ -167,7 +237,16 @@ impl AudioGraph {
             }
             let args: Vec<_> = ins.into_iter().flatten().map(|x| (*x).clone()).collect();
             let result = match &node.op {
-                AudioOp::Source(v) => vec![(**v).clone()],
+                AudioOp::Source(v) | AudioOp::SourceWithReproducibility(v, _) => {
+                    vec![(**v).clone()]
+                }
+                AudioOp::Sine(spec) => vec![
+                    PositionedAudio::new(
+                        FramePosition::new(0),
+                        sine(*spec).map_err(|_| GraphError::RenderFailure)?,
+                    )
+                    .ok_or(GraphError::RenderFailure)?,
+                ],
                 AudioOp::Gain(g) => vec![
                     PositionedAudio::new(
                         args[0].start(),
@@ -491,5 +570,77 @@ mod tests {
         assert_eq!(out.buffer().frame_count(), 0);
         assert!(mix(&[], &[vec![]]).is_ok());
         assert!(mix(&[mono], &[vec![]]).is_err());
+    }
+    #[test]
+    fn reproducibility_is_weakest_dependency_and_demand_scoped() {
+        let pcm = Arc::new(
+            PositionedAudio::new(FramePosition::new(0), AudioBuffer::silence(1, 1).unwrap())
+                .unwrap(),
+        );
+        let mut g = AudioGraph::default();
+        g.add_node(1, AudioOp::Source(pcm.clone()), 0, 1).unwrap();
+        g.add_node(
+            2,
+            AudioOp::SourceWithReproducibility(pcm.clone(), Reproducibility::Pure),
+            0,
+            1,
+        )
+        .unwrap();
+        g.add_node(
+            3,
+            AudioOp::SourceWithReproducibility(pcm.clone(), Reproducibility::Impure),
+            0,
+            1,
+        )
+        .unwrap();
+        g.add_node(4, AudioOp::Gain(Sample::ONE), 1, 1).unwrap();
+        g.add_node(
+            5,
+            AudioOp::Mix {
+                matrix: vec![vec![Sample::ONE, Sample::ONE]],
+            },
+            2,
+            1,
+        )
+        .unwrap();
+        g.add_node(
+            99,
+            AudioOp::SourceWithReproducibility(pcm, Reproducibility::Impure),
+            0,
+            1,
+        )
+        .unwrap();
+        g.connect(1, 0, 4, 0).unwrap();
+        assert_eq!(g.intrinsic_reproducibility(4), Ok(Reproducibility::Exact));
+        assert_eq!(
+            g.effective_reproducibility((4, 0)),
+            Ok(Reproducibility::Exact)
+        );
+        g.connect(4, 0, 5, 0).unwrap();
+        g.connect(2, 0, 5, 1).unwrap();
+        assert_eq!(
+            g.effective_reproducibility((5, 0)),
+            Ok(Reproducibility::Pure)
+        );
+        g.connect(3, 0, 5, 1).unwrap_err();
+        g.add_node(
+            6,
+            AudioOp::Mix {
+                matrix: vec![vec![Sample::ONE, Sample::ONE]],
+            },
+            2,
+            1,
+        )
+        .unwrap();
+        g.connect(4, 0, 6, 0).unwrap();
+        g.connect(3, 0, 6, 1).unwrap();
+        assert_eq!(
+            g.effective_reproducibility((6, 0)),
+            Ok(Reproducibility::Impure)
+        );
+        assert_eq!(
+            g.effective_reproducibility((4, 0)),
+            Ok(Reproducibility::Exact)
+        );
     }
 }

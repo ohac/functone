@@ -1,4 +1,4 @@
-# functone (working name)
+# functone
 
 **Beyond real time.**
 
@@ -12,7 +12,7 @@ See [architecture](docs/ARCHITECTURE.md), [decisions](docs/DECISIONS.md), [repro
 
 License intent: MIT. Copyright holder/year must be confirmed before public release.
 
-## Development (M2 in progress)
+## Development (M2)
 
 The workspace uses Rust 1.85.1 (edition 2024). On NixOS, enter the pinned
 development environment with `nix develop`; it provides Rust, Cargo, rustfmt,
