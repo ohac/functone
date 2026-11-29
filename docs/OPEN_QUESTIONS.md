@@ -11,7 +11,8 @@ types and half-open ranges, PCM16/24 conversion, and sine input validation.
 Before project milestones:
 - Project serialization (JSON/TOML/etc.).
 - Cross-process Pure compatibility fingerprints and persistent cache policy.
-- Approximate metrics policy beyond M3's explicitly defined raw-unit RMS.
+- A project-wide tolerance policy for future approximate metrics beyond the
+  module-specific Pure comparison rules already documented for M3/M4.4/M4.5.
 - MIDI import/export mapping and round-trip policy (M4.6).
 - External process/WASM plugin protocols and security boundaries.
 - License copyright holder and year; trademark review; final tagline. GitHub
@@ -42,5 +43,15 @@ updates with continuous per-channel state; linked peak detection; dBFS
 threshold, hard/soft knee, frame-count attack/release smoothing; inclusive
 absolute-frame sidechain lookahead; Sample Peak ceiling guard; Pure
 classification and render-local state. See DECISIONS.md and ARCHITECTURE.md.
+
+Resolved for M4.5: Analysis port and tagged data kinds; absolute-range
+intersection semantics; Exact integer peak/waveform summaries versus Pure
+floating statistics; FFT/STFT windows, scaling, window positions and resource
+limits; signal-level noise-floor/dynamic-range heuristics; Mono/Stereo-only
+loudness with explicit mapping, integrated/momentary/short-term/LRA semantics,
+and True Peak reported as not measured; explicit Analysis-to-Control; mixed
+multi-output graph values; and Exact explicit peak normalization. See
+DECISIONS.md, ARCHITECTURE.md, and DSP_M4_5.md. M4.6 MIDI mapping remains open
+and is not part of this milestone.
 
 M0 may propose toolchain/CI/dependency choices, documenting rationale. Do not block infrastructure on later DSP questions. If an M0 choice affects public API or later numeric semantics, defer it.

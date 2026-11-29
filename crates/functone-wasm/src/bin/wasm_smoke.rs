@@ -4,6 +4,8 @@ mod exact_vectors;
 mod m4_2_vectors;
 #[path = "../../../functone-dsp/tests/m4_3_vectors.rs"]
 mod m4_3_vectors;
+#[path = "../../../functone-dsp/tests/m4_5_vectors.rs"]
+mod m4_5_vectors;
 #[path = "../../../functone-dsp/tests/m4_vectors.rs"]
 mod m4_vectors;
 use functone_core::{
@@ -16,6 +18,7 @@ fn main() {
     exact_vectors::verify_exact_vectors();
     m4_vectors::verify_m4_exact_vectors();
     m4_3_vectors::verify_m4_3_exact_vectors();
+    m4_5_vectors::verify_m4_5_exact_vectors();
     m4_2_vectors::verify_m4_2_exact_vectors();
     let hash_audio = AudioBuffer::silence(1, 1).unwrap();
     assert_eq!(

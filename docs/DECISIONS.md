@@ -245,3 +245,59 @@
   runtime-identity policy. Gate/Expander, Linear Phase EQ, oversampling,
   multiband processing, and True Peak limiting remain out of scope.
   Normative coefficient and level equations are in `DSP_M4_4.md`.
+
+## M4.5 — analysis modules and additional data types
+
+- Analysis is a tagged immutable render value with a dedicated typed port.
+  Known output kinds are Peaks, Levels, Waveform, Spectrum, Spectrogram,
+  NoiseFloor, DynamicRange, Loudness, and PeakNormalization. Subtype mismatch
+  is rejected at connection time. Values are shared by `Arc`, hashable as
+  render inputs, cacheable using existing keys, and may be explicitly mapped
+  to Control. No generic tensor or text-log result is introduced.
+- Graph operations return a vector of port values; legacy single-output
+  operations replicate their one result where requested. Peak normalization
+  is a concrete two-output operation (Audio plus an exact rational-gain
+  record), proving mixed typed outputs. The whole node output bundle is cached
+  and computed once.
+- Exact peak and waveform summaries use widened integer/raw-Q4.28 values.
+  Floating point RMS/DC/dBFS results are separate Pure analysis results. Empty
+  intersections contain unavailable values; nonempty silence is represented
+  with zero levels or tagged negative infinity. A first-in-time tie rule is
+  used for peak frames. Full-scale excess, Q4.28 endpoint occurrence, and
+  prior arithmetic clipping are distinct concepts.
+- Spectrum/STFT use RustFFT f64, arbitrary sizes from 2 through 65,536,
+  Rectangular or periodic Hann windows, one-sided linear amplitudes with
+  coherent-gain correction, and exact odd/even Nyquist scaling. STFT starts
+  windows at the requested absolute range start, advances by positive hop,
+  zero-pads final windows, and never reads outside the requested range.
+  Checked caps are 65,536 windows, 64 channels, and 4,194,304 output f64
+  values. Allocations beyond limits fail explicitly.
+- Noise floor and dynamic range are per-channel block amplitude-distribution
+  estimates: nearest-rank 10th/95th percentiles of absolute linear samples in
+  one-second blocks. They are descriptive heuristics, not calibrated noise
+  measurements, not a scalar whole-program loudness range, and can mislead on
+  short or nonstationary material.
+- Loudness requires explicit Mono or Stereo layout; no channel-layout guessing
+  or surround weighting is implied. K-weighted energy follows ITU-R BS.1770-5
+  with `-0.691 + 10 log10(weighted energy)`; Momentary is 400 ms, Short-term
+  3 s, each updated at 10 Hz. Integrated uses 400 ms blocks / 75% overlap,
+  −70 LUFS absolute and −10 LU relative gating. Loudness Range uses 3 s
+  windows at 10 Hz, −70 LUFS absolute and −20 LU relative gates, and the
+  10th-to-95th percentile spread, with a separate stability flag that remains
+  false for scopes shorter than 60 seconds. True Peak remains an explicit NotMeasured
+  field. This is an implementation of the summarized algorithm, not a claim
+  of full EBU R128 compliance.
+- Peak normalization is explicit, global across channels, and Exact: each
+  sample is scaled by an integer rational to a positive Q4.28 target with
+  nearest-even rounding and saturation. Empty and silent audio are unchanged.
+  It preserves placement/shape and is never implicit.
+- FFT/STFT and floating point statistics/loudness/noise analyses are Pure.
+  RustFFT 6.4 is pinned through Cargo.lock (crate version 6.4.1, dual MIT or
+  Apache-2.0); it is the only added direct dependency and supplies the FFT
+  implementation. Its dependency tree is limited to FFT/numeric support
+  crates. No architecture-specific SIMD feature is activated;
+  existing Pure cache identity remains process-local and no cross-process
+  portability is asserted. Integer analysis and normalization are Exact.
+- Loudness equations summarize ITU-R BS.1770-5 and EBU Tech 3341 v4 / Tech
+  3342 v4 (Nov 2023); document links and implementation caveats are in
+  `DSP_M4_5.md`.

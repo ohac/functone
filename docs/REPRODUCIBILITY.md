@@ -70,3 +70,16 @@ request. Render Keys include coefficient-affecting Controls, timing/topology
 parameters, ordered main/sidechain audio hashes, and sample rate. Numerical
 response tests use documented tolerances; tolerances never merge cache
 identities. Native/WASI bit identity is not promised for these operations.
+
+M4.5 integer peak summaries, waveform min/max reduction, exact Q4.28 peak
+normalization, and canonical analysis-result hashing use fixed integer/byte
+rules and are Exact. Floating level statistics, RustFFT spectrum/STFT,
+noise-floor/dynamic-range estimates, and BS.1770-style loudness use f64 and
+are Pure. RustFFT does not have architecture-specific SIMD explicitly enabled
+by functone. Pure results are cached only within the process using the
+existing runtime-identity field; identical values are not promised across
+processes, CPU architectures, or WASM engines. Floating tolerance tests never
+define cache-key equality. Tagged silence/negative-infinity and unavailable
+measurements are representation states, not finite Control values. Peak
+normalization operates on raw integer ratios and nearest-even rounding, so it
+remains Exact rather than inheriting a floating implementation.

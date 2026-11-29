@@ -8,3 +8,4 @@ rust-version.workspace = true
 [dependencies]
 functone-core = { path = "../functone-core" }
 sha2.workspace = true
+rustfft.workspace = true

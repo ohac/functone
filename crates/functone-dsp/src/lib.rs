@@ -6,6 +6,12 @@ use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
 
+pub mod analysis;
+pub use analysis::{
+    AmplitudeDistributionData, AnalysisControlField, AnalysisData, AnalysisError, AnalysisKind,
+    AnalysisNodeSpec, AnalysisWindow, LoudnessLayout, Measurement, PeakNormalizationInfo,
+};
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
 pub struct RenderKey(pub AudioHash);
 impl RenderKey {
@@ -45,13 +51,13 @@ pub struct CacheStats {
 #[derive(Default)]
 pub struct MemoryRenderCache {
     entries: BTreeMap<RenderKey, Arc<PositionedAudio>>,
-    control_entries: BTreeMap<RenderKey, Arc<ControlSignal>>,
+    bundle_entries: BTreeMap<RenderKey, Arc<Vec<SignalValue>>>,
     stats: CacheStats,
 }
 impl MemoryRenderCache {
     pub fn clear(&mut self) {
         self.entries.clear();
-        self.control_entries.clear();
+        self.bundle_entries.clear();
         self.stats = CacheStats::default()
     }
     pub const fn stats(&self) -> CacheStats {
@@ -81,17 +87,17 @@ impl MemoryRenderCache {
         Ok(value)
     }
 
-    fn get_or_render_control<F>(
+    fn get_or_render_bundle<F>(
         &mut self,
         key: RenderKey,
         class: Reproducibility,
         render: F,
-    ) -> Result<Arc<ControlSignal>, GraphError>
+    ) -> Result<Arc<Vec<SignalValue>>, GraphError>
     where
-        F: FnOnce() -> Result<ControlSignal, GraphError>,
+        F: FnOnce() -> Result<Vec<SignalValue>, GraphError>,
     {
         if class != Reproducibility::Impure {
-            if let Some(value) = self.control_entries.get(&key) {
+            if let Some(value) = self.bundle_entries.get(&key) {
                 self.stats.hits += 1;
                 return Ok(value.clone());
             }
@@ -100,7 +106,7 @@ impl MemoryRenderCache {
         self.stats.renders += 1;
         let value = Arc::new(render()?);
         if class != Reproducibility::Impure {
-            self.control_entries.insert(key, value.clone());
+            self.bundle_entries.insert(key, value.clone());
         }
         Ok(value)
     }
@@ -308,12 +314,14 @@ impl ControlSignal {
 pub enum PortType {
     Audio,
     Control,
+    Analysis(AnalysisKind),
 }
 
 #[derive(Clone)]
 enum SignalValue {
     Audio(Arc<PositionedAudio>),
     Control(Arc<ControlSignal>),
+    Analysis(Arc<AnalysisData>),
 }
 
 /// A half-open range of local frame indices in a sampler source.
@@ -418,6 +426,15 @@ pub enum AudioOp {
     Biquad(BiquadSpec),
     Compressor(CompressorSpec),
     Limiter(LimiterSpec),
+    Analyze(AnalysisNodeSpec),
+    AnalysisToControl {
+        source: AnalysisKind,
+        channel: usize,
+        field: AnalysisControlField,
+    },
+    PeakNormalize {
+        target_peak: Sample,
+    },
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -601,6 +618,28 @@ fn op_key(op: &AudioOp, rate: SampleRate) -> (&'static str, Vec<u8>) {
             }
             "dsp.sampler.v1"
         }
+        AudioOp::Analyze(spec) => {
+            p.extend_from_slice(&spec.canonical_parameters());
+            "analysis.node.v1"
+        }
+        AudioOp::AnalysisToControl {
+            source,
+            channel,
+            field,
+        } => {
+            p.push(source.tag());
+            p.extend_from_slice(&(*channel as u64).to_le_bytes());
+            p.push(match field {
+                AnalysisControlField::PeakLinear => 0,
+                AnalysisControlField::RmsLinear => 1,
+                AnalysisControlField::DcLinear => 2,
+            });
+            "analysis.to-control.v1"
+        }
+        AudioOp::PeakNormalize { target_peak } => {
+            p.extend_from_slice(&target_peak.raw().to_le_bytes());
+            "analysis.peak-normalize.integer.v1"
+        }
     };
     (id, p)
 }
@@ -634,11 +673,16 @@ impl AudioGraph {
         input_ports: usize,
         output_ports: usize,
     ) -> Result<(), GraphError> {
-        let output_type = match op {
-            AudioOp::ControlSource(_) => PortType::Control,
+        if self.nodes.contains_key(&id) {
+            return Err(GraphError::DuplicateNode);
+        }
+        let output_type = match &op {
+            AudioOp::ControlSource(_) | AudioOp::AnalysisToControl { .. } => PortType::Control,
+            AudioOp::Analyze(spec) => PortType::Analysis(spec.output_kind()),
+            AudioOp::PeakNormalize { .. } => PortType::Audio,
             _ => PortType::Audio,
         };
-        let expected_inputs = match op {
+        let expected_inputs = match &op {
             AudioOp::Source(_)
             | AudioOp::SourceWithReproducibility(_, _)
             | AudioOp::Sine(_)
@@ -652,10 +696,28 @@ impl AudioGraph {
             AudioOp::Limiter(_) => Some(1),
             AudioOp::Gain(_) | AudioOp::Reverse => Some(1),
             AudioOp::ControlGain => Some(2),
+            AudioOp::Analyze(_)
+            | AudioOp::PeakNormalize { .. }
+            | AudioOp::AnalysisToControl { .. } => Some(1),
             AudioOp::Mix { .. } => None,
         };
-        if output_ports == 0 || expected_inputs.is_some_and(|count| count != input_ports) {
+        if output_ports == 0
+            || expected_inputs.is_some_and(|count| count != input_ports)
+            || (matches!(op, AudioOp::PeakNormalize { .. }) && output_ports != 2)
+        {
             return Err(GraphError::InvalidPort);
+        }
+        if let AudioOp::AnalysisToControl { source, field, .. } = &op {
+            let supported = matches!(
+                (source, field),
+                (AnalysisKind::Peaks, AnalysisControlField::PeakLinear)
+                    | (AnalysisKind::Levels, AnalysisControlField::PeakLinear)
+                    | (AnalysisKind::Levels, AnalysisControlField::RmsLinear)
+                    | (AnalysisKind::Levels, AnalysisControlField::DcLinear)
+            );
+            if !supported {
+                return Err(GraphError::TypeMismatch);
+            }
         }
         let input_types = match &op {
             AudioOp::ControlledSine(_) | AudioOp::Fm(_) | AudioOp::Pm(_) => {
@@ -680,25 +742,29 @@ impl AudioGraph {
                 types
             }
             AudioOp::Limiter(_) => vec![PortType::Audio],
+            AudioOp::Analyze(_) | AudioOp::PeakNormalize { .. } => vec![PortType::Audio],
+            AudioOp::AnalysisToControl { source, .. } => vec![PortType::Analysis(*source)],
             AudioOp::Gain(_) | AudioOp::Reverse | AudioOp::Mix { .. } => {
                 vec![PortType::Audio; input_ports]
             }
             _ => vec![],
         };
-        if self
-            .nodes
-            .insert(
-                id,
-                GraphNode {
-                    op,
-                    input_types,
-                    output_types: vec![output_type; output_ports],
-                },
-            )
-            .is_some()
-        {
-            return Err(GraphError::DuplicateNode);
-        }
+        let output_types = if matches!(op, AudioOp::PeakNormalize { .. }) {
+            vec![
+                PortType::Audio,
+                PortType::Analysis(AnalysisKind::PeakNormalization),
+            ]
+        } else {
+            vec![output_type; output_ports]
+        };
+        self.nodes.insert(
+            id,
+            GraphNode {
+                op,
+                input_types,
+                output_types,
+            },
+        );
         Ok(())
     }
     pub fn intrinsic_reproducibility(&self, node: NodeId) -> Result<Reproducibility, GraphError> {
@@ -721,6 +787,9 @@ impl AudioGraph {
             AudioOp::Biquad(_) | AudioOp::Compressor(_) | AudioOp::Limiter(_) => {
                 Reproducibility::Pure
             }
+            AudioOp::Analyze(spec) => spec.reproducibility(),
+            AudioOp::AnalysisToControl { .. } => Reproducibility::Pure,
+            AudioOp::PeakNormalize { .. } => Reproducibility::Exact,
         })
     }
     pub fn effective_reproducibility(
@@ -823,7 +892,7 @@ impl AudioGraph {
     pub fn render(&self, requested: (NodeId, PortId)) -> Result<Arc<PositionedAudio>, GraphError> {
         match self.render_signal(requested, None)? {
             SignalValue::Audio(value) => Ok(value),
-            SignalValue::Control(_) => Err(GraphError::TypeMismatch),
+            _ => Err(GraphError::TypeMismatch),
         }
     }
     pub fn render_control(
@@ -832,7 +901,16 @@ impl AudioGraph {
     ) -> Result<Arc<ControlSignal>, GraphError> {
         match self.render_signal(requested, None)? {
             SignalValue::Control(value) => Ok(value),
-            SignalValue::Audio(_) => Err(GraphError::TypeMismatch),
+            _ => Err(GraphError::TypeMismatch),
+        }
+    }
+    pub fn render_analysis(
+        &self,
+        requested: (NodeId, PortId),
+    ) -> Result<Arc<AnalysisData>, GraphError> {
+        match self.render_signal(requested, None)? {
+            SignalValue::Analysis(value) => Ok(value),
+            _ => Err(GraphError::TypeMismatch),
         }
     }
     pub fn render_cached(
@@ -844,7 +922,7 @@ impl AudioGraph {
     ) -> Result<Arc<PositionedAudio>, GraphError> {
         match self.render_signal(requested, Some((rate, environment, cache)))? {
             SignalValue::Audio(value) => Ok(value),
-            SignalValue::Control(_) => Err(GraphError::TypeMismatch),
+            _ => Err(GraphError::TypeMismatch),
         }
     }
     pub fn render_control_cached(
@@ -856,7 +934,19 @@ impl AudioGraph {
     ) -> Result<Arc<ControlSignal>, GraphError> {
         match self.render_signal(requested, Some((rate, environment, cache)))? {
             SignalValue::Control(value) => Ok(value),
-            SignalValue::Audio(_) => Err(GraphError::TypeMismatch),
+            _ => Err(GraphError::TypeMismatch),
+        }
+    }
+    pub fn render_analysis_cached(
+        &self,
+        requested: (NodeId, PortId),
+        rate: SampleRate,
+        environment: &str,
+        cache: &mut MemoryRenderCache,
+    ) -> Result<Arc<AnalysisData>, GraphError> {
+        match self.render_signal(requested, Some((rate, environment, cache)))? {
+            SignalValue::Analysis(value) => Ok(value),
+            _ => Err(GraphError::TypeMismatch),
         }
     }
     fn render_signal(
@@ -962,32 +1052,24 @@ impl AudioGraph {
                     0,
                 )
             });
-            let rendered = match node.output_types.first() {
-                Some(PortType::Audio) => {
-                    let render_node = || render_audio_node(&node.op, &args);
-                    let shared = if let (Some(key), Some((_, _, cache))) = (key, caching.as_mut()) {
-                        cache.get_or_render(key, self.intrinsic_reproducibility(n)?, render_node)?
-                    } else {
-                        Arc::new(render_node()?)
-                    };
-                    SignalValue::Audio(shared)
-                }
-                Some(PortType::Control) => {
-                    let render_node = || render_control_node(&node.op);
-                    let shared = if let (Some(key), Some((_, _, cache))) = (key, caching.as_mut()) {
-                        cache.get_or_render_control(
-                            key,
-                            self.intrinsic_reproducibility(n)?,
-                            render_node,
-                        )?
-                    } else {
-                        Arc::new(render_node()?)
-                    };
-                    SignalValue::Control(shared)
-                }
-                None => return Err(GraphError::InvalidPort),
+            if node.output_types.is_empty() {
+                return Err(GraphError::InvalidPort);
+            }
+            let render_node = || render_node_outputs(&node.op, &args, node.output_types.len());
+            let rendered = if let (Some(key), Some((_, _, cache))) = (key, caching.as_mut()) {
+                cache.get_or_render_bundle(key, self.intrinsic_reproducibility(n)?, render_node)?
+            } else {
+                Arc::new(render_node()?)
             };
-            values.insert(n, vec![rendered; node.output_types.len()]);
+            if rendered.len() != node.output_types.len()
+                || rendered
+                    .iter()
+                    .zip(&node.output_types)
+                    .any(|(v, t)| signal_type(v) != *t)
+            {
+                return Err(GraphError::TypeMismatch);
+            }
+            values.insert(n, rendered.as_ref().clone());
         }
         values
             .remove(&requested.0)
@@ -1002,6 +1084,7 @@ fn signal_type(signal: &SignalValue) -> PortType {
     match signal {
         SignalValue::Audio(_) => PortType::Audio,
         SignalValue::Control(_) => PortType::Control,
+        SignalValue::Analysis(value) => PortType::Analysis(value.kind()),
     }
 }
 
@@ -1009,6 +1092,7 @@ fn signal_hash(signal: &SignalValue, rate: SampleRate) -> AudioHash {
     match signal {
         SignalValue::Audio(audio) => functone_core::positioned_hash(audio, rate),
         SignalValue::Control(control) => control.canonical_hash(),
+        SignalValue::Analysis(data) => data.canonical_hash(),
     }
 }
 
@@ -1030,6 +1114,46 @@ fn render_control_node(op: &AudioOp) -> Result<ControlSignal, GraphError> {
     match op {
         AudioOp::ControlSource(control) => Ok(control.clone()),
         _ => Err(GraphError::RenderFailure),
+    }
+}
+
+fn render_node_outputs(
+    op: &AudioOp,
+    args: &[SignalValue],
+    output_count: usize,
+) -> Result<Vec<SignalValue>, GraphError> {
+    let values = match op {
+        AudioOp::Analyze(spec) => vec![SignalValue::Analysis(Arc::new(
+            spec.render(audio_arg(args, 0)?)
+                .map_err(|_| GraphError::RenderFailure)?,
+        ))],
+        AudioOp::AnalysisToControl { channel, field, .. } => {
+            let data = match args.first() {
+                Some(SignalValue::Analysis(value)) => value,
+                _ => return Err(GraphError::TypeMismatch),
+            };
+            vec![SignalValue::Control(Arc::new(
+                analysis::analysis_to_control(data, *channel, *field)
+                    .map_err(|_| GraphError::RenderFailure)?,
+            ))]
+        }
+        AudioOp::PeakNormalize { target_peak } => {
+            let (audio, info) = analysis::peak_normalize(audio_arg(args, 0)?, *target_peak)
+                .map_err(|_| GraphError::RenderFailure)?;
+            vec![
+                SignalValue::Audio(Arc::new(audio)),
+                SignalValue::Analysis(Arc::new(AnalysisData::PeakNormalization(info))),
+            ]
+        }
+        AudioOp::ControlSource(_) => vec![SignalValue::Control(Arc::new(render_control_node(op)?))],
+        _ => vec![SignalValue::Audio(Arc::new(render_audio_node(op, args)?))],
+    };
+    if values.len() == output_count {
+        Ok(values)
+    } else if values.len() == 1 && output_count > 1 {
+        Ok(vec![values[0].clone(); output_count])
+    } else {
+        Err(GraphError::InvalidPort)
     }
 }
 
@@ -1115,6 +1239,9 @@ fn render_audio_node(op: &AudioOp, args: &[SignalValue]) -> Result<PositionedAud
         }
         AudioOp::Limiter(spec) => {
             limiter(audio_arg(args, 0)?, *spec).map_err(|_| GraphError::RenderFailure)
+        }
+        AudioOp::Analyze(_) | AudioOp::AnalysisToControl { .. } | AudioOp::PeakNormalize { .. } => {
+            Err(GraphError::TypeMismatch)
         }
         AudioOp::Gain(amount) => {
             let input = audio_arg(args, 0)?;
@@ -3569,6 +3696,212 @@ mod tests {
             g.effective_reproducibility((4, 0)),
             Ok(Reproducibility::Exact)
         );
+    }
+}
+
+#[cfg(test)]
+mod analysis_graph_tests {
+    use super::*;
+    use functone_core::Q28_SCALE;
+
+    fn sample_rate() -> SampleRate {
+        SampleRate::new(48_000).unwrap()
+    }
+    fn input() -> PositionedAudio {
+        PositionedAudio::new(
+            FramePosition::new(-2),
+            AudioBuffer::from_channels(vec![vec![
+                Sample::ONE,
+                Sample::from_raw(1 << 27),
+                Sample::NEG_ONE,
+            ]])
+            .unwrap(),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn analysis_ports_are_typed_and_can_explicitly_become_control() {
+        let mut graph = AudioGraph::default();
+        graph
+            .add_node(1, AudioOp::Source(Arc::new(input())), 0, 1)
+            .unwrap();
+        graph
+            .add_node(
+                2,
+                AudioOp::Analyze(AnalysisNodeSpec::Peaks { range: None }),
+                1,
+                1,
+            )
+            .unwrap();
+        graph
+            .add_node(
+                3,
+                AudioOp::Analyze(AnalysisNodeSpec::Levels { range: None }),
+                1,
+                1,
+            )
+            .unwrap();
+        graph
+            .add_node(
+                4,
+                AudioOp::AnalysisToControl {
+                    source: AnalysisKind::Peaks,
+                    channel: 0,
+                    field: AnalysisControlField::PeakLinear,
+                },
+                1,
+                1,
+            )
+            .unwrap();
+        graph.connect(1, 0, 2, 0).unwrap();
+        graph.connect(1, 0, 3, 0).unwrap();
+        graph.connect(2, 0, 4, 0).unwrap();
+        assert_eq!(
+            graph.effective_reproducibility((2, 0)),
+            Ok(Reproducibility::Exact)
+        );
+        assert_eq!(
+            graph.effective_reproducibility((3, 0)),
+            Ok(Reproducibility::Pure)
+        );
+        assert_eq!(
+            graph.render_analysis((2, 0)).unwrap().kind(),
+            AnalysisKind::Peaks
+        );
+        assert_eq!(
+            graph
+                .render_control((4, 0))
+                .unwrap()
+                .value_at(FramePosition::new(0)),
+            1.0
+        );
+        let mut wrong = AudioGraph::default();
+        wrong
+            .add_node(1, AudioOp::Source(Arc::new(input())), 0, 1)
+            .unwrap();
+        wrong
+            .add_node(
+                2,
+                AudioOp::Analyze(AnalysisNodeSpec::Peaks { range: None }),
+                1,
+                1,
+            )
+            .unwrap();
+        wrong
+            .add_node(
+                3,
+                AudioOp::AnalysisToControl {
+                    source: AnalysisKind::Levels,
+                    channel: 0,
+                    field: AnalysisControlField::RmsLinear,
+                },
+                1,
+                1,
+            )
+            .unwrap();
+        wrong.connect(1, 0, 2, 0).unwrap();
+        assert_eq!(wrong.connect(2, 0, 3, 0), Err(GraphError::TypeMismatch));
+    }
+
+    #[test]
+    fn peak_normalization_emits_two_typed_cached_outputs_once() {
+        let mut graph = AudioGraph::default();
+        graph
+            .add_node(1, AudioOp::Source(Arc::new(input())), 0, 1)
+            .unwrap();
+        graph
+            .add_node(
+                2,
+                AudioOp::PeakNormalize {
+                    target_peak: Sample::from_raw(1 << 27),
+                },
+                1,
+                2,
+            )
+            .unwrap();
+        graph.connect(1, 0, 2, 0).unwrap();
+        assert_eq!(
+            graph.effective_reproducibility((2, 1)),
+            Ok(Reproducibility::Exact)
+        );
+        let mut cache = MemoryRenderCache::default();
+        let output = graph
+            .render_cached((2, 0), sample_rate(), "native-v1", &mut cache)
+            .unwrap();
+        assert_eq!(
+            output.buffer().channel(0).unwrap(),
+            &[
+                Sample::from_raw(1 << 27),
+                Sample::from_raw(1 << 26),
+                Sample::from_raw(-(1 << 27)),
+            ]
+        );
+        let first = graph
+            .render_analysis_cached((2, 1), sample_rate(), "native-v1", &mut cache)
+            .unwrap();
+        assert_eq!(first.kind(), AnalysisKind::PeakNormalization);
+        let info = match first.as_ref() {
+            AnalysisData::PeakNormalization(info) => info,
+            _ => panic!("wrong analysis output"),
+        };
+        assert_eq!(info.source_peak_absolute_raw, Q28_SCALE as u64);
+        let stats = cache.stats();
+        let repeated = graph
+            .render_analysis_cached((2, 1), sample_rate(), "native-v1", &mut cache)
+            .unwrap();
+        assert_eq!(first.canonical_hash(), repeated.canonical_hash());
+        assert_eq!(cache.stats().renders, stats.renders);
+        assert!(cache.stats().hits > stats.hits);
+    }
+
+    #[test]
+    fn analysis_results_are_cached_by_input_and_analysis_parameters() {
+        let make_graph = |fft_size| {
+            let mut graph = AudioGraph::default();
+            graph
+                .add_node(1, AudioOp::Source(Arc::new(input())), 0, 1)
+                .unwrap();
+            graph
+                .add_node(
+                    2,
+                    AudioOp::Analyze(AnalysisNodeSpec::Spectrum {
+                        sample_rate: sample_rate(),
+                        channel: 0,
+                        range: None,
+                        fft_size,
+                        window: AnalysisWindow::PeriodicHann,
+                    }),
+                    1,
+                    1,
+                )
+                .unwrap();
+            graph.connect(1, 0, 2, 0).unwrap();
+            graph
+        };
+        let first_graph = make_graph(8);
+        let changed_graph = make_graph(4);
+        assert_eq!(
+            first_graph.effective_reproducibility((2, 0)),
+            Ok(Reproducibility::Pure)
+        );
+        let uncached = first_graph.render_analysis((2, 0)).unwrap();
+        let mut cache = MemoryRenderCache::default();
+        let cached = first_graph
+            .render_analysis_cached((2, 0), sample_rate(), "native-v1", &mut cache)
+            .unwrap();
+        assert_eq!(*uncached, *cached);
+        let before_repeat = cache.stats();
+        first_graph
+            .render_analysis_cached((2, 0), sample_rate(), "native-v1", &mut cache)
+            .unwrap();
+        assert!(cache.stats().hits > before_repeat.hits);
+        let before_changed = cache.stats();
+        let changed = changed_graph
+            .render_analysis_cached((2, 0), sample_rate(), "native-v1", &mut cache)
+            .unwrap();
+        assert!(cache.stats().misses > before_changed.misses);
+        assert_ne!(cached.canonical_hash(), changed.canonical_hash());
     }
 }
 

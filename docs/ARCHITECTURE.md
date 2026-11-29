@@ -234,3 +234,28 @@ explicitly pad input when they need more filter decay frames.
 
 Exact coefficient tables and compressor/limiter equations are specified in
 [DSP_M4_4.md](DSP_M4_4.md).
+
+## Analysis modules and data (M4.5)
+
+Analysis is a first-class, immutable, tagged graph value on a dedicated
+`Analysis(kind)` port, alongside Audio and Control. Port kinds distinguish
+Peaks, Levels, Waveform, Spectrum, Spectrogram, NoiseFloor, DynamicRange,
+Loudness, and PeakNormalization; incompatible subtype connections fail
+validation. Results use shared `Arc` storage for large arrays. Analysis nodes
+may be requested as graph outputs, have inputs and dependencies, and
+participate in hash/cache/reproducibility propagation. Conversion to Control
+is always explicit. Nodes can emit a bundle of typed values; peak
+normalization emits Audio and its structured rational gain record.
+
+Analysis scope is an optional absolute half-open frame range intersected with
+the actual PositionedAudio range. No out-of-range silence is included.
+Integer peak data and waveform min/max are Exact; level statistics, FFT/STFT,
+noise/dynamic estimates and loudness use f64 and are Pure. See
+[DSP_M4_5.md](DSP_M4_5.md) for the range, units, algorithms, output layouts,
+resource limits and loudness caveats.
+
+M4.5 FFT/STFT use RustFFT in f64, reusable per-request plans/windows and
+checked resource bounds. Loudness requires explicit Mono or Stereo layout;
+True Peak is tagged NotMeasured. No image generation, generic tensors,
+surround guessing, filesystem access, persistent cache or M4.6 MIDI behavior
+is introduced.

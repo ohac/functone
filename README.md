@@ -10,10 +10,11 @@ The engine treats audio rendering as a reproducible build: compose modules, rend
 
 See [architecture](docs/ARCHITECTURE.md), [decisions](docs/DECISIONS.md), [reproducibility](docs/REPRODUCIBILITY.md), [open questions](docs/OPEN_QUESTIONS.md), and [roadmap](docs/ROADMAP.md).
 M4.4's normative filter and dynamics equations are in [DSP_M4_4.md](docs/DSP_M4_4.md).
+M4.5's analysis definitions and resource limits are in [DSP_M4_5.md](docs/DSP_M4_5.md).
 
 License intent: MIT. Copyright holder/year must be confirmed before public release.
 
-## Development (M4.4)
+## Development (M4.5)
 
 The workspace uses Rust 1.85.1 (edition 2024). On NixOS, enter the pinned
 development environment with `nix develop`; it provides Rust, Cargo, rustfmt,
@@ -127,3 +128,18 @@ cargo run -p functone-dsp --example m4_4_dynamics -- ./m4_4_output input.wav
 The example writes unnormalized before/after pairs. Filter and dynamics
 processing is Pure and uses render-local floating-point state; no realtime
 audio delay or True Peak guarantee is implied.
+
+M4.5 adds typed Analysis outputs for statistics, waveform reductions, FFT
+spectrum, STFT spectrogram, signal-level noise-floor/dynamic-range estimates,
+and Mono/Stereo loudness measurements. Generate an annotated short melody and
+chord, machine-readable analysis CSV tables, and PCM24 WAV with:
+
+```sh
+cargo run -p functone-dsp --example m4_5_analysis -- ./m4_5_output
+```
+
+The example requires no external audio. Analysis is offline and does not draw
+waveforms or spectrograms. Loudness reports Integrated, Momentary,
+Short-term, and Loudness Range separately; True Peak is explicitly marked as
+not measured. FFT and loudness results are Pure and not promised bit-identical
+across execution environments.

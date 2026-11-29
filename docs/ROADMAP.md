@@ -139,3 +139,27 @@ PCM16/24 WAV. Preserve M0–M4.3. Run fmt, strict Clippy, Debug/Release workspac
 tests, unknown-unknown WASM build, WASI Debug/Release Wasmtime smoke, exact
 shared vectors, Pure numerical tolerance tests, and `nix flake check`. Browser
 execution remains deferred to M6. M4.5 and later are out of scope.
+
+### M4.5 acceptance checks
+
+Implement typed Analysis graph ports and immutable shared tagged results for
+exact peak statistics, Pure level statistics, waveform reduction, spectrum,
+spectrogram, noise-floor/dynamic-range curves, and loudness. Enforce analysis
+subtype matching, provide explicit Analysis-to-Control conversion, and support
+multiple differently typed outputs from one node. Add explicit Exact peak
+normalization returning normalized Audio and a structured gain record.
+
+Test absolute half-open range intersections, empty versus silence, integer
+endpoints and full-scale accounting, peak tie selection, waveform partial
+bins, FFT odd/even bin normalization and window coherent gain, arbitrary FFT
+sizes, STFT positions/tail padding, resource caps and checked allocation,
+noise-floor heuristics, Mono/Stereo loudness gating and tagged silence,
+analysis hash/cache behavior, multi-output cache reuse, subtype mismatch,
+normalization, and cached/uncached identity. Add a self-contained example
+that renders a short melody/chord/tuning comparison and writes machine-readable
+statistics, waveform, spectrum, spectrogram, loudness, and noise-floor data.
+
+Run fmt, strict Clippy, Debug/Release workspace tests, wasm32-unknown-unknown
+build, WASI Debug/Release Wasmtime execution with shared Exact vectors, and
+`nix flake check`. Preserve M0–M4.4. Browser execution remains deferred to
+M6. Do not implement M4.6 or later.
