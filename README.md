@@ -12,7 +12,7 @@ See [architecture](docs/ARCHITECTURE.md), [decisions](docs/DECISIONS.md), [repro
 
 License intent: MIT. Copyright holder/year must be confirmed before public release.
 
-## Development (M3)
+## Development (M4.1)
 
 The workspace uses Rust 1.85.1 (edition 2024). On NixOS, enter the pinned
 development environment with `nix develop`; it provides Rust, Cargo, rustfmt,
@@ -55,7 +55,10 @@ Direct DSP usage is also available, for example `gain(&buffer, Sample::ONE)`
 or `reverse(&buffer)`. Mix matrix rows are output channels; columns flatten
 input ports and their channels in input order.
 
-M3 adds `content_hash`, `positioned_hash`, `audio_diff`, `null_audio`, and
-`freeze` in core, plus `RenderKey` and `MemoryRenderCache` in DSP. Example:
-`let digest = content_hash(buffer, sample_rate);`. Cache keys are exact and
-versioned; approximate audio similarity never merges keys.
+M3 provides `content_hash`, `positioned_hash`, `audio_diff`, `null_audio`, and
+`freeze` in core, plus `RenderKey` and `MemoryRenderCache` in DSP. M4.1 adds
+distinct typed Control values, frame-based envelopes, controlled sine,
+additive, FM/PM, and explicitly seeded white noise. Control-to-Audio conversion
+is never implicit. M4.1 usage examples will be documented as implementation
+lands. Musical time, tuning, sequencers, sampling, filters, analysis and MIDI
+are not implemented in M4.1.

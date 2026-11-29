@@ -84,3 +84,34 @@
 - Mix matrix for arbitrary channel mapping; explicit channel conversion.
 - Freeze Impure results into immutable audio assets; no automatic rerun of frozen nodes.
 - Initial crate layout and milestone criteria in accompanying documents.
+
+## M4.1 — basic sources, envelopes, and control signals
+- M4 is delivered in sub-milestones. M4.1 contains basic sources, envelopes,
+  and control signals only; musical time, tuning, sequencers, samplers,
+  filters/dynamics, analysis data types, and MIDI remain in M4.2–M4.6.
+- Control is a distinct graph value type from Audio. M4.1 supports scalar
+  finite `f64` controls in constant, point-curve, and sampled forms. Graph port
+  contracts specify meaning and units; Audio/Control connections are rejected
+  instead of implicitly converted.
+- Constants span every frame. A point curve holds its endpoint values beyond
+  its first/last point; each point selects Step or Linear interpolation toward
+  the next point. Curves require at least one point, finite values, and
+  strictly increasing frame positions. Sampled controls have an explicit
+  signed start frame and return zero outside their stored half-open range.
+- Constants, Step-only curves, and sampled controls preserve Exact input bits.
+  Linear curve interpolation uses `f64` and is Pure. Control hashes use a
+  versioned domain and canonical little-endian `f64::to_bits` encoding, and
+  participate in typed graph evaluation and render keys.
+- Existing fixed sine and CLI forms remain compatible. Oscillator phase is
+  measured in cycles at frame zero, where zero phase starts at zero and a
+  quarter cycle starts at positive peak. Per-frame frequency is sampled at
+  that frame; phase advances by its frequency divided by sample rate after
+  producing that frame. Sine, controlled sine, additive, FM, and PM are Pure.
+- FM changes instantaneous frequency and integrates it into phase. PM adds
+  a control-scaled phase offset in cycles to carrier phase. Additive synthesis
+  sums component values in `f64` and performs one final Q4.28 quantization,
+  without normalization.
+- Seeded white noise uses SplitMix64 with an explicit `u64` seed and maps each
+  generated word's upper 32 bits directly to signed Q4.28 `i32` raw samples.
+  The algorithm and mapping are fixed and tested across Native/WASI; noise is
+  Exact. OS entropy and wall-clock state are not consulted.

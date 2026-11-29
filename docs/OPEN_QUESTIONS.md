@@ -17,4 +17,10 @@ Before project milestones:
 - License copyright holder and year; trademark review; final tagline. GitHub
   and crates.io name availability for functone have been checked.
 
+Resolved for M4.1: Control value forms and range behavior, curve validation
+and interpolation, scalar control port meanings, oscillator phase units and
+frequency-change behavior, FM/PM definitions, additive accumulation policy,
+and seeded white-noise algorithm and sample mapping. See DECISIONS.md and
+ARCHITECTURE.md.
+
 M0 may propose toolchain/CI/dependency choices, documenting rationale. Do not block infrastructure on later DSP questions. If an M0 choice affects public API or later numeric semantics, defer it.

@@ -34,3 +34,14 @@ Proposed propagation: downstream result inherits weakest relevant upstream or lo
 Future verification: file hashes, canonical PCM hashes including shape/rate, peak and RMS error, null-test audio. Compare aligned buffers and reject incompatible dimensions/rates unless an explicit conversion is requested. Approximate equality is not a cache identity. Widen subtraction and accumulation to avoid overflow. Normalization and tolerance policy remain open.
 
 Future cache keys include declared inputs, module implementation/config, seed where relevant, sample rate, format and compatible execution environment. Impure result reuse requires an explicit policy; no hidden cache hits presented as reproducibility proof.
+
+M4.1 classifies sine, controlled sine, additive, FM, and PM as Pure because
+they use floating-point trigonometry and/or interpolation. Constant controls,
+Step-only curves, sampled controls, and fixed PCM sources are Exact data
+representations. Linear envelope segments are Pure because their `f64`
+interpolation is not promised bit-identical across execution environments.
+Seeded white noise is Exact: SplitMix64 and conversion of its upper 32 bits to
+signed Q4.28 samples are fixed integer operations. Control hashes use
+canonical variant tags, lengths, signed frame positions, and little-endian
+`f64` bit patterns; the hash affects Render Keys while reproducibility remains
+independently propagated.

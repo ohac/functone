@@ -39,7 +39,13 @@ If Nix or WASM tooling is unavailable, document actual failure and exact follow-
 M3 acceptance: deterministic canonical hash vectors; diff/null/freeze tests;
 cache policy/statistics and key mutation tests; debug/release native and WASI
 smoke vectors; unknown-unknown build; Nix check.
-- M4: FM/additive/sampler/EQ/compressor, sequencer, microtones and MIDI.
+- M4.1 (approved): basic sources, generic Step/Linear envelopes, typed scalar
+  Control signals, controlled sine, additive, FM/PM, and seeded white noise.
+- M4.2: musical time, arbitrary tuning and sequencer.
+- M4.3: sampler.
+- M4.4: EQ, filters and dynamics.
+- M4.5: analysis modules and additional data types.
+- M4.6: MIDI import/export.
 - M5: project persistence, Git LFS, change-triggered rendering.
 - M6: WebUI, playback of rendered outputs, browser WASM subset.
 - M7: HTTP API/MCP, analysis and external harnesses. Machine-readable operations should exist from early milestones, not only M7.
@@ -59,3 +65,16 @@ WASM builds, WASI debug/release smoke execution, and `nix flake check`. Tests
 cover graph validation, fan-out/fan-in, demand-driven execution, Mix Matrix
 shape and arithmetic, and Gain/Reverse behavior. Keep browser execution,
 parallelism, caching, partial rendering, and cycles out of scope.
+
+### M4.1 acceptance checks
+
+Implement distinct Audio/Control typed graph values without implicit
+conversion; validated constant/curve/sample controls; control hashing, render
+keys, cache, and reproducibility propagation; controlled sine, additive, FM,
+PM, and seeded white noise. Test control validation/ranges/interpolation,
+oscillator phase continuity and parameters, additive accumulation, modulation,
+fixed-seed Native/WASI agreement, and control-driven cache invalidation.
+Preserve M0–M3 checks. Run fmt, strict Clippy, debug/release workspace tests,
+wasm32-unknown-unknown build, WASI debug/release Wasmtime execution, and Nix
+flake check. Browser execution remains deferred to M6. M4.2 and later are out
+of scope.

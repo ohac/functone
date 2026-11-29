@@ -85,3 +85,26 @@ clock, and entropy dependencies. Pure cache entries include runtime identity;
 Impure nodes are evaluated every request. M3 does not persist cache entries.
 
 Module protocol will support generation, transformation, multiple inputs/outputs and analysis. Do not commit to trait signatures, serialized project format, cache layout or buffering strategy in M0.
+
+## Basic sound sources and controls (M4.1)
+
+The graph carries distinct `Audio` and scalar `Control` values. Control values
+are finite `f64` and may be constant, a frame-positioned point curve, or an
+explicitly positioned sample sequence. Constants apply at every frame;
+curves hold endpoint values outside their point range; sampled controls return
+zero outside their half-open stored range. Curves must be nonempty, finite,
+and strictly ordered. Step and Linear segments are supported. A Linear segment
+interpolates in `f64` and is Pure; constants, Step segments, and sampled
+values are Exact. Audio and Control ports are never implicitly converted.
+
+M4.1 adds controlled sine generation, additive sine components, scalar-control
+FM and PM, and seeded white noise. Oscillator phase is measured in cycles at
+frame zero. It emits `sin(2π phase)` and advances after each frame by that
+frame's instantaneous frequency divided by sample rate, preserving continuity
+under frequency modulation. FM changes instantaneous frequency before
+integration; PM adds a control-scaled phase offset in cycles. Additive output
+is summed without normalization and quantized once per frame. Noise uses fixed
+SplitMix64 and explicit seeds, with no ambient entropy. Floating-point
+oscillators and interpolation are Pure; seeded integer noise and raw control
+data are Exact. M4.1 does not introduce musical time, note naming, MIDI,
+samplers, analysis, or filters.
