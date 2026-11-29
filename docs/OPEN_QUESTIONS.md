@@ -9,7 +9,58 @@ ties-to-even rounding, saturation, planar buffer invariants, frame coordinate
 types and half-open ranges, PCM16/24 conversion, and sine input validation.
 
 Before project milestones:
-- Project serialization (JSON/TOML/etc.).
+- M5.1 concrete Project Data Model, schema, and Rust type boundaries.
+- JSON field ordering, integer/rational/fixed/floating encodings, negative
+  zero and non-finite value policy, and representation of hashes/seeds.
+- Default-value omission and canonical numeric formatting; whether any
+  profile based on RFC 8785 is useful.
+- Format-version compatibility, migrations and unknown-field handling.
+- Project directory and multi-file references, reference resolution,
+  namespaces, asset storage and Git LFS integration.
+- Project/Presentation/Workspace boundaries and persistence arrangement.
+- Whether canonical JSON bytes are needed for signatures/export. Render Keys
+  remain semantic and independent of serialized bytes regardless.
+- Exact exponent spelling and numeric writer/parser options for canonical f64
+  text; exact accepted noncanonical decimal and integer-string grammar.
+- Per-field integer widths, fields using Rational/f64/raw Sample, and exact
+  null/empty-container omission and fixed-default policy.
+- How the selected parser detects duplicate keys and how unknown fields behave
+  across Project Format versions.
+- Shared canonicalization API boundaries between Rust Native and WASM and
+  JavaScript bridge representations preserving i64/u64, signed zero and f64
+  bits; no specific WASM API is chosen.
+- Hash prefixes and Asset content-hash semantics remain M5.3 work.
+- Graph Definition and Graph Instance JSON representation; typed port and
+  Parameter vocabularies; defaulting and validation semantics.
+- How parent Parameters bind through nested definitions, and how convenient
+  Constant Control literals are represented.
+- Concrete typed ID wrapper types, JSON representation, duplicate-key
+  detection behavior in the chosen parser, and structured diagnostic formats.
+- Whether child Sequence Instance IDs share a namespace with note IDs, and
+  concrete representation of Definition Location, Instance Path, repeat
+  indices, and Runtime Node ID provenance.
+- Cycle/error diagnostics across both definition references and expanded
+  signal connections; expansion limits and failure behavior.
+- How project graph interfaces and per-note sequence instances will
+  eventually integrate with voice planning, tuning, gate and release.
+- Sequence Definition/Instance schema, finite-repeat boundary semantics,
+  note events beyond Sequence Length, and composition order for nested
+  transposition, scaling, placement and amplitude.
+- Effective tuning selection precedence among Project default, Sequence
+  Definition and use-site; handling a degree-transpose operation over an
+  absolute-Hz note beyond the approved no-implicit-conversion rule.
+- Sequence placement coordinate types and how a beat placement names its
+  Tempo Map. Performance map versus placement map references and origin
+  resolution need concrete validation rules; negative positions and mapping
+  boundary/rounding semantics remain open.
+- Whether/how multiple tempo maps are assigned to audio-producing units and
+  how finite output length is chosen for release tails.
+- Note-to-Graph parameter/port mapping representation, duration/gate meaning,
+  and how Per-note Voice expansion fits the future Runtime DAG expansion.
+- Sequence-aware instrument contracts for stateful cross-note behavior,
+  including cache keys/granularity, checkpoints, and state persistence.
+- Beat-domain versus elapsed-time interpolation for project automation under
+  tempo changes.
 - Cross-process Pure compatibility fingerprints and persistent cache policy.
 - A project-wide tolerance policy for future approximate metrics beyond the
   module-specific Pure comparison rules already documented for M3/M4.4/M4.5.

@@ -14,7 +14,7 @@ M4.5's analysis definitions and resource limits are in [DSP_M4_5.md](docs/DSP_M4
 
 License intent: MIT. Copyright holder/year must be confirmed before public release.
 
-## Development (M4.6)
+## Development (M5.1 policy)
 
 The workspace uses Rust 1.85.1 (edition 2024). On NixOS, enter the pinned
 development environment with `nix develop`; it provides Rust, Cargo, rustfmt,
@@ -156,3 +156,21 @@ cargo run -p functone-seq --example m4_6_midi -- ./m4_6_output input.mid
 
 The second form imports a supplied file. Conversion and loss rules are in
 [MIDI_M4_6.md](docs/MIDI_M4_6.md).
+
+M5.1 establishes the project serialization policy: JSON is the sole standard
+project format, shared by Native and WASM. The format is declarative; external
+programs may generate project JSON but are not evaluated by Functone. This is
+policy documentation only: no project data schema, serializer, project crate,
+or CLI/WASM project API has been implemented. The graph policy distinguishes
+reusable definitions, independent instances, typed ports and static
+parameters; hierarchical definitions are intended to expand to the existing
+flat runtime DAG. Musical Sequence Definitions/Instances and per-note voice
+rendering are also specified conceptually, while tempo/tuning resolution and
+their schema remain open. Persistent named IDs, per-kind namespaces,
+structured typed references, and separate definition/instance provenance
+are also policy decisions; their JSON forms are not set. Numeric policy
+distinguishes lossless Project values from explicit runtime quantization and
+keeps canonical JSON independent from render keys. See
+[architecture](docs/ARCHITECTURE.md#project-data-and-serialization-policy-m51),
+[decisions](docs/DECISIONS.md#m51--project-serialization-policy-policy-only),
+and [open questions](docs/OPEN_QUESTIONS.md).

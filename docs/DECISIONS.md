@@ -1,5 +1,291 @@
 # Decisions and design direction
 
+## M5.1 — Project serialization policy (policy only)
+
+- JSON is the sole standard project serialization format. TOML, YAML, JSON5
+  and a custom DSL are not co-standard formats. JSON is a declarative,
+  language-neutral interchange document for people, GUI, CLI, agents and
+  external tools such as jq. Native and WASM share the logical model and
+  serialization contract.
+- Project Data Model, Project Serialization Format, and External
+  Authoring/Generation Language are separate concepts. The model is typed;
+  JSON serializes it. Project JSON itself has no general evaluation facility.
+  Nix, Python, JavaScript, Rust, or a future DSL may generate JSON externally.
+  Generated JSON may be an intermediate artifact; Functone neither evaluates
+  its generator nor reconstructs it after JSON edits.
+- Declarative reuse remains in scope for future model design: reusable graph
+  definitions and references, instances, typed ports, static parameters and
+  bindings, and hierarchical composition. This policy does not define their
+  representation or semantics.
+- Standard output is deterministic UTF-8 JSON without BOM, uses LF, two-space
+  indentation and a final newline, and orders object keys deterministically.
+  Meaningful array order is preserved. No timestamps, runtime details or
+  random values are inserted automatically. Field order, number formatting,
+  defaults/omission, and whether to adopt RFC 8785 remain undecided.
+- Project serialization is distinct from semantic hashes and Render Keys.
+  Whitespace and key-order changes must not affect render identity. Existing
+  audio/control/analysis hashes and Render Key schemes are unchanged here.
+- The logical model is initially representable as one JSON document, while
+  remaining independent of physical file placement so future projects may
+  split graph, sequence or tuning data into files. Project directory layout,
+  reference resolution, namespaces, assets and Git LFS are not decided.
+- Project semantics and UI state are conceptually separated into Project,
+  Presentation, and Workspace. Their persistence layout remains undecided.
+- A Project Format version is required and is independent of the Functone
+  release, DSP implementation versions, Runtime Identity and Git commit.
+  Compatibility, migration, and unknown-field behavior remain undecided.
+- This decision defines no data model, JSON schema, Rust types, dependencies,
+  serializer, crate, graph expansion, CLI, or WASM API.
+
+## M5.1 — Graph abstraction and composition policy
+
+- The future Project Data Model distinguishes reusable Graph Definitions
+  from Graph Instances. A Definition conceptually exposes named, typed input
+  and output ports and typed Parameters, and contains internal nodes and
+  connections. An Instance references a Definition, supplies static
+  Arguments, and connects its input ports. Built-in DSP nodes and instances
+  are composable processing units. Zero-input and multi-input/multi-output
+  definitions are allowed.
+- Port types follow the existing Audio, Control, and typed Analysis kinds.
+  Static Parameters are construction-time values (including structural,
+  integer, enum, and seed values); Ports carry evaluated signals. Time-varying
+  numeric modulation uses Control where a DSP node supports it. Constants may
+  be represented as Constant Control. A shorthand that omits an explicit
+  Constant Control node is a future syntax decision.
+- Definitions may publish typed Parameters with literal Arguments, defaults,
+  parent-Parameter references, and bindings to child instances/internal
+  nodes. Types and values are validated. Project JSON does not gain general
+  expression evaluation, conditionals, loops, functions, or arbitrary node
+  generation; external programs may generate JSON under the M5.1 serialization
+  policy.
+- Definitions can contain instances of other definitions at arbitrary finite
+  hierarchy. Track, Bus, Instrument, Effect, Mixer, Analyzer, and Modulator
+  are compositions or UI classifications, not special model primitives.
+- Encapsulation is explicit: an instance may access only declared public
+  input ports, output ports, and Parameters. Internal node settings and
+  unconnected internal inputs are never implicitly exposed or directly
+  overridden by an instance. GUI/external authoring tools may create explicit
+  interface declarations such as expose-as-parameter/control/output.
+- Definition reuse, signal fan-out, and Render Cache are distinct. Multiple
+  instances of one Definition are independent; editing that Definition
+  changes all referencing instances, while each instance's arguments and
+  input connections are local. Definition reuse alone never shares execution
+  results and does not alter Exact/Pure/Impure or Render Key cache rules.
+- Definition-reference cycles and signal cycles are prohibited and both
+  relationships must be validated. DSP-internal state/feedback remains
+  permitted. Static hierarchy is expanded with parameter binding to the
+  existing flat Runtime DAG initially; direct hierarchical execution is not
+  required. Expansion preserves source provenance for diagnostics, while
+  identifiers and mapping structures remain undecided.
+- This policy does not define JSON schema, concrete node/port identifiers,
+  namespaces, expansion implementation, UI support, or sequencing/voice
+  integration. The latter remains future Project Format design work.
+
+## M5.1 — Musical sequence, tuning, tempo and graph integration
+
+- Musical positions, tuning degrees, and tempo remain in the sequence/project
+  domain. DSP continues to receive resolved frame positions, frequency,
+  amplitude, and Audio/Control/Analysis signals; no musical concepts enter
+  `functone-core` or DSP. Existing `functone-seq` Rational, Tuning, TempoMap,
+  NoteEvent, and scheduling semantics are the reference implementation.
+- Project data distinguishes reusable, instrument-independent Sequence
+  Definitions from Sequence Instances. Definitions may contain notes and
+  child instances. Child positions are parent-relative beats. Instances may
+  place, degree-transpose, positively time-scale with Rational, scale
+  amplitude, and repeat a finite number of times. Recursive references,
+  arbitrary code, general transform functions, and unbounded repetition are
+  prohibited; complex generation belongs in external JSON authoring tools.
+- Hierarchical sequences expand into a flat beat-based note list before
+  applying tempo and tuning. One applicable Tempo Map is used for a voice
+  rendering unit; per-level tempo inheritance/warping is excluded. Multiple
+  maps and tunings may exist in a Project. An audio-producing unit resolves
+  one effective tuning; unresolved tuning is an error, never implicit 12-TET.
+  Project default, Definition-level selection, and use-site selection are
+  candidates, but precedence is left for model design.
+- Tuning degrees transpose by scale steps, not semitones. Absolute-Hz notes
+  are not implicitly converted into degrees for a degree transpose. Neither
+  the model nor MIDI note numbers require 12-TET; MIDI remains an external
+  interchange format.
+- Musical sequence position is distinct from placement on the common
+  timeline. Placement may ultimately be in beats (with an explicit Tempo Map),
+  absolute time, or sample frames. Performance Tempo Map and its reference
+  origin are distinct from placement coordinates. The conceptual time mapping
+  is `T(a+b)-T(a)` for relative beat `b` and map reference origin `a`.
+  Global tempo uses a position on the map as origin; local tempo normally uses
+  its beginning. These are usage modes, not separate engines. Beat positions
+  cannot be transferred between maps implicitly. Initially, hierarchy is
+  expanded first and tempo is applied afterward; differently timed sources
+  meet on the common frame timeline. Negative-time, boundary, and rounding
+  details remain open.
+- Sequence Definition has explicit finite Sequence Length, distinct from
+  note-event extent and rendered Audio Length. Audio may extend beyond
+  Sequence Length because of release; repeated sequence boundaries do not
+  implicitly truncate tails. The policy does not yet settle notes extending
+  beyond Sequence Length.
+- Musical expansion/tempo/tuning resolution is separate from sound
+  generation. A resolved note list is an execution intermediate and need not
+  be duplicated in Project JSON. Existing sequence types should be reused
+  where suitable; no resolved-note type name or layout is fixed here.
+- Initial voicing is Per-note Voice: each note instantiates a normal graph,
+  produces positioned audio, and mixes on the frame timeline. “Voice Graph”
+  and “Sequence Renderer” are roles/compositions, not special primitive
+  graph kinds. A renderer explicitly maps resolved note attributes (such as
+  frequency, amplitude, Duration, Gate) to its public Parameters/Ports; no
+  universal port names are required. No Note/Event/MIDI DSP port is added.
+- Duration, Gate, Release, and Audio Length are distinct. MIDI Note Off
+  corresponds to Gate. Release is primarily an instrument-graph property;
+  generated audio may outlast the musical note. Offline rendering still needs
+  a finite output length.
+- Per-note voices are the initial strategy, not the only future instrument
+  model. Sequence-aware instruments may later consume a resolved sequence for
+  legato, portamento, monophony, sustained state, physical interactions,
+  pedals, or external sequence-based instruments. Their APIs, state/cache
+  granularity, checkpoints and persistence are deferred.
+- Project automation may use beat-positioned curves and resolve to existing
+  frame-based Control signals. Beat-domain versus elapsed-time interpolation
+  under tempo changes remains an open semantic choice.
+
+## M5.1 — Identity, namespace and reference policy
+
+- Identity (logical object), Content (data/processing meaning), Location
+  (physical storage), Presentation (display name/description), and Runtime
+  Identity are separate. Persistent logical IDs are not content hashes, paths,
+  display strings, or runtime node IDs. Content edits normally preserve the
+  logical ID.
+- Persistent IDs are human/tool-editable named strings matching
+  `^[a-z][a-z0-9_-]*$` (ASCII lowercase initial letter, then lowercase
+  letters, digits, `_` or `-`). Unicode is allowed in display names and
+  descriptions, not in these IDs. IDs may be generated automatically; no
+  generation algorithm is mandated. Renaming an ID is allowed only with
+  references kept consistent. Bulk rename tooling is a future UI/CLI feature.
+- Display Name and Description are distinct from IDs. Their edits do not
+  affect references or render meaning. Definitions of different kinds use
+  independent namespaces (graph, sequence, tuning, tempo map, asset, render
+  target, etc.), so equal strings may exist in different kinds. Reference
+  context/type disambiguates them. Node IDs are unique within a Graph
+  Definition; primitive nodes, graph instances, and sequence renderers share
+  that local node namespace. Input Ports, Output Ports, and Parameters may
+  each have separate local namespaces.
+- Project references are typed/contextual logical-ID references. References
+  needing multiple coordinates (such as node plus output port) use structured
+  data rather than an ad-hoc path string. References to another graph's
+  internal nodes or settings cannot bypass its public interface. Exact JSON
+  fields/tags and Rust ID wrapper types are not decided.
+- Definition Location (a location inside a reusable definition) is distinct
+  from Instance Path (the chain of instances leading to a concrete use).
+  Instance Path is logically structured, such as an ID sequence; tools may
+  render it as `main/guitar/strip/gain`. Repeated uses of one definition have
+  distinct paths. These paths support diagnostics, UI location and runtime
+  source mapping, never interface bypass. Runtime Node ID mappings to
+  Definition Location and Instance Path are retained conceptually; concrete
+  forms remain open.
+- Note Event IDs are persistent and unique within a Sequence Definition.
+  They are not array indices, content hashes, positions or pitches; editing a
+  note in place preserves its ID. Standard Project Data Model and JSON retain
+  them, and loading does not generate random IDs. Child Sequence Instances
+  likewise have persistent local IDs; whether child instances share the note
+  namespace is undecided. Finite expansion identifies derived events with
+  source Sequence Instance Path, structured repeat indices, and source Note
+  Event ID. Expansion does not generate random IDs and these derived IDs need
+  not be serialized back into the project.
+- Logical IDs are independent of file names/paths. Future multi-file mapping
+  from IDs to locations is explicit, and moving files should not alter logical
+  references. Resolution and I/O remain separate and portable to browser/WASM.
+  External library references may later use namespace/import aliases, but no
+  package manager, acquisition, automatic network loading, or version
+  resolver is introduced by this policy.
+- Asset ID, storage location and Content Hash are distinct; multiple Asset
+  IDs may refer to identical content. Location changes differ from content
+  changes. Hash representation, source-file versus decoded-audio identity,
+  acquisition and Git LFS are deferred to M5.3.
+- Loading/deserialization, logical reference resolution, semantic validation,
+  and runtime graph expansion are separate phases. Forward references are
+  allowed; resolution does not depend on JSON property or definition order.
+  Invalid IDs, duplicate IDs within a namespace, duplicate JSON object keys,
+  dangling/wrong-kind references, missing ports/parameters, type/scope or
+  encapsulation violations, and cycles are explicit errors. Validation
+  ordering and diagnostic structures remain open.
+- IDs, names, descriptions, paths, and runtime IDs do not enter semantic
+  Render Keys unless they change actual processing inputs. Renaming or moving
+  an otherwise identical object should not invalidate render identity. IDs
+  are never implicit random seeds; differing randomness requires explicit
+  seeds or a future documented deterministic derivation rule.
+- Named JSON object keys are a candidate for named definitions/nodes where
+  order is not meaningful; ordered content remains in order-preserving
+  structures. No concrete JSON schema or map/array choice is settled here.
+
+## M5.1 — Numeric representation, normalization and idempotency
+
+- Serialization is lossless for the typed Project Data Model and deterministic
+  for the same model. DSP quantization is an explicit Project-to-Runtime
+  conversion, never an implicit save/load effect. Existing core/DSP/seq numeric
+  behavior, hashes, and Exact/Pure/Impure classification are unchanged.
+- JSON integers through 32 bits are JSON numbers. All i64/u64 fields are
+  decimal strings regardless of magnitude. Signed positions use signed decimal
+  text; unsigned counts/seeds use unsigned decimal text. Canonical output has
+  no leading zeros or plus sign. SampleRate-like <=32-bit values remain JSON
+  integers. Overflow is never rounded, truncated, or coerced. Accepted
+  noncanonical input spellings remain for schema design to specify.
+- Rational values serialize as `numerator/denominator` strings. Canonical
+  output is reduced, has positive denominator, represents zero as `0/1`, and
+  includes `/1` for integers. Valid unreduced input is normalized on load;
+  zero/negative denominator and out-of-range components fail. Arithmetic
+  remains exact. Existing Duration, Gate Duration, and Gate Ratio meanings are
+  not conflated.
+- Human-authored real parameters remain readable JSON numbers in Project data.
+  Conversion to Q4.28 Sample is explicit at Runtime construction under
+  existing conversion rules; the quantized result is not written back. A
+  Sample value itself is its raw Q4.28 i32 JSON integer. Invalid settings fail
+  validation rather than being accepted through saturation. Large PCM belongs
+  in external assets.
+- Finite f64 values use deterministic shortest-round-trip decimal output that
+  decodes to identical f64 bits, including subnormals and signed zero. Negative
+  zero is preserved (canonical output represents it as `-0.0`). NaN,
+  infinities, special strings for non-finite values, and numeric inputs that
+  convert to non-finite f64 are invalid Project input. Tagged Analysis results
+  such as negative-infinity dB are a distinct output-data concern. Exponent
+  spelling and writer/parser options remain implementation-stage choices.
+- Native and WASM use the same Project model and canonical JSON rules and must
+  produce identical bytes for the same model/version. Formal Project JSON
+  round-trip belongs in shared Rust/WASM code; JavaScript `JSON.parse` plus
+  `JSON.stringify` is not the authoritative normalization/save path. This
+  does not claim cross-platform bit identity for Pure DSP.
+- Hashes serialized in Project JSON use lowercase hexadecimal, with an
+  algorithm prefix where needed. Existing AudioHash/Render Key encodings are
+  unchanged. Asset hash meaning and algorithm remain M5.3 work.
+- Input acceptance and canonical output are separate. Equivalent f64 spellings
+  and unreduced Rational strings may normalize; JSON type coercion is not
+  performed. Canonical formatting uses UTF-8/no BOM, LF, two spaces, one final
+  newline and deterministic object order. Fixed objects put `format_version`
+  first and then follow schema-declared order; ID-keyed maps sort by ASCII ID.
+  This is not Evaluation Order: meaningful arrays preserve their order and
+  satisfy domain validation.
+- Fixed format defaults are written explicitly. User defaults and inherited
+  values preserve unspecified-vs-explicit state; a default-equal Argument is
+  not silently deleted and inherited values are not written back. Runtime
+  intermediates are not duplicated in Project JSON. Omitted fields, `null`,
+  empty arrays and empty objects have distinct meanings; null and empty-value
+  omission are permitted only when schema semantics define them.
+- Unicode labels/descriptions are preserved without NFC/NFKC normalization;
+  output avoids unnecessary Unicode escapes while using deterministic JSON
+  escaping. Invalid UTF-8/invalid Unicode scalar data is rejected. The
+  previously decided ASCII ID grammar is unchanged.
+- Duplicate JSON object keys are errors and must be detected before conversion
+  to a map that discards duplicates. Structural decoding/value normalization,
+  canonical serialization, semantic validation, and Runtime expansion are
+  distinct phases. Normalization changes representation only: it does not
+  remove/merge objects, change IDs, flatten/expand graphs, quantize values, or
+  resolve and write back inherited values.
+- Required laws are `decode(encode(model)) ≡ model`, idempotent canonical
+  normalization of valid JSON, and byte-identical Native/WASM output for the
+  same model/version. Serialization bytes remain distinct from semantic Render
+  Keys: whitespace, key order, equivalent f64/Rational spellings and map
+  insertion order do not change render identity.
+- This is policy, not concrete schema or implementation choice. Numeric
+  reader/writer library, exponent rules, per-field integer widths, exact
+  omission behavior, unknown-field handling, formatter CLI behavior and
+  Property-based test dependencies remain future design work.
+
 ## M4.6 — Standard MIDI File interoperability
 
 - MIDI is an interchange boundary in `functone-seq`, not an internal pitch or

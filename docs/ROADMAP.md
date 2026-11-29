@@ -64,7 +64,33 @@ smoke vectors; unknown-unknown build; Nix check.
   rational beat/tempo mapping, provenance and unsupported-event diagnostics,
   strict-by-default pitch/time conversion, explicit loss reports and
   deterministic output; no realtime/device MIDI.
-- M5: project persistence, Git LFS, change-triggered rendering.
+- M5.1: project-format serialization policy (JSON only) is decided; concrete
+  project data model/schema and implementation remain future work.
+- M5.2+: project persistence, Git LFS, change-triggered rendering.
+
+### M5.1 scope and remaining design work
+
+M5.1 establishes the policy in DECISIONS.md and ARCHITECTURE.md only. JSON is
+the sole standard serialization; no project crate, schema, serializer,
+deserializer, graph expansion, CLI or WASM API is introduced. Before
+implementation, decide the graph definition/instance schema, public interface
+and parameter type forms, parameter binding rules, identifiers/namespaces,
+source provenance mappings, and validation/error reporting. M5.1 has settled
+the ID grammar and namespace/reference principles, but not concrete ID types,
+JSON shapes, duplicate-key parser behavior, instance-path encoding or
+diagnostic forms. Numeric policy is also settled: i64/u64 decimal strings,
+reduced Rational strings, lossless finite f64 round trips including signed
+zero, explicit Runtime quantization, deterministic canonical formatting and
+separation from Render Keys. Concrete reader/writer choices, field encodings
+and validation remain open. Musical sequence
+definitions/instances, tuning resolution, tempo-map references and voice
+mapping policies are now conceptually constrained by DECISIONS.md, but their
+schema, precedence and validation details remain open. Also decide the format
+version placement, field ordering and number encodings, defaults/omission,
+unknown-field compatibility and migrations, references and physical layout,
+assets/Git LFS, and Project vs Presentation vs Workspace persistence. Static
+hierarchy is intended to expand into the flat runtime DAG in M5.2. M5.1 policy
+decisions are recorded but M5.1 as a whole is not complete.
 - M6: WebUI, playback of rendered outputs, browser WASM subset.
 - M7: HTTP API/MCP, analysis and external harnesses. Machine-readable operations should exist from early milestones, not only M7.
 
