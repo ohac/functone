@@ -21,9 +21,10 @@ beta = 2*sqrt(A)*alpha_s       # shelves
 ```
 
 `S` is used only by shelves and must satisfy `0 < S <= 1`. `G` is used by
-Peaking and Shelf filters. Frequency must satisfy `0 < f < Fs/2`, and Q must
-be finite and positive. Coefficients below are raw coefficients; divide all
-six by `a0` before processing.
+Peaking and Shelf filters. Frequency must satisfy `0 < f < Fs/2`. Q is used by
+the Q-based modes, including Peaking, and must be finite and positive; shelves
+do not use Q. Coefficients below are raw coefficients; divide all six by `a0`
+before processing.
 
 | Type | b0 | b1 | b2 | a0 | a1 | a2 |
 |---|---:|---:|---:|---:|---:|---:|
@@ -114,6 +115,7 @@ The limiter uses the same linked peak window. Convert ceiling `C` dBFS to
 smoothing uses the same one-pole equation as above, initialized at unity.
 There is no output delay: the lookahead samples inform gain at the current
 main frame. Quantized output is finally bounded by
-`floor(c * 2^28)` raw Q4.28 units (also respecting the asymmetric i32 limits),
-so sample peaks cannot exceed the specified ceiling after quantization. This
-checks discrete samples only and does not promise a bound between samples.
+`floor(c * 2^28)` raw Q4.28 units independently for the positive and negative
+limits, intersected with the asymmetric i32 range, so sample peaks cannot
+exceed the specified ceiling after quantization. This checks discrete samples
+only and does not promise a bound between samples.

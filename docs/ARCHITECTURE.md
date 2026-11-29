@@ -203,7 +203,8 @@ nearest-even rounding and saturation.
 
 Supported modes are Low Pass, High Pass, constant-peak Band Pass, Notch,
 Peaking EQ, Low Shelf, High Shelf, and All Pass. Frequency is strictly
-between zero and Nyquist, Q is positive, and shelf slope is in `(0,1]`.
+between zero and Nyquist; Q is positive for Q-based modes (shelves do not use
+Q), and shelf slope is in `(0,1]`.
 Peaking/shelf gain is dB relative to normalized amplitude 1.0. Cascading
 ordinary Biquad graph nodes builds multi-band EQ.
 

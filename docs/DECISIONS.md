@@ -208,10 +208,10 @@
 - Biquad uses the RBJ Audio EQ Cookbook equations and direct-form I state
   (`y=b0*x+b1*x1+b2*x2-a1*y1-a2*y2`). Coefficients are normalized by `a0`;
   Low Pass, High Pass, constant-peak Band Pass, Notch, Peaking EQ, Low Shelf,
-  High Shelf, and All Pass are supported. Frequency is Hz, Q dimensionless,
-  gain and levels are dB relative to normalized Q4.28 amplitude 1.0 (dBFS),
-  and shelf slope S is in `(0,1]`. Frequency is strictly between zero and
-  Nyquist; Q must be positive.
+  High Shelf, and All Pass are supported. Frequency is Hz, Q dimensionless
+  (unused by shelves), gain and levels are dB relative to normalized Q4.28
+  amplitude 1.0 (dBFS), and shelf slope S is in `(0,1]`. Frequency is strictly
+  between zero and Nyquist; Q must be positive for Q-based modes.
 - Biquad controls are sampled at each absolute input frame. Coefficients are
   recomputed only when relevant sampled parameter bits change. Per-channel
   input/output delay state begins at zero for each render and persists across

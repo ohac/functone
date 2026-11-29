@@ -35,6 +35,7 @@ impl RenderKey {
         Self(h.finalize().into())
     }
 }
+
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct CacheStats {
     pub hits: u64,
@@ -414,6 +415,58 @@ pub enum AudioOp {
         seed: u64,
         frames: FrameCount,
     },
+    Biquad(BiquadSpec),
+    Compressor(CompressorSpec),
+    Limiter(LimiterSpec),
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum BiquadKind {
+    LowPass,
+    HighPass,
+    BandPass,
+    Notch,
+    Peaking,
+    LowShelf,
+    HighShelf,
+    AllPass,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BiquadSpec {
+    pub kind: BiquadKind,
+    pub sample_rate: SampleRate,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Knee {
+    Hard,
+    Soft { width_db: f64 },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CompressorSpec {
+    pub ratio: f64,
+    pub attack: FrameCount,
+    pub release: FrameCount,
+    pub knee: Knee,
+    pub lookahead: FrameCount,
+    pub external_sidechain: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LimiterSpec {
+    pub ceiling_dbfs: f64,
+    pub lookahead: FrameCount,
+    pub release: FrameCount,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum DynamicsError {
+    InvalidParameter,
+    NonFinite,
+    PositionOverflow,
+    Allocation,
 }
 fn op_key(op: &AudioOp, rate: SampleRate) -> (&'static str, Vec<u8>) {
     let mut p = Vec::new();
@@ -495,6 +548,32 @@ fn op_key(op: &AudioOp, rate: SampleRate) -> (&'static str, Vec<u8>) {
             p.extend_from_slice(&frames.get().to_le_bytes());
             "dsp.noise.white.splitmix64.v1"
         }
+        AudioOp::Biquad(spec) => {
+            p.push(spec.kind as u8);
+            p.extend_from_slice(&spec.sample_rate.get().to_le_bytes());
+            "dsp.biquad.rbj-direct-form-i.v1"
+        }
+        AudioOp::Compressor(spec) => {
+            p.extend_from_slice(&spec.ratio.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.attack.get().to_le_bytes());
+            p.extend_from_slice(&spec.release.get().to_le_bytes());
+            p.extend_from_slice(&spec.lookahead.get().to_le_bytes());
+            p.push(u8::from(spec.external_sidechain));
+            match spec.knee {
+                Knee::Hard => p.push(0),
+                Knee::Soft { width_db } => {
+                    p.push(1);
+                    p.extend_from_slice(&width_db.to_bits().to_le_bytes());
+                }
+            }
+            "dsp.compressor.linked-peak.v1"
+        }
+        AudioOp::Limiter(spec) => {
+            p.extend_from_slice(&spec.ceiling_dbfs.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.lookahead.get().to_le_bytes());
+            p.extend_from_slice(&spec.release.get().to_le_bytes());
+            "dsp.limiter.sample-peak.v1"
+        }
         AudioOp::Sampler(spec) => {
             p.extend_from_slice(&spec.source_range.start().to_le_bytes());
             p.extend_from_slice(&spec.source_range.end().to_le_bytes());
@@ -568,6 +647,9 @@ impl AudioGraph {
             AudioOp::Additive(_) => Some(1),
             AudioOp::ControlledSine(_) | AudioOp::Fm(_) | AudioOp::Pm(_) => Some(2),
             AudioOp::Sampler(_) => Some(3),
+            AudioOp::Biquad(_) => Some(5),
+            AudioOp::Compressor(spec) => Some(if spec.external_sidechain { 4 } else { 3 }),
+            AudioOp::Limiter(_) => Some(1),
             AudioOp::Gain(_) | AudioOp::Reverse => Some(1),
             AudioOp::ControlGain => Some(2),
             AudioOp::Mix { .. } => None,
@@ -582,6 +664,22 @@ impl AudioGraph {
             AudioOp::Additive(_) => vec![PortType::Control],
             AudioOp::ControlGain => vec![PortType::Audio, PortType::Control],
             AudioOp::Sampler(_) => vec![PortType::Audio, PortType::Control, PortType::Control],
+            AudioOp::Biquad(_) => vec![
+                PortType::Audio,
+                PortType::Control,
+                PortType::Control,
+                PortType::Control,
+                PortType::Control,
+            ],
+            AudioOp::Compressor(spec) => {
+                let mut types = vec![PortType::Audio];
+                if spec.external_sidechain {
+                    types.push(PortType::Audio);
+                }
+                types.extend([PortType::Control, PortType::Control]);
+                types
+            }
+            AudioOp::Limiter(_) => vec![PortType::Audio],
             AudioOp::Gain(_) | AudioOp::Reverse | AudioOp::Mix { .. } => {
                 vec![PortType::Audio; input_ports]
             }
@@ -620,6 +718,9 @@ impl AudioGraph {
             | AudioOp::Additive(_)
             | AudioOp::Fm(_)
             | AudioOp::Pm(_) => Reproducibility::Pure,
+            AudioOp::Biquad(_) | AudioOp::Compressor(_) | AudioOp::Limiter(_) => {
+                Reproducibility::Pure
+            }
         })
     }
     pub fn effective_reproducibility(
@@ -984,6 +1085,37 @@ fn render_audio_node(op: &AudioOp, args: &[SignalValue]) -> Result<PositionedAud
             *spec,
         )
         .map_err(|_| GraphError::RenderFailure),
+        AudioOp::Biquad(spec) => {
+            let input = audio_arg(args, 0)?;
+            biquad(
+                input,
+                control_arg(args, 1)?,
+                control_arg(args, 2)?,
+                control_arg(args, 3)?,
+                control_arg(args, 4)?,
+                *spec,
+            )
+            .map_err(|_| GraphError::RenderFailure)
+        }
+        AudioOp::Compressor(spec) => {
+            let main = audio_arg(args, 0)?;
+            let (sidechain, control_index) = if spec.external_sidechain {
+                (Some(audio_arg(args, 1)?), 2)
+            } else {
+                (None, 1)
+            };
+            compressor(
+                main,
+                sidechain,
+                control_arg(args, control_index)?,
+                control_arg(args, control_index + 1)?,
+                *spec,
+            )
+            .map_err(|_| GraphError::RenderFailure)
+        }
+        AudioOp::Limiter(spec) => {
+            limiter(audio_arg(args, 0)?, *spec).map_err(|_| GraphError::RenderFailure)
+        }
         AudioOp::Gain(amount) => {
             let input = audio_arg(args, 0)?;
             positioned(
@@ -1007,6 +1139,428 @@ fn render_audio_node(op: &AudioOp, args: &[SignalValue]) -> Result<PositionedAud
             mix(&inputs, matrix).map_err(|_| GraphError::RenderFailure)
         }
     }
+}
+
+#[derive(Clone, Copy)]
+struct BiquadCoefficients {
+    b0: f64,
+    b1: f64,
+    b2: f64,
+    a1: f64,
+    a2: f64,
+}
+
+fn biquad_coefficients(
+    kind: BiquadKind,
+    frequency: f64,
+    q: f64,
+    gain_db: f64,
+    slope: f64,
+    rate: SampleRate,
+) -> Result<BiquadCoefficients, DynamicsError> {
+    let nyquist = rate.get() as f64 / 2.0;
+    let is_shelf = matches!(kind, BiquadKind::LowShelf | BiquadKind::HighShelf);
+    let uses_gain = matches!(
+        kind,
+        BiquadKind::Peaking | BiquadKind::LowShelf | BiquadKind::HighShelf
+    );
+    if !frequency.is_finite()
+        || frequency <= 0.0
+        || frequency >= nyquist
+        || (kind != BiquadKind::LowShelf
+            && kind != BiquadKind::HighShelf
+            && (!q.is_finite() || q <= 0.0))
+        || (uses_gain && !gain_db.is_finite())
+        || (is_shelf && !(slope.is_finite() && 0.0 < slope && slope <= 1.0))
+    {
+        return Err(DynamicsError::InvalidParameter);
+    }
+    let w0 = 2.0 * std::f64::consts::PI * frequency / rate.get() as f64;
+    let (cos, sin) = (w0.cos(), w0.sin());
+    let alpha = if is_shelf { 0.0 } else { sin / (2.0 * q) };
+    let a = if uses_gain {
+        10_f64.powf(gain_db / 40.0)
+    } else {
+        1.0
+    };
+    let (b0, b1, b2, a0, a1, a2) = match kind {
+        BiquadKind::LowPass => (
+            (1.0 - cos) / 2.0,
+            1.0 - cos,
+            (1.0 - cos) / 2.0,
+            1.0 + alpha,
+            -2.0 * cos,
+            1.0 - alpha,
+        ),
+        BiquadKind::HighPass => (
+            (1.0 + cos) / 2.0,
+            -(1.0 + cos),
+            (1.0 + cos) / 2.0,
+            1.0 + alpha,
+            -2.0 * cos,
+            1.0 - alpha,
+        ),
+        BiquadKind::BandPass => (alpha, 0.0, -alpha, 1.0 + alpha, -2.0 * cos, 1.0 - alpha),
+        BiquadKind::Notch => (1.0, -2.0 * cos, 1.0, 1.0 + alpha, -2.0 * cos, 1.0 - alpha),
+        BiquadKind::AllPass => (
+            1.0 - alpha,
+            -2.0 * cos,
+            1.0 + alpha,
+            1.0 + alpha,
+            -2.0 * cos,
+            1.0 - alpha,
+        ),
+        BiquadKind::Peaking => (
+            1.0 + alpha * a,
+            -2.0 * cos,
+            1.0 - alpha * a,
+            1.0 + alpha / a,
+            -2.0 * cos,
+            1.0 - alpha / a,
+        ),
+        BiquadKind::LowShelf | BiquadKind::HighShelf => {
+            let alpha_s = (sin / 2.0) * ((a + 1.0 / a) * (1.0 / slope - 1.0) + 2.0).sqrt();
+            let beta = 2.0 * a.sqrt() * alpha_s;
+            if kind == BiquadKind::LowShelf {
+                (
+                    a * ((a + 1.0) - (a - 1.0) * cos + beta),
+                    2.0 * a * ((a - 1.0) - (a + 1.0) * cos),
+                    a * ((a + 1.0) - (a - 1.0) * cos - beta),
+                    (a + 1.0) + (a - 1.0) * cos + beta,
+                    -2.0 * ((a - 1.0) + (a + 1.0) * cos),
+                    (a + 1.0) + (a - 1.0) * cos - beta,
+                )
+            } else {
+                (
+                    a * ((a + 1.0) + (a - 1.0) * cos + beta),
+                    -2.0 * a * ((a - 1.0) + (a + 1.0) * cos),
+                    a * ((a + 1.0) + (a - 1.0) * cos - beta),
+                    (a + 1.0) - (a - 1.0) * cos + beta,
+                    2.0 * ((a - 1.0) - (a + 1.0) * cos),
+                    (a + 1.0) - (a - 1.0) * cos - beta,
+                )
+            }
+        }
+    };
+    if ![b0, b1, b2, a0, a1, a2].iter().all(|x| x.is_finite()) || a0 == 0.0 {
+        return Err(DynamicsError::NonFinite);
+    }
+    let coefficients = BiquadCoefficients {
+        b0: b0 / a0,
+        b1: b1 / a0,
+        b2: b2 / a0,
+        a1: a1 / a0,
+        a2: a2 / a0,
+    };
+    if ![
+        coefficients.b0,
+        coefficients.b1,
+        coefficients.b2,
+        coefficients.a1,
+        coefficients.a2,
+    ]
+    .iter()
+    .all(|x| x.is_finite())
+    {
+        return Err(DynamicsError::NonFinite);
+    }
+    Ok(coefficients)
+}
+
+/// Applies a per-frame RBJ cookbook biquad. Inputs are frequency (Hz), Q,
+/// gain (dB), and shelf slope Controls. Irrelevant controls for a filter kind
+/// are ignored; all supplied values must remain finite.
+pub fn biquad(
+    input: &PositionedAudio,
+    frequency: &ControlSignal,
+    q: &ControlSignal,
+    gain_db: &ControlSignal,
+    slope: &ControlSignal,
+    spec: BiquadSpec,
+) -> Result<PositionedAudio, DynamicsError> {
+    let frames = input.buffer().frame_count();
+    input
+        .start()
+        .checked_add(FrameCount::new(
+            u64::try_from(frames).map_err(|_| DynamicsError::PositionOverflow)?,
+        ))
+        .ok_or(DynamicsError::PositionOverflow)?;
+    let mut output = silence_buffer(input.buffer().channel_count(), frames)
+        .map_err(|_| DynamicsError::Allocation)?;
+    for channel_index in 0..input.buffer().channel_count() {
+        let source = input
+            .buffer()
+            .channel(channel_index)
+            .ok_or(DynamicsError::Allocation)?;
+        let destination = output
+            .channel_mut(channel_index)
+            .ok_or(DynamicsError::Allocation)?;
+        let (mut x1, mut x2, mut y1, mut y2) = (0.0, 0.0, 0.0, 0.0);
+        let mut previous_parameters: Option<[u64; 4]> = None;
+        let mut coefficients = None;
+        for (offset, (sample, out)) in source.iter().zip(destination).enumerate() {
+            let frame = input
+                .start()
+                .get()
+                .checked_add(i64::try_from(offset).map_err(|_| DynamicsError::PositionOverflow)?)
+                .ok_or(DynamicsError::PositionOverflow)?;
+            let values = [
+                frequency.value_at(FramePosition::new(frame)),
+                q.value_at(FramePosition::new(frame)),
+                gain_db.value_at(FramePosition::new(frame)),
+                slope.value_at(FramePosition::new(frame)),
+            ];
+            if values.iter().any(|x| !x.is_finite()) {
+                return Err(DynamicsError::NonFinite);
+            }
+            let is_shelf = matches!(spec.kind, BiquadKind::LowShelf | BiquadKind::HighShelf);
+            let uses_gain = matches!(
+                spec.kind,
+                BiquadKind::Peaking | BiquadKind::LowShelf | BiquadKind::HighShelf
+            );
+            let bits = [
+                values[0].to_bits(),
+                if is_shelf { 0 } else { values[1].to_bits() },
+                if uses_gain { values[2].to_bits() } else { 0 },
+                if is_shelf { values[3].to_bits() } else { 0 },
+            ];
+            if previous_parameters != Some(bits) {
+                coefficients = Some(biquad_coefficients(
+                    spec.kind,
+                    values[0],
+                    values[1],
+                    values[2],
+                    values[3],
+                    spec.sample_rate,
+                )?);
+                previous_parameters = Some(bits);
+            }
+            let c = coefficients.ok_or(DynamicsError::InvalidParameter)?;
+            let x = sample.to_f64();
+            let y = c.b0 * x + c.b1 * x1 + c.b2 * x2 - c.a1 * y1 - c.a2 * y2;
+            if !y.is_finite() {
+                return Err(DynamicsError::NonFinite);
+            }
+            *out = Sample::from_f64(y).ok_or(DynamicsError::NonFinite)?;
+            (x2, x1, y2, y1) = (x1, x, y1, y);
+        }
+    }
+    PositionedAudio::new(input.start(), output).ok_or(DynamicsError::PositionOverflow)
+}
+
+fn db_to_linear(db: f64) -> Result<f64, DynamicsError> {
+    if !db.is_finite() {
+        return Err(DynamicsError::InvalidParameter);
+    }
+    let value = 10_f64.powf(db / 20.0);
+    if value.is_finite() {
+        Ok(value)
+    } else {
+        Err(DynamicsError::NonFinite)
+    }
+}
+
+fn attack_release_alpha(frames: FrameCount) -> f64 {
+    if frames.get() == 0 {
+        0.0
+    } else {
+        (-1.0 / frames.get() as f64).exp()
+    }
+}
+
+fn linked_peaks(
+    audio: &PositionedAudio,
+    output_start: i64,
+    output_frames: usize,
+    lookahead: FrameCount,
+) -> Result<Vec<f64>, DynamicsError> {
+    let detector_start = audio.start().get();
+    let detector_end = detector_start
+        .checked_add(
+            i64::try_from(audio.buffer().frame_count())
+                .map_err(|_| DynamicsError::PositionOverflow)?,
+        )
+        .ok_or(DynamicsError::PositionOverflow)?;
+    let lookahead = i64::try_from(lookahead.get()).map_err(|_| DynamicsError::PositionOverflow)?;
+    let mut peaks = Vec::new();
+    peaks
+        .try_reserve_exact(output_frames)
+        .map_err(|_| DynamicsError::Allocation)?;
+    let mut candidates: VecDeque<(i64, f64)> = VecDeque::new();
+    let mut next_to_add = detector_start;
+    for offset in 0..output_frames {
+        let frame = output_start
+            .checked_add(i64::try_from(offset).map_err(|_| DynamicsError::PositionOverflow)?)
+            .ok_or(DynamicsError::PositionOverflow)?;
+        let end = frame
+            .checked_add(lookahead)
+            .ok_or(DynamicsError::PositionOverflow)?;
+        while candidates.front().is_some_and(|(at, _)| *at < frame) {
+            candidates.pop_front();
+        }
+        next_to_add = next_to_add.max(frame).max(detector_start);
+        while next_to_add < detector_end && next_to_add <= end {
+            let position = FramePosition::new(next_to_add);
+            let mut peak = 0.0_f64;
+            for channel in 0..audio.buffer().channel_count() {
+                peak = peak.max(audio.sample_or_silence(channel, position).to_f64().abs());
+            }
+            while candidates.back().is_some_and(|(_, value)| *value <= peak) {
+                candidates.pop_back();
+            }
+            candidates.push_back((next_to_add, peak));
+            next_to_add = next_to_add
+                .checked_add(1)
+                .ok_or(DynamicsError::PositionOverflow)?;
+        }
+        peaks.push(candidates.front().map_or(0.0, |(_, value)| *value));
+    }
+    Ok(peaks)
+}
+
+fn compression_gain_reduction(level_db: f64, threshold_db: f64, ratio: f64, knee: Knee) -> f64 {
+    if level_db == f64::NEG_INFINITY {
+        return 0.0;
+    }
+    match knee {
+        Knee::Hard => {
+            if level_db <= threshold_db {
+                0.0
+            } else {
+                threshold_db + (level_db - threshold_db) / ratio - level_db
+            }
+        }
+        Knee::Soft { width_db } => {
+            if level_db <= threshold_db - width_db / 2.0 {
+                0.0
+            } else if level_db >= threshold_db + width_db / 2.0 {
+                threshold_db + (level_db - threshold_db) / ratio - level_db
+            } else {
+                (1.0 / ratio - 1.0) * (level_db - threshold_db + width_db / 2.0).powi(2)
+                    / (2.0 * width_db)
+            }
+        }
+    }
+}
+
+/// Linked peak compressor. Optional sidechain is positioned on the same
+/// absolute frame timeline; threshold and makeup Controls are dBFS/dB.
+pub fn compressor(
+    main: &PositionedAudio,
+    sidechain: Option<&PositionedAudio>,
+    threshold_dbfs: &ControlSignal,
+    makeup_db: &ControlSignal,
+    spec: CompressorSpec,
+) -> Result<PositionedAudio, DynamicsError> {
+    if !spec.ratio.is_finite() || spec.ratio < 1.0 || sidechain.is_some() != spec.external_sidechain
+    {
+        return Err(DynamicsError::InvalidParameter);
+    }
+    if let Knee::Soft { width_db } = spec.knee {
+        if !width_db.is_finite() || width_db <= 0.0 {
+            return Err(DynamicsError::InvalidParameter);
+        }
+    }
+    let detector = sidechain.unwrap_or(main);
+    let frames = main.buffer().frame_count();
+    let mut output = silence_buffer(main.buffer().channel_count(), frames)
+        .map_err(|_| DynamicsError::Allocation)?;
+    let peaks = linked_peaks(detector, main.start().get(), frames, spec.lookahead)?;
+    let mut gain = 1.0;
+    let attack_alpha = attack_release_alpha(spec.attack);
+    let release_alpha = attack_release_alpha(spec.release);
+    for offset in 0..frames {
+        let frame = main
+            .start()
+            .get()
+            .checked_add(i64::try_from(offset).map_err(|_| DynamicsError::PositionOverflow)?)
+            .ok_or(DynamicsError::PositionOverflow)?;
+        let peak = peaks[offset];
+        let level_db = if peak == 0.0 {
+            f64::NEG_INFINITY
+        } else {
+            20.0 * peak.log10()
+        };
+        let threshold = threshold_dbfs.value_at(FramePosition::new(frame));
+        let makeup = makeup_db.value_at(FramePosition::new(frame));
+        let reduction = compression_gain_reduction(level_db, threshold, spec.ratio, spec.knee);
+        let target = db_to_linear(reduction)?;
+        let makeup = db_to_linear(makeup)?;
+        let alpha = if target < gain {
+            attack_alpha
+        } else {
+            release_alpha
+        };
+        gain = alpha * gain + (1.0 - alpha) * target;
+        if !gain.is_finite() || !makeup.is_finite() {
+            return Err(DynamicsError::NonFinite);
+        }
+        for channel in 0..main.buffer().channel_count() {
+            let source = main
+                .buffer()
+                .channel(channel)
+                .ok_or(DynamicsError::Allocation)?;
+            let destination = output
+                .channel_mut(channel)
+                .ok_or(DynamicsError::Allocation)?;
+            let value = source[offset].to_f64() * gain * makeup;
+            if !value.is_finite() {
+                return Err(DynamicsError::NonFinite);
+            }
+            destination[offset] = Sample::from_f64(value).ok_or(DynamicsError::NonFinite)?;
+        }
+    }
+    PositionedAudio::new(main.start(), output).ok_or(DynamicsError::PositionOverflow)
+}
+
+/// Linked sample-peak limiter with forward analysis lookahead and no output
+/// delay. Release is measured in frames; output receives a final ceiling guard.
+pub fn limiter(
+    main: &PositionedAudio,
+    spec: LimiterSpec,
+) -> Result<PositionedAudio, DynamicsError> {
+    let ceiling = db_to_linear(spec.ceiling_dbfs)?;
+    let frames = main.buffer().frame_count();
+    let mut output = silence_buffer(main.buffer().channel_count(), frames)
+        .map_err(|_| DynamicsError::Allocation)?;
+    let peaks = linked_peaks(main, main.start().get(), frames, spec.lookahead)?;
+    let mut gain = 1.0;
+    let release_alpha = attack_release_alpha(spec.release);
+    let ceiling_raw = ((ceiling * 268_435_456.0).floor() as i128).max(0);
+    let positive_limit = ceiling_raw.min(i32::MAX as i128) as i64;
+    let negative_limit = (-ceiling_raw).max(i32::MIN as i128) as i64;
+    for offset in 0..frames {
+        let peak = peaks[offset];
+        let target = if peak == 0.0 || peak <= ceiling {
+            1.0
+        } else {
+            ceiling / peak
+        };
+        if target < gain {
+            gain = target;
+        } else {
+            gain = release_alpha * gain + (1.0 - release_alpha) * target;
+        }
+        for channel in 0..main.buffer().channel_count() {
+            let source = main
+                .buffer()
+                .channel(channel)
+                .ok_or(DynamicsError::Allocation)?;
+            let destination = output
+                .channel_mut(channel)
+                .ok_or(DynamicsError::Allocation)?;
+            let value = source[offset].to_f64() * gain;
+            if !value.is_finite() {
+                return Err(DynamicsError::NonFinite);
+            }
+            let raw = Sample::from_f64(value)
+                .ok_or(DynamicsError::NonFinite)?
+                .raw() as i64;
+            destination[offset] =
+                Sample::from_raw(raw.clamp(negative_limit, positive_limit) as i32);
+        }
+    }
+    PositionedAudio::new(main.start(), output).ok_or(DynamicsError::PositionOverflow)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -3015,5 +3569,609 @@ mod tests {
             g.effective_reproducibility((4, 0)),
             Ok(Reproducibility::Exact)
         );
+    }
+}
+
+#[cfg(test)]
+mod m4_4_dynamics_tests {
+    use super::*;
+
+    fn rate() -> SampleRate {
+        SampleRate::new(48_000).unwrap()
+    }
+
+    fn control(value: f64) -> ControlSignal {
+        ControlSignal::constant(value).unwrap()
+    }
+
+    fn positioned(samples: &[f64], start: i64) -> PositionedAudio {
+        let samples = samples
+            .iter()
+            .map(|value| Sample::from_f64(*value).unwrap())
+            .collect();
+        PositionedAudio::new(
+            FramePosition::new(start),
+            AudioBuffer::from_channels(vec![samples]).unwrap(),
+        )
+        .unwrap()
+    }
+
+    fn run_filter(
+        kind: BiquadKind,
+        samples: &[f64],
+        frequency: f64,
+        q: f64,
+        gain_db: f64,
+    ) -> Vec<f64> {
+        biquad(
+            &positioned(samples, -3),
+            &control(frequency),
+            &control(q),
+            &control(gain_db),
+            &control(1.0),
+            BiquadSpec {
+                kind,
+                sample_rate: rate(),
+            },
+        )
+        .unwrap()
+        .buffer()
+        .channel(0)
+        .unwrap()
+        .iter()
+        .map(|sample| sample.to_f64())
+        .collect()
+    }
+
+    #[test]
+    fn rbj_lowpass_coefficients_and_impulse_response_match_reference() {
+        let c = biquad_coefficients(
+            BiquadKind::LowPass,
+            6_000.0,
+            std::f64::consts::FRAC_1_SQRT_2,
+            0.0,
+            1.0,
+            rate(),
+        )
+        .unwrap();
+        assert!((c.b0 - 0.0976310729378175).abs() < 1e-14);
+        assert!((c.b1 - 0.195262145875635).abs() < 1e-14);
+        assert!((c.a1 + 0.942809041582063).abs() < 1e-14);
+        assert!((c.a2 - 1.0 / 3.0).abs() < 1e-14);
+        let impulse = run_filter(
+            BiquadKind::LowPass,
+            &[1.0, 0.0, 0.0, 0.0],
+            6_000.0,
+            std::f64::consts::FRAC_1_SQRT_2,
+            0.0,
+        );
+        assert!((impulse[0] - c.b0).abs() < 2e-8);
+        assert!((impulse[1] - (c.b1 - c.a1 * c.b0)).abs() < 2e-8);
+    }
+
+    #[test]
+    fn biquad_frequency_and_eq_characteristics_are_sensible() {
+        let dc = vec![0.25; 256];
+        let low = run_filter(BiquadKind::LowPass, &dc, 2_000.0, 0.707, 0.0);
+        let high = run_filter(BiquadKind::HighPass, &dc, 2_000.0, 0.707, 0.0);
+        assert!((low[255] - 0.25).abs() < 2e-4);
+        assert!(high[255].abs() < 2e-4);
+        let tone: Vec<_> = (0..4096)
+            .map(|i| (std::f64::consts::TAU * 1_000.0 * i as f64 / 48_000.0).sin() * 0.2)
+            .collect();
+        let plain = run_filter(BiquadKind::Peaking, &tone, 1_000.0, 1.0, 0.0);
+        let boost = run_filter(BiquadKind::Peaking, &tone, 1_000.0, 1.0, 6.0);
+        let cut = run_filter(BiquadKind::Peaking, &tone, 1_000.0, 1.0, -6.0);
+        let rms = |xs: &[f64]| (xs[2048..].iter().map(|x| x * x).sum::<f64>() / 2048.0).sqrt();
+        assert!(rms(&boost) > rms(&plain) * 1.8);
+        assert!(rms(&cut) < rms(&plain) * 0.6);
+        let notch = run_filter(BiquadKind::Notch, &tone, 1_000.0, 1.0, 0.0);
+        let band = run_filter(BiquadKind::BandPass, &tone, 1_000.0, 1.0, 0.0);
+        assert!(rms(&notch) < rms(&plain) * 0.15);
+        assert!(rms(&band) > rms(&notch) * 3.0);
+        let low_shelf = run_filter(BiquadKind::LowShelf, &dc, 1_000.0, 0.707, 6.0);
+        let high_shelf = run_filter(BiquadKind::HighShelf, &dc, 1_000.0, 0.707, 6.0);
+        assert!((low_shelf[255] / 0.25 - 10_f64.powf(6.0 / 20.0)).abs() < 2e-4);
+        assert!((high_shelf[255] / 0.25 - 1.0).abs() < 2e-4);
+        let headroom_dc = run_filter(BiquadKind::LowPass, &[2.0; 256], 2_000.0, 0.707, 0.0);
+        assert!((headroom_dc[255] - 2.0).abs() < 2e-4);
+        let high_tone: Vec<_> = (0..4096)
+            .map(|i| (std::f64::consts::TAU * 10_000.0 * i as f64 / 48_000.0).sin() * 0.2)
+            .collect();
+        let low_shelf_high = run_filter(BiquadKind::LowShelf, &high_tone, 1_000.0, 0.707, 6.0);
+        let high_shelf_high = run_filter(BiquadKind::HighShelf, &high_tone, 1_000.0, 0.707, 6.0);
+        assert!((rms(&low_shelf_high) / rms(&high_tone) - 1.0).abs() < 2e-3);
+        assert!((rms(&high_shelf_high) / rms(&high_tone) - 10_f64.powf(6.0 / 20.0)).abs() < 2e-3);
+    }
+
+    #[test]
+    fn biquad_modulation_channels_empty_and_invalid_values() {
+        let source = PositionedAudio::new(
+            FramePosition::new(10),
+            AudioBuffer::from_channels(vec![vec![Sample::ONE; 8], vec![Sample::SILENCE; 8]])
+                .unwrap(),
+        )
+        .unwrap();
+        let frequency = ControlSignal::samples(
+            FramePosition::new(10),
+            vec![
+                500.0, 800.0, 1_000.0, 1_200.0, 1_500.0, 2_000.0, 2_500.0, 3_000.0,
+            ],
+        )
+        .unwrap();
+        let out = biquad(
+            &source,
+            &frequency,
+            &control(0.707),
+            &control(0.0),
+            &control(1.0),
+            BiquadSpec {
+                kind: BiquadKind::LowPass,
+                sample_rate: rate(),
+            },
+        )
+        .unwrap();
+        assert_eq!(out.start(), source.start());
+        assert_eq!(out.buffer().channel_count(), 2);
+        let static_frequency = biquad(
+            &source,
+            &control(500.0),
+            &control(0.707),
+            &control(0.0),
+            &control(1.0),
+            BiquadSpec {
+                kind: BiquadKind::LowPass,
+                sample_rate: rate(),
+            },
+        )
+        .unwrap();
+        assert_ne!(out.buffer(), static_frequency.buffer());
+        assert!(
+            out.buffer()
+                .channel(0)
+                .unwrap()
+                .iter()
+                .any(|s| s.raw() != 0)
+        );
+        assert!(
+            out.buffer()
+                .channel(1)
+                .unwrap()
+                .iter()
+                .all(|s| s.raw() == 0)
+        );
+        let empty = positioned(&[], -100);
+        assert_eq!(
+            biquad(
+                &empty,
+                &control(500.0),
+                &control(0.7),
+                &control(0.0),
+                &control(1.0),
+                BiquadSpec {
+                    kind: BiquadKind::LowPass,
+                    sample_rate: rate()
+                }
+            )
+            .unwrap()
+            .buffer()
+            .frame_count(),
+            0
+        );
+        assert!(
+            biquad(
+                &source,
+                &control(24_000.0),
+                &control(1.0),
+                &control(0.0),
+                &control(1.0),
+                BiquadSpec {
+                    kind: BiquadKind::LowPass,
+                    sample_rate: rate()
+                }
+            )
+            .is_err()
+        );
+        assert!(
+            biquad(
+                &source,
+                &control(500.0),
+                &control(0.0),
+                &control(0.0),
+                &control(1.0),
+                BiquadSpec {
+                    kind: BiquadKind::LowPass,
+                    sample_rate: rate()
+                }
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn compressor_static_curve_knee_sidechain_and_shape() {
+        assert_eq!(
+            compression_gain_reduction(-20.0, -12.0, 4.0, Knee::Hard),
+            0.0
+        );
+        assert!((compression_gain_reduction(-6.0, -12.0, 4.0, Knee::Hard) + 4.5).abs() < 1e-12);
+        assert_eq!(
+            compression_gain_reduction(-24.0, -20.0, 4.0, Knee::Soft { width_db: 8.0 }),
+            0.0
+        );
+        assert!(
+            (compression_gain_reduction(-20.0, -20.0, 4.0, Knee::Soft { width_db: 8.0 }) + 0.75)
+                .abs()
+                < 1e-12
+        );
+        let main = positioned(&[0.2, 0.2, 0.2, 0.2], 10);
+        let identity = compressor(
+            &main,
+            None,
+            &control(-6.0),
+            &control(0.0),
+            CompressorSpec {
+                ratio: 1.0,
+                attack: FrameCount::new(0),
+                release: FrameCount::new(0),
+                knee: Knee::Hard,
+                lookahead: FrameCount::new(0),
+                external_sidechain: false,
+            },
+        )
+        .unwrap();
+        assert_eq!(identity, main);
+        let sidechain = positioned(&[0.0, 1.0, 0.0], 11);
+        let compressed = compressor(
+            &main,
+            Some(&sidechain),
+            &control(-12.0),
+            &control(0.0),
+            CompressorSpec {
+                ratio: 4.0,
+                attack: FrameCount::new(0),
+                release: FrameCount::new(0),
+                knee: Knee::Hard,
+                lookahead: FrameCount::new(0),
+                external_sidechain: true,
+            },
+        )
+        .unwrap();
+        assert_eq!(compressed.start(), main.start());
+        assert_eq!(
+            compressed.buffer().frame_count(),
+            main.buffer().frame_count()
+        );
+        assert!((compressed.buffer().channel(0).unwrap()[0].to_f64() - 0.2).abs() < 2e-8);
+        assert!(compressed.buffer().channel(0).unwrap()[1].to_f64() < 0.2);
+        let stereo = PositionedAudio::new(
+            FramePosition::new(0),
+            AudioBuffer::from_channels(vec![
+                vec![Sample::from_f64(0.8).unwrap(); 4],
+                vec![Sample::from_f64(0.4).unwrap(); 4],
+            ])
+            .unwrap(),
+        )
+        .unwrap();
+        let stereo_out = compressor(
+            &stereo,
+            None,
+            &control(-18.0),
+            &control(0.0),
+            CompressorSpec {
+                ratio: 4.0,
+                attack: FrameCount::new(0),
+                release: FrameCount::new(0),
+                knee: Knee::Hard,
+                lookahead: FrameCount::new(0),
+                external_sidechain: false,
+            },
+        )
+        .unwrap();
+        assert!(
+            (stereo_out.buffer().channel(0).unwrap()[0].to_f64()
+                / stereo_out.buffer().channel(1).unwrap()[0].to_f64()
+                - 2.0)
+                .abs()
+                < 1e-7
+        );
+        let empty = positioned(&[], 10);
+        assert_eq!(
+            compressor(
+                &empty,
+                None,
+                &control(-18.0),
+                &control(0.0),
+                CompressorSpec {
+                    ratio: 2.0,
+                    attack: FrameCount::new(0),
+                    release: FrameCount::new(0),
+                    knee: Knee::Hard,
+                    lookahead: FrameCount::new(0),
+                    external_sidechain: false,
+                },
+            )
+            .unwrap()
+            .buffer()
+            .frame_count(),
+            0
+        );
+        assert!(
+            compressor(
+                &main,
+                None,
+                &control(0.0),
+                &control(0.0),
+                CompressorSpec {
+                    ratio: 0.5,
+                    attack: FrameCount::new(0),
+                    release: FrameCount::new(0),
+                    knee: Knee::Hard,
+                    lookahead: FrameCount::new(0),
+                    external_sidechain: false
+                }
+            )
+            .is_err()
+        );
+        let release_source = positioned(&[0.8, 0.0, 0.4, 0.4], 0);
+        let released = compressor(
+            &release_source,
+            None,
+            &control(-12.0),
+            &control(0.0),
+            CompressorSpec {
+                ratio: 4.0,
+                attack: FrameCount::new(0),
+                release: FrameCount::new(2),
+                knee: Knee::Hard,
+                lookahead: FrameCount::new(0),
+                external_sidechain: false,
+            },
+        )
+        .unwrap();
+        assert!(
+            released.buffer().channel(0).unwrap()[3].to_f64()
+                > released.buffer().channel(0).unwrap()[2].to_f64()
+        );
+    }
+
+    #[test]
+    fn compressor_attack_release_and_lookahead_preserve_positions() {
+        let main = positioned(&[0.8, 0.0, 0.0, 0.0], -2);
+        let spec = CompressorSpec {
+            ratio: 8.0,
+            attack: FrameCount::new(0),
+            release: FrameCount::new(2),
+            knee: Knee::Hard,
+            lookahead: FrameCount::new(2),
+            external_sidechain: false,
+        };
+        let output = compressor(&main, None, &control(-12.0), &control(0.0), spec).unwrap();
+        assert_eq!(output.start(), FramePosition::new(-2));
+        assert_eq!(output.buffer().frame_count(), 4);
+        assert!(output.buffer().channel(0).unwrap()[0].to_f64() < 0.8);
+        assert_eq!(output.buffer().channel(0).unwrap()[1].raw(), 0);
+        let zero_release = compressor(
+            &main,
+            None,
+            &control(-12.0),
+            &control(0.0),
+            CompressorSpec {
+                release: FrameCount::new(0),
+                ..spec
+            },
+        )
+        .unwrap();
+        assert_eq!(zero_release.buffer().channel(0).unwrap()[1].raw(), 0);
+        let smoothed = compressor(
+            &positioned(&[0.8, 0.8, 0.8], 0),
+            None,
+            &control(-12.0),
+            &control(0.0),
+            CompressorSpec {
+                attack: FrameCount::new(2),
+                lookahead: FrameCount::new(0),
+                ..spec
+            },
+        )
+        .unwrap();
+        assert!(
+            smoothed.buffer().channel(0).unwrap()[1].to_f64()
+                > smoothed.buffer().channel(0).unwrap()[2].to_f64()
+        );
+        assert!(
+            compressor(
+                &main,
+                None,
+                &control(-12.0),
+                &control(0.0),
+                CompressorSpec {
+                    lookahead: FrameCount::new(u64::MAX),
+                    ..spec
+                }
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn limiter_enforces_sample_ceiling_without_delay_and_handles_empty() {
+        let input = positioned(&[2.0, -2.0, 0.1], 55);
+        let ceiling = 10_f64.powf(-6.0 / 20.0);
+        let out = limiter(
+            &input,
+            LimiterSpec {
+                ceiling_dbfs: -6.0,
+                lookahead: FrameCount::new(2),
+                release: FrameCount::new(0),
+            },
+        )
+        .unwrap();
+        assert_eq!(out.start(), input.start());
+        assert_eq!(out.buffer().frame_count(), 3);
+        assert!(
+            out.buffer()
+                .channel(0)
+                .unwrap()
+                .iter()
+                .all(|s| s.to_f64().abs() <= ceiling)
+        );
+        let empty = positioned(&[], -5);
+        assert_eq!(
+            limiter(
+                &empty,
+                LimiterSpec {
+                    ceiling_dbfs: -1.0,
+                    lookahead: FrameCount::new(8),
+                    release: FrameCount::new(4)
+                }
+            )
+            .unwrap()
+            .buffer()
+            .frame_count(),
+            0
+        );
+    }
+
+    #[test]
+    fn dynamics_graph_is_typed_pure_and_cache_sensitive() {
+        let source_audio = Arc::new(positioned(&[0.2, 0.4, 0.1], 0));
+        let mut graph = AudioGraph::default();
+        graph
+            .add_node(1, AudioOp::Source(source_audio), 0, 1)
+            .unwrap();
+        graph
+            .add_node(2, AudioOp::ControlSource(control(1_000.0)), 0, 1)
+            .unwrap();
+        graph
+            .add_node(3, AudioOp::ControlSource(control(0.707)), 0, 1)
+            .unwrap();
+        graph
+            .add_node(4, AudioOp::ControlSource(control(0.0)), 0, 1)
+            .unwrap();
+        graph
+            .add_node(5, AudioOp::ControlSource(control(1.0)), 0, 1)
+            .unwrap();
+        graph
+            .add_node(
+                6,
+                AudioOp::Biquad(BiquadSpec {
+                    kind: BiquadKind::LowPass,
+                    sample_rate: rate(),
+                }),
+                5,
+                1,
+            )
+            .unwrap();
+        for (source, input) in [(1, 0), (2, 1), (3, 2), (4, 3), (5, 4)] {
+            graph.connect(source, 0, 6, input).unwrap();
+        }
+        assert_eq!(
+            graph.intrinsic_reproducibility(6),
+            Ok(Reproducibility::Pure)
+        );
+        let mut cache = MemoryRenderCache::default();
+        let a = graph
+            .render_cached((6, 0), rate(), "native", &mut cache)
+            .unwrap();
+        let initial_stats = cache.stats();
+        let b = graph
+            .render_cached((6, 0), rate(), "native", &mut cache)
+            .unwrap();
+        assert_eq!(*a, *b);
+        assert!(cache.stats().hits > initial_stats.hits);
+        assert!(graph.connect(1, 0, 6, 1).is_err());
+    }
+
+    #[test]
+    fn compressor_limiter_graph_ports_and_parameter_cache_keys() {
+        let make_graph = |threshold: f64| {
+            let mut graph = AudioGraph::default();
+            graph
+                .add_node(
+                    1,
+                    AudioOp::Source(Arc::new(positioned(&[0.8, 0.0, 0.8], 4))),
+                    0,
+                    1,
+                )
+                .unwrap();
+            graph
+                .add_node(2, AudioOp::ControlSource(control(threshold)), 0, 1)
+                .unwrap();
+            graph
+                .add_node(3, AudioOp::ControlSource(control(0.0)), 0, 1)
+                .unwrap();
+            graph
+                .add_node(
+                    4,
+                    AudioOp::Compressor(CompressorSpec {
+                        ratio: 4.0,
+                        attack: FrameCount::new(0),
+                        release: FrameCount::new(2),
+                        knee: Knee::Hard,
+                        lookahead: FrameCount::new(1),
+                        external_sidechain: false,
+                    }),
+                    3,
+                    1,
+                )
+                .unwrap();
+            graph
+                .add_node(
+                    5,
+                    AudioOp::Limiter(LimiterSpec {
+                        ceiling_dbfs: -3.0,
+                        lookahead: FrameCount::new(1),
+                        release: FrameCount::new(2),
+                    }),
+                    1,
+                    1,
+                )
+                .unwrap();
+            graph.connect(1, 0, 4, 0).unwrap();
+            graph.connect(2, 0, 4, 1).unwrap();
+            graph.connect(3, 0, 4, 2).unwrap();
+            graph.connect(4, 0, 5, 0).unwrap();
+            graph
+        };
+        let mut first = make_graph(-12.0);
+        let second = make_graph(-30.0);
+        assert!(
+            first
+                .add_node(
+                    99,
+                    AudioOp::Compressor(CompressorSpec {
+                        ratio: 2.0,
+                        attack: FrameCount::new(0),
+                        release: FrameCount::new(0),
+                        knee: Knee::Hard,
+                        lookahead: FrameCount::new(0),
+                        external_sidechain: true,
+                    }),
+                    3,
+                    1
+                )
+                .is_err()
+        );
+        assert_eq!(
+            first.effective_reproducibility((5, 0)),
+            Ok(Reproducibility::Pure)
+        );
+        let mut cache = MemoryRenderCache::default();
+        let high_threshold = first
+            .render_cached((5, 0), rate(), "native", &mut cache)
+            .unwrap();
+        let misses = cache.stats().misses;
+        let low_threshold = second
+            .render_cached((5, 0), rate(), "native", &mut cache)
+            .unwrap();
+        assert!(cache.stats().misses > misses);
+        assert_ne!(*high_threshold, *low_threshold);
+        let hits = cache.stats().hits;
+        let repeated = first
+            .render_cached((5, 0), rate(), "native", &mut cache)
+            .unwrap();
+        assert_eq!(*repeated, *high_threshold);
+        assert!(cache.stats().hits > hits);
     }
 }
