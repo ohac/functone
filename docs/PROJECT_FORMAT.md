@@ -136,11 +136,12 @@ The complete schema is deferred until component schemas are designed.
 
 ## Deferred details
 
-Tuning, Tempo Map, Asset and Render Target internals; musical default
-resolution precedence; compatibility/migrations; external manifests; target
-sharing; exported-file metadata; complete Operation Catalog; full details of
-semantic/reference and built-in structured Parameter Types; enum edge cases;
-and semantic validation diagnostics remain open. M5.1 is not complete.
+Asset and Render Target internals; remaining Sequence Renderer fields and
+runtime time-conversion API; compatibility/migrations; external manifests;
+target sharing; exported-file metadata; complete Operation Catalog; full
+details of semantic/reference and built-in structured Parameter Types; enum
+edge cases; and semantic validation diagnostics remain open. M5.1 is not
+complete.
 
 ## Graph Definition, Node and Port
 
@@ -560,16 +561,18 @@ conversion rules specified above.
 A Sequence Definition is a value in the root `sequences` map. Its logical ID
 is the map key and is not repeated inside the value. It is independent of
 instruments, Voice Graphs, and DSP implementations. A definition may be reused
-with different sound sources, tunings, tempos, and placements. The initial
-canonical field order is `name`, `description`, `length`, `notes`, `instances`.
-`name` and `description` are optional strings; `length` is required and is a
-nonnegative Rational beat length. `notes` and `instances` are ordered arrays;
+with different sound sources, tunings, tempos, and placements. The canonical
+field order is `name`, `description`, `defaults`, `length`, `notes`,
+`instances`. `name` and `description` are optional strings; `defaults` is an
+optional object with optional `tuning` and `tempo_map` references, omitted
+when empty (its field order is `tuning`, `tempo_map`); `length` is required
+and is a nonnegative Rational beat length.
+`notes` and `instances` are ordered arrays;
 input may omit either and treats omission as an empty array, while canonical
 output emits both. An empty definition is valid. Zero length is valid even
 when events lie outside that zero-length range. No instrument or Voice Graph
-reference is stored on a Sequence Definition. Tuning and Tempo Map defaults
-may be added, but their fields and
-resolution rules belong to the subsequent tuning/time-coordinate design.
+reference is stored on a Sequence Definition. Its defaults reference Project
+Tuning and Tempo Map definitions; their resolution is specified below.
 
 ### Note Event
 
@@ -721,15 +724,11 @@ remain future design work.
 
 ### Tuning and tempo attachment
 
-Sequence Definitions may later select default Tuning and Tempo Map references,
-but those fields and precedence are not fixed in this section. The existing
-policy remains: one effective Tuning and one effective performance Tempo Map
-per audio-producing unit, resolved after flattening the relative beat
-hierarchy. Children do not independently establish nested tempo maps or
-tunings. Missing required context is an error; there is no implicit 12-TET or
-120 BPM fallback. Project Default, Sequence-level default, and
-Sequence-Renderer selection precedence; global/local tempo origin; beat
-placement; and conversion to frames are resolved in the time/tuning design.
+One effective Tuning and one effective performance Tempo Map are resolved per
+audio-producing unit, after flattening the relative-beat hierarchy. Children
+do not independently apply their own defaults when nested. The exact
+resolution precedence, placement, and frame conversion are specified in the
+following Tuning, Tempo Map, and Time Coordinates section.
 
 ### Validation and expansion limits
 
@@ -834,3 +833,412 @@ implementation claim. `functone-seq` currently supplies the flat Rational,
 Pitch, NoteEvent, NoteSequence, tuning/tempo resolution and Per-note Voice
 foundation; Project IDs, hierarchical instances, transforms, expansion,
 provenance, and resource limits are not implemented.
+
+## Tuning, Tempo Map, and Time Coordinates
+
+### Coordinate domains
+
+Project time keeps three coordinate types distinct:
+
+- Musical Time is a Rational beat coordinate, where a quarter note is `1/1`.
+- Absolute Time is a Rational number of seconds.
+- DSP Timeline is a signed integer sample-frame coordinate.
+
+Sequence Event and Sequence Instance positions remain relative Rational beats.
+They are flattened before Tuning and Tempo Map resolution. Different Tempo
+Maps do not share an implicitly interchangeable beat axis. Final composition
+uses integer frames; an implementation may calculate in Rational seconds or
+equivalent unrounded Rational frame coordinates, but must not round
+intermediate positions.
+
+### Ratio
+
+A frequency Ratio is an explicitly tagged object with required fields in
+canonical order `kind`, `value`:
+
+```json
+{"kind":"rational","value":"3/2"}
+{"kind":"real","value":1.4983070768766815}
+```
+
+`rational.value` follows the normalized fraction-string rules; `real.value` is
+a finite f64 using the established bit-preserving decimal round trip. Both
+representations must denote a positive value. A Ratio list may mix them.
+Canonicalization preserves each selected representation: Rational is never
+rewritten as f64, and f64 is never approximated by Rational. Period Ratio has
+the stronger constraint `> 1`. In an explicit ratio scale, the first entry
+must numerically equal one; entries are strictly increasing and each is less
+than Period Ratio. The period endpoint itself is not a list entry.
+
+Project-level mathematical ordering is checked before Runtime conversion.
+Rational values retain exact Rational identity, and real values retain their
+f64 bits. A rational value can become indistinguishable from another entry
+after conversion to f64; that does not make the Project values identical, but
+it can make the Runtime Tuning invalid. Such a conversion collision is an
+error/diagnostic and is never repaired or reordered implicitly. The exact
+mixed Rational/f64 comparison algorithm is an implementation question: it
+must not silently convert Rational values to f64 merely to validate ordering.
+
+### Tuning Definition
+
+A Tuning Definition is a value in the root `tunings` map; the map key is its
+logical ID and is not repeated in the value. Every definition has an explicit
+`kind`. Common canonical field order is `kind`, `name`, `description`,
+`reference_hz`, `reference_degree`, `period_ratio`, followed by its
+kind-specific field. `name` and `description` are optional strings;
+`reference_hz` is required positive finite f64; `reference_degree` is required
+signed i64 decimal text; and `period_ratio` is a Ratio greater than one. There
+are no implicit Tuning defaults for 440 Hz, degree zero, an octave, or twelve
+divisions. A degree maps through its Tuning; degree values are not MIDI note
+numbers or semitones.
+
+The initial kinds are:
+
+- `equal_divisions`, with required positive u32 `divisions` and no `ratios`
+  field. It splits Period Ratio logarithmically evenly. Period Ratio is not
+  restricted to two. For example, 12-TET uses reference 440 Hz, reference
+  degree 69, period `2/1`, and 12 divisions; 13 equal divisions of a `3/1`
+  period are also valid. Canonical Project data stores the compact definition,
+  not a calculated Ratio list.
+- `ratios`, with required non-empty ordered `ratios` array and no `divisions`
+  field. Entry index is the within-period degree. The array begins at one,
+  rises strictly, and remains below the period endpoint. No sorting, duplicate
+  removal, or approximation occurs during normalization. Rational and real
+  Ratio values may coexist. Its degree count `N` is the array length.
+
+For example, a just major scale may store `1/1`, `9/8`, `5/4`, `4/3`, `3/2`,
+`5/3`, and `15/8` with an octave period `2/1`:
+
+```json
+{
+  "kind": "ratios",
+  "name": "Just Major Scale",
+  "reference_hz": 261.6255653005986,
+  "reference_degree": "0",
+  "period_ratio": {"kind":"rational","value":"2/1"},
+  "ratios": [
+    {"kind":"rational","value":"1/1"},
+    {"kind":"rational","value":"9/8"},
+    {"kind":"rational","value":"5/4"},
+    {"kind":"rational","value":"4/3"},
+    {"kind":"rational","value":"3/2"},
+    {"kind":"rational","value":"5/3"},
+    {"kind":"rational","value":"15/8"}
+  ]
+}
+```
+
+### Runtime Tuning conversion and pitch resolution
+
+The existing Runtime `Tuning` stores f64 ratios and returns Pure frequency
+results. Project Rational Ratios are converted to f64 only when constructing
+that Runtime value. `equal_divisions` likewise generates its runtime Ratio
+list then. Project JSON retains the authored Ratio kinds and values; Runtime
+conversion is not written back. The Runtime constructor's constraints still
+apply after conversion: the reference frequency must be finite and positive,
+the period finite and greater than one, the ratio list non-empty, its first
+entry exactly one in Runtime f64, every entry positive and below the period,
+and entries strictly ascending. For equal divisions, the number must be
+positive and allocation failure is an error. No fixed maximum division count
+is specified here; a Runtime resource cap may reject excessive allocation,
+never silently shorten the scale. A mathematically positive Rational that
+converts to zero or infinity, or a Rational period that converts to `<= 1`,
+also fails Runtime validation; no alternate approximation is substituted.
+
+For `degree` and `reference_degree`, relative degree is computed in a wider
+integer domain. With `N` degrees per period, Euclidean division gives period
+index `q = floor((degree-reference_degree)/N)` and within-period index
+`r = (degree-reference_degree) mod N`, with `0 <= r < N`, including for
+negative degrees. Frequency follows the existing rule:
+
+```text
+frequency = reference_hz * period_ratio^q * ratios[r]
+```
+
+The implementation uses floating-point exponentiation and is Pure, not Exact.
+Non-finite, non-positive, or unrepresentable output is an error, not clamped.
+An absolute-Hertz Pitch is used directly and does not require Tuning for its
+frequency. A Degree Pitch requires a resolved Tuning.
+
+Scala SCL/KBM or other external tuning formats are not Project Format
+dependencies; any interchange is a separate import/export concern.
+
+### Tempo Map and Tempo Change
+
+A Tempo Map is stored in the root `tempo_maps` map, keyed by its logical ID
+without repeating that ID in its value. It has canonical field order `name`,
+`description`, `base_bpm`, `changes`. The optional display fields are strings;
+`base_bpm` is required positive Rational text; `changes` is an ordered array
+that may be omitted on input (equivalent to empty) and is always emitted by
+canonical serialization. Sample rate is not repeated: Runtime TempoMap uses
+`settings.sample_rate`.
+
+Each Tempo Change has required Rational `at` beat position and positive
+Rational `bpm`, in that order. The `bpm` applies from `at` onward. Change
+positions must be in strict ascending order; equal positions are invalid.
+Normalization does not sort them or remove redundant equal-BPM changes. Tempo
+Changes have no persistent IDs initially. The map is piecewise constant, with
+no ramps or interpolation fields.
+
+Negative change positions are valid. `base_bpm` applies before the first
+change, not necessarily at beat zero; a change at or before zero controls the
+tempo from its own position onward. After the final change, its BPM continues
+without a finite clip boundary. With no changes, the base BPM applies
+everywhere. Beat zero is absolute time zero. Existing TempoMap behavior uses
+Rational segment integration and nearest-even rounding for its integer frame
+result, and is Exact.
+
+### Time Position
+
+An absolute Placement uses a tagged Time Position. Canonical field order puts
+`kind` first; the Beat variant orders `tempo_map` before `value`:
+
+```json
+{"kind":"beat","tempo_map":"main","value":"16/1"}
+{"kind":"seconds","value":"8/1"}
+{"kind":"frame","value":"384000"}
+```
+
+`beat.value` is a Rational and requires an explicit Tempo Map ID. `seconds.value`
+is Rational seconds and needs no map. `frame.value` is signed i64 decimal text
+and needs no map. All three allow negative positions. Canonicalization retains
+the authored kind; it does not rewrite beat or seconds placements as frames.
+The `tempo_map` used by a beat Placement determines that Placement's absolute
+time only; it does not implicitly select the Sequence's performance map.
+
+Child Sequence Instance `start` remains a parent-relative Rational beat, not
+a Time Position.
+
+### Placement, performance tempo, and origin
+
+Sequence audio generation conceptually has three independent inputs:
+
+- Placement: a Time Position on the common timeline.
+- Performance Tempo Map: the map converting the flattened Sequence's relative
+  beats to elapsed time.
+- Tempo Origin: a Rational beat position on that performance map corresponding
+  to the Sequence's relative beat zero.
+
+There is no separate Global/Local tempo engine or `mode` field. One common
+conversion rule supports both. Placement and performance maps may differ;
+map coordinates are never implicitly transferred between maps. An explicit
+nonzero Tempo Origin is valid even when the maps match.
+
+Tempo Origin may be omitted. Resolve it only after Placement and the
+Performance Tempo Map are resolved:
+
+| Placement | Relationship to Performance Map | Default Tempo Origin |
+| --- | --- | --- |
+| `beat` | Same resolved logical Tempo Map ID | Placement beat value |
+| `beat` | Different resolved Tempo Map ID | `0/1` |
+| `seconds` | Any | `0/1` |
+| `frame` | Any | `0/1` |
+
+Same-map identity is based on resolved logical ID, not content equality.
+Explicit `0/1` remains distinguishable from omission. An explicit origin
+overrides this rule. Resolution results are not written back by normalization.
+This is a relational resolution default, not a fixed serialization default.
+
+The Sequence Renderer JSON structure that carries these values is not yet
+defined. The conceptual examples below show the fields only, not a complete
+Renderer schema:
+
+```json
+{
+  "placement": {"kind":"beat","tempo_map":"main","value":"16/1"},
+  "tempo_map": "main",
+  "tempo_origin": "16/1"
+}
+```
+
+For Global Tempo, placement and performance use the same map and origin is
+the placement beat. The elapsed map time then becomes `T(a+b)-T(a)` and the
+final absolute position reduces to `T(a+b)`. For Local Tempo, placement may
+use `main` while performance uses another map and origin `0/1`. These are
+examples of the shared rule, not special modes.
+
+### Absolute frame mapping and rounding
+
+Let `T(x)` be the unrounded Rational absolute seconds at beat `x` in the
+Performance Tempo Map; let `a` be Tempo Origin, `b` the flattened relative
+beat, `p` the unrounded absolute seconds for Placement, and `S` Project sample
+rate. Placement maps to `p` as follows: Beat Placement uses its named
+Placement Tempo Map's `T_placement(value)`; Seconds Placement uses its
+Rational value directly; Frame Placement uses `value/S`. Then:
+
+```text
+F(b) = roundEven(S * [p + T(a + b) - T(a)])
+```
+
+If Placement is a frame `f`, its exact time is `f/S`; equivalent computation
+may remain in Rational frame coordinates. If placement and performance maps
+match and `a` is the placement beat, `F(b)` must agree with existing
+`TempoMap::frame_at(a+b)`. Do not separately round Placement and elapsed
+Sequence time and then add them.
+
+Round only the final absolute frame position, once, using nearest-even. For
+example, `roundEven(10.4 + 0.4) = 11`; rounding each part first would produce
+the wrong result. Negative values use the same tie rule. Tempo segment
+integration across changes remains Rational and Exact; no f64 fallback,
+wrapping overflow, saturation, or position clamping is allowed.
+
+For a flattened note with onset `b`, Duration `d`, and Gate `g`, calculate
+absolute endpoints independently:
+
+```text
+start_frame = F(b)
+end_frame   = F(b + d)
+gate_frame  = F(b + g)
+duration_frames = end_frame - start_frame
+gate_frames     = gate_frame - start_frame
+```
+
+Do not independently round the Duration or Gate length. This preserves shared
+absolute boundaries and handles tempo changes crossed by a note. A positive
+Rational duration or gate may map to zero frames; preserve the event and zero
+length, do not force one frame or delete it. A renderer may reject such a
+value if its own contract requires positive frame length; a structured
+warning is possible. Frame-position and intermediate Rational overflow are
+errors.
+
+### Resolution precedence and when context is required
+
+Resolve Tuning and Performance Tempo Map independently, in this order:
+
+1. Explicit Sequence Renderer selection.
+2. `defaults` on the top-level Sequence Definition being rendered.
+3. Project root `defaults`.
+
+An invalid explicit reference is an error and never falls back to a lower
+priority. Unresolved required context is an error; no implicit 12-TET, 440 Hz
+reference, or 120 BPM is supplied. The selected values are not written back
+into Project data. A beat Placement's Tempo Map is resolved independently
+from the Performance Tempo Map.
+
+A Tuning is required when at least one expanded Note Event has a Degree Pitch.
+An empty Sequence or a sequence containing only valid Hertz pitches does not
+require a Tuning merely for frequency resolution. A malformed explicit
+Tuning reference remains invalid even when no Degree Pitch uses it. A Hertz
+Pitch is never passed through Tuning.
+
+A Performance Tempo Map is required to turn beat coordinates into absolute
+time, including note positions and any Sequence Length needed to determine
+render extent. A beat Placement also requires its explicitly named Placement
+Tempo Map. A seconds or frame Placement has no such Placement-map dependency,
+but beat-domain Sequence content may still require a Performance Map. The
+precise output/extent behavior for an empty Sequence is a Sequence Renderer
+design question.
+
+Children's Sequence Definition defaults do not override the top-level
+Sequence's resolved Tuning or Performance Tempo Map. A child Definition's
+defaults apply when that Definition itself is the top-level rendered
+Sequence. To use different tunings or tempos at once, use separate Sequence
+Renderers and combine their Audio in the DSP graph.
+
+### Meter and future tempo curves
+
+Meter does not change the quarter-note beat unit. For example, one bar of 7/8
+is `7/2` beats. No Meter Map or bar fields are included in these initial
+definitions. A future Meter Map may support score display, bar editing,
+meter changes, compound/irregular meter and beat grouping; it may be separate
+from Tempo Map. Its storage and schema are not decided.
+
+Tempo ramps and continuous curves are excluded. Future design may consider
+interpolation of BPM by beat, seconds-per-beat by beat, or tempo by absolute
+time, and their integration and Exactness implications. External programs may
+generate a dense Tempo Change list; the base Tempo Map receives no curve-only
+fields.
+
+### Compatibility with existing `functone-seq`
+
+The current `TempoMap` stores a Project-like sample rate, exact rational BPM
+and ordered changes; it accepts negative change positions, rejects unordered
+or duplicate positions, applies base BPM before the first change, integrates
+piecewise Rational frame durations, maps beat zero to frame zero, and rounds
+the final `frame_at()` result once to nearest-even. It is Exact. Pitch currently
+uses the `Pitch::ScaleDegree(i64)` variant rather than a separate ScaleDegree
+newtype. `Tuning`
+stores f64 ratios, validates positive reference frequency and period greater
+than one, validates a nonempty strictly ascending ratio list starting at one,
+and classifies degree-to-Hertz evaluation as Pure. Equal divisions are
+generated at Runtime with `powf`. `NoteEvent` already enforces positive
+Duration and Gate, Gate no longer than Duration, finite amplitude, and
+positive finite Hertz pitch. `NoteSequence::plan()` independently maps onset,
+note end, and gate end through `frame_at()`.
+
+Two API gaps remain; this design does not change them. First, `frame_at()`
+returns rounded `FramePosition`, and `frames_between()` subtracts rounded
+absolute endpoints. Neither exposes the unrounded Rational time/frame value
+needed for arbitrary fractional Placement plus performance offset with one
+final absolute rounding. A future API may expose checked unrounded Rational
+frame coordinates without changing existing method semantics; any wider
+intermediate type must also be designed because current Rational arithmetic
+can overflow. Second, `NoteSequence::plan()` currently requires a `&Tuning`
+even for an empty sequence or Hertz-only pitches. Supporting the Project rule
+that Tuning is required only for Degree pitches may need an API that accepts
+optional tuning or separates pitch resolution. `ScheduledNote` can represent
+equal rounded start/end frames, but voice renderers may impose stricter
+requirements. These are future API questions, not implemented changes.
+
+### Project example
+
+This Project excerpt combines an explicit equal-division Tuning, Tempo Map,
+and musical Sequence. It contains no Voice Graph or Render Target and is not
+renderable by itself. Sequence Renderer binding and use are specified later.
+
+```json
+{
+  "format_version": 1,
+  "settings": {
+    "sample_rate": 48000
+  },
+  "defaults": {
+    "tuning": "edo12",
+    "tempo_map": "main"
+  },
+  "tunings": {
+    "edo12": {
+      "kind": "equal_divisions",
+      "name": "12-TET",
+      "reference_hz": 440.0,
+      "reference_degree": "0",
+      "period_ratio": {"kind":"rational","value":"2/1"},
+      "divisions": 12
+    }
+  },
+  "tempo_maps": {
+    "main": {
+      "base_bpm": "120/1",
+      "changes": [
+        {
+          "at": "8/1",
+          "bpm": "90/1"
+        }
+      ]
+    }
+  },
+  "sequences": {
+    "melody": {
+      "length": "4/1",
+      "notes": [
+        {
+          "id": "n1",
+          "start": "0/1",
+          "duration": "1/1",
+          "gate": "3/4",
+          "pitch": {"kind":"degree","value":"0"},
+          "amplitude": 0.8
+        }
+      ],
+      "instances": []
+    }
+  },
+  "assets": {},
+  "graphs": {},
+  "targets": {}
+}
+```
+
+The Tuning, Tempo Map, Time Position, and Sequence default decisions are
+specified here; Ratio conversion details, the complete Sequence Renderer
+schema, and changes needed to runtime APIs are design/implementation work.

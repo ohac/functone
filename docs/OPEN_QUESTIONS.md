@@ -10,9 +10,9 @@ types and half-open ranges, PCM16/24 conversion, and sine input validation.
 
 Before project milestones:
 - M5.1 concrete Project Data Model, schema, and Rust type boundaries.
-- Remaining component schemas for Tuning, Tempo Map, Asset, and Render Target;
-  Sequence tuning/tempo attachment and resolution; full Graph Operation
-  schemas, target instantiation/reference and cross-target sharing.
+- Remaining component schemas for Asset and Render Target; Sequence Renderer
+  schema and runtime wiring; full Graph Operation schemas, target
+  instantiation/reference and cross-target sharing.
 - Metadata export settings and output-container metadata encoding.
 - Project Format compatibility and migration policy; complete JSON Schema
   publication process after component structures are specified.
@@ -65,14 +65,23 @@ Before project milestones:
   integrate with voice planning, resolved pitch, and release-tail rendering.
 - Runtime limits for hierarchy depth, expanded event count, memory, and
   computation, including preflight estimates and diagnostic behavior.
-- Effective tuning selection precedence among Project default, Sequence
-  Definition and use-site.
-- Sequence placement coordinate types and how a beat placement names its
-  Tempo Map. Performance map versus placement map references and origin
-  resolution need concrete validation rules; negative placement positions and
-  mapping boundary/rounding semantics remain open.
-- Whether/how multiple tempo maps are assigned to audio-producing units and
-  how finite output length is chosen for release tails.
+- Exact comparison rules for mixed Rational/f64 Tuning Ratios before Runtime
+  conversion, while retaining authored numeric kinds and rejecting
+  post-conversion collisions. Candidate: compare each f64 as its exact binary
+  rational value rather than first converting Rational to f64.
+- Runtime limits for large Tuning division/ratio counts and allocations; no
+  Project-level arbitrary cap is selected.
+- API for exposing the unrounded Rational time/frame position needed to
+  combine fractional Placement with Performance Tempo and round the final
+  absolute frame once, including any wider intermediate than current
+  Rational. Existing `TempoMap::frame_at()` semantics remain unchanged.
+- Adapting `NoteSequence::plan()` so Tuning is optional for empty or
+  Hertz-only sequences, and ensuring renderers handle notes that round to
+  zero-frame Duration or Gate without silent correction.
+- Exact output-extent behavior for an empty Sequence and complete
+  Sequence-Renderer schema/wiring for Placement, Performance Tempo Map,
+  Tempo Origin, and graph attributes.
+- Future continuous tempo curves and Meter Map schema/interaction.
 - Note-to-Graph parameter/port mapping representation and how Per-note Voice
   expansion fits the future Runtime DAG expansion.
 - Sequence-aware instrument contracts for stateful cross-note behavior,

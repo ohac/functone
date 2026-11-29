@@ -167,7 +167,9 @@ reusable definitions, independent instances, typed ports and static
 parameters; hierarchical definitions are intended to expand to the existing
 flat runtime DAG. Sequence Definition, Note Event and Sequence Instance
 structures, ordering, transform rules and hierarchy expansion semantics are
-specified, but are not implemented. Tuning/tempo resolution and note-to-graph
+specified, but are not implemented. Tuning, Tempo Map, Ratio, Time Position,
+default resolution and absolute-frame rounding policies are also specified;
+Sequence Renderer wiring, runtime time-coordinate APIs and note-to-graph
 mapping remain open. Persistent named IDs, per-kind namespaces,
 structured references, and separate definition/instance provenance are
 documented policies; detailed schemas and resolution are still being designed.

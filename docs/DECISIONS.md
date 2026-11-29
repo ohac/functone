@@ -161,25 +161,41 @@
 - Hierarchical sequences expand into a flat beat-based note list before
   applying tempo and tuning. One applicable Tempo Map is used for a voice
   rendering unit; per-level tempo inheritance/warping is excluded. Multiple
-  maps and tunings may exist in a Project. An audio-producing unit resolves
-  one effective tuning; unresolved tuning is an error, never implicit 12-TET.
-  Project default, Definition-level selection, and use-site selection are
-  candidates, but precedence is left for model design.
+  maps and tunings may exist in a Project. Renderer selection overrides the
+  top-level Sequence defaults, which override Project defaults; each is
+  resolved independently and invalid explicit references do not fall back.
+  Tuning is required only to resolve Degree pitches; beat-to-time conversion
+  requires a Performance Tempo Map. No implicit 12-TET, 440 Hz reference, or
+  120 BPM fallback is allowed.
+- Project Tuning Definitions use explicit `equal_divisions` or `ratios` kind,
+  positive reference frequency, signed reference degree, and a tagged
+  Rational-or-f64 Ratio representation. Equal divisions keep their compact
+  form in Project data; explicit ratio arrays retain order and source numeric
+  kinds. Runtime conversion to f64 occurs without writing back. The existing
+  frequency mapping remains Pure. Tempo Maps contain positive Rational
+  `base_bpm` and strictly increasing Rational Tempo Changes, apply base BPM
+  before the first change including for negative beats, and continue the last
+  tempo indefinitely. They are Exact and obtain sample rate from Project
+  settings.
 - Tuning degrees transpose by scale steps, not semitones. Absolute-Hz notes
   are not implicitly converted into degrees for a degree transpose. Neither
   the model nor MIDI note numbers require 12-TET; MIDI remains an external
   interchange format.
-- Musical sequence position is distinct from placement on the common
-  timeline. Placement may ultimately be in beats (with an explicit Tempo Map),
-  absolute time, or sample frames. Performance Tempo Map and its reference
-  origin are distinct from placement coordinates. The conceptual time mapping
-  is `T(a+b)-T(a)` for relative beat `b` and map reference origin `a`.
-  Global tempo uses a position on the map as origin; local tempo normally uses
-  its beginning. These are usage modes, not separate engines. Beat positions
-  cannot be transferred between maps implicitly. Initially, hierarchy is
-  expanded first and tempo is applied afterward; differently timed sources
-  meet on the common frame timeline. Negative-time, boundary, and rounding
-  details remain open.
+- Musical position remains distinct from common-timeline Placement. Placement
+  is explicitly Beat (with a Tempo Map ID), Rational Seconds, or signed frame.
+  Performance Tempo Map and Tempo Origin are separate from Placement. For map
+  time `T`, origin `a`, relative beat `b`, and unrounded Placement time `p`,
+  absolute frame is `roundEven(S * [p + T(a+b) - T(a)])`. Same-map beat
+  placement defaults origin to its beat; different-map beat, seconds, or
+  frame placement defaults origin to zero. Explicit origin wins, and omitted
+  versus explicit zero remains distinct. Same-map uses resolved logical ID,
+  not content identity. Global and Local are uses of one formula. Hierarchy
+  expands first; different tempo contexts meet on the integer frame timeline.
+  Duration and Gate use independently mapped absolute endpoints. Only the
+  final absolute frame coordinate is rounded once to nearest-even. 0-frame
+  results remain valid and are not forced to one frame. The precise
+  pre-rounded API needed to compose arbitrary Placement and performance time
+  remains an implementation question.
 - Sequence Definition Length is distinct from note-event extent and rendered
   Audio Length. Audio may extend beyond Sequence Length because of release;
   repeated sequence boundaries do not implicitly truncate tails. Events

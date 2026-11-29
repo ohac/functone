@@ -82,14 +82,30 @@ audio tails. These hierarchical Project structures are specified but not yet
 implemented; `functone-seq` currently supplies the flat note/tuning/tempo and
 per-note voice foundation.
 
-Tempo and tuning are project resources, not global DSP state. A voice-rendering
-unit resolves one effective tuning, with missing tuning an error rather than
-an implicit equal-temperament fallback. Musical sequence coordinates are
-separate from timeline placement; placement may later be beat/map-relative,
-absolute time, or frame-based. A performance tempo map and its origin are
-separate from placement. For map time function T and relative beat b, elapsed
-time is conceptually T(a+b)-T(a). Multiple maps can coexist, but a beat
-coordinate is never implicitly reinterpreted by another map.
+Tempo and tuning are project resources, not global DSP state. Renderer
+selection resolves before top-level Sequence defaults, then Project defaults;
+Tuning and Performance Tempo Map resolve independently. A Tuning is required
+for Degree pitches but not an empty or Hertz-only sequence. Beat-to-time
+conversion requires a Tempo Map. There are no implicit equal-temperament,
+440 Hz, or 120 BPM defaults. Project tunings use explicit equal-division or
+period-ratio definitions and retain whether each ratio was authored as
+Rational or f64; Runtime Tuning remains f64/Pure. Tempo Maps remain
+piecewise-constant Rational/Exact and use the Project sample rate.
+
+Musical beats, Rational seconds, and integer frame coordinates are distinct.
+Placement is a tagged beat (with explicit map), seconds, or frame position;
+the Performance Tempo Map and its Rational origin are separate. For map time
+`T`, origin `a`, relative beat `b`, Placement time `p`, and sample rate `S`,
+the absolute frame is `roundEven(S * [p + T(a+b) - T(a)])`. Origin defaults to
+the Placement beat only when the resolved beat Placement and Performance Map
+share the same logical map ID; otherwise it defaults to zero. Explicit origin
+wins, and omitted versus explicit zero is retained. One formula covers Global
+and Local tempo. Only the final absolute frame position is rounded to
+nearest-even; Duration and Gate are differences between independently mapped
+absolute endpoints. No intermediate frame rounding or implicit map
+reinterpretation is allowed. `TempoMap::frame_at()` currently exposes only a
+rounded frame, so an exact unrounded coordinate API may be needed; the runtime
+API change is not implemented.
 
 The initial sound-generation strategy creates one instance of a normal graph
 per note and mixes each positioned voice. A note-to-graph mapping explicitly

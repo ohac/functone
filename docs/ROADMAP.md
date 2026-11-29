@@ -79,17 +79,19 @@ Argument and Binding policies are also specified there, including typed
 values, lexical Parameter references, explicit Constant Control, and no
 implicit conversion. Sequence Definition, Note Event and Sequence Instance
 schemas are now specified, including ordered persistent IDs, rational beat
-transforms, and deterministic hierarchy expansion semantics. No project
-crate, serializer, deserializer, graph expansion, CLI or WASM API is
-introduced. Before implementation, decide individual Operation schemas and
-the full Operation Catalog, concrete ID/Rust types, source provenance
-mappings, duplicate-key parsing and semantic diagnostics. Numeric policy is
-settled for
+transforms, and deterministic hierarchy expansion semantics. Tuning, Tempo
+Map, Ratio, Sequence defaults, Time Position, Placement/Performance
+map/origin resolution, and final absolute-frame rounding are specified as
+well. No project crate, serializer, deserializer, graph expansion, CLI or
+WASM API is introduced. Before implementation, decide individual Operation
+schemas and the full Operation Catalog, concrete ID/Rust types, source
+provenance mappings, duplicate-key parsing and semantic diagnostics. Numeric
+policy is settled for
 i64/u64 strings, Rational strings, lossless finite f64 round trips including
 signed zero, explicit Runtime quantization, deterministic canonical formatting
 and separation from Render Keys; concrete reader/writer choices and remaining
-component-specific field encodings remain open. Sequence tuning/tempo
-references and resolution, note-to-graph mapping and voice planning, as well
+component-specific field encodings remain open. Sequence Renderer schema and
+runtime time-coordinate API, note-to-graph mapping and voice planning, as well
 as other component schemas, remain open. Also decide unknown-field
 compatibility and migrations, remaining references and physical layout,
 assets/Git LFS, and Project vs Presentation vs Workspace persistence. Static
