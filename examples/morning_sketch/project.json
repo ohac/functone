@@ -1,0 +1,1321 @@
+{
+  "format_version": 1,
+  "metadata": {
+    "name": "Morning Sketch",
+    "description": "A compact 32-beat sequence and graph integration example."
+  },
+  "settings": {
+    "sample_rate": 48000
+  },
+  "defaults": {
+    "tuning": "edo12",
+    "tempo_map": "main"
+  },
+  "tunings": {
+    "edo12": {
+      "kind": "equal_divisions",
+      "name": "12-TET",
+      "reference_hz": 440.0,
+      "reference_degree": "69",
+      "period_ratio": {
+        "kind": "rational",
+        "value": "2/1"
+      },
+      "divisions": 12
+    }
+  },
+  "tempo_maps": {
+    "main": {
+      "name": "Main Tempo",
+      "base_bpm": "120/1",
+      "changes": [
+        {
+          "at": "16/1",
+          "bpm": "100/1"
+        }
+      ]
+    }
+  },
+  "sequences": {
+    "bass": {
+      "name": "Bass",
+      "length": "32/1",
+      "notes": [],
+      "instances": [
+        {
+          "id": "phrase_01",
+          "sequence": "bass_phrase",
+          "start": "0/1",
+          "transpose": "0",
+          "time_scale": "1/1",
+          "amplitude_scale": 1.0,
+          "repeat": 1
+        },
+        {
+          "id": "phrase_02",
+          "sequence": "bass_phrase",
+          "start": "8/1",
+          "transpose": "0",
+          "time_scale": "1/1",
+          "amplitude_scale": 1.0,
+          "repeat": 1
+        },
+        {
+          "id": "phrase_03",
+          "sequence": "bass_phrase",
+          "start": "16/1",
+          "transpose": "5",
+          "time_scale": "1/1",
+          "amplitude_scale": 1.0,
+          "repeat": 1
+        },
+        {
+          "id": "phrase_04",
+          "sequence": "bass_phrase",
+          "start": "24/1",
+          "transpose": "0",
+          "time_scale": "1/1",
+          "amplitude_scale": 1.0,
+          "repeat": 1
+        }
+      ]
+    },
+    "bass_phrase": {
+      "name": "Bass phrase",
+      "length": "8/1",
+      "notes": [
+        {
+          "id": "b01",
+          "start": "0/1",
+          "duration": "2/1",
+          "gate": "3/2",
+          "pitch": {
+            "kind": "degree",
+            "value": "45"
+          },
+          "amplitude": 0.58
+        },
+        {
+          "id": "b02",
+          "start": "2/1",
+          "duration": "2/1",
+          "gate": "3/2",
+          "pitch": {
+            "kind": "degree",
+            "value": "45"
+          },
+          "amplitude": 0.52
+        },
+        {
+          "id": "b03",
+          "start": "4/1",
+          "duration": "2/1",
+          "gate": "3/2",
+          "pitch": {
+            "kind": "degree",
+            "value": "48"
+          },
+          "amplitude": 0.6
+        },
+        {
+          "id": "b04",
+          "start": "6/1",
+          "duration": "2/1",
+          "gate": "3/2",
+          "pitch": {
+            "kind": "degree",
+            "value": "43"
+          },
+          "amplitude": 0.54
+        }
+      ],
+      "instances": []
+    },
+    "kick": {
+      "name": "Kick",
+      "length": "32/1",
+      "notes": [],
+      "instances": [
+        {
+          "id": "pattern",
+          "sequence": "kick_pattern",
+          "start": "0/1",
+          "transpose": "0",
+          "time_scale": "1/1",
+          "amplitude_scale": 1.0,
+          "repeat": 8
+        }
+      ]
+    },
+    "kick_pattern": {
+      "name": "Kick pattern",
+      "length": "4/1",
+      "notes": [
+        {
+          "id": "k01",
+          "start": "0/1",
+          "duration": "1/4",
+          "gate": "1/8",
+          "pitch": {
+            "kind": "hertz",
+            "value": 440.0
+          },
+          "amplitude": 0.9
+        },
+        {
+          "id": "k02",
+          "start": "2/1",
+          "duration": "1/4",
+          "gate": "1/8",
+          "pitch": {
+            "kind": "hertz",
+            "value": 440.0
+          },
+          "amplitude": 0.78
+        }
+      ],
+      "instances": []
+    },
+    "melody": {
+      "name": "Melody",
+      "length": "32/1",
+      "notes": [],
+      "instances": [
+        {
+          "id": "phrase_01",
+          "sequence": "melody_phrase",
+          "start": "0/1",
+          "transpose": "0",
+          "time_scale": "1/1",
+          "amplitude_scale": 1.0,
+          "repeat": 1
+        },
+        {
+          "id": "phrase_02",
+          "sequence": "melody_phrase",
+          "start": "8/1",
+          "transpose": "5",
+          "time_scale": "1/1",
+          "amplitude_scale": 1.0,
+          "repeat": 1
+        },
+        {
+          "id": "phrase_03",
+          "sequence": "melody_phrase",
+          "start": "16/1",
+          "transpose": "0",
+          "time_scale": "1/1",
+          "amplitude_scale": 1.0,
+          "repeat": 1
+        },
+        {
+          "id": "phrase_04",
+          "sequence": "melody_phrase",
+          "start": "24/1",
+          "transpose": "5",
+          "time_scale": "1/1",
+          "amplitude_scale": 1.0,
+          "repeat": 1
+        }
+      ]
+    },
+    "melody_phrase": {
+      "name": "Melody phrase",
+      "length": "8/1",
+      "notes": [
+        {
+          "id": "m01",
+          "start": "0/1",
+          "duration": "1/1",
+          "gate": "3/4",
+          "pitch": {
+            "kind": "degree",
+            "value": "69"
+          },
+          "amplitude": 0.8
+        },
+        {
+          "id": "m02",
+          "start": "1/1",
+          "duration": "1/1",
+          "gate": "3/4",
+          "pitch": {
+            "kind": "degree",
+            "value": "72"
+          },
+          "amplitude": 0.72
+        },
+        {
+          "id": "m03",
+          "start": "2/1",
+          "duration": "1/1",
+          "gate": "3/4",
+          "pitch": {
+            "kind": "degree",
+            "value": "76"
+          },
+          "amplitude": 0.82
+        },
+        {
+          "id": "m04",
+          "start": "3/1",
+          "duration": "1/1",
+          "gate": "3/4",
+          "pitch": {
+            "kind": "degree",
+            "value": "74"
+          },
+          "amplitude": 0.7
+        },
+        {
+          "id": "m05",
+          "start": "4/1",
+          "duration": "1/1",
+          "gate": "3/4",
+          "pitch": {
+            "kind": "degree",
+            "value": "72"
+          },
+          "amplitude": 0.76
+        },
+        {
+          "id": "m06",
+          "start": "5/1",
+          "duration": "1/1",
+          "gate": "3/4",
+          "pitch": {
+            "kind": "degree",
+            "value": "71"
+          },
+          "amplitude": 0.68
+        },
+        {
+          "id": "m07",
+          "start": "6/1",
+          "duration": "1/1",
+          "gate": "3/4",
+          "pitch": {
+            "kind": "degree",
+            "value": "69"
+          },
+          "amplitude": 0.74
+        },
+        {
+          "id": "m08",
+          "start": "7/1",
+          "duration": "1/1",
+          "gate": "3/4",
+          "pitch": {
+            "kind": "degree",
+            "value": "64"
+          },
+          "amplitude": 0.88
+        }
+      ],
+      "instances": []
+    },
+    "snare": {
+      "name": "Snare",
+      "length": "32/1",
+      "notes": [],
+      "instances": [
+        {
+          "id": "pattern",
+          "sequence": "snare_pattern",
+          "start": "0/1",
+          "transpose": "0",
+          "time_scale": "1/1",
+          "amplitude_scale": 1.0,
+          "repeat": 8
+        }
+      ]
+    },
+    "snare_pattern": {
+      "name": "Snare pattern",
+      "length": "4/1",
+      "notes": [
+        {
+          "id": "s01",
+          "start": "1/1",
+          "duration": "1/4",
+          "gate": "1/8",
+          "pitch": {
+            "kind": "hertz",
+            "value": 440.0
+          },
+          "amplitude": 0.68
+        },
+        {
+          "id": "s02",
+          "start": "3/1",
+          "duration": "1/4",
+          "gate": "1/8",
+          "pitch": {
+            "kind": "hertz",
+            "value": 440.0
+          },
+          "amplitude": 0.74
+        }
+      ],
+      "instances": []
+    }
+  },
+  "assets": {
+    "kick": {
+      "kind": "audio",
+      "name": "Synthetic Kick",
+      "description": "Deterministically generated damped low-frequency test pulse.",
+      "path": "assets/kick.wav",
+      "format": "wav",
+      "file_hash": "sha256:fad4ebc6683e2bcd57edfee9cca84961ec0f41af03435a4e1912175468d36d16"
+    },
+    "snare": {
+      "kind": "audio",
+      "name": "Synthetic Snare",
+      "description": "Deterministically generated decaying noise-and-tone test hit.",
+      "path": "assets/snare.wav",
+      "format": "wav",
+      "file_hash": "sha256:d0e694fde72cbc91ec585ec312537db03b0dffa13892085dc34d281f7755ba2d"
+    }
+  },
+  "graphs": {
+    "bass_voice": {
+      "name": "Bass Voice",
+      "parameters": {
+        "amplitude": {
+          "type": {
+            "kind": "f64"
+          }
+        },
+        "frames": {
+          "type": {
+            "kind": "frame_count"
+          }
+        },
+        "frequency_hz": {
+          "type": {
+            "kind": "f64"
+          }
+        }
+      },
+      "inputs": {},
+      "nodes": {
+        "tone": {
+          "kind": "primitive",
+          "op": "sine",
+          "parameters": {
+            "amplitude": {
+              "kind": "parameter",
+              "parameter": "amplitude"
+            },
+            "frames": {
+              "kind": "parameter",
+              "parameter": "frames"
+            },
+            "frequency_hz": {
+              "kind": "parameter",
+              "parameter": "frequency_hz"
+            },
+            "phase_cycles": {
+              "kind": "literal",
+              "value": 0.0
+            }
+          },
+          "inputs": {}
+        }
+      },
+      "outputs": {
+        "audio": {
+          "type": {
+            "kind": "audio"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "tone",
+            "port": "audio"
+          }
+        }
+      }
+    },
+    "drum_voice": {
+      "name": "Drum Voice",
+      "parameters": {
+        "asset": {
+          "type": {
+            "kind": "asset_ref"
+          }
+        },
+        "frames": {
+          "type": {
+            "kind": "frame_count"
+          }
+        }
+      },
+      "inputs": {
+        "amplitude": {
+          "type": {
+            "kind": "control"
+          }
+        }
+      },
+      "nodes": {
+        "sample": {
+          "kind": "primitive",
+          "op": "asset_sampler",
+          "parameters": {
+            "asset": {
+              "kind": "parameter",
+              "parameter": "asset"
+            },
+            "interpolation": {
+              "kind": "literal",
+              "value": "linear"
+            },
+            "loop_mode": {
+              "kind": "literal",
+              "value": {
+                "kind": "one_shot"
+              }
+            },
+            "output_frames": {
+              "kind": "parameter",
+              "parameter": "frames"
+            },
+            "output_start": {
+              "kind": "literal",
+              "value": "0"
+            }
+          },
+          "inputs": {
+            "amplitude": {
+              "kind": "graph_input",
+              "input": "amplitude"
+            },
+            "playback_rate": {
+              "kind": "constant",
+              "value": {
+                "kind": "literal",
+                "value": 1.0
+              }
+            }
+          }
+        }
+      },
+      "outputs": {
+        "audio": {
+          "type": {
+            "kind": "audio"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "sample",
+            "port": "audio"
+          }
+        }
+      }
+    },
+    "melody_voice": {
+      "name": "Melody Voice",
+      "parameters": {
+        "frames": {
+          "type": {
+            "kind": "frame_count"
+          }
+        }
+      },
+      "inputs": {
+        "amplitude": {
+          "type": {
+            "kind": "control"
+          }
+        },
+        "frequency_hz": {
+          "type": {
+            "kind": "control"
+          }
+        },
+        "gate": {
+          "type": {
+            "kind": "control"
+          }
+        }
+      },
+      "nodes": {
+        "oscillator": {
+          "kind": "primitive",
+          "op": "controlled_sine",
+          "parameters": {
+            "frames": {
+              "kind": "parameter",
+              "parameter": "frames"
+            },
+            "phase_cycles": {
+              "kind": "literal",
+              "value": 0.0
+            }
+          },
+          "inputs": {
+            "amplitude": {
+              "kind": "graph_input",
+              "input": "amplitude"
+            },
+            "frequency_hz": {
+              "kind": "graph_input",
+              "input": "frequency_hz"
+            }
+          }
+        },
+        "shaped": {
+          "kind": "primitive",
+          "op": "control_gain",
+          "parameters": {},
+          "inputs": {
+            "audio": {
+              "kind": "node_output",
+              "node": "oscillator",
+              "port": "audio"
+            },
+            "gain": {
+              "kind": "graph_input",
+              "input": "gate"
+            }
+          }
+        }
+      },
+      "outputs": {
+        "audio": {
+          "type": {
+            "kind": "audio"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "shaped",
+            "port": "audio"
+          }
+        }
+      }
+    },
+    "song": {
+      "name": "Morning Sketch Song Graph",
+      "parameters": {},
+      "inputs": {},
+      "nodes": {
+        "automation": {
+          "kind": "primitive",
+          "op": "control_source",
+          "parameters": {
+            "definition": {
+              "kind": "literal",
+              "value": {
+                "kind": "curve",
+                "time": {
+                  "kind": "beat",
+                  "tempo_map": "main"
+                },
+                "points": [
+                  {
+                    "at": "0/1",
+                    "value": 0.8,
+                    "interpolation": "linear"
+                  },
+                  {
+                    "at": "2/1",
+                    "value": 1.0,
+                    "interpolation": "step"
+                  },
+                  {
+                    "at": "28/1",
+                    "value": 1.0,
+                    "interpolation": "linear"
+                  },
+                  {
+                    "at": "32/1",
+                    "value": 0.0,
+                    "interpolation": "step"
+                  }
+                ]
+              }
+            }
+          },
+          "inputs": {}
+        },
+        "bass": {
+          "kind": "sequence_renderer",
+          "mode": "per_note",
+          "sequence": {
+            "kind": "literal",
+            "value": "bass"
+          },
+          "placement": {
+            "kind": "literal",
+            "value": {
+              "kind": "frame",
+              "value": "0"
+            }
+          },
+          "transpose": {
+            "kind": "literal",
+            "value": "0"
+          },
+          "time_scale": {
+            "kind": "literal",
+            "value": "1/1"
+          },
+          "amplitude_scale": {
+            "kind": "literal",
+            "value": 1.0
+          },
+          "repeat": {
+            "kind": "literal",
+            "value": 1
+          },
+          "output_channels": {
+            "kind": "literal",
+            "value": 1
+          },
+          "voice": {
+            "graph": "bass_voice",
+            "output": "audio",
+            "arguments": {
+              "amplitude": {
+                "kind": "note_field",
+                "field": "amplitude"
+              },
+              "frames": {
+                "kind": "note_field",
+                "field": "gate_frames"
+              },
+              "frequency_hz": {
+                "kind": "note_field",
+                "field": "frequency_hz"
+              }
+            },
+            "inputs": {}
+          }
+        },
+        "biquad": {
+          "kind": "primitive",
+          "op": "biquad",
+          "parameters": {
+            "kind": {
+              "kind": "literal",
+              "value": "low_pass"
+            }
+          },
+          "inputs": {
+            "audio": {
+              "kind": "node_output",
+              "node": "mix",
+              "port": "audio"
+            },
+            "frequency_hz": {
+              "kind": "constant",
+              "value": {
+                "kind": "literal",
+                "value": 1800.0
+              }
+            },
+            "gain_db": {
+              "kind": "constant",
+              "value": {
+                "kind": "literal",
+                "value": 0.0
+              }
+            },
+            "q": {
+              "kind": "constant",
+              "value": {
+                "kind": "literal",
+                "value": 0.7071067811865476
+              }
+            },
+            "slope": {
+              "kind": "constant",
+              "value": {
+                "kind": "literal",
+                "value": 1.0
+              }
+            }
+          }
+        },
+        "compressor": {
+          "kind": "primitive",
+          "op": "compressor",
+          "parameters": {
+            "attack": {
+              "kind": "literal",
+              "value": "480"
+            },
+            "external_sidechain": {
+              "kind": "literal",
+              "value": false
+            },
+            "knee": {
+              "kind": "literal",
+              "value": {
+                "kind": "hard"
+              }
+            },
+            "lookahead": {
+              "kind": "literal",
+              "value": "0"
+            },
+            "ratio": {
+              "kind": "literal",
+              "value": 2.0
+            },
+            "release": {
+              "kind": "literal",
+              "value": "4800"
+            }
+          },
+          "inputs": {
+            "audio": {
+              "kind": "node_output",
+              "node": "biquad",
+              "port": "audio"
+            },
+            "makeup_db": {
+              "kind": "constant",
+              "value": {
+                "kind": "literal",
+                "value": 0.0
+              }
+            },
+            "threshold_dbfs": {
+              "kind": "constant",
+              "value": {
+                "kind": "literal",
+                "value": -12.0
+              }
+            }
+          }
+        },
+        "kick": {
+          "kind": "sequence_renderer",
+          "mode": "per_note",
+          "sequence": {
+            "kind": "literal",
+            "value": "kick"
+          },
+          "placement": {
+            "kind": "literal",
+            "value": {
+              "kind": "frame",
+              "value": "0"
+            }
+          },
+          "transpose": {
+            "kind": "literal",
+            "value": "0"
+          },
+          "time_scale": {
+            "kind": "literal",
+            "value": "1/1"
+          },
+          "amplitude_scale": {
+            "kind": "literal",
+            "value": 1.0
+          },
+          "repeat": {
+            "kind": "literal",
+            "value": 1
+          },
+          "output_channels": {
+            "kind": "literal",
+            "value": 1
+          },
+          "voice": {
+            "graph": "drum_voice",
+            "output": "audio",
+            "arguments": {
+              "asset": {
+                "kind": "literal",
+                "value": "kick"
+              },
+              "frames": {
+                "kind": "literal",
+                "value": "10000"
+              }
+            },
+            "inputs": {
+              "amplitude": {
+                "kind": "constant",
+                "value": {
+                  "kind": "note_field",
+                  "field": "amplitude"
+                }
+              }
+            }
+          }
+        },
+        "loudness": {
+          "kind": "primitive",
+          "op": "analyze",
+          "parameters": {
+            "analysis_kind": {
+              "kind": "literal",
+              "value": "loudness"
+            },
+            "layout": {
+              "kind": "literal",
+              "value": "stereo"
+            }
+          },
+          "inputs": {
+            "audio": {
+              "kind": "node_output",
+              "node": "master_gain",
+              "port": "audio"
+            }
+          }
+        },
+        "master_gain": {
+          "kind": "primitive",
+          "op": "control_gain",
+          "parameters": {},
+          "inputs": {
+            "audio": {
+              "kind": "node_output",
+              "node": "compressor",
+              "port": "audio"
+            },
+            "gain": {
+              "kind": "node_output",
+              "node": "automation",
+              "port": "control"
+            }
+          }
+        },
+        "melody": {
+          "kind": "sequence_renderer",
+          "mode": "per_note",
+          "sequence": {
+            "kind": "literal",
+            "value": "melody"
+          },
+          "placement": {
+            "kind": "literal",
+            "value": {
+              "kind": "frame",
+              "value": "0"
+            }
+          },
+          "transpose": {
+            "kind": "literal",
+            "value": "0"
+          },
+          "time_scale": {
+            "kind": "literal",
+            "value": "1/1"
+          },
+          "amplitude_scale": {
+            "kind": "literal",
+            "value": 1.0
+          },
+          "repeat": {
+            "kind": "literal",
+            "value": 1
+          },
+          "output_channels": {
+            "kind": "literal",
+            "value": 1
+          },
+          "voice": {
+            "graph": "melody_voice",
+            "output": "audio",
+            "arguments": {
+              "frames": {
+                "kind": "note_field",
+                "field": "duration_frames"
+              }
+            },
+            "inputs": {
+              "amplitude": {
+                "kind": "constant",
+                "value": {
+                  "kind": "note_field",
+                  "field": "amplitude"
+                }
+              },
+              "frequency_hz": {
+                "kind": "constant",
+                "value": {
+                  "kind": "note_field",
+                  "field": "frequency_hz"
+                }
+              },
+              "gate": {
+                "kind": "note_gate"
+              }
+            }
+          }
+        },
+        "mix": {
+          "kind": "primitive",
+          "op": "mix_matrix",
+          "parameters": {
+            "matrix": {
+              "kind": "literal",
+              "value": [
+                [
+                  0.65,
+                  0.55,
+                  0.55,
+                  0.35
+                ],
+                [
+                  0.4,
+                  0.55,
+                  0.55,
+                  0.55
+                ]
+              ]
+            }
+          },
+          "inputs": {
+            "audio": [
+              {
+                "kind": "node_output",
+                "node": "melody",
+                "port": "audio"
+              },
+              {
+                "kind": "node_output",
+                "node": "bass",
+                "port": "audio"
+              },
+              {
+                "kind": "node_output",
+                "node": "kick",
+                "port": "audio"
+              },
+              {
+                "kind": "node_output",
+                "node": "snare",
+                "port": "audio"
+              }
+            ]
+          }
+        },
+        "peaks": {
+          "kind": "primitive",
+          "op": "analyze",
+          "parameters": {
+            "analysis_kind": {
+              "kind": "literal",
+              "value": "peaks"
+            }
+          },
+          "inputs": {
+            "audio": {
+              "kind": "node_output",
+              "node": "master_gain",
+              "port": "audio"
+            }
+          }
+        },
+        "snare": {
+          "kind": "sequence_renderer",
+          "mode": "per_note",
+          "sequence": {
+            "kind": "literal",
+            "value": "snare"
+          },
+          "placement": {
+            "kind": "literal",
+            "value": {
+              "kind": "frame",
+              "value": "0"
+            }
+          },
+          "transpose": {
+            "kind": "literal",
+            "value": "0"
+          },
+          "time_scale": {
+            "kind": "literal",
+            "value": "1/1"
+          },
+          "amplitude_scale": {
+            "kind": "literal",
+            "value": 1.0
+          },
+          "repeat": {
+            "kind": "literal",
+            "value": 1
+          },
+          "output_channels": {
+            "kind": "literal",
+            "value": 1
+          },
+          "voice": {
+            "graph": "drum_voice",
+            "output": "audio",
+            "arguments": {
+              "asset": {
+                "kind": "literal",
+                "value": "snare"
+              },
+              "frames": {
+                "kind": "literal",
+                "value": "10000"
+              }
+            },
+            "inputs": {
+              "amplitude": {
+                "kind": "constant",
+                "value": {
+                  "kind": "note_field",
+                  "field": "amplitude"
+                }
+              }
+            }
+          }
+        }
+      },
+      "outputs": {
+        "automation": {
+          "type": {
+            "kind": "control"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "automation",
+            "port": "control"
+          }
+        },
+        "bass": {
+          "type": {
+            "kind": "audio"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "bass",
+            "port": "audio"
+          }
+        },
+        "kick": {
+          "type": {
+            "kind": "audio"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "kick",
+            "port": "audio"
+          }
+        },
+        "loudness": {
+          "type": {
+            "kind": "analysis",
+            "analysis_kind": "loudness"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "loudness",
+            "port": "analysis"
+          }
+        },
+        "master": {
+          "type": {
+            "kind": "audio"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "master_gain",
+            "port": "audio"
+          }
+        },
+        "melody": {
+          "type": {
+            "kind": "audio"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "melody",
+            "port": "audio"
+          }
+        },
+        "peaks": {
+          "type": {
+            "kind": "analysis",
+            "analysis_kind": "peaks"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "peaks",
+            "port": "analysis"
+          }
+        },
+        "snare": {
+          "type": {
+            "kind": "audio"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "snare",
+            "port": "audio"
+          }
+        }
+      }
+    }
+  },
+  "targets": {
+    "performance": {
+      "name": "Performance",
+      "graph": "song",
+      "arguments": {},
+      "inputs": {},
+      "outputs": {
+        "automation": {
+          "port": "automation",
+          "export": {
+            "kind": "control_json"
+          }
+        },
+        "bass": {
+          "port": "bass",
+          "export": {
+            "kind": "wav",
+            "pcm_format": "pcm24",
+            "range": {
+              "kind": "explicit",
+              "start": {
+                "kind": "frame",
+                "value": "0"
+              },
+              "end": {
+                "kind": "beat",
+                "tempo_map": "main",
+                "value": "32/1"
+              }
+            },
+            "clipping": "warn",
+            "dither": {
+              "kind": "none"
+            }
+          }
+        },
+        "distribution": {
+          "port": "master",
+          "export": {
+            "kind": "wav",
+            "pcm_format": "pcm16",
+            "range": {
+              "kind": "native"
+            },
+            "clipping": "warn",
+            "dither": {
+              "kind": "none"
+            },
+            "metadata": {
+              "title": "Morning Sketch",
+              "artist": "Functone Example Project",
+              "comment": "Synthetic sample project; not rendered by current Functone Project APIs."
+            }
+          }
+        },
+        "kick": {
+          "port": "kick",
+          "export": {
+            "kind": "wav",
+            "pcm_format": "pcm24",
+            "range": {
+              "kind": "explicit",
+              "start": {
+                "kind": "frame",
+                "value": "0"
+              },
+              "end": {
+                "kind": "beat",
+                "tempo_map": "main",
+                "value": "32/1"
+              }
+            },
+            "clipping": "warn",
+            "dither": {
+              "kind": "none"
+            }
+          }
+        },
+        "loudness": {
+          "port": "loudness",
+          "export": {
+            "kind": "analysis_json"
+          }
+        },
+        "master": {
+          "port": "master",
+          "export": {
+            "kind": "wav",
+            "pcm_format": "pcm24",
+            "range": {
+              "kind": "native"
+            },
+            "clipping": "warn",
+            "dither": {
+              "kind": "none"
+            },
+            "metadata": {
+              "title": "Morning Sketch",
+              "artist": "Functone Example Project",
+              "comment": "Synthetic sample project; not rendered by current Functone Project APIs."
+            }
+          }
+        },
+        "melody": {
+          "port": "melody",
+          "export": {
+            "kind": "wav",
+            "pcm_format": "pcm24",
+            "range": {
+              "kind": "explicit",
+              "start": {
+                "kind": "frame",
+                "value": "0"
+              },
+              "end": {
+                "kind": "beat",
+                "tempo_map": "main",
+                "value": "32/1"
+              }
+            },
+            "clipping": "warn",
+            "dither": {
+              "kind": "none"
+            }
+          }
+        },
+        "peaks": {
+          "port": "peaks",
+          "export": {
+            "kind": "analysis_json"
+          }
+        },
+        "snare": {
+          "port": "snare",
+          "export": {
+            "kind": "wav",
+            "pcm_format": "pcm24",
+            "range": {
+              "kind": "explicit",
+              "start": {
+                "kind": "frame",
+                "value": "0"
+              },
+              "end": {
+                "kind": "beat",
+                "tempo_map": "main",
+                "value": "32/1"
+              }
+            },
+            "clipping": "warn",
+            "dither": {
+              "kind": "none"
+            }
+          }
+        }
+      }
+    }
+  }
+}

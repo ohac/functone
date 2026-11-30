@@ -2720,3 +2720,13 @@ in-progress Project is not the same as being renderable or publishable.
 Diagnostic codes, severities, validation phases and CLI exit codes remain for
 the validation and M5.2 host design; this section does not define an error
 type or implementation.
+
+### Integrated example project
+
+[`examples/morning_sketch/`](../examples/morning_sketch/README.md) contains a
+design-stage integrated Project using the current sequence, tuning, tempo,
+Control, Asset, Operation Catalog, Render Target and Export decisions. It
+includes deterministic synthetic WAV fixtures and records static validation
+results. It is an example and future integration-test fixture, not evidence
+that Project loading, Runtime lowering or full-project rendering has been
+implemented.
