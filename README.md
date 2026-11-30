@@ -181,6 +181,11 @@ resolution and file loading remain host-side work. Persistent named IDs,
 per-kind namespaces, structured references, and
 separate definition/instance provenance are documented policies; detailed
 schemas and resolution are still being designed.
+Render Targets now define one top-level graph instance with selected typed
+outputs and optional WAV, Control JSON or Analysis JSON export. Export range,
+PCM/clipping/dither/metadata and filename rules are specified; multi-output
+runtime sessions, file publication, metadata writing and artifact serializers
+remain future implementation work.
 Numeric policy distinguishes lossless Project values from explicit Runtime
 quantization and keeps canonical JSON independent from Render Keys. See
 [architecture](docs/ARCHITECTURE.md#project-data-and-serialization-policy-m51),

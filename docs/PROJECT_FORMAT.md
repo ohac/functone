@@ -96,20 +96,21 @@ reusable definitions and no targets. The canonical empty Project is:
 ## Render targets and output metadata
 
 `targets` names render requests; the Project does not require a fixed `master`,
-`main`, or Entry Point. A target may ultimately instantiate a graph with
+`main`, or Entry Point. A Target instantiates a graph with
 arguments and select a public output, including Audio, Control, or Analysis
-outputs. Target internals are not specified. Whether targets instantiate
-definitions directly or refer to separate top-level instances, and how
-multiple targets share an instance (especially with Impure processing),
-remain open.
+outputs. Each Target defines one independent top-level Graph Instance;
+multiple outputs of that Target share it. Separate Targets remain separate
+logical instances. Target arguments, input bindings, named outputs and their
+optional artifact exports are specified in the Render Target section below.
 
 Project metadata and metadata embedded into an exported audio file are
 different. A Project may describe multiple works, source assets, or a library;
-its `name` is not automatically an output title. Future target/export settings
-may hold Title, Artist, Album, Copyright, Comment, or Genre. Such metadata
-must not change DSP Render Keys or AudioHash. Rendering PCM is conceptually
-separate from file encoding and metadata chunk writing. WAV RIFF LIST/INFO,
-BWF, field coverage, and encoding details are future work.
+its `name` is not automatically an output title. WAV Export may carry
+Title, Artist, Album, Copyright, Comment, and Genre metadata. Such metadata
+must not change DSP Render Keys or AudioHash. Rendering PCM is separate from
+file encoding and metadata chunk writing. RIFF INFO writing and interoperable
+text encoding require implementation work; BWF and other container metadata
+remain future work.
 
 ## Outside the Project root model
 
@@ -136,11 +137,13 @@ The complete schema is deferred until component schemas are designed.
 
 ## Deferred details
 
-Render Target internals; remaining Sequence Renderer fields and runtime
-time-conversion API; compatibility/migrations; external manifests; target
-sharing; exported-file metadata; complete Operation Catalog; full details of
+remaining Sequence Renderer fields and runtime time-conversion API;
+compatibility/migrations; external manifests; explicit cross-Target instance
+sharing; complete Operation Catalog; full details of
 semantic/reference and built-in structured Parameter Types; enum edge cases;
-and semantic validation diagnostics remain open. Asset logical definition,
+multi-output Runtime session API; exact Control/Analysis Artifact payloads;
+safe artifact publication and Render Report schema; and semantic validation
+diagnostics remain open. Asset logical definition,
 path and File Hash policy, WAV source integration, and Sampler project
 interfaces are specified below; physical project-root resolution and Asset
 loading are M5.2 design/implementation work. M5.1 is not complete.
@@ -2225,3 +2228,488 @@ Runtime conversion and target renderability remain distinct. Stable diagnostic
 codes and validation phases are deferred to the diagnostics design. A complete
 Asset JSON Schema, physical resolver and file-loading implementation are not
 defined by this document.
+
+## Render Target and Render Artifact Export
+
+### Rendering and export stages
+
+The execution model separates Graph Instantiation, Signal Rendering, and
+Artifact Export. A Render Target is a Project-layer request that instantiates
+one Graph Definition and selects its public outputs. Export converts an
+already-rendered typed signal into a file artifact; it is not part of the DSP
+graph or required to obtain a rendered result. Audio, Control and Analysis
+outputs can be consumed in memory without exporting a file. No master graph,
+bus, track, reserved entry point or default Target is required.
+
+### Render Target and top-level Graph Instance
+
+Targets are entries in the root `targets` map keyed by Target ID; the ID is
+not duplicated in the value. Canonical fixed field order is:
+
+1. `name` — optional display name.
+2. `description` — optional description.
+3. `graph` — required Graph Definition ID.
+4. `arguments` — Static Bindings for public Parameters.
+5. `inputs` — Signal Bindings for public Input Ports.
+6. `outputs` — named Target Output map.
+
+Input may omit `arguments`, `inputs` or `outputs`, treating each omission as
+an empty map; canonical output emits all three. There is no root `instances`
+map. A Target constructs one logical top-level Graph Instance. Its selected
+outputs share that instance. Different Targets remain distinct instances even
+when graph and bindings are equal; no explicit cross-Target instance sharing
+is defined. Cache reuse between instances follows existing Exact/Pure/Impure
+rules and does not change instance identity.
+
+Target `arguments` use Static Binding but permit only `literal`, because a
+Target has no containing Graph scope. `parameter` and `note_field` are invalid
+there. Graph Parameter defaults and constraints apply as for Graph Instances;
+an invalid explicit binding never falls back to a default. Target `inputs`
+permit only `constant` Signal Binding whose nested Static Binding is `literal`.
+Other bindings (`parameter`, `note_field`, `graph_input`, `node_output`, and
+`note_gate`) have no scope at Target level. Graph Input defaults still apply.
+Assets and complex Control Definitions enter through ordinary wrapper Graphs
+using operations such as `audio_source` and `control_source`, not a Target-only
+binding form.
+
+An empty Target, including one with empty `outputs`, can be saved as an
+in-progress definition. It does not implicitly select every Graph output.
+Whether malformed references are saveable versus merely unrunnable follows
+the still-pending semantic validation policy.
+
+### Target Outputs and render sessions
+
+`outputs` is a map keyed by persistent Target Output IDs, independent from the
+referenced Graph Output Port ID. Canonical serialization sorts this map by
+ASCII ID; this is not evaluation order. Each Output has fixed field order:
+
+1. `name` — optional display name.
+2. `description` — optional description.
+3. `port` — required public Graph Output Port ID.
+4. `export` — optional Artifact Export configuration.
+
+The signal type is inherited from the Graph Definition; it is not repeated.
+Multiple Target Outputs may select the same public Port, including the same
+Audio Port with distinct WAV settings. They receive the same rendered signal
+from one Target session, and only their separate Export steps differ.
+
+One selected set of Outputs is evaluated in a single render session. A Runtime
+Node used by multiple selected outputs is evaluated once in that session, and
+all outputs of that Node evaluation are retained as one bundle. This includes
+Impure Nodes: session-local reuse is required and is distinct from persistent
+cache reuse. Across Target sessions, the current cache rules apply; the current
+cache excludes Impure values. Output completion order and Target ID order do
+not define signal evaluation or Mix ordering. This is the conceptual policy
+for any cross-session or future durable cache; the shipped `MemoryRenderCache`
+is process-memory only, and no durable cross-run Render Cache is implemented.
+
+Execution resolves the dependency closure of the selected Outputs. An
+unselected Target or a node/Asset not needed by those outputs does not by
+itself block that request. Selecting several Outputs evaluates the union of
+their dependencies once per session. Whole-Project structural/semantic
+validation policy remains distinct and is still being designed.
+
+The current `AudioGraph` evaluates one requested `(NodeId, PortId)` per public
+render call. A call evaluates each dependency once and captures all outputs
+returned by each Node, but a second call starts another evaluation. Its
+`MemoryRenderCache` is process-memory only and does not persist Impure values;
+no durable cross-run Render Cache is currently implemented. Supporting a
+Target with several selected outputs, while guaranteeing same-session Impure
+sharing, therefore needs a multi-output/session API or equivalent
+orchestration layer. The current Runtime cache and Render Key semantics need
+no change. This API is a future requirement, not implemented here.
+
+### Export configuration and typed results
+
+`export` is optional. Without it, the selected typed Runtime result is returned
+directly (Audio as `PositionedAudio`, Control as `ControlSignal`, Analysis as
+`AnalysisData`). No format is silently chosen or added during canonical save.
+Initial explicit Export kinds and compatible Port Types are:
+
+| Export `kind` | Required Port Type | Artifact |
+| --- | --- | --- |
+| `wav` | Audio | PCM16/PCM24 RIFF/WAVE file |
+| `control_json` | Control | versioned Control JSON data |
+| `analysis_json` | Analysis | versioned Analysis JSON data |
+
+Type mismatch is an error; Export does not convert Audio/Control/Analysis
+types. CSV, TSV, images, HTML and compressed audio are future formats.
+
+An Export may have an optional `filename`, a logical single file name rather
+than a directory or absolute path. Actual destination directory and file I/O
+belong to the caller (CLI, GUI, WASM host, or another client). Extension must
+match Export kind; no implicit renaming occurs. When omitted, the name is
+derived as `TargetID.OutputID.Extension`, with `wav` for WAV and `json` for
+either JSON Export (for example `album_version.loudness.json`). The derived
+name is not written back to Project JSON. Explicit names remain distinguishable
+from derived names.
+
+Filenames reject absolute, drive, UNC, directory/traversal, URL, home or
+environment-expanded paths; separators, empty names, `.`/`..` and NUL are
+invalid. Unicode is retained without normalization or case conversion.
+Logical filename validation is separate from platform-specific reserved
+names, invalid characters and case-collision checks.
+
+### WAV Export
+
+WAV Export has fixed canonical field order `kind`, `filename`, `pcm_format`,
+`range`, `clipping`, `dither`, `metadata`. `kind` is `wav`; `filename` and
+`metadata` are optional. Fixed defaults are `pcm_format: pcm24`,
+`range: {"kind":"native"}`, `clipping: "warn"`, and
+`dither: {"kind":"none"}`. Canonical output makes these defaults explicit;
+an empty metadata object is omitted. For example:
+
+```json
+{
+  "kind": "wav",
+  "pcm_format": "pcm24",
+  "range": {
+    "kind": "native"
+  },
+  "clipping": "warn",
+  "dither": {
+    "kind": "none"
+  }
+}
+```
+
+Only `pcm16` and `pcm24` are initially supported. Export uses Project
+`settings.sample_rate` and the rendered Audio's channel count. Existing
+Q4.28-to-PCM nearest-even rounding and integer-range saturation are preserved.
+The encoder interleaves channel samples and does no channel mapping. No
+resampling, channel conversion, gain, normalization, limiting or dither is
+implicit. WAV Float32, PCM32 and RF64 are future extensions.
+
+The existing encoder writes a minimal PCM RIFF/WAVE header and data chunk; it
+does not write metadata. It bounds channel count to `u16`, data size to RIFF's
+`u32` chunk/size fields, and checks byte-rate arithmetic. Oversized artifacts
+must fail explicitly; RF64 is not silently substituted. An AudioBuffer with
+positive channel count and zero frames is accepted and encodes a zero-length
+data chunk (44-byte minimal WAV); broader reader interoperability remains an
+implementation concern.
+
+### Export Range
+
+Range is post-render extraction/padding from the completed `PositionedAudio`;
+it does not change DSP render extent, state initialization or internal
+processing. Range objects are tagged as `native`, `from_zero` or `explicit`.
+The fixed default is `native`.
+
+`native` exports exactly the buffer samples. A negative start does not crop
+them, and a positive start does not cause leading silence to be added. WAV's
+first sample is the first buffer sample, so an ordinary WAV does not preserve
+the original signed timeline start. A future Render Report may expose it.
+
+`from_zero` exports the interval from frame zero to the positioned buffer's
+end. A positive buffer start gets leading silence; content before zero is
+cropped. The resulting interval is `[0, max(0, end))`; if all audio ends at or
+before zero, this is a zero-frame result.
+
+`explicit` has required `start` and `end` Time Positions in fixed order after
+`kind`; these use the existing Frame/Seconds/Beat forms and common timeline
+rules. Convert both absolute endpoints with existing Rational time arithmetic
+and nearest-even rounding, then take the half-open frame interval `[start,
+end)`. Negative endpoints are allowed. An end before start in unrounded time
+is invalid; endpoint rounding to the same frame is a valid zero-frame range.
+Missing portions of the requested interval are silence, and samples outside
+it are excluded. Resolved frame positions are never written back. Multiple
+stems can opt into the same explicit range; native ranges remain independent.
+Cross-output `match_port` range dependencies are not in the initial format.
+
+The conceptual order is Graph Instance construction, Runtime signal render,
+range extraction/padding, optional clipping policy, PCM conversion, then WAV
+construction. Changing only Export Range must not change DSP state or require
+re-rendering when the Runtime result is reusable.
+
+### Clipping and dither
+
+`clipping` is `error`, `warn` or `allow`, defaulting to `warn`. It addresses
+final PCM-format conversion, not internal Q4.28 arithmetic saturation and not
+merely whether a sample is above nominal full scale before integer rounding.
+`error` rejects when nearest-even conversion produces an integer outside the
+chosen PCM range before saturation. `warn` emits a structured diagnostic and
+then uses the existing saturating conversion. `allow` explicitly permits that
+saturation; an optional report may include counts. Existing Peak Analysis
+already reports `pcm16_saturation_samples` and `pcm24_saturation_samples`
+using the same rounded conversion boundary, along with over-nominal and
+internal-endpoint counts. An Export wrapper must evaluate only the selected
+range; samples cropped out do not trigger the Export policy. No automatic
+normalization or limiter is implied.
+
+`dither` is an object with `kind`; the only initial valid value is
+`{"kind":"none"}`, also the fixed canonical default. Existing deterministic
+nearest-even quantization is unchanged. Dither is not required initially.
+Future TPDF or other options must be explicit and specify deterministic seed,
+algorithm, amplitude, channel streams, partial-export behavior, clipping
+interaction and cache identity. A future example such as
+`{"kind":"tpdf","seed":"12345"}` is not valid in version 1.
+
+### WAV metadata
+
+Export-level `metadata`, separate from Project metadata, may contain optional
+Unicode strings `title`, `artist`, `album`, `copyright`, `comment`, and
+`genre`. Canonical field order follows that list; an empty object is omitted.
+The intended RIFF LIST/INFO IDs are respectively INAM, IART, IPRD, ICOP, ICMT,
+and IGNR. Nothing is automatically inherited from Project/Graph names or
+timestamps. Metadata-only changes do not affect DSP Render Keys or AudioHash.
+
+UTF-8 is the Project string representation and the preferred metadata bytes,
+but compatibility with software interpreting RIFF INFO text is not guaranteed
+without implementation interoperability checks. Chunk layout, NUL terminator,
+padding, deterministic chunk order and Japanese text compatibility must be
+specified during encoder work. Current `encode_wav` does not support metadata;
+this requires a future core API extension. BWF, iXML and ID3 are future work.
+
+### Control JSON and Analysis JSON
+
+`control_json` and `analysis_json` are independent Artifact formats, not
+Project JSON and not Runtime cache formats. Each starts at its own
+`format_version: 1`; their versions are independent from Project Format,
+Runtime cache and Render Key implementation versions. Both Export objects
+have fixed order `kind`, `filename`; filename is optional. JSON artifacts use
+the shared deterministic UTF-8, finite-f64, signed-zero and Rational rules
+where applicable.
+
+Control JSON preserves the Runtime Control representation as tagged
+`constant`, `curve` or `samples` data in frame coordinates. It does not expand
+Constant or Curve into a finite Samples array. It preserves Step/Linear point
+semantics, ordered values, signed frame positions and the existing endpoint
+behavior. The artifact envelope records `format_version`, `kind: "control"`,
+Project `sample_rate`, and the serialized Runtime `signal`, in that canonical
+field order. Audio Export Range does not apply to Control JSON; arbitrary-range
+per-frame sampling to CSV/TSV is not an initial Export. Example:
+
+```json
+{
+  "format_version": 1,
+  "kind": "control",
+  "sample_rate": 48000,
+  "signal": {
+    "kind": "curve",
+    "time": {
+      "kind": "frame"
+    },
+    "points": [
+      {
+        "at": "0",
+        "value": 0.0,
+        "interpolation": "linear"
+      },
+      {
+        "at": "48000",
+        "value": 1.0,
+        "interpolation": "step"
+      }
+    ]
+  }
+}
+```
+
+The Runtime `ControlSignal` has exactly Constant, Curve (nonempty ordered
+finite-valued Envelope) and Samples variants. Curves hold their endpoint
+values and interpolate in frame coordinates; Samples return zero outside
+their stored range. An exact serialized payload mapping and versioned
+artifact schema are implementation work.
+
+Analysis JSON preserves the existing tagged `AnalysisData` variant and its
+fields rather than inventing measurements or flattening values. Existing
+`AnalysisKind` values are `peaks`, `levels`, `waveform`, `spectrum`,
+`spectrogram`, `noise_floor`, `dynamic_range`, `loudness`, and
+`peak_normalization`. The Analysis JSON envelope records its independent
+version, `kind: "analysis"`, `analysis_kind`, Project sample rate and `data`,
+in that canonical field order.
+Existing per-variant data can include ranges, channel values, waveform bins,
+spectrum magnitudes, spectrogram window starts/magnitudes, distribution
+blocks, loudness windows, or peak-normalization information. It must not
+claim unimplemented metrics. Full per-kind field schemas and exact field
+ordering are deferred to the Operation/Analysis artifact consistency pass.
+
+The existing `Measurement` variants are exactly `Finite(f64)`,
+`NegativeInfinity`, `Unavailable`, and `NotMeasured`. When a Measurement is
+serialized, use tagged objects such as `{"kind":"finite","value":-14.2}`,
+`{"kind":"negative_infinity"}`, `{"kind":"unavailable"}`, and
+`{"kind":"not_measured"}`. Non-finite IEEE JSON numbers are never emitted;
+these tags preserve distinct meanings and are not replaced by null or zero.
+Not every Analysis field is a Measurement, so the existing data type remains
+authoritative.
+
+Existing Analysis exposes exact peaks/levels/waveform and Pure spectral,
+distribution and loudness processing according to their implementations.
+Loudness `true_peak_dbtp` is currently `NotMeasured`; no true-peak value may
+be fabricated. Analysis Output describes its graph signal, not necessarily
+the final exported PCM. Range extraction, silence padding, PCM saturation or
+future dither can make an Artifact differ; Export settings do not silently
+rerun graph Analysis. Post-quantization analysis would be a separate future
+operation.
+
+### Filename protection and publication
+
+An artifact filename is a single logical basename and never contains a
+directory. Before writing, the host must detect output-output collisions and
+refuse to overwrite Project JSON, future split Project definitions, any
+registered Asset (including unused ones), or another output in the same run.
+Protection must account for resolved identity and filesystem aliases such as
+symlinks, hard links and platform case rules, not only path-string equality.
+Registering a Rendered WAV as an Asset does not authorize ordinary export to
+overwrite it. Explicit Asset-update workflows are separate.
+
+Replacing an existing Render Artifact requires explicit host/caller overwrite
+authorization, which is execution policy and not stored in Project JSON. Such
+authorization never overrides protection of Project definitions or Assets.
+All selected outputs should be validated before publication begins. Output
+staging or temporary files are allowed; a failure must not truncate an
+existing valid artifact before replacement succeeds. Atomic single-file
+replacement, safe path resolution and recovery are M5.2 implementation design.
+Atomicity across a set of multiple artifacts is not guaranteed initially, and
+partial publication must be reported accurately.
+
+### Render Artifact, Render Cache and report
+
+Keep typed Runtime signal, signal content hash, DSP Render Key, DSP Render
+Cache, Export configuration, Render Artifact bytes and artifact File Hash
+distinct. PCM format, range, clipping policy, dither, metadata, filename and
+destination are not unconditional DSP Render Key inputs. A reusable Runtime
+signal should be exportable with changed file settings without recomputing DSP.
+An expected artifact cache key could include signal content/effective rate,
+resolved Export Range, encoding, metadata, encoder version and any setting
+that changes bytes or export success. Cache reuse cannot bypass clipping
+checks, validation or publication rules. Artifact caching and Artifact Key
+format remain M5.4+ work; existing DSP Render Keys do not change.
+
+A non-Project Render Report may expose Target/Output IDs, signal type, sample
+rate/channels, original PositionedAudio range, resolved export range, artifact
+length/name/format, signal hash, Render Key, reproducibility, artifact hash,
+clipping counts, cache outcome, diagnostics and success/failure. It can
+preserve the timeline start that WAV itself loses. No Report is saved into
+Project JSON; its full schema and CLI/API presentation remain open.
+
+### Selecting Targets and outputs
+
+Callers explicitly select Target IDs, optionally a subset of that Target's
+Output IDs, or explicitly request all Targets. No reserved default Target,
+implicit output selection, evaluation order from map sorting, or dependency
+between Targets is introduced. Each Target gets its own instance/session; its
+selected outputs share that session. Asset contents are fixed for the
+execution request as previously specified. Cross-Target cache reuse follows
+the current reproducibility classes, and Impure values are not persisted by
+the current cache.
+
+For multiple outputs, validate graph/port references and types, arguments,
+bindings, export kind, filenames/collisions, protected files and overwrite
+authorization before rendering or publication as far as possible. Publish
+only completed files, but report any partial artifact set if a later failure
+occurs. The existing Runtime does not provide multi-file transactionality or
+the Target orchestration API; caller commands, APIs and failure recovery are
+M5.2 work.
+
+### Example Target
+
+This example uses one top-level Graph Instance to provide two WAV encodings of
+the same Audio output, an Audio stem, and an Analysis result. Operation/Graph
+definitions are omitted here; all shown references are expected to resolve.
+
+```json
+{
+  "targets": {
+    "album_version": {
+      "name": "Album Version",
+      "graph": "song",
+      "arguments": {},
+      "inputs": {},
+      "outputs": {
+        "distribution": {
+          "port": "audio",
+          "export": {
+            "kind": "wav",
+            "filename": "morning_sketch_16.wav",
+            "pcm_format": "pcm16",
+            "range": {
+              "kind": "native"
+            },
+            "clipping": "error",
+            "dither": {
+              "kind": "none"
+            },
+            "metadata": {
+              "title": "Morning Sketch",
+              "artist": "Example Artist",
+              "genre": "Jazz"
+            }
+          }
+        },
+        "guitar": {
+          "port": "guitar",
+          "export": {
+            "kind": "wav",
+            "pcm_format": "pcm24",
+            "range": {
+              "kind": "explicit",
+              "start": {
+                "kind": "frame",
+                "value": "0"
+              },
+              "end": {
+                "kind": "beat",
+                "tempo_map": "main",
+                "value": "64/1"
+              }
+            },
+            "clipping": "warn",
+            "dither": {
+              "kind": "none"
+            }
+          }
+        },
+        "loudness": {
+          "port": "loudness",
+          "export": {
+            "kind": "analysis_json"
+          }
+        },
+        "master": {
+          "port": "audio",
+          "export": {
+            "kind": "wav",
+            "filename": "morning_sketch_24.wav",
+            "pcm_format": "pcm24",
+            "range": {
+              "kind": "native"
+            },
+            "clipping": "error",
+            "dither": {
+              "kind": "none"
+            },
+            "metadata": {
+              "title": "Morning Sketch",
+              "artist": "Example Artist",
+              "genre": "Jazz"
+            }
+          }
+        }
+      }
+    }
+  }
+}
+```
+
+The two WAV Outputs share the same Graph result but encode it separately.
+`loudness` exports Graph Analysis, not a measurement of the final WAV bytes.
+The omitted filenames derive to `album_version.guitar.wav` and
+`album_version.loudness.json`. The output directory remains caller-selected.
+
+### Validation and diagnostics
+
+Validation distinguishes Project structure and references, Graph
+renderability, Export compatibility/encoding, and filesystem publication.
+Diagnostics should identify invalid Target/Output IDs, unresolved Graph or
+Port references, missing required arguments/inputs, illegal Target bindings,
+Parameter or Port type mismatches, Export/Port mismatch, unsupported export or
+PCM/dither kind, invalid range/time reference or frame overflow, clipping
+policy rejection, WAV size/channel/rate arithmetic limits, metadata encoding
+limits, malformed or mismatched filename extension, output collisions,
+protected-file overwrite attempts, absent overwrite authorization, encoding or
+write failure, partial publication, and Runtime resource ceilings. Saving an
+in-progress Project is not the same as being renderable or publishable.
+Diagnostic codes, severities, validation phases and CLI exit codes remain for
+the validation and M5.2 host design; this section does not define an error
+type or implementation.

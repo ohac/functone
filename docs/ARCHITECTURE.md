@@ -45,6 +45,19 @@ is a Project expansion path, not a new DSP algorithm. Resolver APIs and
 physical Project-root handling remain future work. See
 [PROJECT_FORMAT.md](PROJECT_FORMAT.md).
 
+Render Targets separate instantiation from output conversion. A Target creates
+one independent top-level Graph Instance; selected Audio, Control or Analysis
+outputs share its render session and can optionally export to WAV, Control
+JSON or Analysis JSON. Export range, PCM settings, clipping, dither, metadata
+and filenames are downstream Artifact settings, not DSP Render Key inputs.
+The current Runtime returns one requested port per public render call (while
+capturing all ports of a node in that call), so a Target session API is still
+needed to guarantee cross-output sharing for Impure nodes. WAV output currently
+supports minimal PCM16/24 RIFF only, without metadata; the `functone-wasm`
+crate currently exposes smoke/test code rather than Project/Artifact APIs.
+Output path safety, file publication and artifact serializers remain future
+work. See [PROJECT_FORMAT.md](PROJECT_FORMAT.md).
+
 ### Graph definitions and composition policy
 
 The future model distinguishes reusable Graph Definitions from Graph

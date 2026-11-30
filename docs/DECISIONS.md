@@ -388,15 +388,15 @@
   Ordering is not evaluation ordering. Empty/in-progress Projects and
   definition-only Projects are valid. `null` is not the same as omission or an
   empty map.
-- No reserved master/entry target exists. Targets conceptually request public
-  outputs of graph instances, potentially Audio, Control or Analysis. Target
-  schema and whether a target instantiates a definition or references a
-  top-level instance remain open; sharing between targets, especially for
-  Impure nodes, also remains open.
-- Project metadata is separate from exported-file metadata. Output title and
-  related fields may later belong to target/export settings and cannot affect
-  DSP Render Keys or AudioHash. Audio rendering is distinct from encoding and
-  metadata chunk writing.
+- No reserved master/entry target exists. Each Target requests one Graph
+  Definition and selected public Audio, Control or Analysis outputs. The Target
+  schema, one top-level instance per Target, and Target Output selection are
+  specified in PROJECT_FORMAT.md. Each Target has an independent logical
+  instance; selected outputs of one Target share its render session.
+- Project metadata is separate from exported-file metadata. WAV Export may
+  specify title and related fields; they cannot affect DSP Render Keys or
+  AudioHash. Audio rendering is distinct from encoding and metadata chunk
+  writing.
 - Initial Project data excludes rendered audio, persistent caches/keys, Git
   state/LFS configuration, runtime/device settings, file watching, UI
   Presentation/Workspace data, and external generator programs. One document
@@ -870,3 +870,93 @@
   above 2^53; asset_sampler lowering; operation-specific diagnostics; and
   Asset-management/Git LFS workflows. No code, Project crate, complete
   Operation Catalog or JSON Schema is introduced by this decision.
+
+## M5.1 — Render Target and Render Artifact Export
+
+- Separate Graph Instantiation, Signal Rendering and Artifact Export. A
+  Target is a root `targets` entry keyed by Target ID, with canonical fields
+  `name`, `description`, `graph`, `arguments`, `inputs`, `outputs`. Omitted
+  argument/input/output maps normalize to empty and canonical output emits all
+  three. A Target makes one independent top-level Graph Instance; its selected
+  outputs share that instance. Distinct Targets do not explicitly share an
+  instance, though existing cache rules may reuse eligible computations.
+- Target arguments permit only literal Static Bindings; Target inputs permit
+  only Constant Signal Bindings whose value is a literal. A Target has no
+  parent Parameter or Graph Input scope. Output IDs are their own persistent
+  namespace and map to public Graph Port IDs without repeating Port Type.
+  Several Target Outputs may choose one Port with different exports.
+- Selected outputs in a single Target session share evaluation results,
+  including results of Impure nodes. This session sharing is distinct from
+  cross-session cache reuse. Existing AudioGraph evaluates one requested output
+  per public call; a single call evaluates each dependency once and captures
+  all outputs of each node, but separate calls rerun Impure nodes. A public
+  multi-output/session evaluation API or equivalent orchestration is required;
+  this does not change existing Render Key/cache semantics. The implemented
+  `MemoryRenderCache` is process-memory only; no durable cross-run Render Cache
+  exists yet.
+- Export is optional: without it, the typed Audio/Control/Analysis Runtime
+  result is returned. Initial Export kinds are `wav` for Audio,
+  `control_json` for Control, and `analysis_json` for Analysis. Type mismatch
+  is an error. Destination directories are caller-selected; optional
+  `filename` is a single logical basename, and omission derives
+  `TargetID.OutputID.Extension` without writing the derived value back.
+- WAV Export fields are ordered `kind`, `filename`, `pcm_format`, `range`,
+  `clipping`, `dither`, `metadata`. Defaults are PCM24, native range, clipping
+  warn and no dither; canonical output materializes these defaults. Only
+  PCM16/24 are initial formats, using existing Q4.28 nearest-even conversion
+  and saturation, Project sample rate and rendered channel count. No implicit
+  rate/channel conversion, gain, normalization, limiter or dither is applied.
+- `native` exports the PositionedAudio buffer as-is and does not preserve its
+  timeline start in ordinary WAV. `from_zero` clips before frame zero and
+  pads missing leading silence; all-pre-zero input yields zero frames.
+  `explicit` converts two required Time Positions to absolute frame endpoints,
+  uses nearest-even conversion and extracts/pads the half-open range. Rounded
+  empty ranges are allowed. Export range is post-render and does not change
+  DSP state or work extent.
+- Clipping `error`, `warn`, `allow` concerns final PCM saturation after
+  nearest-even rounding. Warn reports and saturates; allow explicitly permits
+  saturation; error rejects. Existing Peak Analysis reports PCM16/24
+  saturation counts at this same rounded boundary, but Export must apply the
+  policy to only the selected output range. No normalization/limiter is added.
+  Initial dither is explicit `{"kind":"none"}` only; any future TPDF must
+  define deterministic randomness and cache interaction.
+- WAV Export metadata may contain title, artist, album, copyright, comment and
+  genre, mapped respectively to RIFF INFO INAM/IART/IPRD/ICOP/ICMT/IGNR.
+  Metadata does not affect DSP Render Keys or AudioHash. Project strings are
+  Unicode and UTF-8 is preferred for the chunk, but cross-tool text
+  compatibility is not guaranteed. Current `encode_wav` emits minimal PCM
+  RIFF/WAVE and no metadata; a future encoder extension is required. It accepts
+  positive-channel zero-frame Audio and produces a zero-data RIFF WAV; channel
+  count, RIFF data size and byte-rate arithmetic are checked. RF64 is not
+  silently substituted.
+- `control_json` and `analysis_json` are independent version-1 artifact
+  envelopes. Control JSON preserves Runtime Constant/Curve/Samples in frame
+  coordinates, including existing endpoint behavior and finite f64 bits.
+  Analysis JSON preserves existing tagged `AnalysisData` and `AnalysisKind`;
+  existing `Measurement` is `Finite`, `NegativeInfinity`, `Unavailable`, or
+  `NotMeasured`, represented by tags rather than non-standard JSON numbers,
+  null or zero. Per-kind artifact schemas remain to be aligned in F.8. Current
+  loudness true peak is NotMeasured; no true-peak value is fabricated.
+- Graph Analysis is not implicitly analysis of final exported PCM. Range,
+  padding and PCM conversion can change artifact contents. DSP Render Keys
+  exclude Export format/range/clipping/dither/metadata/filename/destination as
+  unconditional inputs. Artifact caching is a separate future M5.4 concern.
+- Outputs must not overwrite Project definitions, any registered Asset or
+  another output in the same run. Existing artifact replacement requires
+  explicit host authorization, which never overrides those protected files.
+  Detect collisions and aliases (symlinks, hardlinks and platform case rules).
+  Validate before publishing; do not truncate a valid artifact on failed
+  replacement. Safe path handling, temporary files and atomic single-file
+  publication are M5.2 work; multiple artifact publication is not initially
+  transactional. Render Report is generated execution data, not Project data.
+- Current `functone-wasm` exposes only smoke/test code and no Project or
+  artifact API. The CLI writes simple WAV files via the existing encoder but
+  has no Target renderer. Multiple-output session API, range extractor,
+  clipping policy wrapper, metadata encoder, Control/Analysis artifact
+  serializers, output safety and Render Report remain unimplemented.
+- Existing `functone-seq::NoteSequence::render_with` returns a
+  `RenderedSequence` containing one `PositionedAudio` and a reproducibility
+  class; it does not retain the Project's logical Sequence range or export
+  artifacts. Its empty-note case is zero frames at frame zero. Project-level
+  Sequence Renderer extent and any Export range therefore remain orchestration
+  responsibilities, not current `functone-seq` or WAV-encoder behavior.

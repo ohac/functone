@@ -10,9 +10,19 @@ types and half-open ranges, PCM16/24 conversion, and sine input validation.
 
 Before project milestones:
 - M5.1 concrete Project Data Model, schema, and Rust type boundaries.
-- Remaining component schemas for Render Target; full Graph
-  Operation schemas, target instantiation/reference and cross-target sharing.
-- Metadata export settings and output-container metadata encoding.
+- Remaining full Graph Operation schemas and complete Operation Catalog.
+- Multi-output Runtime session API for a Target, including same-session
+  Impure output sharing and failure propagation.
+- Safe artifact path resolution/publication, overwrite policy plumbing,
+  temporary files and recovery; multiple-output publication is not atomic.
+- RIFF LIST/INFO metadata chunk encoding and UTF-8 interoperability; current
+  WAV writer emits PCM16/24 data only.
+- Exact `control_json`/`analysis_json` artifact payload schemas and the
+  per-AnalysisData field encodings/order, including schema/version evolution.
+- Whether an empty-data PCM RIFF WAV is portable across downstream readers;
+  the current encoder emits a zero-frame minimal WAV.
+- Resolved Range extraction, clipping counts/diagnostics, Render Report
+  schema and CLI/WASM/native API surfaces.
 - Project Format compatibility and migration policy; complete JSON Schema
   publication process after component structures are specified.
 - M5.2 manifest/resolved-project model and physical multi-file loading.
