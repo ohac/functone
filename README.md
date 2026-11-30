@@ -174,7 +174,11 @@ including per-note bindings, positioned tails, output extents, cache inputs and
 reproducibility propagation. Project Control Definitions now specify
 Constant, Curve and Samples signals, frame/seconds/beat coordinates,
 conversion and hash semantics; implementation and render orchestration remain
-open. Persistent named IDs, per-kind namespaces, structured references, and
+open. Asset Definitions now specify Project-relative paths, optional raw-file
+SHA-256 verification, the supported WAV PCM16/24 boundary, `asset_ref`,
+`audio_source`, and Project-level `sampler`/`asset_sampler` interfaces;
+resolution and file loading remain host-side work. Persistent named IDs,
+per-kind namespaces, structured references, and
 separate definition/instance provenance are documented policies; detailed
 schemas and resolution are still being designed.
 Numeric policy distinguishes lossless Project values from explicit Runtime

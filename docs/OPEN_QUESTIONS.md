@@ -10,7 +10,7 @@ types and half-open ranges, PCM16/24 conversion, and sine input validation.
 
 Before project milestones:
 - M5.1 concrete Project Data Model, schema, and Rust type boundaries.
-- Remaining component schemas for Asset and Render Target; full Graph
+- Remaining component schemas for Render Target; full Graph
   Operation schemas, target instantiation/reference and cross-target sharing.
 - Metadata export settings and output-container metadata encoding.
 - Project Format compatibility and migration policy; complete JSON Schema
@@ -23,8 +23,8 @@ Before project milestones:
   RFC 8785 is useful; canonical formatting principles and numeric policies
   are specified.
 - Format-version compatibility, migrations and unknown-field handling.
-- Project directory and multi-file references, reference resolution,
-  namespaces, asset storage and Git LFS integration.
+- Project directory and multi-file references, physical Project-root
+  resolution and secure Asset loading, namespaces, and Git LFS integration.
 - Project/Presentation/Workspace boundaries and persistence arrangement.
 - Whether canonical JSON bytes are needed for signatures/export. Render Keys
   remain semantic and independent of serialized bytes regardless.
@@ -38,7 +38,9 @@ Before project milestones:
 - Shared canonicalization API boundaries between Rust Native and WASM and
   JavaScript bridge representations preserving i64/u64, signed zero and f64
   bits; no specific WASM API is chosen.
-- Hash prefixes and Asset content-hash semantics remain M5.3 work.
+- Asset File Hash semantics (optional raw-file SHA-256) are specified in
+  PROJECT_FORMAT.md; M5.3 still owns explicit Asset hash-management workflows
+  and Git LFS integration.
 - Full per-Operation Parameter/Port schemas and the complete Operation
   Catalog, including exact built-in structured Parameter type names, fields,
   and constraints.

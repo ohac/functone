@@ -89,21 +89,25 @@ The Control Definition schema is specified as tagged Constant/Curve/Samples,
 including frame/seconds/beat coordinates, frame-domain interpolation,
 Runtime hash/class behavior and `control_source` mapping. No project crate,
 serializer, deserializer, graph expansion, CLI or WASM API is introduced.
-Before implementation, decide individual Operation
-schemas and the full Operation Catalog, concrete ID/Rust types, source
-provenance mappings, duplicate-key parsing and semantic diagnostics. Numeric
-policy is settled for
+Asset Definition, Project-relative path and optional raw-file SHA-256 policy,
+the initial WAV PCM16/24 boundary, `asset_ref`, `audio_source`, and the
+`sampler`/`asset_sampler` Project interfaces are now specified. This is a
+logical format decision only: secure Asset resolution, decoding orchestration,
+and caching are not implemented; physical root loading remains M5.2 work.
+Before implementation, decide the remaining individual Operation schemas and
+the full Operation Catalog, concrete ID/Rust types, source provenance
+mappings, duplicate-key parsing and semantic diagnostics. Numeric policy is settled for
 i64/u64 strings, Rational strings, lossless finite f64 round trips including
 signed zero, explicit Runtime quantization, deterministic canonical formatting
 and separation from Render Keys; concrete reader/writer choices and remaining
 component-specific field encodings remain open. Runtime time-coordinate and
 render orchestration APIs, Control conversion during graph expansion, and
-target integration remain open, as do other component schemas. Also decide unknown-field
-compatibility and migrations, remaining references and physical layout,
-assets/Git LFS, and Project vs Presentation vs Workspace persistence. Static
-hierarchy is intended to expand into the flat runtime DAG in M5.2. M5.1 root
-design is recorded but component specifications and M5.1 overall are not
-complete.
+target integration remain open, as do other component schemas. Also decide
+unknown-field compatibility and migrations, remaining references and physical
+layout, the remaining Asset Resolver and Git LFS workflows, and Project vs
+Presentation vs Workspace persistence. Static hierarchy is intended to expand
+into the flat runtime DAG in M5.2. M5.1 root design is recorded but component
+specifications and M5.1 overall are not complete.
 - M6: WebUI, playback of rendered outputs, browser WASM subset.
 - M7: HTTP API/MCP, analysis and external harnesses. Machine-readable operations should exist from early milestones, not only M7.
 

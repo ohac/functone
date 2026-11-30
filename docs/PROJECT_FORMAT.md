@@ -136,12 +136,14 @@ The complete schema is deferred until component schemas are designed.
 
 ## Deferred details
 
-Asset and Render Target internals; remaining Sequence Renderer fields and
-runtime time-conversion API; compatibility/migrations; external manifests;
-target sharing; exported-file metadata; complete Operation Catalog; full
-details of semantic/reference and built-in structured Parameter Types; enum
-edge cases; and semantic validation diagnostics remain open. M5.1 is not
-complete.
+Render Target internals; remaining Sequence Renderer fields and runtime
+time-conversion API; compatibility/migrations; external manifests; target
+sharing; exported-file metadata; complete Operation Catalog; full details of
+semantic/reference and built-in structured Parameter Types; enum edge cases;
+and semantic validation diagnostics remain open. Asset logical definition,
+path and File Hash policy, WAV source integration, and Sampler project
+interfaces are specified below; physical project-root resolution and Asset
+loading are M5.2 design/implementation work. M5.1 is not complete.
 
 ## Graph Definition, Node and Port
 
@@ -199,7 +201,7 @@ DSP/runtime functionality:
 
 | Project Operation ID | Existing implementation | Notes |
 | --- | --- | --- |
-| `audio_source` | `AudioOp::Source` / `SourceWithReproducibility` | In-memory source; mapping to project Asset is open. |
+| `audio_source` | `AudioOp::Source` / `SourceWithReproducibility` | Project-layer Asset resolution feeds an in-memory positioned source. |
 | `gain` | `AudioOp::Gain` | Static Q4.28 gain. |
 | `reverse` | `AudioOp::Reverse` | Per-channel frame reversal. |
 | `mix_matrix` | `AudioOp::Mix` | Variable ordered Audio inputs and explicit matrix. |
@@ -210,7 +212,8 @@ DSP/runtime functionality:
 | `control_gain` | `AudioOp::ControlGain` | Audio plus Control; distinct from `gain`. |
 | `fm` | `AudioOp::Fm` | Two Control inputs in the current graph adapter. |
 | `pm` | `AudioOp::Pm` | Two Control inputs in the current graph adapter. |
-| `sampler` | `AudioOp::Sampler` | Audio source and playback/amplitude Controls. |
+| `sampler` | `AudioOp::Sampler` | Project-rate Audio input and playback/amplitude Controls. |
+| `asset_sampler` | Project-layer expansion to `AudioOp::Sampler` | Asset input at its native rate; no separate DSP algorithm. |
 | `noise` | `AudioOp::Noise` | Fixed-seed white noise. |
 | `biquad` | `AudioOp::Biquad` | Audio plus frequency/Q/gain/slope Controls. |
 | `compressor` | `AudioOp::Compressor` | Main Audio, detector Controls and optional sidechain Audio. |
@@ -221,9 +224,10 @@ DSP/runtime functionality:
 
 The catalog will not expose every internal Rust variant as a separate
 operation. The table records candidate mappings, not complete parameter or
-port schemas. `sequence_renderer` is not an existing `AudioOp`; it is a
-project/sequence orchestration role. `audio_source` versus an Asset reference
-also needs later design.
+port schemas. `sequence_renderer` and `asset_sampler` are Project-layer
+orchestration/expansion roles, not existing `AudioOp` variants. Asset lookup
+and decoding are outside DSP; `audio_source` lowers resolved in-memory audio
+to the existing Source operation.
 
 ### Port Types and interface
 
@@ -1799,3 +1803,425 @@ structurally valid Curve may be unrenderable at a given sample rate or Tempo
 Map due to point collisions. Structured diagnostics for malformed kinds,
 values, ordering, missing Tempo Maps, conversion overflow/collisions and
 resource limits follow the existing diagnostics policy.
+
+## Asset Definition, resolution and audio operations
+
+### Asset Definition and identity
+
+An Asset is a declared external input to a Project. Its logical identity,
+location, source bytes, decoded Runtime value, use/placement, render result and
+cache are separate concerns. Asset Definitions live in the root `assets`
+map, keyed by the persistent Asset ID; the ID is not repeated in the value.
+The initial Definition has the following fixed canonical field order:
+
+1. `kind` — required; initially only `audio`.
+2. `name` — optional display string.
+3. `description` — optional string.
+4. `path` — required Project-relative path.
+5. `format` — required format tag; initially `wav` for audio.
+6. `file_hash` — optional expected hash of the source file bytes.
+
+For example:
+
+```json
+{
+  "kind": "audio",
+  "name": "Kick Drum",
+  "description": "Recorded acoustic bass drum",
+  "path": "assets/drums/kick.wav",
+  "format": "wav",
+  "file_hash": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+}
+```
+
+The hash above is illustrative. Asset IDs follow the existing logical-ID
+grammar and are independent of file names, paths and hashes. Multiple IDs may
+refer to the same path or identical content; identical content may also be
+present at distinct paths. Moving or renaming a file need not change graph
+references when the Asset ID remains stable. Names, descriptions, IDs and
+paths are not unconditional DSP Render Key inputs.
+
+### Path and resolver boundary
+
+`path` is a portable logical path relative to the Project root, with `/` as
+the only separator. Unicode path components are allowed and are not case-folded
+or Unicode-normalized. The initial grammar rejects absolute paths, drive or
+UNC paths, parent traversal, URL schemes, home/environment expansion,
+backslashes, empty components, `.` or `..` components, and NUL. An `assets/`
+directory is conventional but not required. Portability diagnostics may flag
+names that cannot be represented on some filesystems or collide under their
+case rules. Physical Project-root selection and multi-file loading are M5.2
+work.
+
+The initial filesystem resolver is confined to the Project: it must reject a
+resolved path that escapes the root, including through symlinks. Lexical path
+validation alone is not an access-control check. Asset retrieval, bytes
+verification, decoding and Runtime-data construction belong to a host-side
+resolver boundary, not `functone-core` or DSP. The Project model does not depend
+on OS filesystem APIs, Git/Git LFS, browser File API, OPFS, IndexedDB, HTTP or
+other network clients. Future explicit resolvers may provide filesystem,
+WASM-host, in-memory, test or content-addressed storage inputs. Resolver traits,
+sync/async behavior, streaming and buffer ownership remain undecided.
+
+### File Hash and decoded audio identity
+
+`file_hash`, when present, uses `sha256:<hex>`: lowercase `sha256`, a colon,
+and exactly 64 lowercase hexadecimal digits in canonical output. SHA-256 is
+computed over the complete raw file byte sequence, with no Functone-specific
+prefix. It is compatible with ordinary `sha256sum` of the same bytes and is
+not a signature or proof of authorship. The field is optional; omission means
+use the content resolved for this render and does not mean “unknown forever”.
+The resolver may calculate the actual hash, but canonical save never inserts
+or updates it implicitly. If an expected hash is present and does not match,
+every dependent render fails. The resolver must not ignore/update the hash,
+substitute silence, or let a prior render cache bypass this check. Explicit
+Asset-management operations to inspect, pin, update or clear a hash are M5.3
+work.
+
+File Hash (source bytes), decoded `AudioHash`, `PositionedAudio`, and DSP
+Render Key are distinct. The existing `AudioHash` is a versioned SHA-256 over
+sample rate, channel count, frame count and planar Q4.28 sample words; it does
+not hash WAV metadata or timeline position. `positioned_hash` additionally
+hashes the start frame. Thus a WAV metadata edit may change File Hash while
+leaving decoded AudioHash unchanged; equal decoded samples at equal rate and
+shape can share the existing audio identity even if encoded differently.
+The Source operation's existing Render Key uses positioned audio identity and
+its operation parameters; the general Render Key also carries sample rate.
+Asset IDs, paths, display metadata and File Hash are not added unconditionally
+to DSP keys. Existing hash encodings and cache rules do not change.
+
+In one render, a resolved Asset's bytes are fixed: the exact byte sequence
+checked against `file_hash` must also be decoded and used. Re-reading a mutable
+path between checking and decoding must not mix versions. This does not promise
+an atomic snapshot across different Asset files. Missing Assets are valid in
+an editable Project, but a target that depends on one cannot render; unrelated
+missing Assets do not block a target. A Git LFS pointer without its materialized
+content is not audio and must not be decoded as WAV. Resolver/CLI LFS detection
+is future work; the Project format has no Git or LFS-specific fields.
+
+### Initial Audio Asset format
+
+The only initially supported `audio` format is `wav`. The existing core byte
+decoder accepts RIFF/WAVE integer PCM16 and PCM24, with positive sample rate
+and channel count, and decodes interleaved file samples into planar Q4.28
+buffers. PCM16 conversion is exact left shift by 13; PCM24 conversion is exact
+sign-extended integer multiplication by 32. The decoder does not accept WAV
+Float32, PCM32, RF64 or compressed audio. FLAC, AIFF, MP3, AAC and Opus are
+future candidates; no external decoder such as FFmpeg is required by the
+initial format. The declared `format` selects the decoder and is checked
+against actual content; extension alone does not select it.
+
+Asset Definitions do not duplicate sample rate, channels, frame count, PCM
+encoding/bit depth or duration; those facts come from inspected/decoded bytes.
+The current `inspect_wav` path uses the decoder and is not a header-only
+metadata cache. Any UI metadata cache is derived data, never authoritative.
+File acquisition remains outside the decoder, which accepts bytes. Native CLI
+currently performs filesystem reads; the portable core does not.
+
+### `asset_ref` and `audio_source`
+
+The semantic Parameter Type `{"kind":"asset_ref"}` is a typed logical Asset
+ID; its value is a JSON string ID, never a path. It is used through ordinary
+Static Bindings, and the referenced Definition's kind is validated against
+the consuming operation.
+
+Project operation `audio_source` has no input ports and one `audio` Audio
+output. Its static Parameters are `asset` (`asset_ref`) and `placement`
+(`time_position`). `asset` must resolve to an Audio Asset. `placement` has a
+fixed default of frame position zero and otherwise follows the established
+Frame/Seconds/Beat Time Position rules, including negative positions and
+nearest-even conversion. Placement identifies where the asset's first sample
+lands; it does not time-stretch the asset to tempo. Asset Definition itself
+has no placement, so multiple source nodes can use the same decoded Asset at
+independent positions.
+
+The existing Project graph receives an in-memory positioned source, which
+then lowers to `AudioOp::Source`/`SourceWithReproducibility`; file I/O is not
+added to DSP. Ordinary Project Graph audio, including `audio_source` output,
+uses `settings.sample_rate`. Initially an `audio_source` Asset must have that
+same sample rate. Mismatch is an error; there is no implicit resampling,
+rate reinterpretation, speed change or pitch shift. Explicit sampling is a
+separate operation. Port Types remain independent of channel count/rate, and
+the source retains the asset's channel count. The fixed frame-zero placement
+default is emitted as a literal Static Binding in canonical output.
+
+One Asset can be used at multiple placements. The operation-specific matrix
+and port names in this illustration remain subject to the complete Operation
+Catalog; the Asset/reference/placement relationship is normative:
+
+```json
+{
+  "format_version": 1,
+  "settings": {
+    "sample_rate": 48000
+  },
+  "tunings": {},
+  "tempo_maps": {
+    "main": {
+      "base_bpm": "120/1",
+      "changes": []
+    }
+  },
+  "sequences": {},
+  "assets": {
+    "guitar": {
+      "kind": "audio",
+      "name": "Guitar Recording",
+      "path": "assets/guitar.wav",
+      "format": "wav"
+    }
+  },
+  "graphs": {
+    "song": {
+      "parameters": {},
+      "inputs": {},
+      "nodes": {
+        "guitar_a": {
+          "kind": "primitive",
+          "op": "audio_source",
+          "parameters": {
+            "asset": {
+              "kind": "literal",
+              "value": "guitar"
+            },
+            "placement": {
+              "kind": "literal",
+              "value": {
+                "kind": "frame",
+                "value": "0"
+              }
+            }
+          },
+          "inputs": {}
+        },
+        "guitar_b": {
+          "kind": "primitive",
+          "op": "audio_source",
+          "parameters": {
+            "asset": {
+              "kind": "literal",
+              "value": "guitar"
+            },
+            "placement": {
+              "kind": "literal",
+              "value": {
+                "kind": "beat",
+                "tempo_map": "main",
+                "value": "8/1"
+              }
+            }
+          },
+          "inputs": {}
+        },
+        "mix": {
+          "kind": "primitive",
+          "op": "mix_matrix",
+          "parameters": {
+            "matrix": {
+              "kind": "literal",
+              "value": [[1.0, 1.0]]
+            }
+          },
+          "inputs": {
+            "audio": [
+              {
+                "kind": "node_output",
+                "node": "guitar_a",
+                "port": "audio"
+              },
+              {
+                "kind": "node_output",
+                "node": "guitar_b",
+                "port": "audio"
+              }
+            ]
+          }
+        }
+      },
+      "outputs": {
+        "audio": {
+          "type": {
+            "kind": "audio"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "mix",
+            "port": "audio"
+          }
+        }
+      }
+    }
+  },
+  "targets": {}
+}
+```
+
+### `sampler` and `asset_sampler`
+
+`sampler` consumes a normal Audio input from the Project graph. Both source
+and output rate are the Project sample rate. `asset_sampler` has an `asset`
+(`asset_ref`) Parameter instead of an Audio input; it decodes/uses an Audio
+Asset at its own source rate and emits Project-rate Audio. It is a Project
+expansion to existing source and sampler functionality, not a new DSP sampling
+algorithm. It makes rate conversion explicit at the sampler boundary and does
+not allow arbitrary-rate audio to flow silently through the ordinary graph.
+Both operations have Control inputs `playback_rate` and `amplitude`, and one
+Audio output `audio`. The normal `sampler` additionally has Audio input
+`audio`; `asset_sampler` does not.
+
+Their shared static configuration corresponds to existing `SamplerSpec`:
+
+| Project Parameter | Type | Default/meaning |
+| --- | --- | --- |
+| `source_range` | `builtin` / `sampler_range` | Omitted means the entire resolved source buffer. |
+| `initial_position` | `f64` | Omitted means the resolved range start, converted to existing f64 sampler coordinates. |
+| `output_start` | `frame_position` | Fixed default 0. |
+| `output_frames` | `frame_count` | Required; no length inference. |
+| `interpolation` | Enum | `nearest_neighbor` or `linear`; fixed default `linear`. |
+| `loop_mode` | `builtin` / `sampler_loop` | `one_shot`, `forward`, or `ping_pong`; fixed default `one_shot`. |
+
+`source_range` is an object with `start`, `end` u64 decimal strings and fixed
+field order. It indexes local frames in the source buffer, is half-open, and
+is independent of `PositionedAudio.start`. Omission remains distinct from an
+explicit full range; the current buffer length is not written back. `start`
+must not exceed `end`, and `end` must fit within the source. The existing
+One Shot sampler accepts an empty source range (which yields silence); loop
+ranges must be non-empty and contained within the source range. Explicit
+invalid ranges are not repaired. A resolved u64 range start may not be exactly
+representable as f64 above 2^53 for `initial_position`; conversion limits and
+diagnostics must be settled at implementation time rather than silently
+claiming exact local positions. The current sampler does not require the
+initial read position to lie within the selected range: One Shot out-of-range
+reads yield silence, while loop modes map positions into the loop.
+
+The regular sampler's Project binding shape is illustrated below. `asset_sampler`
+uses the same configuration, replaces the `audio` input with an `asset`
+Parameter, and otherwise lowers through the same sampler semantics.
+
+```json
+{
+  "kind": "primitive",
+  "op": "sampler",
+  "parameters": {
+    "source_range": {
+      "kind": "literal",
+      "value": {
+        "start": "0",
+        "end": "48000"
+      }
+    },
+    "initial_position": {
+      "kind": "literal",
+      "value": 0.0
+    },
+    "output_start": {
+      "kind": "literal",
+      "value": "0"
+    },
+    "output_frames": {
+      "kind": "literal",
+      "value": "24000"
+    },
+    "interpolation": {
+      "kind": "literal",
+      "value": "linear"
+    },
+    "loop_mode": {
+      "kind": "literal",
+      "value": {
+        "kind": "one_shot"
+      }
+    }
+  },
+  "inputs": {
+    "audio": {
+      "kind": "node_output",
+      "node": "source",
+      "port": "audio"
+    },
+    "playback_rate": {
+      "kind": "constant",
+      "value": {
+        "kind": "literal",
+        "value": 1.0
+      }
+    },
+    "amplitude": {
+      "kind": "constant",
+      "value": {
+        "kind": "literal",
+        "value": 1.0
+      }
+    }
+  }
+}
+```
+
+`sampler_loop` is tagged: `{"kind":"one_shot"}`, or
+`{"kind":"forward","range":{"start":"…","end":"…"}}`, or
+`{"kind":"ping_pong","range":{"start":"…","end":"…"}}`. A loop
+range must be a non-empty half-open subrange of the resolved source range.
+Existing One Shot silence outside the source range, Forward wrapping,
+Ping-Pong reflection (without duplicate turn-around endpoints), one-frame
+loop behavior, reverse/zero playback rate, interpolation edge handling and
+Q4.28 output quantization are retained. No crossfade, release behavior,
+normalization or anti-aliasing is implied.
+
+Playback rate advances the local read head by
+`playback_rate * source_rate / output_rate`; it is sampled at each absolute
+output frame and the read occurs before advancing. Amplitude is likewise
+sampled per output frame, multiplies the sampled signal, and uses the existing
+Q4.28 conversion. Output channel count is inherited from the source. A
+zero-frame output is accepted by the current implementation and keeps its
+`output_start`, subject to checked range arithmetic. Sampler is Pure because
+the read-head/interpolation path uses f64; existing cache and reproducibility
+classification remain authoritative.
+
+`playback_rate` and `amplitude` each have the fixed Constant Control default
+1.0 in the Operation Catalog and are emitted as Constant Signal Bindings in
+canonical Project JSON. Fixed defaults for `output_start`, `interpolation` and
+`loop_mode` are also explicitly materialized in canonical Project JSON.
+`source_range` and `initial_position` use dependent resolution rules and are
+not written back. `output_frames` has no default. Invalid explicit values do
+not fall back to defaults. `asset_sampler` resolves its content once per render
+and then uses the same effective decoded input and existing sampler/cache
+semantics as a normal sampler where dependencies match.
+
+### Normalization, caching and open implementation work
+
+Canonical saving sorts the `assets` map by ASCII Asset ID and emits Asset
+fields in declared order. It never changes IDs/paths, normalizes Unicode,
+moves files, inserts/updates File Hash or decoded metadata, merges duplicate
+content, deletes unused Definitions/files, resamples audio, materializes
+omitted ranges/positions, converts placement to frames, or saves decoded
+buffers, AudioHash or Render Keys. Asset edits and external file edits remain
+separate responsibilities.
+
+Decode caching is distinct from DSP render caching. A future Decode Cache may
+depend on File Hash, declared format, decoder version and decoding options.
+DSP caching continues to depend on effective Runtime inputs. Verification of
+an expected File Hash is a prerequisite to using cached data, not something a
+cache hit may skip. If changed container metadata leaves decoded samples and
+effective rates/shapes unchanged, existing DSP cache rules may still permit
+reuse. Cache implementation is future work (including M5.3/M5.4); no Asset
+identity fields are force-added to existing Render Keys.
+
+No Asset Definition carries root frequency, MIDI/root note, instrument range,
+loop mapping, envelopes or velocity layers; these describe use/instrument
+construction, not the source file. A future sample instrument may calculate
+`playback_rate = note_frequency / root_frequency`, but the existing exposed
+Control operations do not necessarily provide arbitrary division. Sample
+mapping and Control arithmetic are future design work. Generated WAVs may be
+explicitly registered as Assets; this does not make a referencing Asset
+implicitly build or execute a Render Target. Asset, Render Artifact, Render
+Cache and future Freeze remain distinct.
+
+Validation distinguishes malformed Asset IDs/kinds/formats/paths/hashes,
+missing or inaccessible files, root escape, hash mismatch, LFS pointers,
+decode failure/unsupported encoding, Sample Rate mismatch, wrong Asset kind,
+invalid sampler ranges/positions/loop modes and checked arithmetic/resource
+failures. Structural Project saveability, Asset acquisition, decoding,
+Runtime conversion and target renderability remain distinct. Stable diagnostic
+codes and validation phases are deferred to the diagnostics design. A complete
+Asset JSON Schema, physical resolver and file-loading implementation are not
+defined by this document.

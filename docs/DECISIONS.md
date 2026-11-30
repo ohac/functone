@@ -330,7 +330,8 @@
   does not claim cross-platform bit identity for Pure DSP.
 - Hashes serialized in Project JSON use lowercase hexadecimal, with an
   algorithm prefix where needed. Existing AudioHash/Render Key encodings are
-  unchanged. Asset hash meaning and algorithm remain M5.3 work.
+  unchanged. Asset File Hash semantics are specified below; asset-management
+  operations remain M5.3 work.
 - Input acceptance and canonical output are separate. Equivalent f64 spellings
   and unreduced Rational strings may normalize; JSON type coercion is not
   performed. Canonical formatting uses UTF-8/no BOM, LF, two spaces, one final
@@ -806,3 +807,66 @@
 - No generic expressions, embedded ADSR/LFO, Control Asset format, beat-linear
   interpolation, or new Control DSP operations are introduced. Existing
   Content Hash, Render Key, and Exact/Pure/Impure rules are not changed.
+
+## M5.1 — Asset Definition, resolution and audio-source integration
+
+- Asset Definitions are entries in the root `assets` map keyed by persistent
+  Asset ID. The initial fields, in canonical order, are required `kind`
+  (`audio`), optional `name` and `description`, required Project-relative
+  `path`, required `format` (`wav` initially), and optional `file_hash`.
+  Asset ID, path, display metadata, source bytes, decoded Runtime audio,
+  placement, render artifact and caches remain distinct. Asset IDs do not
+  derive from path or hash, and identical content/path can have several IDs.
+- Asset paths use `/`, allow Unicode without case or Unicode normalization,
+  and reject absolute/drive/UNC paths, traversal, URLs, expansion syntax,
+  backslashes, empty/dot components and NUL. The initial filesystem resolver
+  is Project-root confined, including symlink resolution. Physical root
+  selection and loading belong to M5.2; filesystem, Git/LFS, browser storage
+  and network APIs do not enter the portable Project model or DSP.
+- Optional `file_hash` is `sha256:` plus 64 lowercase hex digits, over the
+  entire file byte stream with standard SHA-256 and no Functone prefix. It
+  pins expected bytes when specified; mismatch blocks dependent rendering and
+  cannot be bypassed through cache. Omission is distinct and does not cause
+  hash insertion on save. Pin/update/inspect workflows are M5.3 work. File
+  Hash is distinct from decoded AudioHash, positioned hash and Render Key.
+- Initial Audio format is `wav`, currently supported by core RIFF/WAVE
+  integer PCM16/24 decode. Decoding is from bytes, interleaved input becomes
+  planar Q4.28, and integer PCM conversion is exact under the existing core
+  mapping. Float32, PCM32, RF64 and compressed formats are not supported by
+  this decoder. Sample rate, channels, frames and PCM format are derived from
+  content rather than duplicated in the Asset Definition.
+- The semantic `asset_ref` Parameter holds an Asset ID string, not a path.
+  `audio_source` has `asset` and `placement` Static Parameters, no input, and
+  Audio output `audio`. Placement locates the asset's first sample without
+  stretching; the operation lowers resolved in-memory audio to existing
+  `AudioOp::Source`. Ordinary Project graph audio must use Project sample rate;
+  `audio_source` rejects a rate mismatch instead of resampling implicitly.
+- `sampler` reads ordinary Project-rate Audio input, with Project rate as both
+  source and output rate. `asset_sampler` reads an Audio Asset at its native
+  rate and outputs at Project rate, lowering through existing source/sampler
+  functionality rather than adding a DSP algorithm. Their project parameters
+  correspond to `SamplerSpec`; source range is local, half-open and optionally
+  defaults to the full buffer, initial position defaults to that range's
+  start, output start defaults to zero, output frame count is required,
+  interpolation defaults to linear, and loop mode to one-shot. Both Control
+  inputs default to constant 1.0. Current One Shot allows an empty source
+  range; loop ranges must be non-empty and contained within the source range.
+- Asset bytes verified against File Hash are the same bytes decoded for that
+  render. This is per-Asset snapshot consistency, not a multi-file atomic
+  snapshot. Missing assets are saveable but block only dependent renders; LFS
+  pointer text is not audio. Decode caching is distinct from DSP caching, and
+  a hash check remains mandatory even on cache reuse. No File Hash or Asset
+  identity is unconditionally added to existing DSP keys.
+- Current implementation checks: `content_hash` includes sample rate,
+  channels, frame count and planar Q4.28 words; `positioned_hash` also includes
+  start frame. Sampler indexes local buffer frames, samples both Controls at
+  absolute output frames, reads before advancing by
+  `playback_rate * source_rate / output_rate`, inherits channel count, allows
+  zero output frames, and is Pure. The CLI reads files outside core. There is
+  no Asset Resolver or `asset_sampler` DSP variant yet.
+- Implementation questions remain: secure root-relative resolution,
+  acquisition and cache lifecycle; decode/runtime allocation limits; exact
+  `u64` source-range-start conversion to the Sampler's `f64` initial position
+  above 2^53; asset_sampler lowering; operation-specific diagnostics; and
+  Asset-management/Git LFS workflows. No code, Project crate, complete
+  Operation Catalog or JSON Schema is introduced by this decision.

@@ -32,6 +32,19 @@ device/runtime settings, presentation/workspace state, and generators are not
 root Project data. Component structures and semantic compilation remain
 future design work.
 
+Asset Definitions identify external Project inputs by logical ID and
+Project-relative path; optional SHA-256 File Hash pins raw file bytes. File
+lookup, root confinement, hash verification and decoding belong to a host-side
+Asset Resolver, outside core/DSP. Initial WAV decoding is the existing
+RIFF/WAVE integer PCM16/24 byte decoder. Asset identity and File Hash are
+distinct from decoded AudioHash and DSP Render Key. `audio_source` turns a
+resolved, Project-rate Audio Asset into the existing in-memory positioned
+source. `sampler` consumes Project-rate graph Audio, while `asset_sampler`
+uses an Asset's native rate and explicitly samples to Project rate. The latter
+is a Project expansion path, not a new DSP algorithm. Resolver APIs and
+physical Project-root handling remain future work. See
+[PROJECT_FORMAT.md](PROJECT_FORMAT.md).
+
 ### Graph definitions and composition policy
 
 The future model distinguishes reusable Graph Definitions from Graph
