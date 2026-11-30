@@ -302,8 +302,10 @@
   decimal strings regardless of magnitude. Signed positions use signed decimal
   text; unsigned counts/seeds use unsigned decimal text. Canonical output has
   no leading zeros or plus sign. SampleRate-like <=32-bit values remain JSON
-  integers. Overflow is never rounded, truncated, or coerced. Accepted
-  noncanonical input spellings remain for schema design to specify.
+  integers. Overflow is never rounded, truncated, or coerced. The structural
+  Schema accepts decimal-string syntax with optional minus for i64 and digits
+  only for u64; range is checked by Rust and canonical output normalizes the
+  spelling.
 - Rational values serialize as `numerator/denominator` strings. Canonical
   output is reduced, has positive denominator, represents zero as `0/1`, and
   includes `/1` for integers. Valid unreduced input is normalized on load;
@@ -402,10 +404,15 @@
   Presentation/Workspace data, and external generator programs. One document
   represents the complete logical model. A future manifest/resolved-project
   distinction and file loading belong to M5.2.
-- A JSON Schema is planned after component schemas are defined. The root does
-  not carry `$schema`; `format_version` selects the format. Editors may link a
-  schema externally. Structural JSON Schema validation is distinct from
-  semantic reference/cycle/type/normalization validation.
+- JSON Schema Draft 2020-12 is the planned external structural description,
+  generated from the Rust Project Data Model and Rust Operation Catalog rather
+  than maintained as an independent authority. The generated v1 file is
+  planned at `schemas/project-v1.schema.json`, self-contained with internal
+  `$ref`s; this policy decision does not add the file or a generator. The
+  Project root does not carry `$schema`; `format_version` selects the model,
+  and editors may associate a schema externally. Rust parsing and validation
+  remain Functone's normal path; Schema cannot replace semantic, target,
+  runtime or artifact validation.
 
 ## M4.6 — Standard MIDI File interoperability
 

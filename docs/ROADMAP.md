@@ -104,17 +104,20 @@ The initial twenty-operation Project Catalog, including Parameters, defaults,
 named ports, Runtime numeric-port mappings, built-in types, structural
 Parameters and intrinsic reproducibility, is documented in
 OPERATION_CATALOG.md and linked from PROJECT_FORMAT.md. Its Rust implementation,
-Runtime lowering, validation reuse and JSON Schema/catalog generation remain
-future work. Numeric policy is settled for
+Runtime lowering, validation reuse and JSON Schema/Catalog generation remain
+future work. JSON Schema Draft 2020-12, its single-file location and its
+structural-validation boundary are specified; no generated Schema is checked
+in. Numeric policy is settled for
 i64/u64 strings, Rational strings, lossless finite f64 round trips including
 signed zero, explicit Runtime quantization, deterministic canonical formatting
 and separation from Render Keys; concrete reader/writer choices and remaining
 component-specific field encodings remain open. Runtime time-coordinate and
 render orchestration APIs, Control conversion during graph expansion,
-multi-output Target sessions and artifact publication remain open, as do other
-component schemas. Also decide
-unknown-field compatibility and migrations, remaining references and physical
-layout, the remaining Asset Resolver and Git LFS workflows, and Project vs
+multi-output Target sessions and artifact publication remain open. Schema
+generation and Rust/Schema consistency checks remain open implementation
+work. Also decide unknown-field compatibility and migrations, remaining
+references and physical layout, the remaining Asset Resolver and Git LFS
+workflows, and Project vs
 Presentation vs Workspace persistence. Static hierarchy is intended to expand
 into the flat runtime DAG in M5.2. M5.1 root design and the initial Primitive
 Operation Catalog are recorded, but implementation and other component work

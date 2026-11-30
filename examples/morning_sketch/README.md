@@ -135,6 +135,11 @@ sampler lowering, audio extents, multi-output session sharing, DSP cache
 behavior, WAV encoding/metadata, Control JSON and Analysis JSON remain future
 integration tests.
 
+The Schema policy is now Draft 2020-12, generated from the future Rust Project
+Data Model and Operation Catalog as `schemas/project-v1.schema.json`. That
+file and its generator do not exist yet; this Project intentionally has no
+`$schema` member.
+
 ## Known limits and future checks
 
 This fixture deliberately stays within the current catalog. It does not

@@ -194,10 +194,15 @@ The same reusable definition at two uses has two paths; repeat-expanded notes
 also retain structured repeat indices and their source Note Event ID. Runtime
 nodes preserve a mapping to these source coordinates for diagnostics. Logical
 IDs remain independent of paths and are not implicit seeds or Render Key
-inputs. File references, asset resolution, concrete IDs/types and mapping
-structures are not yet designed. Parsing, reference resolution, validation,
-and runtime expansion are distinct phases; forward references are valid and
-invalid/duplicate/dangling/wrong-kind/scoped/cyclic references fail explicitly.
+inputs. Project Format now specifies concrete ID, type, Binding, reference and
+mapping structures, including Project-relative Asset references and their
+host-side resolution contract; see PROJECT_FORMAT.md and
+OPERATION_CATALOG.md. Their Rust implementation remains future work. Parsing,
+reference resolution, validation and runtime expansion are distinct phases;
+forward references are valid and invalid, duplicate, dangling, wrong-kind,
+scoped or cyclic references fail explicitly. The planned Draft 2020-12 JSON
+Schema is generated from the Rust Data Model and Operation Catalog and remains
+an external structural aid, not Runtime's validation authority.
 
 ### Numeric serialization and normalization
 

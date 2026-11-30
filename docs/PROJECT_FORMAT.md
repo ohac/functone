@@ -128,13 +128,208 @@ introduced into this root. File layout and loading are M5.2 design work.
 
 ## JSON Schema policy
 
-A JSON Schema will be provided for structural validation and editor completion
-once component definitions are sufficiently specified. It is distinct from
-Functone semantic validation, which checks such matters as reference
-resolution, cycles, port compatibility, Rational meaning, duplicate keys, and
-canonical bytes. The root has no `$schema` field; format selection uses
-`format_version`. Editors may associate a schema through external settings.
-The complete schema is deferred until component schemas are designed.
+JSON Schema is a generated, external-facing structural description, not an
+independent Project Format authority. When implemented, the Rust Project Data
+Model and Rust Operation Catalog are the sources of truth. The schema,
+external Catalog, and operation documentation should be generated from those
+sources or checked against them; independently hand-maintaining parallel
+definitions is avoided. Design documents remain the human-readable contract.
+
+The initial schema uses JSON Schema Draft 2020-12 and is planned at
+`schemas/project-v1.schema.json`. It is one self-contained JSON file with
+shared types in `$defs` and internal `$ref` references. Its root schema
+accepts Project Format version 1 (`format_version: 1`). Validation must not
+need to retrieve definitions over the network. The standard `$schema` URI in
+the schema file identifies the JSON Schema dialect; it does not require
+runtime network access. No custom dialect, vocabulary, or keyword is
+introduced. Artifact schemas (Control JSON, Analysis JSON and Render Report)
+are separate future schemas.
+
+Project JSON itself does not contain a `$schema` field. Functone selects its
+Data Model from `format_version`; it does not fetch a schema from a URL in the
+Project. Editors can associate a checked-in schema through their own settings,
+without adding editor configuration to the Project model.
+
+### Validation stages and authority
+
+Validation responsibilities are conceptually divided into these stages; an
+implementation need not run them as six separate passes:
+
+1. **JSON Parsing:** JSON syntax, duplicate object keys, UTF-8, numeric token
+   handling and `format_version` selection.
+2. **Structural Validation:** field shapes, required structural fields,
+   unknown fields, tagged variants, ID syntax, Binding structure, and
+   Operation-specific structure.
+3. **Semantic Validation:** typed reference resolution, namespaces,
+   Parameter/Port compatibility, dependency and cycle checks, contextual
+   Binding rules, numeric meaning and cross-field constraints.
+4. **Target Resolution:** selection of Target/Outputs, Graph Instance
+   construction, default resolution, Tuning/Tempo Map resolution, dependency
+   discovery and required-binding checks.
+5. **Runtime Validation:** Asset resolution and hash verification, decoding,
+   time conversion, Sequence expansion, checked Runtime conversions,
+   signal-dependent DSP constraints and resource ceilings.
+6. **Artifact Validation:** Export compatibility and range, PCM conversion,
+   clipping policy, metadata, destination collision/protection, encoding and
+   publication.
+
+JSON Schema is primarily responsible for structural validation. Rust parsing,
+the Data Model and Rust Validator remain Functone's normal and authoritative
+validation path; a general JSON Schema Validator is not a Runtime dependency.
+The intended flow is JSON → Rust Data Model → semantic validation → Target
+resolution. Schema validation remains useful to external editors and
+generators, development tooling and consistency tests. Schema conformance
+does not imply renderability.
+
+| Check | JSON Schema | Rust / host |
+| --- | --- | --- |
+| JSON syntax, duplicate keys, UTF-8 and token-to-f64 behavior | — | Yes |
+| Required structural fields, unknown fields, basic types and `kind` | Yes | Yes |
+| ID grammar and 32-bit integer bounds | Yes | Yes |
+| i64/u64 decimal-string syntax | Yes | Yes |
+| Exact i64/u64 bounds and integer conversion | — | Yes |
+| Rational string grammar | Yes | Yes |
+| Rational bounds, normalization and arithmetic | — | Yes |
+| Enum choices and tagged-union shapes | Yes | Yes |
+| Operation-specific fields and simple fixed constraints | Yes | Yes |
+| Conditional Ports/Parameters and contextual Binding rules | Where expressible | Yes |
+| Reference existence, type compatibility and cycles | — | Yes |
+| Defaults and effective values | — | Yes |
+| Asset existence, path containment, File Hash and decoding | — | Host / Runtime |
+| Signal-dependent DSP validity and resource limits | Partial | Runtime |
+| Canonical serialization and idempotence | — | Serializer |
+| Safe artifact publication | — | Host |
+
+Do not force complex semantic constraints into Schema. A Project accepted by
+Schema may still fail semantic, target, runtime or artifact validation.
+
+### Schema vocabulary and numeric forms
+
+Schema definitions use standard Draft 2020-12 constructs as appropriate,
+including `$defs`, `$ref`, `oneOf`, `const`, `enum`, `if`/`then`/`else`,
+`propertyNames`, `additionalProperties`, `unevaluatedProperties`, `description`,
+`default`, numeric/item bounds and `pattern`. Unknown fields are rejected
+where the corresponding Data Model object is closed. Conditional schemas
+should describe known tagged variants without changing the Project Data Model.
+
+The common logical-ID definition follows the established ASCII grammar
+`^[a-z][a-z0-9_-]*$`. During Schema generation, verify that regex anchoring,
+trailing-newline handling and whole-string matching agree with the Rust ID
+validator. The same character grammar does not make IDs from different
+namespaces interchangeable; reference existence and kind checking remain Rust
+responsibilities.
+
+i64/u64 values stay decimal strings. Schema checks their lexical form (signed
+`^-?[0-9]+$`, unsigned `^[0-9]+$`); Rust checks exact range and conversion.
+These input patterns permit leading zeroes and signed `-0`, but not a plus
+sign; integer parsing gives `-0` the value zero. Canonical output omits
+leading zeroes and a sign on zero. Schema validates Rational string grammar,
+but Rust checks components, positive
+denominator, range and semantic constraints, and performs reduction. Input
+may use a valid unreduced Rational and canonical output normalizes it.
+
+General f64 fields use Schema `number`. Rust rejects non-finite or
+unrepresentable f64 values, preserves negative zero and exact round trips, and
+applies operation-specific constraints. Schema numeric acceptance does not
+guarantee IEEE-754 f64 representability. A Schema does not coerce JSON types,
+convert i64/u64 to Number, or replace the established numeric model.
+
+Tagged unions remain explicitly tagged by `kind`. Schema `oneOf` branches
+constrain each variant's fields and reject fields belonging to another
+variant. Parameter Types, Static/Signal Bindings, Port Types, Pitch, Tuning,
+Ratio, Time Position, Nodes, Control Definitions, Assets, Sampler Loop,
+Compressor Knee and Export forms retain their existing tagged structures.
+
+### Catalog-derived Operation and Binding schemas
+
+The generated Primitive Node schema is discriminated by `op`. Its Parameter
+and Input names and value shapes come from the Operation Catalog; it does not
+accept arbitrary unknown Parameter or Port names as an untyped escape hatch.
+Literal Binding values can be constrained to the Catalog's expected Project
+type without storing redundant type tags in each Binding. Types that depend
+on resolving a Graph Parameter remain a Rust semantic check.
+
+The Catalog also supplies fixed defaults, descriptions, simple constraints,
+variadic Input shape and structural Parameters. Conditional structures should
+be emitted for `compressor.external_sidechain`, `analyze.analysis_kind` and
+`analysis_to_control.source` where doing so preserves editable/incomplete
+Projects. A structural selector that is absent must not be replaced by an
+invented choice merely to make a conditional schema simpler. Runtime numeric
+Port IDs and Render Key identities are implementation mappings and are not
+duplicated into Project JSON Schema.
+
+In particular, `analyze.analysis_kind` and `analysis_to_control.source` have
+no fixed default. Their absence may be retained in an in-progress Project;
+Schema must not invent a variant or reject the Project solely because the
+execution-time selector is missing. It may constrain known parameter names
+and values when a selector is present. Rust Target Resolution determines the
+effective Analysis/Port type and diagnoses a missing selector when required
+for rendering.
+
+Binding schemas are context-specific. The following is a summary; each
+component's detailed rules above take precedence:
+
+| Binding form | Graph bindings | Sequence Renderer Voice | Target |
+| --- | --- | --- | --- |
+| `literal` | Allowed | Allowed | Allowed |
+| `parameter` | Allowed | Allowed where specified | Not allowed |
+| `note_field` | Not allowed | Voice arguments and typed Constant values in Voice inputs | Not allowed |
+| `node_output` | Allowed | Voice inputs, in the containing Graph context | Not allowed |
+| `graph_input` | Allowed | Voice inputs, in the containing Graph context | Not allowed |
+| `constant` Signal Binding | Allowed | Allowed | Literal value only |
+| `note_gate` | Not allowed | Voice inputs only | Not allowed |
+
+The schema may encode these context restrictions, but Rust still resolves
+lexical scope and checks referenced Parameter and Port types. In particular,
+Target Arguments accept only literal Static Bindings, and Target Inputs accept
+only Constant Bindings with literal values. Parameters that determine Port
+shape/type remain Literal-only as specified by the Catalog.
+
+### Incomplete Projects and defaults
+
+Provide one Project Format v1 Schema for structurally readable Projects,
+including work in progress. Do not create separate “editable”, “renderable”
+or “canonical” schemas. Structural fields and tags are still required and
+typed; unknown kinds and malformed structures are not excused as incomplete.
+However, operation execution requirements such as a missing `sine.frequency_hz`
+or `gain` Audio Input are not unconditionally imposed by Schema `required`.
+Catalog-required runtime settings and bindings are checked when validating or
+resolving a render target. Saving an incomplete Graph does not imply it can be
+rendered.
+
+JSON Schema `default` is annotation only; validators are not expected to
+insert values. Fixed Catalog defaults, derived defaults, user-defined Graph
+Parameter defaults, and Graph Input defaults remain distinct. Rust resolves
+effective values. Canonical serialization explicitly emits fixed defaults
+where specified, preserves omitted dependent/inherited defaults, and does not
+write resolved values back. If a `default` annotation describes a Binding
+property, it describes the complete Binding object (for example a tagged
+Literal Binding), not just the nested literal value. This keeps Schema
+validation of readable input separate from canonical serialization.
+
+### Generation, repository output and fixture
+
+Future generation may combine Schema derived from Rust Data Model types,
+Operation-specific structures from the Rust Catalog, context-specific
+Binding definitions and explicit conditional schemas. Derive-based generation
+alone is not assumed to cover all constraints. A library such as `schemars`
+may be evaluated during implementation but is not selected as a required
+dependency here. Generation is not needed by normal Runtime rendering and
+must remain separable from Native/WASM Runtime builds.
+
+The generated `schemas/project-v1.schema.json` is intended to be checked into
+Git as generated output, not maintained by hand. Its generation should be
+deterministic; future CI can regenerate it and compare the result to the
+committed file. No Schema file, generator, validator dependency or CI job is
+added by this design update.
+
+[`examples/morning_sketch/`](../examples/morning_sketch/README.md) is the
+integrated fixture for eventual Schema and Data Model checks. Its README
+records prior one-off static checks; it has not been validated by a generated
+Schema, loaded into a Rust Project Data Model, lowered or rendered. Future
+tests should include Schema acceptance, Rust deserialization, canonical
+round-trip and Native/WASM output consistency alongside Runtime lowering and
+artifact generation. No JSON Schema is checked in at this stage.
 
 ## Deferred details
 
@@ -147,6 +342,11 @@ diagnostics remain open. Asset logical definition,
 path and File Hash policy, WAV source integration, and Sampler project
 interfaces are specified below; physical project-root resolution and Asset
 loading are M5.2 design/implementation work. M5.1 is not complete.
+
+The F.1–F.8.3 Data Model design set, including the integrated fixture and this
+Schema/consistency contract, is documented. This does not complete M5.1: G's
+compatibility and validation decisions, H's implementation work, Project Data
+Model code, and Runtime/host integration remain outstanding.
 
 ## Graph Definition, Node and Port
 
@@ -374,8 +574,9 @@ Semantic Parameter Types may distinguish values with identical JSON forms:
 | `sequence_ref` | Typed logical Sequence ID reference |
 | `time_position` | Tagged Time Position value (beat, seconds, or frame) |
 
-This semantic type list is an initial set to support the model; additional
-reference types are confirmed alongside component schemas. Human-authored
+This semantic type list is an initial set to support the model; any additional
+reference types remain future model decisions, not a reason to change the
+Schema authority or generation policy above. Human-authored
 amplitude and gain values use `f64`; conversion to Q4.28 occurs explicitly
 during Runtime construction according to the existing ties-to-even rounding
 rule. Project lowering rejects values that would be changed by Q4.28 range
@@ -577,9 +778,11 @@ schema:
 
 The initial Enum and Operation contracts are specified in
 [OPERATION_CATALOG.md](OPERATION_CATALOG.md). The remaining semantic/reference
-type vocabulary, accepted noncanonical numeric input grammar and catalog
-implementation remain open. These do not reopen the Binding tags, scope,
-resolution precedence, or no-implicit-conversion rules specified above.
+type vocabulary and Catalog implementation remain open. i64/u64 lexical
+patterns are specified in the JSON Schema policy above; canonical serialization
+remains distinct from those accepted input spellings. These open items do not
+reopen the Binding tags, scope, resolution precedence, or no-implicit-conversion
+rules specified above.
 
 ## Sequence Definition and Instance
 
@@ -2232,9 +2435,9 @@ decode failure/unsupported encoding, Sample Rate mismatch, wrong Asset kind,
 invalid sampler ranges/positions/loop modes and checked arithmetic/resource
 failures. Structural Project saveability, Asset acquisition, decoding,
 Runtime conversion and target renderability remain distinct. Stable diagnostic
-codes and validation phases are deferred to the diagnostics design. A complete
-Asset JSON Schema, physical resolver and file-loading implementation are not
-defined by this document.
+codes and validation phases are deferred to the diagnostics design. Asset
+structure is part of the generated Project Schema contract above, but no
+generated Schema, physical resolver or file-loading implementation exists yet.
 
 ## Render Target and Render Artifact Export
 

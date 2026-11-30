@@ -9,8 +9,10 @@ ties-to-even rounding, saturation, planar buffer invariants, frame coordinate
 types and half-open ranges, PCM16/24 conversion, and sine input validation.
 
 Before project milestones:
-- M5.1 Project Data Model implementation, JSON Schema publication, and Rust
-  type boundaries.
+- M5.1 Project Data Model implementation and Rust type boundaries. The
+  Draft 2020-12 Schema design is specified; generation, publication, and
+  consistency checks against the Rust Data Model/Catalog remain implementation
+  work.
 - Multi-output Runtime session API for a Target, including same-session
   Impure output sharing and failure propagation.
 - Safe artifact path resolution/publication, overwrite policy plumbing,
@@ -23,8 +25,8 @@ Before project milestones:
   the current encoder emits a zero-frame minimal WAV.
 - Resolved Range extraction, clipping counts/diagnostics, Render Report
   schema and CLI/WASM/native API surfaces.
-- Project Format compatibility and migration policy; complete JSON Schema
-  publication process after component structures are specified.
+- Project Format compatibility and migration policy; generated Schema
+  production, deterministic regeneration and CI consistency checks.
 - M5.2 manifest/resolved-project model and physical multi-file loading.
 - Remaining component-specific JSON field order and numeric type selection
   outside the initial Primitive Operation Catalog. Root and Graph/Parameter
@@ -39,7 +41,9 @@ Before project milestones:
 - Whether canonical JSON bytes are needed for signatures/export. Render Keys
   remain semantic and independent of serialized bytes regardless.
 - Exact exponent spelling and numeric writer/parser options for canonical f64
-  text; exact accepted noncanonical decimal and integer-string grammar.
+  text and accepted noncanonical JSON-number spellings. i64/u64 string lexical
+  patterns are specified; exact f64 token-to-binary64 parsing remains an
+  implementation detail to align across Native and WASM.
 - Remaining component-specific integer widths and fields using Rational,
   f64, or raw Sample; root and Parameter-level omission/default rules are
   specified, while other component rules remain open.

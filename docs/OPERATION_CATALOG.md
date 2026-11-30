@@ -13,8 +13,11 @@ Schema, editor metadata, validation and documentation should be generated from
 it or checked against it, rather than maintained as independent specifications.
 Runtime-specific checks and lowering may remain typed Rust code. Concrete
 catalog types, registration, CLI/API and schema generation are deferred to H
-and M5.2. This document does not change DSP algorithms, reproducibility,
-Render Keys, caching, or runtime port ordering.
+and M5.2. The Project Schema design uses Draft 2020-12 and is planned as the
+self-contained generated `schemas/project-v1.schema.json`; its policy and
+validation boundary are specified in PROJECT_FORMAT.md. Neither a Schema nor
+its generator is implemented. This document does not change DSP algorithms,
+reproducibility, Render Keys, caching, or runtime port ordering.
 
 ## Shared rules
 

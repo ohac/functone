@@ -160,12 +160,13 @@ The second form imports a supplied file. Conversion and loss rules are in
 M5.1 establishes the project serialization policy: JSON is the sole standard
 project format, shared by Native and WASM. The format is declarative; external
 programs may generate project JSON but are not evaluated by Functone. This is
-policy documentation only: no project data schema, serializer, project crate,
-or CLI/WASM project API has been implemented; the root data model is now
-specified, while component schemas remain open. The graph policy distinguishes
-reusable definitions, independent instances, typed ports and static
-parameters; hierarchical definitions are intended to expand to the existing
-flat runtime DAG. Sequence Definition, Note Event and Sequence Instance
+policy documentation only: no project data model, serializer, project crate,
+JSON Schema file/generator, or CLI/WASM project API has been implemented. The
+Project Data Model and the Draft 2020-12 Schema generation/validation policy
+are specified; the generated Schema remains future work. The graph policy
+distinguishes reusable definitions, independent instances, typed ports and
+static parameters; hierarchical definitions are intended to expand to the
+existing flat runtime DAG. Sequence Definition, Note Event and Sequence Instance
 structures, ordering, transform rules and hierarchy expansion semantics are
 specified, but are not implemented. Tuning, Tempo Map, Ratio, Time Position,
 default resolution and absolute-frame rounding policies are also specified.
@@ -178,9 +179,9 @@ open. Asset Definitions now specify Project-relative paths, optional raw-file
 SHA-256 verification, the supported WAV PCM16/24 boundary, `asset_ref`,
 `audio_source`, and Project-level `sampler`/`asset_sampler` interfaces;
 resolution and file loading remain host-side work. Persistent named IDs,
-per-kind namespaces, structured references, and
-separate definition/instance provenance are documented policies; detailed
-schemas and resolution are still being designed.
+per-kind namespaces, structured references, and separate definition/instance
+provenance are documented policies. The generated Schema and Rust resolution
+implementation remain future work.
 Render Targets now define one top-level graph instance with selected typed
 outputs and optional WAV, Control JSON or Analysis JSON export. Export range,
 PCM/clipping/dither/metadata and filename rules are specified; multi-output
@@ -195,5 +196,5 @@ twenty-operation Project catalog is in
 the current root structure, Graph/Node/Port structure, and Parameter,
 Argument, and Binding rules in [PROJECT_FORMAT.md](docs/PROJECT_FORMAT.md),
 and [open questions](docs/OPEN_QUESTIONS.md). These are design decisions only:
-Catalog implementation/lowering, remaining component schemas, and project
+Catalog implementation/lowering, Schema generation/publication, and Project
 serialization remain future work.
