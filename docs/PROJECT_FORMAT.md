@@ -3,7 +3,8 @@
 This document records the current Project Data Model and JSON format decisions.
 It is extended as individual model areas are designed. It is not a JSON Schema
 and does not define the internal structures of graph, sequence, tuning, tempo,
-asset, or render-target definitions unless explicitly stated below.
+asset, or render-target definitions unless explicitly stated below or in a
+linked component specification.
 
 ## Root document
 
@@ -139,8 +140,7 @@ The complete schema is deferred until component schemas are designed.
 
 remaining Sequence Renderer fields and runtime time-conversion API;
 compatibility/migrations; external manifests; explicit cross-Target instance
-sharing; complete Operation Catalog; full details of
-semantic/reference and built-in structured Parameter Types; enum edge cases;
+sharing; full details of semantic/reference Parameter Types;
 multi-output Runtime session API; exact Control/Analysis Artifact payloads;
 safe artifact publication and Render Report schema; and semantic validation
 diagnostics remain open. Asset logical definition,
@@ -181,6 +181,13 @@ Operation ID is a stable external name, independent of Rust variant names and
 Render Key module IDs/versions.
 
 ### Built-in Operation Catalog
+
+The initial twenty-operation contract, including Project Parameter types,
+defaults, named ports, Runtime numeric Port mappings, Runtime correspondence,
+and intrinsic reproducibility, is documented in
+[OPERATION_CATALOG.md](OPERATION_CATALOG.md). This is a design contract; the
+future Rust Catalog is the authoritative implementation source and is not yet
+implemented.
 
 The Project layer will have one authoritative catalog describing each
 operation's stable Operation ID, static parameters, named ports and types,
@@ -226,11 +233,11 @@ DSP/runtime functionality:
 | `peak_normalize` | `AudioOp::PeakNormalize` | One Audio input; Audio and PeakNormalization outputs. |
 
 The catalog will not expose every internal Rust variant as a separate
-operation. The table records candidate mappings, not complete parameter or
-port schemas. `sequence_renderer` and `asset_sampler` are Project-layer
-orchestration/expansion roles, not existing `AudioOp` variants. Asset lookup
-and decoding are outside DSP; `audio_source` lowers resolved in-memory audio
-to the existing Source operation.
+operation. `sequence_renderer` is a separate Node kind; `asset_sampler` is a
+Project-layer expansion, not an existing `AudioOp` variant. Asset lookup and
+decoding are outside DSP; `audio_source` lowers resolved in-memory audio to
+the existing Source operation. See the Catalog document for operation
+contracts.
 
 ### Port Types and interface
 
@@ -345,11 +352,13 @@ Examples include `{"kind":"f64"}`, `{"kind":"array","items":{"kind":"f64"}}`,
 `{"kind":"enum","values":["low_pass","high_pass"]}`, and
 `{"kind":"builtin","name":"sine_partial"}`. Nested arrays represent
 matrices; there is no general Matrix type. Rectangularity and dimensions are
-operation-specific constraints. Enum choices must be unique. Enum ordering,
-empty-enum validity, and the full built-in type catalog remain to be specified.
+operation-specific constraints. Enum choices must be unique. Enum identity
+and order are specified in [OPERATION_CATALOG.md](OPERATION_CATALOG.md);
+canonical output preserves the authored choice order.
 No user-defined Record or Union type is introduced initially.
 The `control_definition` built-in structured type is specified in the Control
-Signal Definition section; other built-in type schemas remain component work.
+Signal Definition section. Initial Catalog built-ins are listed in
+[OPERATION_CATALOG.md](OPERATION_CATALOG.md).
 
 Semantic Parameter Types may distinguish values with identical JSON forms:
 
@@ -366,10 +375,12 @@ Semantic Parameter Types may distinguish values with identical JSON forms:
 | `time_position` | Tagged Time Position value (beat, seconds, or frame) |
 
 This semantic type list is an initial set to support the model; additional
-reference types and applicable operation fields are confirmed alongside
-component schemas. Human-authored amplitude and gain values use
-`f64`; conversion to Q4.28 occurs explicitly during Runtime construction
-according to the existing rounding and saturation rules. The quantized
+reference types are confirmed alongside component schemas. Human-authored
+amplitude and gain values use `f64`; conversion to Q4.28 occurs explicitly
+during Runtime construction according to the existing ties-to-even rounding
+rule. Project lowering rejects values that would be changed by Q4.28 range
+saturation; the Runtime conversion helper itself retains its saturating
+semantics. The quantized
 Runtime value is never written back into Project data. A field that stores a
 Sample itself uses its raw Q4.28 integer instead. No implicit numeric
 widening, conversion between semantic types, unit conversion, or resampling is
@@ -499,18 +510,13 @@ Variable input group size remains determined by the explicit ordered binding
 array, not by a structural Parameter. Graph Definition public interfaces
 remain fixed.
 
-The existing implementation contains structured values including
-`SinePartial` entries for Additive, `Knee` for Compressor, and Sampler range,
-interpolation and loop settings. These justify a named built-in Parameter
-type family, but individual built-in type names, fields, defaults and
-serialization are not fully specified here. The prior operation table is a
-candidate mapping, not a complete per-operation schema. Catalog entries must
-be checked against actual DSP semantics; e.g. Limiter's ceiling/lookahead/
-release are static in the current spec, while Compressor threshold/makeup are
-Control inputs and ratio, attack, release, knee, lookahead and sidechain mode
-are static. `AnalysisToControl` supports only the documented selected
-Peaks/Levels scalar fields. The full Operation Catalog and individual
-Parameter/Port schemas are deferred to later M5.1 design work.
+The initial built-in type names, fields, defaults and operation schemas are
+specified in [OPERATION_CATALOG.md](OPERATION_CATALOG.md). Limiter's
+ceiling/lookahead/release are static; Compressor threshold/makeup are Control
+inputs and ratio, attack, release, knee, lookahead and sidechain mode are
+static. `AnalysisToControl` supports only the documented Peaks/Levels scalar
+fields. Runtime validation remains authoritative until Project lowering is
+implemented.
 
 ### Canonicalization, validation and illustration
 
@@ -569,11 +575,11 @@ schema:
 }
 ```
 
-The exact enum normalization and empty-enum rules; full semantic/reference
-type catalog; built-in structured type schemas; accepted noncanonical numeric
-input grammar; and per-Operation constraints/defaults remain open. These do
-not reopen the Binding tags, scope, resolution precedence, or no-implicit-
-conversion rules specified above.
+The initial Enum and Operation contracts are specified in
+[OPERATION_CATALOG.md](OPERATION_CATALOG.md). The remaining semantic/reference
+type vocabulary, accepted noncanonical numeric input grammar and catalog
+implementation remain open. These do not reopen the Binding tags, scope,
+resolution precedence, or no-implicit-conversion rules specified above.
 
 ## Sequence Definition and Instance
 
@@ -1509,10 +1515,10 @@ remain future work; `per_note` does not constrain those later modes.
 
 ### JSON illustration
 
-This schematic example shows a one-channel sine Voice Graph, and a Renderer
-binding Note fields to its public interface. Primitive operation contracts
-remain subject to the Operation Catalog; names here illustrate the mapping,
-not a newly finalized `controlled_sine` schema.
+This schematic example shows a one-channel sine Voice Graph and a Renderer
+binding Note fields to its public interface. The Primitive Operation
+contracts are specified in [OPERATION_CATALOG.md](OPERATION_CATALOG.md);
+this remains a partial example because the referenced definitions are omitted.
 
 ```json
 {
@@ -1589,8 +1595,9 @@ produces `PortType::Control`, hashes the Control's canonical content as
 parameters, and uses the Control's intrinsic reproducibility. Existing
 control-source caching therefore differentiates changed Control content
 through that canonical hash, without making Project JSON bytes the Render
-Key. The control-source parameter/default and Port mapping must be included
-in the single Operation Catalog when implemented.
+Key. Its parameter, default policy and Port mapping are specified in
+[OPERATION_CATALOG.md](OPERATION_CATALOG.md); the Rust catalog remains future
+implementation work.
 
 ### Constant and Constant Signal Binding
 
@@ -1948,9 +1955,9 @@ separate operation. Port Types remain independent of channel count/rate, and
 the source retains the asset's channel count. The fixed frame-zero placement
 default is emitted as a literal Static Binding in canonical output.
 
-One Asset can be used at multiple placements. The operation-specific matrix
-and port names in this illustration remain subject to the complete Operation
-Catalog; the Asset/reference/placement relationship is normative:
+One Asset can be used at multiple placements. The `audio_source` and
+`mix_matrix` operation names, Parameters and ports in this illustration follow
+the initial Operation Catalog:
 
 ```json
 {

@@ -79,6 +79,15 @@ take precedence, and an invalid explicit value does not fall back to a
 default. Exact Parameter Type and Binding rules are recorded in
 [PROJECT_FORMAT.md](PROJECT_FORMAT.md).
 
+The initial twenty Primitive Operations have a Project-facing Catalog separate
+from Runtime Rust variants, numeric ports and Render Key modules. It records
+named ports, Parameter types/defaults, structural Parameters, reproducibility
+and Project-to-Runtime mapping; `asset_sampler` is a Project lowering rather
+than a new DSP algorithm. Its design contract is in
+[OPERATION_CATALOG.md](OPERATION_CATALOG.md). A Rust Catalog is intended to be
+the implementation source of truth; generation, validation and lowering are
+future work.
+
 Project Control is a scalar signal with no root-level `controls` collection.
 The built-in `control_definition` value describes a Constant, frame-based
 Curve, or Samples signal; the `control_source` operation lowers it to the

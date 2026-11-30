@@ -100,9 +100,12 @@ clipping/dither/metadata settings, Control/Analysis JSON artifact envelopes,
 and filename/protected-file policy. Runtime session APIs, range/export
 implementation, metadata writing, safe publication and artifact serializers
 remain unimplemented; runtime and host integration is M5.2+ work.
-Before implementation, decide the remaining individual Operation schemas and
-the full Operation Catalog, concrete ID/Rust types, source provenance
-mappings, duplicate-key parsing and semantic diagnostics. Numeric policy is settled for
+The initial twenty-operation Project Catalog, including Parameters, defaults,
+named ports, Runtime numeric-port mappings, built-in types, structural
+Parameters and intrinsic reproducibility, is documented in
+OPERATION_CATALOG.md and linked from PROJECT_FORMAT.md. Its Rust implementation,
+Runtime lowering, validation reuse and JSON Schema/catalog generation remain
+future work. Numeric policy is settled for
 i64/u64 strings, Rational strings, lossless finite f64 round trips including
 signed zero, explicit Runtime quantization, deterministic canonical formatting
 and separation from Render Keys; concrete reader/writer choices and remaining
@@ -113,8 +116,9 @@ component schemas. Also decide
 unknown-field compatibility and migrations, remaining references and physical
 layout, the remaining Asset Resolver and Git LFS workflows, and Project vs
 Presentation vs Workspace persistence. Static hierarchy is intended to expand
-into the flat runtime DAG in M5.2. M5.1 root design is recorded but component
-specifications and M5.1 overall are not complete.
+into the flat runtime DAG in M5.2. M5.1 root design and the initial Primitive
+Operation Catalog are recorded, but implementation and other component work
+remain; M5.1 overall is not complete.
 - M6: WebUI, playback of rendered outputs, browser WASM subset.
 - M7: HTTP API/MCP, analysis and external harnesses. Machine-readable operations should exist from early milestones, not only M7.
 

@@ -1,0 +1,468 @@
+# Primitive Operation Catalog — M5.1
+
+This document defines the initial Project-facing catalog for the twenty
+primitive operations listed below. It records the Project contract and its
+correspondence to the current `functone-dsp` runtime. It is a design document,
+not an implemented Rust catalog, JSON Schema, or serializer. Project Operation
+IDs and named ports are stable format identifiers; Rust variants, numeric
+runtime ports, Render Key module IDs/versions, and Project-to-Runtime lowering
+are separate layers.
+
+The future Rust catalog is the intended source of truth. JSON catalogs, JSON
+Schema, editor metadata, validation and documentation should be generated from
+it or checked against it, rather than maintained as independent specifications.
+Runtime-specific checks and lowering may remain typed Rust code. Concrete
+catalog types, registration, CLI/API and schema generation are deferred to H
+and M5.2. This document does not change DSP algorithms, reproducibility,
+Render Keys, caching, or runtime port ordering.
+
+## Shared rules
+
+- The initial Project catalog contains exactly the twenty operations in the
+  summary table. `sequence_renderer` is a separate Node kind; `asset_sampler`
+  is included as a Project operation that lowers through existing runtime
+  source/sampler functionality rather than a new DSP algorithm.
+- Project sample rate comes from `settings.sample_rate` and is injected into
+  runtime operations that need it. It is not repeated as a node parameter.
+- Project `f64` values remain human-readable finite numbers. A value mapped to
+  runtime `Sample` is converted explicitly with existing Q4.28 ties-to-even
+  quantization. Since `Sample::from_f64` saturates, Project validation must
+  reject a quantized result outside the representable i32 range instead of
+  silently inheriting that saturation. Runtime arithmetic saturation remains
+  unchanged.
+- A fixed catalog default is materialized in canonical Project output as an
+  explicit literal or Constant Signal Binding. A dependent default remains
+  omitted and is resolved during Runtime construction. Invalid explicit values
+  never fall back to defaults.
+- Parameter types match exactly under the existing Static Binding rules.
+  Project-to-Runtime conversion below is an explicit lowering step, not an
+  implicit Parameter conversion.
+- Input/output tables give Project IDs and zero-based Runtime `PortId`
+  mappings. JSON map ordering does not determine port numbering. Ordered
+  variadic input arrays retain their order. Analysis subtype is part of a
+  runtime port's type.
+- The reproducibility class shown is intrinsic. Effective reproducibility
+  still depends on input signals and existing DSP rules.
+- Constraints stated here reflect runtime validation where it exists.
+  Structural checks, sample-rate/range checks, parameter combinations, signal
+  content, arithmetic failures and resource limits are separate validation
+  stages; JSON Schema alone cannot implement all of them.
+
+## Initial operations
+
+| Project Operation ID | Category | Runtime correspondence | Intrinsic reproducibility |
+| --- | --- | --- | --- |
+| `audio_source` | Source | Project Asset resolution → `AudioOp::Source` / `SourceWithReproducibility` | Resolved-source/decode provenance |
+| `control_source` | Source | `AudioOp::ControlSource` | Control Definition-dependent: Exact or Pure |
+| `noise` | Source | `AudioOp::Noise` / seeded `white_noise` | Exact |
+| `sine` | Synthesis | `AudioOp::Sine` / `SineSpec` | Pure |
+| `controlled_sine` | Synthesis | `AudioOp::ControlledSine` / `ControlledSineSpec` | Pure |
+| `additive` | Synthesis | `AudioOp::Additive` / `AdditiveSpec` | Pure |
+| `fm` | Synthesis | `AudioOp::Fm` / `FmSpec` | Pure |
+| `pm` | Synthesis | `AudioOp::Pm` / `PmSpec` | Pure |
+| `sampler` | Synthesis | `AudioOp::Sampler` / `SamplerSpec` | Pure |
+| `asset_sampler` | Synthesis | Project lowering → resolved source + `AudioOp::Sampler` | Sampler Pure; source provenance propagates |
+| `gain` | Processing | `AudioOp::Gain(Sample)` | Exact |
+| `control_gain` | Processing | `AudioOp::ControlGain` | Pure |
+| `reverse` | Processing | `AudioOp::Reverse` | Exact |
+| `mix_matrix` | Processing | `AudioOp::Mix { matrix }` | Exact |
+| `biquad` | Processing | `AudioOp::Biquad(BiquadSpec)` | Pure |
+| `compressor` | Processing | `AudioOp::Compressor(CompressorSpec)` | Pure |
+| `limiter` | Processing | `AudioOp::Limiter(LimiterSpec)` | Pure |
+| `analyze` | Analysis | `AudioOp::Analyze(AnalysisNodeSpec)` | Peaks/Waveform Exact; other kinds Pure |
+| `analysis_to_control` | Analysis | `AudioOp::AnalysisToControl` | Pure |
+| `peak_normalize` | Analysis | `AudioOp::PeakNormalize { target_peak }` | Exact |
+
+Categories are descriptive only. Rust type names are correspondence notes, not
+Project IDs. Render Key modules use separate identities (for example
+`dsp.sine`, `analysis.node.v1`, `dsp.noise.white.splitmix64.v1`) and are not
+serialized in Project JSON.
+
+## Operation contracts
+
+“Fixed default” means canonical saving emits the value; “derived” means
+omission is preserved and resolution uses the input or another setting. `—`
+means no such port. All operation outputs map to Runtime output 0 except
+`peak_normalize`.
+
+### Sources and synthesis
+
+#### `audio_source`
+
+See [Asset Definition and audio source](PROJECT_FORMAT.md#asset_ref-and-audio_source).
+
+| Parameter | Project type | Default | Lowering |
+| --- | --- | --- | --- |
+| `asset` | `asset_ref` | required | Resolve and verify/decode Audio Asset outside DSP |
+| `placement` | `time_position` | frame 0, fixed | Place first sample; no time stretch |
+
+No inputs. `audio` is Audio, Runtime output 0. Lower resolved positioned
+Project-rate audio to the in-memory source operation. A sample-rate mismatch
+is an error; there is no implicit resampling. Source/decode provenance is
+retained.
+
+#### `control_source`
+
+| Parameter | Project type | Default | Lowering |
+| --- | --- | --- | --- |
+| `definition` | `builtin/control_definition` | required | Build existing `ControlSignal` |
+
+No inputs. `control` is Control, Runtime output 0. Constant and Samples are
+Exact. Curve classification follows its interpolation points (Step-only
+Exact, Linear Pure, subject to existing final-point semantics). Time
+conversion and frame-collision errors follow the Control Definition rules.
+Inline Constant Signal Binding remains a distinct Project form.
+
+#### `noise`
+
+| Parameter | Project type | Default | Runtime type |
+| --- | --- | --- | --- |
+| `seed` | `u64` decimal string | required | `u64` |
+| `frames` | `frame_count` | required | `FrameCount` |
+
+No inputs. `audio` is Audio, Runtime output 0. Emits mono audio at frame 0;
+sample rate is not used by current white-noise generation. The generator is
+explicitly seeded SplitMix64 and Exact. No seed is generated from note, node
+or instance identity.
+
+#### `sine`
+
+| Parameter | Project type | Default | Runtime type / constraint |
+| --- | --- | --- | --- |
+| `frequency_hz` | `f64` | required | `f64`; finite, `0 <= f < sample_rate / 2` |
+| `amplitude` | `f64` | `1.0`, fixed | `Sample` via checked Q4.28 quantization |
+| `frames` | `frame_count` | required | `FrameCount` |
+| `phase_cycles` | `f64` | `0.0`, fixed | `f64`; finite |
+
+No inputs. `audio` is Audio, Runtime output 0, mono at frame 0. `SineSpec`
+stores amplitude as `Sample`; frequency and phase remain `f64`; sample rate is
+injected. Intrinsic class is Pure.
+
+#### `controlled_sine`
+
+| Parameter | Project type | Default | Runtime type |
+| --- | --- | --- | --- |
+| `frames` | `frame_count` | required | `FrameCount` |
+| `phase_cycles` | `f64` | `0.0`, fixed | `f64`; finite |
+
+| Runtime input | Project port | Type | Default |
+| ---: | --- | --- | --- |
+| 0 | `frequency_hz` | Control (Hz) | required |
+| 1 | `amplitude` | Control (linear multiplier) | Constant 1.0, fixed |
+
+`audio` is Audio, Runtime output 0. `ControlledSineSpec` has no static
+frequency or amplitude; sample rate is injected. Frequency values are checked
+at evaluation. Intrinsic class is Pure. A Constant Control does not rewrite
+this operation to `sine`.
+
+#### `additive`
+
+| Parameter | Project type | Default | Runtime type |
+| --- | --- | --- | --- |
+| `partials` | `array<builtin/sine_partial>` | required | ordered `Vec<SinePartial>` |
+| `frames` | `frame_count` | required | `FrameCount` |
+
+`sine_partial` canonical fields are `frequency_hz`, `amplitude`,
+`phase_cycles`; authored values are finite `f64`, with phase fixed default
+`0.0`. Runtime `SinePartial` stores frequency and phase as `f64`, amplitude
+as `Sample`; amplitude is checked and quantized. Frequency must satisfy the
+existing `0 <= f < Nyquist` validation. The array order is summation order.
+Partials need not be integer harmonics. Sample rate is injected.
+
+| Runtime input | Project port | Type | Default |
+| ---: | --- | --- | --- |
+| 0 | `amplitude` | Control (linear multiplier) | Constant 1.0, fixed |
+
+`audio` is Audio, Runtime output 0, mono. No special nonempty-partials rule is
+imposed beyond existing implementation constraints. Intrinsic class is Pure.
+Only the entire structured value is bound; its fields do not contain Bindings.
+
+#### `fm`
+
+| Parameter | Project type | Default | Runtime type / constraint |
+| --- | --- | --- | --- |
+| `carrier_hz` | `f64` | required | finite `f64` |
+| `deviation_hz` | `f64` | required | finite `f64`, Hz per unit modulator |
+| `amplitude` | `f64` | `1.0`, fixed | `Sample` via checked Q4.28 quantization |
+| `frames` | `frame_count` | required | `FrameCount` |
+| `phase_cycles` | `f64` | `0.0`, fixed | finite `f64` |
+
+| Runtime input | Project port | Type | Default |
+| ---: | --- | --- | --- |
+| 0 | `modulator` | Control (dimensionless) | Constant 0.0, fixed |
+| 1 | `amplitude` | Control (linear multiplier) | Constant 1.0, fixed |
+
+`audio` is Audio, Runtime output 0; sample rate is injected. Runtime checks
+`carrier_hz + deviation_hz * modulator` per frame against the oscillator's
+frequency constraints. Static and Control `amplitude` are separate
+namespaces. Intrinsic class is Pure.
+
+#### `pm`
+
+| Parameter | Project type | Default | Runtime type / constraint |
+| --- | --- | --- | --- |
+| `carrier_hz` | `f64` | required | finite `f64`, in runtime frequency range |
+| `depth_cycles` | `f64` | required | finite `f64`, phase offset per modulator unit |
+| `amplitude` | `f64` | `1.0`, fixed | `Sample` via checked Q4.28 quantization |
+| `frames` | `frame_count` | required | `FrameCount` |
+| `phase_cycles` | `f64` | `0.0`, fixed | finite `f64` |
+
+| Runtime input | Project port | Type | Default |
+| ---: | --- | --- | --- |
+| 0 | `modulator` | Control (dimensionless) | Constant 0.0, fixed |
+| 1 | `amplitude` | Control (linear multiplier) | Constant 1.0, fixed |
+
+`audio` is Audio, Runtime output 0; sample rate is injected. FM and PM remain
+separate operations. Intrinsic class is Pure.
+
+#### `sampler` and `asset_sampler`
+
+Both use the common settings below. Types, dependent defaults, range and loop
+rules are specified in [PROJECT_FORMAT.md](PROJECT_FORMAT.md#sampler-and-asset_sampler).
+
+| Parameter | Project type | Default | Runtime correspondence |
+| --- | --- | --- | --- |
+| `source_range` | `builtin/sampler_range` | derived: whole source | `SamplerRange { start: u64, end: u64 }` |
+| `initial_position` | `f64` | derived: range start | local fractional source-frame coordinate |
+| `output_start` | `frame_position` | frame 0, fixed | `FramePosition` |
+| `output_frames` | `frame_count` | required | `FrameCount` |
+| `interpolation` | enum `{nearest_neighbor, linear}` | `linear`, fixed | `SamplerInterpolation` |
+| `loop_mode` | `builtin/sampler_loop` | `one_shot`, fixed | `SamplerLoop` |
+
+Normal `sampler` has Audio input `audio` at Runtime 0. It also has
+`playback_rate` Control at Runtime 1 and `amplitude` Control at Runtime 2,
+both defaulting to Constant 1.0. `asset_sampler` takes an `asset` (`asset_ref`)
+instead of a public Audio input and has public Control inputs `playback_rate`
+and `amplitude`; lowering supplies the internal Audio input at Runtime 0,
+then maps those Controls to Runtime 1 and 2. Both expose Audio `audio` at
+Runtime output 0. Normal `sampler` uses Project sample rate for source/output;
+`asset_sampler` uses Asset source rate and Project output rate. Sampler class
+is Pure.
+
+**Port mapping constraint:** current DSP input order is fixed as
+`[audio, playback_rate, amplitude]`. The two public `asset_sampler` Control
+ports must not be mistakenly mapped to runtime indices 0 and 1.
+
+### Processing
+
+#### `gain`
+
+| Parameter | Project type | Default | Runtime type |
+| --- | --- | --- | --- |
+| `gain` | `f64` linear amplitude multiplier | `1.0`, fixed | `Sample` via checked Q4.28 quantization |
+
+Required input 0 `audio`: Audio. Output 0 `audio`: Audio. It processes the
+buffer while preserving positioned start and extent. Intrinsic class is Exact;
+it is distinct from `control_gain`.
+
+#### `control_gain`
+
+No static Parameters.
+
+| Runtime input | Project port | Type | Default |
+| ---: | --- | --- | --- |
+| 0 | `audio` | Audio | required |
+| 1 | `gain` | Control (linear multiplier) | Constant 1.0, fixed |
+
+Output 0 `audio`: Audio. Intrinsic class is Pure. A Constant Control remains a
+Control input; it is not rewritten to `gain`.
+
+#### `reverse`
+
+No Parameters. Required input 0 `audio`: Audio. Output 0 `audio`: Audio.
+Reverses each channel's frame order, preserving the positioned start and
+length; it does not reverse timeline coordinates. Intrinsic class is Exact.
+
+#### `mix_matrix`
+
+| Parameter | Project type | Default | Runtime type |
+| --- | --- | --- | --- |
+| `matrix` | `array<array<f64>>` | required | `Vec<Vec<Sample>>`, checked Q4.28 coefficients |
+
+`audio` is a variable-length ordered array of Audio Signal Bindings, mapped
+to the ordered Runtime input sequence starting at input 0. Output 0 `audio`
+is Audio. Matrix rows correspond to output channels; columns correspond to
+input channels concatenated in binding-array order. No normalization, pan
+law, completion or automatic channel conversion is performed. Runtime rejects
+an empty matrix or rows whose length differs from the total resolved input
+channel count. Matrix row count determines output channels. Empty input
+buffers are ignored when selecting the output range; if every input has zero
+frames (including no inputs), the result has zero frames at frame 0. Positioned
+Mix and Exact reproducibility semantics are retained.
+
+#### `biquad`
+
+| Parameter | Project type | Default | Runtime type |
+| --- | --- | --- | --- |
+| `kind` | enum `{low_pass, high_pass, band_pass, notch, peaking, low_shelf, high_shelf, all_pass}` | required | `BiquadKind`; may use normal Static Binding |
+
+| Runtime input | Project port | Type | Default |
+| ---: | --- | --- | --- |
+| 0 | `audio` | Audio | required |
+| 1 | `frequency_hz` | Control | required |
+| 2 | `q` | Control | Constant `0.7071067811865476` |
+| 3 | `gain_db` | Control | Constant 0.0 |
+| 4 | `slope` | Control | Constant 1.0 |
+
+Output 0 `audio`: Audio. Sample rate is injected. Supplied controls must be
+finite, including controls unused by a selected kind. Current coefficient
+validation requires `0 < frequency_hz < Nyquist`; Q is positive for non-shelf
+kinds; gain is finite when used; shelf slope satisfies `0 < slope <= 1`.
+Existing RBJ behavior and Pure class remain.
+
+#### `compressor`
+
+| Parameter | Project type | Default | Runtime type / constraint |
+| --- | --- | --- | --- |
+| `ratio` | `f64` | required | finite, `>= 1.0` |
+| `attack` | `frame_count` | required | `FrameCount` |
+| `release` | `frame_count` | required | `FrameCount` |
+| `knee` | `builtin/compressor_knee` | hard, fixed | `Knee`; soft width finite and `> 0` |
+| `lookahead` | `frame_count` | 0, fixed | `FrameCount` |
+| `external_sidechain` | `bool` | false, fixed | literal-only structural parameter |
+
+With sidechain disabled: Runtime inputs 0 `audio` (Audio), 1
+`threshold_dbfs` (Control, required), 2 `makeup_db` (Control, Constant 0.0).
+With sidechain enabled: input 0 `audio` (Audio), 1 `sidechain` (Audio), 2
+`threshold_dbfs` (Control, required), 3 `makeup_db` (Control, Constant 0.0).
+Output 0 `audio`: Audio. Main input defines output extent; sidechain is
+positioned on the same absolute timeline. The detector is linked peak;
+attack/release are frame-domain smoothing and lookahead is offline. Intrinsic
+class is Pure. Port-shape mismatch is an error.
+
+#### `limiter`
+
+| Parameter | Project type | Default | Runtime type / constraint |
+| --- | --- | --- | --- |
+| `ceiling_dbfs` | `f64` | required | finite; checked by current limiter |
+| `lookahead` | `frame_count` | 0, fixed | `FrameCount` |
+| `release` | `frame_count` | required | `FrameCount` |
+
+Required input 0 `audio`: Audio. Output 0 `audio`: Audio. This is the existing
+Sample Peak Limiter, not a True Peak guarantee. Lookahead and positioned
+output behavior follow current implementation; no realtime delay compensation
+is implied. Intrinsic class is Pure.
+
+### Analysis
+
+#### `analyze`
+
+`analysis_kind` is a required literal structural enum selecting the effective
+Parameter schema and Analysis output subtype. Optional `range` is a
+`builtin/time_range`; omission means the full input and remains omitted in
+Project data. Lowering resolves it to the runtime half-open `FrameRange` and
+retains existing input-range intersection behavior. Every variant has input
+0 `audio`: Audio and output 0 `analysis`: Analysis of the selected kind.
+
+| `analysis_kind` | Additional Parameters | Runtime configuration |
+| --- | --- | --- |
+| `peaks` | none | `AnalysisNodeSpec::Peaks { range }` |
+| `levels` | none | `AnalysisNodeSpec::Levels { range }` |
+| `waveform` | `channel: u32 = 0`; `bin_frames: frame_count` required | `Waveform { channel, range, bin_frames }` |
+| `spectrum` | `channel: u32 = 0`; `fft_size: u32` required; `window: enum {rectangular, periodic_hann} = periodic_hann` | `Spectrum`, Project sample rate injected |
+| `spectrogram` | `channel: u32 = 0`; `fft_size: u32` required; `hop_size: frame_count` required; same `window` default | `Spectrogram`, Project sample rate injected |
+| `noise_floor` | none | `NoiseFloor`, Project sample rate injected |
+| `dynamic_range` | none | `DynamicRange`, Project sample rate injected |
+| `loudness` | `layout: enum {mono, stereo}` required | `Loudness`, Project sample rate injected |
+
+Runtime `channel` and `fft_size` are `usize`; conversion must be checked.
+`bin_frames` and `hop_size` must be positive; FFT size is 2 through 65,536.
+The current implementation also caps Analysis channels at 64, spectrogram
+windows at 65,536, and Analysis values at 4,194,304; these are Runtime
+resource limits, not immutable Project-format limits. Existing per-kind
+range, channel, layout, and allocation constraints remain authoritative.
+Intrinsic classification is
+Exact for Peaks and Waveform; Pure for Levels, Spectrum, Spectrogram,
+NoiseFloor, DynamicRange and Loudness. `peak_normalization` is not an analyze
+kind; it is produced by `peak_normalize`.
+
+#### `analysis_to_control`
+
+| Parameter | Project type | Default | Constraint |
+| --- | --- | --- | --- |
+| `source` | enum `{peaks, levels}` | required, literal-only structural | Determines Analysis input subtype |
+| `channel` | `u32` | 0, fixed | checked conversion to runtime `usize` |
+| `field` | source-constrained enum | required | Does not alter Port type |
+
+Supported pairs are `peaks/peak_linear`, and `levels/peak_linear`,
+`levels/rms_linear`, `levels/dc_linear`. Runtime input 0 `analysis` is
+Analysis of `source`; output 0 `control` is Control. Missing or unavailable
+measurements fail with the existing analysis error; they are not replaced by
+zero. Since `field` does not change the port shape/type, it permits the normal
+Static Binding forms; `source` is literal-only because it sets the input
+subtype. Intrinsic class is Pure.
+
+#### `peak_normalize`
+
+| Parameter | Project type | Default | Runtime type |
+| --- | --- | --- | --- |
+| `target_peak` | `f64` linear amplitude | required | `Sample` via checked Q4.28 quantization; positive after conversion |
+
+Required input 0 `audio`: Audio. Outputs: Runtime 0 `audio`: Audio and
+Runtime 1 `analysis`: Analysis / `peak_normalization`. These are results of a
+single operation and share evaluation. Silence, target and extent behavior
+follow existing integer normalization. Intrinsic class is Exact.
+
+## Built-in and enum Parameter Types
+
+| Type | Used by | Project structure |
+| --- | --- | --- |
+| `control_definition` | `control_source` and Graph Parameters | Tagged Constant/Curve/Samples; see PROJECT_FORMAT.md |
+| `sampler_range` | Sampler operations | `start`, `end`: u64 decimal strings |
+| `sampler_loop` | Sampler operations | `one_shot`, `forward(range)`, `ping_pong(range)` |
+| `sine_partial` | `additive` | `frequency_hz`, `amplitude`, `phase_cycles` |
+| `compressor_knee` | `compressor` | `hard` or `soft(width_db)` |
+| `time_range` | `analyze` | `start`, `end`, each a `time_position` |
+
+Enum Type has a nonempty array of unique strings. Values are case-sensitive
+and are not Unicode-normalized. Type identity is the set of choices, not
+presentation order; canonical serialization preserves authored order.
+`string` and Enum differ, subsets are different types, and no enum subtyping or
+implicit conversion is introduced.
+
+Structured values are bound as a whole. Their interiors contain no Bindings
+or expressions. A Catalog entry may condition a schema or port shape on a
+literal structural Parameter; arbitrary dynamic port types are out of scope.
+
+## Project/Runtime gaps
+
+1. DSP provides algorithms and an in-memory numeric-port graph, not the named
+   Project catalog. Project validation, named-port resolution, bindings,
+   asset resolution, time-position conversion and lowering are unimplemented.
+2. `asset_sampler` is not an `AudioOp`; Asset acquisition/decode and lowering
+   to the sampler input list are Project/host work.
+3. Runtime `Sample::from_f64` uses ties-to-even and saturates. Project
+   lowering must additionally reject out-of-range values before conversion;
+   the low-level helper alone cannot enforce this format rule.
+4. Runtime `FrameCount` is u64 and `FramePosition` i64. Analysis uses `usize`
+   for channel/FFT indices, requiring checked conversion.
+5. Runtime `add_node` receives numeric input/output counts and derives types
+   and order from `AudioOp`; stable Project names and structural checks do not
+   exist in the DSP API.
+6. Runtime operation errors and resource constraints are distributed across
+   implementation code. Until shared validation is designed, Runtime remains
+   authoritative for semantic failures.
+7. `functone-seq` exposes `NoteSequence::plan()` and `render_with()` rather
+   than Project Operation Nodes. `plan()` currently requires both a Tempo Map
+   and Tuning even for empty/Hertz-only data and uses rounded `frame_at()`
+   coordinates. Project Sequence Renderer integration therefore remains an
+   orchestration/API extension; it is not another Primitive in this catalog.
+
+The proposed inventory needs no DSP implementation changes. Missing Project
+lowering and APIs are future work, not current functionality.
+
+## Future work and F.8.2 implications
+
+Implementation requires a Rust Catalog, consistency coverage, checked
+Project-to-Runtime conversion, structural port resolution, named/numeric
+mapping, and Asset/Control/time-range lowering. F.8.2 examples must stay
+within these twenty operations and existing Control Definition forms; they
+cannot assume Control arithmetic/division, Control oscillators, ADSR, relative
+Additive, Audio-to-Control conversion, or high-quality resampling. FM/PM
+modulators must be Control signals, not raw Audio oscillator outputs.
+Sample-following pitch and composite note envelopes may require simplifying
+the example or adding future DSP operations.
+
+The exact Project/runtime validation API, lowering entry points, Analysis
+Artifact payload mapping, Asset Resolver and catalog API remain unimplemented.
+This decision does not complete M5.1.

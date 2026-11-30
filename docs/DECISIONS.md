@@ -960,3 +960,43 @@
   artifacts. Its empty-note case is zero frames at frame zero. Project-level
   Sequence Renderer extent and any Export range therefore remain orchestration
   responsibilities, not current `functone-seq` or WAV-encoder behavior.
+
+## M5.1 — Primitive Operation Catalog
+
+- The initial Project catalog contains the twenty operations and contracts in
+  `OPERATION_CATALOG.md`. Project Operation IDs, named ports and Project
+  Parameter Types are separate from Rust `AudioOp` variants, numeric Runtime
+  ports, Render Key modules, and lowering. `sequence_renderer` is a separate
+  Node kind; `asset_sampler` is a Project lowering over existing source and
+  sampler functions.
+- The catalog fixes authored Parameter names/types, required values, fixed
+  versus derived defaults, named typed ports, structural parameters and the
+  Runtime port mapping. The Rust catalog will be the implementation source of
+  truth; JSON catalogs, schemas and docs should be generated or checked against
+  it. Implementation, validation reuse, lowering and schema output are future
+  work, not M5.1 completion.
+- Project finite f64 values remain authored values. Project-to-Runtime
+  conversion uses existing Q4.28 ties-to-even conversion for Sample fields,
+  but must reject out-of-range values before the low-level helper's saturation
+  can silently alter them. Runtime DSP arithmetic retains its existing
+  saturation and reproducibility semantics.
+- Runtime port mappings are explicit and independent of JSON map ordering.
+  Compressor sidechain mode and Analysis kind/source are literal-only because
+  they determine port shape or subtype. Variadic Mix inputs preserve binding
+  array order. `peak_normalize` retains its Audio and
+  PeakNormalization outputs as one operation.
+- Enum choices are a nonempty unique string set; comparison is case-sensitive,
+  with no Unicode normalization. Type identity is set-based, but serialization
+  preserves choice array order. `string`, Enum and Enum subsets remain distinct
+  types; there is no implicit conversion or subset relation.
+- Inspection of current DSP confirms the 20-operation mapping and intrinsic
+  reproducibility recorded in the Catalog. Important lowering requirements
+  remain: Project named-to-numeric port construction; Asset/Control/time-range
+  resolution; checked Project f64-to-Sample validation; and `asset_sampler`
+  expansion. Current DSP does not expose a shared Project validation/catalog
+  API.
+- F.8.2 examples are constrained to existing operations and Control forms.
+  They cannot assume Control arithmetic, LFO/ADSR, relative Additive,
+  Audio-to-Control conversion or high-quality resampling; FM/PM require Control
+  modulators. Example content may need to be simplified until those additions
+  are separately designed and implemented.

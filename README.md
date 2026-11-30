@@ -187,11 +187,13 @@ PCM/clipping/dither/metadata and filename rules are specified; multi-output
 runtime sessions, file publication, metadata writing and artifact serializers
 remain future implementation work.
 Numeric policy distinguishes lossless Project values from explicit Runtime
-quantization and keeps canonical JSON independent from Render Keys. See
+quantization and keeps canonical JSON independent from Render Keys. The initial
+twenty-operation Project catalog is in
+[OPERATION_CATALOG.md](docs/OPERATION_CATALOG.md). See
 [architecture](docs/ARCHITECTURE.md#project-data-and-serialization-policy-m51),
 [decisions](docs/DECISIONS.md#m51--project-serialization-policy-policy-only),
 the current root structure, Graph/Node/Port structure, and Parameter,
 Argument, and Binding rules in [PROJECT_FORMAT.md](docs/PROJECT_FORMAT.md),
 and [open questions](docs/OPEN_QUESTIONS.md). These are design decisions only:
-complete per-operation schemas, remaining component schemas, and implementation
-remain future work.
+Catalog implementation/lowering, remaining component schemas, and project
+serialization remain future work.

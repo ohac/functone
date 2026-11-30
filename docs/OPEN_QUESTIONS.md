@@ -9,8 +9,8 @@ ties-to-even rounding, saturation, planar buffer invariants, frame coordinate
 types and half-open ranges, PCM16/24 conversion, and sine input validation.
 
 Before project milestones:
-- M5.1 concrete Project Data Model, schema, and Rust type boundaries.
-- Remaining full Graph Operation schemas and complete Operation Catalog.
+- M5.1 Project Data Model implementation, JSON Schema publication, and Rust
+  type boundaries.
 - Multi-output Runtime session API for a Target, including same-session
   Impure output sharing and failure propagation.
 - Safe artifact path resolution/publication, overwrite policy plumbing,
@@ -26,9 +26,9 @@ Before project milestones:
 - Project Format compatibility and migration policy; complete JSON Schema
   publication process after component structures are specified.
 - M5.2 manifest/resolved-project model and physical multi-file loading.
-- Remaining component-specific JSON field order and per-field numeric type
-  selection. Root and Graph/Parameter ordering and base numeric encodings are
-  specified.
+- Remaining component-specific JSON field order and numeric type selection
+  outside the initial Primitive Operation Catalog. Root and Graph/Parameter
+  ordering and base numeric encodings are specified.
 - Exact canonical f64 reader/writer choices and whether a profile based on
   RFC 8785 is useful; canonical formatting principles and numeric policies
   are specified.
@@ -51,13 +51,17 @@ Before project milestones:
 - Asset File Hash semantics (optional raw-file SHA-256) are specified in
   PROJECT_FORMAT.md; M5.3 still owns explicit Asset hash-management workflows
   and Git LFS integration.
-- Full per-Operation Parameter/Port schemas and the complete Operation
-  Catalog, including exact built-in structured Parameter type names, fields,
-  and constraints.
+- Rust implementation of the initial twenty-operation Catalog, shared
+  Project/Runtime validation and lowering, and generated external catalogs or
+  JSON Schema; the design contract is in OPERATION_CATALOG.md.
+- Exact reject-before-saturating Q4.28 Project conversion boundary and how to
+  reuse Runtime validation without duplicating constraints.
+- Runtime/resource constraints that are only detectable after sample rate,
+  input signal content or channel count is known.
 - The complete semantic/reference Parameter Type vocabulary and the component
   fields that use each reference type.
-- Enum edge cases: whether empty enums are valid, how enum choice order is
-  normalized, and how enum identity is compared across definitions.
+- Future compatibility policy for changes to Enum choices and Operation
+  contracts.
 - Accepted noncanonical input spellings for numeric values and the precise
   enum/aggregate normalization rules.
 - Parameter constraints for non-ordered values; only inclusive min/max on
