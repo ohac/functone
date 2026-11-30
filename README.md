@@ -202,3 +202,7 @@ Project Format version compatibility, strict handling of unknown structures,
 and explicit Migration policy are documented in
 [PROJECT_FORMAT.md](docs/PROJECT_FORMAT.md); v1 is not yet frozen and no
 version parser or Migration mechanism is implemented.
+The same document specifies validation and savability separately from
+dependency-scoped rendering, export and publication. Semantic errors in known
+Project structures are retained for editing; validation and Runtime lowering
+are not implemented yet.

@@ -202,10 +202,14 @@ mapping structures, including Project-relative Asset references and their
 host-side resolution contract; see PROJECT_FORMAT.md and
 OPERATION_CATALOG.md. Their Rust implementation remains future work. Parsing,
 reference resolution, validation and runtime expansion are distinct phases;
-forward references are valid and invalid, duplicate, dangling, wrong-kind,
-scoped or cyclic references fail explicitly. The planned Draft 2020-12 JSON
-Schema is generated from the Rust Data Model and Operation Catalog and remains
-an external structural aid, not Runtime's validation authority.
+forward references are valid. Malformed ID syntax and duplicate JSON object
+keys are structural errors; dangling/wrong-kind references, duplicate IDs in
+authored arrays, type/scope violations and cycles are semantic errors retained
+by a savable Project when representable, but they prevent lowering/rendering
+of dependent Outputs. Project-wide diagnostics do not force unrelated Outputs
+to fail. The planned Draft 2020-12 JSON Schema is generated from the Rust Data
+Model and Operation Catalog and remains an external structural aid, not
+Runtime's validation authority.
 
 ### Numeric serialization and normalization
 
@@ -303,10 +307,13 @@ The graph is a DAG with typed input/output ports; M2 implements Audio ports
 only. Audio values are `PositionedAudio`; channel count is a runtime property,
 separate from port count. Nodes have zero or more inputs and one or more
 outputs. Outputs may fan out; each input accepts at most one connection.
-Multiple inputs are combined explicitly by a Mix node. Validation rejects
-unknown nodes/ports, type mismatches, missing required inputs, duplicate input
-connections, and cycles. Rendering follows topological order and evaluates
-only dependencies of requested output ports, once each, sequentially.
+Multiple inputs are combined explicitly by a Mix node. Runtime `AudioGraph`
+construction rejects unknown nodes/ports, type mismatches, missing required
+inputs, duplicate input connections, and cycles. The Project Data Model can
+retain semantically invalid but representable states; lowering to this Runtime
+DAG rejects issues in the selected Output dependency closure. Rendering
+follows topological order and evaluates only dependencies of requested output
+ports, once each, sequentially.
 
 Mix uses a row-major Q4.28 coefficient matrix: rows are output channels and
 columns follow input-port order, then channel order within each input. Products

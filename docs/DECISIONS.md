@@ -104,12 +104,12 @@
   changes all referencing instances, while each instance's arguments and
   input connections are local. Definition reuse alone never shares execution
   results and does not alter Exact/Pure/Impure or Render Key cache rules.
-- Definition-reference cycles and signal cycles are prohibited and both
-  relationships must be validated. DSP-internal state/feedback remains
-  permitted. Static hierarchy is expanded with parameter binding to the
-  existing flat Runtime DAG initially; direct hierarchical execution is not
-  required. Expansion preserves source provenance for diagnostics, while
-  identifiers and mapping structures remain undecided.
+- Definition-reference cycles and signal cycles are semantic Project errors:
+  preserve them in a savable Project, but reject lowering/rendering for
+  dependent Outputs. DSP-internal state/feedback remains permitted. Static
+  hierarchy is expanded with parameter binding to the existing flat Runtime
+  DAG initially; direct hierarchical execution is not required. Expansion
+  preserves source provenance for diagnostics.
 - This policy does not define JSON schema, concrete node/port identifiers,
   namespaces, expansion implementation, UI support, or sequencing/voice
   integration. The latter remains future Project Format design work.
@@ -157,8 +157,9 @@
   This expansion order is distinct from chronological order; any onset sort
   is stable, preserving expansion order for ties. Provenance includes source
   Definition, Note Event ID, Instance Path, and structured repeat indices.
-  Recursive references are prohibited. Runtime event/depth/memory limits may
-  reject an excessive expansion but never silently truncate it; exact limits
+  Recursive references are semantic Project errors that may be retained and
+  saved but cannot be expanded. Runtime event/depth/memory limits may reject
+  an excessive finite expansion but never silently truncate it; exact limits
   remain open.
 - Hierarchical sequences expand into a flat beat-based note list before
   applying tempo and tuning. One applicable Tempo Map is used for a voice
@@ -281,10 +282,12 @@
 - Loading/deserialization, logical reference resolution, semantic validation,
   and runtime graph expansion are separate phases. Forward references are
   allowed; resolution does not depend on JSON property or definition order.
-  Invalid IDs, duplicate IDs within a namespace, duplicate JSON object keys,
-  dangling/wrong-kind references, missing ports/parameters, type/scope or
-  encapsulation violations, and cycles are explicit errors. Validation
-  ordering and diagnostic structures remain open.
+  Invalid logical-ID syntax and duplicate JSON object keys are structural
+  errors. Duplicate IDs in ordered Event/Instance arrays, dangling or
+  wrong-kind references, missing ports/parameters, type/scope violations and
+  cycles are semantic errors: preserve them when representable, but reject
+  dependent Runtime lowering/rendering. Exact diagnostic structures remain
+  open.
 - IDs, names, descriptions, paths, and runtime IDs do not enter semantic
   Render Keys unless they change actual processing inputs. Renaming or moving
   an otherwise identical object should not invalidate render identity. IDs
@@ -300,26 +303,29 @@
   for the same model. DSP quantization is an explicit Project-to-Runtime
   conversion, never an implicit save/load effect. Existing core/DSP/seq numeric
   behavior, hashes, and Exact/Pure/Impure classification are unchanged.
-- JSON integers through 32 bits are JSON numbers. All i64/u64 fields are
-  decimal strings regardless of magnitude. Signed positions use signed decimal
-  text; unsigned counts/seeds use unsigned decimal text. Canonical output has
-  no leading zeros or plus sign. SampleRate-like <=32-bit values remain JSON
-  integers. Overflow is never rounded, truncated, or coerced. The structural
-  Schema accepts decimal-string syntax with optional minus for i64 and digits
-  only for u64; range is checked by Rust and canonical output normalizes the
-  spelling.
+- JSON integers through 32 bits are JSON integer tokens. All i64/u64 fields are
+  decimal strings regardless of magnitude. Signed positions use signed
+  decimal text; unsigned counts/seeds use unsigned decimal text. Both reject
+  leading zeroes, plus signs, and negative zero; u64 also rejects any minus.
+  SampleRate-like <=32-bit values remain JSON integer tokens, with strict
+  token syntax and exact range checked by Rust. Overflow is never rounded,
+  truncated, or coerced. Rational strings use the same component grammar,
+  allow valid unreduced fractions, and normalize only after parsing.
 - Rational values serialize as `numerator/denominator` strings. Canonical
   output is reduced, has positive denominator, represents zero as `0/1`, and
   includes `/1` for integers. Valid unreduced input is normalized on load;
   zero/negative denominator and out-of-range components fail. Arithmetic
-  remains exact. Existing Duration, Gate Duration, and Gate Ratio meanings are
-  not conflated.
+  remains exact. Invalid lexical forms or components are structural errors; a
+  valid Rational that violates a field's semantic constraint remains savable
+  but cannot be used by dependent rendering. Existing Duration, Gate Duration,
+  and Gate Ratio meanings are not conflated.
 - Human-authored real parameters remain readable JSON numbers in Project data.
   Conversion to Q4.28 Sample is explicit at Runtime construction under
   existing conversion rules; the quantized result is not written back. A
-  Sample value itself is its raw Q4.28 i32 JSON integer. Invalid settings fail
-  validation rather than being accepted through saturation. Large PCM belongs
-  in external assets.
+  Sample value itself is its raw Q4.28 i32 JSON integer. An invalid Project
+  value remains savable when its JSON representation is valid, but dependent
+  Runtime conversion fails; it is not accepted through saturation. Large PCM
+  belongs in external assets.
 - Finite f64 values use deterministic shortest-round-trip decimal output that
   decodes to identical f64 bits, including subnormals and signed zero. Negative
   zero is preserved (canonical output represents it as `-0.0`). NaN,
@@ -366,15 +372,16 @@
   insertion order do not change render identity.
 - This is policy, not concrete schema or implementation choice. Numeric
   reader/writer library, exponent rules, per-field integer widths, exact
-  omission behavior, strict unknown-field error reporting, formatter CLI
-  behavior and property-based test dependencies remain future design work.
+  omission behavior, structured diagnostics for strict unknown-field errors,
+  formatter CLI behavior and property-based test dependencies remain future
+  design work.
 
 ## M5.1 — Project root structure
 
 - The Project JSON root is an object with canonical field order:
   `format_version`, `metadata`, `settings`, `defaults`, `tunings`,
   `tempo_maps`, `sequences`, `assets`, `graphs`, `targets`. Input key order is
-  irrelevant. `format_version` is required JSON integer `1` initially and is
+  irrelevant. `format_version` is required JSON integer token `1` initially and is
   independent of all software/runtime/revision versions.
 - `metadata` is optional and initially contains only optional `name` and
   `description` strings. It is non-acoustic and does not affect Render Keys;
@@ -437,6 +444,36 @@
   Formal compatibility begins only after an explicit decision informed by
   Project loading, lowering and integration evidence. See the complete
   compatibility contract in PROJECT_FORMAT.md.
+
+## M5.1 — Validation, savability and renderability policy
+
+- Project state is not one validity boolean. Readable, Representable, Savable,
+  Renderable, Exportable and Publishable are separate states. Known semantic
+  errors remain saveable when the Data Model can preserve them; they block
+  only dependent rendering/export/publication. Structural errors (including
+  unknown fields/variants, malformed values, duplicate JSON keys and invalid
+  IDs) prevent normal model loading and saving.
+- JSON integer fields require integer tokens and exact declared ranges.
+  `format_version` is a positive u32 token; decimal/exponent spellings such
+  as `1.0`/`1e0` are invalid. i64/u64 strings use strict ASCII decimal syntax
+  without leading zeros, `+`, whitespace or negative zero; Rational components
+  use the same grammar and valid unreduced fractions normalize after parse.
+- Project-wide structural validation rejects unknown structures even in
+  unused Definitions. Project-wide semantic diagnostics do not automatically
+  prevent unrelated Targets/Outputs from rendering; rendering checks the
+  effective dependency closure. A known unused Node is not lowered for an
+  unrelated Output. Graph/Sequence cycles remain savable semantic errors but
+  cannot be lowered when they affect a selected Output.
+- Conditional selector omission and stale known fields after a selector
+  change remain savable and are diagnosed; no conditions/defaults are guessed
+  and no stale fields are deleted. Validation and canonical serialization are
+  non-destructive. Runtime constructors retain their invariants; the Project
+  Model must represent invalid-but-typed authoring states separately.
+- JSON Schema checks structure but must admit representable semantic errors.
+  Its numeric `integer` type cannot enforce integer-token lexemes. Detailed
+  Diagnostic codes, severities, locations, suppression and deterministic
+  order remain G.3; Project implementation is H and host/runtime checks remain
+  M5.2+ work. See the full contract in PROJECT_FORMAT.md.
 
 ## M4.6 — Standard MIDI File interoperability
 

@@ -115,10 +115,10 @@ component-specific field encodings remain open. Runtime time-coordinate and
 render orchestration APIs, Control conversion during graph expansion,
 multi-output Target sessions and artifact publication remain open. Schema
 generation and Rust/Schema consistency checks remain open implementation
-work. Project Format compatibility and explicit Migration policy are now
-documented; strict version parsing, diagnostics and any Migration tooling
-remain implementation/future-version work. Also decide remaining references
-and physical layout, the remaining Asset Resolver and Git LFS workflows, and
+work. Project Format compatibility, Migration, and G.2 validation/savability
+policies are now documented; strict parsing, G.3 diagnostics and any Migration
+tooling remain implementation/future-version work. Also decide remaining
+references and physical layout, the Asset Resolver and Git LFS workflows, and
 Project vs Presentation vs Workspace persistence. Static hierarchy is
 intended to expand into the flat runtime DAG in M5.2. M5.1 root design and the
 initial Primitive Operation Catalog are recorded, but implementation and

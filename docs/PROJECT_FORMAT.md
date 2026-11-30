@@ -30,9 +30,10 @@ numeric/normalization policy in DECISIONS.md.
 
 ### `format_version`
 
-Required positive JSON integer. The initial supported value is `1`; it is
-first in canonical output. Zero, a negative value, a string, an omitted value,
-or an unsupported version is not treated as version 1. Project Format Version
+Required positive u32 JSON integer token. The initial supported value is `1`;
+it is first in canonical output. Zero, a negative value, decimal or exponent
+notation, a string, an omitted value, or an unsupported version is not treated
+as version 1. Project Format Version
 is independent from Functone Release, DSP Module ID/Version, Runtime Identity,
 Render Key, Cache Format, Artifact Format and Git versions. The compatibility,
 unknown-structure and Migration policies are specified in
@@ -52,22 +53,26 @@ documentation and license information.
 
 ### `settings`
 
-Required object with required integer `sample_rate`, validated against the
-existing SampleRate constraints. There is no implicit sample-rate default;
-all audio in a Project shares the configured rate. There is no project-wide
-channel count or fixed music/render duration. Output range and length belong
-to the relevant processing and target semantics.
+Required object with required `sample_rate` as a u32 JSON integer token. There
+is no implicit sample-rate default; all audio in a Project shares the
+configured rate. The structural value `0` is representable and savable, but is
+semantically invalid for Runtime `SampleRate` construction and prevents
+rendering that depends on the Project rate. There is no project-wide channel
+count or fixed music/render duration. Output range and length belong to the
+relevant processing and Target semantics.
 
 ### `defaults`
 
 Optional object with optional `tuning` and `tempo_map` fields. Each value is a
-logical ID reference to the corresponding definition kind and must resolve
-with the correct type. Defaults are overridable references, unlike execution
-settings. Projects not requiring music time or tuning need not specify them;
-missing required values are errors, with no implicit 12-TET or 120 BPM
-fallback. An empty defaults object is omitted. Unspecified and explicitly
-specified values remain distinct. Resolution precedence beyond the established
-Project default / Definition / use-site candidates is future work.
+logical ID reference to the corresponding definition kind. A missing or
+wrong-kind target is a semantic error that remains representable and savable;
+rendering that depends on it fails. Defaults are overridable references,
+unlike execution settings. Projects not requiring music time or tuning need
+not specify them; missing required values are errors, with no implicit 12-TET
+or 120 BPM fallback. An empty defaults object is omitted. Unspecified and
+explicitly specified values remain distinct. Resolution precedence beyond
+the established Project default / Definition / use-site candidates is future
+work.
 
 ### Named definition maps
 
@@ -188,15 +193,15 @@ does not imply renderability.
 
 | Check | JSON Schema | Rust / host |
 | --- | --- | --- |
-| JSON syntax, duplicate keys, UTF-8 and token-to-f64 behavior | — | Yes |
+| JSON syntax, duplicate keys, UTF-8 and strict numeric-token parsing | — | Yes |
 | Required structural fields, unknown fields, basic types and `kind` | Yes | Yes |
-| ID grammar and 32-bit integer bounds | Yes | Yes |
+| ID grammar and 32-bit integer value bounds | Yes | Yes; integer-token lexemes |
 | i64/u64 decimal-string syntax | Yes | Yes |
 | Exact i64/u64 bounds and integer conversion | — | Yes |
 | Rational string grammar | Yes | Yes |
 | Rational bounds, normalization and arithmetic | — | Yes |
 | Enum choices and tagged-union shapes | Yes | Yes |
-| Operation-specific fields and simple fixed constraints | Yes | Yes |
+| Operation-specific structure and structural constraints | Yes | Yes |
 | Conditional Ports/Parameters and contextual Binding rules | Where expressible | Yes |
 | Reference existence, type compatibility and cycles | — | Yes |
 | Defaults and effective values | — | Yes |
@@ -214,24 +219,38 @@ Schema definitions use standard Draft 2020-12 constructs as appropriate,
 including `$defs`, `$ref`, `oneOf`, `const`, `enum`, `if`/`then`/`else`,
 `propertyNames`, `additionalProperties`, `unevaluatedProperties`, `description`,
 `default`, numeric/item bounds and `pattern`. Unknown fields are rejected
-where the corresponding Data Model object is closed. Conditional schemas
-should describe known tagged variants without changing the Project Data Model.
+where the corresponding Data Model object is closed. Bounds that describe
+representation (such as integer type/range) may be enforced structurally;
+semantic operation/value constraints must not make an otherwise representable
+Project unsavable. For example, do not require nonempty Curve points or Tuning
+ratio arrays in the saving Schema: emptiness is semantically invalid but the
+known array remains representable. Conditional schemas describe known tagged
+variants without changing the Project Data Model or rejecting retained
+semantic errors.
 
 The common logical-ID definition follows the established ASCII grammar
 `^[a-z][a-z0-9_-]*$`. During Schema generation, verify that regex anchoring,
 trailing-newline handling and whole-string matching agree with the Rust ID
 validator. The same character grammar does not make IDs from different
 namespaces interchangeable; reference existence and kind checking remain Rust
-responsibilities.
+semantic responsibilities. An unresolved or wrong-kind reference does not
+make an otherwise structurally readable Project unsavable.
 
-i64/u64 values stay decimal strings. Schema checks their lexical form (signed
-`^-?[0-9]+$`, unsigned `^[0-9]+$`); Rust checks exact range and conversion.
-These input patterns permit leading zeroes and signed `-0`, but not a plus
-sign; integer parsing gives `-0` the value zero. Canonical output omits
-leading zeroes and a sign on zero. Schema validates Rational string grammar,
-but Rust checks components, positive
-denominator, range and semantic constraints, and performs reduction. Input
-may use a valid unreduced Rational and canonical output normalizes it.
+i64/u64 values stay decimal strings. Their accepted forms are canonical ASCII
+decimal syntax: i64 matches `^(0|-[1-9][0-9]*|[1-9][0-9]*)$`; u64 matches
+`^(0|[1-9][0-9]*)$`. Thus leading zeroes,
+`+`, `-0`, whitespace, decimal/exponent notation and JSON Numbers are rejected.
+Schema can check lexical form; Rust checks exact range and conversion. Rational
+components use the same signed-numerator and positive-unsigned-denominator
+lexical rules (the denominator matches `^[1-9][0-9]*$`), while valid unreduced
+forms such as `2/4` remain accepted and
+normalize to `1/2`. Rust checks component bounds, denominator, arithmetic and
+normalization. Standard JSON Schema `integer` is a numeric-value type and may
+accept an integer-valued decimal spelling such as `1.0`; it cannot enforce
+Functone's integer-token-only rule. Rust's JSON parser must enforce that rule
+for all JSON integer fields, including `format_version`, sample rate and
+channel numbers. f64 fields remain JSON numbers and may accept `1`, `1.0` or
+`1e0` when conversion is finite and preserves the required f64 round trip.
 
 General f64 fields use Schema `number`. Rust rejects non-finite or
 unrepresentable f64 values, preserves negative zero and exact round trips, and
@@ -254,14 +273,17 @@ Literal Binding values can be constrained to the Catalog's expected Project
 type without storing redundant type tags in each Binding. Types that depend
 on resolving a Graph Parameter remain a Rust semantic check.
 
-The Catalog also supplies fixed defaults, descriptions, simple constraints,
-variadic Input shape and structural Parameters. Conditional structures should
-be emitted for `compressor.external_sidechain`, `analyze.analysis_kind` and
-`analysis_to_control.source` where doing so preserves editable/incomplete
-Projects. A structural selector that is absent must not be replaced by an
-invented choice merely to make a conditional schema simpler. Runtime numeric
-Port IDs and Render Key identities are implementation mappings and are not
-duplicated into Project JSON Schema.
+The Catalog also supplies fixed defaults, descriptions, structural
+constraints, semantic constraint annotations, variadic Input shape and
+structural Parameters. Conditional structures may describe
+`compressor.external_sidechain`, `analyze.analysis_kind` and
+`analysis_to_control.source`, but the generated Schema must still admit
+missing selectors and known fields retained from another selector state.
+Such mismatches are semantic errors, not a reason for Schema to reject the
+editable Project. A structural selector that is absent must not be replaced
+by an invented choice merely to make a conditional schema simpler. Runtime
+numeric Port IDs and Render Key identities are implementation mappings and
+are not duplicated into Project JSON Schema.
 
 In particular, `analyze.analysis_kind` and `analysis_to_control.source` have
 no fixed default. Their absence may be retained in an in-progress Project;
@@ -508,14 +530,14 @@ primitive is required.
 
 ### Incomplete definitions and diagnostics
 
-Project JSON may preserve unfinished graphs: missing required node inputs or
-parameters, unresolved output sources, unused nodes, and incomplete Graph
-Definitions. Missing values are not silently replaced with zero, silence, or
-arbitrary defaults. This does not relax cycle, malformed reference, or type
-rules. Rendering a target validates the dependency slice it needs; unrelated
-unfinished nodes should not prevent rendering an otherwise valid target.
-Whether malformed unused data blocks parsing, project save or only semantic
-validation remains open.
+Known but unfinished Graph Definitions remain representable and savable,
+including missing required node inputs or parameters, unresolved output
+sources and unused nodes. Missing values are not silently replaced with zero,
+silence or arbitrary defaults. The validation contract below distinguishes
+these semantic errors from structural errors. Rendering validates only the
+dependency slice needed by the selected Output, while Project-wide validation
+can still report unrelated semantic errors. Unknown structure in any
+definition remains a whole-Project structural error.
 
 Structured diagnostics are a future capability, with candidate severities
 Error/Warning/Info/Hint and stable codes separate from human text. They may
@@ -645,9 +667,10 @@ Parameter scope or enable a Note reference inside a Graph Definition.
 
 For a Graph Instance Argument, resolution order is: explicit Static Binding,
 then the referenced Graph Definition's Parameter default, otherwise
-unresolved. An invalid or unresolved explicit Binding is an error and does
-not fall back to the default. Arguments naming an unknown Parameter are
-diagnosed. Static Binding does not provide arithmetic, comparisons,
+unresolved. An invalid or unresolved explicit Binding is a semantic error and
+does not fall back to the default; its known structure remains savable, but a
+dependent render fails. Arguments naming an unknown Parameter are diagnosed.
+Static Binding does not provide arithmetic, comparisons,
 conditionals, function calls, loops, or arbitrary node generation; complex
 static computation is performed by an external authoring program.
 
@@ -740,9 +763,10 @@ Runtime values, or perform implicit conversions.
 Validation distinguishes incomplete but saveable data from renderability.
 Diagnostics may identify missing required Arguments or Inputs, missing
 references, type/range errors, scope violations, invalid Binding kinds, and
-non-literal structural Parameters. Exact diagnostic codes, validation phases,
-and the point at which malformed unused definitions prevent use remain for
-the later validation design. Invalid values are never silently filled in.
+non-literal structural Parameters. The G.2 contract below specifies which
+conditions are structural versus semantic and how selected dependencies
+affect rendering; G.3 still defines diagnostic codes, locations, severity and
+suppression. Invalid values are never silently filled in.
 
 The following illustrates a reusable volume-control Graph Definition using
 the specified binding forms; it is a design example, not a complete operation
@@ -950,7 +974,8 @@ Each expanded event can retain its source Sequence Definition ID, source Note
 Event ID, structured Sequence Instance Path, and a structured repeat index
 for each hierarchy level. No random IDs are generated for expanded events,
 and expanded events are runtime intermediates rather than duplicated Project
-JSON. Direct and indirect Sequence Definition recursion is prohibited.
+JSON. Direct and indirect Sequence Definition recursion is a savable semantic
+error, but it prevents expansion of dependent Sequences.
 
 Persistent source IDs, expansion order, and provenance leave room for future
 Sequence-aware instruments and explicit Note Relations (for example a legato
@@ -979,8 +1004,9 @@ overflow/non-finite amplitude during expansion. Events outside Sequence
 Length and degree transpose on Hertz pitches are valid and may generate
 informational diagnostics.
 
-Definition recursion is forbidden, but finite expansion can still yield an
-excessive number of events. Runtime resource limits (such as hierarchy depth,
+Definition recursion is a semantic Project error: it can be retained and
+saved, but dependent Sequence expansion is rejected. Finite expansion can
+still yield an excessive number of events. Runtime resource limits (such as hierarchy depth,
 expanded event count, memory and computation) are separate from Project
 meaning. Estimate size before allocation where practical; on limit or
 allocation failure, report an error rather than dropping or partially
@@ -1347,11 +1373,12 @@ Resolve Tuning and Performance Tempo Map independently, in this order:
 2. `defaults` on the top-level Sequence Definition being rendered.
 3. Project root `defaults`.
 
-An invalid explicit reference is an error and never falls back to a lower
-priority. Unresolved required context is an error; no implicit 12-TET, 440 Hz
-reference, or 120 BPM is supplied. The selected values are not written back
-into Project data. A beat Placement's Tempo Map is resolved independently
-from the Performance Tempo Map.
+An invalid explicit reference is a semantic error and never falls back to a
+lower priority. Unresolved required context is an error; no implicit 12-TET,
+440 Hz reference, or 120 BPM is supplied. Such references remain savable, but
+a dependent render fails. The selected values are not written back into
+Project data. A beat Placement's Tempo Map is resolved independently from
+the Performance Tempo Map.
 
 A Tuning is required when at least one expanded Note Event has a Degree Pitch.
 An empty Sequence or a sequence containing only valid Hertz pitches does not
@@ -1715,7 +1742,8 @@ per-note Voice dependency closure; and runtime resource-limit failures. A
 per-note Voice may not contain a Sequence Renderer, directly or through a
 referenced Graph. Other Graphs may contain multiple Sequence Renderers and
 compose them as ordinary Graph Instances. Definition recursion and signal
-cycles remain prohibited.
+cycles are retained as semantic Project errors, but prohibit lowering and
+rendering of dependent Outputs.
 
 Runtime limits should cover expanded Notes, Voice instances, Runtime Nodes,
 output frames/channels, silent-range allocation and compute/memory. Limits
@@ -2148,8 +2176,10 @@ the consuming operation.
 
 Project operation `audio_source` has no input ports and one `audio` Audio
 output. Its static Parameters are `asset` (`asset_ref`) and `placement`
-(`time_position`). `asset` must resolve to an Audio Asset. `placement` has a
-fixed default of frame position zero and otherwise follows the established
+(`time_position`). `asset` must resolve to an Audio Asset for rendering; a
+missing or wrong-kind reference is a savable semantic error that blocks
+dependent rendering. `placement` has a fixed default of frame position zero
+and otherwise follows the established
 Frame/Seconds/Beat Time Position rules, including negative positions and
 nearest-even conversion. Placement identifies where the asset's first sample
 lands; it does not time-stretch the asset to tempo. Asset Definition itself
@@ -2492,8 +2522,8 @@ binding form.
 
 An empty Target, including one with empty `outputs`, can be saved as an
 in-progress definition. It does not implicitly select every Graph output.
-Whether malformed references are saveable versus merely unrunnable follows
-the still-pending semantic validation policy.
+Malformed but representable references are savable semantic errors; rendering
+an Output that depends on one fails.
 
 ### Target Outputs and render sessions
 
@@ -2525,7 +2555,8 @@ Execution resolves the dependency closure of the selected Outputs. An
 unselected Target or a node/Asset not needed by those outputs does not by
 itself block that request. Selecting several Outputs evaluates the union of
 their dependencies once per session. Whole-Project structural/semantic
-validation policy remains distinct and is still being designed.
+validation policy is distinct; G.2 below specifies its scope and how semantic
+errors affect only dependent Target/Output requests.
 
 The current `AudioGraph` evaluates one requested `(NodeId, PortId)` per public
 render call. A call evaluates each dependency once and captures all outputs
@@ -2924,7 +2955,7 @@ different lifetimes and must not be collapsed into one number.
 
 | Identity | Meaning and location | Project JSON |
 | --- | --- | --- |
-| Project Format Version | Major structural/semantic generation selected by root `format_version` | Required, initially integer `1` |
+| Project Format Version | Major structural/semantic generation selected by root `format_version` | Required positive u32 JSON integer token, initially `1` |
 | Functone Release Version | Product release that loads or creates a Project | Not stored |
 | DSP Module ID and implementation Version | Runtime operation algorithm identity used in Render Key construction | Not stored in Nodes |
 | Runtime Identity | Compatibility environment used for Pure reuse | Not stored; the current DSP API receives an environment string |
@@ -2946,15 +2977,14 @@ string in the key; Exact operations pass an empty environment. The current
 Version. These implementation details are documented for separation of
 concerns and do not change the Runtime API or existing Render Key scheme.
 
-`format_version` is a required positive JSON integer. Version 1 is the only
-Project Format version currently supported. Missing, non-integer, zero,
+`format_version` is a required positive u32 JSON integer token. Version 1 is
+the only Project Format version currently supported. Missing,
+non-integer-token, zero,
 negative, malformed or unsupported values are errors; none silently selects
-version 1. The root does not carry Functone release, minimum-engine,
-capability, or Git revision fields. Strings are not coerced to numbers. The
-accepted JSON number-token spellings for an integer-valued version (for
-example, whether `1.0` is accepted) must be fixed by H's parser contract in
-accordance with the numeric policy; parsing must not silently map an invalid
-value to version 1.
+version 1. Decimal and exponent notation are not integer tokens. The root
+does not carry Functone release, minimum-engine, capability, or Git revision
+fields. Strings are not coerced to numbers. Parsing must not silently map an
+invalid value to version 1.
 
 ### Versioned change policy
 
@@ -3026,9 +3056,9 @@ are rejected rather than ignored or dropped. No unknown Node is replaced with
 silence or another Operation. No opaque-node preservation or general Recovery
 Mode is part of v1. A recognized but incomplete Project is distinct from a
 Project containing structures the current Data Model cannot represent.
-Semantic diagnostics and Target-local failure behavior remain subject to G.2
-and G.3, but unsupported structure must never be silently rendered or lost on
-save.
+G.2 defines semantic error retention and Target-local failure behavior; G.3
+defines diagnostic details. Unsupported structure must never be silently
+rendered or lost on save.
 
 The Project does not store `minimum_engine_version`, `required_features`,
 `required_capabilities` or `created_with_engine_version`. Required features
@@ -3175,41 +3205,284 @@ Asset resolution, Sequence Renderer, multi-output evaluation and artifact
 generation have been exercised. Completing the M5.1 Data Model design alone
 does not freeze v1 or complete M5.1.
 
-The initial implementation needs only strict version extraction, validation,
-support checking, version-selected model parsing and a clear unsupported
-version diagnostic. Keep those responsibilities separable so Migration can
-be added later. Do not invent v2/v3 handling or a migration framework now.
-Distinguish absent `format_version`, invalid type/value, valid-but-unsupported
-version, and unknown structures within a supported version; G.3 defines the
-diagnostic contract.
+The initial implementation needs strict integer-token parsing, version
+extraction, validation, support checking and version-selected model parsing.
+Keep those responsibilities separable so Migration can be added later. Do
+not invent v2/v3 handling or a migration framework now. Distinguish absent
+`format_version`, invalid type/value, valid-but-unsupported version, and
+unknown structures within a supported version; G.3 defines the diagnostic
+contract.
 
-### Follow-up design and implementation
+### G.2 follow-up design and implementation
 
-G.2 resolves how unsupported structure interacts with per-Target validation,
-saveability, renderability and partially invalid Projects. G.3 defines
-diagnostic codes, severity and locations for unsupported versions and
-features. H implements version parsing and strict Data Model selection,
-Catalog integration and compatibility tests; it does not require a Migration
-Framework while v1 is the only version. M5.2+ owns the Project Loader,
-Runtime/host integration and any concrete Migration work once a second format
+The G.2 contract below defines saveability, structural and semantic errors,
+and dependency-scoped renderability. G.3 still defines diagnostic codes,
+severity, locations, suppression and deterministic ordering. H implements
+the Project Data Model, strict parsing, validation and canonical serialization
+without requiring a Migration Framework while v1 is the only version. M5.2+
+owns host/Runtime integration and concrete Migration work when a second format
 version exists. The specific v1-to-v2 changes, if any, remain undecided.
 
-### Validation and diagnostics
+## Validation, savability and renderability
 
-Validation distinguishes Project structure and references, Graph
-renderability, Export compatibility/encoding, and filesystem publication.
-Diagnostics should identify invalid Target/Output IDs, unresolved Graph or
-Port references, missing required arguments/inputs, illegal Target bindings,
-Parameter or Port type mismatches, Export/Port mismatch, unsupported export or
-PCM/dither kind, invalid range/time reference or frame overflow, clipping
-policy rejection, WAV size/channel/rate arithmetic limits, metadata encoding
-limits, malformed or mismatched filename extension, output collisions,
-protected-file overwrite attempts, absent overwrite authorization, encoding or
-write failure, partial publication, and Runtime resource ceilings. Saving an
-in-progress Project is not the same as being renderable or publishable.
-Diagnostic codes, severities, validation phases and CLI exit codes remain for
-the validation and M5.2 host design; this section does not define an error
-type or implementation.
+### Project states and validation stages
+
+Project JSON is editable production data and may describe unfinished or
+semantically invalid work. The following states are distinct; they do not
+require six separate Rust types:
+
+| State | Meaning |
+| --- | --- |
+| Readable | JSON parses and a supported `format_version` can be determined |
+| Representable | The known Data Model preserves the input without dropping content |
+| Savable | The Project can be written using its Format's canonical rules, including when it has semantic diagnostics |
+| Renderable | The selected Target/Output dependency and current execution conditions are satisfied |
+| Exportable | A rendered typed result can be transformed using the requested Export settings |
+| Publishable | The Artifact can be safely published to the requested destination |
+
+Preflight success is not proof that execution, encoding or publication will
+succeed. These later states depend on the selected Target/Output, runtime,
+resolved assets, signal values, resource availability and actual I/O.
+
+The existing conceptual stages remain JSON Parsing, Structural Validation,
+Semantic Validation, Target Resolution, Runtime/Asset Validation, Export
+Validation and Publish Validation. Implementations may combine stages, but
+must preserve their responsibility boundaries. Severity does not determine
+saveability: even an Error diagnostic can describe a savable semantic error.
+
+### Structural and semantic errors
+
+Structural errors prevent normal Project Data Model loading, representation
+and saving. They include malformed JSON or UTF-8, duplicate JSON object
+keys, absent/invalid/unsupported `format_version`, missing structural fields,
+unknown fields or variants, unknown Operation/Catalog Parameter/Input names,
+unknown Parameter/Builtin/Binding/Asset/Export kinds or Enum choices, basic
+JSON type mismatches, invalid logical-ID syntax, integer token/range errors,
+malformed i64/u64/Rational strings, non-finite or unrepresentable f64,
+malformed File Hash, and malformed Asset-relative paths. Unknown structures
+are never dropped, guessed or converted to silence. No partial/opaque Project
+loading or Recovery Mode is defined. A structural failure does not modify the
+input file.
+
+Duplicate object keys are rejected at every nesting level, including during
+`format_version` selection and inside definitions, Bindings and built-in
+objects. A parser must detect them before conversion to a map that discards
+duplicates. Duplicate keys are distinct from repeated IDs in an ordered JSON
+array; the latter are semantic errors and both elements remain representable.
+
+`format_version` is a required positive u32 JSON integer token. Only integer
+lexemes without decimal point or exponent are accepted: `1` is supported,
+`2` is well-formed but currently unsupported, and `0`, `-1`, `1.0`, `1e0`,
+`"1"`, `true`, `null`, missing values and values above u32 are invalid. Other
+JSON integer fields likewise require integer tokens and their declared
+integer ranges; unsigned types reject a minus sign. A parser must not first
+convert every number to f64 to decide integer validity.
+
+64-bit integer fields are ASCII decimal strings. i64 accepts `0`, positive
+digits without leading zeroes, or `-` followed by a nonzero digit and digits;
+u64 accepts `0` or nonzero digits followed by digits. Both reject `+`,
+leading zeroes, whitespace, `-0`, decimal/exponent notation, and JSON Number
+values; u64 rejects all negative forms. Exact i64/u64 range is checked after
+lexical validation. Rational numerator and denominator use the same i64/u64
+lexical grammar, with a strictly positive denominator. Valid unreduced
+fractions such as `2/4` and `0/5` are accepted and normalized (`1/2`, `0/1`);
+malformed components such as `01/2`, `-0/1`, `1/0` or `1/-2` are rejected,
+not repaired. A valid negative Rational in a field requiring a positive value
+is instead a semantic error. f64 contexts accept valid JSON numbers such as
+`1`, `1.0` and `1e0` when finite and representable, preserving negative zero.
+
+JSON Schema Draft 2020-12 remains a structural aid. Its `integer` type is
+based on numeric value and may accept `1.0`; it cannot enforce integer-token
+lexemes. Schema can check decimal-string grammar, but exact integer ranges,
+references and semantic constraints remain Rust responsibilities. The saved
+Project Schema must accept known, savable semantic-error states and must not
+make operation execution requirements unconditional `required` constraints.
+
+Semantic errors occur in known Data Model fields whose JSON structure and
+base types are representable but whose references, types, values or
+relationships violate Project/Operation meaning. They are retained without
+repair and are savable by default. They block lowering/rendering only when
+they affect the selected Output's effective dependency closure. They include
+missing required Arguments/Inputs/Output sources; dangling or wrong-kind
+references; Parameter/Port type mismatch; graph/sequence cycles; operation
+value-range and Parameter constraint violations; invalid Matrix shape;
+condition/Port mismatch; and unresolved required context. Semantic invalidity
+must never be interpreted as permission to substitute values or generate
+different audio.
+
+An unknown Primitive Parameter or Input name is structural because the
+current Catalog cannot represent it. A known `node_output` whose referenced
+Node or Port does not exist is semantic. For user Graph interfaces, missing
+or mismatched public Parameters/Ports are semantic because their expected
+interface is defined elsewhere in the Project. Binding kinds forbidden by a
+field's context are structural; an allowed Binding with a missing reference
+or wrong resolved type is semantic.
+
+### Project-wide validation and selected dependencies
+
+Structural validation covers the entire Project, including unreferenced
+Graphs, Sequences, Assets and Targets. Thus an unknown Operation in an unused
+Graph still prevents normal loading; Target selection cannot bypass unknown
+structure. Semantic validation can also inspect the whole Project and report
+errors regardless of selected Target. Reporting a Project-wide error does
+not mean every Target is unrenderable.
+
+Renderability is evaluated for each selected Target and Output using its
+effective dependency closure. Do not fail a healthy Output solely because an
+unrelated Graph, Sequence, Asset, Tuning, Tempo Map, Target or Node has a
+semantic error. Keep unrelated diagnostics in the Project-wide result. Apply
+the actual override/default resolution before deciding whether a default is
+relevant; for example, an invalid Project default Tuning does not block a
+Renderer that has an explicit valid Tuning. If resolution itself is ambiguous
+or impossible, do not guess that the dependency is irrelevant.
+
+An unused Node in the same Graph is excluded from an Output's Runtime DAG and
+does not block it merely because that Node is incomplete. Unused Nodes and
+Definitions are never deleted. Project Graph cycles and recursive Definition
+references can be saved and diagnosed; a selected Output whose closure
+contains a cycle cannot be lowered to the acyclic Runtime DAG. Detect cycles
+before recursive expansion. Cycles in unrelated dependencies do not block a
+separate acyclic Output. This does not relax Runtime DAG invariants or add DSP
+feedback semantics.
+
+Multiple Outputs in one Target share the Graph Instance and render session.
+Validate each selected Output and the combined request. A request for a
+healthy subset may proceed when another unselected Output is invalid. If an
+invalid Output is included, do not silently omit it and report total success.
+Maintain F.7.3's preflight, multi-output and partial-publication rules.
+
+### Condition-dependent interfaces
+
+An absent condition selector is a savable incomplete state. Use only a
+catalogued fixed default where one exists; do not invent a value for selectors
+such as `analyze.analysis_kind` or `analysis_to_control.source` that have no
+default. A known selector resolves its declared Parameter and Port structure.
+An unknown enum choice or a Binding kind forbidden for the selector is a
+structural error. A known Parameter/Input that belongs to another known
+condition but remains after the selection changes is a savable semantic
+error; preserve it and block dependent lowering. A name not present in any
+valid Catalog condition is an unknown structure and therefore structural.
+Validation and canonical saving never remove stale conditional fields.
+
+### Component semantic constraints
+
+Apply existing Project Format and Operation Catalog constraints as semantic
+validation where the value is representable:
+
+- **Settings and operations:** `sample_rate: 0` is a u32 value that can be
+  saved, but cannot construct Runtime `SampleRate`. Operation value ranges,
+  Q4.28 convertibility, Matrix dimensions, Compressor constraints, Nyquist
+  relationships, and signal-dependent FM/Biquad rules never cause silent
+  clamping or defaults. Runtime constructors remain authoritative for their
+  own invariants.
+- **Tuning:** require positive reference frequency, a period ratio greater
+  than one, positive divisions, or a nonempty ratio list starting at one
+  with strict order and entries below the period. Preserve invalid values and
+  array order in the Project; do not sort or delete ratios. A mathematically
+  valid Project Ratio that collides or becomes invalid after Runtime f64
+  conversion blocks that dependent Runtime Tuning.
+- **Tempo Map:** BPM must be positive and changes strictly time-ordered with
+  no duplicate positions. Rational/frame conversion overflow blocks use.
+  Preserve ordering; do not sort, deduplicate or rewrite changes.
+- **Sequence:** Length is nonnegative; Duration and Gate are positive and
+  Gate does not exceed Duration; Hertz pitch is positive finite; Time Scale
+  and Repeat are positive; repeating a zero-length Sequence more than once
+  is invalid. Negative Note Start, overlapping/out-of-length Events,
+  amplitude outside `[0,1]`, and degree transpose on Hertz pitch remain
+  allowed as already specified. Overflow or non-finite expansion blocks the
+  affected expansion.
+- **Event/Instance IDs:** repeated Note Event IDs and Sequence Instance IDs
+  within their respective local namespaces are semantic errors. Keep all
+  array elements and order, but do not expand a Sequence when unique identity
+  is needed and unresolved. Never delete or reassign IDs automatically.
+- **Control:** empty Curve points, unordered/equal Curve positions, missing
+  Tempo Map, conversion collision, time overflow and Samples range overflow
+  are retained semantic/runtime errors. Empty Samples remain valid under the
+  existing Runtime ControlSignal behavior. Do not sort points or alter
+  interpolation. Unknown kinds or malformed typed values remain structural.
+- **Assets:** unknown kind/format, malformed hash/path or missing structural
+  fields are structural. Missing Asset IDs are semantic. File absence, read
+  failure, hash mismatch, unhydrated Git LFS Pointer, decode failure,
+  sample-rate mismatch, Project-root escape and resource limits are host or
+  Runtime validation failures. They do not prevent saving a structurally
+  valid Asset Definition, but block Targets that depend on it.
+- **Export and publish:** a known but mismatched Export/Port type, invalid
+  range, clipping rejection, format size limit, metadata encoding failure,
+  path collision, missing overwrite permission, encode/write failure and
+  partial publication affect Exportability or Publishability, not Project
+  savability. An unknown Export kind or PCM/dither choice is structural.
+
+The Project Data Model need not use validated Runtime types for every field.
+For example `SampleRate::new` rejects zero, `BeatDuration`/`Bpm` require
+positive Rational values, `Tuning` validates ratios, and DSP `Envelope`
+rejects empty or unordered points. Project structures must be able to retain
+these representable semantic errors. Runtime lowering constructs existing
+validated types and reports their failures; do not weaken Runtime invariants.
+Common value types such as normalized `Rational` may be reused where their
+construction invariant is representation-level and compatible with the
+required savability boundary.
+
+### Literal preservation question
+
+Primitive Literals whose expected type is known from the Catalog can enforce
+that type's basic JSON shape structurally. When a user Graph Argument's
+expected type cannot be resolved because its Graph/Parameter reference is
+missing, preserve the known Literal structure and report the missing/type
+relationship semantically when possible. Do not convert every JSON Number to
+f64, because that would lose integer-token distinctions, large integer
+precision and signed-zero fidelity. The concrete untyped Literal value
+representation and its canonical save behavior when the expected type is
+unresolvable remain an implementation design question for H; do not silently
+choose a lossy representation.
+
+### Resource limits and safe expansion
+
+Project Format representation limits, Operation contracts, Runtime type
+invariants and environment-specific resource ceilings are separate. Native
+and WASM may impose different practical limits; those limits are not Project
+fields and do not make the Project structurally malformed. Potential limits
+include input bytes/depth/member counts; definitions, Nodes, connections and
+hierarchy; expanded Events/Runtime Nodes; frames, channels, samples/buffers;
+Curve/Samples points; analysis result sizes; Asset bytes/decoded size; memory,
+work, cancellation and diagnostic volume. Exact limits remain for H and
+M5.2+ implementation based on runtime evidence.
+
+Before expansion, resolve required references, detect recursion/cycles, check
+depth, estimate expansion and use checked arithmetic for counts and sizes.
+Apply bounds during expansion when an exact preflight estimate is not
+possible. Never let overflow wrap, recurse unboundedly, or silently truncate
+Nodes, Events, frames or Samples. Fail the affected operation/Target with an
+appropriate diagnostic.
+
+Validation is non-destructive. It reports; it does not delete unused data,
+repair references, break cycles, reorder Tempo Changes/Tuning Ratios/Control
+Points, fix durations/gates/repeats, reassign duplicate IDs, update File
+Hashes, or substitute unknown Operations. Explicit GUI/agent repair is a
+separate user-authorized edit. Canonical Serialization may perform only
+already specified representation normalization (including valid Rational
+reduction and fixed default emission) and preserves semantically invalid
+values and meaningful array order. Formatting remains distinct from
+Migration; a Migration should retain savable incomplete semantic states and
+must not use ordinary migration to repair them.
+
+### Implementation boundary
+
+H implements structural parsing, strict integer tokens and string grammars,
+representable Project Data Model types, structural validation, semantic
+diagnostics over the model, reference/type/cycle checks, Catalog constraints,
+canonical serialization and generated-Schema consistency. It must be possible
+to represent a savable Project with semantic errors and to indicate when a
+condition is unverified rather than claiming success. M5.1 need not guarantee
+full Renderability.
+
+M5.2 and later resolve full effective Arguments/Inputs, selected Runtime DAGs,
+Sequence/Tuning/Tempo/Control lowering, preflight resource needs, Asset
+resolution/hash/decode, runtime-dependent constraints, multi-output sessions,
+Export/PCM/clipping and safe publication. Execution results must distinguish
+validation passed, render succeeded, artifact encoded and artifact published.
+G.3 defines diagnostic categories/codes/severity/locations, affected
+operations, Target/output scope, suppressible warnings and deterministic
+ordering; Error severity alone never makes a semantic Project unsavable.
 
 ### Integrated example project
 

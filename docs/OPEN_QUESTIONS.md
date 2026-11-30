@@ -36,10 +36,9 @@ Before project milestones:
 - Exact canonical f64 reader/writer choices and whether a profile based on
   RFC 8785 is useful; canonical formatting principles and numeric policies
   are specified.
-- Exact JSON numeric-token acceptance for `format_version` and G.3 diagnostics
-  for missing, malformed, unsupported versions and unknown structures. The
-  v1 policy rejects unsupported structures; parser and diagnostic details
-  remain implementation/design work.
+- Implement the specified integer-token parser, duplicate-key detection and
+  strict Version handling. G.3 still defines structured diagnostics for
+  missing, malformed or unsupported versions and unknown structures.
 - Project directory and multi-file references, physical Project-root
   resolution and secure Asset loading, namespaces, and Git LFS integration.
 - Project/Presentation/Workspace boundaries and persistence arrangement.
@@ -72,14 +71,18 @@ Before project milestones:
 - Compatibility classification of specific future Enum/catalog additions
   under exact Enum type identity; the general rule is documented in
   PROJECT_FORMAT.md.
-- Accepted noncanonical input spellings for numeric values and the precise
-  enum/aggregate normalization rules.
+- Remaining noncanonical f64 spellings and precise enum/aggregate
+  normalization rules; integer and Rational lexical acceptance is specified.
 - Parameter constraints for non-ordered values; only inclusive min/max on
   ordered numeric types are currently specified.
-- Exact handling of a missing Parameter when a rendering path requires it,
-  including validation phase and diagnostic code; binding scope, types,
-  Argument/default precedence, and explicit Constant Control forms are now
-  specified in PROJECT_FORMAT.md.
+- G.3 diagnostic code/location for a required Parameter that is missing from
+  a selected render dependency; its semantic-error and savability treatment
+  is specified in PROJECT_FORMAT.md. Binding scope, types, Argument/default
+  precedence and explicit Constant Control forms are also specified there.
+- Canonical model representation and save behavior for an untyped Literal
+  whose expected Graph Parameter Type cannot be resolved due to a missing
+  reference. Preserve number-token distinctions, integer precision and
+  negative zero; do not select a lossy f64-only representation.
 - Concrete typed ID wrapper types, JSON representation, duplicate-key
   detection behavior in the chosen parser, and structured diagnostic formats.
 - Concrete representation of Definition Location, Instance Path, repeat

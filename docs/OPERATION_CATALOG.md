@@ -50,6 +50,12 @@ reproducibility, Render Keys, caching, or runtime port ordering.
   Structural checks, sample-rate/range checks, parameter combinations, signal
   content, arithmetic failures and resource limits are separate validation
   stages; JSON Schema alone cannot implement all of them.
+- Catalog-required Parameters/Ports, operation value ranges, shape constraints
+  and condition-dependent interface mismatches are semantic validation. If
+  their Project representation is structurally known, retain and save them;
+  reject only the dependent Runtime lowering/render. Unknown Parameter or
+  Port names remain structural errors. See the validation and savability
+  contract in PROJECT_FORMAT.md.
 
 ## Initial operations
 
@@ -443,8 +449,9 @@ literal structural Parameter; arbitrary dynamic port types are out of scope.
    and order from `AudioOp`; stable Project names and structural checks do not
    exist in the DSP API.
 6. Runtime operation errors and resource constraints are distributed across
-   implementation code. Until shared validation is designed, Runtime remains
-   authoritative for semantic failures.
+   implementation code. Project-level semantic failures are now specified as
+   savable when representable; Runtime constructors remain authoritative for
+   whether their validated types and operations can be built and rendered.
 7. `functone-seq` exposes `NoteSequence::plan()` and `render_with()` rather
    than Project Operation Nodes. `plan()` currently requires both a Tempo Map
    and Tuning even for empty/Hertz-only data and uses rounded `frame_at()`
