@@ -30,10 +30,15 @@ numeric/normalization policy in DECISIONS.md.
 
 ### `format_version`
 
-Required JSON integer. The initial value is `1`; it is first in canonical
-output. This is the Project Format version, independent from the Functone,
-DSP, Runtime Identity, or Git versions. Compatibility and migration policy
-remain undecided.
+Required positive JSON integer. The initial supported value is `1`; it is
+first in canonical output. Zero, a negative value, a string, an omitted value,
+or an unsupported version is not treated as version 1. Project Format Version
+is independent from Functone Release, DSP Module ID/Version, Runtime Identity,
+Render Key, Cache Format, Artifact Format and Git versions. The compatibility,
+unknown-structure and Migration policies are specified in
+[Project Format versioning](#project-format-versioning-compatibility-and-migration).
+The exact Rust integer type and strict numeric-token parsing are implementation
+requirements for H.
 
 ### `metadata`
 
@@ -334,8 +339,9 @@ artifact generation. No JSON Schema is checked in at this stage.
 ## Deferred details
 
 remaining Sequence Renderer fields and runtime time-conversion API;
-compatibility/migrations; external manifests; explicit cross-Target instance
-sharing; full details of semantic/reference Parameter Types;
+implementation of the specified version compatibility and Migration policy;
+external manifests; explicit cross-Target instance sharing; full details of
+semantic/reference Parameter Types;
 multi-output Runtime session API; exact Control/Analysis Artifact payloads;
 safe artifact publication and Render Report schema; and semantic validation
 diagnostics remain open. Asset logical definition,
@@ -344,9 +350,9 @@ interfaces are specified below; physical project-root resolution and Asset
 loading are M5.2 design/implementation work. M5.1 is not complete.
 
 The F.1–F.8.3 Data Model design set, including the integrated fixture and this
-Schema/consistency contract, is documented. This does not complete M5.1: G's
-compatibility and validation decisions, H's implementation work, Project Data
-Model code, and Runtime/host integration remain outstanding.
+Schema/consistency contract, is documented. This does not complete M5.1:
+remaining G validation and diagnostic decisions, H implementation work,
+Project Data Model code, and Runtime/host integration remain outstanding.
 
 ## Graph Definition, Node and Port
 
@@ -402,9 +408,11 @@ plugin registration is introduced here.
 Operation IDs are separate from Rust implementation variants and cache module
 identity/version. Refactoring Rust or changing a Render Key implementation
 version alone does not rename a Project operation. A change to processing
-semantics needs a future compatibility policy. Static and Control-driven
-operations remain distinct; wiring a constant Control does not implicitly
-rewrite a node to a static operation, nor vice versa.
+semantics follows the Project Format compatibility and versioning contract in
+the [versioning section](#project-format-versioning-compatibility-and-migration).
+Static and Control-driven operations remain distinct; wiring a constant
+Control does not implicitly rewrite a node to a static operation, nor vice
+versa.
 
 The following initial Project Operation IDs map conceptually to existing
 DSP/runtime functionality:
@@ -2906,6 +2914,285 @@ The two WAV Outputs share the same Graph result but encode it separately.
 `loudness` exports Graph Analysis, not a measurement of the final WAV bytes.
 The omitted filenames derive to `album_version.guitar.wav` and
 `album_version.loudness.json`. The output directory remains caller-selected.
+
+## Project Format versioning, compatibility and migration
+
+### Independent version identities
+
+The Project's version and the execution/cache/artifact identities have
+different lifetimes and must not be collapsed into one number.
+
+| Identity | Meaning and location | Project JSON |
+| --- | --- | --- |
+| Project Format Version | Major structural/semantic generation selected by root `format_version` | Required, initially integer `1` |
+| Functone Release Version | Product release that loads or creates a Project | Not stored |
+| DSP Module ID and implementation Version | Runtime operation algorithm identity used in Render Key construction | Not stored in Nodes |
+| Runtime Identity | Compatibility environment used for Pure reuse | Not stored; the current DSP API receives an environment string |
+| Render Key format Version | Encoding/domain version of the Render Key hash | Not stored in Project |
+| Cache Format Version | Version of a persisted cache representation, if one is introduced | No persistent cache format exists currently |
+| Control Artifact Format Version | Version of an exported Control JSON envelope | Its own `format_version`, initially `1` |
+| Analysis Artifact Format Version | Version of an exported Analysis JSON envelope | Its own `format_version`, initially `1` |
+| Git Commit | Source revision used to build/run Functone | Not stored |
+
+The current DSP implementation confirms these are distinct. `RenderKey::new`
+hashes a Render Key encoding version (`1`), the module ID, a numeric
+implementation version, parameters, input hashes, sample rate, environment
+string and output port. `AudioGraph` supplies implementation version `1` for
+current nodes. `op_key` uses stable-looking module strings, some with a `v1`
+suffix and some without; those strings are runtime cache identities, not
+Project Operation IDs. Pure operations include the supplied environment
+string in the key; Exact operations pass an empty environment. The current
+`MemoryRenderCache` is process-local and has no serialized Cache Format
+Version. These implementation details are documented for separation of
+concerns and do not change the Runtime API or existing Render Key scheme.
+
+`format_version` is a required positive JSON integer. Version 1 is the only
+Project Format version currently supported. Missing, non-integer, zero,
+negative, malformed or unsupported values are errors; none silently selects
+version 1. The root does not carry Functone release, minimum-engine,
+capability, or Git revision fields. Strings are not coerced to numbers. The
+accepted JSON number-token spellings for an integer-valued version (for
+example, whether `1.0` is accepted) must be fixed by H's parser contract in
+accordance with the numeric policy; parsing must not silently map an invalid
+value to version 1.
+
+### Versioned change policy
+
+Project Format Version represents a generation whose existing structures and
+meanings remain interpretable. A new Functone release alone does not require a
+Format Version change. Once a Format Version's compatibility guarantee is
+formally started, preserve its valid Project structures and meanings.
+
+Changes may remain within the same Format Version when existing valid Projects
+retain their structure and semantics. Examples include documentation/editor
+metadata improvements, implementation optimizations that preserve the DSP
+contract, new Operations or types that do not make existing data invalid, and
+new optional fields whose omission preserves old behavior. Older Functone
+releases are not thereby guaranteed to understand those additions.
+
+An additive change is not automatically compatible just because it adds an
+option. Enum types have exact set-based type identity. Adding a choice is
+compatible within the same Format Version only if existing Enum-typed
+Parameters and Bindings continue to satisfy exact type matching and preserve
+their old meaning. If widening the choice set invalidates old typed bindings,
+use a separately compatible type/Operation or treat the change as
+breaking. New optional Operation Parameters must preserve old behavior when
+omitted and must not create a new required binding for old Projects.
+
+Changes that make an existing valid Project structurally invalid or change
+its meaning require a new Format Version in principle. This includes removing
+or renaming fields/Operations/Ports, changing Parameter or Port Types, changing
+Operation semantics or existing Binding rules, changing fixed or derived
+default meanings, changing Rational/time/Sequence rules, or adding a
+constraint that rejects existing valid data. Prefer retaining a legacy
+Operation or choice and adding a new one when that preserves old meaning.
+
+A bug fix that brings implementation behavior into conformance with the
+documented contract does not by itself require a Format Version bump. Record
+the affected results and correct Render Key/module versioning so stale cache
+entries are not reused. If a change cannot preserve compatibility for a
+serious correctness or safety fix, document it as an explicit exception with
+its impact rather than describing it as an ordinary compatible update.
+
+Compatibility has several separate meanings:
+
+| Compatibility | Question |
+| --- | --- |
+| Format | Can the Project structure be read? |
+| Semantic | Does it retain its specified meaning? |
+| Numerical | Does DSP satisfy its numeric contract? |
+| Bit-exact | Are outputs bit-identical under a stated execution contract? |
+
+Backward compatibility is the goal for new releases reading previously
+supported valid Projects, including explicit values, omitted fixed or derived
+defaults, typed references, Operations, sequences, assets, targets and export
+settings. It does not guarantee that required Assets or execution facilities
+are present, nor that rendering succeeds. Forward compatibility is not
+guaranteed: a matching Format Version does not imply that an older binary
+supports every feature added by a later release.
+
+### Unknown and unsupported content
+
+Version support and feature support are diagnosed separately. A Project can
+use a supported Format Version but contain an Operation or variant unknown to
+the current binary. Candidate diagnostic distinctions include unsupported
+Format Version, unknown Node Kind, Operation, Parameter/Builtin Type, Enum
+choice, or Export Kind; names and locations are finalized with G.3.
+
+The current Data Model is strict. Unknown root fields, Node Kinds, Operation
+IDs, Operation Parameters, Ports, Parameter/Builtin Types, Enum values,
+Binding Kinds, Asset Kinds, Export Kinds and other unrecognized structures
+are rejected rather than ignored or dropped. No unknown Node is replaced with
+silence or another Operation. No opaque-node preservation or general Recovery
+Mode is part of v1. A recognized but incomplete Project is distinct from a
+Project containing structures the current Data Model cannot represent.
+Semantic diagnostics and Target-local failure behavior remain subject to G.2
+and G.3, but unsupported structure must never be silently rendered or lost on
+save.
+
+The Project does not store `minimum_engine_version`, `required_features`,
+`required_capabilities` or `created_with_engine_version`. Required features
+are inferred from actual Project data and the Catalog, avoiding a duplicate
+feature list. A future capability query may report what a binary supports.
+Environment pinning and provenance belong in external environment management,
+Render Reports or Freeze, not mandatory Project fields.
+
+### Operation identity, lifecycle and defaults
+
+Project Operation IDs, Parameter/Port IDs and their Types/defaults form a
+stable Project contract. Never reuse an Operation ID for a different meaning.
+Implementation refactors, Rust enum names and DSP Module IDs/Versions do not
+rename Project Operations. A Project Node has no `op_version` field in v1;
+operation meaning is governed by the stable Project ID and Format contract,
+while cache identity follows Runtime module/version inputs. This does not
+require a binary to retain every historical DSP implementation.
+
+Catalog metadata may later mark an Operation Active, Deprecated or Removed.
+A Deprecated Operation remains loadable and renderable where supported;
+deprecation advises new authoring without rewriting existing data. A removal
+requires compatibility/Migration review, and a removed ID is never recycled.
+Do not replace a deprecated Operation in existing Project JSON implicitly.
+
+Catalog fixed defaults are part of the Project contract because older Projects
+may omit them. Changing a fixed default in a way that changes those Projects'
+meaning is breaking. Derived defaults are also compatibility-sensitive even
+though their resolved values are not serialized. This includes sampler
+source-range/initial-position, Analysis Range, Tempo Origin, inherited
+Tuning/Tempo Map and derived export filename rules. Keep GUI creation defaults
+separate: a GUI may insert an explicit value for a new Node without changing
+the meaning of old omitted fields.
+
+When adding an Operation Parameter, omission should preserve prior behavior;
+do not require old Projects to acquire a new binding. Check exact Parameter
+Type identity, Port shape, structural selector rules and default resolution.
+If the old contract cannot be preserved, add a new Operation or change Format
+Version rather than silently changing the old one.
+
+### DSP versioning, reproducibility and cache identity
+
+Exact, Pure and Impure remain reproducibility classifications, not Project
+Format Versions. Exact emphasizes bit-identical behavior within its stated
+operation contract; Pure is deterministic for declared inputs and compatible
+implementation/environment but can vary numerically across environments;
+Impure can depend on hidden state. Preserving a class does not promise
+bit-exact output across every Functone release, CPU or WASM engine.
+
+If an implementation change can alter calculated outputs, update the relevant
+DSP module implementation identity/version or other existing Render Key
+input. Preserve Content Hash, Render Key and cache contracts unless a
+separately reviewed change is needed. Project-layer changes to Tuning,
+Sequence expansion, time conversion, Asset decoding or Runtime lowering must
+also invalidate affected work when they alter effective Runtime inputs. Avoid
+adding Project Format Version to every DSP key unconditionally: equivalent
+effective inputs may remain cacheable across different Project representations
+or a lossless Migration. Cache hits cannot bypass current validation.
+
+Keep Project JSON, resolved effective inputs, Runtime Graph, DSP implementation
+identity, Signal Content Hash, Render Key, Cache Format and Render Artifact
+distinct. There is no persistent Cache Format Version today; establish one if
+a persisted cache format is implemented. Artifact cache identity, if added,
+also remains separate from DSP Render Key identity.
+
+### Migration policy
+
+Migration is an explicit conversion between versioned Project Data Models,
+not ordinary loading, validation, formatting or rendering. When multiple
+versions exist, adjacent-version steps are the default composition:
+
+```text
+Project v1 → Migration v1→v2 → Project v2 → Migration v2→v3 → Project v3
+```
+
+No migration implementation or v2 schema exists now. Do not build a large
+framework before there are multiple supported versions, and do not deserialize
+every legacy format directly into the latest model as if formats were
+identical.
+
+Classify a proposed migration result as:
+
+- **Lossless:** preserves Project structure/semantics within defined rules.
+- **Requires Review:** needs user input, confirmation or additional data.
+- **Unsupported:** no safe conversion is available.
+
+Lossless does not mean DSP Bit-exact compatibility. Requires Review must
+surface the affected data and choices; do not guess. Unsupported stops the
+conversion. Exact diagnostic/report data remains future work.
+
+A lossless migration may run in memory when an older version is loaded, but
+must not change the source file. Loading, validation, rendering, inspection or
+Catalog queries never update `format_version`. Persisting a new version
+requires an explicit migration/version-update action and post-migration
+validation. Normal save or canonical formatting must not silently upgrade a
+file. If the tool cannot save the original version after editing, it must
+report that limitation rather than discard new data. Formatting remains a
+same-version normalization operation, separate from Migration and Runtime
+Lowering.
+
+Migration should be deterministic: no timestamps, random values, host paths,
+or environment details. Generate new IDs only under deterministic rules with
+collision checking. Preserve definition IDs, local IDs, reference
+relationships, authored array order, defaults/omission states and incomplete
+Project states where possible. Do not flatten graphs, expand sequences,
+delete unused definitions or merge equal definitions just for convenience.
+An error must not partially overwrite the source file.
+
+Migration changes Project data only. It does not move, rewrite, re-encode or
+rehash Asset files, nor silently repair a File Hash mismatch. Preserve Asset
+IDs, paths and hashes whenever possible. Any future explicit Asset conversion
+requires its own behavior and authorization.
+
+Migration is useful in Git workflows and may be reviewed in a separate commit,
+but it does not require Git. Functone never runs `git add`, `commit`, `checkout`,
+`reset` or branch operations implicitly. Do not add migration history to v1;
+Git or an external report may record it. Current Project meaning must not
+depend on undocumented migration history.
+
+Downgrade is not guaranteed. Never implement it by silently deleting new
+Operations, Parameters, Bindings, precision or musical meaning. Any future
+compatibility export to an older version is a distinct, explicit feature with
+loss reporting.
+
+### Schema generations and v1 status
+
+Maintain a generated Schema per Project Format Version, for example
+`schemas/project-v1.schema.json`, `project-v2.schema.json`, and so on. A
+Schema may change within one Format Version as compatible Operations or
+variants are added; old readers may still lack the newer feature. Each
+generated Schema reflects the Data Model and Operation Catalog in its
+corresponding release. Same Format Version does not require byte-identical
+Schemas across releases. Historical Schema files should be obtainable from
+tagged source revisions. Do not add a separate Project field for Schema
+version. Artifact format versions remain independent.
+
+Project Format v1 is still being designed and prepared for implementation.
+Until an explicit compatibility guarantee begins, v1 design may be revised in
+response to implementation and integration evidence without incrementing the
+version for every design edit. Such changes still require rationale and impact
+review; implementation convenience alone does not authorize changing a
+settled decision. Final v1 compatibility status should be decided after
+Project loading, canonical serialization, validation, Runtime lowering,
+Asset resolution, Sequence Renderer, multi-output evaluation and artifact
+generation have been exercised. Completing the M5.1 Data Model design alone
+does not freeze v1 or complete M5.1.
+
+The initial implementation needs only strict version extraction, validation,
+support checking, version-selected model parsing and a clear unsupported
+version diagnostic. Keep those responsibilities separable so Migration can
+be added later. Do not invent v2/v3 handling or a migration framework now.
+Distinguish absent `format_version`, invalid type/value, valid-but-unsupported
+version, and unknown structures within a supported version; G.3 defines the
+diagnostic contract.
+
+### Follow-up design and implementation
+
+G.2 resolves how unsupported structure interacts with per-Target validation,
+saveability, renderability and partially invalid Projects. G.3 defines
+diagnostic codes, severity and locations for unsupported versions and
+features. H implements version parsing and strict Data Model selection,
+Catalog integration and compatibility tests; it does not require a Migration
+Framework while v1 is the only version. M5.2+ owns the Project Loader,
+Runtime/host integration and any concrete Migration work once a second format
+version exists. The specific v1-to-v2 changes, if any, remain undecided.
 
 ### Validation and diagnostics
 

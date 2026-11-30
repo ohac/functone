@@ -198,3 +198,7 @@ Argument, and Binding rules in [PROJECT_FORMAT.md](docs/PROJECT_FORMAT.md),
 and [open questions](docs/OPEN_QUESTIONS.md). These are design decisions only:
 Catalog implementation/lowering, Schema generation/publication, and Project
 serialization remain future work.
+Project Format version compatibility, strict handling of unknown structures,
+and explicit Migration policy are documented in
+[PROJECT_FORMAT.md](docs/PROJECT_FORMAT.md); v1 is not yet frozen and no
+version parser or Migration mechanism is implemented.

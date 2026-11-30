@@ -115,13 +115,14 @@ component-specific field encodings remain open. Runtime time-coordinate and
 render orchestration APIs, Control conversion during graph expansion,
 multi-output Target sessions and artifact publication remain open. Schema
 generation and Rust/Schema consistency checks remain open implementation
-work. Also decide unknown-field compatibility and migrations, remaining
-references and physical layout, the remaining Asset Resolver and Git LFS
-workflows, and Project vs
-Presentation vs Workspace persistence. Static hierarchy is intended to expand
-into the flat runtime DAG in M5.2. M5.1 root design and the initial Primitive
-Operation Catalog are recorded, but implementation and other component work
-remain; M5.1 overall is not complete.
+work. Project Format compatibility and explicit Migration policy are now
+documented; strict version parsing, diagnostics and any Migration tooling
+remain implementation/future-version work. Also decide remaining references
+and physical layout, the remaining Asset Resolver and Git LFS workflows, and
+Project vs Presentation vs Workspace persistence. Static hierarchy is
+intended to expand into the flat runtime DAG in M5.2. M5.1 root design and the
+initial Primitive Operation Catalog are recorded, but implementation and
+other component work remain; M5.1 overall is not complete.
 - M6: WebUI, playback of rendered outputs, browser WASM subset.
 - M7: HTTP API/MCP, analysis and external harnesses. Machine-readable operations should exist from early milestones, not only M7.
 

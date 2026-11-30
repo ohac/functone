@@ -25,8 +25,10 @@ Before project milestones:
   the current encoder emits a zero-frame minimal WAV.
 - Resolved Range extraction, clipping counts/diagnostics, Render Report
   schema and CLI/WASM/native API surfaces.
-- Project Format compatibility and migration policy; generated Schema
-  production, deterministic regeneration and CI consistency checks.
+- Implementation of strict Format Version parsing/model selection and explicit
+  Migration; do not add a Migration Framework while v1 is the only version.
+  Generated Schema production, deterministic regeneration and CI consistency
+  checks also remain implementation work.
 - M5.2 manifest/resolved-project model and physical multi-file loading.
 - Remaining component-specific JSON field order and numeric type selection
   outside the initial Primitive Operation Catalog. Root and Graph/Parameter
@@ -34,7 +36,10 @@ Before project milestones:
 - Exact canonical f64 reader/writer choices and whether a profile based on
   RFC 8785 is useful; canonical formatting principles and numeric policies
   are specified.
-- Format-version compatibility, migrations and unknown-field handling.
+- Exact JSON numeric-token acceptance for `format_version` and G.3 diagnostics
+  for missing, malformed, unsupported versions and unknown structures. The
+  v1 policy rejects unsupported structures; parser and diagnostic details
+  remain implementation/design work.
 - Project directory and multi-file references, physical Project-root
   resolution and secure Asset loading, namespaces, and Git LFS integration.
 - Project/Presentation/Workspace boundaries and persistence arrangement.
@@ -47,8 +52,8 @@ Before project milestones:
 - Remaining component-specific integer widths and fields using Rational,
   f64, or raw Sample; root and Parameter-level omission/default rules are
   specified, while other component rules remain open.
-- How the selected parser detects duplicate keys and how unknown fields behave
-  across Project Format versions.
+- How the selected parser detects duplicate keys and reports strict unknown
+  fields, operations, variants and Enum choices.
 - Shared canonicalization API boundaries between Rust Native and WASM and
   JavaScript bridge representations preserving i64/u64, signed zero and f64
   bits; no specific WASM API is chosen.
@@ -64,8 +69,9 @@ Before project milestones:
   input signal content or channel count is known.
 - The complete semantic/reference Parameter Type vocabulary and the component
   fields that use each reference type.
-- Future compatibility policy for changes to Enum choices and Operation
-  contracts.
+- Compatibility classification of specific future Enum/catalog additions
+  under exact Enum type identity; the general rule is documented in
+  PROJECT_FORMAT.md.
 - Accepted noncanonical input spellings for numeric values and the precise
   enum/aggregate normalization rules.
 - Parameter constraints for non-ordered values; only inclusive min/max on

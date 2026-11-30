@@ -37,7 +37,9 @@
   Presentation, and Workspace. Their persistence layout remains undecided.
 - A Project Format version is required and is independent of the Functone
   release, DSP implementation versions, Runtime Identity and Git commit.
-  Compatibility, migration, and unknown-field behavior remain undecided.
+  Compatibility, strict unknown-structure handling and explicit Migration
+  policy are specified in PROJECT_FORMAT.md; their implementation remains
+  future work.
 - This decision defines no data model, JSON schema, Rust types, dependencies,
   serializer, crate, graph expansion, CLI, or WASM API.
 
@@ -364,8 +366,8 @@
   insertion order do not change render identity.
 - This is policy, not concrete schema or implementation choice. Numeric
   reader/writer library, exponent rules, per-field integer widths, exact
-  omission behavior, unknown-field handling, formatter CLI behavior and
-  Property-based test dependencies remain future design work.
+  omission behavior, strict unknown-field error reporting, formatter CLI
+  behavior and property-based test dependencies remain future design work.
 
 ## M5.1 — Project root structure
 
@@ -413,6 +415,28 @@
   and editors may associate a schema externally. Rust parsing and validation
   remain Functone's normal path; Schema cannot replace semantic, target,
   runtime or artifact validation.
+
+## M5.1 — Project versioning and Migration policy
+
+- Project Format Version is a required positive JSON integer, initially `1`,
+  independent of Functone Release, DSP Module ID/Version, Runtime Identity,
+  Render Key encoding, Cache Format, artifact versions and Git revision.
+- Existing valid Project structures and meanings are preserved within a
+  supported Format Version. Breaking structural or semantic changes require a
+  new Format Version in principle. Strict unknown structures are rejected;
+  unsupported features are not ignored or rendered as substitutes.
+- DSP implementation identity and Runtime compatibility affect existing
+  Render Key inputs; Project Format Version is not unconditionally added to
+  DSP keys. No persistent Cache Format Version exists in the current
+  process-local MemoryRenderCache.
+- Migration is a distinct, explicit, deterministic operation. In-memory load
+  conversion does not modify the source Project; writing a new Format Version
+  requires explicit authorization. Adjacent-version conversion is the future
+  default; no Migration Framework or v2 conversion is implemented.
+- Project Format v1 remains in its design/implementation preparation period.
+  Formal compatibility begins only after an explicit decision informed by
+  Project loading, lowering and integration evidence. See the complete
+  compatibility contract in PROJECT_FORMAT.md.
 
 ## M4.6 — Standard MIDI File interoperability
 

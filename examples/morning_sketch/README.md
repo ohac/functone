@@ -3,6 +3,9 @@
 This is a small integrated Project Format example and a future fixture for
 Project loading and Runtime lowering. It is a design-stage Project document;
 the current Functone code does not load or render this complete Project.
+Project Format v1 remains in the design and implementation-preparation stage;
+its compatibility policy is documented, but no version parser or Migration
+operation is implemented and the v1 compatibility guarantee has not begun.
 
 ## Project outline
 

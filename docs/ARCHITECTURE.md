@@ -17,8 +17,10 @@ idempotent under load/save. Serialization bytes are not Render Keys: render
 identity continues to derive from semantic, versioned inputs and ignores
 formatting. The logical model is initially a single-document model but is
 independent of eventual multi-file layout. Project, presentation and workspace
-state are conceptually distinct. This policy intentionally does not establish
-a JSON schema, concrete Rust types, file layout or migration behavior.
+state are conceptually distinct. The initial serialization policy did not
+establish a schema, concrete Rust types, file layout or Migration behavior;
+subsequent M5.1 decisions specify the Data Model, Draft 2020-12 Schema policy,
+version compatibility and Migration contract in PROJECT_FORMAT.md.
 
 The root schema decision is documented in [PROJECT_FORMAT.md](PROJECT_FORMAT.md).
 It is an object whose canonical order is `format_version`, `metadata`,
@@ -29,8 +31,9 @@ keys and are emitted sorted, including when empty; they do not imply execution
 order. Project name/description is non-rendering metadata. Targets name
 renderable outputs without a reserved master. Rendered audio, cache state,
 device/runtime settings, presentation/workspace state, and generators are not
-root Project data. Component structures and semantic compilation remain
-future design work.
+root Project data. Component structures and the Operation Catalog are now
+specified; their Rust model, parsing, semantic compilation and Migration
+implementation remain future work.
 
 Asset Definitions identify external Project inputs by logical ID and
 Project-relative path; optional SHA-256 File Hash pins raw file bytes. File
