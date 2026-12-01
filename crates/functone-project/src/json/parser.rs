@@ -1,4 +1,6 @@
 use std::borrow::Cow;
+#[cfg(test)]
+use std::cell::Cell;
 use std::collections::BTreeMap;
 
 use crate::diagnostic::{
@@ -14,6 +16,11 @@ use super::{
     token::{Token, TokenKind},
     value::{JsonDocument, JsonMember, JsonNode, JsonNodeId, JsonValue},
 };
+
+#[cfg(test)]
+thread_local! {
+    static POINTER_BUILDS: Cell<usize> = const { Cell::new(0) };
+}
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct JsonParseError {
@@ -355,7 +362,7 @@ impl<'a> Parser<'a> {
     fn parse(mut self) -> Result<JsonDocument<'a>, JsonParseError> {
         loop {
             if let Some(root) = self.root {
-                let token = self.next(JsonPointer::root())?;
+                let token = self.next(PointerTarget::Root)?;
                 if token.kind != TokenKind::Eof {
                     return Err(JsonParseError::parser(
                         JsonErrorKind::TrailingContent,
@@ -371,7 +378,7 @@ impl<'a> Parser<'a> {
             }
 
             if self.frames.is_empty() {
-                let token = self.next(JsonPointer::root())?;
+                let token = self.next(PointerTarget::Root)?;
                 self.begin_value(token)?;
                 continue;
             }
@@ -385,8 +392,7 @@ impl<'a> Parser<'a> {
                     None,
                 ));
             };
-            let pointer = self.pointer_for_state();
-            let token = self.next(pointer.clone())?;
+            let token = self.next(PointerTarget::Current)?;
             match state {
                 FrameState::Object(ObjectState::KeyOrEnd) => {
                     if token.kind == TokenKind::EndObject {
@@ -394,31 +400,49 @@ impl<'a> Parser<'a> {
                     } else if token.kind == TokenKind::String {
                         self.read_object_key(token)?;
                     } else {
-                        return Err(unexpected(token, pointer, Some(TokenKind::String)));
+                        return Err(unexpected(
+                            token,
+                            self.pointer_for_state(),
+                            Some(TokenKind::String),
+                        ));
                     }
                 }
                 FrameState::Object(ObjectState::KeyAfterComma) => {
                     if token.kind == TokenKind::String {
                         self.read_object_key(token)?;
                     } else {
-                        return Err(unexpected(token, pointer, Some(TokenKind::String)));
+                        return Err(unexpected(
+                            token,
+                            self.pointer_for_state(),
+                            Some(TokenKind::String),
+                        ));
                     }
                 }
                 FrameState::Object(ObjectState::Colon) => {
                     if token.kind == TokenKind::Colon {
                         self.set_object_state(ObjectState::Value);
                     } else {
-                        return Err(unexpected(token, pointer, Some(TokenKind::Colon)));
+                        return Err(unexpected(
+                            token,
+                            self.pointer_for_state(),
+                            Some(TokenKind::Colon),
+                        ));
                     }
                 }
                 FrameState::Object(ObjectState::Value) => self.begin_value(token)?,
                 FrameState::Object(ObjectState::AwaitChild) => {
-                    return Err(unexpected(token, pointer, None));
+                    return Err(unexpected(token, self.pointer_for_state(), None));
                 }
                 FrameState::Object(ObjectState::CommaOrEnd) => match token.kind {
                     TokenKind::Comma => self.set_object_state(ObjectState::KeyAfterComma),
                     TokenKind::EndObject => self.close_object(token)?,
-                    _ => return Err(unexpected(token, pointer, Some(TokenKind::Comma))),
+                    _ => {
+                        return Err(unexpected(
+                            token,
+                            self.pointer_for_state(),
+                            Some(TokenKind::Comma),
+                        ));
+                    }
                 },
                 FrameState::Array(ArrayState::ValueOrEnd) => {
                     if token.kind == TokenKind::EndArray {
@@ -429,12 +453,18 @@ impl<'a> Parser<'a> {
                 }
                 FrameState::Array(ArrayState::ValueAfterComma) => self.begin_value(token)?,
                 FrameState::Array(ArrayState::AwaitChild) => {
-                    return Err(unexpected(token, pointer, None));
+                    return Err(unexpected(token, self.pointer_for_state(), None));
                 }
                 FrameState::Array(ArrayState::CommaOrEnd) => match token.kind {
                     TokenKind::Comma => self.set_array_state(ArrayState::ValueAfterComma),
                     TokenKind::EndArray => self.close_array(token)?,
-                    _ => return Err(unexpected(token, pointer, Some(TokenKind::Comma))),
+                    _ => {
+                        return Err(unexpected(
+                            token,
+                            self.pointer_for_state(),
+                            Some(TokenKind::Comma),
+                        ));
+                    }
                 },
             }
         }
@@ -451,9 +481,9 @@ impl<'a> Parser<'a> {
                 | TokenKind::BeginObject
                 | TokenKind::BeginArray
         ) {
-            return Err(unexpected(token, self.pointer_for_state(), None));
+            let pointer = self.pointer_for_state();
+            return Err(unexpected(token, pointer, None));
         }
-        let value_pointer = self.pointer_for_state();
         if let Some(parent) = self.frames.last_mut() {
             match parent {
                 Frame::Object(frame) => frame.state = ObjectState::AwaitChild,
@@ -480,13 +510,13 @@ impl<'a> Parser<'a> {
                 let value =
                     decode_json_string(self.source, token.span, self.limits.max_string_bytes)
                         .map_err(|error| {
-                            JsonParseError::from_lexer(error, Some(value_pointer.clone()))
+                            JsonParseError::from_lexer(error, Some(self.pointer_for_state()))
                         })?;
                 self.complete_scalar(JsonValue::String(value), token.span)
             }
             TokenKind::BeginObject => self.open_object(token),
             TokenKind::BeginArray => self.open_array(token),
-            _ => Err(unexpected(token, value_pointer, None)),
+            _ => Err(unexpected(token, self.pointer_for_state(), None)),
         }
     }
 
@@ -676,55 +706,61 @@ impl<'a> Parser<'a> {
 
     fn complete(&mut self, id: JsonNodeId) -> Result<(), JsonParseError> {
         let child_span = self.nodes[id.index()].span;
-        let pointer = self.pointer_for_state();
-        if let Some(parent) = self.frames.last_mut() {
-            match parent {
-                Frame::Object(frame) => {
-                    if frame.state != ObjectState::AwaitChild {
-                        return Err(JsonParseError::parser(
-                            JsonErrorKind::UnexpectedToken,
-                            Some(child_span),
-                            pointer,
-                            None,
-                            None,
-                        ));
-                    }
-                    if frame.members.try_reserve(1).is_err() {
-                        return Err(allocation_error(child_span, pointer));
-                    }
-                    let Some(pending) = frame.pending.take() else {
-                        return Err(JsonParseError::parser(
-                            JsonErrorKind::UnexpectedToken,
-                            Some(child_span),
-                            pointer,
-                            Some(TokenKind::String),
-                            None,
-                        ));
-                    };
-                    frame.members.push(JsonMember {
-                        key: pending.key,
-                        key_span: pending.span,
-                        value: id,
-                    });
-                    frame.state = ObjectState::CommaOrEnd;
-                }
-                Frame::Array(frame) => {
-                    if frame.state != ArrayState::AwaitChild {
-                        return Err(JsonParseError::parser(
-                            JsonErrorKind::UnexpectedToken,
-                            Some(child_span),
-                            pointer,
-                            None,
-                            None,
-                        ));
-                    }
-                    if frame.values.try_reserve(1).is_err() {
-                        return Err(allocation_error(child_span, pointer));
-                    }
-                    frame.values.push(id);
-                    frame.state = ArrayState::CommaOrEnd;
-                }
+        let invalid_parent = self.frames.last().is_some_and(|parent| match parent {
+            Frame::Object(frame) => {
+                frame.state != ObjectState::AwaitChild || frame.pending.is_none()
             }
+            Frame::Array(frame) => frame.state != ArrayState::AwaitChild,
+        });
+        if invalid_parent {
+            return Err(JsonParseError::parser(
+                JsonErrorKind::UnexpectedToken,
+                Some(child_span),
+                self.pointer_for_state(),
+                None,
+                None,
+            ));
+        }
+
+        let reserve_failed = match self.frames.last_mut() {
+            Some(Frame::Object(frame)) => frame.members.try_reserve(1).is_err(),
+            Some(Frame::Array(frame)) => frame.values.try_reserve(1).is_err(),
+            None => false,
+        };
+        if reserve_failed {
+            return Err(allocation_error(child_span, self.pointer_for_state()));
+        }
+
+        let pending = if matches!(self.frames.last(), Some(Frame::Object(_))) {
+            match self.frames.last_mut() {
+                Some(Frame::Object(frame)) => frame.pending.take(),
+                _ => None,
+            }
+        } else {
+            None
+        };
+        if matches!(self.frames.last(), Some(Frame::Object(_))) && pending.is_none() {
+            return Err(JsonParseError::parser(
+                JsonErrorKind::UnexpectedToken,
+                Some(child_span),
+                self.pointer_for_state(),
+                Some(TokenKind::String),
+                None,
+            ));
+        }
+
+        if let Some(Frame::Object(frame)) = self.frames.last_mut() {
+            if let Some(pending) = pending {
+                frame.members.push(JsonMember {
+                    key: pending.key,
+                    key_span: pending.span,
+                    value: id,
+                });
+                frame.state = ObjectState::CommaOrEnd;
+            }
+        } else if let Some(Frame::Array(frame)) = self.frames.last_mut() {
+            frame.values.push(id);
+            frame.state = ArrayState::CommaOrEnd;
         } else if self.root.replace(id).is_some() {
             return Err(self.parser_error(
                 JsonErrorKind::TrailingContent,
@@ -766,6 +802,9 @@ impl<'a> Parser<'a> {
     }
 
     fn pointer_for_state(&self) -> JsonPointer {
+        #[cfg(test)]
+        POINTER_BUILDS.with(|builds| builds.set(builds.get() + 1));
+
         let mut pointer = JsonPointer::root();
         for frame in &self.frames {
             match frame {
@@ -804,10 +843,17 @@ impl<'a> Parser<'a> {
         pointer
     }
 
-    fn next(&mut self, pointer: JsonPointer) -> Result<Token, JsonParseError> {
-        self.lexer
-            .next_token()
-            .map_err(|error| JsonParseError::from_lexer(error, Some(pointer)))
+    fn next(&mut self, target: PointerTarget) -> Result<Token, JsonParseError> {
+        match self.lexer.next_token() {
+            Ok(token) => Ok(token),
+            Err(error) => {
+                let pointer = match target {
+                    PointerTarget::Root => JsonPointer::root(),
+                    PointerTarget::Current => self.pointer_for_state(),
+                };
+                Err(JsonParseError::from_lexer(error, Some(pointer)))
+            }
+        }
     }
 
     fn allocation_error(&self, span: SourceSpan) -> JsonParseError {
@@ -837,6 +883,12 @@ enum FrameState {
     Array(ArrayState),
 }
 
+#[derive(Clone, Copy)]
+enum PointerTarget {
+    Root,
+    Current,
+}
+
 fn unexpected(token: Token, pointer: JsonPointer, expected: Option<TokenKind>) -> JsonParseError {
     let kind = if token.kind == TokenKind::Eof {
         JsonErrorKind::UnexpectedEof
@@ -859,6 +911,14 @@ fn allocation_error(span: SourceSpan, pointer: JsonPointer) -> JsonParseError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn reset_pointer_build_count() {
+        POINTER_BUILDS.with(|builds| builds.set(0));
+    }
+
+    fn pointer_build_count() -> usize {
+        POINTER_BUILDS.with(Cell::get)
+    }
 
     fn parse(text: &str) -> Result<JsonDocument<'_>, JsonParseError> {
         parse_json(text.as_bytes(), JsonLimits::default())
@@ -1097,6 +1157,100 @@ mod tests {
         );
         let error = parse(r#"{"a":[1,?]}"#).unwrap_err();
         assert_eq!(error.pointer.unwrap().to_string(), "/a/1");
+    }
+
+    #[test]
+    fn normal_deep_parse_does_not_construct_complete_pointers() {
+        let long_key = "k".repeat(16 * 1024);
+        let mut deep = "0".to_owned();
+        for _ in 0..96 {
+            deep = format!("[{deep}]");
+        }
+        let many = (0..256).map(|_| "0").collect::<Vec<_>>().join(",");
+        let source = format!(r#"{{"{long_key}":[{{"deep":{deep},"many":[{many}]}}]}}"#);
+
+        reset_pointer_build_count();
+        let document = parse(&source).unwrap();
+        assert!(document.node_count() > 350);
+        assert_eq!(pointer_build_count(), 0);
+    }
+
+    #[test]
+    fn deep_lexer_and_parser_errors_still_build_the_full_pointer() {
+        let depth = 72;
+        let prefix = "[".repeat(depth);
+        let suffix = "]".repeat(depth);
+        let expected_value_path = "/0".repeat(depth);
+        let expected_container_path = "/0".repeat(depth - 1);
+
+        let lexer_error = parse(&format!("{prefix}1e+{suffix}")).unwrap_err();
+        assert_eq!(
+            lexer_error.pointer.unwrap().to_string(),
+            expected_value_path
+        );
+
+        let parser_error = parse(&format!("{prefix}0 1{suffix}")).unwrap_err();
+        assert_eq!(parser_error.kind, JsonErrorKind::UnexpectedToken);
+        assert_eq!(
+            parser_error.pointer.unwrap().to_string(),
+            expected_container_path
+        );
+    }
+
+    #[test]
+    fn deep_duplicate_and_limit_errors_preserve_locations() {
+        let depth = 48;
+        let prefix = r#"{"x":"#.repeat(depth - 1);
+        let suffix = "}".repeat(depth);
+        let duplicate = parse(&format!(r#"{prefix}{{"k":0,"k":1}}{suffix}"#)).unwrap_err();
+        assert_eq!(
+            duplicate.pointer.as_ref().unwrap().to_string(),
+            format!("{}{}", "/x".repeat(depth - 1), "/k")
+        );
+        let diagnostic = duplicate.diagnostic();
+        assert_eq!(
+            diagnostic.location.as_ref().unwrap().source_span,
+            duplicate.span
+        );
+        assert_eq!(
+            diagnostic.related[0].location.source_span,
+            duplicate.context.as_ref().unwrap().first_key_span
+        );
+
+        let depth_limit = 12;
+        let input = format!(
+            "{}0{}",
+            "[".repeat(depth_limit + 1),
+            "]".repeat(depth_limit + 1)
+        );
+        let limits = JsonLimits {
+            max_depth: depth_limit,
+            ..JsonLimits::default()
+        };
+        let error = parse_json(input.as_bytes(), limits).unwrap_err();
+        assert_eq!(error.pointer.unwrap().to_string(), "/0".repeat(depth_limit));
+        assert_eq!(error.span.unwrap().start(), depth_limit);
+
+        let input = format!("{}0{}", "[".repeat(depth_limit), "]".repeat(depth_limit));
+        let limits = JsonLimits {
+            max_nodes: depth_limit,
+            ..JsonLimits::default()
+        };
+        let error = parse_json(input.as_bytes(), limits).unwrap_err();
+        assert_eq!(error.pointer.unwrap().to_string(), "/0".repeat(depth_limit));
+        assert_eq!(error.span.unwrap().start(), depth_limit);
+    }
+
+    #[test]
+    fn allocation_failure_error_conversion_remains_structured() {
+        let source = "[]";
+        let span = SourceSpan::new(source, 0, 1).unwrap();
+        let error = allocation_error(span, JsonPointer::root());
+        let diagnostic = error.diagnostic();
+        assert_eq!(diagnostic.code, Code::AllocationFailed);
+        assert_eq!(diagnostic.stage, Stage::Parse);
+        assert!(diagnostic.blocks.contains(&Operation::Load));
+        assert_eq!(error.completion(), ValidationCompletion::Incomplete);
     }
 
     #[test]
