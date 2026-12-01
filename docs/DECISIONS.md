@@ -535,6 +535,33 @@
   unscoped blocker union. The H phase breakdown and implementation boundary
   are recorded in ROADMAP.md and PROJECT_FORMAT.md.
 
+## M5.1-H.2a — JSON implementation design
+
+- After comparing `json-syntax` and `serde_json` in the isolated H.2a.1 proof
+  of concept, use a Functone-owned JSON implementation. Neither candidate met
+  the complete requirement for limits applied during parsing. This is the
+  implementation approach for Project JSON, not an external parser dependency.
+- Use only the Rust standard library, preserve Rust 1.85 MSRV and the existing
+  `unsafe_code = forbid` policy. JSON processing types remain private to
+  `functone-project`; no parser-library type or JSON intermediate type is a
+  public Project API.
+- The Lexer is incremental over borrowed UTF-8 input and preserves raw number
+  token spelling. One shared string scanner validates and optionally decodes
+  JSON strings, borrowing when there are no escapes. Require UTF-8 without a
+  leading BOM, the four JSON whitespace characters only, and fail-fast errors.
+- The subsequent Parser uses an explicit frame stack and an Arena with Node
+  IDs rather than recursive Tree storage. It detects duplicate Object keys
+  after string decoding, retaining both key spans. `JsonDocument` borrows its
+  source; Project Data Model and Raw Literal representations own their data.
+- H.2a.1 comparison is complete, H.2a.2 design is agreed, and H.2a.3 has
+  implemented the Lexer, shared number/string scanners, input checks and
+  input/number/string byte caps. Parser, Arena, duplicate-key diagnostics,
+  nesting/node caps, typed values and Project Reader are not yet implemented.
+- The current `JsonLimits` defaults are provisional implementation settings,
+  not permanent Project Format constraints. Final resource defaults and
+  Diagnostic/Validation integration remain H.2f decisions. See
+  `experiments/json-parser-poc/RESULTS.md` and the H breakdown in ROADMAP.md.
+
 ## M4.6 — Standard MIDI File interoperability
 
 - MIDI is an interchange boundary in `functone-seq`, not an internal pitch or

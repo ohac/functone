@@ -29,6 +29,10 @@ Before project milestones:
   Migration; do not add a Migration Framework while v1 is the only version.
   Generated Schema production, deterministic regeneration and CI consistency
   checks also remain implementation work.
+- H.2a.4 whole-document Parser, Arena node layout, duplicate-key detection and
+  both key spans; then H.2b–H.2f typed numbers, Raw Literal representation,
+  final resource defaults and Diagnostic/Reader integration. H.2a.2 selected
+  a private standard-library Parser, while H.2a.3 implemented only the Lexer.
 - M5.2 manifest/resolved-project model and physical multi-file loading.
 - Remaining component-specific JSON field order and numeric type selection
   outside the initial Primitive Operation Catalog. Root and Graph/Parameter
@@ -36,13 +40,12 @@ Before project milestones:
 - Exact canonical f64 reader/writer choices and whether a profile based on
   RFC 8785 is useful; canonical formatting principles and numeric policies
   are specified.
-- Implement the specified integer-token parser, duplicate-key detection and
-  strict Version handling, using the G.3 structured Diagnostic contract for
-  missing, malformed or unsupported versions and unknown structures. H.2a's
-  isolated `json-syntax` / `serde_json` comparison is recorded in
-  `experiments/json-parser-poc/RESULTS.md`; parser adoption remains open
-  because neither tested public API met every parse-time resource-limit
-  requirement.
+- Implement the specified integer-token and strict Version handling, using
+  the G.3 structured Diagnostic contract for missing, malformed or unsupported
+  versions and unknown structures. H.2a.1 compared external Parsers; H.2a.2
+  selected the standard-library implementation because the candidates did not
+  jointly meet the required resource-limit contract. The evidence is recorded
+  in `experiments/json-parser-poc/RESULTS.md`.
 - Project directory and multi-file references, physical Project-root
   resolution and secure Asset loading, namespaces, and Git LFS integration.
 - Project/Presentation/Workspace boundaries and persistence arrangement.
@@ -55,10 +58,9 @@ Before project milestones:
 - Remaining component-specific integer widths and fields using Rational,
   f64, or raw Sample; root and Parameter-level omission/default rules are
   specified, while other component rules remain open.
-- How the selected parser detects duplicate keys and reports strict unknown
-  fields, operations, variants and Enum choices. Decide whether to pursue
-  bounded parsing support in `json-syntax`, evaluate another streaming
-  backend, or design a limited custom parser before H.2b proceeds.
+- H.2a.4 implementation of decoded-key duplicate detection and strict
+  unknown-structure diagnostics in the selected internal Parser. The design
+  decision is settled; implementation remains pending before H.2b.
 - Shared canonicalization API boundaries between Rust Native and WASM and
   JavaScript bridge representations preserving i64/u64, signed zero and f64
   bits; no specific WASM API is chosen.

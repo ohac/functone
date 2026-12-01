@@ -258,6 +258,42 @@ applies operation-specific constraints. Schema numeric acceptance does not
 guarantee IEEE-754 f64 representability. A Schema does not coerce JSON types,
 convert i64/u64 to Number, or replace the established numeric model.
 
+### JSON parser implementation contract and status
+
+H.2a.2 selected a Functone-owned JSON implementation after the isolated
+`json-syntax` and `serde_json` comparison in
+`experiments/json-parser-poc/RESULTS.md`. Neither candidate was adopted. The
+Project crate uses only the Rust standard library for JSON processing, forbids
+unsafe code, and keeps lexer/parser and intermediate JSON types crate-internal.
+External parser types must not escape through Project APIs.
+
+The implementation is staged. H.2a.3 implements a byte-input boundary and a
+borrowed, incremental Lexer: it checks the input byte limit before UTF-8
+validation, rejects invalid UTF-8 and a leading UTF-8 BOM, and produces one
+token at a time with half-open byte Source Spans. It preserves number lexemes
+without numeric conversion and validates/decodes strings with one shared
+scanner; strings without escapes can borrow the source. JSON whitespace is
+exactly space, tab, LF and CR. The Lexer is fail-fast and does not recover.
+Its success means only that individual tokens are lexically valid; it does not
+validate a complete JSON document.
+
+H.2a.4 is specified to add an iterative Parser with an explicit frame stack,
+an Arena JSON representation addressed by Node IDs, and duplicate-key
+detection per Object using decoded keys. Duplicate-key diagnostics retain the
+first and repeated key spans. The input document will borrow its source;
+Project Data Model values and Raw Literals will own their data. No recursive
+JSON value tree or Recovery Mode is planned. These are design decisions, not
+implemented features yet.
+
+Input, number-token and string-token byte limits are applied during the
+respective scans. Current defaults (64 MiB input, 4,096-byte number,
+8 MiB string, depth 128 and 1,000,000 JSON nodes) are provisional
+implementation values only. This stage enforces input and token lengths;
+depth and node limits are reserved for H.2a.4, and all final defaults belong
+to H.2f. Resource-limit errors are distinct from malformed JSON. H.2b–H.2f
+remain responsible for typed integer/f64/Rational conversion, Raw Literal
+representation, final limits and Diagnostic/Reader integration.
+
 Tagged unions remain explicitly tagged by `kind`. Schema `oneOf` branches
 constrain each variant's fields and reject fields belonging to another
 variant. Parameter Types, Static/Signal Bindings, Port Types, Pitch, Tuning,
