@@ -3,7 +3,7 @@
 mod error;
 mod lexer;
 mod limits;
-mod number;
+pub(crate) mod number;
 mod parser;
 mod string;
 mod token;

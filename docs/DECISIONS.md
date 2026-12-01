@@ -564,7 +564,14 @@
 - H.2a is complete as an implementation substep. Typed Project values,
   Project Data Model/Reader, canonical serialization, semantic validation,
   Schema generation, finalized resource defaults and broader integration
-  remain in H.2b–H.9; M5.1 and formal v1 compatibility are not complete.
+  remain in H.2c–H.9; M5.1 and formal v1 compatibility are not complete.
+- H.2b implements validated lexical JSON number types, strict i32/u32
+  conversion from JSON number tokens, i64/u64 conversion from decoded decimal
+  strings, and a validated common `LogicalId`. Integer conversion rejects
+  signed negative zero while general JSON number tokens preserve it. The
+  Diagnostic Policy uses the same LogicalId grammar without changing its
+  public string fields or error behavior. Rational, f64, Project Data Model,
+  Reader and serialization remain future H.2 work.
 - The current `JsonLimits` defaults are provisional implementation settings,
   not permanent Project Format constraints. Final resource defaults and
   Diagnostic/Validation integration remain H.2f decisions. See

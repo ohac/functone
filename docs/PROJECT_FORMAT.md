@@ -294,6 +294,19 @@ for an error from the current Frame path, not retained on every Node. The
 document borrows its source; raw number lexemes and escape-free strings/keys
 can borrow it, while escaped strings/keys own decoded text.
 
+H.2b exposes `JsonNumberRef` and `JsonNumberToken` as validated primitive
+types. They preserve the exact number spelling, compare and hash by that
+spelling, and do not impose the Parser's provisional token limit. The internal
+Arena stores a `JsonNumberRef` made from the Lexer-validated lexeme, avoiding a
+second scan. i32/u32 conversions accept only JSON integer-token spellings;
+i64/u64 conversions accept only decoded ASCII decimal strings. Signed integer
+conversion rejects `-0`; the general JSON number type still preserves it.
+`LogicalId` is a validated owned ASCII identifier using the common
+`^[a-z][a-z0-9_-]*$` grammar, also used by Diagnostic Policy validation.
+Integer representation/range checks do not apply Project semantic constraints
+such as a positive sample rate. Project Data Model, Reader and structural
+Diagnostic generation remain later work.
+
 Input, number-token, string-token, container-depth and JSON-Node limits are
 applied during parsing. Current defaults (64 MiB input, depth 128, 4,096-byte
 number, 8 MiB string and 1,000,000 Nodes) are provisional implementation
@@ -310,8 +323,8 @@ JSONTestSuite verification is recorded in
 [`JSON_TEST_SUITE.md`](JSON_TEST_SUITE.md). H.2a.1's isolated
 `json-syntax`/`serde_json` results remain in
 `experiments/json-parser-poc/RESULTS.md`; neither is a production dependency.
-H.2b–H.2f remain responsible for typed integer/f64/Rational conversion, Raw
-Literal representation, finalized limit policy and Project Reader/validation
+H.2c–H.2f remain responsible for exact f64 and Rational types, Raw Literal
+representation, finalized limit policy and Project Reader/validation
 integration.
 
 Tagged unions remain explicitly tagged by `kind`. Schema `oneOf` branches
@@ -3332,8 +3345,11 @@ lexemes without decimal point or exponent are accepted: `1` is supported,
 `2` is well-formed but currently unsupported, and `0`, `-1`, `1.0`, `1e0`,
 `"1"`, `true`, `null`, missing values and values above u32 are invalid. Other
 JSON integer fields likewise require integer tokens and their declared
-integer ranges; unsigned types reject a minus sign. A parser must not first
-convert every number to f64 to decide integer validity.
+integer ranges; unsigned types reject a minus sign. Signed integer fields
+reject the spelling `-0`, including i32 JSON Number fields, even though the
+general JSON number model preserves `-0` as a distinct valid lexeme for later
+f64 handling. A parser must not first convert every number to f64 to decide
+integer validity.
 
 64-bit integer fields are ASCII decimal strings. i64 accepts `0`, positive
 digits without leading zeroes, or `-` followed by a nonzero digit and digits;

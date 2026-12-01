@@ -223,8 +223,10 @@ boundary, incremental lexical tokens, raw number spelling and shared string
 validation/decode. H.2a.4 adds iterative whole-document parsing, a private
 post-order Arena, decoded-key duplicate Diagnostics, source spans and
 error-time JSON Pointers. The Parser applies provisional depth and Node caps.
-Typed Project parsing/validation, canonical serialization, Schema generation
-and host/CLI integration remain future work.
+H.2b adds validated borrowed/owned JSON number tokens, exact i32/u32 and
+decoded-string i64/u64 conversions, and the common validated `LogicalId`.
+Typed Project parsing/validation, Rational and f64 types, canonical
+serialization, Schema generation and host/CLI integration remain future work.
 
 ### Numeric serialization and normalization
 

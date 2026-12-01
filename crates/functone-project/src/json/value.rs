@@ -1,6 +1,7 @@
 use std::borrow::Cow;
 
 use crate::diagnostic::SourceSpan;
+use crate::types::JsonNumberRef;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
 pub(super) struct JsonNodeId(pub(super) usize);
@@ -65,7 +66,7 @@ pub(super) struct JsonNode<'a> {
 pub(super) enum JsonValue<'a> {
     Null,
     Bool(bool),
-    Number(&'a str),
+    Number(JsonNumberRef<'a>),
     String(Cow<'a, str>),
     Array(Vec<JsonNodeId>),
     Object(Vec<JsonMember<'a>>),

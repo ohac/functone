@@ -15,6 +15,13 @@ pub(super) fn validate_number(input: &str, maximum: usize) -> Result<(), JsonErr
     Ok(())
 }
 
+/// Validate one complete JSON number lexeme without applying a parser resource
+/// limit. The parser and public number-token types share `scan_number` so the
+/// grammar cannot diverge.
+pub(crate) fn is_valid_number_lexeme(input: &str) -> bool {
+    scan_number(input, 0, usize::MAX).is_ok_and(|end| end == input.len())
+}
+
 pub(super) fn scan_number(source: &str, start: usize, maximum: usize) -> Result<usize, JsonError> {
     let bytes = source.as_bytes();
     let mut cursor = start;

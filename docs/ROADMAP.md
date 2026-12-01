@@ -145,7 +145,9 @@ new formal roadmap milestones:
    - H.2a.4 — Iterative Parser, post-order Arena JSON model, duplicate-key
      detection and provisional depth/Node caps (complete; see
      `docs/JSON_TEST_SUITE.md`). H.2a is complete, but H.2 as a whole is not.
-   - H.2b–H.2f — Typed primitive parsing, Raw Literal, final resource caps,
+   - H.2b — Validated JSON number tokens, strict i32/u32 and i64/u64
+     conversions, and common LogicalId (complete).
+   - H.2c–H.2f — Exact f64, Rational, Raw Literal, final resource caps,
      Diagnostics and integration (pending).
 3. **H.3 — Project Data Model.** Implement Project, graph, sequence, target,
    asset, tuning, tempo and binding structures.

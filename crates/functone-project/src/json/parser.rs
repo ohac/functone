@@ -7,6 +7,7 @@ use crate::diagnostic::{
     CheckStatus, Code, DetailValue, Diagnostic, JsonPointer, Location, Operation, RelatedLocation,
     SourceSpan, Stage, ValidationCompletion,
 };
+use crate::types::JsonNumberRef;
 
 use super::{
     error::{JsonError, JsonErrorKind, LimitExceeded, LimitKind, Utf8ErrorInfo},
@@ -504,7 +505,10 @@ impl<'a> Parser<'a> {
                         Some(token.kind),
                     )
                 })?;
-                self.complete_scalar(JsonValue::Number(lexeme), token.span)
+                self.complete_scalar(
+                    JsonValue::Number(JsonNumberRef::from_validated(lexeme)),
+                    token.span,
+                )
             }
             TokenKind::String => {
                 let value =
@@ -1008,7 +1012,7 @@ mod tests {
         let JsonValue::Number(number) = value(&doc, nested[0].value) else {
             panic!()
         };
-        assert_eq!(*number, "-0.0");
+        assert_eq!(number.as_str(), "-0.0");
     }
 
     #[test]
@@ -1251,6 +1255,89 @@ mod tests {
         assert_eq!(diagnostic.stage, Stage::Parse);
         assert!(diagnostic.blocks.contains(&Operation::Load));
         assert_eq!(error.completion(), ValidationCompletion::Incomplete);
+    }
+
+    #[test]
+    fn parsed_number_tokens_reuse_lexer_validation_and_decoded_strings_convert_strictly() {
+        let doc = parse(
+            r#"{"small":2147483647,"negative_zero":-0,"wide":"\u0031\u0032\u0033","negative_wide":"\u002d42","bad_wide":"\u0030\u0031","id":"\u006dain","bad_id":"\u004dain"}"#,
+        )
+        .unwrap();
+        let root = doc.root();
+        let JsonValue::Object(members) = value(&doc, root) else {
+            panic!()
+        };
+        let small = members.iter().find(|member| member.key == "small").unwrap();
+        let JsonValue::Number(number) = value(&doc, small.value) else {
+            panic!()
+        };
+        assert_eq!(number.as_str(), "2147483647");
+        assert_eq!(number.to_i32(), Ok(i32::MAX));
+        assert_eq!(doc.node(small.value).unwrap().span.start(), 9);
+
+        let negative_zero = members
+            .iter()
+            .find(|member| member.key == "negative_zero")
+            .unwrap();
+        let JsonValue::Number(number) = value(&doc, negative_zero.value) else {
+            panic!()
+        };
+        assert_eq!(number.as_str(), "-0");
+        assert_eq!(number.to_i32(), Err(crate::IntegerError::NegativeZero));
+
+        let wide = members.iter().find(|member| member.key == "wide").unwrap();
+        let JsonValue::String(wide) = value(&doc, wide.value) else {
+            panic!()
+        };
+        assert_eq!(crate::parse_u64_decimal(wide), Ok(123));
+
+        let negative_wide = members
+            .iter()
+            .find(|member| member.key == "negative_wide")
+            .unwrap();
+        let JsonValue::String(negative_wide) = value(&doc, negative_wide.value) else {
+            panic!()
+        };
+        assert_eq!(crate::parse_i64_decimal(negative_wide), Ok(-42));
+
+        let bad_wide = members
+            .iter()
+            .find(|member| member.key == "bad_wide")
+            .unwrap();
+        let JsonValue::String(bad_wide) = value(&doc, bad_wide.value) else {
+            panic!()
+        };
+        assert_eq!(
+            crate::parse_u64_decimal(bad_wide),
+            Err(crate::IntegerError::InvalidSyntax)
+        );
+
+        let id = members.iter().find(|member| member.key == "id").unwrap();
+        let JsonValue::String(id) = value(&doc, id.value) else {
+            panic!()
+        };
+        assert_eq!(
+            crate::LogicalId::new(id.to_string()).unwrap().as_str(),
+            "main"
+        );
+
+        let bad_id = members
+            .iter()
+            .find(|member| member.key == "bad_id")
+            .unwrap();
+        let JsonValue::String(bad_id) = value(&doc, bad_id.value) else {
+            panic!()
+        };
+        assert_eq!(
+            crate::LogicalId::new(bad_id.to_string()),
+            Err(crate::LogicalIdError::InvalidFirstCharacter)
+        );
+
+        let too_long = "9".repeat(JsonLimits::default().max_number_bytes + 1);
+        let token = crate::JsonNumberToken::new(too_long.clone()).unwrap();
+        assert_eq!(token.as_str(), too_long);
+        let error = parse(&too_long).unwrap_err();
+        assert_eq!(error.kind, JsonErrorKind::ResourceLimitExceeded);
     }
 
     #[test]

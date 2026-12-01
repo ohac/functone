@@ -1,4 +1,5 @@
 use super::{Code, DefinitionElement, DefinitionKind, Diagnostic, Location, Severity};
+use crate::types::LogicalId;
 use core::fmt;
 use std::collections::BTreeSet;
 
@@ -107,19 +108,10 @@ fn validate_scope(scope: &SuppressionScope) -> Result<(), PolicyError> {
 }
 
 fn validate_id(field: &'static str, value: &str) -> Result<(), PolicyError> {
-    let mut bytes = value.bytes();
-    let valid_first = bytes.next().is_some_and(|byte| byte.is_ascii_lowercase());
-    let valid_rest = bytes.all(|byte| {
-        byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_' || byte == b'-'
-    });
-    if valid_first && valid_rest {
-        Ok(())
-    } else {
-        Err(PolicyError::InvalidLogicalId {
-            field,
-            value: value.to_owned(),
-        })
-    }
+    LogicalId::validate(value).map_err(|_| PolicyError::InvalidLogicalId {
+        field,
+        value: value.to_owned(),
+    })
 }
 
 fn scope_matches(scope: &SuppressionScope, diagnostic: &Diagnostic) -> bool {
@@ -274,6 +266,34 @@ mod tests {
                 value: "Bad".into()
             }),
         );
+    }
+
+    #[test]
+    fn policy_ids_use_the_shared_logical_id_grammar_without_changing_errors() {
+        for value in ["a", "main", "a--b", "a__b", "track01"] {
+            assert!(LogicalId::validate(value).is_ok());
+            assert!(
+                DiagnosticPolicy::new([SuppressionRule::new(
+                    Code::UnusedNode,
+                    SuppressionScope::Target {
+                        target: value.to_owned(),
+                    },
+                )])
+                .is_ok()
+            );
+        }
+        for value in ["", "Main", "1main", "main.graph", "main\n", "メイン"] {
+            assert!(LogicalId::validate(value).is_err());
+            assert!(matches!(
+                DiagnosticPolicy::new([SuppressionRule::new(
+                    Code::UnusedNode,
+                    SuppressionScope::Target {
+                        target: value.to_owned(),
+                    },
+                )]),
+                Err(PolicyError::InvalidLogicalId { value: rejected, .. }) if rejected == value
+            ));
+        }
     }
 
     #[test]

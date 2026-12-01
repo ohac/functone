@@ -29,10 +29,11 @@ Before project milestones:
   Migration; do not add a Migration Framework while v1 is the only version.
   Generated Schema production, deterministic regeneration and CI consistency
   checks also remain implementation work.
-- H.2b–H.2f typed numbers, Raw Literal representation, final resource
+- H.2c–H.2f exact f64, Rational, Raw Literal representation, final resource
   defaults and Project Reader/Diagnostic integration. H.2a's strict Lexer,
-  iterative Parser, post-order Arena and decoded-key duplicate detection are
-  implemented; external suite results are in `docs/JSON_TEST_SUITE.md`.
+  iterative Parser, post-order Arena and decoded-key duplicate detection, and
+  H.2b's strict typed numeric conversions/common LogicalId are implemented;
+  external suite results are in `docs/JSON_TEST_SUITE.md`.
 - M5.2 manifest/resolved-project model and physical multi-file loading.
 - Remaining component-specific JSON field order and numeric type selection
   outside the initial Primitive Operation Catalog. Root and Graph/Parameter
@@ -58,10 +59,11 @@ Before project milestones:
 - Remaining component-specific integer widths and fields using Rational,
   f64, or raw Sample; root and Parameter-level omission/default rules are
   specified, while other component rules remain open.
-- H.2b's typed numeric conversions, LogicalId, Rational, f64 portability and
-  unresolved Literal design remain open implementation/design work. Parser
-  errors now have a private structured conversion to Parse-stage Diagnostics;
-  Project-specific unknown-field/variant validation remains H.5.
+- H.2b's typed JSON number conversions and common LogicalId are implemented.
+  Exact f64 portability, Rational and unresolved Literal design remain open
+  H.2c–H.2e implementation/design work. Parser errors have a private
+  structured conversion to Parse-stage Diagnostics; Project-specific
+  unknown-field/variant validation remains H.5.
 - Shared canonicalization API boundaries between Rust Native and WASM and
   JavaScript bridge representations preserving i64/u64, signed zero and f64
   bits; no specific WASM API is chosen.

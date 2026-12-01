@@ -202,9 +202,10 @@ Catalog implementation/lowering, Schema generation/publication, and Project
 serialization remain future work. H.1 adds the portable `functone-project`
 Diagnostic foundation. H.2a adds its private strict JSON Lexer and iterative
 Parser, borrowed post-order Arena, duplicate-key Diagnostics and provisional
-parse-time resource limits. The Project Data Model, typed value conversion,
-Project validation, serialization, CLI/WASM integration and rendering remain
-unimplemented.
+parse-time resource limits. H.2b adds validated number token types, strict
+32-bit JSON Number and 64-bit decimal String conversions, and `LogicalId`.
+The Project Data Model/Reader, Rational and f64 types, Project validation,
+serialization, CLI/WASM integration and rendering remain unimplemented.
 Project Format version compatibility, strict handling of unknown structures,
 and explicit Migration policy are documented in
 [PROJECT_FORMAT.md](docs/PROJECT_FORMAT.md); v1 is not yet frozen and no
