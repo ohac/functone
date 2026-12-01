@@ -38,7 +38,11 @@ Before project milestones:
   are specified.
 - Implement the specified integer-token parser, duplicate-key detection and
   strict Version handling, using the G.3 structured Diagnostic contract for
-  missing, malformed or unsupported versions and unknown structures.
+  missing, malformed or unsupported versions and unknown structures. H.2a's
+  isolated `json-syntax` / `serde_json` comparison is recorded in
+  `experiments/json-parser-poc/RESULTS.md`; parser adoption remains open
+  because neither tested public API met every parse-time resource-limit
+  requirement.
 - Project directory and multi-file references, physical Project-root
   resolution and secure Asset loading, namespaces, and Git LFS integration.
 - Project/Presentation/Workspace boundaries and persistence arrangement.
@@ -52,7 +56,9 @@ Before project milestones:
   f64, or raw Sample; root and Parameter-level omission/default rules are
   specified, while other component rules remain open.
 - How the selected parser detects duplicate keys and reports strict unknown
-  fields, operations, variants and Enum choices.
+  fields, operations, variants and Enum choices. Decide whether to pursue
+  bounded parsing support in `json-syntax`, evaluate another streaming
+  backend, or design a limited custom parser before H.2b proceeds.
 - Shared canonicalization API boundaries between Rust Native and WASM and
   JavaScript bridge representations preserving i64/u64, signed zero and f64
   bits; no specific WASM API is chosen.

@@ -135,7 +135,12 @@ new formal roadmap milestones:
    bounded collector and Validation Report shell. Project reading and
    validation are not part of H.1.
 2. **H.2 — Strict JSON reading and base types.** Parse strict integer tokens,
-   duplicate keys, 64-bit strings, Rational and finite f64 values.
+   duplicate keys, 64-bit strings, Rational and finite f64 values. H.2a has
+   completed an isolated comparison of `json-syntax` and `serde_json`; no
+   parser was adopted because neither candidate exposes all required
+   parse-time resource limits through its public API. See
+   `experiments/json-parser-poc/RESULTS.md`. H.2b–H.2f and parser selection
+   remain pending review; no production dependency or API was changed.
 3. **H.3 — Project Data Model.** Implement Project, graph, sequence, target,
    asset, tuning, tempo and binding structures.
 4. **H.4 — Operation Catalog.** Implement the Project operation metadata and
