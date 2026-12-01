@@ -200,15 +200,17 @@ Argument, and Binding rules in [PROJECT_FORMAT.md](docs/PROJECT_FORMAT.md),
 and [open questions](docs/OPEN_QUESTIONS.md). These are design decisions only:
 Catalog implementation/lowering, Schema generation/publication, and Project
 serialization remain future work. H.1 adds the portable `functone-project`
-Diagnostic foundation. H.2a.3 adds its private JSON input boundary and
-incremental Lexer; complete JSON parsing, the Data Model, validation,
-serialization, CLI/WASM integration and rendering remain unimplemented.
+Diagnostic foundation. H.2a adds its private strict JSON Lexer and iterative
+Parser, borrowed post-order Arena, duplicate-key Diagnostics and provisional
+parse-time resource limits. The Project Data Model, typed value conversion,
+Project validation, serialization, CLI/WASM integration and rendering remain
+unimplemented.
 Project Format version compatibility, strict handling of unknown structures,
 and explicit Migration policy are documented in
 [PROJECT_FORMAT.md](docs/PROJECT_FORMAT.md); v1 is not yet frozen and no
 version parser or Migration mechanism is implemented.
 The same document specifies validation and savability separately from
 dependency-scoped rendering, export and publication. Semantic errors in known
-Project structures are retained for editing. H.2a.3 does not yet parse whole
-Projects or validate those semantics, and Runtime lowering remains future
-work.
+Project structures are retained for editing. H.2a parses JSON documents but
+does not yet read Project structures or validate those semantics, and Runtime
+lowering remains future work.

@@ -521,7 +521,7 @@ fn multibyte_invalid_escape_limit_error_uses_a_valid_utf8_span() {
 }
 
 #[test]
-fn resource_defaults_are_present_but_depth_and_node_limits_are_not_applied_here() {
+fn provisional_resource_defaults_are_present_for_the_parser() {
     let defaults = JsonLimits::default();
     assert_eq!(defaults.max_input_bytes, 64 * 1024 * 1024);
     assert_eq!(defaults.max_depth, 128);

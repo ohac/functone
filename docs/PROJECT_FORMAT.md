@@ -277,22 +277,42 @@ exactly space, tab, LF and CR. The Lexer is fail-fast and does not recover.
 Its success means only that individual tokens are lexically valid; it does not
 validate a complete JSON document.
 
-H.2a.4 is specified to add an iterative Parser with an explicit frame stack,
-an Arena JSON representation addressed by Node IDs, and duplicate-key
-detection per Object using decoded keys. Duplicate-key diagnostics retain the
-first and repeated key spans. The input document will borrow its source;
-Project Data Model values and Raw Literals will own their data. No recursive
-JSON value tree or Recovery Mode is planned. These are design decisions, not
-implemented features yet.
+H.2a.4 implements the document Parser and borrowed, read-only JSON IR as an
+iterative state machine. Complete scalar Nodes and then closed containers are
+appended to a post-order Arena; no incomplete Node is stored there. Therefore
+the root is last, child Node IDs are lower than their parent, and the parsed
+tree is acyclic with each non-root Node having one parent. Input order is kept
+for Object Members and Array elements. The Parser does not impose the Project
+root-object shape or perform Project-specific validation.
 
-Input, number-token and string-token byte limits are applied during the
-respective scans. Current defaults (64 MiB input, 4,096-byte number,
-8 MiB string, depth 128 and 1,000,000 JSON nodes) are provisional
-implementation values only. This stage enforces input and token lengths;
-depth and node limits are reserved for H.2a.4, and all final defaults belong
-to H.2f. Resource-limit errors are distinct from malformed JSON. H.2b–H.2f
-remain responsible for typed integer/f64/Rational conversion, Raw Literal
-representation, final limits and Diagnostic/Reader integration.
+Each active Object tracks decoded keys in a temporary `BTreeMap`; on close,
+that map is dropped and only ordered Members remain. A second decoded-equal
+key fails before its value is parsed, with the repeated key as Primary
+Location and the first occurrence as Related Location. No Unicode
+normalization or case folding is applied. JSON Pointers are assembled only
+for an error from the current Frame path, not retained on every Node. The
+document borrows its source; raw number lexemes and escape-free strings/keys
+can borrow it, while escaped strings/keys own decoded text.
+
+Input, number-token, string-token, container-depth and JSON-Node limits are
+applied during parsing. Current defaults (64 MiB input, depth 128, 4,096-byte
+number, 8 MiB string and 1,000,000 Nodes) are provisional implementation
+values only; final defaults belong to H.2f. A Node is budgeted at the start of
+every JSON Value, including an unfinished container, and is not charged again
+when that container closes. Resource-limit and detected allocation failures
+are distinct from malformed JSON. Parse errors map to structured Parse-stage
+Diagnostics blocking `load`; syntax failures are complete parse conclusions,
+while a resource or allocation interruption is incomplete.
+
+The H.2a implementation uses only safe Rust and the standard library, keeps
+Lexer, Parser and JSON IR private, and has no production dependency additions.
+JSONTestSuite verification is recorded in
+[`JSON_TEST_SUITE.md`](JSON_TEST_SUITE.md). H.2a.1's isolated
+`json-syntax`/`serde_json` results remain in
+`experiments/json-parser-poc/RESULTS.md`; neither is a production dependency.
+H.2b–H.2f remain responsible for typed integer/f64/Rational conversion, Raw
+Literal representation, finalized limit policy and Project Reader/validation
+integration.
 
 Tagged unions remain explicitly tagged by `kind`. Schema `oneOf` branches
 constrain each variant's fields and reject fields belonging to another

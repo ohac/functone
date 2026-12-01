@@ -6,8 +6,8 @@
 
 pub mod diagnostic;
 
-// H.2a.3 introduces the internal lexer. Parser and document types are added
-// in H.2a.4; keep this staged implementation out of the public API meanwhile.
+// H.2a implements private Lexer, Parser and borrowed JSON document types.
+// Typed Project models and the Project Reader remain later stages.
 #[allow(dead_code)]
 mod json;
 

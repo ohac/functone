@@ -141,9 +141,10 @@ new formal roadmap milestones:
      `experiments/json-parser-poc/RESULTS.md`).
    - H.2a.2 — Functone-owned Parser design (agreed; no external parser).
    - H.2a.3 — Incremental Lexer, string decoding and lexical checks
-     (implemented; no whole-document Parser yet).
-   - H.2a.4 — Iterative Parser, Arena JSON model and duplicate-key detection
-     (pending).
+     (complete).
+   - H.2a.4 — Iterative Parser, post-order Arena JSON model, duplicate-key
+     detection and provisional depth/Node caps (complete; see
+     `docs/JSON_TEST_SUITE.md`). H.2a is complete, but H.2 as a whole is not.
    - H.2b–H.2f — Typed primitive parsing, Raw Literal, final resource caps,
      Diagnostics and integration (pending).
 3. **H.3 — Project Data Model.** Implement Project, graph, sequence, target,

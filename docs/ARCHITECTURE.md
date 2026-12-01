@@ -218,11 +218,13 @@ outside Project JSON. Error severity does not prohibit saving a representable
 semantic error; selected-output dependency scope determines render impact.
 The contract is in [PROJECT_FORMAT.md](PROJECT_FORMAT.md). H.1 provides a
 portable Rust diagnostic foundation. H.2a.2 selects an internal,
-standard-library-only JSON parser. H.2a.3 has implemented the UTF-8/BOM input
-boundary, incremental lexical tokens, raw number spelling, shared string
-validation/decode, spans and input/number/string byte limits. Complete JSON
-document parsing, Arena construction, duplicate-key diagnostics, typed
-Project parsing/validation and host/CLI integration remain future work.
+standard-library-only JSON parser. H.2a.3 implements the UTF-8/BOM input
+boundary, incremental lexical tokens, raw number spelling and shared string
+validation/decode. H.2a.4 adds iterative whole-document parsing, a private
+post-order Arena, decoded-key duplicate Diagnostics, source spans and
+error-time JSON Pointers. The Parser applies provisional depth and Node caps.
+Typed Project parsing/validation, canonical serialization, Schema generation
+and host/CLI integration remain future work.
 
 ### Numeric serialization and normalization
 

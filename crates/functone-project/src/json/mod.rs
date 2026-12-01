@@ -4,8 +4,10 @@ mod error;
 mod lexer;
 mod limits;
 mod number;
+mod parser;
 mod string;
 mod token;
+mod value;
 
 #[cfg(test)]
 mod tests;

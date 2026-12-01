@@ -76,6 +76,9 @@ pub(super) enum JsonErrorKind {
     InvalidSpan,
     AllocationFailed,
     ResourceLimitExceeded,
+    UnexpectedToken,
+    TrailingContent,
+    DuplicateKey,
     LexerAlreadyFailed,
 }
 
@@ -84,6 +87,8 @@ pub(super) enum LimitKind {
     InputSize,
     NumberToken,
     StringToken,
+    NestingDepth,
+    NodeCount,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

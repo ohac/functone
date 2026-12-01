@@ -553,10 +553,18 @@
   IDs rather than recursive Tree storage. It detects duplicate Object keys
   after string decoding, retaining both key spans. `JsonDocument` borrows its
   source; Project Data Model and Raw Literal representations own their data.
-- H.2a.1 comparison is complete, H.2a.2 design is agreed, and H.2a.3 has
-  implemented the Lexer, shared number/string scanners, input checks and
-  input/number/string byte caps. Parser, Arena, duplicate-key diagnostics,
-  nesting/node caps, typed values and Project Reader are not yet implemented.
+- H.2a.1 comparison and H.2a.2 design are complete. H.2a.3 implements the
+  Lexer and shared number/string scanners. H.2a.4 implements the iterative
+  document Parser, post-order Arena IR, decoded-key duplicate detection,
+  error-time JSON Pointers, and provisional depth/Node caps. Parser failures
+  are fail-fast and carry structured Diagnostics; syntax rejection is a
+  completed parse conclusion, while resource/allocation interruption is
+  incomplete. The IR remains internal and read-only. JSONTestSuite results are
+  recorded in `docs/JSON_TEST_SUITE.md`.
+- H.2a is complete as an implementation substep. Typed Project values,
+  Project Data Model/Reader, canonical serialization, semantic validation,
+  Schema generation, finalized resource defaults and broader integration
+  remain in H.2b–H.9; M5.1 and formal v1 compatibility are not complete.
 - The current `JsonLimits` defaults are provisional implementation settings,
   not permanent Project Format constraints. Final resource defaults and
   Diagnostic/Validation integration remain H.2f decisions. See

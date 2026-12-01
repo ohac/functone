@@ -1,7 +1,7 @@
 /// Resource caps shared by the JSON input boundary and lexer.
 ///
-/// `max_depth` and `max_nodes` are reserved for the iterative document parser
-/// in H.2a.4. They are not enforced by this lexer.
+/// Input, token, depth and node caps are provisional implementation settings;
+/// final Project Format defaults are deferred to H.2f.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct JsonLimits {
     pub(super) max_input_bytes: usize,
