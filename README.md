@@ -30,15 +30,16 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 cargo test --workspace --release
 cargo run -p functone-cli -- --version
-cargo check --target wasm32-unknown-unknown -p functone-core -p functone-dsp -p functone-seq -p functone-wasm
+cargo check --target wasm32-unknown-unknown -p functone-core -p functone-dsp -p functone-seq -p functone-project -p functone-wasm
 cargo build --target wasm32-unknown-unknown -p functone-wasm --release
 cargo build --target wasm32-wasip1 -p functone-wasm --bin wasm-smoke --release
 wasmtime target/wasm32-wasip1/release/wasm-smoke.wasm
 ```
 
-Workspace layout: `crates/functone-core`, `crates/functone-dsp`, and
-`crates/functone-seq` are portable libraries, `crates/functone-cli` is the
-native `functone` binary, and `crates/functone-wasm` is the portable adapter.
+Workspace layout: `crates/functone-core`, `crates/functone-dsp`,
+`crates/functone-seq`, and `crates/functone-project` are portable libraries,
+`crates/functone-cli` is the native `functone` binary, and
+`crates/functone-wasm` is the portable adapter.
 `.github/workflows/ci.yml`
 runs the Rust checks on pushes and pull requests.
 
@@ -159,11 +160,12 @@ The second form imports a supplied file. Conversion and loss rules are in
 
 M5.1 establishes the project serialization policy: JSON is the sole standard
 project format, shared by Native and WASM. The format is declarative; external
-programs may generate project JSON but are not evaluated by Functone. This is
-policy documentation only: no project data model, serializer, project crate,
-JSON Schema file/generator, or CLI/WASM project API has been implemented. The
-Project Data Model and the Draft 2020-12 Schema generation/validation policy
-are specified; the generated Schema remains future work. The graph policy
+programs may generate project JSON but are not evaluated by Functone. H.1 has
+added `functone-project` with the shared Diagnostic foundation; no Project
+Data Model, serializer, JSON Schema file/generator, or CLI/WASM Project API
+has been implemented. The Project Data Model and the Draft 2020-12 Schema
+generation/validation policy are specified; the generated Schema remains
+future work. The graph policy
 distinguishes reusable definitions, independent instances, typed ports and
 static parameters; hierarchical definitions are intended to expand to the
 existing flat runtime DAG. Sequence Definition, Note Event and Sequence Instance
@@ -197,12 +199,15 @@ the current root structure, Graph/Node/Port structure, and Parameter,
 Argument, and Binding rules in [PROJECT_FORMAT.md](docs/PROJECT_FORMAT.md),
 and [open questions](docs/OPEN_QUESTIONS.md). These are design decisions only:
 Catalog implementation/lowering, Schema generation/publication, and Project
-serialization remain future work.
+serialization remain future work. H.1 adds only the portable
+`functone-project` Diagnostic foundation; Project parsing, the Data Model,
+validation, serialization, CLI/WASM integration and rendering remain
+unimplemented.
 Project Format version compatibility, strict handling of unknown structures,
 and explicit Migration policy are documented in
 [PROJECT_FORMAT.md](docs/PROJECT_FORMAT.md); v1 is not yet frozen and no
 version parser or Migration mechanism is implemented.
 The same document specifies validation and savability separately from
 dependency-scoped rendering, export and publication. Semantic errors in known
-Project structures are retained for editing; validation and Runtime lowering
-are not implemented yet.
+Project structures are retained for editing. H.1 does not yet parse Projects
+or validate those semantics, and Runtime lowering remains future work.

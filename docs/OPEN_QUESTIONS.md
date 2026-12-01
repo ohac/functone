@@ -75,19 +75,18 @@ Before project milestones:
   normalization rules; integer and Rational lexical acceptance is specified.
 - Parameter constraints for non-ordered values; only inclusive min/max on
   ordered numeric types are currently specified.
-- Concrete Rust representation and API for Diagnostics, Locations, Related
-  Locations, Instance Paths, Source Spans and Sequence Provenance; the G.3
-  semantics, code policy, location coordinate systems and operation scopes
-  are specified in PROJECT_FORMAT.md.
+- Complete Source Span propagation from the chosen parser into all diagnostics;
+  H.1 has the checked span/location primitives, while parser token-to-span
+  integration belongs to H.2/H.5.
 - Canonical model representation and save behavior for an untyped Literal
   whose expected Graph Parameter Type cannot be resolved due to a missing
   reference. Preserve number-token distinctions, integer precision and
   negative zero; do not select a lossy f64-only representation.
-- Concrete typed ID wrapper types, JSON representation, duplicate-key
-  detection behavior and parser-specific Source Span availability.
+- Concrete typed ID wrappers, JSON representation, duplicate-key parser
+  behavior and the canonical-field-order integration for diagnostic sorting.
 - Cycle/error diagnostic production across definition references and
-  expanded signal connections; exact deterministic comparator, aggregation,
-  diagnostic limit behavior and failure reporting.
+  expanded signal connections; Project-specific aggregation and failure
+  reporting.
 - External Validation Report JSON schema, Diagnostic Policy configuration,
   CLI presentation and exit-status contract; the conceptual Diagnostic and
   suppression policy is specified in PROJECT_FORMAT.md.

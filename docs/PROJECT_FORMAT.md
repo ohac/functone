@@ -2472,7 +2472,7 @@ decode failure/unsupported encoding, Sample Rate mismatch, wrong Asset kind,
 invalid sampler ranges/positions/loop modes and checked arithmetic/resource
 failures. Structural Project saveability, Asset acquisition, decoding,
 Runtime conversion and target renderability remain distinct. Stable diagnostic
-codes and validation phases are deferred to the diagnostics design. Asset
+codes and validation phases are specified in G.3. Asset
 structure is part of the generated Project Schema contract above, but no
 generated Schema, physical resolver or file-loading implementation exists yet.
 
@@ -3602,8 +3602,11 @@ and its code is explicitly suppressible. Errors, blocking Warnings,
 unchecked-state diagnostics and PCM clipping Warnings are not suppressible
 under the initial policy. Clipping uses the explicit Export Clipping Policy.
 Info/Hint visibility is controlled by separate display filters. A request to
-suppress a non-suppressible diagnostic does not hide it; H will decide how an
-invalid policy request is reported.
+suppress a non-suppressible diagnostic does not hide it. H.1 rejects a policy
+rule that names a registry-non-suppressible code or has a malformed logical
+ID, returning a separate Policy Error rather than adding a Project Diagnostic.
+Scope existence and dependency-sensitive matching still require later model/
+validator work.
 
 Initial suppression scopes are Project, Definition, Node, Target and Output,
 selected by code and explicit logical IDs. No wildcard or regular-expression
@@ -3657,27 +3660,42 @@ For the same Project, request and policy, diagnostic ordering should be
 deterministic. Candidate ordering inputs are canonical Project field order,
 sorted logical-ID maps, authored array order, Definition Location, JSON
 Pointer, Instance Path, Repeat Index, stage and code. Do not rely on hash-map
-iteration, parallel completion, message text or DSP evaluation order. H
-selects the exact comparator. Collect independent semantic issues where
-safe; stop if parsing cannot continue or the Format Version is unsupported;
-avoid cascaded diagnostics when a root reference failure prevents dependent
-checks; and never treat unchecked work as successful. Full parser recovery is
-not required.
+iteration, parallel completion, human message text or DSP evaluation order.
+H.1 establishes an initial comparator: Stage, Location, Target/Output/Instance
+Context, Code ID, Related Location coordinates, Details, then effective
+Severity, blocked operations, affected scope and suppression state. Primary
+and Related human messages do not participate. H.3–H.5 must integrate the
+Project's canonical field order. Diagnostics equivalent on all compared
+machine fields are treated as the same ordering identity by the bounded
+collector; it keeps the first message for that identity, so producers should
+use stable message text when the structured identity is the same. Collect
+independent semantic issues where safe; stop if parsing cannot continue or
+the Format Version is unsupported; avoid cascaded diagnostics when a root
+reference failure prevents dependent checks; and never treat unchecked work
+as successful. Full parser recovery is not required.
 
-Diagnostic output is resource-limited. A caller may set a maximum count. If
-the list is truncated, report that fact (for example
-`diagnostics_truncated: true` and/or `diagnostic_limit_reached`). Distinguish
-truncating report details from interrupting validation. Partial validation
-cannot claim success for unperformed checks. Concrete limits, aggregation
-and whether a truncation marker counts toward the cap are for H.
+Diagnostic output is resource-limited. H.1 defaults to at most 1,000 detailed
+records and permits a caller override, including zero. It retains the
+deterministic lowest keys under the comparator rather than buffering an
+unbounded list and marks `diagnostics_truncated` when unique detail records
+are omitted. The truncation flag is Report metadata and does not consume a
+Diagnostic slot. Summary counts by Severity, omitted counts by Severity,
+suppressed count, and the union of directly blocked operations include all
+observed records even when details are omitted. This global blocker summary
+does not decide whether a particular requested Output is blocked; scope and
+dependency resolution are still required. Diagnostic-detail limits are
+separate from Runtime resource limits. Distinguish truncating report details
+from interrupting validation. Partial validation cannot claim success for
+unperformed checks. Runtime limits and precise aggregation policies remain
+for later Validator/runtime work.
 
-The Rust API should expose a structured Validation Report containing the
+The H.1 Rust API exposes a structured Validation Report shell containing the
 request scope, per-stage states, diagnostics, suppression/truncation state,
 completion state and any policy result. An external report may have its own
 `kind: "validation_report"` and `format_version`, independent of Project
 Format Version. Validation Report is distinct from Render Report, Migration
-Report, Control/Analysis Artifacts and execution logs. H prioritizes the Rust
-result; external JSON shape, CLI options, machine-readable output channel and
+Report, Control/Analysis Artifacts and execution logs. H.1 provides the Rust
+result type; external JSON shape, CLI options, machine-readable output channel and
 exit statuses are M5.2 decisions. Exit status reflects requested operation
 and policy, not a severity count alone. Do not mix progress or arbitrary
 text into machine-readable JSON.
@@ -3718,13 +3736,17 @@ contract remain separate from Project Format.
 
 #### Implementation boundary
 
-H implements the initial Rust diagnostic model and code definitions,
-severity/stage/blocks/details, logical and JSON locations, related
-locations, Diagnostic Policy, suppression, validation states, Project-wide
-structural and semantic diagnostics, selected Output static dependencies,
-deterministic ordering, a diagnostic limit and Rust Validation Report.
-Runtime-specific candidate codes need not all be emitted in H. Complete
-Source Span coverage and parser recovery are not unconditional requirements.
+H.1 implements the `functone-project` crate foundation: initial Rust
+diagnostic codes/registry, severity/stage/blocks/details, JSON Pointer,
+validated Source Span, logical Definition Location, Related Location,
+context/affected scope, external suppression Policy, validation states,
+deterministic bounded collection and a Rust Validation Report shell. It does
+not implement a Project parser, model, Validator or dependency analysis.
+H.2–H.9 add the strict parser and base types, Project Data Model, Operation
+Catalog, structural reader, canonical serialization, semantic validation and
+dependencies, Schema generation, and integration/Native-WASM checks. Runtime-
+specific candidate codes need not all be emitted in H. Complete Source Span
+coverage and parser recovery are not unconditional requirements.
 The existing core, DSP and sequence crates currently expose component-local
 error enums and `Result` failures (for example `GraphError`, `AnalysisError`,
 `WavError`, `TempoError` and `SequenceError`); they do not provide this shared

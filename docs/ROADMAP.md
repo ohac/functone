@@ -124,6 +124,34 @@ workflows, and Project vs Presentation vs Workspace persistence. Static
 hierarchy is intended to expand into the flat runtime DAG in M5.2. A–G.3
 design decisions are recorded, but M5.1 overall, H implementation, formal v1
 compatibility and integrated-sample rendering are not complete.
+
+### M5.1-H implementation breakdown
+
+This nine-step breakdown is an implementation plan within M5.1, not a set of
+new formal roadmap milestones:
+
+1. **H.1 — Crate structure and Diagnostic foundation.** Completed: portable
+   `functone-project` crate, shared Diagnostic model, Policy, locations,
+   bounded collector and Validation Report shell. Project reading and
+   validation are not part of H.1.
+2. **H.2 — Strict JSON reading and base types.** Parse strict integer tokens,
+   duplicate keys, 64-bit strings, Rational and finite f64 values.
+3. **H.3 — Project Data Model.** Implement Project, graph, sequence, target,
+   asset, tuning, tempo and binding structures.
+4. **H.4 — Operation Catalog.** Implement the Project operation metadata and
+   Runtime mappings.
+5. **H.5 — Structural Validation and Project Reader.** Read supported Project
+   versions and validate representable structure.
+6. **H.6 — Canonical Serialization.** Emit deterministic Project JSON.
+7. **H.7 — Semantic Validation and dependencies.** Validate typed references,
+   cycles and selected dependency closures.
+8. **H.8 — JSON Schema Generator.** Generate the Draft 2020-12 Project Schema.
+9. **H.9 — Integration and Native/WASM verification.** Exercise the Project
+   fixture and confirm supported native/portable behavior.
+
+H.1 is implemented; later steps remain out of scope until separately started.
+H completion does not by itself freeze Project Format v1 or complete M5.1
+Runtime/host integration.
 - M6: WebUI, playback of rendered outputs, browser WASM subset.
 - M7: HTTP API/MCP, analysis and external harnesses. Machine-readable operations should exist from early milestones, not only M7.
 

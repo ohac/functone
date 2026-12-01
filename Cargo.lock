@@ -77,6 +77,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "functone-project"
+version = "0.1.0"
+
+[[package]]
 name = "functone-seq"
 version = "0.1.0"
 dependencies = [

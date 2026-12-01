@@ -20,7 +20,7 @@ jobs:
       - run: cargo test --workspace
       - run: cargo test --workspace --release
       - run: cargo run -p functone-cli -- --version
-      - run: cargo check --target wasm32-unknown-unknown -p functone-core -p functone-dsp -p functone-seq -p functone-wasm
+      - run: cargo check --target wasm32-unknown-unknown -p functone-core -p functone-dsp -p functone-seq -p functone-project -p functone-wasm
       - run: cargo build --target wasm32-unknown-unknown -p functone-wasm --release
       - run: cargo build --target wasm32-wasip1 -p functone-wasm --bin wasm-smoke --release
       - run: wasmtime target/wasm32-wasip1/release/wasm-smoke.wasm

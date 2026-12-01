@@ -216,8 +216,9 @@ stage, locations, blocked operations and execution context. External
 Diagnostic Policy controls only eligible non-blocking Warnings and remains
 outside Project JSON. Error severity does not prohibit saving a representable
 semantic error; selected-output dependency scope determines render impact.
-The contract is in [PROJECT_FORMAT.md](PROJECT_FORMAT.md); a Rust diagnostic
-API and host/CLI integration remain future work.
+The contract is in [PROJECT_FORMAT.md](PROJECT_FORMAT.md). H.1 provides a
+portable Rust diagnostic foundation; Project parsing/validation and host/CLI
+integration remain future work.
 
 ### Numeric serialization and normalization
 

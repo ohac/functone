@@ -474,8 +474,9 @@
   Diagnostic policy is specified in G.3: stable string codes, four severities,
   seven stages, independent blocked operations, structured locations,
   external suppression policy and deterministic reporting. Rust diagnostic
-  implementation is H; host/runtime diagnostics and CLI integration remain
-  M5.2+ work. See the full contract in PROJECT_FORMAT.md.
+  foundation is H.1; Project Validator work continues in H.5/H.7, while
+  host/runtime diagnostics and CLI integration remain M5.2+ work. See the full
+  contract in PROJECT_FORMAT.md.
 
 ## M5.1 — Diagnostics and Diagnostic Policy
 
@@ -502,6 +503,37 @@
   limits and reports truncation separately from interrupted validation. A
   Rust Validation Report is an H goal; its external JSON form and CLI/exit
   status contract are M5.2 work. The full contract is in PROJECT_FORMAT.md.
+
+## M5.1-H.1 — Crate and Diagnostic foundation
+
+- `functone-project` is a portable workspace library with no external or
+  existing-crate dependencies. It inherits workspace package metadata and
+  lint policy and forbids unsafe code. Existing crates do not depend on it.
+- The shared Diagnostic API separates stable Code IDs/registry metadata,
+  effective Severity, Stage, message, primary/related locations, structured
+  details, blocked operations, context, affected scope and suppression.
+  Registry metadata is generated from one code list; external IDs are
+  explicit strings. The H.1 registry is an initial subset of G.3 candidates.
+- JSON Pointer stores Key and numeric Index segments distinctly and serializes
+  with RFC 6901 escaping. Source Spans validate UTF-8 boundaries and compute
+  one-based line/Unicode-code-point columns. Definition Location uses
+  namespaced string IDs and typed local elements; full Runtime and Sequence
+  provenance remains later work.
+- Policy rejects non-suppressible codes and malformed logical-ID scopes.
+  Suppression applies only to eligible non-blocking Warnings and retains the
+  Diagnostic. The bounded Collector defaults to 1,000 detail records and
+  keeps the deterministic lowest keys under the shared comparator; counts and
+  blocked-operation summaries include diagnostics whose details were omitted.
+- The comparator excludes primary and related human message text. Records
+  equal in all machine fields have the same ordering identity and the
+  Collector retains the first message for that identity; producers should use
+  stable wording for equal structured diagnostics. The 1,000-record limit
+  excludes the truncation flag, which is Validation Report metadata rather
+  than a stored Diagnostic.
+- H.1 provides a Validation Report shell only. It does not parse Project JSON,
+  implement Project validation, or infer renderability from Severity or an
+  unscoped blocker union. The H phase breakdown and implementation boundary
+  are recorded in ROADMAP.md and PROJECT_FORMAT.md.
 
 ## M4.6 — Standard MIDI File interoperability
 
