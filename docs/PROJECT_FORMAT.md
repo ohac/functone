@@ -365,16 +365,15 @@ implementation of the specified version compatibility and Migration policy;
 external manifests; explicit cross-Target instance sharing; full details of
 semantic/reference Parameter Types;
 multi-output Runtime session API; exact Control/Analysis Artifact payloads;
-safe artifact publication and Render Report schema; and semantic validation
-diagnostics remain open. Asset logical definition,
-path and File Hash policy, WAV source integration, and Sampler project
+safe artifact publication and Render Report schema remain open. Asset logical
+definition, path and File Hash policy, WAV source integration, and Sampler project
 interfaces are specified below; physical project-root resolution and Asset
 loading are M5.2 design/implementation work. M5.1 is not complete.
 
-The F.1–F.8.3 Data Model design set, including the integrated fixture and this
-Schema/consistency contract, is documented. This does not complete M5.1:
-remaining G validation and diagnostic decisions, H implementation work,
-Project Data Model code, and Runtime/host integration remain outstanding.
+The F.1–F.8.3 Data Model and G.1–G.3 validation, compatibility and diagnostic
+design decisions are documented, including the integrated fixture and Schema
+contract. This does not complete M5.1: H implementation work, Project Data
+Model code, and Runtime/host integration remain outstanding.
 
 ## Graph Definition, Node and Port
 
@@ -539,13 +538,12 @@ dependency slice needed by the selected Output, while Project-wide validation
 can still report unrelated semantic errors. Unknown structure in any
 definition remains a whole-Project structural error.
 
-Structured diagnostics are a future capability, with candidate severities
-Error/Warning/Info/Hint and stable codes separate from human text. They may
-identify Definition Location, Instance Path, node/port/parameter and target.
-Severity, saveability, and per-target renderability are separate. Future
-Warning suppression is keyed by stable diagnostic code; suppressing a warning
-never makes an invalid render executable. No `diagnostics` field is added to
-Graph or Node now.
+Diagnostics are structured data for CLI, GUI, external programs and agents,
+not only human-readable messages. Their code, severity, stage, location,
+related locations, details, blocked operations, context and suppression state
+are independent concepts. Severity, saveability and per-Target renderability
+remain separate. Diagnostic Policy is supplied outside Project Data Model;
+no `diagnostics` or suppression field is added to Graph or Node.
 
 Runtime expansion maps named Project Node/Port IDs to numeric Runtime IDs and
 preserves source locations for diagnostics. Existing DAG, cache, numerical,
@@ -765,8 +763,9 @@ Diagnostics may identify missing required Arguments or Inputs, missing
 references, type/range errors, scope violations, invalid Binding kinds, and
 non-literal structural Parameters. The G.2 contract below specifies which
 conditions are structural versus semantic and how selected dependencies
-affect rendering; G.3 still defines diagnostic codes, locations, severity and
-suppression. Invalid values are never silently filled in.
+affect rendering. The G.3 diagnostic contract below specifies codes,
+locations, severity, stages, blocked operations, policy and reporting.
+Invalid values are never silently filled in.
 
 The following illustrates a reusable volume-control Graph Definition using
 the specified binding forms; it is a design example, not a complete operation
@@ -3047,7 +3046,9 @@ Version support and feature support are diagnosed separately. A Project can
 use a supported Format Version but contain an Operation or variant unknown to
 the current binary. Candidate diagnostic distinctions include unsupported
 Format Version, unknown Node Kind, Operation, Parameter/Builtin Type, Enum
-choice, or Export Kind; names and locations are finalized with G.3.
+choice, or Export Kind. The diagnostic vocabulary and location model are
+specified below; concrete Rust and host API representations remain
+implementation work.
 
 The current Data Model is strict. Unknown root fields, Node Kinds, Operation
 IDs, Operation Parameters, Ports, Parameter/Builtin Types, Enum values,
@@ -3056,9 +3057,9 @@ are rejected rather than ignored or dropped. No unknown Node is replaced with
 silence or another Operation. No opaque-node preservation or general Recovery
 Mode is part of v1. A recognized but incomplete Project is distinct from a
 Project containing structures the current Data Model cannot represent.
-G.2 defines semantic error retention and Target-local failure behavior; G.3
-defines diagnostic details. Unsupported structure must never be silently
-rendered or lost on save.
+G.2 defines semantic error retention and Target-local failure behavior; the
+G.3 diagnostic contract below defines reporting details. Unsupported
+structure must never be silently rendered or lost on save.
 
 The Project does not store `minimum_engine_version`, `required_features`,
 `required_capabilities` or `created_with_engine_version`. Required features
@@ -3216,7 +3217,7 @@ contract.
 ### G.2 follow-up design and implementation
 
 The G.2 contract below defines saveability, structural and semantic errors,
-and dependency-scoped renderability. G.3 still defines diagnostic codes,
+and dependency-scoped renderability. G.3 below defines diagnostic codes,
 severity, locations, suppression and deterministic ordering. H implements
 the Project Data Model, strict parsing, validation and canonical serialization
 without requiring a Migration Framework while v1 is the only version. M5.2+
@@ -3480,9 +3481,263 @@ Sequence/Tuning/Tempo/Control lowering, preflight resource needs, Asset
 resolution/hash/decode, runtime-dependent constraints, multi-output sessions,
 Export/PCM/clipping and safe publication. Execution results must distinguish
 validation passed, render succeeded, artifact encoded and artifact published.
-G.3 defines diagnostic categories/codes/severity/locations, affected
-operations, Target/output scope, suppressible warnings and deterministic
-ordering; Error severity alone never makes a semantic Project unsavable.
+G.3 defines the diagnostic contract; its concrete Rust data types and
+runtime/host integrations remain implementation work. Error severity alone
+never makes a semantic Project unsavable.
+
+### Diagnostic contract (G.3)
+
+Diagnostics are structured data for humans and machine clients. A diagnostic
+can carry `code`, `severity`, `stage`, `message`, primary `location`, related
+locations, structured `details`, blocked operations (`blocks`), execution
+`context`, and a suppression flag. This is a conceptual record, not a
+finalized Rust field list or external JSON Report schema; those are H and
+M5.2 API decisions. Diagnostics are never stored in the Project.
+
+#### Severity, stages, and blocked operations
+
+Severity has four values: `error`, `warning`, `info`, and `hint`. Error means
+an issue prevents a relevant operation from completing normally. Warning
+marks a concern such as unfinished or unused content; Info conveys useful
+events such as normalization or migration; Hint offers an optional editing
+suggestion. A Warning may block an operation. Ordinary timing, progress and
+cache hit/miss data are execution logs or Render Report data, not diagnostics
+by default.
+
+Severity is independent of the operations blocked. Initial operation IDs are
+`load`, `save`, `render`, `export`, and `publish`. `blocks` lists direct
+blockers instead of repeating every downstream operation: a structural
+Error can block `load` without listing all later operations. A dangling
+Graph reference can block `render`; a required unconnected input can be a
+Warning that blocks `render`; clipping with `error` policy blocks `export`,
+while clipping with `warn` is a non-blocking Warning; an unsafe destination
+blocks `publish`. Error does not globally prohibit saving. Apply blockers
+with diagnostic scope and the requested dependency closure: an unrelated
+Graph cycle does not block a healthy selected Output.
+
+Stages are `parse`, `structure`, `semantic`, `resolve`, `runtime`, `export`,
+and `publish`. They correspond to JSON/UTF-8/duplicate-key parsing;
+Data Model shape and version; references/types/cycles; effective defaults and
+dependency resolution; Asset and Runtime execution; artifact conversion; and
+safe publication. Stage, severity and blocks are independent. One problem
+kind need not receive a different code merely because it was found at a
+different stage.
+
+Validation status is separate and can be `passed`, `failed`, `not_checked`,
+or `not_applicable`. Diagnostic presence alone does not determine status.
+A successful static check does not imply Asset resolution or rendering
+succeeded, and unchecked work is never reported as passed.
+
+#### Codes
+
+Codes are stable lower-case ASCII `snake_case` strings, not numeric values
+and not derived from message text. Do not reuse an existing code for a new
+meaning. New codes may be added. Code meaning is centrally managed on the
+Rust side; message text can change or be translated. External clients use
+`code` and structured `details`, not message parsing.
+
+The following initial candidates are not a requirement to emit every code in
+H:
+
+| Area | Candidate codes |
+| --- | --- |
+| Parsing and structure | `invalid_json`, `invalid_utf8`, `duplicate_key`, `missing_format_version`, `invalid_format_version`, `unsupported_format_version`, `missing_field`, `unknown_field`, `unknown_node_kind`, `unknown_operation`, `unknown_parameter`, `unknown_input_port`, `unknown_variant`, `unknown_parameter_type`, `unknown_builtin_type`, `unknown_enum_value`, `invalid_id`, `invalid_integer`, `invalid_rational`, `invalid_float`, `invalid_value_type`, `invalid_binding_context`, `invalid_asset_path`, `invalid_file_hash` |
+| Semantic validation | `missing_reference`, `reference_kind_mismatch`, `parameter_type_mismatch`, `port_type_mismatch`, `unbound_parameter`, `unconnected_input`, `unconnected_output`, `cyclic_dependency`, `recursive_graph`, `recursive_sequence`, `duplicate_id`, `value_out_of_range`, `invalid_parameter_combination`, `inactive_parameter`, `inactive_input_port`, `unresolved_port_type`, `invalid_matrix_shape` |
+| Runtime and Asset | `asset_not_found`, `asset_read_failed`, `asset_hash_mismatch`, `asset_path_escape`, `asset_lfs_object_missing`, `asset_decode_failed`, `sample_rate_mismatch`, `channel_count_mismatch`, `arithmetic_overflow`, `resource_limit_exceeded`, `control_point_collision`, `dsp_execution_failed`, `execution_cancelled` |
+| Export and publish | `export_type_mismatch`, `invalid_export_range`, `pcm_clipping`, `artifact_encode_failed`, `artifact_size_limit`, `output_path_collision`, `protected_path`, `artifact_write_failed` |
+| Warning/Info/Hint candidates | `unused_node`, `unused_graph`, `unused_sequence`, `unused_asset`, `unused_parameter`, `unused_input`, `deprecated_operation`, `nonportable_path` |
+| Diagnostic management | `diagnostic_limit_reached` |
+
+Use `missing_reference` for dangling references and identify `reference_kind`
+and `reference_id` in details. Distinguish a missing Asset Definition from a
+missing physical file, hash mismatch, and decode failure. A code registry
+should describe code, default severity, suppressibility, possible stages,
+details semantics and relevant documentation. If severity or blocks depend
+on context, record the effective values on the diagnostic occurrence.
+
+#### Locations and context
+
+Location may combine several coordinate systems; a single string is not
+expected to cover all cases:
+
+| Coordinate | Contract |
+| --- | --- |
+| JSON Pointer | RFC 6901 pointer to JSON structure, with the specified `~` and `/` escaping and array indices. It is not a persistent ID. Distinguish a missing field's existing parent location from a pointer to an existing value. |
+| Source Span | Optional source-text position. Byte offsets start at zero and ranges are half-open; line and column start at one; column counts Unicode code points. Byte offset is the precise basis. Omit if source text is unavailable. |
+| Definition Location | Structured persistent IDs for definitions and local elements such as Graph/Node/Parameter/Port, Sequence/Note, Asset, Tuning, Tempo Map and Target. Distinguish input and output Port namespaces. |
+| Instance Path | Structured hierarchy for a particular use of reusable definitions, separate from Definition Location and numeric Runtime Node IDs. It may identify Target and graph/voice instances. |
+| Sequence Provenance | When available, root/source Sequence, Note Event ID, nested Sequence Instance IDs, zero-based Repeat Indices, Renderer location and resolved frame position. Reuse expansion provenance; do not invent persistent Note IDs. |
+| Runtime Location | Runtime execution coordinate when available, mapped back to Project coordinates where possible. |
+
+Do not fabricate unavailable coordinates. H prioritizes parser positions,
+JSON Pointers and logical positions; complete spans for every semantic
+diagnostic and expanded Sequence/Runtime coordinates are later work. Related
+locations supplement one primary location and can identify both ends of a
+type mismatch, duplicate key/ID, cycle, or path collision. For duplicate
+authored IDs, pair logical locations with array indices, pointers or spans.
+
+Diagnostic Context, requested scope and affected scope are distinct.
+Context may identify Target, Output and Instance Path. A report may list
+affected Targets/Outputs and requested Targets/Outputs, but need not claim a
+complete affected set until dependency analysis has run. An empty affected
+set differs from unchecked/unknown impact. Preserve G.2's per-Output
+dependency behavior.
+
+Report a Definition-owned issue at its Definition where possible, and an
+Argument/Instance-dependent issue at the Instance. Shared Definition issues
+may be aggregated across uses, while retaining each Target/Output context and
+suppression outcome. Exact duplicate diagnostics may be deduplicated; do not
+merge different causes or instances solely because their codes match.
+
+#### Diagnostic Policy and suppression
+
+Diagnostic Policy is supplied to validation/execution from outside the
+Project Data Model, such as through a Rust caller, CLI, GUI, workspace or CI.
+No suppression field is added to Project JSON. Policy does not change
+musical meaning, Runtime Graphs, Render Keys, signal hashes or cache
+semantics. A persistent external policy-file format remains undecided.
+
+Only a Warning can be suppressed, and only when it has no blocking operation
+and its code is explicitly suppressible. Errors, blocking Warnings,
+unchecked-state diagnostics and PCM clipping Warnings are not suppressible
+under the initial policy. Clipping uses the explicit Export Clipping Policy.
+Info/Hint visibility is controlled by separate display filters. A request to
+suppress a non-suppressible diagnostic does not hide it; H will decide how an
+invalid policy request is reported.
+
+Initial suppression scopes are Project, Definition, Node, Target and Output,
+selected by code and explicit logical IDs. No wildcard or regular-expression
+matching is defined. Definition scope applies to that Definition and its
+internal elements; it does not follow references into other Definitions.
+Target/Output scope applies to that execution context. Aggregated Definition
+diagnostics retain use-site-specific policy outcomes.
+
+For example, an external policy could conceptually contain:
+
+```json
+{
+  "suppress": [
+    {
+      "code": "unused_graph",
+      "scope": {"kind": "project"}
+    },
+    {
+      "code": "unused_node",
+      "scope": {
+        "kind": "node",
+        "graph": "sine_voice",
+        "node": "alternate_filter"
+      }
+    }
+  ]
+}
+```
+
+This is not Project JSON, and the example does not establish a persistent
+policy-file schema.
+
+The Validator detects and retains suppressed diagnostics, marking their
+suppression state. Normal views may omit them; detailed reports can expose
+them. Suppression never changes validity, blockers, Runtime invariants,
+Render Keys or cache behavior. A future `deny-warnings` policy may fail a
+requested command when unsuppressed Warnings remain, without changing their
+Severity or intrinsic Project validity. It is a policy outcome, not a
+currently available command.
+
+Unused Node/Graph/Sequence/Asset/Parameter/public Input diagnostics may be
+reported. Distinguish project-wide unused content from content outside one
+selected Output's closure; content used by another Target is not globally
+unused. Library Definitions may intentionally be unreferenced. Concrete
+default severities, suppressibility and detection scope for unused items are
+implementation decisions for H.
+
+#### Collection, order, limits and reports
+
+For the same Project, request and policy, diagnostic ordering should be
+deterministic. Candidate ordering inputs are canonical Project field order,
+sorted logical-ID maps, authored array order, Definition Location, JSON
+Pointer, Instance Path, Repeat Index, stage and code. Do not rely on hash-map
+iteration, parallel completion, message text or DSP evaluation order. H
+selects the exact comparator. Collect independent semantic issues where
+safe; stop if parsing cannot continue or the Format Version is unsupported;
+avoid cascaded diagnostics when a root reference failure prevents dependent
+checks; and never treat unchecked work as successful. Full parser recovery is
+not required.
+
+Diagnostic output is resource-limited. A caller may set a maximum count. If
+the list is truncated, report that fact (for example
+`diagnostics_truncated: true` and/or `diagnostic_limit_reached`). Distinguish
+truncating report details from interrupting validation. Partial validation
+cannot claim success for unperformed checks. Concrete limits, aggregation
+and whether a truncation marker counts toward the cap are for H.
+
+The Rust API should expose a structured Validation Report containing the
+request scope, per-stage states, diagnostics, suppression/truncation state,
+completion state and any policy result. An external report may have its own
+`kind: "validation_report"` and `format_version`, independent of Project
+Format Version. Validation Report is distinct from Render Report, Migration
+Report, Control/Analysis Artifacts and execution logs. H prioritizes the Rust
+result; external JSON shape, CLI options, machine-readable output channel and
+exit statuses are M5.2 decisions. Exit status reflects requested operation
+and policy, not a severity count alone. Do not mix progress or arbitrary
+text into machine-readable JSON.
+
+For example, a report could distinguish successful parsing/structure from a
+semantic failure and later unchecked stages:
+
+```json
+{
+  "format_version": 1,
+  "kind": "validation_report",
+  "checks": {
+    "parse": "passed",
+    "structure": "passed",
+    "semantic": "failed",
+    "resolve": "not_checked",
+    "runtime": "not_checked",
+    "export": "not_checked",
+    "publish": "not_checked"
+  },
+  "diagnostics_truncated": false,
+  "diagnostics": [
+    {
+      "code": "missing_reference",
+      "severity": "error",
+      "stage": "semantic",
+      "message": "Referenced Graph does not exist.",
+      "location": {"pointer": "/graphs/song/nodes/piano/graph"},
+      "details": {"reference_kind": "graph", "reference_id": "piano_voice"},
+      "blocks": ["render"]
+    }
+  ]
+}
+```
+
+This is a conceptual example only; the report's version and complete field
+contract remain separate from Project Format.
+
+#### Implementation boundary
+
+H implements the initial Rust diagnostic model and code definitions,
+severity/stage/blocks/details, logical and JSON locations, related
+locations, Diagnostic Policy, suppression, validation states, Project-wide
+structural and semantic diagnostics, selected Output static dependencies,
+deterministic ordering, a diagnostic limit and Rust Validation Report.
+Runtime-specific candidate codes need not all be emitted in H. Complete
+Source Span coverage and parser recovery are not unconditional requirements.
+The existing core, DSP and sequence crates currently expose component-local
+error enums and `Result` failures (for example `GraphError`, `AnalysisError`,
+`WavError`, `TempoError` and `SequenceError`); they do not provide this shared
+Project Diagnostic, Policy or Validation Report model. H must adapt such
+failures without weakening Runtime invariants or pretending that a component
+error already carries Project locations.
+
+M5.2+ adds actual Runtime Instance Paths and Sequence Provenance, Asset
+Resolver/Runtime Lowering/DSP diagnostics, Export and Publish diagnostics,
+complete dependency resolution, external JSON Report and CLI integration,
+and Render Report linkage. GUI presentation, localization and automatic
+repair suggestions remain future extensions. Diagnostics report; they do
+not implicitly edit Project data.
 
 ### Integrated example project
 

@@ -64,9 +64,9 @@ smoke vectors; unknown-unknown build; Nix check.
   rational beat/tempo mapping, provenance and unsupported-event diagnostics,
   strict-by-default pitch/time conversion, explicit loss reports and
   deterministic output; no realtime/device MIDI.
-- M5.1: project-format serialization policy (JSON only) is decided; concrete
-  root Project Data Model is being specified; serialization implementation
-  remains future work.
+- M5.1: project-format serialization and pre-implementation design contracts
+  are specified; Project Data Model, parser, validation and serialization
+  implementation remain future work.
 - M5.2+: project persistence, Git LFS, change-triggered rendering.
 
 ### M5.1 scope and remaining design work
@@ -115,14 +115,15 @@ component-specific field encodings remain open. Runtime time-coordinate and
 render orchestration APIs, Control conversion during graph expansion,
 multi-output Target sessions and artifact publication remain open. Schema
 generation and Rust/Schema consistency checks remain open implementation
-work. Project Format compatibility, Migration, and G.2 validation/savability
-policies are now documented; strict parsing, G.3 diagnostics and any Migration
-tooling remain implementation/future-version work. Also decide remaining
-references and physical layout, the Asset Resolver and Git LFS workflows, and
-Project vs Presentation vs Workspace persistence. Static hierarchy is
-intended to expand into the flat runtime DAG in M5.2. M5.1 root design and the
-initial Primitive Operation Catalog are recorded, but implementation and
-other component work remain; M5.1 overall is not complete.
+work. Project Format compatibility, Migration, G.2 validation/savability and
+G.3 Diagnostic Policy are now documented. Strict parsing, the Rust
+Diagnostic/Validator implementation, external Report and CLI integration,
+and Migration tooling remain implementation/future-version work. Also decide
+remaining references and physical layout, the Asset Resolver and Git LFS
+workflows, and Project vs Presentation vs Workspace persistence. Static
+hierarchy is intended to expand into the flat runtime DAG in M5.2. A–G.3
+design decisions are recorded, but M5.1 overall, H implementation, formal v1
+compatibility and integrated-sample rendering are not complete.
 - M6: WebUI, playback of rendered outputs, browser WASM subset.
 - M7: HTTP API/MCP, analysis and external harnesses. Machine-readable operations should exist from early milestones, not only M7.
 

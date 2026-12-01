@@ -211,6 +211,14 @@ to fail. The planned Draft 2020-12 JSON Schema is generated from the Rust Data
 Model and Operation Catalog and remains an external structural aid, not
 Runtime's validation authority.
 
+G.3 defines diagnostics as structured records with stable codes, severity,
+stage, locations, blocked operations and execution context. External
+Diagnostic Policy controls only eligible non-blocking Warnings and remains
+outside Project JSON. Error severity does not prohibit saving a representable
+semantic error; selected-output dependency scope determines render impact.
+The contract is in [PROJECT_FORMAT.md](PROJECT_FORMAT.md); a Rust diagnostic
+API and host/CLI integration remain future work.
+
 ### Numeric serialization and normalization
 
 Project values round-trip without loss and serialize deterministically.

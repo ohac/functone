@@ -37,7 +37,7 @@ Before project milestones:
   RFC 8785 is useful; canonical formatting principles and numeric policies
   are specified.
 - Implement the specified integer-token parser, duplicate-key detection and
-  strict Version handling. G.3 still defines structured diagnostics for
+  strict Version handling, using the G.3 structured Diagnostic contract for
   missing, malformed or unsupported versions and unknown structures.
 - Project directory and multi-file references, physical Project-root
   resolution and secure Asset loading, namespaces, and Git LFS integration.
@@ -75,20 +75,22 @@ Before project milestones:
   normalization rules; integer and Rational lexical acceptance is specified.
 - Parameter constraints for non-ordered values; only inclusive min/max on
   ordered numeric types are currently specified.
-- G.3 diagnostic code/location for a required Parameter that is missing from
-  a selected render dependency; its semantic-error and savability treatment
-  is specified in PROJECT_FORMAT.md. Binding scope, types, Argument/default
-  precedence and explicit Constant Control forms are also specified there.
+- Concrete Rust representation and API for Diagnostics, Locations, Related
+  Locations, Instance Paths, Source Spans and Sequence Provenance; the G.3
+  semantics, code policy, location coordinate systems and operation scopes
+  are specified in PROJECT_FORMAT.md.
 - Canonical model representation and save behavior for an untyped Literal
   whose expected Graph Parameter Type cannot be resolved due to a missing
   reference. Preserve number-token distinctions, integer precision and
   negative zero; do not select a lossy f64-only representation.
 - Concrete typed ID wrapper types, JSON representation, duplicate-key
-  detection behavior in the chosen parser, and structured diagnostic formats.
-- Concrete representation of Definition Location, Instance Path, repeat
-  indices, and Runtime Node ID provenance.
-- Cycle/error diagnostics across both definition references and expanded
-  signal connections; expansion limits and failure behavior.
+  detection behavior and parser-specific Source Span availability.
+- Cycle/error diagnostic production across definition references and
+  expanded signal connections; exact deterministic comparator, aggregation,
+  diagnostic limit behavior and failure reporting.
+- External Validation Report JSON schema, Diagnostic Policy configuration,
+  CLI presentation and exit-status contract; the conceptual Diagnostic and
+  suppression policy is specified in PROJECT_FORMAT.md.
 - How project graph interfaces and per-note sequence instances will
   integrate with voice planning, resolved pitch, and release-tail rendering.
 - Runtime limits for hierarchy depth, expanded event count, memory, and

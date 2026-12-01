@@ -286,8 +286,8 @@
   errors. Duplicate IDs in ordered Event/Instance arrays, dangling or
   wrong-kind references, missing ports/parameters, type/scope violations and
   cycles are semantic errors: preserve them when representable, but reject
-  dependent Runtime lowering/rendering. Exact diagnostic structures remain
-  open.
+  dependent Runtime lowering/rendering. G.3 defines the structured diagnostic
+  contract; concrete Rust/host APIs remain future implementation work.
 - IDs, names, descriptions, paths, and runtime IDs do not enter semantic
   Render Keys unless they change actual processing inputs. Renaming or moving
   an otherwise identical object should not invalidate render identity. IDs
@@ -471,9 +471,37 @@
   Model must represent invalid-but-typed authoring states separately.
 - JSON Schema checks structure but must admit representable semantic errors.
   Its numeric `integer` type cannot enforce integer-token lexemes. Detailed
-  Diagnostic codes, severities, locations, suppression and deterministic
-  order remain G.3; Project implementation is H and host/runtime checks remain
+  Diagnostic policy is specified in G.3: stable string codes, four severities,
+  seven stages, independent blocked operations, structured locations,
+  external suppression policy and deterministic reporting. Rust diagnostic
+  implementation is H; host/runtime diagnostics and CLI integration remain
   M5.2+ work. See the full contract in PROJECT_FORMAT.md.
+
+## M5.1 — Diagnostics and Diagnostic Policy
+
+- Diagnostics are structured machine-readable records as well as human
+  messages. Code, severity, stage, location, context, affected scope and
+  blocked operations are separate. Severity does not determine saveability;
+  semantic Errors remain savable when representable, while structural errors
+  prevent normal Project loading.
+- Severity is Error/Warning/Info/Hint; stages are parse/structure/semantic/
+  resolve/runtime/export/publish. The direct operation blockers are
+  load/save/render/export/publish. Validation checks separately report
+  passed/failed/not_checked/not_applicable.
+- Stable lower-case ASCII snake_case Diagnostic Codes are centrally managed;
+  the initial vocabulary is a candidate set, not a promise that H emits all
+  runtime codes. Locations may include RFC 6901 JSON Pointer, optional source
+  spans, logical Definition Location, structured Instance Path, Sequence
+  Provenance and Runtime Location, with Related Locations as needed.
+- Diagnostic Policy is external to Project JSON. Only explicitly suppressible
+  non-blocking Warnings can be suppressed; Error, blocking Warning and initial
+  PCM clipping Warning cannot. Suppressed diagnostics remain available in
+  detailed reports. A future deny-warnings rule is an execution policy and
+  does not rewrite diagnostic severity or Project validity.
+- Diagnostic order should be deterministic; collection has explicit resource
+  limits and reports truncation separately from interrupted validation. A
+  Rust Validation Report is an H goal; its external JSON form and CLI/exit
+  status contract are M5.2 work. The full contract is in PROJECT_FORMAT.md.
 
 ## M4.6 — Standard MIDI File interoperability
 
