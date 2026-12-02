@@ -228,7 +228,13 @@ decoded-string i64/u64 conversions, and the common validated `LogicalId`.
 H.2c adds `FiniteF64` using Rust's standard decimal parser, preserving signed
 zero and subnormals while rejecting rounded infinities. Its equality/hash are
 bit-based and its total ordering is distinct from semantic numeric comparison.
-Typed Project parsing/validation, Rational, canonical serialization, Schema
+H.2d extracts the existing normalized `Rational` and `RationalError` into the
+portable, standard-library-only `functone-math` crate. Both Project and seq
+re-export/use that same type; seq keeps its existing public import path. The
+Project-only fraction parser reuses strict integer conversion and delegates
+normalization to `Rational::new`. Project depends on math, while math depends
+on no other Functone crate; Project has no DSP, MIDI or seq dependency. Typed
+Project parsing/validation, Raw Literal, canonical serialization, Schema
 generation and host/CLI integration remain future work.
 
 ### Numeric serialization and normalization
@@ -292,14 +298,17 @@ M0 creates only minimal compiling skeletons. Do not implement speculative interf
 
 ## Later separation (not required in M0)
 - functone-seq: note representation, tuning, tempo, MIDI import/export.
-- functone-project: versioned project model, validation and serialization, portable.
+- functone-project: versioned project model, validation and serialization,
+  portable; depends on functone-math for shared numeric types.
+- functone-math: shared exact numeric types; standard library only and
+  independent of other Functone crates.
 - functone-runtime: native filesystem/cache/process scheduling and render orchestration.
 - functone-harness: external process protocol, VST3 adapter integration.
 - functone-server: HTTP API and UI serving.
 - functone-mcp: adapter over shared application operations.
 - web/: UI; possible separate static browser-only app using WASM.
 
-Portable dependency direction: DSP/seq/project -> core as needed; native runtime and WASM adapter consume portable libraries, never vice versa. Keep Git, LFS, filesystem, system clocks and process management outside portable crates. Do not require no_std; std is acceptable where supported on WASM.
+Portable dependency direction: DSP/seq/project -> core as needed; seq/project -> math; math has no Functone dependencies. Native runtime and WASM adapter consume portable libraries, never vice versa. Keep Git, LFS, filesystem, system clocks and process management outside portable crates. Do not require no_std; std is acceptable where supported on WASM.
 
 ## Audio model (M1)
 

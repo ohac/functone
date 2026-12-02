@@ -8,4 +8,5 @@ rust-version.workspace = true
 [dependencies]
 functone-core = { path = "../functone-core" }
 functone-dsp = { path = "../functone-dsp" }
+functone-math = { path = "../functone-math" }
 midly = { version = "0.5.3", default-features = false, features = ["std"] }

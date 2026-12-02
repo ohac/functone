@@ -329,13 +329,23 @@ limits. The canonical writer remains H.6 work; these tests do not define its
 spelling rules.
 
 The H.2a implementation uses only safe Rust and the standard library, keeps
-Lexer, Parser and JSON IR private, and has no production dependency additions.
+Lexer, Parser and JSON IR private, and added no Parser-library dependency.
 JSONTestSuite verification is recorded in
 [`JSON_TEST_SUITE.md`](JSON_TEST_SUITE.md). H.2a.1's isolated
 `json-syntax`/`serde_json` results remain in
 `experiments/json-parser-poc/RESULTS.md`; neither is a production dependency.
-H.2d–H.2f remain responsible for Rational and Raw Literal types, finalized
-limit policy and Project Reader/validation integration.
+H.2d adds the shared `functone_math::Rational` type and the Project-only
+`parse_rational` conversion. Project fraction text is decoded JSON String
+content with exactly one slash, a strict signed-decimal `i64` numerator and a
+strict unsigned-decimal `u64` denominator. Component bounds are checked before
+normalization; denominator zero and negative-zero numerator are rejected.
+Unreduced fractions are accepted and normalized by `Rational::new`. The shared
+type maintains reduced `i64/u64` form with zero as `0/1`, supports exact
+ordering and displays normalized `numerator/denominator` text. Text parsing is
+kept in `functone-project`; the math crate knows neither JSON nor this grammar.
+Semantic positivity and parser resource limits remain separate. H.2e–H.2f
+remain responsible for Raw Literal types, finalized limit policy and Project
+Reader/validation integration.
 
 Tagged unions remain explicitly tagged by `kind`. Schema `oneOf` branches
 constrain each variant's fields and reject fields belonging to another

@@ -5,151 +5,10 @@
 
 use functone_core::{AudioBuffer, FrameCount, FramePosition, PositionedAudio, Sample, SampleRate};
 use functone_dsp::{Reproducibility, mix};
+pub use functone_math::{Rational, RationalError};
 use std::cmp::Ordering;
 
 pub mod midi;
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum RationalError {
-    ZeroDenominator,
-    DivisionByZero,
-    NonPositive,
-    Overflow,
-}
-
-/// A normalized signed rational with a strictly positive denominator.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
-pub struct Rational {
-    numerator: i64,
-    denominator: u64,
-}
-
-impl Rational {
-    pub fn new(numerator: i64, denominator: u64) -> Result<Self, RationalError> {
-        if denominator == 0 {
-            return Err(RationalError::ZeroDenominator);
-        }
-        Self::from_wide(numerator as i128, denominator as u128)
-    }
-
-    pub const fn zero() -> Self {
-        Self {
-            numerator: 0,
-            denominator: 1,
-        }
-    }
-
-    pub const fn one() -> Self {
-        Self {
-            numerator: 1,
-            denominator: 1,
-        }
-    }
-
-    pub const fn numerator(self) -> i64 {
-        self.numerator
-    }
-
-    pub const fn denominator(self) -> u64 {
-        self.denominator
-    }
-
-    pub fn checked_add(self, rhs: Self) -> Result<Self, RationalError> {
-        let left = (self.numerator as i128)
-            .checked_mul(rhs.denominator as i128)
-            .ok_or(RationalError::Overflow)?;
-        let right = (rhs.numerator as i128)
-            .checked_mul(self.denominator as i128)
-            .ok_or(RationalError::Overflow)?;
-        let numerator = left.checked_add(right).ok_or(RationalError::Overflow)?;
-        let denominator = (self.denominator as u128)
-            .checked_mul(rhs.denominator as u128)
-            .ok_or(RationalError::Overflow)?;
-        Self::from_wide(numerator, denominator)
-    }
-
-    pub fn checked_sub(self, rhs: Self) -> Result<Self, RationalError> {
-        let left = (self.numerator as i128)
-            .checked_mul(rhs.denominator as i128)
-            .ok_or(RationalError::Overflow)?;
-        let right = (rhs.numerator as i128)
-            .checked_mul(self.denominator as i128)
-            .ok_or(RationalError::Overflow)?;
-        let numerator = left.checked_sub(right).ok_or(RationalError::Overflow)?;
-        let denominator = (self.denominator as u128)
-            .checked_mul(rhs.denominator as u128)
-            .ok_or(RationalError::Overflow)?;
-        Self::from_wide(numerator, denominator)
-    }
-
-    pub fn checked_mul(self, rhs: Self) -> Result<Self, RationalError> {
-        let numerator = (self.numerator as i128)
-            .checked_mul(rhs.numerator as i128)
-            .ok_or(RationalError::Overflow)?;
-        let denominator = (self.denominator as u128)
-            .checked_mul(rhs.denominator as u128)
-            .ok_or(RationalError::Overflow)?;
-        Self::from_wide(numerator, denominator)
-    }
-
-    pub fn checked_div(self, rhs: Self) -> Result<Self, RationalError> {
-        if rhs.numerator == 0 {
-            return Err(RationalError::DivisionByZero);
-        }
-        let numerator_magnitude = (self.numerator.unsigned_abs() as u128)
-            .checked_mul(rhs.denominator as u128)
-            .ok_or(RationalError::Overflow)?;
-        let denominator = (self.denominator as u128)
-            .checked_mul(rhs.numerator.unsigned_abs() as u128)
-            .ok_or(RationalError::Overflow)?;
-        let numerator = if (self.numerator < 0) != (rhs.numerator < 0) {
-            -(i128::try_from(numerator_magnitude).map_err(|_| RationalError::Overflow)?)
-        } else {
-            i128::try_from(numerator_magnitude).map_err(|_| RationalError::Overflow)?
-        };
-        Self::from_wide(numerator, denominator)
-    }
-
-    pub fn cmp_checked(self, rhs: Self) -> Ordering {
-        let left = self.numerator as i128 * rhs.denominator as i128;
-        let right = rhs.numerator as i128 * self.denominator as i128;
-        left.cmp(&right)
-    }
-
-    fn from_wide(numerator: i128, denominator: u128) -> Result<Self, RationalError> {
-        if denominator == 0 {
-            return Err(RationalError::ZeroDenominator);
-        }
-        if numerator == 0 {
-            return Ok(Self::zero());
-        }
-        let divisor = gcd_u128(numerator.unsigned_abs(), denominator);
-        let magnitude = numerator.unsigned_abs() / divisor;
-        let reduced_numerator = if numerator < 0 {
-            if magnitude == (1_u128 << 127) {
-                i128::MIN
-            } else {
-                -i128::try_from(magnitude).map_err(|_| RationalError::Overflow)?
-            }
-        } else {
-            i128::try_from(magnitude).map_err(|_| RationalError::Overflow)?
-        };
-        let reduced_denominator = denominator / divisor;
-        Ok(Self {
-            numerator: i64::try_from(reduced_numerator).map_err(|_| RationalError::Overflow)?,
-            denominator: u64::try_from(reduced_denominator).map_err(|_| RationalError::Overflow)?,
-        })
-    }
-}
-
-fn gcd_u128(mut a: u128, mut b: u128) -> u128 {
-    while b != 0 {
-        let remainder = a % b;
-        a = b;
-        b = remainder;
-    }
-    a.max(1)
-}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub struct BeatPosition(Rational);
@@ -177,7 +36,7 @@ pub struct BeatDuration(Rational);
 
 impl BeatDuration {
     pub fn new(value: Rational) -> Result<Self, RationalError> {
-        if value.numerator <= 0 {
+        if value.numerator() <= 0 {
             return Err(RationalError::NonPositive);
         }
         Ok(Self(value))
@@ -193,7 +52,7 @@ pub struct Bpm(Rational);
 
 impl Bpm {
     pub fn new(value: Rational) -> Result<Self, TempoError> {
-        if value.numerator <= 0 {
+        if value.numerator() <= 0 {
             return Err(TempoError::InvalidBpm);
         }
         Ok(Self(value))
@@ -270,14 +129,14 @@ impl TempoMap {
     }
 
     pub fn frame_at(&self, position: BeatPosition) -> Result<FramePosition, TempoError> {
-        if position.rational().numerator == 0 {
+        if position.rational().numerator() == 0 {
             return Ok(FramePosition::new(0));
         }
-        let elapsed_frames = if position.rational().numerator > 0 {
+        let elapsed_frames = if position.rational().numerator() > 0 {
             self.integrate_forward(Rational::zero(), position.rational())?
         } else {
             let positive = self.integrate_forward(position.rational(), Rational::zero())?;
-            Rational::from_wide(-(positive.numerator as i128), positive.denominator as u128)?
+            positive.checked_neg()?
         };
         let rounded = round_nearest_even(elapsed_frames)?;
         let frame = i64::try_from(rounded).map_err(|_| TempoError::FrameOverflow)?;
@@ -353,8 +212,8 @@ impl TempoMap {
 }
 
 fn round_nearest_even(value: Rational) -> Result<i128, TempoError> {
-    let numerator = value.numerator as i128;
-    let denominator = value.denominator as i128;
+    let numerator = value.numerator() as i128;
+    let denominator = value.denominator() as i128;
     let quotient = numerator / denominator;
     let remainder = numerator % denominator;
     let twice_remainder = remainder.unsigned_abs() * 2;
@@ -729,6 +588,25 @@ pub enum RenderError<E> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn rational_and_error_are_reexported_from_functone_math() {
+        fn same_rational_type(value: functone_math::Rational) -> Rational {
+            value
+        }
+        fn same_error_type(value: functone_math::RationalError) -> RationalError {
+            value
+        }
+
+        assert_eq!(
+            same_rational_type(Rational::new(2, 4).unwrap()),
+            Rational::new(1, 2).unwrap()
+        );
+        assert_eq!(
+            same_error_type(RationalError::ZeroDenominator),
+            RationalError::ZeroDenominator
+        );
+    }
+
     fn r(numerator: i64, denominator: u64) -> Rational {
         Rational::new(numerator, denominator).unwrap()
     }
@@ -746,30 +624,7 @@ mod tests {
     }
 
     #[test]
-    fn rational_operations_normalize_and_check_invalid_inputs() {
-        assert_eq!(r(2, 4), r(1, 2));
-        assert_eq!(r(-6, 8), r(-3, 4));
-        assert_eq!(r(1, 3).checked_add(r(1, 6)).unwrap(), r(1, 2));
-        assert_eq!(r(1, 3).checked_sub(r(1, 2)).unwrap(), r(-1, 6));
-        assert_eq!(r(-2, 3).checked_mul(r(9, 4)).unwrap(), r(-3, 2));
-        assert_eq!(r(-3, 2).checked_div(r(9, 4)).unwrap(), r(-2, 3));
-        assert_eq!(Rational::new(1, 0), Err(RationalError::ZeroDenominator));
-        assert_eq!(
-            r(1, 2).checked_div(Rational::zero()),
-            Err(RationalError::DivisionByZero)
-        );
-        assert_eq!(
-            r(i64::MAX, 1).checked_add(Rational::one()),
-            Err(RationalError::Overflow)
-        );
-        assert_eq!(
-            r(1, u64::MAX).checked_mul(r(1, u64::MAX)),
-            Err(RationalError::Overflow)
-        );
-        assert_eq!(
-            Rational::from_wide(i128::MIN, 1_u128 << 127).unwrap(),
-            r(-1, 1)
-        );
+    fn positive_timing_types_reject_nonpositive_rationals() {
         assert!(BeatDuration::new(r(0, 1)).is_err());
         assert!(Bpm::new(r(-1, 1)).is_err());
     }

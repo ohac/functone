@@ -916,6 +916,7 @@ fn allocation_error(span: SourceSpan, pointer: JsonPointer) -> JsonParseError {
 mod tests {
     use super::*;
     use crate::types::{FiniteF64, FloatError};
+    use crate::{RationalParseError, parse_rational};
 
     fn reset_pointer_build_count() {
         POINTER_BUILDS.with(|builds| builds.set(0));
@@ -1001,6 +1002,59 @@ mod tests {
 
         let oversized = format!("1{}e-5000", "0".repeat(5_000));
         assert!(parse(&oversized).is_err());
+    }
+
+    #[test]
+    fn rational_conversion_uses_decoded_json_strings_and_preserves_source_spans() {
+        let text = r#"{"half":"1/2","unreduced":"6/8","negative":"-3/4","zero":"0/5","escaped":"\u0031\u002f\u0032","escaped_slash":"1\/2","leading_zero":"\u0030\u0031/2","escaped_zero_denominator":"1/\u0030","negative_denominator":"1/\u002d2","invalid":"1/0","overflow":"9223372036854775808/2"}"#;
+        let doc = parse(text).unwrap();
+        let JsonValue::Object(members) = value(&doc, doc.root()) else {
+            panic!()
+        };
+        let cases = [
+            ("half", Ok("1/2")),
+            ("unreduced", Ok("3/4")),
+            ("negative", Ok("-3/4")),
+            ("zero", Ok("0/1")),
+            ("escaped", Ok("1/2")),
+            ("escaped_slash", Ok("1/2")),
+            (
+                "leading_zero",
+                Err(RationalParseError::Numerator(
+                    crate::IntegerError::InvalidSyntax,
+                )),
+            ),
+            (
+                "escaped_zero_denominator",
+                Err(RationalParseError::ZeroDenominator),
+            ),
+            (
+                "negative_denominator",
+                Err(RationalParseError::Denominator(
+                    crate::IntegerError::NegativeUnsigned,
+                )),
+            ),
+            ("invalid", Err(RationalParseError::ZeroDenominator)),
+            (
+                "overflow",
+                Err(RationalParseError::Numerator(
+                    crate::IntegerError::OutOfRange,
+                )),
+            ),
+        ];
+        for (key, expected) in cases {
+            let member = members.iter().find(|member| member.key == key).unwrap();
+            let node = doc.node(member.value).unwrap();
+            let JsonValue::String(decoded) = &node.value else {
+                panic!()
+            };
+            assert!(node.span.start() < node.span.end());
+            let result = parse_rational(decoded.as_ref()).map(|value| value.to_string());
+            match expected {
+                Ok(expected) => assert_eq!(result, Ok(expected.to_owned()), "{key}"),
+                Err(expected) => assert_eq!(result, Err(expected), "{key}"),
+            }
+        }
     }
 
     #[test]

@@ -9,6 +9,7 @@ rust-version.workspace = true
 path = "src/lib.rs"
 
 [dependencies]
+functone-math = { path = "../functone-math" }
 
 [lints]
 workspace = true

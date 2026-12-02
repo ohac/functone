@@ -77,8 +77,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "functone-math"
+version = "0.1.0"
+
+[[package]]
 name = "functone-project"
 version = "0.1.0"
+dependencies = [
+ "functone-math",
+]
 
 [[package]]
 name = "functone-seq"
@@ -86,6 +93,7 @@ version = "0.1.0"
 dependencies = [
  "functone-core",
  "functone-dsp",
+ "functone-math",
  "midly",
 ]
 

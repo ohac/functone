@@ -148,8 +148,9 @@ new formal roadmap milestones:
    - H.2b — Validated JSON number tokens, strict i32/u32 and i64/u64
      conversions, and common LogicalId (complete).
    - H.2c — Finite binary64 conversion, signed zero and subnormals (complete).
-   - H.2d–H.2f — Rational, Raw Literal, final resource caps, Diagnostics and
-     integration (pending).
+   - H.2d — Shared Rational type and Project fraction-string conversion (complete).
+   - H.2e–H.2f — Raw Literal, final resource caps, Diagnostics and integration
+     (pending).
 3. **H.3 — Project Data Model.** Implement Project, graph, sequence, target,
    asset, tuning, tempo and binding structures.
 4. **H.4 — Operation Catalog.** Implement the Project operation metadata and

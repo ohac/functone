@@ -37,7 +37,8 @@ wasmtime target/wasm32-wasip1/release/wasm-smoke.wasm
 ```
 
 Workspace layout: `crates/functone-core`, `crates/functone-dsp`,
-`crates/functone-seq`, and `crates/functone-project` are portable libraries,
+`crates/functone-seq`, `crates/functone-math`, and
+`crates/functone-project` are portable libraries,
 `crates/functone-cli` is the native `functone` binary, and
 `crates/functone-wasm` is the portable adapter.
 `.github/workflows/ci.yml`
@@ -160,11 +161,13 @@ The second form imports a supplied file. Conversion and loss rules are in
 
 M5.1 establishes the project serialization policy: JSON is the sole standard
 project format, shared by Native and WASM. The format is declarative; external
-programs may generate project JSON but are not evaluated by Functone. H.1 has
-added `functone-project` with the shared Diagnostic foundation; no Project
-Data Model, serializer, JSON Schema file/generator, or CLI/WASM Project API
-has been implemented. The Project Data Model and the Draft 2020-12 Schema
-generation/validation policy are specified; the generated Schema remains
+programs may generate project JSON but are not evaluated by Functone. H.1
+added `functone-project` with the shared Diagnostic foundation; H.2b–H.2d add
+validated base types. H.2d uses `functone-math` for the same Rational type
+exposed by `functone-seq`. No Project Data Model, serializer, JSON Schema
+file/generator, or CLI/WASM Project API has been implemented. The Project Data
+Model and the Draft 2020-12 Schema generation/validation policy are specified;
+the generated Schema remains
 future work. The graph policy
 distinguishes reusable definitions, independent instances, typed ports and
 static parameters; hierarchical definitions are intended to expand to the
@@ -205,9 +208,10 @@ Parser, borrowed post-order Arena, duplicate-key Diagnostics and provisional
 parse-time resource limits. H.2b adds validated number token types, strict
 32-bit JSON Number and 64-bit decimal String conversions, and `LogicalId`.
 H.2c adds finite binary64 values with signed-zero/subnormal preservation and
-standard-library conversion. The Project Data Model/Reader, Rational, Project
-validation, serialization, CLI/WASM integration and rendering remain
-unimplemented.
+standard-library conversion. H.2d extracts shared Rational arithmetic into
+`functone-math` and implements Project fraction-string conversion. The Project
+Data Model/Reader, Raw Literal, validation, serialization, CLI/WASM integration
+and rendering remain unimplemented.
 Project Format version compatibility, strict handling of unknown structures,
 and explicit Migration policy are documented in
 [PROJECT_FORMAT.md](docs/PROJECT_FORMAT.md); v1 is not yet frozen and no

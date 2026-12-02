@@ -506,8 +506,8 @@
 
 ## M5.1-H.1 — Crate and Diagnostic foundation
 
-- `functone-project` is a portable workspace library with no external or
-  existing-crate dependencies. It inherits workspace package metadata and
+- At H.1, `functone-project` was a portable workspace library with no external
+  or existing-crate dependencies. It inherited workspace package metadata and
   lint policy and forbids unsafe code. Existing crates do not depend on it.
 - The shared Diagnostic API separates stable Code IDs/registry metadata,
   effective Severity, Stage, message, primary/related locations, structured
@@ -571,14 +571,24 @@
   signed negative zero while general JSON number tokens preserve it. The
   Diagnostic Policy uses the same LogicalId grammar without changing its
   public string fields or error behavior. H.2c implements finite f64 parsing
-  and storage; Rational, Project Data Model, Reader and serialization remain
-  future H.2 work.
+  and storage; H.2d implements shared Rational and Project fraction parsing.
+  Project Data Model, Reader and serialization remain future H.2 work.
 - H.2c uses Rust's standard `str::parse::<f64>()` for correctly rounded
   binary64 conversion (round-to-nearest, ties-to-even). Reject conversion
   results that are infinite; accept underflow, preserve its sign bit, and keep
   finite subnormals. `FiniteF64` is finite-only, bit-equal/hashed, and ordered
   by `total_cmp`; semantic numeric constraints use ordinary numeric comparison.
   The standard writer spelling and canonical JSON output remain H.6 decisions.
+- H.2d creates `functone-math` as a standard-library-only shared numeric crate
+  and moves the existing normalized `Rational` and `RationalError` there
+  without changing checked arithmetic. `functone-seq` re-exports the same
+  types to preserve existing imports; `functone-project` uses those same types
+  and has only this internal crate dependency, with no third-party, DSP, MIDI
+  or seq dependency. Project's strict decoded `numerator/denominator` string
+  grammar and structured parse errors stay in `functone-project`. It range
+  checks components before normalization and uses `Rational::new`; shared
+  Rational has exact Ord and normalized Display. Resource limits and musical
+  semantic constraints remain outside the base type.
 - The current `JsonLimits` defaults are provisional implementation settings,
   not permanent Project Format constraints. Final resource defaults and
   Diagnostic/Validation integration remain H.2f decisions. See
