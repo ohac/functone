@@ -2,7 +2,7 @@
 
 //! Portable Project Format support shared by native and WebAssembly callers.
 //!
-//! The initial implementation provides the structured diagnostic foundation.
+//! Provides the structured diagnostic foundation and validated Project base types.
 
 pub mod diagnostic;
 
@@ -23,6 +23,6 @@ pub use diagnostic::{
 };
 
 pub use types::{
-    IntegerError, JsonNumberRef, JsonNumberToken, LogicalId, LogicalIdError, NumberTokenError,
-    parse_i64_decimal, parse_u64_decimal,
+    FiniteF64, FloatError, IntegerError, JsonNumberRef, JsonNumberToken, LogicalId, LogicalIdError,
+    NumberTokenError, parse_i64_decimal, parse_u64_decimal,
 };

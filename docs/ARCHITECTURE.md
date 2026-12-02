@@ -225,8 +225,11 @@ post-order Arena, decoded-key duplicate Diagnostics, source spans and
 error-time JSON Pointers. The Parser applies provisional depth and Node caps.
 H.2b adds validated borrowed/owned JSON number tokens, exact i32/u32 and
 decoded-string i64/u64 conversions, and the common validated `LogicalId`.
-Typed Project parsing/validation, Rational and f64 types, canonical
-serialization, Schema generation and host/CLI integration remain future work.
+H.2c adds `FiniteF64` using Rust's standard decimal parser, preserving signed
+zero and subnormals while rejecting rounded infinities. Its equality/hash are
+bit-based and its total ordering is distinct from semantic numeric comparison.
+Typed Project parsing/validation, Rational, canonical serialization, Schema
+generation and host/CLI integration remain future work.
 
 ### Numeric serialization and normalization
 

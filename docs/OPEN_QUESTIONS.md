@@ -29,8 +29,8 @@ Before project milestones:
   Migration; do not add a Migration Framework while v1 is the only version.
   Generated Schema production, deterministic regeneration and CI consistency
   checks also remain implementation work.
-- H.2c–H.2f exact f64, Rational, Raw Literal representation, final resource
-  defaults and Project Reader/Diagnostic integration. H.2a's strict Lexer,
+- H.2d–H.2f Rational, Raw Literal representation, final resource defaults and
+  Project Reader/Diagnostic integration. H.2a's strict Lexer,
   iterative Parser, post-order Arena and decoded-key duplicate detection, and
   H.2b's strict typed numeric conversions/common LogicalId are implemented;
   external suite results are in `docs/JSON_TEST_SUITE.md`.
@@ -38,9 +38,9 @@ Before project milestones:
 - Remaining component-specific JSON field order and numeric type selection
   outside the initial Primitive Operation Catalog. Root and Graph/Parameter
   ordering and base numeric encodings are specified.
-- Exact canonical f64 reader/writer choices and whether a profile based on
-  RFC 8785 is useful; canonical formatting principles and numeric policies
-  are specified.
+- Canonical f64 writer formatting choices and whether a profile based on RFC
+  8785 is useful; finite f64 parsing now uses Rust's standard correctly rounded
+  binary64 conversion, but exact canonical output spelling remains H.6 work.
 - Implement the specified integer-token and strict Version handling, using
   the G.3 structured Diagnostic contract for missing, malformed or unsupported
   versions and unknown structures. H.2a.1 compared external Parsers; H.2a.2
@@ -52,16 +52,19 @@ Before project milestones:
 - Project/Presentation/Workspace boundaries and persistence arrangement.
 - Whether canonical JSON bytes are needed for signatures/export. Render Keys
   remain semantic and independent of serialized bytes regardless.
-- Exact exponent spelling and numeric writer/parser options for canonical f64
-  text and accepted noncanonical JSON-number spellings. i64/u64 string lexical
-  patterns are specified; exact f64 token-to-binary64 parsing remains an
-  implementation detail to align across Native and WASM.
+- Exact exponent spelling and numeric writer options for canonical f64 text
+  and accepted noncanonical JSON-number spellings. i64/u64 string lexical
+  patterns are specified. H.2c uses Rust's standard token-to-binary64 parser;
+  its bit-level results are covered by Native/WASI comparison tests, while
+  canonical f64 output remains H.6 work.
 - Remaining component-specific integer widths and fields using Rational,
   f64, or raw Sample; root and Parameter-level omission/default rules are
   specified, while other component rules remain open.
 - H.2b's typed JSON number conversions and common LogicalId are implemented.
-  Exact f64 portability, Rational and unresolved Literal design remain open
-  H.2c–H.2e implementation/design work. Parser errors have a private
+  H.2c's finite f64 type and conversion are implemented. Its deterministic
+  10,000-case round-trip transcript is checked identically in Native and WASI.
+  Rational and unresolved Literal design remain open H.2d–H.2e work. Parser
+  errors have a private
   structured conversion to Parse-stage Diagnostics; Project-specific
   unknown-field/variant validation remains H.5.
 - Shared canonicalization API boundaries between Rust Native and WASM and

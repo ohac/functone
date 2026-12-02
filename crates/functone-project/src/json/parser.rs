@@ -915,6 +915,7 @@ fn allocation_error(span: SourceSpan, pointer: JsonPointer) -> JsonParseError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::types::{FiniteF64, FloatError};
 
     fn reset_pointer_build_count() {
         POINTER_BUILDS.with(|builds| builds.set(0));
@@ -969,6 +970,37 @@ mod tests {
                 .iter()
                 .all(|count| *count == 1)
         );
+    }
+
+    #[test]
+    fn project_float_conversion_uses_parsed_number_tokens_without_changing_spans() {
+        let text = r#"{"normal":0.1,"negative_zero":-0,"subnormal":5e-324,"underflow":-1e-400,"overflow":1e400}"#;
+        let doc = parse(text).unwrap();
+        let JsonValue::Object(members) = value(&doc, doc.root()) else {
+            panic!()
+        };
+        for (key, expected) in [
+            ("normal", Ok(0x3fb9_9999_9999_999a)),
+            ("negative_zero", Ok(0x8000_0000_0000_0000)),
+            ("subnormal", Ok(1)),
+            ("underflow", Ok(0x8000_0000_0000_0000)),
+            ("overflow", Err(FloatError::Overflow)),
+        ] {
+            let member = members.iter().find(|member| member.key == key).unwrap();
+            let node = doc.node(member.value).unwrap();
+            let JsonValue::Number(number) = &node.value else {
+                panic!()
+            };
+            assert_eq!(number.as_str(), &text[node.span.start()..node.span.end()]);
+            assert_eq!(
+                number.to_finite_f64().map(FiniteF64::to_bits),
+                expected,
+                "{key}"
+            );
+        }
+
+        let oversized = format!("1{}e-5000", "0".repeat(5_000));
+        assert!(parse(&oversized).is_err());
     }
 
     #[test]

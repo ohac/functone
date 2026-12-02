@@ -570,8 +570,15 @@
   strings, and a validated common `LogicalId`. Integer conversion rejects
   signed negative zero while general JSON number tokens preserve it. The
   Diagnostic Policy uses the same LogicalId grammar without changing its
-  public string fields or error behavior. Rational, f64, Project Data Model,
-  Reader and serialization remain future H.2 work.
+  public string fields or error behavior. H.2c implements finite f64 parsing
+  and storage; Rational, Project Data Model, Reader and serialization remain
+  future H.2 work.
+- H.2c uses Rust's standard `str::parse::<f64>()` for correctly rounded
+  binary64 conversion (round-to-nearest, ties-to-even). Reject conversion
+  results that are infinite; accept underflow, preserve its sign bit, and keep
+  finite subnormals. `FiniteF64` is finite-only, bit-equal/hashed, and ordered
+  by `total_cmp`; semantic numeric constraints use ordinary numeric comparison.
+  The standard writer spelling and canonical JSON output remain H.6 decisions.
 - The current `JsonLimits` defaults are provisional implementation settings,
   not permanent Project Format constraints. Final resource defaults and
   Diagnostic/Validation integration remain H.2f decisions. See

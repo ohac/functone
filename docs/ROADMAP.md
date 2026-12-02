@@ -147,8 +147,9 @@ new formal roadmap milestones:
      `docs/JSON_TEST_SUITE.md`). H.2a is complete, but H.2 as a whole is not.
    - H.2b — Validated JSON number tokens, strict i32/u32 and i64/u64
      conversions, and common LogicalId (complete).
-   - H.2c–H.2f — Exact f64, Rational, Raw Literal, final resource caps,
-     Diagnostics and integration (pending).
+   - H.2c — Finite binary64 conversion, signed zero and subnormals (complete).
+   - H.2d–H.2f — Rational, Raw Literal, final resource caps, Diagnostics and
+     integration (pending).
 3. **H.3 — Project Data Model.** Implement Project, graph, sequence, target,
    asset, tuning, tempo and binding structures.
 4. **H.4 — Operation Catalog.** Implement the Project operation metadata and

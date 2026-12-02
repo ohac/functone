@@ -317,15 +317,25 @@ are distinct from malformed JSON. Parse errors map to structured Parse-stage
 Diagnostics blocking `load`; syntax failures are complete parse conclusions,
 while a resource or allocation interruption is incomplete.
 
+H.2c adds the public `FiniteF64` base type. It uses Rust's standard
+`str::parse::<f64>()` conversion, with round-to-nearest, ties-to-even
+binary64 rounding. Correctly rounded infinities are rejected; underflow to
+signed zero and all finite subnormals are retained. `FiniteF64` preserves
+bits, including negative zero, compares equality and hashes by bits, and
+implements total ordering with `f64::total_cmp`; semantic numeric range checks
+must instead use ordinary numeric comparison (`numeric_cmp` or `get()`). The
+type does not impose Project or Operation-specific ranges or parser token
+limits. The canonical writer remains H.6 work; these tests do not define its
+spelling rules.
+
 The H.2a implementation uses only safe Rust and the standard library, keeps
 Lexer, Parser and JSON IR private, and has no production dependency additions.
 JSONTestSuite verification is recorded in
 [`JSON_TEST_SUITE.md`](JSON_TEST_SUITE.md). H.2a.1's isolated
 `json-syntax`/`serde_json` results remain in
 `experiments/json-parser-poc/RESULTS.md`; neither is a production dependency.
-H.2c–H.2f remain responsible for exact f64 and Rational types, Raw Literal
-representation, finalized limit policy and Project Reader/validation
-integration.
+H.2d–H.2f remain responsible for Rational and Raw Literal types, finalized
+limit policy and Project Reader/validation integration.
 
 Tagged unions remain explicitly tagged by `kind`. Schema `oneOf` branches
 constrain each variant's fields and reject fields belonging to another
