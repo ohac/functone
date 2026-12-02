@@ -222,7 +222,8 @@ standard-library-only JSON parser. H.2a.3 implements the UTF-8/BOM input
 boundary, incremental lexical tokens, raw number spelling and shared string
 validation/decode. H.2a.4 adds iterative whole-document parsing, a private
 post-order Arena, decoded-key duplicate Diagnostics, source spans and
-error-time JSON Pointers. The Parser applies provisional depth and Node caps.
+error-time JSON Pointers. H.2f exposes the Parser's configurable limits and
+sets their initial defaults.
 H.2b adds validated borrowed/owned JSON number tokens, exact i32/u32 and
 decoded-string i64/u64 conversions, and the common validated `LogicalId`.
 H.2c adds `FiniteF64` using Rust's standard decimal parser, preserving signed
@@ -244,6 +245,17 @@ is available only for known literals whose expected type is unresolved under
 the existing format rules; it does not accept unknown Operations or unknown
 Project structure. Its read API is a read-only view. These preservation rules
 inform H.6, but no production JSON writer is implemented here.
+H.2f sets shared Native/WASM `JsonLimits` defaults (64 MiB input, depth 128,
+4,096-byte Number, 8 MiB raw String and 1,000,000 JSON Nodes) and a separate
+1,000,000-Node/64-MiB logical-text `RawLiteralLimits`. The crate-private
+per-read conversion budget is cumulative and transactional; only successful
+RawLiteral conversions commit usage. Text counts Number token bytes and
+decoded String/key bytes, not heap use. Resource limits are outside Project
+grammar and independent from Diagnostic retention. Resource/allocation
+interruption is Incomplete; conclusive syntax/duplicate-key rejection is
+Complete. Internal conversion invariants use a distinct internal Diagnostic,
+not `invalid_json`. H.2 is complete as a parser/base-type foundation; Project
+Reader, full report generation and Writer remain H.5/H.6 work.
 
 ### Numeric serialization and normalization
 

@@ -603,10 +603,44 @@
   checks components before normalization and uses `Rational::new`; shared
   Rational has exact Ord and normalized Display. Resource limits and musical
   semantic constraints remain outside the base type.
-- The current `JsonLimits` defaults are provisional implementation settings,
-  not permanent Project Format constraints. Final resource defaults and
-  Diagnostic/Validation integration remain H.2f decisions. See
-  `experiments/json-parser-poc/RESULTS.md` and the H breakdown in ROADMAP.md.
+- H.2f defines `JsonLimits` as a public read-side configuration with shared
+  Native/WASM defaults: 64 MiB input, depth 128, 4,096-byte Number token,
+  8 MiB raw String token and 1,000,000 JSON Value Nodes. Limits are inclusive;
+  zero means zero, never unlimited. They are processing controls, not Project
+  grammar, Schema fields or Render Key inputs. Hosts may explicitly override
+  them; no target-specific or free-memory-derived defaults are used.
+- H.2f adds a separate `RawLiteralLimits` default of 1,000,000 cumulative
+  owned Nodes and 64 MiB cumulative logical text bytes (Number lexemes and
+  decoded Strings/Keys). A crate-private per-read budget checks each
+  conversion transactionally and commits only after a complete RawLiteral is
+  built; failures roll back tentative accounting. Logical text bytes do not
+  promise a heap/RSS ceiling. RawLiteral's public constructors remain free of
+  implicit defaults.
+- Limit accounting is: input bytes before UTF-8 validation; active container
+  depth; raw Number bytes; raw String bytes including quotes/escapes for both
+  values and keys; and JSON Value Nodes charged at value start, including open
+  containers but excluding keys and closing tokens. RawLiteral text counts
+  decoded UTF-8 bytes and exact Number spelling. Parser and conversion limits
+  have distinct structured kinds and observed-at-least/requested details.
+- Resource Limit and detected allocation errors map to non-suppressible
+  Parse/Structure Diagnostics and incomplete processing; malformed JSON and
+  duplicate-key rejection are complete conclusions. Internal RawLiteral
+  document/capacity failures use the non-suppressible `internal_error` code,
+  not `invalid_json`. Diagnostic retention truncation is independent of
+  whether processing completed. Full Project field locations and Reader
+  aggregation remain H.5.
+- A 100,000-event-like fixture (7,877,781 input bytes; 600,001 Nodes) was
+  measured in Release on the local x86_64 NixOS environment at about 123 ms
+  parsing plus 98–112 ms RawLiteral conversion. A combined harness over the
+  sample, 100k-event, 100k-wide Array/Object, deep and long-string fixtures
+  reached 147,120 KiB process peak RSS; this includes fixture buffers and is
+  not an allocation breakdown or memory guarantee. The explicit fixture
+  harness is an ignored unit test. See `experiments/json-parser-poc/RESULTS.md`
+  for the pinned-candidate comparison and `docs/JSON_TEST_SUITE.md` for the
+  final corpus run.
+- H.2f completes the H.2 JSON/base-type foundation. H.2 is complete, while
+  Project Data Model, Reader, validation, canonical Writer and H.3 onward
+  remain future work; this does not complete M5.1 or Project Format v1.
 
 ## M4.6 — Standard MIDI File interoperability
 

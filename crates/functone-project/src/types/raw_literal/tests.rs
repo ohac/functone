@@ -5,6 +5,11 @@ use crate::types::{LogicalId, parse_rational, parse_u64_decimal};
 use std::collections::HashSet;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
+use std::time::Instant;
+
+use super::{
+    RawLiteralBudget, RawLiteralLimitKind, RawLiteralLimits, raw_literal_from_json_with_budget,
+};
 
 fn parse_owned(input: &str) -> RawLiteral {
     let document = parse_json(input.as_bytes(), JsonLimits::default()).unwrap();
@@ -208,6 +213,460 @@ fn subtree_conversion_is_owned_and_excludes_unrelated_document_nodes() {
 fn parser_rejects_duplicate_keys_before_raw_literal_conversion() {
     let error = parse_json(br#"{"x":1,"\u0078":2}"#, JsonLimits::default()).unwrap_err();
     assert_eq!(error.kind, crate::json::error::JsonErrorKind::DuplicateKey);
+}
+
+#[test]
+fn raw_literal_budget_counts_nodes_and_decoded_owned_text_transactionally() {
+    let input = r#"{"a": 1.00, "b": "あ"}"#;
+    let document = parse_json(input.as_bytes(), JsonLimits::default()).unwrap();
+    let mut budget = RawLiteralBudget::new(RawLiteralLimits {
+        max_total_nodes: 3,
+        max_total_text_bytes: 9,
+    });
+    let literal =
+        raw_literal_from_json_with_budget(&document, document.root(), &mut budget).unwrap();
+    assert_eq!(literal.node_count(), 3);
+    assert_eq!(budget.used(), (3, 9));
+    assert_eq!(
+        RawLiteralLimits::default(),
+        RawLiteralLimits {
+            max_total_nodes: 1_000_000,
+            max_total_text_bytes: 64 * 1024 * 1024,
+        }
+    );
+}
+
+#[test]
+fn raw_literal_budget_failures_roll_back_and_can_be_reused() {
+    let document = parse_json(r#"{"a":1}"#.as_bytes(), JsonLimits::default()).unwrap();
+    let mut budget = RawLiteralBudget::new(RawLiteralLimits {
+        max_total_nodes: 5,
+        max_total_text_bytes: 2,
+    });
+    raw_literal_from_json_with_budget(&document, document.root(), &mut budget).unwrap();
+    assert_eq!(budget.used(), (2, 2));
+
+    let long_text = parse_json(r#""long""#.as_bytes(), JsonLimits::default()).unwrap();
+    let long_text_span = long_text.node(long_text.root()).unwrap().span;
+    let error =
+        raw_literal_from_json_with_budget(&long_text, long_text.root(), &mut budget).unwrap_err();
+    assert_eq!(
+        error,
+        RawLiteralBuildError::ResourceLimitExceeded {
+            kind: RawLiteralLimitKind::TextBytes,
+            maximum: 2,
+            used: 2,
+            requested: 4,
+            observed: 6,
+            span: Some(long_text_span),
+        }
+    );
+    assert_eq!(budget.used(), (2, 2));
+    assert_eq!(error.completion(), ValidationCompletion::Incomplete);
+    assert_eq!(error.check_status(), CheckStatus::Failed);
+    let diagnostic = error.diagnostic();
+    assert_eq!(diagnostic.code, Code::ResourceLimitExceeded);
+    assert_eq!(diagnostic.stage, Stage::Structure);
+    assert_eq!(
+        diagnostic.location.unwrap().source_span,
+        Some(long_text_span)
+    );
+    assert!(!diagnostic.suppressed);
+    assert_eq!(diagnostic.blocks, [Operation::Load].into());
+    assert_eq!(budget.used(), (2, 2));
+
+    let boolean = parse_json(b"true", JsonLimits::default()).unwrap();
+    raw_literal_from_json_with_budget(&boolean, boolean.root(), &mut budget).unwrap();
+    assert_eq!(budget.used(), (3, 2));
+}
+
+#[test]
+fn raw_literal_node_budget_rejects_wide_children_before_scheduling_them() {
+    let source = format!("[{}]", (0..100).map(|_| "0").collect::<Vec<_>>().join(","));
+    let document = parse_json(source.as_bytes(), JsonLimits::default()).unwrap();
+    let root_span = document.node(document.root()).unwrap().span;
+    let mut budget = RawLiteralBudget::new(RawLiteralLimits {
+        max_total_nodes: 10,
+        max_total_text_bytes: usize::MAX,
+    });
+    let error =
+        raw_literal_from_json_with_budget(&document, document.root(), &mut budget).unwrap_err();
+    assert_eq!(
+        error,
+        RawLiteralBuildError::ResourceLimitExceeded {
+            kind: RawLiteralLimitKind::Nodes,
+            maximum: 10,
+            used: 1,
+            requested: 100,
+            observed: 101,
+            span: Some(root_span),
+        }
+    );
+    assert_eq!(budget.used(), (0, 0));
+}
+
+#[test]
+fn raw_literal_resource_errors_map_to_incomplete_non_suppressible_diagnostics() {
+    let error = RawLiteralBuildError::AllocationFailed;
+    assert_eq!(error.completion(), ValidationCompletion::Incomplete);
+    assert_eq!(error.diagnostic().code, Code::AllocationFailed);
+    assert!(!Code::AllocationFailed.metadata().suppressible);
+
+    let syntax = RawLiteralBuildError::DuplicateKey { key: "x".into() };
+    assert_eq!(syntax.completion(), ValidationCompletion::Complete);
+    assert_eq!(syntax.diagnostic().code, Code::DuplicateKey);
+    assert_eq!(
+        RawLiteralBuildError::InvalidDocument.diagnostic().code,
+        Code::InternalError
+    );
+
+    let resource = RawLiteralBuildError::ResourceLimitExceeded {
+        kind: RawLiteralLimitKind::Nodes,
+        maximum: 0,
+        used: 0,
+        requested: 1,
+        observed: 1,
+        span: None,
+    };
+    assert!(!Code::ResourceLimitExceeded.metadata().suppressible);
+    let diagnostic = resource.diagnostic();
+    assert_eq!(
+        diagnostic.details.get("limit_kind"),
+        Some(&DetailValue::String("raw_literal_nodes".into()))
+    );
+    assert_eq!(
+        diagnostic.details.get("observed_at_least"),
+        Some(&DetailValue::U64(1))
+    );
+    assert!(diagnostic.location.is_none());
+    let mut collector = crate::diagnostic::DiagnosticCollector::new(0);
+    collector.record_check(Stage::Structure, CheckStatus::Failed);
+    collector.set_completion(ValidationCompletion::Incomplete);
+    collector.push(diagnostic);
+    let report = collector.finish();
+    assert!(report.diagnostics.is_empty());
+    assert!(report.diagnostics_truncated);
+    assert!(report.summary.has_errors());
+    assert!(report.summary.blocked_operations.contains(&Operation::Load));
+    assert_eq!(
+        report.checks.get(&Stage::Structure),
+        Some(&CheckStatus::Failed)
+    );
+    assert_eq!(report.completion, ValidationCompletion::Incomplete);
+}
+
+#[test]
+fn h2a_through_h2f_base_types_work_together_without_mutating_raw_values() {
+    let source = r#"{
+        "integer": 48000,
+        "long_integer": "18446744073709551615",
+        "float": -0.0,
+        "rational": "6/8",
+        "id": "main_graph",
+        "raw": {"z": 1e400, "a": "\u0041", "b": [1.0, -0, "2/4"]}
+    }"#;
+    let value = parse_owned(source);
+    let before = value.clone();
+    let root = value.root();
+    assert_eq!(
+        root.get("integer").unwrap().as_number().unwrap().to_u32(),
+        Ok(48_000)
+    );
+    assert_eq!(
+        parse_u64_decimal(root.get("long_integer").unwrap().as_str().unwrap()),
+        Ok(u64::MAX)
+    );
+    assert_eq!(
+        root.get("float")
+            .unwrap()
+            .as_number()
+            .unwrap()
+            .to_finite_f64()
+            .unwrap()
+            .to_bits(),
+        0x8000_0000_0000_0000
+    );
+    assert_eq!(
+        parse_rational(root.get("rational").unwrap().as_str().unwrap())
+            .unwrap()
+            .to_string(),
+        "3/4"
+    );
+    assert_eq!(
+        LogicalId::new(root.get("id").unwrap().as_str().unwrap().to_owned())
+            .unwrap()
+            .as_str(),
+        "main_graph"
+    );
+
+    let raw = root.get("raw").unwrap();
+    let z = raw.get("z").unwrap().as_number().unwrap();
+    assert_eq!(z.as_str(), "1e400");
+    assert!(matches!(
+        z.to_finite_f64(),
+        Err(crate::types::FloatError::Overflow)
+    ));
+    assert_eq!(raw.get("a").unwrap().as_str(), Some("A"));
+    let items = raw.get("b").unwrap();
+    assert_eq!(
+        items.get_index(0).unwrap().as_number().unwrap().as_str(),
+        "1.0"
+    );
+    assert_eq!(
+        items.get_index(1).unwrap().as_number().unwrap().as_str(),
+        "-0"
+    );
+    assert_eq!(items.get_index(2).unwrap().as_str(), Some("2/4"));
+    assert_eq!(value, before);
+}
+
+#[test]
+#[ignore = "H.2f performance measurement; run explicitly in a fresh process"]
+fn h2f_measure_project_json_and_raw_conversion() {
+    let source = include_str!("../../../../../examples/morning_sketch/project.json");
+    measure_case("morning_sketch", source);
+
+    for count in [1_000usize, 10_000, 100_000] {
+        let source = synthetic_events(count);
+        measure_case(&format!("event_like_{count}"), &source);
+    }
+
+    let long_ascii = format!("\"{}\"", "x".repeat(7 * 1024 * 1024));
+    measure_case("string_ascii_7m", &long_ascii);
+    let escaped = format!("\"{}\"", "\\u0041".repeat(1_000_000));
+    measure_case("string_escaped_1m", &escaped);
+    let mut deep = "0".to_owned();
+    for _ in 0..128 {
+        deep = format!("[{deep}]");
+    }
+    measure_case("depth_128", &deep);
+
+    let wide_array = format!(
+        "[{}]",
+        (0..100_000).map(|_| "0").collect::<Vec<_>>().join(",")
+    );
+    measure_case("wide_array_100k", &wide_array);
+
+    let wide_object = format!(
+        "{{{}}}",
+        (0..100_000)
+            .map(|index| format!("\"k{index:06}\":0"))
+            .collect::<Vec<_>>()
+            .join(",")
+    );
+    measure_case("wide_object_100k", &wide_object);
+}
+
+#[test]
+fn h2f_limits_and_transaction_outcomes_have_a_stable_cross_target_transcript() {
+    fn feed(digest: &mut u64, bytes: &[u8]) {
+        for byte in bytes {
+            *digest ^= u64::from(*byte);
+            *digest = digest.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+    }
+    fn u64_field(digest: &mut u64, value: usize) {
+        feed(digest, &u64::try_from(value).unwrap().to_le_bytes());
+    }
+    fn bytes_field(digest: &mut u64, bytes: &[u8]) {
+        u64_field(digest, bytes.len());
+        feed(digest, bytes);
+    }
+
+    let mut digest = 0xcbf2_9ce4_8422_2325_u64;
+    let defaults = JsonLimits::default();
+    feed(&mut digest, &[0x10]);
+    for value in [
+        defaults.max_input_bytes,
+        defaults.max_depth,
+        defaults.max_number_bytes,
+        defaults.max_string_bytes,
+        defaults.max_nodes,
+    ] {
+        u64_field(&mut digest, value);
+    }
+
+    let first = parse_json(r#"{"n":1}"#.as_bytes(), defaults).unwrap();
+    let mut budget = RawLiteralBudget::new(RawLiteralLimits {
+        max_total_nodes: 3,
+        max_total_text_bytes: 4,
+    });
+    let raw = raw_literal_from_json_with_budget(&first, first.root(), &mut budget).unwrap();
+    feed(&mut digest, &[0x11]);
+    u64_field(&mut digest, raw.node_count());
+    u64_field(&mut digest, budget.used().0);
+    u64_field(&mut digest, budget.used().1);
+    bytes_field(&mut digest, b"n");
+    bytes_field(&mut digest, b"1");
+
+    let too_wide = parse_json(b"[\"long\"]", defaults).unwrap();
+    let too_wide_span = too_wide.node(too_wide.root()).unwrap().span;
+    let error =
+        raw_literal_from_json_with_budget(&too_wide, too_wide.root(), &mut budget).unwrap_err();
+    assert_eq!(budget.used(), (2, 2));
+    let diagnostic = error.diagnostic();
+    assert_eq!(
+        diagnostic.location.as_ref().unwrap().source_span,
+        Some(too_wide_span)
+    );
+    feed(&mut digest, &[0x12]);
+    bytes_field(&mut digest, diagnostic.code.id().as_bytes());
+    feed(&mut digest, &[1]); // Structure Stage.
+    feed(&mut digest, &[1]); // Failed.
+    feed(&mut digest, &[1]); // Incomplete.
+    assert_eq!(
+        error,
+        RawLiteralBuildError::ResourceLimitExceeded {
+            kind: RawLiteralLimitKind::Nodes,
+            maximum: 3,
+            used: 3,
+            requested: 1,
+            observed: 4,
+            span: Some(too_wide_span),
+        }
+    );
+    if let RawLiteralBuildError::ResourceLimitExceeded {
+        kind,
+        maximum,
+        used,
+        requested,
+        observed,
+        span,
+    } = error
+    {
+        feed(
+            &mut digest,
+            &[match kind {
+                RawLiteralLimitKind::Nodes => 1,
+                RawLiteralLimitKind::TextBytes => 2,
+            }],
+        );
+        for value in [maximum, used, requested, observed] {
+            u64_field(&mut digest, value);
+        }
+        match span {
+            Some(span) => {
+                feed(&mut digest, &[1]);
+                u64_field(&mut digest, span.start());
+                u64_field(&mut digest, span.end());
+            }
+            None => feed(&mut digest, &[0]),
+        }
+        feed(&mut digest, &[0]); // No JSON Pointer is built for RawLiteral.
+    } else {
+        unreachable!();
+    }
+
+    let final_value = parse_json(br#""x""#, defaults).unwrap();
+    let final_raw =
+        raw_literal_from_json_with_budget(&final_value, final_value.root(), &mut budget).unwrap();
+    assert_eq!(final_raw.root().as_str(), Some("x"));
+    assert_eq!(budget.used(), (3, 3));
+    feed(&mut digest, &[0x13]);
+    u64_field(&mut digest, budget.used().0);
+    u64_field(&mut digest, budget.used().1);
+    eprintln!("H2F_TRANSCRIPT={digest:016x}");
+    assert_eq!(digest, 0x3e33_2434_5c6c_7a48);
+}
+
+#[test]
+#[ignore = "H.2f parser-only RSS sample; run in a fresh process"]
+fn h2f_measure_event_like_100k_parser_only_rss() {
+    let source = synthetic_events(100_000);
+    let started = Instant::now();
+    let document = parse_json(source.as_bytes(), JsonLimits::default()).unwrap();
+    assert!(document.node(document.root()).is_some());
+    eprintln!(
+        "H2F_RSS fixture=event_like_100k mode=parser_only input_bytes={} expected_nodes=600001 parse_us={}",
+        source.len(),
+        started.elapsed().as_micros(),
+    );
+    std::hint::black_box(document);
+}
+
+#[test]
+#[ignore = "H.2f parser plus RawLiteral RSS sample; run in a fresh process"]
+fn h2f_measure_event_like_100k_parser_and_raw_rss() {
+    let source = synthetic_events(100_000);
+    let started = Instant::now();
+    let document = parse_json(source.as_bytes(), JsonLimits::default()).unwrap();
+    let parse_elapsed = started.elapsed();
+    let started = Instant::now();
+    let mut budget = RawLiteralBudget::new(RawLiteralLimits::default());
+    let literal =
+        raw_literal_from_json_with_budget(&document, document.root(), &mut budget).unwrap();
+    assert_eq!(literal.node_count(), 600_001);
+    eprintln!(
+        "H2F_RSS fixture=event_like_100k mode=parser_plus_raw input_bytes={} nodes={} owned_text_bytes={} parse_us={} raw_us={}",
+        source.len(),
+        budget.used().0,
+        budget.used().1,
+        parse_elapsed.as_micros(),
+        started.elapsed().as_micros(),
+    );
+    std::hint::black_box((&source, &document, &literal));
+}
+
+fn synthetic_events(count: usize) -> String {
+    let mut source = String::with_capacity(count.saturating_mul(68).saturating_add(2));
+    source.push('[');
+    for index in 0..count {
+        if index != 0 {
+            source.push(',');
+        }
+        source.push_str(&format!(
+            "{{\"id\":\"note{index}\",\"start\":{index},\"duration\":\"1/4\",\"velocity\":1.0,\"active\":true}}"
+        ));
+    }
+    source.push(']');
+    source
+}
+
+fn measure_case(name: &str, source: &str) {
+    let started = Instant::now();
+    let document = parse_json(source.as_bytes(), JsonLimits::default()).unwrap();
+    let parse_elapsed = started.elapsed();
+    let started = Instant::now();
+    let mut budget = RawLiteralBudget::new(RawLiteralLimits::default());
+    let raw = raw_literal_from_json_with_budget(&document, document.root(), &mut budget).unwrap();
+    let conversion_elapsed = started.elapsed();
+    let nodes = raw.node_count();
+    assert_eq!(nodes, budget.used().0);
+    let max_depth = json_container_depth(source);
+    eprintln!(
+        "H2F_MEASURE fixture={name} input_bytes={} nodes={nodes} max_depth={max_depth} parse_us={} raw_us={} raw_nodes={} raw_text_bytes={}",
+        source.len(),
+        parse_elapsed.as_micros(),
+        conversion_elapsed.as_micros(),
+        budget.used().0,
+        budget.used().1,
+    );
+}
+
+fn json_container_depth(source: &str) -> usize {
+    let (mut depth, mut maximum, mut quoted, mut escaped) = (0usize, 0usize, false, false);
+    for byte in source.bytes() {
+        if quoted {
+            if escaped {
+                escaped = false;
+            } else if byte == b'\\' {
+                escaped = true;
+            } else if byte == b'"' {
+                quoted = false;
+            }
+        } else {
+            match byte {
+                b'"' => quoted = true,
+                b'[' | b'{' => {
+                    depth += 1;
+                    maximum = maximum.max(depth);
+                }
+                b']' | b'}' => depth -= 1,
+                _ => {}
+            }
+        }
+    }
+    maximum
 }
 
 fn assert_arena_invariants(value: &RawLiteral) {

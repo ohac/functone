@@ -122,8 +122,9 @@ and Migration tooling remain implementation/future-version work. Also decide
 remaining references and physical layout, the Asset Resolver and Git LFS
 workflows, and Project vs Presentation vs Workspace persistence. Static
 hierarchy is intended to expand into the flat runtime DAG in M5.2. A–G.3
-design decisions are recorded, but M5.1 overall, H implementation, formal v1
-compatibility and integrated-sample rendering are not complete.
+design decisions are recorded, and H.2's JSON/base-type foundation is complete.
+M5.1 overall, H.3–H.9, formal v1 compatibility and integrated-sample
+rendering are not complete.
 
 ### M5.1-H implementation breakdown
 
@@ -143,15 +144,19 @@ new formal roadmap milestones:
    - H.2a.3 — Incremental Lexer, string decoding and lexical checks
      (complete).
    - H.2a.4 — Iterative Parser, post-order Arena JSON model, duplicate-key
-     detection and provisional depth/Node caps (complete; see
-     `docs/JSON_TEST_SUITE.md`). H.2a is complete, but H.2 as a whole is not.
+     detection and parse-time limits (complete; see
+     `docs/JSON_TEST_SUITE.md`). H.2a is complete.
    - H.2b — Validated JSON number tokens, strict i32/u32 and i64/u64
      conversions, and common LogicalId (complete).
    - H.2c — Finite binary64 conversion, signed zero and subnormals (complete).
    - H.2d — Shared Rational type and Project fraction-string conversion (complete).
    - H.2e — Owned Raw Literal arena, subtree conversion and preservation rules
      (complete; canonical Project writer remains H.6).
-   - H.2f — Final resource caps, Diagnostics and integration (pending).
+   - H.2f — Shared configurable resource limits, cumulative RawLiteral budget,
+     Diagnostic alignment and integration (complete; see
+     `docs/JSON_TEST_SUITE.md` and `experiments/json-parser-poc/RESULTS.md`).
+     H.2 is complete as the JSON Parser and validated base-type foundation;
+     it does not implement a Project Reader or Writer.
 3. **H.3 — Project Data Model.** Implement Project, graph, sequence, target,
    asset, tuning, tempo and binding structures.
 4. **H.4 — Operation Catalog.** Implement the Project operation metadata and

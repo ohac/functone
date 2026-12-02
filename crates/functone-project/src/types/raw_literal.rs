@@ -3,6 +3,10 @@ use core::hash::Hash;
 use std::collections::TryReserveError;
 use std::slice;
 
+use crate::diagnostic::{
+    CheckStatus, Code, DetailValue, Diagnostic, Location, Operation, SourceSpan, Stage,
+    ValidationCompletion,
+};
 use crate::json::value::{JsonDocument, JsonNodeId, JsonValue};
 use crate::types::{JsonNumberRef, JsonNumberToken};
 
@@ -55,6 +59,15 @@ pub enum RawLiteralBuildError {
     SizeOverflow,
     /// A fallible reservation failed.
     AllocationFailed,
+    /// A configured cumulative RawLiteral conversion budget was exceeded.
+    ResourceLimitExceeded {
+        kind: RawLiteralLimitKind,
+        maximum: usize,
+        used: usize,
+        requested: usize,
+        observed: usize,
+        span: Option<SourceSpan>,
+    },
     /// An internal JSON Document reference was inconsistent.
     InvalidDocument,
 }
@@ -65,6 +78,17 @@ impl fmt::Display for RawLiteralBuildError {
             Self::DuplicateKey { key } => write!(f, "duplicate RawLiteral object key {key:?}"),
             Self::SizeOverflow => f.write_str("RawLiteral node count overflow"),
             Self::AllocationFailed => f.write_str("memory allocation for RawLiteral failed"),
+            Self::ResourceLimitExceeded {
+                kind,
+                maximum,
+                used,
+                requested,
+                observed,
+                ..
+            } => write!(
+                f,
+                "RawLiteral {kind} limit exceeded (used {used}, requested {requested}, observed at least {observed}, maximum {maximum})"
+            ),
             Self::InvalidDocument => f.write_str("invalid internal JSON document"),
         }
     }
@@ -72,10 +96,277 @@ impl fmt::Display for RawLiteralBuildError {
 
 impl std::error::Error for RawLiteralBuildError {}
 
+impl RawLiteralBuildError {
+    /// Construction failures stop the current structural conversion; only a
+    /// duplicate key is a conclusive input-shape rejection.
+    pub const fn completion(&self) -> ValidationCompletion {
+        match self {
+            Self::DuplicateKey { .. } => ValidationCompletion::Complete,
+            Self::SizeOverflow
+            | Self::AllocationFailed
+            | Self::ResourceLimitExceeded { .. }
+            | Self::InvalidDocument => ValidationCompletion::Incomplete,
+        }
+    }
+
+    pub const fn check_status(&self) -> CheckStatus {
+        CheckStatus::Failed
+    }
+
+    /// Convert to the shared Structural diagnostic vocabulary. Source spans
+    /// and JSON Pointers are deliberately left to the future Reader.
+    pub fn diagnostic(&self) -> Diagnostic {
+        let (code, message) = match self {
+            Self::DuplicateKey { .. } => (
+                Code::DuplicateKey,
+                "An object contains a duplicate decoded key.",
+            ),
+            Self::ResourceLimitExceeded { .. } => (
+                Code::ResourceLimitExceeded,
+                "A RawLiteral conversion resource limit was exceeded.",
+            ),
+            Self::AllocationFailed => (
+                Code::AllocationFailed,
+                "Memory allocation required for RawLiteral conversion failed.",
+            ),
+            Self::SizeOverflow | Self::InvalidDocument => (
+                Code::InternalError,
+                "RawLiteral conversion stopped because an internal processing invariant failed.",
+            ),
+        };
+        let mut diagnostic = Diagnostic::new(code, Stage::Structure, message)
+            .with_block(Operation::Load)
+            .with_detail(
+                "completion",
+                DetailValue::String(
+                    match self.completion() {
+                        ValidationCompletion::Complete => "complete",
+                        ValidationCompletion::Incomplete => "incomplete",
+                    }
+                    .to_owned(),
+                ),
+            );
+        match self {
+            Self::DuplicateKey { key } => {
+                diagnostic = diagnostic.with_detail("key", DetailValue::String(key.clone()));
+            }
+            Self::ResourceLimitExceeded {
+                kind,
+                maximum,
+                used,
+                requested,
+                observed,
+                span,
+            } => {
+                diagnostic = diagnostic
+                    .with_detail(
+                        "limit_kind",
+                        DetailValue::String(
+                            match kind {
+                                RawLiteralLimitKind::Nodes => "raw_literal_nodes",
+                                RawLiteralLimitKind::TextBytes => "raw_literal_text_bytes",
+                            }
+                            .to_owned(),
+                        ),
+                    )
+                    .with_detail("limit", DetailValue::U64(*maximum as u64))
+                    .with_detail("used", DetailValue::U64(*used as u64))
+                    .with_detail("requested", DetailValue::U64(*requested as u64))
+                    .with_detail("observed_at_least", DetailValue::U64(*observed as u64));
+                if let Some(span) = span {
+                    diagnostic =
+                        diagnostic.with_location(Location::default().with_source_span(*span));
+                }
+            }
+            Self::SizeOverflow | Self::AllocationFailed | Self::InvalidDocument => {}
+        }
+        diagnostic
+    }
+}
+
 impl From<TryReserveError> for RawLiteralBuildError {
     fn from(_: TryReserveError) -> Self {
         Self::AllocationFailed
     }
+}
+
+/// Kind of cumulative resource limit applied while converting JSON Values
+/// into owned RawLiterals.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+#[non_exhaustive]
+pub enum RawLiteralLimitKind {
+    Nodes,
+    TextBytes,
+}
+
+impl fmt::Display for RawLiteralLimitKind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Nodes => "node",
+            Self::TextBytes => "owned text byte",
+        })
+    }
+}
+
+/// Cumulative limits for JSON-to-owned RawLiteral conversion.
+///
+/// `max_total_text_bytes` counts number lexemes and decoded String/Object Key
+/// bytes. It is a logical data budget, not a bound on heap usage or RSS.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct RawLiteralLimits {
+    pub max_total_nodes: usize,
+    pub max_total_text_bytes: usize,
+}
+
+impl Default for RawLiteralLimits {
+    fn default() -> Self {
+        Self {
+            max_total_nodes: 1_000_000,
+            max_total_text_bytes: 64 * 1024 * 1024,
+        }
+    }
+}
+
+/// Transactional cumulative budget used by one higher-level read operation.
+/// A failed conversion leaves previously committed usage unchanged.
+#[derive(Clone, Debug)]
+pub(crate) struct RawLiteralBudget {
+    limits: RawLiteralLimits,
+    used_nodes: usize,
+    used_text_bytes: usize,
+}
+
+impl RawLiteralBudget {
+    pub(crate) const fn new(limits: RawLiteralLimits) -> Self {
+        Self {
+            limits,
+            used_nodes: 0,
+            used_text_bytes: 0,
+        }
+    }
+
+    #[allow(dead_code)] // The H.5 Reader consumes usage to form its report.
+    pub(crate) const fn used(&self) -> (usize, usize) {
+        (self.used_nodes, self.used_text_bytes)
+    }
+
+    fn begin(&self) -> RawLiteralBudgetTxn {
+        RawLiteralBudgetTxn {
+            limits: self.limits,
+            committed_nodes: self.used_nodes,
+            committed_text_bytes: self.used_text_bytes,
+            nodes: 0,
+            text_bytes: 0,
+        }
+    }
+}
+
+struct RawLiteralBudgetTxn {
+    limits: RawLiteralLimits,
+    committed_nodes: usize,
+    committed_text_bytes: usize,
+    nodes: usize,
+    text_bytes: usize,
+}
+
+impl RawLiteralBudgetTxn {
+    fn require_nodes(
+        &self,
+        additional: usize,
+        span: Option<SourceSpan>,
+    ) -> Result<(), RawLiteralBuildError> {
+        check_budget(
+            RawLiteralLimitKind::Nodes,
+            self.committed_nodes,
+            self.nodes,
+            additional,
+            self.limits.max_total_nodes,
+            span,
+        )
+    }
+
+    fn add_node(&mut self, span: Option<SourceSpan>) -> Result<(), RawLiteralBuildError> {
+        self.require_nodes(1, span)?;
+        self.nodes = self
+            .nodes
+            .checked_add(1)
+            .ok_or(RawLiteralBuildError::SizeOverflow)?;
+        Ok(())
+    }
+
+    fn require_text(
+        &self,
+        additional: usize,
+        span: Option<SourceSpan>,
+    ) -> Result<(), RawLiteralBuildError> {
+        check_budget(
+            RawLiteralLimitKind::TextBytes,
+            self.committed_text_bytes,
+            self.text_bytes,
+            additional,
+            self.limits.max_total_text_bytes,
+            span,
+        )
+    }
+
+    fn add_text(
+        &mut self,
+        additional: usize,
+        span: Option<SourceSpan>,
+    ) -> Result<(), RawLiteralBuildError> {
+        self.require_text(additional, span)?;
+        self.text_bytes = self
+            .text_bytes
+            .checked_add(additional)
+            .ok_or(RawLiteralBuildError::SizeOverflow)?;
+        Ok(())
+    }
+
+    fn commit(self, budget: &mut RawLiteralBudget) -> Result<(), RawLiteralBuildError> {
+        // These were checked on every reservation; retain checked arithmetic
+        // here so a future caller cannot turn accounting overflow into wrap.
+        let used_nodes = budget
+            .used_nodes
+            .checked_add(self.nodes)
+            .ok_or(RawLiteralBuildError::SizeOverflow)?;
+        let used_text_bytes = budget
+            .used_text_bytes
+            .checked_add(self.text_bytes)
+            .ok_or(RawLiteralBuildError::SizeOverflow)?;
+        budget.used_nodes = used_nodes;
+        budget.used_text_bytes = used_text_bytes;
+        Ok(())
+    }
+}
+
+fn check_budget(
+    kind: RawLiteralLimitKind,
+    committed: usize,
+    pending: usize,
+    additional: usize,
+    maximum: usize,
+    span: Option<SourceSpan>,
+) -> Result<(), RawLiteralBuildError> {
+    let Some(requested) = pending.checked_add(additional) else {
+        return Err(RawLiteralBuildError::SizeOverflow);
+    };
+    let Some(used) = committed.checked_add(pending) else {
+        return Err(RawLiteralBuildError::SizeOverflow);
+    };
+    let Some(total) = committed.checked_add(requested) else {
+        return Err(RawLiteralBuildError::SizeOverflow);
+    };
+    if total > maximum {
+        return Err(RawLiteralBuildError::ResourceLimitExceeded {
+            kind,
+            maximum,
+            used,
+            requested: additional,
+            observed: total,
+            span,
+        });
+    }
+    Ok(())
 }
 
 /// Read-only borrowed access to one value in a [`RawLiteral`].
@@ -253,12 +544,22 @@ impl RawLiteral {
         document: &JsonDocument<'_>,
         root: JsonNodeId,
     ) -> Result<Self, RawLiteralBuildError> {
+        let mut budget = RawLiteralBudget::new(RawLiteralLimits::default());
+        Self::from_json_subtree_with_budget(document, root, &mut budget)
+    }
+
+    pub(crate) fn from_json_subtree_with_budget(
+        document: &JsonDocument<'_>,
+        root: JsonNodeId,
+        budget: &mut RawLiteralBudget,
+    ) -> Result<Self, RawLiteralBuildError> {
         enum Task {
             Visit(JsonNodeId),
             FinishArray(usize),
             FinishObject(Vec<String>),
         }
 
+        let mut transaction = budget.begin();
         let mut tasks = Vec::new();
         tasks.try_reserve(1)?;
         tasks.push(Task::Visit(root));
@@ -271,20 +572,24 @@ impl RawLiteral {
                     let node = document
                         .node(id)
                         .ok_or(RawLiteralBuildError::InvalidDocument)?;
+                    transaction.add_node(Some(node.span))?;
                     match &node.value {
                         JsonValue::Null => push_node(&mut nodes, &mut completed, RawNode::Null)?,
                         JsonValue::Bool(value) => {
                             push_node(&mut nodes, &mut completed, RawNode::Bool(*value))?
                         }
                         JsonValue::Number(value) => {
+                            transaction.add_text(value.as_str().len(), Some(node.span))?;
                             let number = JsonNumberToken::try_from_validated(*value)?;
                             push_node(&mut nodes, &mut completed, RawNode::Number(number))?;
                         }
                         JsonValue::String(value) => {
+                            transaction.add_text(value.len(), Some(node.span))?;
                             let string = try_clone_str(value.as_ref())?;
                             push_node(&mut nodes, &mut completed, RawNode::String(string))?;
                         }
                         JsonValue::Array(children) => {
+                            transaction.require_nodes(children.len(), Some(node.span))?;
                             tasks.try_reserve(
                                 children
                                     .len()
@@ -297,6 +602,7 @@ impl RawLiteral {
                             }
                         }
                         JsonValue::Object(members) => {
+                            transaction.require_nodes(members.len(), Some(node.span))?;
                             let mut order = Vec::new();
                             order.try_reserve_exact(members.len())?;
                             order.extend(0..members.len());
@@ -304,6 +610,12 @@ impl RawLiteral {
                                 members[*left].key.cmp(&members[*right].key)
                             });
                             let mut keys = Vec::new();
+                            for index in order.iter().copied() {
+                                transaction.add_text(
+                                    members[index].key.len(),
+                                    Some(members[index].key_span),
+                                )?;
+                            }
                             keys.try_reserve_exact(members.len())?;
                             for index in order.iter().copied() {
                                 keys.push(try_clone_str(members[index].key.as_ref())?);
@@ -351,6 +663,7 @@ impl RawLiteral {
         if completed.len() != 1 || completed[0].0.checked_add(1) != Some(nodes.len()) {
             return Err(RawLiteralBuildError::InvalidDocument);
         }
+        transaction.commit(budget)?;
         Ok(Self { nodes })
     }
 }
@@ -516,6 +829,15 @@ pub(crate) fn raw_literal_from_json(
     root: JsonNodeId,
 ) -> Result<RawLiteral, RawLiteralBuildError> {
     RawLiteral::from_json_subtree(document, root)
+}
+
+#[allow(dead_code)] // Reserved for the H.5 Reader's shared per-read budget.
+pub(crate) fn raw_literal_from_json_with_budget(
+    document: &JsonDocument<'_>,
+    root: JsonNodeId,
+    budget: &mut RawLiteralBudget,
+) -> Result<RawLiteral, RawLiteralBuildError> {
+    RawLiteral::from_json_subtree_with_budget(document, root, budget)
 }
 
 #[cfg(test)]

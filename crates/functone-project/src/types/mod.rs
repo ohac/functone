@@ -13,5 +13,6 @@ pub use logical_id::{LogicalId, LogicalIdError};
 pub use number_token::{JsonNumberRef, JsonNumberToken, NumberTokenError};
 pub use rational::{Rational, RationalError, RationalParseError, parse_rational};
 pub use raw_literal::{
-    RawArrayIter, RawLiteral, RawLiteralBuildError, RawLiteralKind, RawLiteralRef, RawObjectIter,
+    RawArrayIter, RawLiteral, RawLiteralBuildError, RawLiteralKind, RawLiteralLimitKind,
+    RawLiteralLimits, RawLiteralRef, RawObjectIter,
 };

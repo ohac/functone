@@ -53,10 +53,30 @@ them as implementation defects. No `n_` input was accepted. The `i_` outcomes
 are reported as counts only; they are not treated as a normative pass/fail
 classification.
 
-No resource-limit outcome occurred in this corpus under the provisional
-defaults. These values are implementation settings only; H.2f owns final
-limits. The suite does not prove behavior for arbitrary input, allocation
-failure, or all Native/WASM equivalence cases.
+No resource-limit outcome occurred in this corpus under the initial limits.
+The corpus does not prove behavior for arbitrary input or allocation failure.
+
+## H.2f final regression
+
+The same pinned revision was rerun for H.2f after finalizing `JsonLimits`, on
+Native and under Wasmtime 51.0.0/WASI. Both runs produced the same class counts
+and classifications as above:
+
+- `y_`: 95 total, 93 accepted and the same two documented duplicate-key
+  rejections; no other Functone-specific difference.
+- `n_`: all 188 rejected.
+- `i_`: 10 accepted and 25 rejected, with the suite's implementation-defined
+  classification.
+- No resource-limit case was encountered under the initial defaults.
+
+The Native command was
+`FUNCTONE_JSON_TEST_SUITE=/tmp/json-test-suite cargo test -p functone-project optional_json_test_suite_corpus -- --nocapture`.
+The WASI test binary was run under Wasmtime with `/tmp` preopened and the same
+environment variable. The test printed identical counts and the same exact
+two strict-duplicate filenames. This is a comparison of the fixed corpus,
+not a proof of equivalence for every input or target allocation outcome.
+Initial defaults and performance observations are in
+[`H2F_RESOURCE_LIMITS.md`](H2F_RESOURCE_LIMITS.md).
 
 ## Parser comparison context
 

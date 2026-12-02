@@ -263,6 +263,51 @@ selected.
 
 ## Upstream references
 
+## H.2f re-comparison and performance sample
+
+The isolated candidates were re-run at their original lockfile versions and
+features; no production dependency changed. The timing harness is an ignored
+release test, `h2f_candidate_parser_timing_fixture`, and is reproduced with:
+
+```sh
+cargo test --manifest-path experiments/json-parser-poc/Cargo.toml --locked --release h2f_candidate_parser_timing_fixture -- --ignored --nocapture
+```
+
+It parses the same deterministic 100,000-event-like JSON text (7,877,781
+bytes, 600,001 JSON Values) three times per candidate in two fresh test
+processes. Local run timings in microseconds were:
+
+| Candidate | Three-run values | Median |
+|---|---:|---:|
+| `json-syntax 0.12.5` + Value/CodeMap | 235,434; 162,355; 153,110; 248,768; 158,436; 156,082 | 160,395.5 |
+| `serde_json 1.0.154` + `Value` | 135,501; 91,775; 90,623; 139,311; 93,058; 94,541 | 93,799.5 |
+
+These are exploratory timings, not benchmark guarantees. They differ from
+Functone's work: `json-syntax` builds a CodeMap and a parser Value, while the
+serde Value collapses duplicate keys and does not retain spans or original
+number spelling. In the same release harness, Functone parsed that fixture in
+approximately 123 ms and converted it to RawLiteral in approximately 98–112
+ms, additionally checking decoded-key duplicates, keeping spans and exact
+number lexemes, and constructing the owned normalized arena. This is not an
+apples-to-apples ranking: Functone's parser+RawLiteral combined work is about
+221–235 ms in those observations. No candidate meets the parser-time cap and
+combined duplicate/span/lexeme requirements through the candidate APIs. The
+original choice of the in-house parser remains justified by behavior and
+limit placement, not by speed.
+
+Separate direct-test-process peak RSS readings were 147,120 KiB for the
+Functone multi-fixture harness and 181,832 KiB for the POC candidate harness.
+Python `resource.getrusage(RUSAGE_CHILDREN).ru_maxrss` measured each process.
+These harnesses do not have identical allocation lifetimes, and the readings
+include source generation and test runtime; they are contextual measurements,
+not a fair memory comparison or an allocation breakdown. Both measurements
+ran in Release on Linux x86_64 (AMD Ryzen 9 5900X, NixOS kernel 6.18.64), Rust
+1.85.1. Wasmtime was 51.0.0. Browser/WASM runtime performance was not measured.
+
+The final pinned JSONTestSuite run is documented in `docs/JSON_TEST_SUITE.md`.
+Native and WASI outcomes retained the H.2a counts and the two known strict
+duplicate-key differences.
+
 - [`json-syntax 0.12.5` package metadata and source](https://crates.io/crates/json-syntax/0.12.5)
 - [`json-syntax` 0.12.5 manifest](https://raw.githubusercontent.com/timothee-haudebourg/json-syntax/v0.12.5/Cargo.toml)
 - [`json-syntax` 0.12.5 parser source](https://github.com/timothee-haudebourg/json-syntax/tree/v0.12.5/src)

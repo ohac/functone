@@ -162,8 +162,8 @@ The second form imports a supplied file. Conversion and loss rules are in
 M5.1 establishes the project serialization policy: JSON is the sole standard
 project format, shared by Native and WASM. The format is declarative; external
 programs may generate project JSON but are not evaluated by Functone. H.1
-added `functone-project` with the shared Diagnostic foundation; H.2b–H.2d add
-validated base types. H.2d uses `functone-math` for the same Rational type
+added `functone-project` with the shared Diagnostic foundation; H.2 adds the
+strict parser and validated base types. H.2d uses `functone-math` for the same Rational type
 exposed by `functone-seq`. No Project Data Model, serializer, JSON Schema
 file/generator, or CLI/WASM Project API has been implemented. The Project Data
 Model and the Draft 2020-12 Schema generation/validation policy are specified;
@@ -204,7 +204,7 @@ and [open questions](docs/OPEN_QUESTIONS.md). These are design decisions only:
 Catalog implementation/lowering, Schema generation/publication, and Project
 serialization remain future work. H.1 adds the portable `functone-project`
 Diagnostic foundation. H.2a adds its private strict JSON Lexer and iterative
-Parser, borrowed post-order Arena, duplicate-key Diagnostics and provisional
+Parser, borrowed post-order Arena, duplicate-key Diagnostics and configurable
 parse-time resource limits. H.2b adds validated number token types, strict
 32-bit JSON Number and 64-bit decimal String conversions, and `LogicalId`.
 H.2c adds finite binary64 values with signed-zero/subnormal preservation and
@@ -214,6 +214,13 @@ the owned, normalized RawLiteral arena for eligible unresolved literal values,
 preserving number lexemes and decoded strings while sorting object keys by
 UTF-8 bytes. The Project Data Model/Reader, full validation, canonical writer,
 CLI/WASM integration and rendering remain unimplemented.
+H.2f sets shared Native/WASM defaults (64 MiB input, depth 128, 4,096-byte
+Number, 8 MiB raw String token and 1,000,000 JSON Nodes), exposes `JsonLimits`,
+and adds a transactional cumulative RawLiteral budget (1,000,000 Nodes and
+64 MiB logical owned text). These are read-side processing limits, not
+Project-format grammar constraints or heap-use guarantees. H.2 and its
+cross-target/test evidence are complete as the JSON/base-type foundation;
+Project Reader and Writer work remains future scope.
 Project Format version compatibility, strict handling of unknown structures,
 and explicit Migration policy are documented in
 [PROJECT_FORMAT.md](docs/PROJECT_FORMAT.md); v1 is not yet frozen and no

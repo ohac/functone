@@ -3,6 +3,7 @@ use serde::de::{MapAccess, Visitor};
 use serde::{Deserialize, Deserializer};
 use serde_json::Number;
 use std::fmt;
+use std::time::Instant;
 
 const LEXICAL_NUMBERS: &[&str] = &[
     "0",
@@ -417,4 +418,39 @@ fn object_helper_keeps_ordered_duplicate_entries() {
         json_syntax::object::Entry::new("a".into(), Value::Boolean(true)),
     ]);
     assert_eq!(object.entries().len(), 2);
+}
+
+#[test]
+#[ignore = "H.2f comparison timing; run explicitly in release mode"]
+fn h2f_candidate_parser_timing_fixture() {
+    let mut source = String::with_capacity(6_800_000);
+    source.push('[');
+    for index in 0..100_000usize {
+        if index != 0 {
+            source.push(',');
+        }
+        source.push_str(&format!(
+            "{{\"id\":\"note{index}\",\"start\":{index},\"duration\":\"1/4\",\"velocity\":1.0,\"active\":true}}"
+        ));
+    }
+    source.push(']');
+    for round in 0..3 {
+        let start = Instant::now();
+        let (value, _code_map) = Value::parse_str(&source).unwrap();
+        let syntax_elapsed = start.elapsed();
+        let syntax_nodes = value.volume();
+        drop(value);
+
+        let start = Instant::now();
+        let value: serde_json::Value = serde_json::from_str(&source).unwrap();
+        let serde_elapsed = start.elapsed();
+        assert!(value.is_array());
+        eprintln!(
+            "H2F_CANDIDATE round={round} fixture=event_like_100k input_bytes={} json_syntax_nodes={syntax_nodes} json_syntax_us={} serde_json_us={}",
+            source.len(),
+            syntax_elapsed.as_micros(),
+            serde_elapsed.as_micros(),
+        );
+        drop(value);
+    }
 }

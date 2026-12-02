@@ -1650,3 +1650,75 @@ mod tests {
         assert!(n_mismatches.is_empty(), "accepted invalid cases");
     }
 }
+
+#[cfg(test)]
+mod h2f_transcript_tests {
+    use super::*;
+
+    #[test]
+    fn parser_resource_limit_result_has_a_stable_cross_target_transcript() {
+        fn feed(digest: &mut u64, bytes: &[u8]) {
+            for byte in bytes {
+                *digest ^= u64::from(*byte);
+                *digest = digest.wrapping_mul(0x0000_0100_0000_01b3);
+            }
+        }
+        fn u64_field(digest: &mut u64, value: usize) {
+            feed(digest, &u64::try_from(value).unwrap().to_le_bytes());
+        }
+        fn bytes_field(digest: &mut u64, bytes: &[u8]) {
+            u64_field(digest, bytes.len());
+            feed(digest, bytes);
+        }
+
+        let source = b"null";
+        let limits = JsonLimits {
+            max_nodes: 0,
+            ..JsonLimits::default()
+        };
+        let error = parse_json(source, limits).unwrap_err();
+        assert_eq!(error.kind, JsonErrorKind::ResourceLimitExceeded);
+        assert_eq!(error.check_status(), CheckStatus::Failed);
+        assert_eq!(error.completion(), ValidationCompletion::Incomplete);
+        let limit = error.limit.unwrap();
+        assert_eq!(limit.kind, LimitKind::NodeCount);
+        assert_eq!((limit.maximum, limit.observed), (0, 1));
+        let diagnostic = error.diagnostic();
+        assert_eq!(diagnostic.code, Code::ResourceLimitExceeded);
+        assert_eq!(diagnostic.stage, Stage::Parse);
+        assert_eq!(diagnostic.blocks, [Operation::Load].into());
+        assert_eq!(
+            diagnostic
+                .location
+                .as_ref()
+                .and_then(|location| location.pointer.as_ref())
+                .unwrap()
+                .segments()
+                .len(),
+            0
+        );
+
+        let mut digest = 0xcbf2_9ce4_8422_2325_u64;
+        feed(&mut digest, &[0x20]);
+        bytes_field(&mut digest, source);
+        bytes_field(&mut digest, diagnostic.code.id().as_bytes());
+        feed(&mut digest, &[0]); // Parse Stage.
+        feed(&mut digest, &[1]); // Failed.
+        feed(&mut digest, &[1]); // Incomplete.
+        feed(&mut digest, &[1]); // LimitKind::NodeCount.
+        u64_field(&mut digest, limit.maximum);
+        u64_field(&mut digest, limit.observed);
+        match error.span {
+            Some(span) => {
+                feed(&mut digest, &[1]);
+                u64_field(&mut digest, span.start());
+                u64_field(&mut digest, span.end());
+            }
+            None => feed(&mut digest, &[0]),
+        }
+        let pointer = error.pointer.as_ref().unwrap();
+        feed(&mut digest, &[1]); // Pointer is present.
+        u64_field(&mut digest, pointer.segments().len());
+        assert_eq!(digest, 0xd0b8_76a9_0f8f_173d);
+    }
+}

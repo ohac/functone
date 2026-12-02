@@ -296,7 +296,7 @@ can borrow it, while escaped strings/keys own decoded text.
 
 H.2b exposes `JsonNumberRef` and `JsonNumberToken` as validated primitive
 types. They preserve the exact number spelling, compare and hash by that
-spelling, and do not impose the Parser's provisional token limit. The internal
+spelling, and do not impose the Parser's configured token limit. The internal
 Arena stores a `JsonNumberRef` made from the Lexer-validated lexeme, avoiding a
 second scan. i32/u32 conversions accept only JSON integer-token spellings;
 i64/u64 conversions accept only decoded ASCII decimal strings. Signed integer
@@ -308,14 +308,25 @@ such as a positive sample rate. Project Data Model, Reader and structural
 Diagnostic generation remain later work.
 
 Input, number-token, string-token, container-depth and JSON-Node limits are
-applied during parsing. Current defaults (64 MiB input, depth 128, 4,096-byte
-number, 8 MiB string and 1,000,000 Nodes) are provisional implementation
-values only; final defaults belong to H.2f. A Node is budgeted at the start of
-every JSON Value, including an unfinished container, and is not charged again
-when that container closes. Resource-limit and detected allocation failures
-are distinct from malformed JSON. Parse errors map to structured Parse-stage
-Diagnostics blocking `load`; syntax failures are complete parse conclusions,
-while a resource or allocation interruption is incomplete.
+applied during parsing. H.2f sets the initial shared Native/WASM `JsonLimits`
+defaults to 64 MiB input, depth 128, 4,096-byte Number token, 8 MiB raw
+String token and 1,000,000 JSON Value Nodes. The public settings struct uses
+`usize`; Hosts may explicitly override values. All caps are inclusive and zero
+means a zero cap, never unlimited. They are reader processing controls, not
+Project grammar restrictions, Schema fields or Render Key inputs.
+
+Input bytes are counted before UTF-8 validation, including whitespace and any
+BOM bytes. Container depth counts simultaneously open arrays/objects; scalars
+consume no depth. Number length counts the original token bytes. String length
+counts original token bytes including quotes and escapes, for both values and
+Object Keys. JSON Nodes include the root, scalars and containers and are
+charged when each Value begins; Object Keys and closing tokens are excluded.
+The parser checks input size before UTF-8 validation, token lengths during
+lexing, depth before opening a Frame, and Node count before beginning a Value.
+Resource-limit and detected allocation failures are distinct from malformed
+JSON. Parse errors map to structured, non-suppressible Parse-stage Diagnostics
+blocking `load`; syntax failures are complete parse conclusions, while a
+resource or allocation interruption is incomplete.
 
 H.2c adds the public `FiniteF64` base type. It uses Rust's standard
 `str::parse::<f64>()` conversion, with round-to-nearest, ties-to-even
@@ -362,8 +373,34 @@ and object input orders normalize to the same RawLiteral. This does not define
 writer indentation, line endings, or the full canonical Project writer; those
 remain H.6 work. RawLiteral stores no source span or JSON Pointer. Its arena,
 Node IDs, and parser conversion remain internal; callers receive validated
-constructors and a read-only `RawLiteralRef`. H.2f still owns final resource
-defaults and complete Diagnostic integration.
+constructors and a read-only `RawLiteralRef`.
+
+H.2f adds a separate public `RawLiteralLimits`, initially 1,000,000 cumulative
+owned Nodes and 64 MiB cumulative logical owned text bytes. The text total
+counts exact Number lexemes and decoded UTF-8 String/Object Key bytes, not JSON
+escape spelling, capacity, fixed node storage or allocator overhead. It is
+not a heap/RSS guarantee. A crate-private budget can be shared across subtree
+conversions. Each conversion checks prior committed and local pending usage;
+only a fully built valid RawLiteral commits both counters. Failure discards
+its pending counters and leaves earlier successful use unchanged. Node and
+text limits are independent of JSON parse limits and are not implicit limits
+on public base-type or RawLiteral construction.
+
+RawLiteral conversion limit errors carry the limit kind, maximum, prior use,
+requested additional amount and an observed lower bound. In Structure Stage,
+resource and allocation failures map to non-suppressible
+`resource_limit_exceeded` and `allocation_failed`; processing is incomplete.
+Duplicate-key rejection is conclusive and complete. Internal document or
+capacity invariant failures map to non-suppressible `internal_error`, not
+`invalid_json`. The Registry permits these shared codes in Parse and Structure
+as applicable. Diagnostic retention limits affect only retained details and
+do not change Stage failure or Completion; Resource Limits stop processing.
+Project-field locations and complete Reader reports remain H.5 work.
+
+H.2 is complete as the JSON Parser and validated base-type foundation. Its
+limits are initial implementation defaults, not permanent Project Format
+constraints. H.2 completion does not mean the Project Data Model, Reader,
+Semantic Validation or H.6 writer is implemented.
 
 Tagged unions remain explicitly tagged by `kind`. Schema `oneOf` branches
 constrain each variant's fields and reject fields belonging to another
@@ -479,8 +516,9 @@ loading are M5.2 design/implementation work. M5.1 is not complete.
 
 The F.1–F.8.3 Data Model and G.1–G.3 validation, compatibility and diagnostic
 design decisions are documented, including the integrated fixture and Schema
-contract. This does not complete M5.1: H implementation work, Project Data
-Model code, and Runtime/host integration remain outstanding.
+contract. H.2 is complete as the JSON/base-type foundation. This does not
+complete M5.1: H.3–H.9 implementation, Project Data Model code, and
+Runtime/host integration remain outstanding.
 
 ## Graph Definition, Node and Port
 

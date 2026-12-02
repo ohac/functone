@@ -29,12 +29,12 @@ Before project milestones:
   Migration; do not add a Migration Framework while v1 is the only version.
   Generated Schema production, deterministic regeneration and CI consistency
   checks also remain implementation work.
-- H.2f final resource defaults and Project Reader/Diagnostic integration.
-  H.2e's Raw Literal representation and preservation rules are implemented.
-  H.2a's strict Lexer,
-  iterative Parser, post-order Arena and decoded-key duplicate detection, and
-  H.2b's strict typed numeric conversions/common LogicalId are implemented;
-  external suite results are in `docs/JSON_TEST_SUITE.md`.
+- H.2 is complete as the JSON/base-type foundation. The finalized initial
+  Parser and RawLiteral processing limits, transaction semantics and shared
+  Diagnostic mapping are recorded in `docs/DECISIONS.md` and
+  `docs/PROJECT_FORMAT.md`. Project Reader fields/locations and complete
+  Project-level Validation Report generation remain H.5 work. H.2 completion
+  does not complete M5.1 or freeze Project Format v1.
 - M5.2 manifest/resolved-project model and physical multi-file loading.
 - Remaining component-specific JSON field order and numeric type selection
   outside the initial Primitive Operation Catalog. Root and Graph/Parameter
