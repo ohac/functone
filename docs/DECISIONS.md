@@ -578,6 +578,20 @@
   results that are infinite; accept underflow, preserve its sign bit, and keep
   finite subnormals. `FiniteF64` is finite-only, bit-equal/hashed, and ordered
   by `total_cmp`; semantic numeric constraints use ordinary numeric comparison.
+- H.2e represents eligible unresolved literals as an owned, flat post-order
+  `RawLiteral` arena. It stores all six JSON value kinds, keeps Number token
+  spelling exact, and owns decoded String and object-key text. Arrays preserve
+  order; Object members sort by decoded UTF-8 byte order, making the complete
+  arena canonical for structurally equal raw values. Equality and Hash are
+  structural over that representation; Number spellings remain distinct.
+  Subtree conversion is iterative, source-independent, and retains neither
+  SourceSpan nor JSON Pointer. Public construction validates duplicate keys;
+  callers only receive read-only views, while Arena and Node IDs stay private.
+  Number tokens are emitted as stored, strings use the shared JSON escaping
+  policy, arrays retain order and Objects use the stated key order. This
+  records preservation rules only; the production writer and formatting
+  remain H.6. RawLiteral does not widen acceptance of unknown Operations,
+  Binding kinds or Project structures, and validation never mutates it.
   The standard writer spelling and canonical JSON output remain H.6 decisions.
 - H.2d creates `functone-math` as a standard-library-only shared numeric crate
   and moves the existing normalized `Rational` and `RationalError` there

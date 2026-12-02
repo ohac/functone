@@ -1,13 +1,13 @@
 //! Internal JSON lexical support. This module is deliberately not public.
 
-mod error;
+pub(crate) mod error;
 mod lexer;
-mod limits;
+pub(crate) mod limits;
 pub(crate) mod number;
-mod parser;
+pub(crate) mod parser;
 mod string;
 mod token;
-mod value;
+pub(crate) mod value;
 
 #[cfg(test)]
 mod tests;

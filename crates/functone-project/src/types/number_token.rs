@@ -79,6 +79,19 @@ impl JsonNumberToken {
         self.0
     }
 
+    /// Copy a lexeme already validated by the JSON parser without rescanning it.
+    /// Used by the H.2e RawLiteral owning conversion and later Project Reader.
+    #[allow(dead_code)]
+    pub(crate) fn try_from_validated(
+        number: JsonNumberRef<'_>,
+    ) -> Result<Self, std::collections::TryReserveError> {
+        let text = number.as_str();
+        let mut owned = String::new();
+        owned.try_reserve_exact(text.len())?;
+        owned.push_str(text);
+        Ok(Self(owned))
+    }
+
     pub fn to_i32(&self) -> Result<i32, IntegerError> {
         self.as_number_ref().to_i32()
     }

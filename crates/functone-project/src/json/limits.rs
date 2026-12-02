@@ -3,12 +3,12 @@
 /// Input, token, depth and node caps are provisional implementation settings;
 /// final Project Format defaults are deferred to H.2f.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) struct JsonLimits {
-    pub(super) max_input_bytes: usize,
-    pub(super) max_depth: usize,
-    pub(super) max_number_bytes: usize,
-    pub(super) max_string_bytes: usize,
-    pub(super) max_nodes: usize,
+pub(crate) struct JsonLimits {
+    pub(crate) max_input_bytes: usize,
+    pub(crate) max_depth: usize,
+    pub(crate) max_number_bytes: usize,
+    pub(crate) max_string_bytes: usize,
+    pub(crate) max_nodes: usize,
 }
 
 impl Default for JsonLimits {

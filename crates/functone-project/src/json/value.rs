@@ -4,23 +4,23 @@ use crate::diagnostic::SourceSpan;
 use crate::types::JsonNumberRef;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
-pub(super) struct JsonNodeId(pub(super) usize);
+pub(crate) struct JsonNodeId(pub(crate) usize);
 
 impl JsonNodeId {
-    pub(super) const fn index(self) -> usize {
+    pub(crate) const fn index(self) -> usize {
         self.0
     }
 }
 
 #[derive(Debug)]
-pub(super) struct JsonDocument<'a> {
+pub(crate) struct JsonDocument<'a> {
     source: &'a str,
     nodes: Vec<JsonNode<'a>>,
     root: JsonNodeId,
 }
 
 impl<'a> JsonDocument<'a> {
-    pub(super) fn new(source: &'a str, nodes: Vec<JsonNode<'a>>, root: JsonNodeId) -> Self {
+    pub(crate) fn new(source: &'a str, nodes: Vec<JsonNode<'a>>, root: JsonNodeId) -> Self {
         Self {
             source,
             nodes,
@@ -28,15 +28,15 @@ impl<'a> JsonDocument<'a> {
         }
     }
 
-    pub(super) fn source(&self) -> &'a str {
+    pub(crate) fn source(&self) -> &'a str {
         self.source
     }
 
-    pub(super) const fn root(&self) -> JsonNodeId {
+    pub(crate) const fn root(&self) -> JsonNodeId {
         self.root
     }
 
-    pub(super) fn node(&self, id: JsonNodeId) -> Option<&JsonNode<'a>> {
+    pub(crate) fn node(&self, id: JsonNodeId) -> Option<&JsonNode<'a>> {
         self.nodes.get(id.index())
     }
 
@@ -57,13 +57,13 @@ impl<'a> JsonDocument<'a> {
 }
 
 #[derive(Debug)]
-pub(super) struct JsonNode<'a> {
-    pub(super) span: SourceSpan,
-    pub(super) value: JsonValue<'a>,
+pub(crate) struct JsonNode<'a> {
+    pub(crate) span: SourceSpan,
+    pub(crate) value: JsonValue<'a>,
 }
 
 #[derive(Debug)]
-pub(super) enum JsonValue<'a> {
+pub(crate) enum JsonValue<'a> {
     Null,
     Bool(bool),
     Number(JsonNumberRef<'a>),
@@ -73,8 +73,8 @@ pub(super) enum JsonValue<'a> {
 }
 
 #[derive(Clone, Debug)]
-pub(super) struct JsonMember<'a> {
-    pub(super) key: Cow<'a, str>,
-    pub(super) key_span: SourceSpan,
-    pub(super) value: JsonNodeId,
+pub(crate) struct JsonMember<'a> {
+    pub(crate) key: Cow<'a, str>,
+    pub(crate) key_span: SourceSpan,
+    pub(crate) value: JsonNodeId,
 }

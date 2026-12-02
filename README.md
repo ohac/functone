@@ -209,9 +209,11 @@ parse-time resource limits. H.2b adds validated number token types, strict
 32-bit JSON Number and 64-bit decimal String conversions, and `LogicalId`.
 H.2c adds finite binary64 values with signed-zero/subnormal preservation and
 standard-library conversion. H.2d extracts shared Rational arithmetic into
-`functone-math` and implements Project fraction-string conversion. The Project
-Data Model/Reader, Raw Literal, validation, serialization, CLI/WASM integration
-and rendering remain unimplemented.
+`functone-math` and implements Project fraction-string conversion. H.2e adds
+the owned, normalized RawLiteral arena for eligible unresolved literal values,
+preserving number lexemes and decoded strings while sorting object keys by
+UTF-8 bytes. The Project Data Model/Reader, full validation, canonical writer,
+CLI/WASM integration and rendering remain unimplemented.
 Project Format version compatibility, strict handling of unknown structures,
 and explicit Migration policy are documented in
 [PROJECT_FORMAT.md](docs/PROJECT_FORMAT.md); v1 is not yet frozen and no

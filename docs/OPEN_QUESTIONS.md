@@ -29,8 +29,9 @@ Before project milestones:
   Migration; do not add a Migration Framework while v1 is the only version.
   Generated Schema production, deterministic regeneration and CI consistency
   checks also remain implementation work.
-- H.2e–H.2f Raw Literal representation, final resource defaults and
-  Project Reader/Diagnostic integration. H.2a's strict Lexer,
+- H.2f final resource defaults and Project Reader/Diagnostic integration.
+  H.2e's Raw Literal representation and preservation rules are implemented.
+  H.2a's strict Lexer,
   iterative Parser, post-order Arena and decoded-key duplicate detection, and
   H.2b's strict typed numeric conversions/common LogicalId are implemented;
   external suite results are in `docs/JSON_TEST_SUITE.md`.
@@ -63,8 +64,9 @@ Before project milestones:
 - H.2b's typed JSON number conversions and common LogicalId are implemented.
   H.2c's finite f64 type and conversion are implemented. Its deterministic
   10,000-case round-trip transcript is checked identically in Native and WASI.
-  H.2d's shared Rational type and Project parser are implemented; unresolved
-  Literal design remains open H.2e work. Parser errors have a private
+  H.2d's shared Rational type and Project parser are implemented. H.2e adds
+  the owned post-order RawLiteral representation and preservation rules; H.6
+  still owns the writer. Parser errors have a private
   structured conversion to Parse-stage Diagnostics; Project-specific
   unknown-field/variant validation remains H.5.
 - Shared canonicalization API boundaries between Rust Native and WASM and

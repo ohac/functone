@@ -343,9 +343,27 @@ Unreduced fractions are accepted and normalized by `Rational::new`. The shared
 type maintains reduced `i64/u64` form with zero as `0/1`, supports exact
 ordering and displays normalized `numerator/denominator` text. Text parsing is
 kept in `functone-project`; the math crate knows neither JSON nor this grammar.
-Semantic positivity and parser resource limits remain separate. H.2e–H.2f
-remain responsible for Raw Literal types, finalized limit policy and Project
-Reader/validation integration.
+Semantic positivity and parser resource limits remain separate. H.2e adds an
+owned `RawLiteral` for known literal values whose expected type is unresolved.
+It is a normalized post-order arena, with exact number lexemes, decoded strings
+and object keys, array order preserved, and object members ordered by decoded
+UTF-8 bytes. It does not make unknown Operations, Binding kinds, or Project
+structures readable; those remain structural errors. Raw literals are only
+used at locations allowed by the model, including eligible unresolved graph
+or parameter references. Type validation reads the value without rewriting
+it.
+
+Raw Literal preservation/save rules are: Null and Boolean are unchanged;
+Number keeps its original JSON number token spelling; String and object Key
+use decoded text with the common JSON string escaping policy; Arrays keep
+element order; Objects use decoded UTF-8 byte key order. Thus `1`, `1.0`,
+`1e0`, and `-0` remain distinct raw numbers, while equivalent string escapes
+and object input orders normalize to the same RawLiteral. This does not define
+writer indentation, line endings, or the full canonical Project writer; those
+remain H.6 work. RawLiteral stores no source span or JSON Pointer. Its arena,
+Node IDs, and parser conversion remain internal; callers receive validated
+constructors and a read-only `RawLiteralRef`. H.2f still owns final resource
+defaults and complete Diagnostic integration.
 
 Tagged unions remain explicitly tagged by `kind`. Schema `oneOf` branches
 constrain each variant's fields and reject fields belonging to another

@@ -149,8 +149,9 @@ new formal roadmap milestones:
      conversions, and common LogicalId (complete).
    - H.2c — Finite binary64 conversion, signed zero and subnormals (complete).
    - H.2d — Shared Rational type and Project fraction-string conversion (complete).
-   - H.2e–H.2f — Raw Literal, final resource caps, Diagnostics and integration
-     (pending).
+   - H.2e — Owned Raw Literal arena, subtree conversion and preservation rules
+     (complete; canonical Project writer remains H.6).
+   - H.2f — Final resource caps, Diagnostics and integration (pending).
 3. **H.3 — Project Data Model.** Implement Project, graph, sequence, target,
    asset, tuning, tempo and binding structures.
 4. **H.4 — Operation Catalog.** Implement the Project operation metadata and

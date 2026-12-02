@@ -62,7 +62,7 @@ impl JsonError {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) enum JsonErrorKind {
+pub(crate) enum JsonErrorKind {
     InvalidUtf8,
     UnexpectedBom,
     UnexpectedCharacter,

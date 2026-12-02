@@ -24,6 +24,7 @@ pub use diagnostic::{
 
 pub use types::{
     FiniteF64, FloatError, IntegerError, JsonNumberRef, JsonNumberToken, LogicalId, LogicalIdError,
-    NumberTokenError, Rational, RationalError, RationalParseError, parse_i64_decimal,
-    parse_rational, parse_u64_decimal,
+    NumberTokenError, Rational, RationalError, RationalParseError, RawLiteral,
+    RawLiteralBuildError, RawLiteralKind, RawLiteralRef, parse_i64_decimal, parse_rational,
+    parse_u64_decimal,
 };

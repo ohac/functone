@@ -234,8 +234,16 @@ re-export/use that same type; seq keeps its existing public import path. The
 Project-only fraction parser reuses strict integer conversion and delegates
 normalization to `Rational::new`. Project depends on math, while math depends
 on no other Functone crate; Project has no DSP, MIDI or seq dependency. Typed
-Project parsing/validation, Raw Literal, canonical serialization, Schema
-generation and host/CLI integration remain future work.
+Project parsing/validation, canonical serialization, Schema generation and
+host/CLI integration remain future work. H.2e adds an owned flat `RawLiteral`
+arena with canonical depth-first post-order storage. It owns exact JSON number
+lexemes and decoded strings/keys; arrays preserve order and object keys sort by
+decoded UTF-8 bytes. Conversion from a parsed subtree is iterative and does
+not retain the source, SourceSpan, JSON Pointer, or parser Node IDs. The type
+is available only for known literals whose expected type is unresolved under
+the existing format rules; it does not accept unknown Operations or unknown
+Project structure. Its read API is a read-only view. These preservation rules
+inform H.6, but no production JSON writer is implemented here.
 
 ### Numeric serialization and normalization
 

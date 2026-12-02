@@ -24,8 +24,8 @@ thread_local! {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub(super) struct JsonParseError {
-    pub(super) kind: JsonErrorKind,
+pub(crate) struct JsonParseError {
+    pub(crate) kind: JsonErrorKind,
     pub(super) span: Option<SourceSpan>,
     pub(super) pointer: Option<JsonPointer>,
     pub(super) limit: Option<LimitExceeded>,
@@ -338,7 +338,7 @@ struct Parser<'a> {
     root: Option<JsonNodeId>,
 }
 
-pub(super) fn parse_json(
+pub(crate) fn parse_json(
     input: &[u8],
     limits: JsonLimits,
 ) -> Result<JsonDocument<'_>, JsonParseError> {
