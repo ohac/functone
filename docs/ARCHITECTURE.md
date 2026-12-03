@@ -35,8 +35,10 @@ root Project data. Component structures and the Operation Catalog are now
 specified. H.3a and H.3b implement the shared model contracts, typed IDs, fixed
 Project Format version constant, and root metadata, settings and defaults
 value types. The aggregate `Project` and its six root definition maps remain
-assigned to H.3i; domain definition types follow in H.3c–H.3h. Parsing,
-semantic compilation and Migration remain future work.
+assigned to H.3i; domain definition types follow in H.3c–H.3h. H.3c.1
+implements the shared Parameter Type and Builtin Type vocabulary in the Model,
+without a dependency on the future Operation Catalog. Parsing, semantic
+compilation and Migration remain future work.
 
 Asset Definitions identify external Project inputs by logical ID and
 Project-relative path; optional SHA-256 File Hash pins raw file bytes. File

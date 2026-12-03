@@ -72,11 +72,15 @@
 //! ```
 
 mod id;
+mod parameter_type;
 mod project;
 
 pub use id::{
     AssetId, GraphId, InputPortId, NodeId, NoteEventId, OperationId, OutputPortId, ParameterId,
     SequenceId, SequenceInstanceId, TargetId, TargetOutputId, TempoMapId, TuningId,
+};
+pub use parameter_type::{
+    BuiltinType, BuiltinTypeError, EnumChoices, EnumChoicesError, ParameterType,
 };
 pub use project::{PROJECT_FORMAT_VERSION, ProjectDefaults, ProjectMetadata, ProjectSettings};
 

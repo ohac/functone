@@ -9,9 +9,10 @@ ties-to-even rounding, saturation, planar buffer invariants, frame coordinate
 types and half-open ranges, PCM16/24 conversion, and sine input validation.
 
 Before project milestones:
-- H.3c–H.3i Project Data Model domain types and remaining Rust type boundaries.
-  H.3a establishes the model contracts and typed IDs; H.3b implements the
-  fixed version constant and root metadata/settings/defaults. The Draft
+- H.3c.2–H.3i Project Data Model domain types and remaining Rust type
+  boundaries. H.3a establishes the model contracts and typed IDs; H.3b
+  implements the fixed version constant and root metadata/settings/defaults;
+  H.3c.1 implements the shared Parameter/Builtin Type vocabulary. The Draft
   2020-12 Schema design is specified; generation, publication, and consistency
   checks against the Rust Data Model/Catalog remain implementation work.
 - Multi-output Runtime session API for a Target, including same-session
@@ -83,11 +84,12 @@ Before project milestones:
   reuse Runtime validation without duplicating constraints.
 - Runtime/resource constraints that are only detectable after sample rate,
   input signal content or channel count is known.
-- The complete semantic/reference Parameter Type vocabulary and the component
-  fields that use each reference type.
+- The component fields using each semantic/reference Parameter Type; H.3c.1
+  has implemented the initial type vocabulary, while domain integration remains
+  assigned to later H.3 stages.
 - Compatibility classification of specific future Enum/catalog additions
-  under exact Enum type identity; the general rule is documented in
-  PROJECT_FORMAT.md.
+  under exact Enum type identity; the general set-based identity rule is
+  documented in PROJECT_FORMAT.md and OPERATION_CATALOG.md.
 - Remaining noncanonical f64 spellings and precise enum/aggregate
   normalization rules; integer and Rational lexical acceptance is specified.
 - Parameter constraints for non-ordered values; only inclusive min/max on

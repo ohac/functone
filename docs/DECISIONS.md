@@ -430,6 +430,20 @@
   semantic validation; Defaults stores unresolved typed Tuning/Tempo Map
   references without resolving or substituting musical defaults. The Project
   aggregate, root maps, parsing and serialization remain later H.3/H.5/H.6 work.
+- H.3c is split into H.3c.1 Parameter/Builtin Types, H.3c.2 Literal Value and
+  RawLiteral integration, H.3c.3 Port/Signal Types, H.3c.4 Bindings/references,
+  and H.3c.5 Parameter Definitions/integration. H.3c.1 implements the 20
+  `ParameterType` variants and six closed `BuiltinType` variants in
+  `functone_project::model`. `EnumChoices` is nonempty, unique by exact UTF-8
+  string, and preserves authored order. Rust Model equality includes that
+  order; type identity (`same_type_as`) compares Enum choices as a set,
+  recursively for arrays. Builtin names are exact and centrally mapped by
+  `BuiltinType::as_str`. The Model owns the shared vocabulary and does not
+  depend on the Operation Catalog; the Catalog will reuse these types. Type
+  identity is separate from constraints, units, defaults, and value validity.
+  Directly constructed recursive arrays do not promise stack safety at
+  arbitrary depth; external JSON construction remains subject to parser depth
+  limits. H.3c.2–H.3c.5 remain unimplemented.
 - H.3i is expected to aggregate `metadata: ProjectMetadata`,
   `settings: ProjectSettings`, `defaults: ProjectDefaults` and six required
   `BTreeMap<KindId, Definition>` fields (Tuning, Tempo Map, Sequence, Asset,

@@ -165,7 +165,13 @@ new formal roadmap milestones:
    - H.3b — Project root support types (complete): fixed Format Version,
      metadata, settings and defaults. The Project aggregate and six definition
      maps remain H.3i.
-   - H.3c — Literal values, Parameter Types and Bindings.
+   - H.3c — Parameter, Literal and Binding model:
+     - H.3c.1 — Parameter Type and Builtin Type (complete): closed
+       Parameter Type vocabulary, ordered Enum choices, and built-in names.
+     - H.3c.2 — Literal Value and RawLiteral integration.
+     - H.3c.3 — Port Type and Signal Type.
+     - H.3c.4 — Binding and references.
+     - H.3c.5 — Parameter Definition and integration.
    - H.3d — Tuning and Tempo Map foundations.
    - H.3e — Sequence Definitions, Events and Instances.
    - H.3f — Asset and Control Definitions.

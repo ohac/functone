@@ -21,6 +21,12 @@ reproducibility, Render Keys, caching, or runtime port ordering.
 
 ## Shared rules
 
+- The Project Model owns the shared `ParameterType` and `BuiltinType`
+  vocabulary. The Rust Operation Catalog is intended to reuse those types;
+  the Model does not depend on the Catalog, and the Catalog does not define a
+  duplicate Parameter Type system. H.3c.1 implements the Model type vocabulary
+  and exact built-in names; Catalog definitions and validation remain later
+  work.
 - The initial Project catalog contains exactly the twenty operations in the
   summary table. `sequence_renderer` is a separate Node kind; `asset_sampler`
   is included as a Project operation that lowers through existing runtime

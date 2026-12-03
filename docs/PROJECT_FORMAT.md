@@ -756,6 +756,17 @@ The `control_definition` built-in structured type is specified in the Control
 Signal Definition section. Initial Catalog built-ins are listed in
 [OPERATION_CATALOG.md](OPERATION_CATALOG.md).
 
+H.3c.1 implements the Rust `ParameterType` vocabulary, `EnumChoices`, and the
+closed `BuiltinType` names in `functone_project::model`. Model equality keeps
+Enum choice order; Parameter Type identity compares the choice set without
+regard to order. The type model records kind and structure only: value ranges,
+units, defaults, and operation-specific constraints belong to later
+Parameter-definition and Catalog validation. Recursive arrays are supported;
+direct Rust construction does not promise stack safety for arbitrarily deep
+recursive values, while JSON parsing is bounded by its configured depth limit.
+This implementation does not add a Reader or Serializer or change the JSON
+format.
+
 Semantic Parameter Types may distinguish values with identical JSON forms:
 
 | `kind` | Meaning and representation |
