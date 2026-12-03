@@ -157,8 +157,19 @@ new formal roadmap milestones:
      `docs/JSON_TEST_SUITE.md` and `experiments/json-parser-poc/RESULTS.md`).
      H.2 is complete as the JSON Parser and validated base-type foundation;
      it does not implement a Project Reader or Writer.
-3. **H.3 — Project Data Model.** Implement Project, graph, sequence, target,
-   asset, tuning, tempo and binding structures.
+3. **H.3 — Project Data Model.** Its implementation substeps are:
+   - H.3a — Model Architecture (complete): H.3a.1 invariants, ownership and
+     public API; H.3a.2 typed IDs, namespaces, references and collections;
+     H.3a.3 equality and module architecture. Only the architecture contract
+     and typed IDs are implemented here; domain structs follow in H.3b–H.3i.
+   - H.3b — Project root and settings.
+   - H.3c — Literal values, Parameter Types and Bindings.
+   - H.3d — Tuning and Tempo Map foundations.
+   - H.3e — Sequence Definitions, Events and Instances.
+   - H.3f — Asset and Control Definitions.
+   - H.3g — Graph, Node, Parameter and Port Definitions.
+   - H.3h — Target and Export Definitions.
+   - H.3i — Model integration.
 4. **H.4 — Operation Catalog.** Implement the Project operation metadata and
    Runtime mappings.
 5. **H.5 — Structural Validation and Project Reader.** Read supported Project
@@ -170,7 +181,8 @@ new formal roadmap milestones:
 9. **H.9 — Integration and Native/WASM verification.** Exercise the Project
    fixture and confirm supported native/portable behavior.
 
-H.1 is implemented; later steps remain out of scope until separately started.
+H.1, H.2 and H.3a are implemented; later steps remain out of scope until
+separately started.
 H completion does not by itself freeze Project Format v1 or complete M5.1
 Runtime/host integration.
 - M6: WebUI, playback of rendered outputs, browser WASM subset.

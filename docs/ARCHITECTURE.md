@@ -183,6 +183,15 @@ stages.
 
 ### Identity and references
 
+H.3a's model contract distinguishes JSON syntax, type invariants, structural
+validity, semantic validity and Runtime validity. The model owns its values and
+may retain representable semantic errors; validation reports without
+normalizing or repairing model data. It stores no parser/source-map state,
+Catalog instance, validation result, Runtime graph, cache or validated flag.
+Simple records use public fields, while private checked construction is
+reserved for types with invariants. No implicit musical defaults or editing
+transactions are introduced at this layer.
+
 The Project layer distinguishes persistent logical identity, content
 identity, physical location, presentation labels, and runtime identity.
 Persistent IDs are named ASCII strings matching `^[a-z][a-z0-9_-]*$`;
@@ -200,7 +209,14 @@ IDs remain independent of paths and are not implicit seeds or Render Key
 inputs. Project Format now specifies concrete ID, type, Binding, reference and
 mapping structures, including Project-relative Asset references and their
 host-side resolution contract; see PROJECT_FORMAT.md and
-OPERATION_CATALOG.md. Their Rust implementation remains future work. Parsing,
+OPERATION_CATALOG.md. H.3a implements the 14 namespace-specific typed ID
+newtypes over the shared validated `LogicalId`; model definitions and
+reference structs remain later work. Single-coordinate references use typed
+IDs; composite references use context-specific structs when those model types
+are added. Definition maps use `BTreeMap` keyed once by ID, while ordered
+authored collections use `Vec` so validation does not discard duplicates.
+Model equality follows field equality: Map order is immaterial, Vec order is
+significant, and source/diagnostic/validation state is excluded. Parsing,
 reference resolution, validation and runtime expansion are distinct phases;
 forward references are valid. Malformed ID syntax and duplicate JSON object
 keys are structural errors; dangling/wrong-kind references, duplicate IDs in

@@ -9,10 +9,11 @@ ties-to-even rounding, saturation, planar buffer invariants, frame coordinate
 types and half-open ranges, PCM16/24 conversion, and sine input validation.
 
 Before project milestones:
-- M5.1 Project Data Model implementation and Rust type boundaries. The
-  Draft 2020-12 Schema design is specified; generation, publication, and
-  consistency checks against the Rust Data Model/Catalog remain implementation
-  work.
+- H.3b–H.3i Project Data Model domain types and Rust type boundaries. H.3a
+  establishes ownership, validation, equality and Clone contracts and
+  implements typed IDs. The Draft 2020-12 Schema design is specified;
+  generation, publication, and consistency checks against the Rust Data
+  Model/Catalog remain implementation work.
 - Multi-output Runtime session API for a Target, including same-session
   Impure output sharing and failure propagation.
 - Safe artifact path resolution/publication, overwrite policy plumbing,

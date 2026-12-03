@@ -220,7 +220,10 @@ and adds a transactional cumulative RawLiteral budget (1,000,000 Nodes and
 64 MiB logical owned text). These are read-side processing limits, not
 Project-format grammar constraints or heap-use guarantees. H.2 and its
 cross-target/test evidence are complete as the JSON/base-type foundation;
-Project Reader and Writer work remains future scope.
+Project Reader and Writer work remains future scope. H.3a adds the shared
+model architecture contract and 14 typed ID newtypes under
+`functone_project::model`; Project definitions, references, validation and
+Reader integration remain future work.
 Project Format version compatibility, strict handling of unknown structures,
 and explicit Migration policy are documented in
 [PROJECT_FORMAT.md](docs/PROJECT_FORMAT.md); v1 is not yet frozen and no

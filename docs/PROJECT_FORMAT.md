@@ -236,6 +236,15 @@ namespaces interchangeable; reference existence and kind checking remain Rust
 semantic responsibilities. An unresolved or wrong-kind reference does not
 make an otherwise structurally readable Project unsavable.
 
+H.3a exposes validated namespace-specific newtypes from
+`functone_project::model`: `TuningId`, `TempoMapId`, `SequenceId`, `AssetId`,
+`GraphId`, `TargetId`, `NodeId`, `ParameterId`, `InputPortId`, `OutputPortId`,
+`NoteEventId`, `SequenceInstanceId`, `TargetOutputId` and `OperationId`. They
+wrap the shared `LogicalId` grammar and prevent cross-kind substitution, but
+do not prove a definition exists or that an Operation is in the Catalog.
+The ID grammar and Project JSON encodings are unchanged; domain structures
+and reference resolution follow in H.3b–H.3i.
+
 i64/u64 values stay decimal strings. Their accepted forms are canonical ASCII
 decimal syntax: i64 matches `^(0|-[1-9][0-9]*|[1-9][0-9]*)$`; u64 matches
 `^(0|[1-9][0-9]*)$`. Thus leading zeroes,
@@ -517,7 +526,7 @@ loading are M5.2 design/implementation work. M5.1 is not complete.
 The F.1–F.8.3 Data Model and G.1–G.3 validation, compatibility and diagnostic
 design decisions are documented, including the integrated fixture and Schema
 contract. H.2 is complete as the JSON/base-type foundation. This does not
-complete M5.1: H.3–H.9 implementation, Project Data Model code, and
+complete M5.1: H.3b–H.9 implementation, Project domain Data Model code, and
 Runtime/host integration remain outstanding.
 
 ## Graph Definition, Node and Port
@@ -3561,7 +3570,11 @@ validation where the value is representable:
   partial publication affect Exportability or Publishability, not Project
   savability. An unknown Export kind or PCM/dither choice is structural.
 
-The Project Data Model need not use validated Runtime types for every field.
+H.3a records the model-wide contracts for invariants, ownership, validation,
+public fields, equality and Clone behavior, and implements the 14 typed ID
+newtypes over `LogicalId`. No Project root or domain Definition types are
+implemented yet. The Project Data Model need not use validated Runtime types
+for every field.
 For example `SampleRate::new` rejects zero, `BeatDuration`/`Bpm` require
 positive Rational values, `Tuning` validates ratios, and DSP `Envelope`
 rejects empty or unordered points. Project structures must be able to retain
@@ -3888,13 +3901,15 @@ H.1 implements the `functone-project` crate foundation: initial Rust
 diagnostic codes/registry, severity/stage/blocks/details, JSON Pointer,
 validated Source Span, logical Definition Location, Related Location,
 context/affected scope, external suppression Policy, validation states,
-deterministic bounded collection and a Rust Validation Report shell. It does
-not implement a Project parser, model, Validator or dependency analysis.
+deterministic bounded collection and a Rust Validation Report shell. H.1 does
+not implement a Project parser, domain model, Validator or dependency analysis.
 H.2–H.9 add the strict parser and base types, Project Data Model, Operation
 Catalog, structural reader, canonical serialization, semantic validation and
 dependencies, Schema generation, and integration/Native-WASM checks. Runtime-
 specific candidate codes need not all be emitted in H. Complete Source Span
-coverage and parser recovery are not unconditional requirements.
+coverage and parser recovery are not unconditional requirements. H.3a adds
+the typed ID layer and documents the ownership, validation and equality
+contracts; H.3b–H.3i implement the Project's domain data structures.
 The existing core, DSP and sequence crates currently expose component-local
 error enums and `Result` failures (for example `GraphError`, `AnalysisError`,
 `WavError`, `TempoError` and `SequenceError`); they do not provide this shared

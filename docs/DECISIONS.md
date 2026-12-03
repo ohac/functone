@@ -563,8 +563,9 @@
   recorded in `docs/JSON_TEST_SUITE.md`.
 - H.2a is complete as an implementation substep. Typed Project values,
   Project Data Model/Reader, canonical serialization, semantic validation,
-  Schema generation, finalized resource defaults and broader integration
-  remain in H.2c–H.9; M5.1 and formal v1 compatibility are not complete.
+  Schema generation and broader integration remain in H.3b–H.9; finalized
+  resource defaults were completed in H.2f. M5.1 and formal v1 compatibility
+  are not complete.
 - H.2b implements validated lexical JSON number types, strict i32/u32
   conversion from JSON number tokens, i64/u64 conversion from decoded decimal
   strings, and a validated common `LogicalId`. Integer conversion rejects
@@ -572,7 +573,8 @@
   Diagnostic Policy uses the same LogicalId grammar without changing its
   public string fields or error behavior. H.2c implements finite f64 parsing
   and storage; H.2d implements shared Rational and Project fraction parsing.
-  Project Data Model, Reader and serialization remain future H.2 work.
+  Project Data Model domain types, Reader and serialization remain future
+  work in H.3b–H.6.
 - H.2c uses Rust's standard `str::parse::<f64>()` for correctly rounded
   binary64 conversion (round-to-nearest, ties-to-even). Reject conversion
   results that are infinite; accept underflow, preserve its sign bit, and keep
@@ -639,8 +641,49 @@
   for the pinned-candidate comparison and `docs/JSON_TEST_SUITE.md` for the
   final corpus run.
 - H.2f completes the H.2 JSON/base-type foundation. H.2 is complete, while
-  Project Data Model, Reader, validation, canonical Writer and H.3 onward
+  Project Data Model domain types, Reader, validation and canonical Writer
   remain future work; this does not complete M5.1 or Project Format v1.
+
+## M5.1-H.3a — Model architecture and typed IDs
+
+- Model type invariants are separate from JSON Syntax, Structural Validity,
+  Semantic Validity and Runtime Validity. Model construction and validation are
+  non-destructive; representable semantic errors remain retainable. No `validated` flag,
+  Validation Report, Catalog instance, parser/source map, Runtime graph or
+  render cache is stored in the model.
+- Model values own their data using ordinary standard-library containers.
+  Persistent references use logical IDs rather than recursively embedding
+  definitions or storing paths/JSON Pointers. Named definitions use
+  `BTreeMap<Id, Definition>` with the key as the single stored ID; meaningful
+  authored order and duplicates that validation must see use `Vec`.
+- Simple data structures use public fields. Private fields and checked
+  constructors are reserved for type invariants. No editing transactions,
+  builders, implicit musical defaults, `Rc`/`Arc`/interior mutability or model
+  validation state are introduced by default. `Default` is reserved for types
+  whose empty/unspecified state is natural; H.3 adds no implicit sample rate,
+  tuning or tempo. The Project Format Version is fixed by the model version,
+  not a mutable user field, while its JSON field remains required.
+- H.3a implements the 14 typed ID newtypes exported from
+  `functone_project::model`. Each wraps the existing invariant-checked
+  `LogicalId`, preserving its ASCII grammar and efficient `TryFrom<String>`
+  path. Newtypes prevent cross-namespace substitution; IDs do not assert that
+  the referenced definition exists or that an `OperationId` is in the Catalog.
+  Namespace resolution remains contextual and later validation work.
+  The types are `TuningId`, `TempoMapId`, `SequenceId`, `AssetId`, `GraphId`,
+  `TargetId`, `NodeId`, `ParameterId`, `InputPortId`, `OutputPortId`,
+  `NoteEventId`, `SequenceInstanceId`, `TargetOutputId` and `OperationId`.
+- Model equality is data equality, not source, semantic, canonical-byte or
+  Render equality. It follows the existing `Rational`, `FiniteF64` and
+  `RawLiteral` contracts; map order is ignored by BTreeMap equality, while Vec
+  order is significant. No Project-wide Hash, Render Key or Runtime ID index
+  is added. Clone is an ordinary deep ownership clone, not a small-cost or
+  fallible operation.
+- Reader construction must reject repeated input definition IDs rather than
+  accepting BTreeMap's replacement behavior. Rust callers may explicitly use
+  the standard map insertion API; typed IDs themselves are never resolved
+  through an implicit lookup or embedded definition.
+- Concrete Project root, Definition, Binding, reference and collection types
+  remain assigned to H.3b–H.3i. No Project Format v1 JSON rules are changed.
 
 ## M4.6 — Standard MIDI File interoperability
 

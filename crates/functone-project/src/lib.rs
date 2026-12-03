@@ -6,6 +6,8 @@
 
 pub mod diagnostic;
 
+pub mod model;
+
 pub mod types;
 
 pub use json::limits::JsonLimits;

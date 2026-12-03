@@ -1,0 +1,61 @@
+//! Owned Project Model types and identity primitives.
+//!
+//! The model is designed to retain representable semantic errors for later,
+//! non-destructive validation. JSON syntax, type invariants, structural
+//! validity, semantic validity and Runtime validity are separate concerns.
+//! A value's type invariants do not imply complete Project validity. Model values own their data
+//! and do not retain parser, source-map, catalog, report, or Runtime state.
+//!
+//! Definitions use per-kind namespaces. Persistent references use typed IDs;
+//! named definitions are represented by `BTreeMap<Id, Definition>`, with the
+//! ID held only by the key. Ordered authored collections use `Vec` and retain
+//! duplicates where validation must report them. Do not use this module for
+//! Runtime IDs, indexes, or validation state.
+//!
+//! A valid ID's lexical grammar is shared across all namespaces, but the Rust
+//! types prevent accidental cross-namespace use:
+//!
+//! ```
+//! use functone_project::model::{AssetId, GraphId};
+//! use functone_project::LogicalId;
+//! use std::collections::BTreeMap;
+//!
+//! let graph = GraphId::new(LogicalId::new("main_graph".to_owned()).unwrap());
+//! let asset = AssetId::new(LogicalId::new("main_graph".to_owned()).unwrap());
+//! let mut graphs = BTreeMap::new();
+//! graphs.insert(graph.clone(), "graph definition");
+//! assert_eq!(graphs.get("main_graph"), Some(&"graph definition"));
+//! assert_eq!(graph.as_str(), asset.as_str());
+//! ```
+//!
+//! A Graph ID cannot be supplied where an Asset ID is required:
+//!
+//! ```compile_fail
+//! use functone_project::model::{AssetId, GraphId};
+//! use functone_project::LogicalId;
+//!
+//! fn needs_asset(_: AssetId) {}
+//! let graph = GraphId::new(LogicalId::new("main_graph".to_owned()).unwrap());
+//! needs_asset(graph);
+//! ```
+//!
+//! Port namespaces are distinct as well:
+//!
+//! ```compile_fail
+//! use functone_project::model::{InputPortId, OutputPortId};
+//! use functone_project::LogicalId;
+//!
+//! fn needs_input(_: InputPortId) {}
+//! let output = OutputPortId::new(LogicalId::new("audio".to_owned()).unwrap());
+//! needs_input(output);
+//! ```
+
+mod id;
+
+pub use id::{
+    AssetId, GraphId, InputPortId, NodeId, NoteEventId, OperationId, OutputPortId, ParameterId,
+    SequenceId, SequenceInstanceId, TargetId, TargetOutputId, TempoMapId, TuningId,
+};
+
+#[cfg(test)]
+mod tests;
