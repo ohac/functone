@@ -9,11 +9,12 @@ ties-to-even rounding, saturation, planar buffer invariants, frame coordinate
 types and half-open ranges, PCM16/24 conversion, and sine input validation.
 
 Before project milestones:
-- H.3c.2b–H.3i Project Data Model domain types and remaining Rust type
+- H.3c.2c–H.3i Project Data Model domain types and remaining Rust type
   boundaries. H.3a establishes the model contracts and typed IDs; H.3b
   implements the fixed version constant and root metadata/settings/defaults;
-  H.3c.1 implements the shared Parameter/Builtin Type vocabulary and H.3c.2a
-  implements Time Position and simple Builtin value types. The Draft
+  H.3c.1 implements the shared Parameter/Builtin Type vocabulary, H.3c.2a
+  implements Time Position/simple Builtin values, and H.3c.2b implements the
+  Control Definition value model. The Draft
   2020-12 Schema design is specified; generation, publication, and consistency
   checks against the Rust Data Model/Catalog remain implementation work.
 - Multi-output Runtime session API for a Target, including same-session
@@ -149,8 +150,6 @@ Before project milestones:
   `mix()` return an empty result at frame zero.
 - Sequence-aware instrument contracts for stateful cross-note behavior,
   including cache keys/granularity, checkpoints, and state persistence.
-- Beat-domain versus elapsed-time interpolation for project automation under
-  tempo changes.
 - Cross-process Pure compatibility fingerprints and persistent cache policy.
 - A project-wide tolerance policy for future approximate metrics beyond the
   module-specific Pure comparison rules already documented for M3/M4.4/M4.5.

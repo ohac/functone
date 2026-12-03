@@ -170,7 +170,7 @@ new formal roadmap milestones:
        Parameter Type vocabulary, ordered Enum choices, and built-in names.
      - H.3c.2 — Literal Value and RawLiteral integration:
        - H.3c.2a — Time Position and simple Builtin values (complete).
-       - H.3c.2b — Control Definition.
+       - H.3c.2b — Control Definition (complete).
        - H.3c.2c — Typed Literal.
        - H.3c.2d — RawLiteral integration.
      - H.3c.3 — Port Type and Signal Type.
@@ -193,8 +193,8 @@ new formal roadmap milestones:
 9. **H.9 — Integration and Native/WASM verification.** Exercise the Project
    fixture and confirm supported native/portable behavior.
 
-H.1, H.2, H.3a, H.3b, H.3c.1 and H.3c.2a are implemented; other H.3 and
-later steps remain out of scope until separately started.
+H.1, H.2, H.3a, H.3b, H.3c.1, H.3c.2a and H.3c.2b are implemented; other H.3
+and later steps remain out of scope until separately started.
 H completion does not by itself freeze Project Format v1 or complete M5.1
 Runtime/host integration.
 - M6: WebUI, playback of rendered outputs, browser WASM subset.

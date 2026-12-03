@@ -380,3 +380,222 @@ fn compressor_knee_keeps_soft_zero_and_negative_width_distinct_from_hard() {
     assert_ne!(soft_zero, soft_negative_zero);
     assert_eq!(soft_negative.clone(), soft_negative);
 }
+
+#[test]
+fn control_definition_variants_preserve_values_and_tags() {
+    let positive_zero = ControlDefinition::Constant {
+        value: FiniteF64::new(0.0).unwrap(),
+    };
+    let negative_zero = ControlDefinition::Constant {
+        value: FiniteF64::new(-0.0).unwrap(),
+    };
+    let negative = ControlDefinition::Constant {
+        value: FiniteF64::new(-3.5).unwrap(),
+    };
+    let greater_than_one = ControlDefinition::Constant {
+        value: FiniteF64::new(440.0).unwrap(),
+    };
+    assert_eq!(positive_zero.kind_name(), "constant");
+    assert_ne!(positive_zero, negative_zero);
+    assert_eq!(negative.clone(), negative);
+    assert_eq!(greater_than_one, greater_than_one.clone());
+    assert!(matches!(
+        &negative,
+        ControlDefinition::Constant { value } if value.get() == -3.5
+    ));
+    assert!(matches!(
+        &greater_than_one,
+        ControlDefinition::Constant { value } if value.get() == 440.0
+    ));
+
+    let curve = ControlDefinition::Curve(ControlCurve::Frame { points: vec![] });
+    let samples = ControlDefinition::Samples {
+        start: 0,
+        values: vec![],
+    };
+    assert_eq!(curve.kind_name(), "curve");
+    assert_eq!(samples.kind_name(), "samples");
+    assert_ne!(positive_zero, curve);
+    assert_ne!(positive_zero, samples);
+    assert_ne!(curve, samples);
+}
+
+#[test]
+fn control_curves_keep_coordinate_kind_order_duplicates_and_unresolved_maps() {
+    fn point<T>(at: T, value: f64, interpolation: ControlInterpolation) -> ControlPoint<T> {
+        ControlPoint {
+            at,
+            value: FiniteF64::new(value).unwrap(),
+            interpolation,
+        }
+    }
+    let frame_points = vec![
+        point(i64::MAX, 1.0, ControlInterpolation::Step),
+        point(i64::MIN, -1.0, ControlInterpolation::Linear),
+        point(i64::MIN, 0.5, ControlInterpolation::Step),
+    ];
+    let frame = ControlCurve::Frame {
+        points: frame_points.clone(),
+    };
+    assert_eq!(frame.time_kind_name(), "frame");
+    assert_eq!(
+        frame,
+        ControlCurve::Frame {
+            points: frame_points
+        }
+    );
+    assert_ne!(frame, ControlCurve::Seconds { points: vec![] });
+
+    let seconds = ControlCurve::Seconds {
+        points: vec![
+            point(
+                Rational::new(-1, 3).unwrap(),
+                -0.25,
+                ControlInterpolation::Linear,
+            ),
+            point(
+                Rational::new(1, 2).unwrap(),
+                0.75,
+                ControlInterpolation::Step,
+            ),
+        ],
+    };
+    assert_eq!(seconds.time_kind_name(), "seconds");
+    let empty_seconds = ControlCurve::Seconds { points: vec![] };
+    let single_seconds = ControlCurve::Seconds {
+        points: vec![point(
+            Rational::new(5, 7).unwrap(),
+            2.0,
+            ControlInterpolation::Linear,
+        )],
+    };
+    assert_ne!(empty_seconds, single_seconds);
+
+    let beat_a = ControlCurve::Beat {
+        tempo_map: TempoMapId::from_str("missing_tempo_map").unwrap(),
+        points: vec![point(
+            Rational::new(-7, 4).unwrap(),
+            1.5,
+            ControlInterpolation::Linear,
+        )],
+    };
+    let beat_b = ControlCurve::Beat {
+        tempo_map: TempoMapId::from_str("another_missing_map").unwrap(),
+        points: vec![point(
+            Rational::new(-7, 4).unwrap(),
+            1.5,
+            ControlInterpolation::Linear,
+        )],
+    };
+    assert_eq!(beat_a.time_kind_name(), "beat");
+    assert_ne!(beat_a, beat_b);
+}
+
+#[test]
+fn control_point_interpolation_is_copied_and_last_point_tag_is_preserved() {
+    let step = ControlInterpolation::Step;
+    let copied = step;
+    assert_eq!(copied.as_str(), "step");
+    let linear = ControlInterpolation::Linear;
+    assert_eq!(linear.as_str(), "linear");
+    assert_ne!(step, linear);
+
+    let make_curve = |last_interpolation| ControlCurve::Frame {
+        points: vec![
+            ControlPoint {
+                at: 0_i64,
+                value: FiniteF64::new(0.0).unwrap(),
+                interpolation: ControlInterpolation::Linear,
+            },
+            ControlPoint {
+                at: 10_i64,
+                value: FiniteF64::new(1.0).unwrap(),
+                interpolation: last_interpolation,
+            },
+        ],
+    };
+    assert_ne!(make_curve(step), make_curve(linear));
+
+    let one_point = ControlCurve::Frame {
+        points: vec![ControlPoint {
+            at: -1_i64,
+            value: FiniteF64::new(0.25).unwrap(),
+            interpolation: copied,
+        }],
+    };
+    assert!(matches!(one_point, ControlCurve::Frame { points } if points[0].interpolation == step));
+}
+
+#[test]
+fn samples_keep_start_empty_state_order_and_signed_zero() {
+    let empty_negative_start = ControlDefinition::Samples {
+        start: i64::MIN,
+        values: vec![],
+    };
+    let empty_other_start = ControlDefinition::Samples {
+        start: i64::MAX,
+        values: vec![],
+    };
+    assert_ne!(empty_negative_start, empty_other_start);
+    assert!(matches!(
+        &empty_negative_start,
+        ControlDefinition::Samples { start: i64::MIN, values } if values.is_empty()
+    ));
+
+    let samples = ControlDefinition::Samples {
+        start: i64::MAX,
+        values: vec![
+            FiniteF64::new(0.0).unwrap(),
+            FiniteF64::new(-0.0).unwrap(),
+            FiniteF64::new(2.0).unwrap(),
+        ],
+    };
+    assert!(matches!(
+        &samples,
+        ControlDefinition::Samples { start: i64::MAX, values }
+            if values[0].to_bits() == 0
+                && values[1].to_bits() == 0x8000_0000_0000_0000
+                && values[2].get() == 2.0
+    ));
+    assert_eq!(samples.clone(), samples);
+}
+
+#[test]
+fn cloned_control_curve_and_samples_can_be_edited_independently() {
+    let curve = ControlDefinition::Curve(ControlCurve::Frame {
+        points: vec![ControlPoint {
+            at: 0_i64,
+            value: FiniteF64::new(0.0).unwrap(),
+            interpolation: ControlInterpolation::Step,
+        }],
+    });
+    let mut edited_curve = curve.clone();
+    if let ControlDefinition::Curve(ControlCurve::Frame { points }) = &mut edited_curve {
+        points[0].at = 12;
+        points[0].value = FiniteF64::new(1.0).unwrap();
+    } else {
+        unreachable!("the test value is a frame Curve");
+    }
+    assert_ne!(curve, edited_curve);
+    assert!(matches!(
+        curve,
+        ControlDefinition::Curve(ControlCurve::Frame { points }) if points[0].at == 0
+    ));
+
+    let samples = ControlDefinition::Samples {
+        start: -2,
+        values: vec![FiniteF64::new(0.25).unwrap()],
+    };
+    let mut edited_samples = samples.clone();
+    if let ControlDefinition::Samples { values, .. } = &mut edited_samples {
+        values.push(FiniteF64::new(0.75).unwrap());
+        values[0] = FiniteF64::new(-0.25).unwrap();
+    } else {
+        unreachable!("the test value is Samples");
+    }
+    assert_ne!(samples, edited_samples);
+    assert!(matches!(
+        samples,
+        ControlDefinition::Samples { start: -2, values } if values.len() == 1
+    ));
+}

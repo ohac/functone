@@ -223,8 +223,9 @@
   pedals, or external sequence-based instruments. Their APIs, state/cache
   granularity, checkpoints and persistence are deferred.
 - Project automation may use beat-positioned curves and resolve to existing
-  frame-based Control signals. Beat-domain versus elapsed-time interpolation
-  under tempo changes remains an open semantic choice.
+  frame-based Control signals. Seconds and beat positions map independently to
+  frames before interpolation, so Linear is elapsed-frame/time interpolation;
+  beat-domain Linear interpolation is not used. See PROJECT_FORMAT.md.
 
 ## M5.1 — Identity, namespace and reference policy
 
@@ -452,13 +453,27 @@
   semantically invalid values for later validation. No time conversion,
   reference resolution, Runtime DSP behavior, or implicit defaults are added.
   The fixed positive-zero `phase_cycles` default is applied by a future Reader;
-  `SinePartial` itself has no `Default`. H.3c.2b–H.3c.2d and H.3c.3–H.3c.5
+  `SinePartial` itself has no `Default`. H.3c.2c–H.3c.2d and H.3c.3–H.3c.5
   remain unimplemented. Across H.3c.2, TypedLiteral and RawLiteral remain
   distinct, Bindings are not nested in Literal values, Typed Arrays do not mix
   in Raw values, RawLiteral is limited to specification-approved unresolved
   locations, and resolution is non-destructive. H.3c.2c will measure
   TypedLiteral memory use; the exact saving/diagnostic behavior when expected
   types are unresolved remains for later stages.
+- H.3c.2b implements `ControlDefinition` as tagged Constant, Curve and Samples
+  variants, separate from Runtime `ControlSignal` and inline Constant Signal
+  Binding. `ControlCurve` uses distinct Frame, Seconds and Beat variants so
+  point coordinate types cannot be mixed; a Beat curve stores one required
+  `TempoMapId`. `ControlPoint<T>` shares point fields without adding a
+  coordinate trait, and has no persistent point ID. `ControlInterpolation`
+  stores Step or Linear on every point, including the final point. Samples
+  retain signed start and `Vec<FiniteF64>` values. Empty, unordered, duplicate,
+  negative, or range-overflowing data remains representable. No sorting,
+  evaluation, time conversion, normalization, hashing, Runtime lowering, or
+  operation-default behavior is added. Frame-domain interpolation after
+  resolving Seconds/Beat coordinates remains the existing Project Format
+  rule; validation and conversion remain later work. H.3c.2c and H.3c.2d are
+  unimplemented.
 - H.3i is expected to aggregate `metadata: ProjectMetadata`,
   `settings: ProjectSettings`, `defaults: ProjectDefaults` and six required
   `BTreeMap<KindId, Definition>` fields (Tuning, Tempo Map, Sequence, Asset,

@@ -72,12 +72,14 @@
 //! ```
 
 mod builtin;
+mod control;
 mod id;
 mod parameter_type;
 mod project;
 mod time;
 
 pub use builtin::{CompressorKnee, SamplerLoop, SamplerRange, SinePartial};
+pub use control::{ControlCurve, ControlDefinition, ControlInterpolation, ControlPoint};
 pub use id::{
     AssetId, GraphId, InputPortId, NodeId, NoteEventId, OperationId, OutputPortId, ParameterId,
     SequenceId, SequenceInstanceId, TargetId, TargetOutputId, TempoMapId, TuningId,

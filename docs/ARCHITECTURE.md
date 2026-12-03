@@ -40,6 +40,8 @@ implements the shared Parameter Type and Builtin Type vocabulary in the Model,
 without a dependency on the future Operation Catalog. H.3c.2a adds owned time
 coordinates and simple Builtin value containers; it keeps model values
 separate from Runtime DSP types and does not apply semantic validation.
+H.3c.2b adds the owned Control Definition, coordinate-typed Curve and
+frame-sample value model, also separate from Runtime Control Signals.
 Parsing, semantic compilation and Migration remain future work.
 
 Asset Definitions identify external Project inputs by logical ID and

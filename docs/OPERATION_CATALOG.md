@@ -32,6 +32,10 @@ reproducibility, Render Keys, caching, or runtime port ordering.
   containers that reuse the Project `Rational`, `FiniteF64`, and typed IDs;
   they do not import or alter Runtime DSP types and do not enforce Catalog
   constraints. Fixed operation defaults remain Catalog/Reader responsibilities.
+- H.3c.2b adds Project-owned Control Definition variants, coordinate-typed
+  Curves, finite Control points and Step/Linear tags. The types retain data and
+  do not implement `control_source` lowering, Runtime signal evaluation, or
+  Catalog validation.
 - The initial Project catalog contains exactly the twenty operations in the
   summary table. `sequence_renderer` is a separate Node kind; `asset_sampler`
   is included as a Project operation that lowers through existing runtime
