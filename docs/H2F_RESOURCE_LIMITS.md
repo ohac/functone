@@ -124,8 +124,11 @@ The existing pinned `json-syntax 0.12.5` and `serde_json 1.0.154` comparison
 was repeated in its isolated POC workspace using the same 100k event-like
 input. The observed six samples, candidate feature differences and limits
 are in [`../experiments/json-parser-poc/RESULTS.md`](../experiments/json-parser-poc/RESULTS.md).
-The candidates' raw parse timings are lower in that simple fixture, but their
-work is not equivalent: the serde `Value` drops duplicate entries and neither
+The parser-only timings distinguish the candidates: `serde_json` is faster
+than Functone in this fixture (about 94 ms versus 124 ms), while
+`json-syntax` is slower (about 160 ms). Functone's Parser plus RawLiteral
+conversion takes about 221–235 ms in the recorded observations. These are not
+equivalent workloads: serde's `Value` drops duplicate entries, and neither
 candidate's public parser-time options satisfy all configured token/depth/
 Node caps together with Functone's exact spans, duplicate diagnostics and
 number spelling. No production dependency or parser-selection change was

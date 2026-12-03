@@ -50,7 +50,7 @@ macro_rules! define_codes {
 define_codes! {
     InvalidJson => ("invalid_json", Error, false, [Parse], "The input is not valid JSON."),
     InvalidUtf8 => ("invalid_utf8", Error, false, [Parse], "The input is not valid UTF-8."),
-    DuplicateKey => ("duplicate_key", Error, false, [Parse], "An object contains a duplicate key."),
+    DuplicateKey => ("duplicate_key", Error, false, [Parse, Structure], "An object contains a duplicate key."),
     MissingFormatVersion => ("missing_format_version", Error, false, [Structure], "The required format_version field is missing."),
     InvalidFormatVersion => ("invalid_format_version", Error, false, [Structure], "The format_version value is malformed or out of range."),
     UnsupportedFormatVersion => ("unsupported_format_version", Error, false, [Structure], "The Project Format version is not supported."),

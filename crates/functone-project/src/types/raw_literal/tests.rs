@@ -356,6 +356,50 @@ fn raw_literal_resource_errors_map_to_incomplete_non_suppressible_diagnostics() 
 }
 
 #[test]
+fn raw_literal_build_error_diagnostics_match_registry_stages_and_keep_error_contracts() {
+    let cases = [
+        (
+            RawLiteralBuildError::DuplicateKey { key: "x".into() },
+            ValidationCompletion::Complete,
+        ),
+        (
+            RawLiteralBuildError::SizeOverflow,
+            ValidationCompletion::Incomplete,
+        ),
+        (
+            RawLiteralBuildError::AllocationFailed,
+            ValidationCompletion::Incomplete,
+        ),
+        (
+            RawLiteralBuildError::ResourceLimitExceeded {
+                kind: RawLiteralLimitKind::Nodes,
+                maximum: 0,
+                used: 0,
+                requested: 1,
+                observed: 1,
+                span: None,
+            },
+            ValidationCompletion::Incomplete,
+        ),
+        (
+            RawLiteralBuildError::InvalidDocument,
+            ValidationCompletion::Incomplete,
+        ),
+    ];
+
+    for (error, expected_completion) in cases {
+        let diagnostic = error.diagnostic();
+        let metadata = diagnostic.code.metadata();
+        assert!(metadata.stages.contains(&diagnostic.stage));
+        assert_eq!(diagnostic.stage, Stage::Structure);
+        assert_eq!(diagnostic.severity, crate::diagnostic::Severity::Error);
+        assert!(!metadata.suppressible);
+        assert_eq!(error.check_status(), CheckStatus::Failed);
+        assert_eq!(error.completion(), expected_completion);
+    }
+}
+
+#[test]
 fn h2a_through_h2f_base_types_work_together_without_mutating_raw_values() {
     let source = r#"{
         "integer": 48000,

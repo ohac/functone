@@ -1208,6 +1208,16 @@ mod tests {
         let diagnostic = error.diagnostic();
         assert_eq!(diagnostic.code, Code::DuplicateKey);
         assert_eq!(diagnostic.stage, Stage::Parse);
+        assert!(
+            diagnostic
+                .code
+                .metadata()
+                .stages
+                .contains(&diagnostic.stage)
+        );
+        assert_eq!(diagnostic.severity, crate::diagnostic::Severity::Error);
+        assert!(!diagnostic.code.metadata().suppressible);
+        assert_eq!(error.completion(), ValidationCompletion::Complete);
         assert!(diagnostic.blocks.contains(&Operation::Load));
         let location = diagnostic.location.unwrap();
         assert_eq!(location.pointer.unwrap().to_string(), "/x");
