@@ -11,7 +11,13 @@ Read README.md and docs/ before making changes. Implement only the currently req
 - Prefer explicit types, validated boundaries, minimal dependencies and simple composable modules. No unsafe code without documented justification and approval.
 - Do not silently resolve open architectural questions. Record proposals and ask before implementing consequential unresolved decisions.
 - Run formatting, linting, native tests and portable WASM checks. Report actual commands, results, blockers and changes. Never claim unexecuted checks passed.
-- Avoid unrelated changes, premature implementation, Git commits or remote pushes unless requested.
+- Avoid unrelated changes and premature implementation.
+- For implementation tasks, complete all required checks, review the changes, and commit the task-related changes with a concise English commit message.
+- After a successful commit, push to the current branch's configured upstream unless explicitly instructed otherwise.
+- Do not commit or push unrelated changes. Never force-push or modify Git configuration or credentials without explicit approval.
+- If required checks fail, the upstream is missing, or the push is rejected, report the issue without performing an unsolicited merge, rebase, or history rewrite.
+- Report the commit hash, GitHub commit URL when available, push result, and final working tree status.
+- For design-only, review-only, or investigation tasks, do not create commits or push changes unless explicitly requested.
 
 ## Autonomy and Task Completion
 
