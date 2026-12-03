@@ -223,7 +223,9 @@ cross-target/test evidence are complete as the JSON/base-type foundation;
 Project Reader and Writer work remains future scope. H.3a adds the shared
 model architecture contract and 14 typed ID newtypes under
 `functone_project::model`; Project definitions, references, validation and
-Reader integration remain future work.
+Reader integration remain future work. H.3b adds the fixed format-version
+constant and owned metadata, settings and defaults types; the Project aggregate
+and its definition maps remain for H.3i.
 Project Format version compatibility, strict handling of unknown structures,
 and explicit Migration policy are documented in
 [PROJECT_FORMAT.md](docs/PROJECT_FORMAT.md); v1 is not yet frozen and no

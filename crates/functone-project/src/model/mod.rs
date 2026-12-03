@@ -3,8 +3,9 @@
 //! The model is designed to retain representable semantic errors for later,
 //! non-destructive validation. JSON syntax, type invariants, structural
 //! validity, semantic validity and Runtime validity are separate concerns.
-//! A value's type invariants do not imply complete Project validity. Model values own their data
-//! and do not retain parser, source-map, catalog, report, or Runtime state.
+//! A value's type invariants do not imply complete Project validity. Model
+//! values own their data and do not retain parser, source-map, catalog, report,
+//! or Runtime state.
 //!
 //! Definitions use per-kind namespaces. Persistent references use typed IDs;
 //! named definitions are represented by `BTreeMap<Id, Definition>`, with the
@@ -49,13 +50,35 @@
 //! let output = OutputPortId::new(LogicalId::new("audio".to_owned()).unwrap());
 //! needs_input(output);
 //! ```
+//!
+//! Project-root metadata and settings are available without a placeholder
+//! `Project` type:
+//!
+//! ```
+//! use functone_project::model::{
+//!     PROJECT_FORMAT_VERSION, ProjectDefaults, ProjectMetadata, ProjectSettings,
+//! };
+//!
+//! let metadata = ProjectMetadata {
+//!     name: Some("Sketch".to_owned()),
+//!     ..ProjectMetadata::default()
+//! };
+//! let settings = ProjectSettings { sample_rate: 48_000 };
+//! let defaults = ProjectDefaults::default();
+//! assert_eq!(PROJECT_FORMAT_VERSION, 1);
+//! assert!(!metadata.is_empty());
+//! assert_eq!(settings.sample_rate, 48_000);
+//! assert!(defaults.is_empty());
+//! ```
 
 mod id;
+mod project;
 
 pub use id::{
     AssetId, GraphId, InputPortId, NodeId, NoteEventId, OperationId, OutputPortId, ParameterId,
     SequenceId, SequenceInstanceId, TargetId, TargetOutputId, TempoMapId, TuningId,
 };
+pub use project::{PROJECT_FORMAT_VERSION, ProjectDefaults, ProjectMetadata, ProjectSettings};
 
 #[cfg(test)]
 mod tests;

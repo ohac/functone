@@ -2,7 +2,7 @@
 
 ## Project data and serialization policy (M5.1)
 
-The future project layer is a portable typed Project Data Model. Its sole
+The project layer is a portable typed Project Data Model. Its sole
 standard serialization is declarative JSON shared by Native and WASM; the
 model and its serialization are separate abstractions. Project JSON does not
 evaluate code. External authoring programs may generate it, and those programs
@@ -32,8 +32,11 @@ order. Project name/description is non-rendering metadata. Targets name
 renderable outputs without a reserved master. Rendered audio, cache state,
 device/runtime settings, presentation/workspace state, and generators are not
 root Project data. Component structures and the Operation Catalog are now
-specified; their Rust model, parsing, semantic compilation and Migration
-implementation remain future work.
+specified. H.3a and H.3b implement the shared model contracts, typed IDs, fixed
+Project Format version constant, and root metadata, settings and defaults
+value types. The aggregate `Project` and its six root definition maps remain
+assigned to H.3i; domain definition types follow in H.3c–H.3h. Parsing,
+semantic compilation and Migration remain future work.
 
 Asset Definitions identify external Project inputs by logical ID and
 Project-relative path; optional SHA-256 File Hash pins raw file bytes. File

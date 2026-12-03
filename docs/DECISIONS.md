@@ -422,6 +422,24 @@
   and editors may associate a schema externally. Rust parsing and validation
   remain Functone's normal path; Schema cannot replace semantic, target,
   runtime or artifact validation.
+- H.3b implements the fixed `model::PROJECT_FORMAT_VERSION: u32 = 1`,
+  `ProjectMetadata`, `ProjectSettings` and `ProjectDefaults`. Metadata and
+  Defaults are always-present root values whose all-None states normalize
+  omitted JSON objects and empty objects. Metadata keeps exact optional strings;
+  Settings stores the full u32 `sample_rate` range, including zero for later
+  semantic validation; Defaults stores unresolved typed Tuning/Tempo Map
+  references without resolving or substituting musical defaults. The Project
+  aggregate, root maps, parsing and serialization remain later H.3/H.5/H.6 work.
+- H.3i is expected to aggregate `metadata: ProjectMetadata`,
+  `settings: ProjectSettings`, `defaults: ProjectDefaults` and six required
+  `BTreeMap<KindId, Definition>` fields (Tuning, Tempo Map, Sequence, Asset,
+  Graph and Target). Metadata/Defaults and all maps are not `Option`: omitted
+  JSON objects normalize to empty values, while canonical output omits empty
+  Metadata/Defaults and always emits all six maps. The planned `Project` has a
+  fixed `FORMAT_VERSION`/`format_version()` sourced from
+  `PROJECT_FORMAT_VERSION`, and `Project::new(settings)` initializes empty
+  Metadata, Defaults and maps. Project has no `Default`; its Settings argument
+  is explicit. H.3b does not create a placeholder aggregate.
 
 ## M5.1 — Project versioning and Migration policy
 

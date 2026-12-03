@@ -39,7 +39,9 @@ Render Key, Cache Format, Artifact Format and Git versions. The compatibility,
 unknown-structure and Migration policies are specified in
 [Project Format versioning](#project-format-versioning-compatibility-and-migration).
 The exact Rust integer type and strict numeric-token parsing are implementation
-requirements for H.
+requirements for H. H.3b exposes the fixed model constant
+`model::PROJECT_FORMAT_VERSION: u32 = 1`; it does not read versions, check
+support, or implement Migration.
 
 ### `metadata`
 
@@ -49,7 +51,10 @@ rendering or Render Key effect. An empty metadata object is omitted on save.
 There are no initial dedicated author, license, tag, or history fields.
 Timestamps and saver identity are not generated, and no `project_id`/UUID is
 introduced. Repository-level README and LICENSE files may carry project
-documentation and license information.
+documentation and license information. H.3b models this as an always-present
+`ProjectMetadata { name: Option<String>, description: Option<String> }`,
+where absent metadata and an empty object normalize to the same default value;
+`Some("")` remains distinct from an unspecified field.
 
 ### `settings`
 
@@ -60,6 +65,9 @@ semantically invalid for Runtime `SampleRate` construction and prevents
 rendering that depends on the Project rate. There is no project-wide channel
 count or fixed music/render duration. Output range and length belong to the
 relevant processing and Target semantics.
+H.3b stores this as `ProjectSettings { sample_rate: u32 }`, without Runtime
+`SampleRate` validation. Thus zero remains representable for later semantic
+validation; the Rust model adds no implicit rate or other settings.
 
 ### `defaults`
 
@@ -73,6 +81,12 @@ or 120 BPM fallback. An empty defaults object is omitted. Unspecified and
 explicitly specified values remain distinct. Resolution precedence beyond
 the established Project default / Definition / use-site candidates is future
 work.
+
+H.3b models defaults as always-present `ProjectDefaults` containing optional
+typed `TuningId` and `TempoMapId` references. An omitted defaults object and an
+empty object normalize to both references being `None`; specified but
+unresolved IDs remain representable. No default resolution or musical fallback
+is performed by the type.
 
 ### Named definition maps
 
@@ -3572,9 +3586,10 @@ validation where the value is representable:
 
 H.3a records the model-wide contracts for invariants, ownership, validation,
 public fields, equality and Clone behavior, and implements the 14 typed ID
-newtypes over `LogicalId`. No Project root or domain Definition types are
-implemented yet. The Project Data Model need not use validated Runtime types
-for every field.
+newtypes over `LogicalId`. H.3b adds the format-version constant and the
+metadata/settings/defaults root value types, but no aggregated `Project` or
+root Definition Maps. The Project Data Model need not use validated Runtime
+types for every field.
 For example `SampleRate::new` rejects zero, `BeatDuration`/`Bpm` require
 positive Rational values, `Tuning` validates ratios, and DSP `Envelope`
 rejects empty or unordered points. Project structures must be able to retain
@@ -3908,8 +3923,8 @@ Catalog, structural reader, canonical serialization, semantic validation and
 dependencies, Schema generation, and integration/Native-WASM checks. Runtime-
 specific candidate codes need not all be emitted in H. Complete Source Span
 coverage and parser recovery are not unconditional requirements. H.3a adds
-the typed ID layer and documents the ownership, validation and equality
-contracts; H.3b–H.3i implement the Project's domain data structures.
+the typed ID layer and model-wide contracts. H.3b adds the root support types;
+H.3c–H.3i add the Project and domain data structures.
 The existing core, DSP and sequence crates currently expose component-local
 error enums and `Result` failures (for example `GraphError`, `AnalysisError`,
 `WavError`, `TempoError` and `SequenceError`); they do not provide this shared

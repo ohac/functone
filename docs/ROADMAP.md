@@ -162,7 +162,9 @@ new formal roadmap milestones:
      public API; H.3a.2 typed IDs, namespaces, references and collections;
      H.3a.3 equality and module architecture. Only the architecture contract
      and typed IDs are implemented here; domain structs follow in H.3b–H.3i.
-   - H.3b — Project root and settings.
+   - H.3b — Project root support types (complete): fixed Format Version,
+     metadata, settings and defaults. The Project aggregate and six definition
+     maps remain H.3i.
    - H.3c — Literal values, Parameter Types and Bindings.
    - H.3d — Tuning and Tempo Map foundations.
    - H.3e — Sequence Definitions, Events and Instances.
