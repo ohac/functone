@@ -256,8 +256,10 @@ H.3a exposes validated namespace-specific newtypes from
 `NoteEventId`, `SequenceInstanceId`, `TargetOutputId` and `OperationId`. They
 wrap the shared `LogicalId` grammar and prevent cross-kind substitution, but
 do not prove a definition exists or that an Operation is in the Catalog.
-The ID grammar and Project JSON encodings are unchanged; domain structures
-and reference resolution follow in H.3b–H.3i.
+The ID grammar and Project JSON encodings are unchanged. H.3b implements root
+support types, H.3c.1 implements Parameter/Builtin Type vocabulary, and
+H.3c.2a implements Time Position and simple Builtin value types; remaining
+domain structures and reference resolution follow in H.3c.2b–H.3i.
 
 i64/u64 values stay decimal strings. Their accepted forms are canonical ASCII
 decimal syntax: i64 matches `^(0|-[1-9][0-9]*|[1-9][0-9]*)$`; u64 matches
@@ -766,6 +768,14 @@ direct Rust construction does not promise stack safety for arbitrarily deep
 recursive values, while JSON parsing is bounded by its configured depth limit.
 This implementation does not add a Reader or Serializer or change the JSON
 format.
+
+H.3c.2a implements Project Model value types for `time_position`, the
+`time_range`, `sampler_range`, `sampler_loop`, `sine_partial`, and
+`compressor_knee` built-ins. These types retain structurally representable
+values without resolving tempo maps or applying operation-specific checks.
+`SinePartial.phase_cycles` is a required Model value; the existing fixed
+positive-zero default is to be materialized by a future Reader. Model types do
+not supply operation defaults through `Default`.
 
 Semantic Parameter Types may distinguish values with identical JSON forms:
 
@@ -3935,7 +3945,9 @@ dependencies, Schema generation, and integration/Native-WASM checks. Runtime-
 specific candidate codes need not all be emitted in H. Complete Source Span
 coverage and parser recovery are not unconditional requirements. H.3a adds
 the typed ID layer and model-wide contracts. H.3b adds the root support types;
-H.3c–H.3i add the Project and domain data structures.
+H.3c.1 adds Parameter/Builtin Type vocabulary and H.3c.2a adds Time Position
+and simple Builtin value types. H.3c.2b–H.3i add the remaining Literal and
+domain model structures and Project integration.
 The existing core, DSP and sequence crates currently expose component-local
 error enums and `Result` failures (for example `GraphError`, `AnalysisError`,
 `WavError`, `TempoError` and `SequenceError`); they do not provide this shared

@@ -71,10 +71,13 @@
 //! assert!(defaults.is_empty());
 //! ```
 
+mod builtin;
 mod id;
 mod parameter_type;
 mod project;
+mod time;
 
+pub use builtin::{CompressorKnee, SamplerLoop, SamplerRange, SinePartial};
 pub use id::{
     AssetId, GraphId, InputPortId, NodeId, NoteEventId, OperationId, OutputPortId, ParameterId,
     SequenceId, SequenceInstanceId, TargetId, TargetOutputId, TempoMapId, TuningId,
@@ -83,6 +86,7 @@ pub use parameter_type::{
     BuiltinType, BuiltinTypeError, EnumChoices, EnumChoicesError, ParameterType,
 };
 pub use project::{PROJECT_FORMAT_VERSION, ProjectDefaults, ProjectMetadata, ProjectSettings};
+pub use time::{TimePosition, TimeRange};
 
 #[cfg(test)]
 mod tests;

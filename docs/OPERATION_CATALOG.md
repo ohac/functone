@@ -27,6 +27,11 @@ reproducibility, Render Keys, caching, or runtime port ordering.
   duplicate Parameter Type system. H.3c.1 implements the Model type vocabulary
   and exact built-in names; Catalog definitions and validation remain later
   work.
+- H.3c.2a adds Project-owned value types for `time_range`, `sampler_range`,
+  `sampler_loop`, `sine_partial`, and `compressor_knee`. These are data
+  containers that reuse the Project `Rational`, `FiniteF64`, and typed IDs;
+  they do not import or alter Runtime DSP types and do not enforce Catalog
+  constraints. Fixed operation defaults remain Catalog/Reader responsibilities.
 - The initial Project catalog contains exactly the twenty operations in the
   summary table. `sequence_renderer` is a separate Node kind; `asset_sampler`
   is included as a Project operation that lowers through existing runtime

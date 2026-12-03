@@ -1,5 +1,6 @@
 use super::*;
 use crate::types::LogicalIdError;
+use crate::types::{FiniteF64, Rational};
 use core::borrow::Borrow;
 use core::str::FromStr;
 use std::collections::{BTreeMap, HashSet};
@@ -226,4 +227,156 @@ fn project_defaults_preserve_independent_and_unresolved_typed_references() {
     edited.tuning = None;
     assert_ne!(edited, both);
     assert_eq!(both.tuning, tuning_only.tuning);
+}
+
+#[test]
+fn time_position_preserves_coordinate_kind_values_and_unresolved_tempo_maps() {
+    let frame_min = TimePosition::Frame(i64::MIN);
+    let frame_zero = TimePosition::Frame(0);
+    let frame_max = TimePosition::Frame(i64::MAX);
+    assert_eq!(frame_min.kind_name(), "frame");
+    assert_eq!(frame_zero.kind_name(), "frame");
+    assert_eq!(frame_max.kind_name(), "frame");
+    assert_ne!(
+        frame_zero,
+        TimePosition::Seconds(Rational::new(0, 1).unwrap())
+    );
+
+    let negative_seconds = TimePosition::Seconds(Rational::new(-3, 4).unwrap());
+    assert_eq!(negative_seconds.kind_name(), "seconds");
+    assert_eq!(negative_seconds.clone(), negative_seconds);
+
+    let beat = TimePosition::Beat {
+        tempo_map: TempoMapId::from_str("missing_tempo_map").unwrap(),
+        value: Rational::new(-7, 3).unwrap(),
+    };
+    assert_eq!(beat.kind_name(), "beat");
+    assert_eq!(beat.clone(), beat);
+    assert_ne!(
+        beat,
+        TimePosition::Beat {
+            tempo_map: TempoMapId::from_str("another_map").unwrap(),
+            value: Rational::new(-7, 3).unwrap(),
+        }
+    );
+}
+
+#[test]
+fn time_range_keeps_unvalidated_endpoints_and_allows_independent_editing() {
+    let range = TimeRange {
+        start: TimePosition::Beat {
+            tempo_map: TempoMapId::from_str("map_a").unwrap(),
+            value: Rational::new(9, 1).unwrap(),
+        },
+        end: TimePosition::Frame(-12),
+    };
+    let mut changed = range.clone();
+    changed.end = TimePosition::Seconds(Rational::new(-5, 2).unwrap());
+    assert_ne!(range, changed);
+    assert_eq!(range.end, TimePosition::Frame(-12));
+
+    let same_endpoint = TimeRange {
+        start: TimePosition::Frame(3),
+        end: TimePosition::Frame(3),
+    };
+    let reversed = TimeRange {
+        start: TimePosition::Frame(10),
+        end: TimePosition::Frame(2),
+    };
+    let different_maps = TimeRange {
+        start: TimePosition::Beat {
+            tempo_map: TempoMapId::from_str("map_a").unwrap(),
+            value: Rational::new(0, 1).unwrap(),
+        },
+        end: TimePosition::Beat {
+            tempo_map: TempoMapId::from_str("map_b").unwrap(),
+            value: Rational::new(-1, 2).unwrap(),
+        },
+    };
+    assert_eq!(same_endpoint.start, same_endpoint.end);
+    assert!(matches!(reversed.start, TimePosition::Frame(10)));
+    assert_ne!(different_maps.start, different_maps.end);
+}
+
+#[test]
+fn sampler_range_preserves_empty_reversed_and_boundary_ranges() {
+    let ordinary = SamplerRange { start: 2, end: 8 };
+    assert_eq!(ordinary.clone(), ordinary);
+    assert_ne!(ordinary, SamplerRange { start: 2, end: 9 });
+    assert_eq!(SamplerRange { start: 5, end: 5 }.start, 5);
+    assert_eq!(SamplerRange { start: 9, end: 1 }.end, 1);
+    assert_eq!(
+        SamplerRange {
+            start: u64::MAX,
+            end: u64::MAX
+        }
+        .start,
+        u64::MAX
+    );
+}
+
+#[test]
+fn sampler_loop_tags_are_distinct_and_keep_unvalidated_ranges() {
+    let empty_range = SamplerRange { start: 3, end: 3 };
+    let one_shot = SamplerLoop::OneShot;
+    let forward = SamplerLoop::Forward {
+        range: empty_range.clone(),
+    };
+    let ping_pong = SamplerLoop::PingPong { range: empty_range };
+    assert_eq!(one_shot.kind_name(), "one_shot");
+    assert_eq!(forward.kind_name(), "forward");
+    assert_eq!(ping_pong.kind_name(), "ping_pong");
+    assert_ne!(forward, ping_pong);
+    assert_eq!(forward.clone(), forward);
+
+    let reversed = SamplerLoop::Forward {
+        range: SamplerRange { start: 20, end: 4 },
+    };
+    assert!(matches!(reversed, SamplerLoop::Forward { .. }));
+}
+
+#[test]
+fn sine_partial_preserves_finite_values_without_runtime_normalization() {
+    let partial = SinePartial {
+        frequency_hz: FiniteF64::new(-440.0).unwrap(),
+        amplitude: FiniteF64::new(1.0e100).unwrap(),
+        phase_cycles: FiniteF64::new(1.5).unwrap(),
+    };
+    assert_eq!(partial.frequency_hz.get(), -440.0);
+    assert_eq!(partial.amplitude.get(), 1.0e100);
+    assert_eq!(partial.phase_cycles.get(), 1.5);
+    assert_eq!(partial.clone(), partial);
+
+    let positive_zero = SinePartial {
+        frequency_hz: FiniteF64::new(0.0).unwrap(),
+        amplitude: FiniteF64::new(-2.0).unwrap(),
+        phase_cycles: FiniteF64::new(0.0).unwrap(),
+    };
+    let negative_zero = SinePartial {
+        phase_cycles: FiniteF64::new(-0.0).unwrap(),
+        ..positive_zero.clone()
+    };
+    assert_ne!(positive_zero, negative_zero);
+    assert_eq!(positive_zero.phase_cycles.to_bits(), 0x0000_0000_0000_0000);
+    assert_eq!(negative_zero.phase_cycles.to_bits(), 0x8000_0000_0000_0000);
+}
+
+#[test]
+fn compressor_knee_keeps_soft_zero_and_negative_width_distinct_from_hard() {
+    let hard = CompressorKnee::Hard;
+    let soft_zero = CompressorKnee::Soft {
+        width_db: FiniteF64::new(0.0).unwrap(),
+    };
+    let soft_negative = CompressorKnee::Soft {
+        width_db: FiniteF64::new(-3.0).unwrap(),
+    };
+    let soft_negative_zero = CompressorKnee::Soft {
+        width_db: FiniteF64::new(-0.0).unwrap(),
+    };
+    assert_eq!(hard.kind_name(), "hard");
+    assert_eq!(soft_zero.kind_name(), "soft");
+    assert_eq!(soft_negative.kind_name(), "soft");
+    assert_ne!(hard, soft_zero);
+    assert_ne!(soft_zero, soft_negative_zero);
+    assert_eq!(soft_negative.clone(), soft_negative);
 }

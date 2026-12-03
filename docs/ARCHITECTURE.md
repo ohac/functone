@@ -37,8 +37,10 @@ Project Format version constant, and root metadata, settings and defaults
 value types. The aggregate `Project` and its six root definition maps remain
 assigned to H.3i; domain definition types follow in H.3c–H.3h. H.3c.1
 implements the shared Parameter Type and Builtin Type vocabulary in the Model,
-without a dependency on the future Operation Catalog. Parsing, semantic
-compilation and Migration remain future work.
+without a dependency on the future Operation Catalog. H.3c.2a adds owned time
+coordinates and simple Builtin value containers; it keeps model values
+separate from Runtime DSP types and does not apply semantic validation.
+Parsing, semantic compilation and Migration remain future work.
 
 Asset Definitions identify external Project inputs by logical ID and
 Project-relative path; optional SHA-256 File Hash pins raw file bytes. File
@@ -215,8 +217,9 @@ inputs. Project Format now specifies concrete ID, type, Binding, reference and
 mapping structures, including Project-relative Asset references and their
 host-side resolution contract; see PROJECT_FORMAT.md and
 OPERATION_CATALOG.md. H.3a implements the 14 namespace-specific typed ID
-newtypes over the shared validated `LogicalId`; model definitions and
-reference structs remain later work. Single-coordinate references use typed
+newtypes over the shared validated `LogicalId`; H.3b and H.3c.1/2a implement
+root, Parameter Type, time-coordinate and simple Builtin value types. Remaining
+model definitions and reference structs are later work. Single-coordinate references use typed
 IDs; composite references use context-specific structs when those model types
 are added. Definition maps use `BTreeMap` keyed once by ID, while ordered
 authored collections use `Vec` so validation does not discard duplicates.

@@ -443,7 +443,22 @@
   identity is separate from constraints, units, defaults, and value validity.
   Directly constructed recursive arrays do not promise stack safety at
   arbitrary depth; external JSON construction remains subject to parser depth
-  limits. H.3c.2–H.3c.5 remain unimplemented.
+  limits. H.3c.2 is split into H.3c.2a Time Position/simple Builtin values,
+  H.3c.2b Control Definition, H.3c.2c Typed Literal, and H.3c.2d RawLiteral
+  integration. H.3c.2a implements `TimePosition`, `TimeRange`,
+  `SamplerRange`, `SamplerLoop`, `SinePartial`, and `CompressorKnee` as owned
+  values. It reuses `Rational`, `FiniteF64`, and `TempoMapId`, preserves
+  coordinate/tag identity and signed zero, and permits structurally valid but
+  semantically invalid values for later validation. No time conversion,
+  reference resolution, Runtime DSP behavior, or implicit defaults are added.
+  The fixed positive-zero `phase_cycles` default is applied by a future Reader;
+  `SinePartial` itself has no `Default`. H.3c.2b–H.3c.2d and H.3c.3–H.3c.5
+  remain unimplemented. Across H.3c.2, TypedLiteral and RawLiteral remain
+  distinct, Bindings are not nested in Literal values, Typed Arrays do not mix
+  in Raw values, RawLiteral is limited to specification-approved unresolved
+  locations, and resolution is non-destructive. H.3c.2c will measure
+  TypedLiteral memory use; the exact saving/diagnostic behavior when expected
+  types are unresolved remains for later stages.
 - H.3i is expected to aggregate `metadata: ProjectMetadata`,
   `settings: ProjectSettings`, `defaults: ProjectDefaults` and six required
   `BTreeMap<KindId, Definition>` fields (Tuning, Tempo Map, Sequence, Asset,
