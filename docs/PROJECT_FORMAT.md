@@ -259,8 +259,9 @@ do not prove a definition exists or that an Operation is in the Catalog.
 The ID grammar and Project JSON encodings are unchanged. H.3b implements root
 support types, H.3c.1 implements Parameter/Builtin Type vocabulary, and
 H.3c.2a and H.3c.2b implement Time Position/simple Builtin values and Control
-Definition data; remaining domain structures and reference resolution follow
-in H.3c.2c–H.3i.
+Definition data. H.3c.2c implements `TypedLiteral`, `BuiltinValue`, and
+structural `matches_type()` checks; RawLiteral integration and remaining domain
+structures follow in H.3c.2d–H.3i.
 
 i64/u64 values stay decimal strings. Their accepted forms are canonical ASCII
 decimal syntax: i64 matches `^(0|-[1-9][0-9]*|[1-9][0-9]*)$`; u64 matches
@@ -785,6 +786,19 @@ retains point order, interpolation tags, empty or unordered curves, and
 Samples ranges that may overflow; time resolution and semantic checks remain
 later responsibilities. Samples store `Vec<FiniteF64>`. These Model values are
 separate from Runtime `ControlSignal` and do not evaluate or normalize data.
+
+H.3c.2c implements the owned `TypedLiteral` variants corresponding to all 20
+`ParameterType` variants and `BuiltinValue` for the six closed built-in types.
+`ControlDefinition` and `TimeRange` are boxed within `BuiltinValue`; its other
+four variants are stored directly. `TypedLiteral` stores `BuiltinValue` and
+`TimePosition` directly and stores recursive arrays as `Vec<TypedLiteral>`.
+Enum literals retain only the selected string. `matches_type()` checks Variant
+identity, declared Enum membership, Array element compatibility and Builtin
+identity. It does not apply semantic validation or resolve references. Direct
+Rust construction at arbitrary recursive depth does not promise stack safety.
+The measured layout and candidate-D decision are recorded in
+`H3C2C_MEMORY_LAYOUT.md`; layout sizes are compiler/target details, not a
+stable format or ABI guarantee.
 
 Semantic Parameter Types may distinguish values with identical JSON forms:
 
@@ -3955,8 +3969,9 @@ specific candidate codes need not all be emitted in H. Complete Source Span
 coverage and parser recovery are not unconditional requirements. H.3a adds
 the typed ID layer and model-wide contracts. H.3b adds the root support types;
 H.3c.1 adds Parameter/Builtin Type vocabulary, H.3c.2a adds Time Position and
-simple Builtin value types, and H.3c.2b adds Control Definition values.
-H.3c.2c–H.3i add the remaining Literal and domain model structures and Project
+simple Builtin value types, H.3c.2b adds Control Definition values, and
+H.3c.2c adds TypedLiteral/BuiltinValue and structural type matching.
+H.3c.2d–H.3i add the remaining Literal and domain model structures and Project
 integration.
 The existing core, DSP and sequence crates currently expose component-local
 error enums and `Result` failures (for example `GraphError`, `AnalysisError`,

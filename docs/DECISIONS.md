@@ -453,13 +453,12 @@
   semantically invalid values for later validation. No time conversion,
   reference resolution, Runtime DSP behavior, or implicit defaults are added.
   The fixed positive-zero `phase_cycles` default is applied by a future Reader;
-  `SinePartial` itself has no `Default`. H.3c.2c–H.3c.2d and H.3c.3–H.3c.5
+  `SinePartial` itself has no `Default`. H.3c.2d and H.3c.3–H.3c.5
   remain unimplemented. Across H.3c.2, TypedLiteral and RawLiteral remain
   distinct, Bindings are not nested in Literal values, Typed Arrays do not mix
   in Raw values, RawLiteral is limited to specification-approved unresolved
-  locations, and resolution is non-destructive. H.3c.2c will measure
-  TypedLiteral memory use; the exact saving/diagnostic behavior when expected
-  types are unresolved remains for later stages.
+  locations, and resolution is non-destructive. The exact saving/diagnostic
+  behavior when expected types are unresolved remains for later stages.
 - H.3c.2b implements `ControlDefinition` as tagged Constant, Curve and Samples
   variants, separate from Runtime `ControlSignal` and inline Constant Signal
   Binding. `ControlCurve` uses distinct Frame, Seconds and Beat variants so
@@ -472,8 +471,16 @@
   evaluation, time conversion, normalization, hashing, Runtime lowering, or
   operation-default behavior is added. Frame-domain interpolation after
   resolving Seconds/Beat coordinates remains the existing Project Format
-  rule; validation and conversion remain later work. H.3c.2c and H.3c.2d are
-  unimplemented.
+  rule; validation and conversion remain later work. H.3c.2d is unimplemented.
+- H.3c.2c implements `BuiltinValue` and all twenty `TypedLiteral` variants.
+  The accepted candidate-D layout boxes only `ControlDefinition` and
+  `TimeRange` within `BuiltinValue`; `TypedLiteral` directly stores Builtin
+  values and `TimePosition`, with recursive `Vec<TypedLiteral>` arrays.
+  `matches_type()` checks structural compatibility only and does not resolve
+  references or perform semantic validation. Native/WASI layout measurements
+  and the Step 1 candidate comparison are recorded in
+  `docs/H3C2C_MEMORY_LAYOUT.md`; these sizes are not stable API guarantees.
+  RawLiteral integration remains H.3c.2d.
 - H.3i is expected to aggregate `metadata: ProjectMetadata`,
   `settings: ProjectSettings`, `defaults: ProjectDefaults` and six required
   `BTreeMap<KindId, Definition>` fields (Tuning, Tempo Map, Sequence, Asset,

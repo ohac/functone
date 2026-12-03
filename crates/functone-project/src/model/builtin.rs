@@ -20,6 +20,7 @@
 //! assert_eq!(knee.kind_name(), "soft");
 //! ```
 
+use super::{BuiltinType, ControlDefinition, TimeRange};
 use crate::types::FiniteF64;
 
 /// A local half-open frame range inside a sampler's source buffer.
@@ -78,6 +79,42 @@ pub enum CompressorKnee {
     Hard,
     /// A soft knee with an authored width in decibels.
     Soft { width_db: FiniteF64 },
+}
+
+/// A typed value for one of the Project's closed built-in parameter types.
+///
+/// The larger `ControlDefinition` and `TimeRange` payloads are boxed to keep
+/// the common Builtin value layout smaller. The other values are stored
+/// directly. This representation is an implementation detail and is not a
+/// stable serialized or ABI layout.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BuiltinValue {
+    /// A Project-owned control signal definition.
+    ControlDefinition(Box<ControlDefinition>),
+    /// A local half-open source range.
+    SamplerRange(SamplerRange),
+    /// A sampler loop policy.
+    SamplerLoop(SamplerLoop),
+    /// One sine partial.
+    SinePartial(SinePartial),
+    /// A compressor knee policy.
+    CompressorKnee(CompressorKnee),
+    /// A half-open Project time range.
+    TimeRange(Box<TimeRange>),
+}
+
+impl BuiltinValue {
+    /// Returns the closed built-in type represented by this value.
+    pub const fn builtin_type(&self) -> BuiltinType {
+        match self {
+            Self::ControlDefinition(_) => BuiltinType::ControlDefinition,
+            Self::SamplerRange(_) => BuiltinType::SamplerRange,
+            Self::SamplerLoop(_) => BuiltinType::SamplerLoop,
+            Self::SinePartial(_) => BuiltinType::SinePartial,
+            Self::CompressorKnee(_) => BuiltinType::CompressorKnee,
+            Self::TimeRange(_) => BuiltinType::TimeRange,
+        }
+    }
 }
 
 impl CompressorKnee {

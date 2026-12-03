@@ -36,6 +36,10 @@ reproducibility, Render Keys, caching, or runtime port ordering.
   Curves, finite Control points and Step/Linear tags. The types retain data and
   do not implement `control_source` lowering, Runtime signal evaluation, or
   Catalog validation.
+- H.3c.2c adds Project-owned `BuiltinValue` and `TypedLiteral` values.
+  `TypedLiteral::matches_type` checks structural Parameter Type compatibility
+  only; ranges, operation constraints, reference resolution and runtime
+  representability remain separate. The Catalog reuses the Model types.
 - The initial Project catalog contains exactly the twenty operations in the
   summary table. `sequence_renderer` is a separate Node kind; `asset_sampler`
   is included as a Project operation that lowers through existing runtime

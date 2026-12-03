@@ -1,0 +1,139 @@
+//! Values associated with declared Project parameter types.
+//!
+//! Typed values retain their authored representation and can be checked
+//! against an expected [`ParameterType`] without resolving references or
+//! applying semantic constraints.
+//!
+//! ```
+//! use functone_project::model::{
+//!     BuiltinType, BuiltinValue, EnumChoices, ParameterType, TypedLiteral,
+//! };
+//! use functone_project::FiniteF64;
+//!
+//! let choices = EnumChoices::new(vec!["low".into(), "high".into()]).unwrap();
+//! let selected = TypedLiteral::Enum("low".into());
+//! assert!(selected.matches_type(&ParameterType::Enum(choices)));
+//!
+//! let values = TypedLiteral::Array(vec![
+//!     TypedLiteral::I32(3),
+//!     TypedLiteral::Array(vec![TypedLiteral::I32(5)]),
+//! ]);
+//! let expected = ParameterType::Array(Box::new(ParameterType::Array(Box::new(
+//!     ParameterType::I32,
+//! ))));
+//! assert!(!values.matches_type(&expected)); // The outer array is mixed.
+//! let nested = TypedLiteral::Array(vec![TypedLiteral::Array(vec![TypedLiteral::I32(5)])]);
+//! assert!(nested.matches_type(&expected));
+//!
+//! let value = TypedLiteral::Builtin(BuiltinValue::SinePartial(
+//!     functone_project::model::SinePartial {
+//!         frequency_hz: FiniteF64::new(440.0).unwrap(),
+//!         amplitude: FiniteF64::new(0.5).unwrap(),
+//!         phase_cycles: FiniteF64::new(0.0).unwrap(),
+//!     },
+//! ));
+//! assert!(value.matches_type(&ParameterType::Builtin(BuiltinType::SinePartial)));
+//!
+//! let control = TypedLiteral::Builtin(BuiltinValue::ControlDefinition(Box::new(
+//!     functone_project::model::ControlDefinition::Constant {
+//!         value: FiniteF64::new(0.25).unwrap(),
+//!     },
+//! )));
+//! assert!(control.matches_type(&ParameterType::Builtin(BuiltinType::ControlDefinition)));
+//! ```
+
+use super::{AssetId, BuiltinValue, ParameterType, SequenceId, TempoMapId, TimePosition, TuningId};
+use crate::types::{FiniteF64, Rational};
+
+/// An owned value corresponding to a Project [`ParameterType`].
+///
+/// Recursive arrays can be directly constructed at arbitrary depth. The
+/// derived recursive operations, including [`Clone`], equality, Debug, Drop,
+/// and [`TypedLiteral::matches_type`], do not promise stack safety for
+/// unbounded depths. External JSON construction is expected to use the
+/// configured parser resource limits.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TypedLiteral {
+    /// Boolean value.
+    Bool(bool),
+    /// Signed 32-bit integer.
+    I32(i32),
+    /// Unsigned 32-bit integer.
+    U32(u32),
+    /// Signed 64-bit integer.
+    I64(i64),
+    /// Unsigned 64-bit integer.
+    U64(u64),
+    /// Finite binary64 value.
+    F64(FiniteF64),
+    /// Exact rational value.
+    Rational(Rational),
+    /// UTF-8 string.
+    String(String),
+    /// Ordered, recursively typed values.
+    Array(Vec<TypedLiteral>),
+    /// The selected Enum string only; declared choices live in the type.
+    Enum(String),
+    /// A value for a closed built-in type.
+    Builtin(BuiltinValue),
+    /// Semantic frame count.
+    FrameCount(u64),
+    /// Signed frame position.
+    FramePosition(i64),
+    /// Project sample rate.
+    SampleRate(u32),
+    /// Raw Q4.28 sample integer.
+    Sample(i32),
+    /// Asset reference, which may be unresolved.
+    AssetRef(AssetId),
+    /// Tuning reference, which may be unresolved.
+    TuningRef(TuningId),
+    /// Tempo Map reference, which may be unresolved.
+    TempoMapRef(TempoMapId),
+    /// Sequence reference, which may be unresolved.
+    SequenceRef(SequenceId),
+    /// Absolute time coordinate.
+    TimePosition(TimePosition),
+}
+
+impl TypedLiteral {
+    /// Returns whether this value has the structure declared by `expected`.
+    ///
+    /// This checks type compatibility only. It does not validate value ranges,
+    /// operation constraints, references, or runtime representability.
+    pub fn matches_type(&self, expected: &ParameterType) -> bool {
+        match self {
+            Self::Bool(_) => matches!(expected, ParameterType::Bool),
+            Self::I32(_) => matches!(expected, ParameterType::I32),
+            Self::U32(_) => matches!(expected, ParameterType::U32),
+            Self::I64(_) => matches!(expected, ParameterType::I64),
+            Self::U64(_) => matches!(expected, ParameterType::U64),
+            Self::F64(_) => matches!(expected, ParameterType::F64),
+            Self::Rational(_) => matches!(expected, ParameterType::Rational),
+            Self::String(_) => matches!(expected, ParameterType::String),
+            Self::Array(values) => match expected {
+                ParameterType::Array(element_type) => {
+                    values.iter().all(|value| value.matches_type(element_type))
+                }
+                _ => false,
+            },
+            Self::Enum(value) => match expected {
+                ParameterType::Enum(choices) => choices.contains(value),
+                _ => false,
+            },
+            Self::Builtin(value) => match expected {
+                ParameterType::Builtin(expected_type) => value.builtin_type() == *expected_type,
+                _ => false,
+            },
+            Self::FrameCount(_) => matches!(expected, ParameterType::FrameCount),
+            Self::FramePosition(_) => matches!(expected, ParameterType::FramePosition),
+            Self::SampleRate(_) => matches!(expected, ParameterType::SampleRate),
+            Self::Sample(_) => matches!(expected, ParameterType::Sample),
+            Self::AssetRef(_) => matches!(expected, ParameterType::AssetRef),
+            Self::TuningRef(_) => matches!(expected, ParameterType::TuningRef),
+            Self::TempoMapRef(_) => matches!(expected, ParameterType::TempoMapRef),
+            Self::SequenceRef(_) => matches!(expected, ParameterType::SequenceRef),
+            Self::TimePosition(_) => matches!(expected, ParameterType::TimePosition),
+        }
+    }
+}

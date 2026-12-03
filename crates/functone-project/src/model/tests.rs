@@ -599,3 +599,438 @@ fn cloned_control_curve_and_samples_can_be_edited_independently() {
         ControlDefinition::Samples { start: -2, values } if values.len() == 1
     ));
 }
+
+fn typed_literal_fixtures() -> Vec<(&'static str, ParameterType, TypedLiteral)> {
+    let enum_choices = || EnumChoices::new(vec!["selected".into()]).unwrap();
+    vec![
+        ("bool", ParameterType::Bool, TypedLiteral::Bool(true)),
+        ("i32", ParameterType::I32, TypedLiteral::I32(-3)),
+        ("u32", ParameterType::U32, TypedLiteral::U32(3)),
+        ("i64", ParameterType::I64, TypedLiteral::I64(-4)),
+        ("u64", ParameterType::U64, TypedLiteral::U64(4)),
+        (
+            "f64",
+            ParameterType::F64,
+            TypedLiteral::F64(FiniteF64::new(1.25).unwrap()),
+        ),
+        (
+            "rational",
+            ParameterType::Rational,
+            TypedLiteral::Rational(Rational::new(3, 2).unwrap()),
+        ),
+        (
+            "string",
+            ParameterType::String,
+            TypedLiteral::String("text".into()),
+        ),
+        (
+            "array",
+            ParameterType::Array(Box::new(ParameterType::I32)),
+            TypedLiteral::Array(vec![TypedLiteral::I32(1), TypedLiteral::I32(2)]),
+        ),
+        (
+            "enum",
+            ParameterType::Enum(enum_choices()),
+            TypedLiteral::Enum("selected".into()),
+        ),
+        (
+            "builtin",
+            ParameterType::Builtin(BuiltinType::ControlDefinition),
+            TypedLiteral::Builtin(BuiltinValue::ControlDefinition(Box::new(
+                ControlDefinition::Constant {
+                    value: FiniteF64::new(0.5).unwrap(),
+                },
+            ))),
+        ),
+        (
+            "frame_count",
+            ParameterType::FrameCount,
+            TypedLiteral::FrameCount(10),
+        ),
+        (
+            "frame_position",
+            ParameterType::FramePosition,
+            TypedLiteral::FramePosition(-10),
+        ),
+        (
+            "sample_rate",
+            ParameterType::SampleRate,
+            TypedLiteral::SampleRate(48_000),
+        ),
+        (
+            "sample",
+            ParameterType::Sample,
+            TypedLiteral::Sample(i32::MIN),
+        ),
+        (
+            "asset_ref",
+            ParameterType::AssetRef,
+            TypedLiteral::AssetRef(AssetId::from_str("missing_asset").unwrap()),
+        ),
+        (
+            "tuning_ref",
+            ParameterType::TuningRef,
+            TypedLiteral::TuningRef(TuningId::from_str("missing_tuning").unwrap()),
+        ),
+        (
+            "tempo_map_ref",
+            ParameterType::TempoMapRef,
+            TypedLiteral::TempoMapRef(TempoMapId::from_str("missing_tempo").unwrap()),
+        ),
+        (
+            "sequence_ref",
+            ParameterType::SequenceRef,
+            TypedLiteral::SequenceRef(SequenceId::from_str("missing_sequence").unwrap()),
+        ),
+        (
+            "time_position",
+            ParameterType::TimePosition,
+            TypedLiteral::TimePosition(TimePosition::Beat {
+                tempo_map: TempoMapId::from_str("missing_tempo").unwrap(),
+                value: Rational::new(1, 3).unwrap(),
+            }),
+        ),
+    ]
+}
+
+fn builtin_value_fixtures() -> Vec<(BuiltinType, BuiltinValue)> {
+    vec![
+        (
+            BuiltinType::ControlDefinition,
+            BuiltinValue::ControlDefinition(Box::new(ControlDefinition::Constant {
+                value: FiniteF64::new(0.5).unwrap(),
+            })),
+        ),
+        (
+            BuiltinType::SamplerRange,
+            BuiltinValue::SamplerRange(SamplerRange { start: 5, end: 1 }),
+        ),
+        (
+            BuiltinType::SamplerLoop,
+            BuiltinValue::SamplerLoop(SamplerLoop::OneShot),
+        ),
+        (
+            BuiltinType::SinePartial,
+            BuiltinValue::SinePartial(SinePartial {
+                frequency_hz: FiniteF64::new(-1.0).unwrap(),
+                amplitude: FiniteF64::new(2.0).unwrap(),
+                phase_cycles: FiniteF64::new(-0.0).unwrap(),
+            }),
+        ),
+        (
+            BuiltinType::CompressorKnee,
+            BuiltinValue::CompressorKnee(CompressorKnee::Soft {
+                width_db: FiniteF64::new(-2.0).unwrap(),
+            }),
+        ),
+        (
+            BuiltinType::TimeRange,
+            BuiltinValue::TimeRange(Box::new(TimeRange {
+                start: TimePosition::Frame(10),
+                end: TimePosition::Frame(-10),
+            })),
+        ),
+    ]
+}
+
+#[test]
+fn typed_literal_matches_exactly_one_of_all_twenty_parameter_types() {
+    let fixtures = typed_literal_fixtures();
+    assert_eq!(fixtures.len(), 20);
+
+    for (literal_index, (literal_name, _, literal)) in fixtures.iter().enumerate() {
+        for (type_index, (type_name, parameter_type, _)) in fixtures.iter().enumerate() {
+            assert_eq!(
+                literal.matches_type(parameter_type),
+                literal_index == type_index,
+                "literal {literal_name} against ParameterType {type_name}"
+            );
+        }
+    }
+
+    for (_, parameter_type, _) in &fixtures {
+        assert!(parameter_type.same_type_as(parameter_type));
+    }
+}
+
+#[test]
+fn builtin_values_match_exactly_one_of_all_six_builtin_types() {
+    let fixtures = builtin_value_fixtures();
+    assert_eq!(fixtures.len(), 6);
+
+    for (value_index, (value_type, value)) in fixtures.iter().enumerate() {
+        assert_eq!(value.builtin_type(), *value_type);
+        for (type_index, (expected_type, _)) in fixtures.iter().enumerate() {
+            let literal = TypedLiteral::Builtin(value.clone());
+            let expected = ParameterType::Builtin(*expected_type);
+            assert_eq!(
+                literal.matches_type(&expected),
+                value_index == type_index,
+                "BuiltinValue {value_type:?} against BuiltinType {expected_type:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn enum_literal_membership_is_exact_and_independent_of_choice_order() {
+    let choices = EnumChoices::new(vec!["".into(), "Étage".into(), "a ".into()]).unwrap();
+    let same_choices_reordered =
+        EnumChoices::new(vec!["a ".into(), "".into(), "Étage".into()]).unwrap();
+
+    for (value, expected) in [
+        ("", true),
+        ("Étage", true),
+        ("a ", true),
+        ("a", false),
+        ("étage", false),
+    ] {
+        assert_eq!(
+            TypedLiteral::Enum(value.into()).matches_type(&ParameterType::Enum(choices.clone())),
+            expected,
+            "Enum value {value:?}"
+        );
+        assert_eq!(
+            TypedLiteral::Enum(value.into())
+                .matches_type(&ParameterType::Enum(same_choices_reordered.clone())),
+            expected,
+            "reordered Enum choices for {value:?}"
+        );
+    }
+
+    let composed = TypedLiteral::Enum("é".into());
+    let decomposed_choices =
+        ParameterType::Enum(EnumChoices::new(vec!["e\u{301}".into()]).unwrap());
+    assert!(!composed.matches_type(&decomposed_choices));
+    assert!(
+        !TypedLiteral::String("Étage".into()).matches_type(&ParameterType::Enum(choices.clone()))
+    );
+    assert!(!TypedLiteral::Enum("Étage".into()).matches_type(&ParameterType::String));
+}
+
+#[test]
+fn arrays_recurse_over_every_element_and_empty_arrays_match_any_array_type() {
+    let choices = EnumChoices::new(vec!["a".into(), "b".into()]).unwrap();
+    let empty = TypedLiteral::Array(vec![]);
+    for element_type in [
+        ParameterType::I32,
+        ParameterType::Enum(choices.clone()),
+        ParameterType::Builtin(BuiltinType::TimeRange),
+        ParameterType::Array(Box::new(ParameterType::F64)),
+    ] {
+        assert!(empty.matches_type(&ParameterType::Array(Box::new(element_type))));
+    }
+    assert!(!empty.matches_type(&ParameterType::I32));
+
+    let matching_nested = TypedLiteral::Array(vec![
+        TypedLiteral::Array(vec![]),
+        TypedLiteral::Array(vec![TypedLiteral::I32(1), TypedLiteral::I32(2)]),
+    ]);
+    let nested_type =
+        ParameterType::Array(Box::new(ParameterType::Array(Box::new(ParameterType::I32))));
+    assert!(matching_nested.matches_type(&nested_type));
+
+    let mixed = TypedLiteral::Array(vec![TypedLiteral::I32(1), TypedLiteral::U32(2)]);
+    assert!(!mixed.matches_type(&ParameterType::Array(Box::new(ParameterType::I32))));
+    assert!(!mixed.matches_type(&ParameterType::I32));
+
+    let enums = TypedLiteral::Array(vec![TypedLiteral::Enum("a".into())]);
+    assert!(
+        enums.matches_type(&ParameterType::Array(Box::new(ParameterType::Enum(
+            choices,
+        ))))
+    );
+
+    let builtins = TypedLiteral::Array(vec![TypedLiteral::Builtin(
+        builtin_value_fixtures().pop().unwrap().1,
+    )]);
+    assert!(
+        builtins.matches_type(&ParameterType::Array(Box::new(ParameterType::Builtin(
+            BuiltinType::TimeRange
+        ),)))
+    );
+    assert!(
+        !matching_nested.matches_type(&ParameterType::Array(Box::new(ParameterType::Array(
+            Box::new(ParameterType::Array(Box::new(ParameterType::I32)))
+        ),)))
+    );
+}
+
+#[test]
+fn type_matching_does_not_apply_semantic_or_reference_validation() {
+    let missing_tempo = TempoMapId::from_str("missing_tempo").unwrap();
+    let cases = [
+        (TypedLiteral::SampleRate(0), ParameterType::SampleRate),
+        (
+            TypedLiteral::AssetRef(AssetId::from_str("missing_asset").unwrap()),
+            ParameterType::AssetRef,
+        ),
+        (
+            TypedLiteral::TuningRef(TuningId::from_str("missing_tuning").unwrap()),
+            ParameterType::TuningRef,
+        ),
+        (
+            TypedLiteral::TempoMapRef(missing_tempo.clone()),
+            ParameterType::TempoMapRef,
+        ),
+        (
+            TypedLiteral::SequenceRef(SequenceId::from_str("missing_sequence").unwrap()),
+            ParameterType::SequenceRef,
+        ),
+        (
+            TypedLiteral::TimePosition(TimePosition::Beat {
+                tempo_map: missing_tempo.clone(),
+                value: Rational::new(-3, 2).unwrap(),
+            }),
+            ParameterType::TimePosition,
+        ),
+        (
+            TypedLiteral::Builtin(BuiltinValue::SamplerRange(SamplerRange {
+                start: 8,
+                end: 2,
+            })),
+            ParameterType::Builtin(BuiltinType::SamplerRange),
+        ),
+        (
+            TypedLiteral::Builtin(BuiltinValue::ControlDefinition(Box::new(
+                ControlDefinition::Curve(ControlCurve::Frame { points: vec![] }),
+            ))),
+            ParameterType::Builtin(BuiltinType::ControlDefinition),
+        ),
+        (
+            TypedLiteral::Builtin(BuiltinValue::CompressorKnee(CompressorKnee::Soft {
+                width_db: FiniteF64::new(-1.0).unwrap(),
+            })),
+            ParameterType::Builtin(BuiltinType::CompressorKnee),
+        ),
+        (
+            TypedLiteral::Builtin(BuiltinValue::TimeRange(Box::new(TimeRange {
+                start: TimePosition::Frame(10),
+                end: TimePosition::Seconds(Rational::new(-1, 2).unwrap()),
+            }))),
+            ParameterType::Builtin(BuiltinType::TimeRange),
+        ),
+        (
+            TypedLiteral::Builtin(BuiltinValue::ControlDefinition(Box::new(
+                ControlDefinition::Samples {
+                    start: i64::MAX,
+                    values: vec![FiniteF64::ONE, FiniteF64::NEG_ZERO],
+                },
+            ))),
+            ParameterType::Builtin(BuiltinType::ControlDefinition),
+        ),
+    ];
+    for (literal, expected) in cases {
+        assert!(
+            literal.matches_type(&expected),
+            "{literal:?} should match {expected:?}"
+        );
+    }
+}
+
+#[test]
+fn model_equality_and_clone_preserve_variant_identity_and_owned_data() {
+    assert_ne!(
+        TypedLiteral::F64(FiniteF64::ZERO),
+        TypedLiteral::F64(FiniteF64::NEG_ZERO)
+    );
+    assert_eq!(
+        TypedLiteral::F64(FiniteF64::ONE),
+        TypedLiteral::F64(FiniteF64::new(1e0).unwrap())
+    );
+    assert_eq!(
+        TypedLiteral::Rational(Rational::new(1, 2).unwrap()),
+        TypedLiteral::Rational(Rational::new(2, 4).unwrap())
+    );
+    assert_ne!(
+        TypedLiteral::Enum("a".into()),
+        TypedLiteral::String("a".into())
+    );
+    assert_ne!(TypedLiteral::I32(1), TypedLiteral::Sample(1));
+    assert_ne!(TypedLiteral::U64(10), TypedLiteral::FrameCount(10));
+    assert_ne!(
+        TypedLiteral::TimePosition(TimePosition::Frame(0)),
+        TypedLiteral::TimePosition(TimePosition::Seconds(Rational::new(0, 1).unwrap()))
+    );
+
+    let first_box = BuiltinValue::ControlDefinition(Box::new(ControlDefinition::Samples {
+        start: 0,
+        values: vec![FiniteF64::ZERO],
+    }));
+    let second_box = BuiltinValue::ControlDefinition(Box::new(ControlDefinition::Samples {
+        start: 0,
+        values: vec![FiniteF64::ZERO],
+    }));
+    assert_eq!(first_box, second_box);
+    let first_range = BuiltinValue::TimeRange(Box::new(TimeRange {
+        start: TimePosition::Frame(0),
+        end: TimePosition::Frame(4),
+    }));
+    let second_range = BuiltinValue::TimeRange(Box::new(TimeRange {
+        start: TimePosition::Frame(0),
+        end: TimePosition::Frame(4),
+    }));
+    assert_eq!(first_range, second_range);
+    assert_ne!(
+        TypedLiteral::Array(vec![TypedLiteral::I32(1), TypedLiteral::I32(2)]),
+        TypedLiteral::Array(vec![TypedLiteral::I32(2), TypedLiteral::I32(1)])
+    );
+
+    let original = TypedLiteral::Array(vec![
+        TypedLiteral::I32(1),
+        TypedLiteral::Builtin(BuiltinValue::ControlDefinition(Box::new(
+            ControlDefinition::Samples {
+                start: 0,
+                values: vec![FiniteF64::ZERO],
+            },
+        ))),
+        TypedLiteral::Builtin(BuiltinValue::TimeRange(Box::new(TimeRange {
+            start: TimePosition::Frame(0),
+            end: TimePosition::Frame(1),
+        }))),
+    ]);
+    let mut clone = original.clone();
+    if let TypedLiteral::Array(values) = &mut clone {
+        values[0] = TypedLiteral::I32(2);
+        if let TypedLiteral::Builtin(BuiltinValue::ControlDefinition(control)) = &mut values[1] {
+            if let ControlDefinition::Samples { values, .. } = control.as_mut() {
+                values[0] = FiniteF64::ONE;
+            }
+        }
+        if let TypedLiteral::Builtin(BuiltinValue::TimeRange(range)) = &mut values[2] {
+            range.end = TimePosition::Frame(2);
+        }
+    }
+    assert_ne!(original, clone);
+    assert!(matches!(&original, TypedLiteral::Array(values) if values[0] == TypedLiteral::I32(1)));
+    assert!(matches!(
+        &original,
+        TypedLiteral::Array(values)
+            if matches!(&values[1], TypedLiteral::Builtin(BuiltinValue::ControlDefinition(control))
+                if matches!(control.as_ref(), ControlDefinition::Samples { values, .. } if values[0] == FiniteF64::ZERO))
+    ));
+
+    let curve = TypedLiteral::Builtin(BuiltinValue::ControlDefinition(Box::new(
+        ControlDefinition::Curve(ControlCurve::Frame {
+            points: vec![ControlPoint {
+                at: 3_i64,
+                value: FiniteF64::new(0.25).unwrap(),
+                interpolation: ControlInterpolation::Linear,
+            }],
+        }),
+    )));
+    let mut curve_clone = curve.clone();
+    if let TypedLiteral::Builtin(BuiltinValue::ControlDefinition(control)) = &mut curve_clone {
+        if let ControlDefinition::Curve(ControlCurve::Frame { points }) = control.as_mut() {
+            points[0].at = 9;
+            points[0].value = FiniteF64::new(0.75).unwrap();
+        }
+    }
+    assert_ne!(curve, curve_clone);
+    assert!(matches!(
+        &curve,
+        TypedLiteral::Builtin(BuiltinValue::ControlDefinition(control))
+            if matches!(control.as_ref(), ControlDefinition::Curve(ControlCurve::Frame { points })
+                if points[0].at == 3 && points[0].value == FiniteF64::new(0.25).unwrap())
+    ));
+}

@@ -9,12 +9,13 @@ ties-to-even rounding, saturation, planar buffer invariants, frame coordinate
 types and half-open ranges, PCM16/24 conversion, and sine input validation.
 
 Before project milestones:
-- H.3c.2c–H.3i Project Data Model domain types and remaining Rust type
+- H.3c.2d–H.3i Project Data Model domain types and remaining Rust type
   boundaries. H.3a establishes the model contracts and typed IDs; H.3b
   implements the fixed version constant and root metadata/settings/defaults;
   H.3c.1 implements the shared Parameter/Builtin Type vocabulary, H.3c.2a
-  implements Time Position/simple Builtin values, and H.3c.2b implements the
-  Control Definition value model. The Draft
+  implements Time Position/simple Builtin values, H.3c.2b implements the
+  Control Definition value model, and H.3c.2c implements TypedLiteral and
+  BuiltinValue with structural type matching. The Draft
   2020-12 Schema design is specified; generation, publication, and consistency
   checks against the Rust Data Model/Catalog remain implementation work.
 - Multi-output Runtime session API for a Target, including same-session

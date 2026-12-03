@@ -42,6 +42,8 @@ coordinates and simple Builtin value containers; it keeps model values
 separate from Runtime DSP types and does not apply semantic validation.
 H.3c.2b adds the owned Control Definition, coordinate-typed Curve and
 frame-sample value model, also separate from Runtime Control Signals.
+H.3c.2c adds owned TypedLiteral and BuiltinValue values, with structural
+matching against ParameterType and no dependency on Runtime or Catalog types.
 Parsing, semantic compilation and Migration remain future work.
 
 Asset Definitions identify external Project inputs by logical ID and
