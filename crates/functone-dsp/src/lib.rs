@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
 
 pub mod analysis;
+pub mod convolution;
 pub mod damped_sine;
 pub mod delay;
 pub mod karplus_strong;
@@ -17,6 +18,7 @@ pub use analysis::{
     AmplitudeDistributionData, AnalysisControlField, AnalysisData, AnalysisError, AnalysisKind,
     AnalysisNodeSpec, AnalysisWindow, LoudnessLayout, Measurement, PeakNormalizationInfo,
 };
+pub use convolution::{ConvolutionError, ConvolutionSpec, convolution};
 pub use damped_sine::{DampedSineError, DampedSineSpec, damped_sine};
 pub use delay::{DelayError, DelaySpec, delay};
 pub use karplus_strong::{KarplusStrongError, KarplusStrongSpec, karplus_strong};
@@ -445,6 +447,8 @@ pub enum AudioOp {
     Delay(DelaySpec),
     ModulatedDelay(ModulatedDelaySpec),
     Reverb(ReverbSpec),
+    /// Inputs: signal Audio, then impulse-response Audio.
+    Convolution(ConvolutionSpec),
     Waveshaper(WaveshaperSpec),
     Analyze(AnalysisNodeSpec),
     AnalysisToControl {
@@ -654,6 +658,10 @@ fn op_key(op: &AudioOp, rate: SampleRate) -> (&'static str, Vec<u8>) {
             p.extend_from_slice(&spec.sample_rate.get().to_le_bytes());
             "dsp.reverb.freeverb.v1"
         }
+        AudioOp::Convolution(spec) => {
+            p.extend_from_slice(&spec.mix.to_bits().to_le_bytes());
+            "dsp.convolution.fft.v1"
+        }
         AudioOp::Waveshaper(spec) => {
             p.push(spec.kind as u8);
             p.extend_from_slice(&spec.drive.to_bits().to_le_bytes());
@@ -769,6 +777,7 @@ impl AudioGraph {
             | AudioOp::ModulatedDelay(_)
             | AudioOp::Reverb(_)
             | AudioOp::Waveshaper(_) => Some(1),
+            AudioOp::Convolution(_) => Some(2),
             AudioOp::Gain(_) | AudioOp::Reverse => Some(1),
             AudioOp::ControlGain => Some(2),
             AudioOp::Analyze(_)
@@ -823,6 +832,7 @@ impl AudioGraph {
             | AudioOp::Waveshaper(_) => {
                 vec![PortType::Audio]
             }
+            AudioOp::Convolution(_) => vec![PortType::Audio, PortType::Audio],
             AudioOp::Analyze(_) | AudioOp::PeakNormalize { .. } => vec![PortType::Audio],
             AudioOp::AnalysisToControl { source, .. } => vec![PortType::Analysis(*source)],
             AudioOp::Gain(_) | AudioOp::Reverse | AudioOp::Mix { .. } => {
@@ -873,6 +883,7 @@ impl AudioGraph {
             | AudioOp::Delay(_)
             | AudioOp::ModulatedDelay(_)
             | AudioOp::Reverb(_)
+            | AudioOp::Convolution(_)
             | AudioOp::Waveshaper(_) => Reproducibility::Pure,
             AudioOp::Analyze(spec) => spec.reproducibility(),
             AudioOp::AnalysisToControl { .. } => Reproducibility::Pure,
@@ -1359,6 +1370,15 @@ fn render_audio_node(op: &AudioOp, args: &[SignalValue]) -> Result<PositionedAud
             positioned(
                 reverb(input.buffer(), *spec).map_err(|_| GraphError::RenderFailure)?,
                 input.start(),
+            )
+        }
+        AudioOp::Convolution(spec) => {
+            let signal = audio_arg(args, 0)?;
+            let ir = audio_arg(args, 1)?;
+            positioned(
+                convolution(signal.buffer(), ir.buffer(), *spec)
+                    .map_err(|_| GraphError::RenderFailure)?,
+                signal.start(),
             )
         }
         AudioOp::Waveshaper(spec) => {
