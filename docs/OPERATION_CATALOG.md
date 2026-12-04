@@ -59,6 +59,10 @@ reproducibility, Render Keys, caching, or runtime port ordering.
   `note_field`) and the closed, typed `NoteField` names. Catalog and use-site
   context still determine which forms are allowed; the Model does not resolve
   Parameter references or compute Note attributes.
+- H.3c.4c adds the Model `SignalBinding` forms `node_output`, `graph_input`,
+  `constant`, and `note_gate`. Constant and Note Gate supply Control signals;
+  expected Port types and context admissibility remain resolved from Catalog
+  and use-site data, not stored in the binding value.
 - The initial Project catalog contains exactly the twenty operations in the
   summary table. `sequence_renderer` is a separate Node kind; `asset_sampler`
   is included as a Project operation that lowers through existing runtime

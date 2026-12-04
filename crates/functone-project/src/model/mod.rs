@@ -85,7 +85,7 @@ mod project;
 mod reference;
 mod time;
 
-pub use binding::{NoteField, NoteFieldError, StaticBinding};
+pub use binding::{NoteField, NoteFieldError, SignalBinding, StaticBinding};
 pub use builtin::{BuiltinValue, CompressorKnee, SamplerLoop, SamplerRange, SinePartial};
 pub use control::{ControlCurve, ControlDefinition, ControlInterpolation, ControlPoint};
 pub use id::{

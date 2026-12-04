@@ -25,8 +25,71 @@
 //! assert!(note_field.parameter_type().same_type_as(&ParameterType::FrameCount));
 //! assert_eq!(StaticBinding::NoteField(note_field).kind_name(), "note_field");
 //! ```
+//!
+//! Signal bindings are a separate tagged vocabulary. They retain reference IDs
+//! and static sources, not Runtime signals:
+//!
+//! ```
+//! use functone_project::model::{
+//!     InputPortId, LiteralValue, NodeId, NodeOutputRef, NoteField, OutputPortId,
+//!     SignalBinding, StaticBinding, TypedLiteral,
+//! };
+//! use functone_project::FiniteF64;
+//! use std::str::FromStr;
+//!
+//! let node_output = SignalBinding::NodeOutput(NodeOutputRef {
+//!     node: NodeId::from_str("oscillator").unwrap(),
+//!     port: OutputPortId::from_str("audio").unwrap(),
+//! });
+//! let graph_input = SignalBinding::GraphInput(InputPortId::from_str("audio_in").unwrap());
+//! let constant = SignalBinding::Constant(StaticBinding::Literal(LiteralValue::Typed(
+//!     TypedLiteral::F64(FiniteF64::new(0.8).unwrap()),
+//! )));
+//! let note_gate = SignalBinding::NoteGate;
+//! assert_eq!(node_output.kind_name(), "node_output");
+//! assert_eq!(graph_input.kind_name(), "graph_input");
+//! assert_eq!(constant.kind_name(), "constant");
+//! assert_eq!(note_gate.kind_name(), "note_gate");
+//! assert_eq!(note_gate.clone(), SignalBinding::NoteGate);
+//! let _ = StaticBinding::NoteField(NoteField::Amplitude);
+//! ```
+//!
+//! A Signal Binding cannot be nested as a Constant's Static Binding:
+//!
+//! ```compile_fail
+//! use functone_project::model::SignalBinding;
+//!
+//! let invalid = SignalBinding::Constant(SignalBinding::NoteGate);
+//! ```
+//!
+//! A Graph Input reference takes an input-port ID, not an output-port ID:
+//!
+//! ```compile_fail
+//! use functone_project::model::{OutputPortId, SignalBinding};
+//! use std::str::FromStr;
+//!
+//! let invalid = SignalBinding::GraphInput(OutputPortId::from_str("audio").unwrap());
+//! ```
+//!
+//! The two binding families do not implicitly convert into one another:
+//!
+//! ```compile_fail
+//! use functone_project::model::{SignalBinding, StaticBinding};
+//!
+//! fn requires_static(_: StaticBinding) {}
+//! requires_static(SignalBinding::NoteGate);
+//! ```
+//!
+//! ```compile_fail
+//! use functone_project::model::{SignalBinding, StaticBinding};
+//!
+//! fn requires_signal(_: SignalBinding) {}
+//! requires_signal(StaticBinding::NoteField(
+//!     functone_project::model::NoteField::Amplitude,
+//! ));
+//! ```
 
-use super::{LiteralValue, ParameterId, ParameterType};
+use super::{InputPortId, LiteralValue, NodeOutputRef, ParameterId, ParameterType};
 use core::fmt;
 use core::str::FromStr;
 
@@ -59,6 +122,39 @@ impl StaticBinding {
             Self::Literal(_) => "literal",
             Self::Parameter(_) => "parameter",
             Self::NoteField(_) => "note_field",
+        }
+    }
+}
+
+/// A source from which a signal is supplied to a Port.
+///
+/// This stores the binding form only. It does not own Audio, Control, or
+/// Analysis runtime data, nor does it retain an expected `PortType`, Graph
+/// scope, resolution result, or source location. `Constant` explicitly
+/// supplies a Control signal from a `StaticBinding` whose expected type is
+/// always `F64`; `NoteGate` also supplies a Control signal in the permitted
+/// current-Note Voice context. The common enum can represent contextually
+/// invalid combinations for later structural validation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SignalBinding {
+    /// A Node's output, resolved in the source Graph's local scope.
+    NodeOutput(NodeOutputRef),
+    /// A public Graph input, resolved in the source Graph's local scope.
+    GraphInput(InputPortId),
+    /// A time-invariant Control supplied by an F64 static value.
+    Constant(StaticBinding),
+    /// The current Note's Voice-local Gate Control.
+    NoteGate,
+}
+
+impl SignalBinding {
+    /// Returns the Project Format `kind` tag for this signal source.
+    pub const fn kind_name(&self) -> &'static str {
+        match self {
+            Self::NodeOutput(_) => "node_output",
+            Self::GraphInput(_) => "graph_input",
+            Self::Constant(_) => "constant",
+            Self::NoteGate => "note_gate",
         }
     }
 }

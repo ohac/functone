@@ -990,7 +990,8 @@ target does not rewrite its references; there is no inferred retargeting,
 deletion, silence, or constant replacement. Resolution and diagnostics are
 non-destructive later responsibilities. H.3c.4a implements only the
 `NodeOutputRef` reference type. H.3c.4b adds `StaticBinding` and `NoteField`;
-SignalBinding and reference resolution remain later stages.
+H.3c.4c implements the `SignalBinding` Model type. Reference resolution,
+context validation, and Runtime lowering remain later stages.
 
 The Rust Model implements `StaticBinding::{Literal, Parameter, NoteField}`
 using the existing `LiteralValue` and `ParameterId` types. `NoteField` has the
@@ -1005,6 +1006,49 @@ Binding of a Constant Signal Binding, whose expected type is `f64`. The Model
 does not apply defaults, resolve Parameters or Note attributes, or fall back
 to a default after an explicit binding fails. JSON reading, context
 validation, and resolution remain later work.
+
+The Rust Model's closed `SignalBinding` enum stores only the source form:
+`NodeOutput(NodeOutputRef)`, `GraphInput(InputPortId)`,
+`Constant(StaticBinding)`, or `NoteGate`. `kind_name()` returns the exact
+serialized kind tag. It contains no expected Port Type, Graph ID, resolved
+definition, signal data, or Runtime identity. A missing Node, output, or Graph
+input can therefore remain represented by its valid typed ID without implying
+that the Project is structurally valid, saveable, or renderable.
+
+`constant` always expects an `f64` Static Binding and supplies a Control
+signal. Its permitted sources are an `f64` literal, an `f64` Parameter, or
+`frequency_hz`/`amplitude` Note Fields in the allowed Voice input context.
+Raw Literal is never permitted inside Constant because its expected type is
+known. The common Model enum can still represent a wrong typed literal, Raw
+value, or incompatible Note Field; those remain structurally invalid. This
+inline binding is distinct from the `control_definition` Builtin's Constant
+variant, which stores only an authored finite value and describes data rather
+than how a signal is supplied.
+
+`note_gate` is a payload-free binding whose output type is Control. In a
+Sequence Renderer Voice, at Voice-local integer frame `f` and Gate length `g`
+it denotes 1 for `0 <= f < g` and 0 otherwise. It is not an Envelope and
+does not carry Note IDs or Gate duration. Existing rules for zero Gate and
+`u64` Gate lengths beyond the signed frame coordinate range remain in force;
+the Model does not build or evaluate the signal.
+
+The binding-form context rules remain explicit:
+
+| Use site | Node Output | Graph Input | Constant | Note Gate |
+| --- | --- | --- | --- | --- |
+| Primitive Node Input | allowed | allowed | allowed | forbidden |
+| Graph Output Source | allowed | allowed | allowed | forbidden |
+| Graph Instance Input | allowed | allowed | allowed | forbidden |
+| Sequence Renderer Voice Input | allowed | allowed | allowed | allowed |
+| Target Input | forbidden | forbidden | literal-only Constant | forbidden |
+| Graph Input Default | forbidden | forbidden | literal-only Constant | forbidden |
+
+Every Constant has expected type `f64`; Target Inputs and Graph Input Defaults
+permit only an `f64` literal inside it. These are validation rules rather than
+per-variant Rust wrapper types. An omitted binding is distinct from an
+unresolved binding and from explicit Constant zero. Failure to resolve an
+explicit binding does not activate a default or silence. Variadic input groups
+remain ordered collections outside `SignalBinding` itself.
 
 Node `inputs` and Graph Output `source` use Signal Bindings. Variadic input
 groups use ordered arrays of Signal Bindings. The declared source and
@@ -4062,8 +4106,8 @@ H.3c.2c adds TypedLiteral/BuiltinValue and structural type matching.
 H.3c.2d implements the Typed/Raw `LiteralValue` union, and H.3c.3 implements
 Project-owned Port and Analysis Types. H.3c.4a implements `NodeOutputRef`;
 H.3c.4b implements `StaticBinding`, `NoteField`, and `NoteFieldError`.
-H.3c.4c–H.3i add the remaining binding and domain model structures and
-Project integration.
+H.3c.4c completes `SignalBinding`; H.3c.5–H.3i add the remaining domain
+model structures and Project integration.
 The existing core, DSP and sequence crates currently expose component-local
 error enums and `Result` failures (for example `GraphError`, `AnalysisError`,
 `WavError`, `TempoError` and `SequenceError`); they do not provide this shared

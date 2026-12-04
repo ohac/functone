@@ -1631,3 +1631,220 @@ fn note_field_is_copy_hashable_and_exported_with_static_binding_types() {
         assert_eq!(copied_hasher.finish(), field_hasher.finish());
     }
 }
+
+#[test]
+fn signal_binding_constructs_all_four_kinds_with_exact_tags() {
+    let node_output = SignalBinding::NodeOutput(NodeOutputRef {
+        node: NodeId::from_str("missing_node").unwrap(),
+        port: OutputPortId::from_str("missing_output").unwrap(),
+    });
+    let graph_input = SignalBinding::GraphInput(InputPortId::from_str("missing_input").unwrap());
+    let constant = SignalBinding::Constant(StaticBinding::Literal(LiteralValue::Typed(
+        TypedLiteral::F64(FiniteF64::new(0.8).unwrap()),
+    )));
+    let note_gate = SignalBinding::NoteGate;
+
+    let cases = [
+        (node_output, "node_output"),
+        (graph_input, "graph_input"),
+        (constant, "constant"),
+        (note_gate, "note_gate"),
+    ];
+    for (binding, expected_name) in cases {
+        assert_eq!(binding.kind_name(), expected_name);
+    }
+}
+
+#[test]
+fn signal_binding_constant_wraps_every_static_binding_form() {
+    let f64_literal = StaticBinding::Literal(LiteralValue::Typed(TypedLiteral::F64(
+        FiniteF64::new(440.0).unwrap(),
+    )));
+    let parameter = StaticBinding::Parameter(ParameterId::from_str("missing_parameter").unwrap());
+    let frequency = StaticBinding::NoteField(NoteField::FrequencyHz);
+    let amplitude = StaticBinding::NoteField(NoteField::Amplitude);
+
+    for static_binding in [f64_literal.clone(), parameter.clone(), frequency, amplitude] {
+        let signal = SignalBinding::Constant(static_binding);
+        assert_eq!(signal.kind_name(), "constant");
+        assert!(matches!(signal, SignalBinding::Constant(_)));
+    }
+
+    // Shared Model representation also permits structurally invalid contexts;
+    // construction here does not assert that these are valid Constant values.
+    let non_f64 = SignalBinding::Constant(StaticBinding::Literal(LiteralValue::Typed(
+        TypedLiteral::I32(1),
+    )));
+    let raw = SignalBinding::Constant(StaticBinding::Literal(LiteralValue::Raw(
+        RawLiteral::number(JsonNumberToken::new("1e0".to_owned()).unwrap()).unwrap(),
+    )));
+    let frame_count = SignalBinding::Constant(StaticBinding::NoteField(NoteField::DurationFrames));
+    let gate_frames = SignalBinding::Constant(StaticBinding::NoteField(NoteField::GateFrames));
+    let start_frame = SignalBinding::Constant(StaticBinding::NoteField(NoteField::StartFrame));
+
+    assert!(matches!(non_f64, SignalBinding::Constant(_)));
+    assert!(matches!(raw, SignalBinding::Constant(_)));
+    assert!(matches!(frame_count, SignalBinding::Constant(_)));
+    assert!(matches!(gate_frames, SignalBinding::Constant(_)));
+    assert!(matches!(start_frame, SignalBinding::Constant(_)));
+
+    assert!(TypedLiteral::F64(FiniteF64::new(-3.5).unwrap()).matches_type(&ParameterType::F64));
+    assert!(!TypedLiteral::I32(1).matches_type(&ParameterType::F64));
+    for field in [NoteField::FrequencyHz, NoteField::Amplitude] {
+        assert!(field.parameter_type().same_type_as(&ParameterType::F64));
+    }
+    for field in [
+        NoteField::DurationFrames,
+        NoteField::GateFrames,
+        NoteField::StartFrame,
+    ] {
+        assert!(!field.parameter_type().same_type_as(&ParameterType::F64));
+    }
+    assert_eq!(parameter.kind_name(), "parameter");
+    assert_eq!(f64_literal.kind_name(), "literal");
+}
+
+#[test]
+fn signal_binding_equality_compares_variant_and_retained_payload() {
+    let variants = [
+        SignalBinding::NodeOutput(NodeOutputRef {
+            node: NodeId::from_str("node").unwrap(),
+            port: OutputPortId::from_str("out").unwrap(),
+        }),
+        SignalBinding::GraphInput(InputPortId::from_str("input").unwrap()),
+        SignalBinding::Constant(StaticBinding::NoteField(NoteField::Amplitude)),
+        SignalBinding::NoteGate,
+    ];
+    for (left_index, left) in variants.iter().enumerate() {
+        for (right_index, right) in variants.iter().enumerate() {
+            assert_eq!(
+                left == right,
+                left_index == right_index,
+                "variant equality mismatch at {left_index} × {right_index}"
+            );
+        }
+    }
+
+    let output = |node: &str, port: &str| {
+        SignalBinding::NodeOutput(NodeOutputRef {
+            node: NodeId::from_str(node).unwrap(),
+            port: OutputPortId::from_str(port).unwrap(),
+        })
+    };
+    assert_eq!(output("n", "p"), output("n", "p"));
+    assert_ne!(output("n", "p"), output("other", "p"));
+    assert_ne!(output("n", "p"), output("n", "other"));
+
+    assert_eq!(
+        SignalBinding::GraphInput(InputPortId::from_str("in").unwrap()),
+        SignalBinding::GraphInput(InputPortId::from_str("in").unwrap())
+    );
+    assert_ne!(
+        SignalBinding::GraphInput(InputPortId::from_str("in").unwrap()),
+        SignalBinding::GraphInput(InputPortId::from_str("other").unwrap())
+    );
+
+    let raw = |number: &str| {
+        SignalBinding::Constant(StaticBinding::Literal(LiteralValue::Raw(
+            RawLiteral::number(JsonNumberToken::new(number.to_owned()).unwrap()).unwrap(),
+        )))
+    };
+    assert_ne!(raw("1"), raw("1.0"));
+    assert_ne!(raw("1.0"), raw("1e0"));
+    assert_ne!(
+        SignalBinding::Constant(StaticBinding::Literal(LiteralValue::Typed(
+            TypedLiteral::F64(FiniteF64::new(0.0).unwrap()),
+        ))),
+        SignalBinding::Constant(StaticBinding::Literal(LiteralValue::Typed(
+            TypedLiteral::F64(FiniteF64::new(-0.0).unwrap()),
+        )))
+    );
+
+    assert_eq!(SignalBinding::NoteGate, SignalBinding::NoteGate);
+    assert_ne!(
+        SignalBinding::NoteGate,
+        SignalBinding::Constant(StaticBinding::Literal(LiteralValue::Typed(
+            TypedLiteral::F64(FiniteF64::ZERO),
+        )))
+    );
+}
+
+#[test]
+fn signal_binding_clone_keeps_references_and_constant_payloads_independent() {
+    let node_output = SignalBinding::NodeOutput(NodeOutputRef {
+        node: NodeId::from_str("oscillator").unwrap(),
+        port: OutputPortId::from_str("audio").unwrap(),
+    });
+    let mut cloned_output = node_output.clone();
+    if let SignalBinding::NodeOutput(reference) = &mut cloned_output {
+        reference.node = NodeId::from_str("filter").unwrap();
+        reference.port = OutputPortId::from_str("other").unwrap();
+    }
+    assert_ne!(node_output, cloned_output);
+    assert!(matches!(
+        &node_output,
+        SignalBinding::NodeOutput(NodeOutputRef { node, port })
+            if node.as_str() == "oscillator" && port.as_str() == "audio"
+    ));
+
+    let graph_input = SignalBinding::GraphInput(InputPortId::from_str("audio_in").unwrap());
+    let mut cloned_input = graph_input.clone();
+    assert_eq!(graph_input, cloned_input);
+    cloned_input = SignalBinding::GraphInput(InputPortId::from_str("other_input").unwrap());
+    assert_ne!(graph_input, cloned_input);
+    assert!(matches!(&graph_input, SignalBinding::GraphInput(id) if id.as_str() == "audio_in"));
+
+    let parameter_binding = SignalBinding::Constant(StaticBinding::Parameter(
+        ParameterId::from_str("gain").unwrap(),
+    ));
+    let mut cloned_parameter = parameter_binding.clone();
+    assert_eq!(parameter_binding, cloned_parameter);
+    cloned_parameter = SignalBinding::Constant(StaticBinding::Parameter(
+        ParameterId::from_str("other_gain").unwrap(),
+    ));
+    assert_ne!(parameter_binding, cloned_parameter);
+
+    let mut array_binding = SignalBinding::Constant(StaticBinding::Literal(LiteralValue::Typed(
+        TypedLiteral::Array(vec![TypedLiteral::I32(1)]),
+    )));
+    let mut cloned_array = array_binding.clone();
+    if let SignalBinding::Constant(StaticBinding::Literal(LiteralValue::Typed(
+        TypedLiteral::Array(values),
+    ))) = &mut cloned_array
+    {
+        values[0] = TypedLiteral::I32(2);
+    }
+    assert_ne!(array_binding, cloned_array);
+
+    let finite = FiniteF64::new(0.5).unwrap();
+    let mut builtin_binding = SignalBinding::Constant(StaticBinding::Literal(LiteralValue::Typed(
+        TypedLiteral::Builtin(BuiltinValue::ControlDefinition(Box::new(
+            ControlDefinition::Samples {
+                start: 0,
+                values: vec![finite],
+            },
+        ))),
+    )));
+    let mut cloned_builtin = builtin_binding.clone();
+    if let SignalBinding::Constant(StaticBinding::Literal(LiteralValue::Typed(
+        TypedLiteral::Builtin(BuiltinValue::ControlDefinition(definition)),
+    ))) = &mut cloned_builtin
+    {
+        if let ControlDefinition::Samples { values, .. } = definition.as_mut() {
+            values[0] = FiniteF64::new(0.75).unwrap();
+        }
+    }
+    assert_ne!(builtin_binding, cloned_builtin);
+
+    let raw_binding = SignalBinding::Constant(StaticBinding::Literal(LiteralValue::Raw(
+        RawLiteral::number(JsonNumberToken::new("1.00e0".to_owned()).unwrap()).unwrap(),
+    )));
+    assert_eq!(raw_binding, raw_binding.clone());
+
+    array_binding = SignalBinding::NoteGate;
+    builtin_binding = SignalBinding::NoteGate;
+    assert_eq!(array_binding.kind_name(), "note_gate");
+    assert_eq!(builtin_binding.kind_name(), "note_gate");
+    assert_eq!(parameter_binding.kind_name(), "constant");
+    assert_eq!(graph_input.kind_name(), "graph_input");
+}

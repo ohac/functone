@@ -460,7 +460,7 @@
   `SinePartial` itself has no `Default`. H.3c.2 is complete as the owned
   literal value model; H.3c.3 implements Port/Analysis Types, H.3c.4a
   implements reference types, H.3c.4b implements Static Binding types, and
-  H.3c.4c–H.3c.5 remain unimplemented.
+  H.3c.4c completes Signal Binding. H.3c.5 remains unimplemented.
   Across H.3c.2,
   TypedLiteral and RawLiteral remain
   distinct, Bindings are not nested in Literal values, Typed Arrays do not mix
@@ -548,8 +548,27 @@
   model adds no Note calculation or resolution behavior.
   `NoteField::parameter_type()` exposes only the declared type. Binding
   context restrictions and Raw eligibility remain structural validation
-  rules, not invariants of this shared enum. SignalBinding, Reader/Resolver,
-  Default application, diagnostics and Runtime lowering remain unimplemented.
+  rules, not invariants of this shared enum. Reader/Resolver, Default
+  application, diagnostics and Runtime lowering remain unimplemented.
+- H.3c.4c completes the closed `SignalBinding::{NodeOutput, GraphInput,
+  Constant, NoteGate}` model. It directly reuses `NodeOutputRef`,
+  `InputPortId`, and `StaticBinding`; no expected `PortType`, Graph scope,
+  resolution state, or Runtime signal data is stored. `kind_name()` uses the
+  existing JSON tags. Constant always expects `F64` and supplies Control;
+  Raw literals are forbidden, and only FrequencyHz/Amplitude Note Fields are
+  valid in Voice Constant inputs. `ControlDefinition::Constant` remains a
+  distinct literal value form. NoteGate is a payload-free Control source for
+  the current Voice Note and follows the existing half-open Voice-local rule
+  `0 <= f < gate_frames`; signal generation/evaluation and the `u64`/`i64`
+  boundary remain later work. Context admissibility, resolution, diagnostics,
+  default application and Runtime lowering remain unimplemented. The common
+  enum can represent invalid use-site combinations without making them
+  structurally valid. Omitted binding, unresolved reference, and explicit
+  Constant zero remain distinct; a present binding that fails to resolve
+  does not fall back to a default or silence. Variadic groups are represented
+  outside `SignalBinding`. H.3c.4 layout measurements and reproduction notes
+  are recorded in `docs/H3C4_BINDING_LAYOUT.md`; these are not layout
+  guarantees.
 - H.3c.4b Release layout with Rust 1.85.1 was measured on x86_64 Native,
   wasm32-wasip1 under Wasmtime 51.0.0, and wasm32-unknown-unknown (LLVM IR):
   `LiteralValue` is 40/8 bytes (size/alignment) on all three; `ParameterId`

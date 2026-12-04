@@ -67,7 +67,11 @@ H.3c.4b adds `StaticBinding` as the value-supply union for an
 owned LiteralValue, typed Parameter ID, or current-Note `NoteField`. The model
 does not duplicate expected types or resolve references/Note attributes;
 context-specific admissibility remains a later validation responsibility.
-Signal Binding models also remain future work.
+H.3c.4c adds the separate `SignalBinding` union for Node Output, Graph Input,
+Constant Control, and current-Note Gate sources. It reuses the existing
+reference and Static Binding types without storing Runtime signals or expected
+Port types. Context checks, signal resolution, and Runtime lowering remain
+later responsibilities.
 
 Asset Definitions identify external Project inputs by logical ID and
 Project-relative path; optional SHA-256 File Hash pins raw file bytes. File
