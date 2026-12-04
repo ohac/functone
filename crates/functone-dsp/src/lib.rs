@@ -10,6 +10,7 @@ pub mod analysis;
 pub mod damped_sine;
 pub mod delay;
 pub mod karplus_strong;
+pub mod modulated_delay;
 pub mod waveshaper;
 pub use analysis::{
     AmplitudeDistributionData, AnalysisControlField, AnalysisData, AnalysisError, AnalysisKind,
@@ -18,6 +19,7 @@ pub use analysis::{
 pub use damped_sine::{DampedSineError, DampedSineSpec, damped_sine};
 pub use delay::{DelayError, DelaySpec, delay};
 pub use karplus_strong::{KarplusStrongError, KarplusStrongSpec, karplus_strong};
+pub use modulated_delay::{ModulatedDelayError, ModulatedDelaySpec, modulated_delay};
 pub use waveshaper::{WaveshaperError, WaveshaperKind, WaveshaperSpec, waveshaper};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
@@ -439,6 +441,7 @@ pub enum AudioOp {
     Compressor(CompressorSpec),
     Limiter(LimiterSpec),
     Delay(DelaySpec),
+    ModulatedDelay(ModulatedDelaySpec),
     Waveshaper(WaveshaperSpec),
     Analyze(AnalysisNodeSpec),
     AnalysisToControl {
@@ -631,6 +634,16 @@ fn op_key(op: &AudioOp, rate: SampleRate) -> (&'static str, Vec<u8>) {
             p.extend_from_slice(&spec.sample_rate.get().to_le_bytes());
             "dsp.delay.v1"
         }
+        AudioOp::ModulatedDelay(spec) => {
+            p.extend_from_slice(&spec.base_delay_seconds.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.depth_seconds.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.rate_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.phase_cycles.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.feedback.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.mix.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.sample_rate.get().to_le_bytes());
+            "dsp.modulated-delay.v1"
+        }
         AudioOp::Waveshaper(spec) => {
             p.push(spec.kind as u8);
             p.extend_from_slice(&spec.drive.to_bits().to_le_bytes());
@@ -741,7 +754,10 @@ impl AudioGraph {
             AudioOp::Sampler(_) => Some(3),
             AudioOp::Biquad(_) => Some(5),
             AudioOp::Compressor(spec) => Some(if spec.external_sidechain { 4 } else { 3 }),
-            AudioOp::Limiter(_) | AudioOp::Delay(_) | AudioOp::Waveshaper(_) => Some(1),
+            AudioOp::Limiter(_)
+            | AudioOp::Delay(_)
+            | AudioOp::ModulatedDelay(_)
+            | AudioOp::Waveshaper(_) => Some(1),
             AudioOp::Gain(_) | AudioOp::Reverse => Some(1),
             AudioOp::ControlGain => Some(2),
             AudioOp::Analyze(_)
@@ -789,7 +805,10 @@ impl AudioGraph {
                 types.extend([PortType::Control, PortType::Control]);
                 types
             }
-            AudioOp::Limiter(_) | AudioOp::Delay(_) | AudioOp::Waveshaper(_) => {
+            AudioOp::Limiter(_)
+            | AudioOp::Delay(_)
+            | AudioOp::ModulatedDelay(_)
+            | AudioOp::Waveshaper(_) => {
                 vec![PortType::Audio]
             }
             AudioOp::Analyze(_) | AudioOp::PeakNormalize { .. } => vec![PortType::Audio],
@@ -840,6 +859,7 @@ impl AudioGraph {
             | AudioOp::Compressor(_)
             | AudioOp::Limiter(_)
             | AudioOp::Delay(_)
+            | AudioOp::ModulatedDelay(_)
             | AudioOp::Waveshaper(_) => Reproducibility::Pure,
             AudioOp::Analyze(spec) => spec.reproducibility(),
             AudioOp::AnalysisToControl { .. } => Reproducibility::Pure,
@@ -1081,6 +1101,7 @@ impl AudioGraph {
                     AudioOp::Pm(spec) => spec.sample_rate,
                     AudioOp::Sampler(spec) => spec.output_rate,
                     AudioOp::Delay(spec) => spec.sample_rate,
+                    AudioOp::ModulatedDelay(spec) => spec.sample_rate,
                     _ => SampleRate::new(1).expect("positive sample rate"),
                 });
             let (module, params) = op_key(&node.op, rate);
@@ -1309,6 +1330,13 @@ fn render_audio_node(op: &AudioOp, args: &[SignalValue]) -> Result<PositionedAud
             let input = audio_arg(args, 0)?;
             positioned(
                 delay(input.buffer(), *spec).map_err(|_| GraphError::RenderFailure)?,
+                input.start(),
+            )
+        }
+        AudioOp::ModulatedDelay(spec) => {
+            let input = audio_arg(args, 0)?;
+            positioned(
+                modulated_delay(input.buffer(), *spec).map_err(|_| GraphError::RenderFailure)?,
                 input.start(),
             )
         }
