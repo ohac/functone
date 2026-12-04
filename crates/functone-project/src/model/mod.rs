@@ -85,7 +85,7 @@ pub use id::{
     AssetId, GraphId, InputPortId, NodeId, NoteEventId, OperationId, OutputPortId, ParameterId,
     SequenceId, SequenceInstanceId, TargetId, TargetOutputId, TempoMapId, TuningId,
 };
-pub use literal::TypedLiteral;
+pub use literal::{LiteralValue, TypedLiteral};
 pub use parameter_type::{
     BuiltinType, BuiltinTypeError, EnumChoices, EnumChoicesError, ParameterType,
 };

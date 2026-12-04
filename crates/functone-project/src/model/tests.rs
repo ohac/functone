@@ -1,6 +1,6 @@
 use super::*;
 use crate::types::LogicalIdError;
-use crate::types::{FiniteF64, Rational};
+use crate::types::{FiniteF64, JsonNumberToken, Rational, RawLiteral};
 use core::borrow::Borrow;
 use core::str::FromStr;
 use std::collections::{BTreeMap, HashSet};
@@ -1033,4 +1033,127 @@ fn model_equality_and_clone_preserve_variant_identity_and_owned_data() {
             if matches!(control.as_ref(), ControlDefinition::Curve(ControlCurve::Frame { points })
                 if points[0].at == 3 && points[0].value == FiniteF64::new(0.25).unwrap())
     ));
+}
+
+fn raw_number(lexeme: &str) -> RawLiteral {
+    RawLiteral::number(JsonNumberToken::new(lexeme.to_owned()).unwrap()).unwrap()
+}
+
+#[test]
+fn literal_value_accessors_borrow_and_distinguish_storage_form() {
+    let typed = LiteralValue::Typed(TypedLiteral::AssetRef(
+        AssetId::from_str("missing_asset").unwrap(),
+    ));
+    assert!(typed.is_typed());
+    assert!(!typed.is_raw());
+    let typed_ref = typed.as_typed().unwrap();
+    assert!(core::ptr::eq(
+        typed_ref,
+        match &typed {
+            LiteralValue::Typed(value) => value,
+            LiteralValue::Raw(_) => unreachable!(),
+        }
+    ));
+    assert!(typed.as_raw().is_none());
+
+    let raw = LiteralValue::Raw(raw_number("1e0"));
+    assert!(raw.is_raw());
+    assert!(!raw.is_typed());
+    let raw_ref = raw.as_raw().unwrap();
+    assert!(core::ptr::eq(
+        raw_ref,
+        match &raw {
+            LiteralValue::Raw(value) => value,
+            LiteralValue::Typed(_) => unreachable!(),
+        }
+    ));
+    assert_eq!(raw_ref.root().as_number().unwrap().as_str(), "1e0");
+    assert!(raw.as_typed().is_none());
+}
+
+#[test]
+fn literal_value_equality_preserves_variant_and_underlying_representation() {
+    let typed = LiteralValue::Typed(TypedLiteral::F64(FiniteF64::ONE));
+    assert_eq!(
+        typed,
+        LiteralValue::Typed(TypedLiteral::F64(FiniteF64::ONE))
+    );
+    assert_ne!(typed, LiteralValue::Raw(raw_number("1.0")));
+    assert_ne!(
+        LiteralValue::Typed(TypedLiteral::F64(FiniteF64::ZERO)),
+        LiteralValue::Typed(TypedLiteral::F64(FiniteF64::NEG_ZERO)),
+    );
+
+    for (left, right) in [("1", "1.0"), ("1.0", "1e0"), ("0", "-0")] {
+        assert_ne!(
+            LiteralValue::Raw(raw_number(left)),
+            LiteralValue::Raw(raw_number(right))
+        );
+    }
+
+    let array_a = RawLiteral::array(vec![raw_number("1"), raw_number("2")]).unwrap();
+    let array_b = RawLiteral::array(vec![raw_number("2"), raw_number("1")]).unwrap();
+    assert_ne!(LiteralValue::Raw(array_a), LiteralValue::Raw(array_b));
+
+    let object_a = RawLiteral::object(vec![
+        ("z".to_owned(), raw_number("1")),
+        ("a".to_owned(), raw_number("2")),
+    ])
+    .unwrap();
+    let object_b = RawLiteral::object(vec![
+        ("a".to_owned(), raw_number("2")),
+        ("z".to_owned(), raw_number("1")),
+    ])
+    .unwrap();
+    assert_eq!(LiteralValue::Raw(object_a), LiteralValue::Raw(object_b));
+}
+
+#[test]
+fn literal_value_clone_owns_independent_typed_and_raw_data() {
+    let original = LiteralValue::Typed(TypedLiteral::Array(vec![
+        TypedLiteral::I32(1),
+        TypedLiteral::Builtin(BuiltinValue::ControlDefinition(Box::new(
+            ControlDefinition::Samples {
+                start: 0,
+                values: vec![FiniteF64::ZERO],
+            },
+        ))),
+    ]));
+    let mut cloned = original.clone();
+    if let LiteralValue::Typed(TypedLiteral::Array(values)) = &mut cloned {
+        values[0] = TypedLiteral::I32(2);
+        if let TypedLiteral::Builtin(BuiltinValue::ControlDefinition(control)) = &mut values[1] {
+            if let ControlDefinition::Samples { values, .. } = control.as_mut() {
+                values[0] = FiniteF64::ONE;
+            }
+        }
+    }
+    assert_ne!(original, cloned);
+    assert!(matches!(
+        &original,
+        LiteralValue::Typed(TypedLiteral::Array(values))
+            if values[0] == TypedLiteral::I32(1)
+                && matches!(&values[1], TypedLiteral::Builtin(BuiltinValue::ControlDefinition(control))
+                    if matches!(control.as_ref(), ControlDefinition::Samples { values, .. }
+                        if values[0] == FiniteF64::ZERO))
+    ));
+
+    let raw = LiteralValue::Raw(
+        RawLiteral::object(vec![("number".to_owned(), raw_number("1e0"))]).unwrap(),
+    );
+    let mut raw_clone = raw.clone();
+    assert_eq!(raw, raw_clone);
+    raw_clone = LiteralValue::Typed(TypedLiteral::Bool(true));
+    assert_ne!(raw, raw_clone);
+    assert_eq!(
+        raw.as_raw()
+            .unwrap()
+            .root()
+            .get("number")
+            .unwrap()
+            .as_number()
+            .unwrap()
+            .as_str(),
+        "1e0"
+    );
 }

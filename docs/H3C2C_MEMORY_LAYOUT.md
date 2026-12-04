@@ -131,3 +131,35 @@ allocation failure. The candidate comparison informs the explicit candidate-D
 choice; it does not demonstrate a runtime performance advantage. Real Project
 variant distributions and larger TypedLiteral workloads may motivate a later
 measurement, without treating Rust enum layout as a stable contract.
+
+## Step 3 LiteralValue layout
+
+For H.3c.2d, the same Rust 1.85.1 Release harness measured the actual public
+model types using `/tmp/functone-literal-layout` as a path-dependent harness.
+Native and WASI values came from executing the harness; unknown-unknown values
+were read from the emitted `LAYOUT_EXPORT` LLVM IR constant, without browser
+execution.
+
+| Type | Native size / align | WASI size / align | unknown-unknown size / align |
+| --- | ---: | ---: | ---: |
+| `TypedLiteral` | 40 / 8 | 40 / 8 | 40 / 8 |
+| `BuiltinValue` | 32 / 8 | 32 / 8 | 32 / 8 |
+| `RawLiteral` | 24 / 8 | 12 / 4 | 12 / 4 |
+| `LiteralValue` | 40 / 8 | 40 / 8 | 40 / 8 |
+
+Commands used:
+
+```text
+nix develop -c cargo run --manifest-path /tmp/functone-literal-layout/Cargo.toml --target x86_64-unknown-linux-gnu --release
+nix develop -c cargo build --manifest-path /tmp/functone-literal-layout/Cargo.toml --target wasm32-wasip1 --release
+wasmtime run /tmp/functone-literal-layout/target/wasm32-wasip1/release/functone-literal-layout.wasm
+nix develop -c cargo rustc --manifest-path /tmp/functone-literal-layout/Cargo.toml --target wasm32-unknown-unknown --release -- --emit=llvm-ir
+```
+
+`LiteralValue` measured 40 / 8 on all three targets, equal to the larger
+`TypedLiteral` variant. Adding the Raw variant therefore did not increase its
+observed inline size in this compiler/target set; this is not a layout
+guarantee. `RawLiteral` is a post-order node `Vec`, and its header layout
+follows target pointer width. `LiteralValue` directly stores either value as
+specified; no measurement-driven boxing change was made. The harness used
+actual Model types and added no source or dependency to the workspace.

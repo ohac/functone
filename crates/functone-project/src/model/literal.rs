@@ -41,9 +41,38 @@
 //! )));
 //! assert!(control.matches_type(&ParameterType::Builtin(BuiltinType::ControlDefinition)));
 //! ```
+//!
+//! `LiteralValue` distinguishes typed and raw storage without implying
+//! reference-resolution state. Its accessors only borrow the retained value:
+//!
+//! ```
+//! use functone_project::model::{LiteralValue, TypedLiteral};
+//! use functone_project::{JsonNumberToken, RawLiteral};
+//!
+//! let typed = LiteralValue::Typed(TypedLiteral::I32(7));
+//! assert_eq!(typed.as_typed(), Some(&TypedLiteral::I32(7)));
+//! assert!(typed.is_typed());
+//!
+//! let raw = RawLiteral::number(JsonNumberToken::new("1e0".to_owned()).unwrap()).unwrap();
+//! let retained = LiteralValue::Raw(raw);
+//! assert!(retained.is_raw());
+//! assert_eq!(retained.as_raw().unwrap().root().as_number().unwrap().as_str(), "1e0");
+//! ```
+//!
+//! Raw values cannot be nested in a typed array; each array element remains a
+//! `TypedLiteral`:
+//!
+//! ```compile_fail
+//! use functone_project::model::{LiteralValue, TypedLiteral};
+//! use functone_project::{JsonNumberToken, RawLiteral};
+//!
+//! let raw = RawLiteral::number(JsonNumberToken::new("1".to_owned()).unwrap()).unwrap();
+//! let raw_value = LiteralValue::Raw(raw);
+//! let invalid = TypedLiteral::Array(vec![raw_value]);
+//! ```
 
 use super::{AssetId, BuiltinValue, ParameterType, SequenceId, TempoMapId, TimePosition, TuningId};
-use crate::types::{FiniteF64, Rational};
+use crate::types::{FiniteF64, Rational, RawLiteral};
 
 /// An owned value corresponding to a Project [`ParameterType`].
 ///
@@ -135,5 +164,47 @@ impl TypedLiteral {
             Self::SequenceRef(_) => matches!(expected, ParameterType::SequenceRef),
             Self::TimePosition(_) => matches!(expected, ParameterType::TimePosition),
         }
+    }
+}
+
+/// A literal value whose retained representation is typed or raw.
+///
+/// This tag describes storage form only; it does not indicate whether
+/// references are resolved or whether a Raw value has since acquired an
+/// expected type. See [`RawLiteral`] for the preservation guarantees on raw
+/// JSON values.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LiteralValue {
+    /// A value interpreted as a known Project parameter type.
+    Typed(TypedLiteral),
+    /// An owned JSON value retained where its expected type is unresolved.
+    Raw(RawLiteral),
+}
+
+impl LiteralValue {
+    /// Borrow the typed value, if this literal is stored in typed form.
+    pub const fn as_typed(&self) -> Option<&TypedLiteral> {
+        match self {
+            Self::Typed(value) => Some(value),
+            Self::Raw(_) => None,
+        }
+    }
+
+    /// Borrow the raw JSON value, if this literal is stored in raw form.
+    pub const fn as_raw(&self) -> Option<&RawLiteral> {
+        match self {
+            Self::Typed(_) => None,
+            Self::Raw(value) => Some(value),
+        }
+    }
+
+    /// Whether this value is currently retained as a `TypedLiteral`.
+    pub const fn is_typed(&self) -> bool {
+        matches!(self, Self::Typed(_))
+    }
+
+    /// Whether this value is currently retained as a `RawLiteral`.
+    pub const fn is_raw(&self) -> bool {
+        matches!(self, Self::Raw(_))
     }
 }

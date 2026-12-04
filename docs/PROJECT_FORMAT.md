@@ -260,8 +260,9 @@ The ID grammar and Project JSON encodings are unchanged. H.3b implements root
 support types, H.3c.1 implements Parameter/Builtin Type vocabulary, and
 H.3c.2a and H.3c.2b implement Time Position/simple Builtin values and Control
 Definition data. H.3c.2c implements `TypedLiteral`, `BuiltinValue`, and
-structural `matches_type()` checks; RawLiteral integration and remaining domain
-structures follow in H.3c.2d–H.3i.
+structural `matches_type()` checks. H.3c.2d adds `LiteralValue::Typed` and
+`LiteralValue::Raw`, preserving their distinct Model Equality. Reader,
+validation and canonical serialization remain later work.
 
 i64/u64 values stay decimal strings. Their accepted forms are canonical ASCII
 decimal syntax: i64 matches `^(0|-[1-9][0-9]*|[1-9][0-9]*)$`; u64 matches
@@ -799,6 +800,45 @@ Rust construction at arbitrary recursive depth does not promise stack safety.
 The measured layout and candidate-D decision are recorded in
 `H3C2C_MEMORY_LAYOUT.md`; layout sizes are compiler/target details, not a
 stable format or ABI guarantee.
+
+H.3c.2d adds the owned `LiteralValue` sum type: `Typed(TypedLiteral)` or
+`Raw(RawLiteral)`, without additional boxing. Its `as_typed()`, `as_raw()`,
+`is_typed()` and `is_raw()` methods report and borrow the retained form only;
+they do not resolve references or infer whether a Raw value can now be
+interpreted. Typed arrays remain `Vec<TypedLiteral>` and cannot contain Raw
+values. `TypedLiteral::matches_type()` remains the typed-value check;
+`LiteralValue` has no matching method because Raw being unchecked differs from
+being incompatible.
+
+Raw is allowed only at specification-approved literal positions where the
+expected type cannot be obtained, such as arguments of a missing
+Graph/Parameter reference. It is not a fallback for unknown Operations,
+Binding kinds, Primitive Parameters or Parameter Types, missing required
+fields, invalid strict integer syntax, invalid Enum choices, or a known
+expected-type mismatch. When an expected type is known during initial reading,
+interpret strictly as Typed and do not fall back to Raw after failure. Raw
+contents are literal data and are not recursively interpreted as Bindings or
+Operations.
+
+If a Raw value's expected type becomes known later, retain the original Raw
+Model unchanged. A compatible typed interpretation may be used as a derived
+value; an incompatible Raw remains representable in the Model but is not
+eligible for normal save. Canonical output for compatible, now-resolved Raw
+uses the expected type's typed canonical form. Unresolved Raw follows the
+RawLiteral preservation rules: number lexemes are retained, strings are
+decoded values, object keys are UTF-8 byte sorted, and array order is retained.
+Incompatible Raw must not be emitted unchanged to bypass structural
+validation. These are design contracts; the Reader, Validator and Serializer
+are not implemented by H.3c.2d.
+
+If edits remove an expected type from a Typed value, do not convert it to Raw.
+At a permitted unresolved position it may be emitted from its inherent typed
+representation only if structural validation confirms valid output; a
+mixed-type array, for example, is not automatically savable. Model Equality
+includes Typed/Raw form and contents, so Save/Reload may change stored form if
+resolution context changes. Canonical output must still be idempotent for
+saveable Models; equality of every editable Model with its Save/Reload result
+is not promised. Project JSON gains no Typed/Raw discriminator tag.
 
 Semantic Parameter Types may distinguish values with identical JSON forms:
 
@@ -3643,18 +3683,14 @@ Common value types such as normalized `Rational` may be reused where their
 construction invariant is representation-level and compatible with the
 required savability boundary.
 
-### Literal preservation question
+### Literal preservation and resolution contract
 
-Primitive Literals whose expected type is known from the Catalog can enforce
-that type's basic JSON shape structurally. When a user Graph Argument's
-expected type cannot be resolved because its Graph/Parameter reference is
-missing, preserve the known Literal structure and report the missing/type
-relationship semantically when possible. Do not convert every JSON Number to
-f64, because that would lose integer-token distinctions, large integer
-precision and signed-zero fidelity. The concrete untyped Literal value
-representation and its canonical save behavior when the expected type is
-unresolvable remain an implementation design question for H; do not silently
-choose a lossy representation.
+The H.3c.2d Model representation and design contract are recorded in the
+Parameter and Literal section above. The implementation supplies only the
+`LiteralValue` union and accessors. Exact Raw-eligible fields, a shared Reader
+decoder, validation diagnostics, and save-eligibility API remain H.5/H.6
+work. A Raw value whose expected type later proves incompatible remains in the
+Model but is rejected by normal save.
 
 ### Resource limits and safe expansion
 
@@ -3971,8 +4007,8 @@ the typed ID layer and model-wide contracts. H.3b adds the root support types;
 H.3c.1 adds Parameter/Builtin Type vocabulary, H.3c.2a adds Time Position and
 simple Builtin value types, H.3c.2b adds Control Definition values, and
 H.3c.2c adds TypedLiteral/BuiltinValue and structural type matching.
-H.3c.2d–H.3i add the remaining Literal and domain model structures and Project
-integration.
+H.3c.2d implements the Typed/Raw `LiteralValue` union; H.3c.3–H.3i add the
+remaining domain model structures and Project integration.
 The existing core, DSP and sequence crates currently expose component-local
 error enums and `Result` failures (for example `GraphError`, `AnalysisError`,
 `WavError`, `TempoError` and `SequenceError`); they do not provide this shared

@@ -44,7 +44,16 @@ H.3c.2b adds the owned Control Definition, coordinate-typed Curve and
 frame-sample value model, also separate from Runtime Control Signals.
 H.3c.2c adds owned TypedLiteral and BuiltinValue values, with structural
 matching against ParameterType and no dependency on Runtime or Catalog types.
-Parsing, semantic compilation and Migration remain future work.
+H.3c.2d adds `LiteralValue`, owning either TypedLiteral or RawLiteral without
+an extra box. Its tag captures retained form, not reference resolution. Raw is
+limited to approved unresolved positions and is not a fallback for structural
+type errors. Later resolution must not mutate the stored Raw; compatible
+resolved Raw uses typed canonical output, while incompatible Raw remains in
+the editable Model but is not normally saveable. Typed values are not silently
+converted to Raw if their expected type disappears. Save/Reload may change
+Typed/Raw form when resolution context changes, although canonical output must
+be idempotent for saveable Models. Reader, validation, canonical writing and
+Migration remain future work.
 
 Asset Definitions identify external Project inputs by logical ID and
 Project-relative path; optional SHA-256 File Hash pins raw file bytes. File
@@ -287,7 +296,10 @@ Reader, full report generation and Writer remain H.5/H.6 work.
 
 ### Numeric serialization and normalization
 
-Project values round-trip without loss and serialize deterministically.
+Saveable Project values serialize deterministically and canonical output is
+idempotent. A LiteralValue may reload in a different retained form if the
+expected-type resolution context changed; with the same context, the typed or
+raw value representation follows its specified decoding rules.
 32-bit integers are JSON numbers; all signed/unsigned 64-bit values are
 canonical decimal strings. Rational values are reduced `n/d` strings with a
 positive denominator and `0/1` for zero. Finite f64 values use shortest

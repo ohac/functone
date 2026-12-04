@@ -9,13 +9,16 @@ ties-to-even rounding, saturation, planar buffer invariants, frame coordinate
 types and half-open ranges, PCM16/24 conversion, and sine input validation.
 
 Before project milestones:
-- H.3c.2d–H.3i Project Data Model domain types and remaining Rust type
+- H.3c.3–H.3i Project Data Model domain types and remaining Rust type
   boundaries. H.3a establishes the model contracts and typed IDs; H.3b
   implements the fixed version constant and root metadata/settings/defaults;
   H.3c.1 implements the shared Parameter/Builtin Type vocabulary, H.3c.2a
   implements Time Position/simple Builtin values, H.3c.2b implements the
   Control Definition value model, and H.3c.2c implements TypedLiteral and
-  BuiltinValue with structural type matching. The Draft
+  BuiltinValue with structural type matching. H.3c.2d implements the
+  Typed/Raw LiteralValue union and records non-destructive resolution and
+  saveability contracts; exact Reader fields, diagnostics and serialization
+  remain later work. The Draft
   2020-12 Schema design is specified; generation, publication, and consistency
   checks against the Rust Data Model/Catalog remain implementation work.
 - Multi-output Runtime session API for a Target, including same-session
@@ -100,10 +103,12 @@ Before project milestones:
 - Complete Source Span propagation from the chosen parser into all diagnostics;
   H.1 has the checked span/location primitives, while parser token-to-span
   integration belongs to H.2/H.5.
-- Canonical model representation and save behavior for an untyped Literal
-  whose expected Graph Parameter Type cannot be resolved due to a missing
-  reference. Preserve number-token distinctions, integer precision and
-  negative zero; do not select a lossy f64-only representation.
+- H.5/H.6 details for Raw-eligible Reader fields, shared typed decoding,
+  saveability diagnostics and validation of Typed values after their expected
+  type is lost. The H.3c.2d preservation contract is settled: unresolved Raw
+  uses RawLiteral preservation, resolved-compatible Raw uses typed canonical
+  output without mutating the Model, and resolved-incompatible Raw is retained
+  but not normally saveable.
 - Concrete typed ID wrappers, JSON representation, duplicate-key parser
   behavior and the canonical-field-order integration for diagnostic sorting.
 - Cycle/error diagnostic production across definition references and

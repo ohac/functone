@@ -366,11 +366,15 @@
   distinct phases. Normalization changes representation only: it does not
   remove/merge objects, change IDs, flatten/expand graphs, quantize values, or
   resolve and write back inherited values.
-- Required laws are `decode(encode(model)) ≡ model`, idempotent canonical
-  normalization of valid JSON, and byte-identical Native/WASM output for the
-  same model/version. Serialization bytes remain distinct from semantic Render
-  Keys: whitespace, key order, equivalent f64/Rational spellings and map
-  insertion order do not change render identity.
+- Required laws include idempotent canonical normalization of valid JSON and
+  byte-identical Native/WASM output for the same saveable model/version.
+  `decode(encode(model)) ≡ model` applies where decoding has the same expected
+  type/resolution context. If that context changes, a LiteralValue may reload
+  as Raw instead of Typed or vice versa; Model Equality still distinguishes
+  the forms. Canonical output remains idempotent for saveable Models.
+  Serialization bytes remain distinct from semantic Render Keys: whitespace,
+  key order, equivalent f64/Rational spellings and map insertion order do not
+  change render identity.
 - This is policy, not concrete schema or implementation choice. Numeric
   reader/writer library, exponent rules, per-field integer widths, exact
   omission behavior, structured diagnostics for strict unknown-field errors,
@@ -453,12 +457,13 @@
   semantically invalid values for later validation. No time conversion,
   reference resolution, Runtime DSP behavior, or implicit defaults are added.
   The fixed positive-zero `phase_cycles` default is applied by a future Reader;
-  `SinePartial` itself has no `Default`. H.3c.2d and H.3c.3–H.3c.5
-  remain unimplemented. Across H.3c.2, TypedLiteral and RawLiteral remain
+  `SinePartial` itself has no `Default`. H.3c.2 is complete as the owned
+  literal value model; H.3c.3–H.3c.5 remain unimplemented. Across H.3c.2,
+  TypedLiteral and RawLiteral remain
   distinct, Bindings are not nested in Literal values, Typed Arrays do not mix
   in Raw values, RawLiteral is limited to specification-approved unresolved
-  locations, and resolution is non-destructive. The exact saving/diagnostic
-  behavior when expected types are unresolved remains for later stages.
+  locations, and resolution is non-destructive. H.3c.2d records the saving
+  policy; its implementation and diagnostics remain later-stage work.
 - H.3c.2b implements `ControlDefinition` as tagged Constant, Curve and Samples
   variants, separate from Runtime `ControlSignal` and inline Constant Signal
   Binding. `ControlCurve` uses distinct Frame, Seconds and Beat variants so
@@ -471,7 +476,7 @@
   evaluation, time conversion, normalization, hashing, Runtime lowering, or
   operation-default behavior is added. Frame-domain interpolation after
   resolving Seconds/Beat coordinates remains the existing Project Format
-  rule; validation and conversion remain later work. H.3c.2d is unimplemented.
+  rule; validation and conversion remain later work.
 - H.3c.2c implements `BuiltinValue` and all twenty `TypedLiteral` variants.
   The accepted candidate-D layout boxes only `ControlDefinition` and
   `TimeRange` within `BuiltinValue`; `TypedLiteral` directly stores Builtin
@@ -480,7 +485,20 @@
   references or perform semantic validation. Native/WASI layout measurements
   and the Step 1 candidate comparison are recorded in
   `docs/H3C2C_MEMORY_LAYOUT.md`; these sizes are not stable API guarantees.
-  RawLiteral integration remains H.3c.2d.
+- H.3c.2d implements `LiteralValue::{Typed, Raw}` by directly owning the
+  existing `TypedLiteral` or `RawLiteral`; it adds no JSON discriminator and
+  alters neither representation. Its accessors report storage form, not
+  reference resolution. Raw remains restricted to approved unresolved
+  positions and is never a fallback for a known-type structural error. Later
+  resolution is non-destructive: compatible Raw can yield a typed derived
+  value, while incompatible Raw remains in the Model but is not normally
+  saveable. Compatible resolved Raw serializes using the expected type's
+  canonical form; unresolved Raw follows RawLiteral rules. Typed values whose
+  expected type is lost are not converted to Raw, and their output still
+  requires structural validation. Model Equality distinguishes Typed from
+  Raw. Save/Reload may change retained form when resolution context changes,
+  while canonical output remains idempotent for saveable Models. Reader,
+  diagnostics, saveability checks and serialization remain H.5/H.6 work.
 - H.3i is expected to aggregate `metadata: ProjectMetadata`,
   `settings: ProjectSettings`, `defaults: ProjectDefaults` and six required
   `BTreeMap<KindId, Definition>` fields (Tuning, Tempo Map, Sequence, Asset,

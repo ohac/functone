@@ -40,6 +40,12 @@ reproducibility, Render Keys, caching, or runtime port ordering.
   `TypedLiteral::matches_type` checks structural Parameter Type compatibility
   only; ranges, operation constraints, reference resolution and runtime
   representability remain separate. The Catalog reuses the Model types.
+- H.3c.2d adds `LiteralValue::{Typed, Raw}` as a Model storage union. Raw is
+  permitted only at specified unresolved literal locations; it does not
+  permit unknown Operations, Binding kinds, Parameter Types, or known-type
+  mismatches to bypass structural errors. Resolution is non-destructive.
+  Reader and saveability rules remain H.5/H.6 work; the Catalog does not
+  interpret Raw JSON objects as nested operations or bindings.
 - The initial Project catalog contains exactly the twenty operations in the
   summary table. `sequence_renderer` is a separate Node kind; `asset_sampler`
   is included as a Project operation that lowers through existing runtime
