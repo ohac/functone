@@ -10,6 +10,7 @@ pub mod analysis;
 pub mod damped_sine;
 pub mod delay;
 pub mod karplus_strong;
+pub mod waveshaper;
 pub use analysis::{
     AmplitudeDistributionData, AnalysisControlField, AnalysisData, AnalysisError, AnalysisKind,
     AnalysisNodeSpec, AnalysisWindow, LoudnessLayout, Measurement, PeakNormalizationInfo,
@@ -17,6 +18,7 @@ pub use analysis::{
 pub use damped_sine::{DampedSineError, DampedSineSpec, damped_sine};
 pub use delay::{DelayError, DelaySpec, delay};
 pub use karplus_strong::{KarplusStrongError, KarplusStrongSpec, karplus_strong};
+pub use waveshaper::{WaveshaperError, WaveshaperKind, WaveshaperSpec, waveshaper};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
 pub struct RenderKey(pub AudioHash);
@@ -437,6 +439,7 @@ pub enum AudioOp {
     Compressor(CompressorSpec),
     Limiter(LimiterSpec),
     Delay(DelaySpec),
+    Waveshaper(WaveshaperSpec),
     Analyze(AnalysisNodeSpec),
     AnalysisToControl {
         source: AnalysisKind,
@@ -628,6 +631,12 @@ fn op_key(op: &AudioOp, rate: SampleRate) -> (&'static str, Vec<u8>) {
             p.extend_from_slice(&spec.sample_rate.get().to_le_bytes());
             "dsp.delay.v1"
         }
+        AudioOp::Waveshaper(spec) => {
+            p.push(spec.kind as u8);
+            p.extend_from_slice(&spec.drive.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.mix.to_bits().to_le_bytes());
+            "dsp.waveshaper.v1"
+        }
         AudioOp::Sampler(spec) => {
             p.extend_from_slice(&spec.source_range.start().to_le_bytes());
             p.extend_from_slice(&spec.source_range.end().to_le_bytes());
@@ -732,7 +741,7 @@ impl AudioGraph {
             AudioOp::Sampler(_) => Some(3),
             AudioOp::Biquad(_) => Some(5),
             AudioOp::Compressor(spec) => Some(if spec.external_sidechain { 4 } else { 3 }),
-            AudioOp::Limiter(_) | AudioOp::Delay(_) => Some(1),
+            AudioOp::Limiter(_) | AudioOp::Delay(_) | AudioOp::Waveshaper(_) => Some(1),
             AudioOp::Gain(_) | AudioOp::Reverse => Some(1),
             AudioOp::ControlGain => Some(2),
             AudioOp::Analyze(_)
@@ -780,7 +789,9 @@ impl AudioGraph {
                 types.extend([PortType::Control, PortType::Control]);
                 types
             }
-            AudioOp::Limiter(_) | AudioOp::Delay(_) => vec![PortType::Audio],
+            AudioOp::Limiter(_) | AudioOp::Delay(_) | AudioOp::Waveshaper(_) => {
+                vec![PortType::Audio]
+            }
             AudioOp::Analyze(_) | AudioOp::PeakNormalize { .. } => vec![PortType::Audio],
             AudioOp::AnalysisToControl { source, .. } => vec![PortType::Analysis(*source)],
             AudioOp::Gain(_) | AudioOp::Reverse | AudioOp::Mix { .. } => {
@@ -828,7 +839,8 @@ impl AudioGraph {
             AudioOp::Biquad(_)
             | AudioOp::Compressor(_)
             | AudioOp::Limiter(_)
-            | AudioOp::Delay(_) => Reproducibility::Pure,
+            | AudioOp::Delay(_)
+            | AudioOp::Waveshaper(_) => Reproducibility::Pure,
             AudioOp::Analyze(spec) => spec.reproducibility(),
             AudioOp::AnalysisToControl { .. } => Reproducibility::Pure,
             AudioOp::PeakNormalize { .. } => Reproducibility::Exact,
@@ -1297,6 +1309,13 @@ fn render_audio_node(op: &AudioOp, args: &[SignalValue]) -> Result<PositionedAud
             let input = audio_arg(args, 0)?;
             positioned(
                 delay(input.buffer(), *spec).map_err(|_| GraphError::RenderFailure)?,
+                input.start(),
+            )
+        }
+        AudioOp::Waveshaper(spec) => {
+            let input = audio_arg(args, 0)?;
+            positioned(
+                waveshaper(input.buffer(), *spec).map_err(|_| GraphError::RenderFailure)?,
                 input.start(),
             )
         }
