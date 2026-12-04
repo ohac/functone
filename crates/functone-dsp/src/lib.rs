@@ -8,11 +8,13 @@ use std::sync::Arc;
 
 pub mod analysis;
 pub mod damped_sine;
+pub mod karplus_strong;
 pub use analysis::{
     AmplitudeDistributionData, AnalysisControlField, AnalysisData, AnalysisError, AnalysisKind,
     AnalysisNodeSpec, AnalysisWindow, LoudnessLayout, Measurement, PeakNormalizationInfo,
 };
 pub use damped_sine::{DampedSineError, DampedSineSpec, damped_sine};
+pub use karplus_strong::{KarplusStrongError, KarplusStrongSpec, karplus_strong};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
 pub struct RenderKey(pub AudioHash);
@@ -408,6 +410,8 @@ pub enum AudioOp {
     Sine(SineSpec),
     /// Exponentially damped mono sine wave atom.
     DampedSine(DampedSineSpec),
+    /// Karplus-Strong plucked string mono synthesizer.
+    KarplusStrong(KarplusStrongSpec),
     /// Emits a Control output without allocating a per-frame array for constants.
     ControlSource(ControlSignal),
     /// Input 0 is frequency in Hz; input 1 is a linear amplitude multiplier.
@@ -532,6 +536,16 @@ fn op_key(op: &AudioOp, rate: SampleRate) -> (&'static str, Vec<u8>) {
             p.extend_from_slice(&s.sample_rate.get().to_le_bytes());
             p.extend_from_slice(&s.phase_cycles.to_bits().to_le_bytes());
             "dsp.damped-sine.v1"
+        }
+        AudioOp::KarplusStrong(s) => {
+            p.extend_from_slice(&s.frequency_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.damping.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.blend.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.seed.to_le_bytes());
+            p.extend_from_slice(&s.amplitude.raw().to_le_bytes());
+            p.extend_from_slice(&s.frames.get().to_le_bytes());
+            p.extend_from_slice(&s.sample_rate.get().to_le_bytes());
+            "dsp.karplus-strong.v1"
         }
         AudioOp::ControlSource(control) => {
             p.extend_from_slice(&control.canonical_hash());
@@ -700,6 +714,7 @@ impl AudioGraph {
             | AudioOp::SourceWithReproducibility(_, _)
             | AudioOp::Sine(_)
             | AudioOp::DampedSine(_)
+            | AudioOp::KarplusStrong(_)
             | AudioOp::ControlSource(_)
             | AudioOp::Noise { .. } => Some(0),
             AudioOp::Additive(_) => Some(1),
@@ -795,6 +810,7 @@ impl AudioGraph {
             AudioOp::SourceWithReproducibility(_, r) => *r,
             AudioOp::Sine(_)
             | AudioOp::DampedSine(_)
+            | AudioOp::KarplusStrong(_)
             | AudioOp::ControlledSine(_)
             | AudioOp::Additive(_)
             | AudioOp::Fm(_)
@@ -1035,6 +1051,7 @@ impl AudioGraph {
                 .unwrap_or_else(|| match &node.op {
                     AudioOp::Sine(spec) => spec.sample_rate,
                     AudioOp::DampedSine(spec) => spec.sample_rate,
+                    AudioOp::KarplusStrong(spec) => spec.sample_rate,
                     AudioOp::ControlledSine(spec) => spec.sample_rate,
                     AudioOp::Additive(spec) => spec.sample_rate,
                     AudioOp::Fm(spec) => spec.sample_rate,
@@ -1187,6 +1204,10 @@ fn render_audio_node(op: &AudioOp, args: &[SignalValue]) -> Result<PositionedAud
         ),
         AudioOp::DampedSine(spec) => positioned(
             damped_sine(*spec).map_err(|_| GraphError::RenderFailure)?,
+            FramePosition::new(0),
+        ),
+        AudioOp::KarplusStrong(spec) => positioned(
+            karplus_strong(*spec).map_err(|_| GraphError::RenderFailure)?,
             FramePosition::new(0),
         ),
         AudioOp::ControlSource(_) => Err(GraphError::TypeMismatch),
