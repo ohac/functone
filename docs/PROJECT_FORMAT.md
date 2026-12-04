@@ -989,8 +989,22 @@ not by itself relax structural/saveability rules. Removing or changing a
 target does not rewrite its references; there is no inferred retargeting,
 deletion, silence, or constant replacement. Resolution and diagnostics are
 non-destructive later responsibilities. H.3c.4a implements only the
-`NodeOutputRef` reference type; binding types and resolution remain later
-stages.
+`NodeOutputRef` reference type. H.3c.4b adds `StaticBinding` and `NoteField`;
+SignalBinding and reference resolution remain later stages.
+
+The Rust Model implements `StaticBinding::{Literal, Parameter, NoteField}`
+using the existing `LiteralValue` and `ParameterId` types. `NoteField` has the
+five exact names and fixed types in the table below; its type accessor does
+not compute the current Note's attribute or validate where the binding is
+used. This common enum can represent a value that is disallowed in a
+particular context; structural validation still enforces the context and Raw
+Literal eligibility rules. Raw is permitted only in Arguments of unresolved
+Graph Instances, Voice Graph Instances, or Target Graphs; it is not permitted
+for Primitive Parameters, Graph Parameter Defaults, or the nested Static
+Binding of a Constant Signal Binding, whose expected type is `f64`. The Model
+does not apply defaults, resolve Parameters or Note attributes, or fall back
+to a default after an explicit binding fails. JSON reading, context
+validation, and resolution remain later work.
 
 Node `inputs` and Graph Output `source` use Signal Bindings. Variadic input
 groups use ordered arrays of Signal Bindings. The declared source and
@@ -4047,7 +4061,8 @@ simple Builtin value types, H.3c.2b adds Control Definition values, and
 H.3c.2c adds TypedLiteral/BuiltinValue and structural type matching.
 H.3c.2d implements the Typed/Raw `LiteralValue` union, and H.3c.3 implements
 Project-owned Port and Analysis Types. H.3c.4a implements `NodeOutputRef`;
-H.3c.4b–H.3i add the remaining binding and domain model structures and
+H.3c.4b implements `StaticBinding`, `NoteField`, and `NoteFieldError`.
+H.3c.4c–H.3i add the remaining binding and domain model structures and
 Project integration.
 The existing core, DSP and sequence crates currently expose component-local
 error enums and `Result` failures (for example `GraphError`, `AnalysisError`,

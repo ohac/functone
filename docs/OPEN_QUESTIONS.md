@@ -9,7 +9,7 @@ ties-to-even rounding, saturation, planar buffer invariants, frame coordinate
 types and half-open ranges, PCM16/24 conversion, and sine input validation.
 
 Before project milestones:
-- H.3c.4b–H.3i Project Data Model domain types and remaining Rust type
+- H.3c.4c–H.3i Project Data Model domain types and remaining Rust type
   boundaries. H.3a establishes the model contracts and typed IDs; H.3b
   implements the fixed version constant and root metadata/settings/defaults;
   H.3c.1 implements the shared Parameter/Builtin Type vocabulary, H.3c.2a
@@ -19,8 +19,9 @@ Before project milestones:
   Typed/Raw LiteralValue union and records non-destructive resolution and
   saveability contracts; H.3c.3 implements Project Port/Analysis Types
   independently of Runtime types with exact equality. H.3c.4a implements
-  `NodeOutputRef` and records reference-scope rules; Static/Signal Binding
-  types and resolution remain later work. Exact Reader fields,
+  `NodeOutputRef` and records reference-scope rules; H.3c.4b implements
+  StaticBinding/NoteField. SignalBinding, reference/value resolution, and
+  context validation remain later work. Exact Reader fields,
   diagnostics and serialization remain later work. The Draft
   2020-12 Schema design is specified; generation, publication, and consistency
   checks against the Rust Data Model/Catalog remain implementation work.

@@ -459,7 +459,8 @@
   The fixed positive-zero `phase_cycles` default is applied by a future Reader;
   `SinePartial` itself has no `Default`. H.3c.2 is complete as the owned
   literal value model; H.3c.3 implements Port/Analysis Types, H.3c.4a
-  implements reference types, and H.3c.4b–H.3c.5 remain unimplemented.
+  implements reference types, H.3c.4b implements Static Binding types, and
+  H.3c.4c–H.3c.5 remain unimplemented.
   Across H.3c.2,
   TypedLiteral and RawLiteral remain
   distinct, Bindings are not nested in Literal values, Typed Arrays do not mix
@@ -532,6 +533,30 @@
   12/4, 12/4, and 24/4 respectively. wasm32-unknown-unknown LLVM IR reported
   the same wasm32 values. These compiler/target observations are not layout
   guarantees and exclude string heap storage.
+- H.3c.4b implements the closed `StaticBinding::{Literal, Parameter,
+  NoteField}` enum, retaining `LiteralValue` and `ParameterId` directly and
+  not duplicating expected type, Graph scope, default, resolved value, or
+  resolution state. Raw Literal use remains limited to approved unresolved
+  positions; it cannot bypass a known-type error. Parameter references use
+  the containing/source Graph context. An explicit binding that fails to
+  resolve does not fall back to a Parameter default.
+  `NoteField` is a five-value closed enum with exact names and fixed types:
+  `frequency_hz`/`amplitude` -> `F64`, `duration_frames`/`gate_frames` ->
+  `FrameCount`, and `start_frame` -> `FramePosition`. Frequency is resolved
+  from Note pitch under the selected Tuning; amplitude reflects hierarchy and
+  Renderer scales; StartFrame is absolute on the common frame timeline. The
+  model adds no Note calculation or resolution behavior.
+  `NoteField::parameter_type()` exposes only the declared type. Binding
+  context restrictions and Raw eligibility remain structural validation
+  rules, not invariants of this shared enum. SignalBinding, Reader/Resolver,
+  Default application, diagnostics and Runtime lowering remain unimplemented.
+- H.3c.4b Release layout with Rust 1.85.1 was measured on x86_64 Native,
+  wasm32-wasip1 under Wasmtime 51.0.0, and wasm32-unknown-unknown (LLVM IR):
+  `LiteralValue` is 40/8 bytes (size/alignment) on all three; `ParameterId`
+  is 24/8 Native and 12/4 on wasm32; `NoteField` is 1/1, `NoteFieldError` is
+  0/1, and `StaticBinding` is 40/8 on all three. These observations exclude
+  owned String/Vec/RawLiteral heap storage where applicable and are not ABI
+  guarantees.
 - H.3i is expected to aggregate `metadata: ProjectMetadata`,
   `settings: ProjectSettings`, `defaults: ProjectDefaults` and six required
   `BTreeMap<KindId, Definition>` fields (Tuning, Tempo Map, Sequence, Asset,

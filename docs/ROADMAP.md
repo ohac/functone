@@ -180,7 +180,8 @@ new formal roadmap milestones:
      - H.3c.4 — Binding and references:
        - H.3c.4a — Reference Types (complete): single-ID references use
          typed IDs directly; `NodeOutputRef` models a Node output ID pair.
-       - H.3c.4b — Static Binding.
+       - H.3c.4b — Static Binding (complete): `StaticBinding` retains
+         LiteralValue, Parameter, or current-Note `NoteField` sources.
        - H.3c.4c — Signal Binding.
      - H.3c.5 — Parameter Definition and integration.
    - H.3d — Tuning and Tempo Map foundations.
@@ -200,9 +201,9 @@ new formal roadmap milestones:
 9. **H.9 — Integration and Native/WASM verification.** Exercise the Project
    fixture and confirm supported native/portable behavior.
 
-H.1, H.2, H.3a, H.3b, H.3c.1, H.3c.2a–H.3c.2d, H.3c.3 and H.3c.4a are
-implemented; other H.3 and later steps remain out of scope until separately
-started.
+H.1, H.2, H.3a, H.3b, H.3c.1, H.3c.2a–H.3c.2d, H.3c.3, and H.3c.4a–
+H.3c.4b are implemented; other H.3 and later steps remain out of scope until
+separately started.
 H completion does not by itself freeze Project Format v1 or complete M5.1
 Runtime/host integration.
 - M6: WebUI, playback of rendered outputs, browser WASM subset.

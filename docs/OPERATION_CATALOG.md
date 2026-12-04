@@ -55,6 +55,10 @@ reproducibility, Render Keys, caching, or runtime port ordering.
   `node_output` Signal Binding. Resolution uses the containing Graph context
   supplied by the use site; no Graph ID is duplicated in the reference.
   Binding variants and resolution remain outside the Catalog's Model dependency.
+- H.3c.4b adds the shared `StaticBinding` vocabulary (`literal`, `parameter`,
+  `note_field`) and the closed, typed `NoteField` names. Catalog and use-site
+  context still determine which forms are allowed; the Model does not resolve
+  Parameter references or compute Note attributes.
 - The initial Project catalog contains exactly the twenty operations in the
   summary table. `sequence_renderer` is a separate Node kind; `asset_sampler`
   is included as a Project operation that lowers through existing runtime

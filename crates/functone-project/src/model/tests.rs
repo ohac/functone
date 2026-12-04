@@ -1365,3 +1365,269 @@ fn node_output_reference_clone_hash_and_set_use_owned_id_pair() {
     assert!(!set.insert(equal));
     assert_eq!(set.len(), 1);
 }
+
+#[test]
+fn note_fields_have_exact_names_and_round_trip_strictly() {
+    let expected = [
+        (NoteField::FrequencyHz, "frequency_hz"),
+        (NoteField::Amplitude, "amplitude"),
+        (NoteField::DurationFrames, "duration_frames"),
+        (NoteField::GateFrames, "gate_frames"),
+        (NoteField::StartFrame, "start_frame"),
+    ];
+    assert_eq!(NoteField::ALL.len(), expected.len());
+    assert_eq!(NoteField::ALL, expected.map(|(field, _)| field));
+    assert_eq!(
+        NoteField::ALL.iter().copied().collect::<HashSet<_>>().len(),
+        5
+    );
+
+    for (field, name) in expected {
+        assert_eq!(field.as_str(), name);
+        assert_eq!(field.to_string(), name);
+        assert_eq!(NoteField::from_str(name), Ok(field));
+        assert_eq!(field, field.clone());
+    }
+
+    for invalid in [
+        "",
+        "unknown",
+        "FrequencyHz",
+        "Frequency_Hz",
+        " frequency_hz",
+        "frequency_hz ",
+        "frequency_hz\n",
+        "frequency-hz",
+        "note_field/frequency_hz",
+        "frequency",
+        "velocity",
+        "pitch",
+        "note_id",
+    ] {
+        assert!(
+            NoteField::from_str(invalid).is_err(),
+            "accepted {invalid:?}"
+        );
+    }
+
+    assert_eq!(NoteFieldError.to_string(), "unknown Note Field name");
+    fn assert_error<E: std::error::Error>() {}
+    assert_error::<NoteFieldError>();
+}
+
+#[test]
+fn note_fields_have_fixed_semantic_parameter_types() {
+    let expected = [
+        (NoteField::FrequencyHz, ParameterType::F64),
+        (NoteField::Amplitude, ParameterType::F64),
+        (NoteField::DurationFrames, ParameterType::FrameCount),
+        (NoteField::GateFrames, ParameterType::FrameCount),
+        (NoteField::StartFrame, ParameterType::FramePosition),
+    ];
+
+    for (field, parameter_type) in expected {
+        assert!(field.parameter_type().same_type_as(&parameter_type));
+    }
+}
+
+#[test]
+fn note_field_type_mapping_matches_only_five_of_one_hundred_types() {
+    let parameter_types = vec![
+        ParameterType::Bool,
+        ParameterType::I32,
+        ParameterType::U32,
+        ParameterType::I64,
+        ParameterType::U64,
+        ParameterType::F64,
+        ParameterType::Rational,
+        ParameterType::String,
+        ParameterType::Array(Box::new(ParameterType::I32)),
+        ParameterType::Enum(EnumChoices::new(vec!["a".into()]).unwrap()),
+        ParameterType::Builtin(BuiltinType::SamplerRange),
+        ParameterType::FrameCount,
+        ParameterType::FramePosition,
+        ParameterType::SampleRate,
+        ParameterType::Sample,
+        ParameterType::AssetRef,
+        ParameterType::TuningRef,
+        ParameterType::TempoMapRef,
+        ParameterType::SequenceRef,
+        ParameterType::TimePosition,
+    ];
+    let cases = [
+        (NoteField::FrequencyHz, 5),
+        (NoteField::Amplitude, 5),
+        (NoteField::DurationFrames, 11),
+        (NoteField::GateFrames, 11),
+        (NoteField::StartFrame, 12),
+    ];
+
+    for (field, accepted_index) in cases {
+        for (index, expected) in parameter_types.iter().enumerate() {
+            let matches = field.parameter_type().same_type_as(expected);
+            assert_eq!(
+                matches,
+                index == accepted_index,
+                "unexpected type match for {field:?} with {expected:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn static_binding_has_three_explicit_kinds_and_accepts_contextual_values() {
+    let typed = StaticBinding::Literal(LiteralValue::Typed(TypedLiteral::F64(
+        FiniteF64::new(440.0).unwrap(),
+    )));
+    let raw = StaticBinding::Literal(LiteralValue::Raw(
+        RawLiteral::number(JsonNumberToken::new("1e0".to_owned()).unwrap()).unwrap(),
+    ));
+    let unresolved_parameter = StaticBinding::Parameter(ParameterId::from_str("missing").unwrap());
+    let note_fields = NoteField::ALL.map(StaticBinding::NoteField);
+
+    assert_eq!(typed.kind_name(), "literal");
+    assert_eq!(raw.kind_name(), "literal");
+    assert_eq!(unresolved_parameter.kind_name(), "parameter");
+    assert!(
+        note_fields
+            .iter()
+            .all(|binding| binding.kind_name() == "note_field")
+    );
+    assert_ne!(typed, raw);
+}
+
+#[test]
+fn static_binding_model_equality_preserves_variant_and_literal_identity() {
+    let literal = StaticBinding::Literal(LiteralValue::Typed(TypedLiteral::I32(7)));
+    assert_eq!(
+        literal,
+        StaticBinding::Literal(LiteralValue::Typed(TypedLiteral::I32(7)))
+    );
+    assert_ne!(
+        literal,
+        StaticBinding::Parameter(ParameterId::from_str("p").unwrap())
+    );
+    assert_ne!(literal, StaticBinding::NoteField(NoteField::DurationFrames));
+
+    let parameter = StaticBinding::Parameter(ParameterId::from_str("gain").unwrap());
+    assert_eq!(
+        parameter,
+        StaticBinding::Parameter(ParameterId::from_str("gain").unwrap())
+    );
+    assert_ne!(
+        parameter,
+        StaticBinding::Parameter(ParameterId::from_str("volume").unwrap())
+    );
+    assert_ne!(parameter, StaticBinding::NoteField(NoteField::Amplitude));
+
+    assert_eq!(
+        StaticBinding::NoteField(NoteField::DurationFrames),
+        StaticBinding::NoteField(NoteField::DurationFrames)
+    );
+    assert_ne!(
+        StaticBinding::NoteField(NoteField::DurationFrames),
+        StaticBinding::NoteField(NoteField::GateFrames)
+    );
+
+    let positive_zero = StaticBinding::Literal(LiteralValue::Typed(TypedLiteral::F64(
+        FiniteF64::new(0.0).unwrap(),
+    )));
+    let negative_zero = StaticBinding::Literal(LiteralValue::Typed(TypedLiteral::F64(
+        FiniteF64::new(-0.0).unwrap(),
+    )));
+    assert_ne!(positive_zero, negative_zero);
+
+    let raw = |number: &str| {
+        StaticBinding::Literal(LiteralValue::Raw(
+            RawLiteral::number(JsonNumberToken::new(number.to_owned()).unwrap()).unwrap(),
+        ))
+    };
+    assert_ne!(raw("1"), raw("1.0"));
+    assert_ne!(raw("1.0"), raw("1e0"));
+    assert_ne!(raw("0"), raw("-0"));
+}
+
+#[test]
+fn static_binding_clone_keeps_owned_literal_and_reference_data_independent() {
+    let array = StaticBinding::Literal(LiteralValue::Typed(TypedLiteral::Array(vec![
+        TypedLiteral::I32(1),
+    ])));
+    let mut cloned_array = array.clone();
+    if let StaticBinding::Literal(LiteralValue::Typed(TypedLiteral::Array(values))) =
+        &mut cloned_array
+    {
+        values[0] = TypedLiteral::I32(2);
+    } else {
+        panic!("expected cloned typed array");
+    }
+    assert_ne!(array, cloned_array);
+
+    let finite = FiniteF64::new(0.5).unwrap();
+    let builtin = StaticBinding::Literal(LiteralValue::Typed(TypedLiteral::Builtin(
+        BuiltinValue::ControlDefinition(Box::new(ControlDefinition::Samples {
+            start: 0,
+            values: vec![finite],
+        })),
+    )));
+    let mut cloned_builtin = builtin.clone();
+    if let StaticBinding::Literal(LiteralValue::Typed(TypedLiteral::Builtin(
+        BuiltinValue::ControlDefinition(definition),
+    ))) = &mut cloned_builtin
+    {
+        if let ControlDefinition::Samples { values, .. } = definition.as_mut() {
+            values[0] = FiniteF64::new(0.75).unwrap();
+        } else {
+            panic!("expected cloned Samples definition");
+        }
+    } else {
+        panic!("expected cloned ControlDefinition");
+    }
+    assert_ne!(builtin, cloned_builtin);
+
+    let raw = StaticBinding::Literal(LiteralValue::Raw(
+        RawLiteral::number(JsonNumberToken::new("2.00e0".to_owned()).unwrap()).unwrap(),
+    ));
+    let cloned_raw = raw.clone();
+    assert_eq!(raw, cloned_raw);
+
+    let parameter = StaticBinding::Parameter(ParameterId::from_str("source").unwrap());
+    let mut cloned_parameter = parameter.clone();
+    assert_eq!(parameter, cloned_parameter);
+    cloned_parameter = StaticBinding::Parameter(ParameterId::from_str("other").unwrap());
+    assert_ne!(parameter, cloned_parameter);
+
+    let original_note_field = StaticBinding::NoteField(NoteField::Amplitude);
+    let mut cloned_variant = original_note_field.clone();
+    assert_eq!(original_note_field, cloned_variant);
+    cloned_variant = StaticBinding::Literal(LiteralValue::Typed(TypedLiteral::F64(finite)));
+    assert!(original_note_field.kind_name() == "note_field");
+    assert!(cloned_variant.kind_name() == "literal");
+
+    if let StaticBinding::Literal(LiteralValue::Typed(TypedLiteral::Array(values))) = &array {
+        assert_eq!(values, &[TypedLiteral::I32(1)]);
+    }
+    if let StaticBinding::Literal(LiteralValue::Typed(TypedLiteral::Builtin(
+        BuiltinValue::ControlDefinition(definition),
+    ))) = &builtin
+    {
+        if let ControlDefinition::Samples { values, .. } = definition.as_ref() {
+            assert_eq!(values, &[finite]);
+        }
+    }
+}
+
+#[test]
+fn note_field_is_copy_hashable_and_exported_with_static_binding_types() {
+    fn assert_copy<T: Copy>() {}
+    assert_copy::<NoteField>();
+
+    for field in NoteField::ALL {
+        let copied = field;
+        assert_eq!(copied, field.clone());
+        let mut copied_hasher = std::collections::hash_map::DefaultHasher::new();
+        let mut field_hasher = std::collections::hash_map::DefaultHasher::new();
+        copied.hash(&mut copied_hasher);
+        field.hash(&mut field_hasher);
+        assert_eq!(copied_hasher.finish(), field_hasher.finish());
+    }
+}
