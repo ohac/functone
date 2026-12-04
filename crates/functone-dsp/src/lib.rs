@@ -8,12 +8,14 @@ use std::sync::Arc;
 
 pub mod analysis;
 pub mod damped_sine;
+pub mod delay;
 pub mod karplus_strong;
 pub use analysis::{
     AmplitudeDistributionData, AnalysisControlField, AnalysisData, AnalysisError, AnalysisKind,
     AnalysisNodeSpec, AnalysisWindow, LoudnessLayout, Measurement, PeakNormalizationInfo,
 };
 pub use damped_sine::{DampedSineError, DampedSineSpec, damped_sine};
+pub use delay::{DelayError, DelaySpec, delay};
 pub use karplus_strong::{KarplusStrongError, KarplusStrongSpec, karplus_strong};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
@@ -434,6 +436,7 @@ pub enum AudioOp {
     Biquad(BiquadSpec),
     Compressor(CompressorSpec),
     Limiter(LimiterSpec),
+    Delay(DelaySpec),
     Analyze(AnalysisNodeSpec),
     AnalysisToControl {
         source: AnalysisKind,
@@ -618,6 +621,13 @@ fn op_key(op: &AudioOp, rate: SampleRate) -> (&'static str, Vec<u8>) {
             p.extend_from_slice(&spec.release.get().to_le_bytes());
             "dsp.limiter.sample-peak.v1"
         }
+        AudioOp::Delay(spec) => {
+            p.extend_from_slice(&spec.delay_seconds.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.feedback.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.mix.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.sample_rate.get().to_le_bytes());
+            "dsp.delay.v1"
+        }
         AudioOp::Sampler(spec) => {
             p.extend_from_slice(&spec.source_range.start().to_le_bytes());
             p.extend_from_slice(&spec.source_range.end().to_le_bytes());
@@ -722,7 +732,7 @@ impl AudioGraph {
             AudioOp::Sampler(_) => Some(3),
             AudioOp::Biquad(_) => Some(5),
             AudioOp::Compressor(spec) => Some(if spec.external_sidechain { 4 } else { 3 }),
-            AudioOp::Limiter(_) => Some(1),
+            AudioOp::Limiter(_) | AudioOp::Delay(_) => Some(1),
             AudioOp::Gain(_) | AudioOp::Reverse => Some(1),
             AudioOp::ControlGain => Some(2),
             AudioOp::Analyze(_)
@@ -770,7 +780,7 @@ impl AudioGraph {
                 types.extend([PortType::Control, PortType::Control]);
                 types
             }
-            AudioOp::Limiter(_) => vec![PortType::Audio],
+            AudioOp::Limiter(_) | AudioOp::Delay(_) => vec![PortType::Audio],
             AudioOp::Analyze(_) | AudioOp::PeakNormalize { .. } => vec![PortType::Audio],
             AudioOp::AnalysisToControl { source, .. } => vec![PortType::Analysis(*source)],
             AudioOp::Gain(_) | AudioOp::Reverse | AudioOp::Mix { .. } => {
@@ -815,9 +825,10 @@ impl AudioGraph {
             | AudioOp::Additive(_)
             | AudioOp::Fm(_)
             | AudioOp::Pm(_) => Reproducibility::Pure,
-            AudioOp::Biquad(_) | AudioOp::Compressor(_) | AudioOp::Limiter(_) => {
-                Reproducibility::Pure
-            }
+            AudioOp::Biquad(_)
+            | AudioOp::Compressor(_)
+            | AudioOp::Limiter(_)
+            | AudioOp::Delay(_) => Reproducibility::Pure,
             AudioOp::Analyze(spec) => spec.reproducibility(),
             AudioOp::AnalysisToControl { .. } => Reproducibility::Pure,
             AudioOp::PeakNormalize { .. } => Reproducibility::Exact,
@@ -1057,6 +1068,7 @@ impl AudioGraph {
                     AudioOp::Fm(spec) => spec.sample_rate,
                     AudioOp::Pm(spec) => spec.sample_rate,
                     AudioOp::Sampler(spec) => spec.output_rate,
+                    AudioOp::Delay(spec) => spec.sample_rate,
                     _ => SampleRate::new(1).expect("positive sample rate"),
                 });
             let (module, params) = op_key(&node.op, rate);
@@ -1280,6 +1292,13 @@ fn render_audio_node(op: &AudioOp, args: &[SignalValue]) -> Result<PositionedAud
         }
         AudioOp::Limiter(spec) => {
             limiter(audio_arg(args, 0)?, *spec).map_err(|_| GraphError::RenderFailure)
+        }
+        AudioOp::Delay(spec) => {
+            let input = audio_arg(args, 0)?;
+            positioned(
+                delay(input.buffer(), *spec).map_err(|_| GraphError::RenderFailure)?,
+                input.start(),
+            )
         }
         AudioOp::Analyze(_) | AudioOp::AnalysisToControl { .. } | AudioOp::PeakNormalize { .. } => {
             Err(GraphError::TypeMismatch)
