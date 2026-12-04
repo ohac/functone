@@ -59,6 +59,11 @@ signal types. Port compatibility uses exact equality, including Analysis
 subtypes. The model type does not encode Audio attributes, Control units, or
 condition-dependent Port existence/type; those remain Catalog/resolution
 concerns.
+H.3c.4a adds the owned `NodeOutputRef` pair of typed Node and Output Port IDs.
+It retains no Graph context or resolved target; local lookup scope comes from
+the reference's use site. Missing targets can remain represented for later
+non-destructive validation. Static/Signal Binding models and resolution remain
+future work.
 
 Asset Definitions identify external Project inputs by logical ID and
 Project-relative path; optional SHA-256 File Hash pins raw file bytes. File

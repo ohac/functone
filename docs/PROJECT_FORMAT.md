@@ -963,6 +963,35 @@ Parameter. No conversion from `u64`, Rational, or another type is implicit.
 Constant Control does not rewrite a Control-driven operation as a static
 operation. No reverse conversion from Control to Parameter is provided.
 
+The Project Model stores `node_output`'s `node` and `port` as a
+`NodeOutputRef` containing `NodeId` and `OutputPortId`; its `kind` remains part
+of the enclosing Signal Binding. The compound value stores neither `GraphId`
+nor definitions or resolution state. Its IDs are resolved in the containing
+Graph scope supplied by the use site. A reference value is equal by its ID
+pair only; equal pairs in different Graph scopes need not identify the same
+Node definition.
+
+Persistent single-definition references use their corresponding typed IDs
+directly rather than extra wrappers. Project definition IDs (`GraphId`,
+`AssetId`, `SequenceId`, `TuningId`, `TempoMapId`, `TargetId`) resolve against
+their Project-wide sets. `NodeId` resolves inside a Graph. `ParameterId`
+resolves in its target Graph or Operation context; `InputPortId` and
+`OutputPortId` resolve in their target Graph or Node context. For a Graph
+Instance, the Argument/Input map key names a destination in the child Graph;
+a Parameter or `node_output` reference inside its Binding uses the parent
+Graph context. Local lookup does not search ancestors or the
+Project implicitly. Graph-boundary transfer must use the explicit public
+interfaces and bindings.
+
+Model reference values may retain syntactically valid IDs whose targets are
+missing, invalidated by a selector, type-incompatible, or cyclic. This does
+not by itself relax structural/saveability rules. Removing or changing a
+target does not rewrite its references; there is no inferred retargeting,
+deletion, silence, or constant replacement. Resolution and diagnostics are
+non-destructive later responsibilities. H.3c.4a implements only the
+`NodeOutputRef` reference type; binding types and resolution remain later
+stages.
+
 Node `inputs` and Graph Output `source` use Signal Bindings. Variadic input
 groups use ordered arrays of Signal Bindings. The declared source and
 destination Port Types, including AnalysisKind, must match; there are no
@@ -4017,8 +4046,9 @@ H.3c.1 adds Parameter/Builtin Type vocabulary, H.3c.2a adds Time Position and
 simple Builtin value types, H.3c.2b adds Control Definition values, and
 H.3c.2c adds TypedLiteral/BuiltinValue and structural type matching.
 H.3c.2d implements the Typed/Raw `LiteralValue` union, and H.3c.3 implements
-Project-owned Port and Analysis Types. H.3c.4–H.3i add the remaining domain
-model structures and Project integration.
+Project-owned Port and Analysis Types. H.3c.4a implements `NodeOutputRef`;
+H.3c.4b–H.3i add the remaining binding and domain model structures and
+Project integration.
 The existing core, DSP and sequence crates currently expose component-local
 error enums and `Result` failures (for example `GraphError`, `AnalysisError`,
 `WavError`, `TempoError` and `SequenceError`); they do not provide this shared

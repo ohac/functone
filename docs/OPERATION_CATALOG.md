@@ -51,6 +51,10 @@ reproducibility, Render Keys, caching, or runtime port ordering.
   choices and condition-dependent Port definitions remain Catalog data;
   `AnalysisKind::ALL` is not a universal choice list for every operation.
   Connected Ports require exact type equality, including the Analysis subtype.
+- H.3c.4a adds `NodeOutputRef` for the `node`/`port` ID pair of a
+  `node_output` Signal Binding. Resolution uses the containing Graph context
+  supplied by the use site; no Graph ID is duplicated in the reference.
+  Binding variants and resolution remain outside the Catalog's Model dependency.
 - The initial Project catalog contains exactly the twenty operations in the
   summary table. `sequence_renderer` is a separate Node kind; `asset_sampler`
   is included as a Project operation that lowers through existing runtime

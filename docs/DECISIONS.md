@@ -458,8 +458,9 @@
   reference resolution, Runtime DSP behavior, or implicit defaults are added.
   The fixed positive-zero `phase_cycles` default is applied by a future Reader;
   `SinePartial` itself has no `Default`. H.3c.2 is complete as the owned
-  literal value model; H.3c.3 implements Port/Analysis Types, while
-  H.3c.4–H.3c.5 remain unimplemented. Across H.3c.2,
+  literal value model; H.3c.3 implements Port/Analysis Types, H.3c.4a
+  implements reference types, and H.3c.4b–H.3c.5 remain unimplemented.
+  Across H.3c.2,
   TypedLiteral and RawLiteral remain
   distinct, Bindings are not nested in Literal values, Typed Arrays do not mix
   in Raw values, RawLiteral is limited to specification-approved unresolved
@@ -511,6 +512,26 @@
   `AnalysisKindError` 0/1, and `PortType` 1/1 on x86_64 Native,
   wasm32-wasip1 (executed under Wasmtime 51.0.0), and wasm32-unknown-unknown
   (compile-time LLVM IR constants). These are observations, not ABI promises.
+- H.3c.4 is split into Reference Types (4a), Static Binding (4b), and Signal
+  Binding (4c). H.3c.4a implements `NodeOutputRef { node: NodeId, port:
+  OutputPortId }`; single-ID references continue to use their typed IDs
+  directly. References retain only logical IDs, permit unresolved targets,
+  and are resolved using an external use-site scope. Node IDs are local to a
+  Graph; Graph/Asset/Sequence/Tuning/TempoMap/Target IDs use their Project
+  definition sets. `ParameterId` is interpreted in its target Graph or
+  Operation context; `InputPortId`/`OutputPortId` are interpreted in their
+  target Graph or Node context. Graph Instance destination keys refer into the
+  child, while Binding references resolve in the parent context; no implicit
+  parent-scope search crosses Graph boundaries. Deleting or changing targets
+  does not rewrite references. `NodeOutputRef` equality/hash concern the ID
+  pair only, not resolution or target identity across scopes. Resolution,
+  diagnostics and editing remain later work.
+- H.3c.4a layout was measured with Rust 1.85.1 Release: on x86_64 Native,
+  `NodeId` and `OutputPortId` are each 24/8 bytes (size/alignment), and
+  `NodeOutputRef` is 48/8. On wasm32-wasip1 under Wasmtime 51.0.0, they are
+  12/4, 12/4, and 24/4 respectively. wasm32-unknown-unknown LLVM IR reported
+  the same wasm32 values. These compiler/target observations are not layout
+  guarantees and exclude string heap storage.
 - H.3i is expected to aggregate `metadata: ProjectMetadata`,
   `settings: ProjectSettings`, `defaults: ProjectDefaults` and six required
   `BTreeMap<KindId, Definition>` fields (Tuning, Tempo Map, Sequence, Asset,

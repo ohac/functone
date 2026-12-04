@@ -81,6 +81,7 @@ mod literal;
 mod parameter_type;
 mod port_type;
 mod project;
+mod reference;
 mod time;
 
 pub use builtin::{BuiltinValue, CompressorKnee, SamplerLoop, SamplerRange, SinePartial};
@@ -95,6 +96,7 @@ pub use parameter_type::{
 };
 pub use port_type::{AnalysisKind, AnalysisKindError, PortType};
 pub use project::{PROJECT_FORMAT_VERSION, ProjectDefaults, ProjectMetadata, ProjectSettings};
+pub use reference::NodeOutputRef;
 pub use time::{TimePosition, TimeRange};
 
 #[cfg(test)]

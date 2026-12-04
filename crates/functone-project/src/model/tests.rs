@@ -1298,3 +1298,70 @@ fn port_and_analysis_types_are_copy_hashable_and_equal_values_hash_equally() {
     assert_eq!(port, equal_port);
     assert_eq!(hash(&port), hash(&equal_port));
 }
+
+#[test]
+fn node_output_reference_keeps_typed_ids_and_allows_unresolved_targets() {
+    let reference = NodeOutputRef {
+        node: NodeId::from_str("missing_node").unwrap(),
+        port: OutputPortId::from_str("missing_port").unwrap(),
+    };
+    assert_eq!(reference.node.as_str(), "missing_node");
+    assert_eq!(reference.port.as_str(), "missing_port");
+}
+
+#[test]
+fn node_output_reference_equality_compares_both_id_fields_only() {
+    let reference = NodeOutputRef {
+        node: NodeId::from_str("oscillator").unwrap(),
+        port: OutputPortId::from_str("audio").unwrap(),
+    };
+    let same_pair = NodeOutputRef {
+        node: NodeId::try_from("oscillator".to_owned()).unwrap(),
+        port: OutputPortId::try_from("audio".to_owned()).unwrap(),
+    };
+    assert_eq!(reference, same_pair);
+    assert_ne!(
+        reference,
+        NodeOutputRef {
+            node: NodeId::from_str("oscillator").unwrap(),
+            port: OutputPortId::from_str("control").unwrap(),
+        }
+    );
+    assert_ne!(
+        reference,
+        NodeOutputRef {
+            node: NodeId::from_str("filter").unwrap(),
+            port: OutputPortId::from_str("audio").unwrap(),
+        }
+    );
+    assert_ne!(
+        reference,
+        NodeOutputRef {
+            node: NodeId::from_str("filter").unwrap(),
+            port: OutputPortId::from_str("control").unwrap(),
+        }
+    );
+}
+
+#[test]
+fn node_output_reference_clone_hash_and_set_use_owned_id_pair() {
+    let original = NodeOutputRef {
+        node: NodeId::from_str("oscillator").unwrap(),
+        port: OutputPortId::from_str("audio").unwrap(),
+    };
+    let mut cloned = original.clone();
+    cloned.node = NodeId::from_str("filter").unwrap();
+    cloned.port = OutputPortId::from_str("control").unwrap();
+    assert_ne!(original, cloned);
+    assert_eq!(original.node.as_str(), "oscillator");
+    assert_eq!(original.port.as_str(), "audio");
+
+    let equal = NodeOutputRef {
+        node: NodeId::from_str("oscillator").unwrap(),
+        port: OutputPortId::from_str("audio").unwrap(),
+    };
+    let mut set = HashSet::new();
+    assert!(set.insert(original));
+    assert!(!set.insert(equal));
+    assert_eq!(set.len(), 1);
+}
