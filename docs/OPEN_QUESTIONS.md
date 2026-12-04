@@ -9,7 +9,7 @@ ties-to-even rounding, saturation, planar buffer invariants, frame coordinate
 types and half-open ranges, PCM16/24 conversion, and sine input validation.
 
 Before project milestones:
-- H.3c.3–H.3i Project Data Model domain types and remaining Rust type
+- H.3c.4–H.3i Project Data Model domain types and remaining Rust type
   boundaries. H.3a establishes the model contracts and typed IDs; H.3b
   implements the fixed version constant and root metadata/settings/defaults;
   H.3c.1 implements the shared Parameter/Builtin Type vocabulary, H.3c.2a
@@ -17,8 +17,9 @@ Before project milestones:
   Control Definition value model, and H.3c.2c implements TypedLiteral and
   BuiltinValue with structural type matching. H.3c.2d implements the
   Typed/Raw LiteralValue union and records non-destructive resolution and
-  saveability contracts; exact Reader fields, diagnostics and serialization
-  remain later work. The Draft
+  saveability contracts; H.3c.3 implements Project Port/Analysis Types
+  independently of Runtime types with exact equality. Exact Reader fields,
+  diagnostics and serialization remain later work. The Draft
   2020-12 Schema design is specified; generation, publication, and consistency
   checks against the Rust Data Model/Catalog remain implementation work.
 - Multi-output Runtime session API for a Target, including same-session
@@ -108,7 +109,10 @@ Before project milestones:
   type is lost. The H.3c.2d preservation contract is settled: unresolved Raw
   uses RawLiteral preservation, resolved-compatible Raw uses typed canonical
   output without mutating the Model, and resolved-incompatible Raw is retained
-  but not normally saveable.
+  but not normally saveable. H.5/H.6 should make the round-trip preconditions
+  explicit: Model decode/encode equality depends on unchanged expected-type
+  resolution context, while canonical output must remain idempotent for
+  saveable Models.
 - Concrete typed ID wrappers, JSON representation, duplicate-key parser
   behavior and the canonical-field-order integration for diagnostic sorting.
 - Cycle/error diagnostic production across definition references and

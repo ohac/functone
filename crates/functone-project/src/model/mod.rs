@@ -13,6 +13,9 @@
 //! duplicates where validation must report them. Do not use this module for
 //! Runtime IDs, indexes, or validation state.
 //!
+//! Project signal Ports use [`PortType`] and [`AnalysisKind`], independent of
+//! the Runtime's signal vocabulary. Port compatibility is exact equality.
+//!
 //! A valid ID's lexical grammar is shared across all namespaces, but the Rust
 //! types prevent accidental cross-namespace use:
 //!
@@ -76,6 +79,7 @@ mod control;
 mod id;
 mod literal;
 mod parameter_type;
+mod port_type;
 mod project;
 mod time;
 
@@ -89,6 +93,7 @@ pub use literal::{LiteralValue, TypedLiteral};
 pub use parameter_type::{
     BuiltinType, BuiltinTypeError, EnumChoices, EnumChoicesError, ParameterType,
 };
+pub use port_type::{AnalysisKind, AnalysisKindError, PortType};
 pub use project::{PROJECT_FORMAT_VERSION, ProjectDefaults, ProjectMetadata, ProjectSettings};
 pub use time::{TimePosition, TimeRange};
 

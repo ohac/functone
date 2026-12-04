@@ -263,6 +263,11 @@ Definition data. H.3c.2c implements `TypedLiteral`, `BuiltinValue`, and
 structural `matches_type()` checks. H.3c.2d adds `LiteralValue::Typed` and
 `LiteralValue::Raw`, preserving their distinct Model Equality. Reader,
 validation and canonical serialization remain later work.
+H.3c.3 implements Project-owned `PortType` and `AnalysisKind` values for the
+three signal families and nine Analysis subtypes. It adds no independent
+`SignalType` wrapper and does not reuse Runtime types; exact `Eq` is the Port
+compatibility rule. Conditional Port resolution and operation-specific
+subsets remain Catalog responsibilities.
 
 i64/u64 values stay decimal strings. Their accepted forms are canonical ASCII
 decimal syntax: i64 matches `^(0|-[1-9][0-9]*|[1-9][0-9]*)$`; u64 matches
@@ -649,6 +654,10 @@ an explicit `analysis_kind`. The Analysis names correspond to existing
 `AnalysisKind`: `peaks`, `levels`, `waveform`, `spectrum`, `spectrogram`,
 `noise_floor`, `dynamic_range`, `loudness`, and `peak_normalization`. No
 implicit Audio/Control conversion or Analysis subtype conversion is allowed.
+The Model represents these with its own `PortType` and `AnalysisKind`,
+independent of Runtime enums. Exact Port Type equality, including Analysis
+subtype, is required for compatibility. The enum's complete Analysis list is
+Project-wide vocabulary; each Operation may expose only its specified subset.
 Audio channel count is not part of the Port Type; operation semantics validate
 applicable channel constraints. Control units such as Hz, dB or linear gain
 are not strict signal types initially, though the catalog may document their
@@ -4007,8 +4016,9 @@ the typed ID layer and model-wide contracts. H.3b adds the root support types;
 H.3c.1 adds Parameter/Builtin Type vocabulary, H.3c.2a adds Time Position and
 simple Builtin value types, H.3c.2b adds Control Definition values, and
 H.3c.2c adds TypedLiteral/BuiltinValue and structural type matching.
-H.3c.2d implements the Typed/Raw `LiteralValue` union; H.3c.3–H.3i add the
-remaining domain model structures and Project integration.
+H.3c.2d implements the Typed/Raw `LiteralValue` union, and H.3c.3 implements
+Project-owned Port and Analysis Types. H.3c.4–H.3i add the remaining domain
+model structures and Project integration.
 The existing core, DSP and sequence crates currently expose component-local
 error enums and `Result` failures (for example `GraphError`, `AnalysisError`,
 `WavError`, `TempoError` and `SequenceError`); they do not provide this shared

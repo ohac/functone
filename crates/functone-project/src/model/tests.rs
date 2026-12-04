@@ -1157,3 +1157,144 @@ fn literal_value_clone_owns_independent_typed_and_raw_data() {
         "1e0"
     );
 }
+
+#[test]
+fn analysis_kinds_have_exact_names_and_a_complete_unique_vocabulary() {
+    let expected = [
+        (AnalysisKind::Peaks, "peaks"),
+        (AnalysisKind::Levels, "levels"),
+        (AnalysisKind::Waveform, "waveform"),
+        (AnalysisKind::Spectrum, "spectrum"),
+        (AnalysisKind::Spectrogram, "spectrogram"),
+        (AnalysisKind::NoiseFloor, "noise_floor"),
+        (AnalysisKind::DynamicRange, "dynamic_range"),
+        (AnalysisKind::Loudness, "loudness"),
+        (AnalysisKind::PeakNormalization, "peak_normalization"),
+    ];
+    assert_eq!(AnalysisKind::ALL.len(), expected.len());
+    assert_eq!(
+        AnalysisKind::ALL.as_slice(),
+        &expected.map(|(kind, _)| kind)
+    );
+
+    let mut unique = HashSet::new();
+    for (kind, name) in expected {
+        assert!(unique.insert(kind), "duplicate AnalysisKind {kind:?}");
+        assert_eq!(kind.as_str(), name);
+        assert_eq!(kind.to_string(), name);
+        assert_eq!(AnalysisKind::from_str(name), Ok(kind));
+        assert_eq!(AnalysisKind::from_str(kind.as_str()), Ok(kind));
+        assert_eq!(kind, AnalysisKind::from_str(name).unwrap());
+    }
+}
+
+#[test]
+fn analysis_kind_names_are_parsed_without_normalization_or_aliases() {
+    for invalid in [
+        "unknown",
+        "",
+        "Spectrum",
+        "Noise_Floor",
+        " spectrum",
+        "spectrum ",
+        "spectrum\n",
+        "noise-floor",
+        "analysis/spectrum",
+    ] {
+        assert_eq!(
+            AnalysisKind::from_str(invalid),
+            Err(AnalysisKindError),
+            "{invalid:?}"
+        );
+    }
+
+    fn assert_error_trait<T: std::error::Error>() {}
+    assert_error_trait::<AnalysisKindError>();
+    assert_eq!(AnalysisKindError.to_string(), "unknown Analysis kind name");
+}
+
+#[test]
+fn port_types_cover_audio_control_and_each_analysis_subtype_once() {
+    assert_eq!(PortType::ALL.len(), 11);
+    let unique = PortType::ALL.into_iter().collect::<HashSet<_>>();
+    assert_eq!(unique.len(), PortType::ALL.len());
+    assert!(unique.contains(&PortType::Audio));
+    assert!(unique.contains(&PortType::Control));
+    assert_eq!(
+        PortType::ALL
+            .iter()
+            .filter_map(PortType::analysis_kind)
+            .collect::<HashSet<_>>(),
+        AnalysisKind::ALL.into_iter().collect::<HashSet<_>>()
+    );
+
+    for kind in AnalysisKind::ALL {
+        let matches = PortType::ALL
+            .iter()
+            .filter(|port| port.analysis_kind() == Some(kind))
+            .count();
+        assert_eq!(matches, 1, "{kind:?} must occur once in PortType::ALL");
+    }
+
+    assert_eq!(PortType::Audio.kind_name(), "audio");
+    assert_eq!(PortType::Audio.analysis_kind(), None);
+    assert_eq!(PortType::Control.kind_name(), "control");
+    assert_eq!(PortType::Control.analysis_kind(), None);
+    for port in PortType::ALL {
+        if let PortType::Analysis(kind) = port {
+            assert_eq!(port.kind_name(), "analysis");
+            assert_eq!(port.analysis_kind(), Some(kind));
+        }
+    }
+}
+
+#[test]
+fn port_type_equality_is_exact_for_all_121_pairs() {
+    let ports = PortType::ALL;
+    for (source_index, source) in ports.iter().enumerate() {
+        for (destination_index, destination) in ports.iter().enumerate() {
+            let expected_equal = source_index == destination_index;
+            assert_eq!(
+                source == destination,
+                expected_equal,
+                "{} to {}",
+                source_label(*source),
+                source_label(*destination)
+            );
+        }
+    }
+}
+
+fn source_label(port: PortType) -> String {
+    match port {
+        PortType::Audio => "audio".to_owned(),
+        PortType::Control => "control".to_owned(),
+        PortType::Analysis(kind) => format!("analysis/{}", kind.as_str()),
+    }
+}
+
+#[test]
+fn port_and_analysis_types_are_copy_hashable_and_equal_values_hash_equally() {
+    fn assert_traits<T: Copy + Clone + Eq + Hash>() {}
+    assert_traits::<AnalysisKind>();
+    assert_traits::<PortType>();
+
+    fn hash<T: Hash>(value: &T) -> u64 {
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        value.hash(&mut hasher);
+        hasher.finish()
+    }
+
+    let kind = AnalysisKind::Spectrum;
+    let copied_kind = kind;
+    assert_eq!(kind, copied_kind);
+    let equal_kind = AnalysisKind::from_str(kind.as_str()).unwrap();
+    assert_eq!(kind, equal_kind);
+    assert_eq!(hash(&kind), hash(&equal_kind));
+    let port = PortType::Analysis(kind);
+    let copied_port = port;
+    assert_eq!(port, copied_port);
+    let equal_port = PortType::Analysis(equal_kind);
+    assert_eq!(port, equal_port);
+    assert_eq!(hash(&port), hash(&equal_port));
+}

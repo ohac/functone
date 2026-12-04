@@ -46,6 +46,11 @@ reproducibility, Render Keys, caching, or runtime port ordering.
   mismatches to bypass structural errors. Resolution is non-destructive.
   Reader and saveability rules remain H.5/H.6 work; the Catalog does not
   interpret Raw JSON objects as nested operations or bindings.
+- H.3c.3 implements Project-owned `PortType` and `AnalysisKind`, independent
+  from Runtime signal enums. The catalog's operation-specific Analysis
+  choices and condition-dependent Port definitions remain Catalog data;
+  `AnalysisKind::ALL` is not a universal choice list for every operation.
+  Connected Ports require exact type equality, including the Analysis subtype.
 - The initial Project catalog contains exactly the twenty operations in the
   summary table. `sequence_renderer` is a separate Node kind; `asset_sampler`
   is included as a Project operation that lowers through existing runtime

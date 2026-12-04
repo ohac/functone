@@ -175,7 +175,8 @@ new formal roadmap milestones:
        - H.3c.2d — RawLiteral integration (complete): `LiteralValue` owns
          either TypedLiteral or RawLiteral and exposes borrowed form accessors.
          Reader, validation and serialization behavior remain H.5/H.6.
-     - H.3c.3 — Port Type and Signal Type.
+     - H.3c.3 — Port Type and Signal Type (complete): Project-owned
+       `PortType` and `AnalysisKind`; exact type matching, no Runtime coupling.
      - H.3c.4 — Binding and references.
      - H.3c.5 — Parameter Definition and integration.
    - H.3d — Tuning and Tempo Map foundations.
@@ -195,8 +196,8 @@ new formal roadmap milestones:
 9. **H.9 — Integration and Native/WASM verification.** Exercise the Project
    fixture and confirm supported native/portable behavior.
 
-H.1, H.2, H.3a, H.3b, H.3c.1 and H.3c.2a–H.3c.2d are implemented; other
-H.3 and later steps remain out of scope until separately started.
+H.1, H.2, H.3a, H.3b, H.3c.1, H.3c.2a–H.3c.2d and H.3c.3 are implemented;
+other H.3 and later steps remain out of scope until separately started.
 H completion does not by itself freeze Project Format v1 or complete M5.1
 Runtime/host integration.
 - M6: WebUI, playback of rendered outputs, browser WASM subset.

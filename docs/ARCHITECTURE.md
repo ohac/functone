@@ -54,6 +54,11 @@ converted to Raw if their expected type disappears. Save/Reload may change
 Typed/Raw form when resolution context changes, although canonical output must
 be idempotent for saveable Models. Reader, validation, canonical writing and
 Migration remain future work.
+H.3c.3 adds Project-owned `PortType`/`AnalysisKind`, separate from Runtime
+signal types. Port compatibility uses exact equality, including Analysis
+subtypes. The model type does not encode Audio attributes, Control units, or
+condition-dependent Port existence/type; those remain Catalog/resolution
+concerns.
 
 Asset Definitions identify external Project inputs by logical ID and
 Project-relative path; optional SHA-256 File Hash pins raw file bytes. File
