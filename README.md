@@ -233,9 +233,12 @@ version parser or Migration mechanism is implemented.
 The Project Model is being implemented incrementally. H.3c.1–H.3c.5c now
 provide the Parameter/value/port/reference/binding model, Graph Parameter
 constraints and declarations, plus their integration review. Project
-aggregation, Reader, validation and canonical writing remain future work; H.3d
-is the next Project Model milestone. Recorded H.3c layouts are indexed in
-[H3C_MODEL_LAYOUT.md](docs/H3C_MODEL_LAYOUT.md).
+aggregation, Reader, validation and canonical writing remain future work.
+H.3d.1 adds Project-owned Pitch and Ratio value types; H.3d.2–H.3d.6
+(comparison, Tuning/Tempo Map definitions, time/duration review, and
+integration) remain future work. Recorded H.3c layouts are indexed in
+[H3C_MODEL_LAYOUT.md](docs/H3C_MODEL_LAYOUT.md), and H.3d.1 layouts are
+recorded in [H3D1_MODEL_LAYOUT.md](docs/H3D1_MODEL_LAYOUT.md).
 The same document specifies validation and savability separately from
 dependency-scoped rendering, export and publication. Semantic errors in known
 Project structures are retained for editing. H.2a parses JSON documents but

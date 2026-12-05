@@ -90,6 +90,15 @@ validation behavior. H.3c is complete as the value/type/reference/binding
 foundation. Graph resolution, Project aggregation, reading, canonical writing,
 validation, and Runtime lowering remain later work.
 
+H.3d.1 adds Project-owned `Pitch::{Degree(i64), Hertz(FiniteF64)}` and
+`Ratio::{Rational(Rational), Real(FiniteF64)}` Model values, independent of
+Runtime Pitch/Tuning types. They preserve the selected variant and authored
+numeric representation, including semantically invalid values that remain
+structurally representable. Model Equality follows the wrapped type and
+variant; exact cross-variant Ratio comparison is H.3d.2 work. Tuning and Tempo
+Map definitions, and the remaining H.3d integration stages, are not yet
+implemented.
+
 Asset Definitions identify external Project inputs by logical ID and
 Project-relative path; optional SHA-256 File Hash pins raw file bytes. File
 lookup, root confinement, hash verification and decoding belong to a host-side

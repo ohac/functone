@@ -192,7 +192,15 @@ new formal roadmap milestones:
        - H.3c.5c — Value / Binding Integration Finalization (complete):
          cross-model review, NoteField context clarification, and consolidated
          layout record; no Resolver or Graph Model is introduced.
-   - H.3d — Tuning and Tempo Map foundations.
+   - H.3d — Musical Foundations, split into six steps:
+     - H.3d.1 — Project-owned Pitch and Ratio values (complete). The Model
+       preserves Degree/Hertz and Rational/Real representation and does not
+       perform semantic validation or cross-variant Ratio comparison.
+     - H.3d.2 — Exact numeric comparison for Ratio values (not started).
+     - H.3d.3 — Tuning Definition (not started).
+     - H.3d.4 — Tempo Map Definition (not started).
+     - H.3d.5 — Time and Duration review (not started).
+     - H.3d.6 — Integration and completion (not started).
    - H.3e — Sequence Definitions, Events and Instances.
    - H.3f — Asset and Control Definitions.
    - H.3g — Graph, Node, Parameter and Port Definitions.
@@ -210,7 +218,8 @@ new formal roadmap milestones:
    fixture and confirm supported native/portable behavior.
 
 H.1, H.2, H.3a, H.3b, and all of H.3c (H.3c.1–H.3c.5c) are complete.
-H.3d–H.3i and later steps remain out of scope until separately started.
+H.3d.1 is complete. H.3d.2–H.3i and later steps remain out of scope until
+separately started.
 H completion does not by itself freeze Project Format v1 or complete M5.1
 Runtime/host integration.
 - M6: WebUI, playback of rendered outputs, browser WASM subset.

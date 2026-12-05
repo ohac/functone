@@ -1271,6 +1271,13 @@ removed during normalization. Existing finite-f64 round-trip rules, including
 negative zero, apply. Specific voice interfaces may add constraints, but
 Sequence amplitude has no general 0-to-1 restriction.
 
+The Project-owned Rust Model represents these tagged values as
+`model::Pitch::{Degree(i64), Hertz(FiniteF64)}`. This representation preserves
+all signed degree values and finite Hertz bit patterns, including values that
+are not valid musical frequencies; semantic validation is responsible for
+the positive-Hertz rule. This Model type is independent of Runtime Pitch and
+does not convert between degrees and Hertz.
+
 The array order is preserved in canonical output; notes are not sorted by
 start, pitch, or ID. Unsorted starts are valid. Position comes from `start`,
 not array index. A time-ordered consumer may use a stable sort by resolved
@@ -1546,6 +1553,12 @@ it can make the Runtime Tuning invalid. Such a conversion collision is an
 error/diagnostic and is never repaired or reordered implicitly. The exact
 mixed Rational/f64 comparison algorithm is an implementation question: it
 must not silently convert Rational values to f64 merely to validate ordering.
+The Project-owned Rust Model represents these tagged values as
+`model::Ratio::{Rational(Rational), Real(FiniteF64)}`. Model Equality
+preserves the selected representation: a Rational and a Real with the same
+mathematical value remain unequal, as do positive and negative zero Real bit
+patterns. H.3d.1 implements storage and Model Equality only; exact numeric
+comparison between Ratio variants remains H.3d.2 work.
 
 ### Tuning Definition
 
@@ -4173,8 +4186,14 @@ Project-owned Port and Analysis Types. H.3c.4a implements `NodeOutputRef`;
 H.3c.4b implements `StaticBinding`, `NoteField`, and `NoteFieldError`.
 H.3c.4c completes `SignalBinding`; H.3c.5a implements numeric constraints,
 H.3c.5b implements Graph `ParameterDefinition`, and H.3c.5c completes their
-integration review and layout-record documentation. H.3c is complete. H.3d–
-H.3i add the remaining domain model structures and Project integration.
+integration review and layout-record documentation. H.3c is complete. H.3d
+Musical Foundations is divided into H.3d.1 Project Pitch/Ratio storage,
+H.3d.2 exact numeric comparison, H.3d.3 Tuning Definition, H.3d.4 Tempo Map
+Definition, H.3d.5 time/duration review, and H.3d.6 integration/completion.
+H.3d.1 implements Project-owned `Pitch` and `Ratio` storage without semantic
+validation or cross-variant numeric comparison; the remaining H.3d stages are
+not implemented. H.3e–H.3i add the remaining domain model structures and
+Project integration.
 The existing core, DSP and sequence crates currently expose component-local
 error enums and `Result` failures (for example `GraphError`, `AnalysisError`,
 `WavError`, `TempoError` and `SequenceError`); they do not provide this shared

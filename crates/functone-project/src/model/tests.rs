@@ -6,6 +6,101 @@ use core::str::FromStr;
 use std::collections::{BTreeMap, HashSet};
 use std::hash::{Hash, Hasher};
 
+#[test]
+fn project_pitch_retains_degree_and_finite_hertz_values() {
+    use crate::model::Pitch;
+
+    let degrees = [i64::MIN, -1, 0, 1, i64::MAX];
+    for degree in degrees {
+        assert_eq!(Pitch::Degree(degree), Pitch::Degree(degree));
+    }
+
+    let values = [440.0, -440.0, 0.0, -0.0, f64::from_bits(1), f64::MAX];
+    for value in values {
+        let finite = FiniteF64::new(value).unwrap();
+        let pitch = Pitch::Hertz(finite);
+        assert!(matches!(pitch, Pitch::Hertz(stored) if stored.to_bits() == value.to_bits()));
+    }
+
+    assert_ne!(Pitch::Hertz(FiniteF64::ONE), Pitch::Degree(1));
+    assert_ne!(
+        Pitch::Hertz(FiniteF64::ZERO),
+        Pitch::Hertz(FiniteF64::NEG_ZERO)
+    );
+}
+
+#[test]
+fn project_ratio_retains_variant_and_underlying_equality_contracts() {
+    use crate::model::Ratio;
+
+    let three_halves = Rational::new(3, 2).unwrap();
+    let six_fourths = Rational::new(6, 4).unwrap();
+    let exact = Ratio::Rational(three_halves);
+    assert_eq!(exact, Ratio::Rational(six_fourths));
+    assert_eq!(
+        Ratio::Rational(Rational::zero()),
+        Ratio::Rational(Rational::zero())
+    );
+    assert_eq!(
+        Ratio::Rational(Rational::new(-3, 2).unwrap()),
+        Ratio::Rational(Rational::new(-6, 4).unwrap())
+    );
+    assert_eq!(
+        Ratio::Real(FiniteF64::new(-1.5).unwrap()),
+        Ratio::Real(FiniteF64::new(-1.5).unwrap())
+    );
+
+    let real = Ratio::Real(FiniteF64::new(1.5).unwrap());
+    assert_ne!(exact, real);
+    assert_ne!(
+        Ratio::Real(FiniteF64::ZERO),
+        Ratio::Real(FiniteF64::NEG_ZERO)
+    );
+    assert_eq!(
+        Ratio::Real(FiniteF64::NEG_ZERO),
+        Ratio::Real(FiniteF64::NEG_ZERO)
+    );
+
+    let mut rational_hash_a = std::collections::hash_map::DefaultHasher::new();
+    let mut rational_hash_b = std::collections::hash_map::DefaultHasher::new();
+    Ratio::Rational(three_halves).hash(&mut rational_hash_a);
+    Ratio::Rational(six_fourths).hash(&mut rational_hash_b);
+    assert_eq!(rational_hash_a.finish(), rational_hash_b.finish());
+
+    fn assert_copy<T: Copy>() {}
+    assert_copy::<crate::model::Pitch>();
+    assert_copy::<crate::model::Ratio>();
+}
+
+#[test]
+fn project_pitch_and_ratio_equal_values_hash_equally_and_clone() {
+    use crate::model::{Pitch, Ratio};
+
+    fn hash<T: Hash>(value: &T) -> u64 {
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        value.hash(&mut hasher);
+        hasher.finish()
+    }
+
+    let pitches = [
+        Pitch::Degree(-42),
+        Pitch::Hertz(FiniteF64::new(440.0).unwrap()),
+    ];
+    for value in pitches {
+        assert_eq!(value, value.clone());
+        assert_eq!(hash(&value), hash(&value.clone()));
+    }
+
+    let ratios = [
+        Ratio::Rational(Rational::new(5, 4).unwrap()),
+        Ratio::Real(FiniteF64::new(1.25).unwrap()),
+    ];
+    for value in ratios {
+        assert_eq!(value, value.clone());
+        assert_eq!(hash(&value), hash(&value.clone()));
+    }
+}
+
 fn assert_id_type<T>()
 where
     T: Clone

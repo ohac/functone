@@ -29,8 +29,10 @@ Before project milestones:
 - H.3c.5a implements numeric Graph Parameter `min`/`max` constraints and
   same-variant numeric comparison APIs. H.3c.5b implements the Graph
   `ParameterDefinition` support type. H.3c.5c completes their cross-model
-  review and documentation; H.3c is complete. Structural and semantic
-  validation remain H.5–H.7.
+  review and documentation; H.3c is complete. H.3d.1 implements Project-owned
+  `Pitch` and `Ratio` value enums. H.3d.2–H.3d.6 remain outstanding for exact
+  Ratio comparison, Tuning/Tempo Map definitions, time/duration review, and
+  integration. Structural and semantic validation remain H.5–H.7.
 - Multi-output Runtime session API for a Target, including same-session
   Impure output sharing and failure propagation.
 - Safe artifact path resolution/publication, overwrite policy plumbing,
@@ -134,8 +136,8 @@ Before project milestones:
   integrate with voice planning, resolved pitch, and release-tail rendering.
 - Runtime limits for hierarchy depth, expanded event count, memory, and
   computation, including preflight estimates and diagnostic behavior.
-- Exact comparison rules for mixed Rational/f64 Tuning Ratios before Runtime
-  conversion, while retaining authored numeric kinds and rejecting
+- H.3d.2 exact comparison rules for mixed Rational/f64 Tuning Ratios before
+  Runtime conversion, while retaining authored numeric kinds and rejecting
   post-conversion collisions. Candidate: compare each f64 as its exact binary
   rational value rather than first converting Rational to f64.
 - Runtime limits for large Tuning division/ratio counts and allocations; no

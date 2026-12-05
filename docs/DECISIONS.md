@@ -1504,3 +1504,13 @@
   Audio-to-Control conversion or high-quality resampling; FM/PM require Control
   modulators. Example content may need to be simplified until those additions
   are separately designed and implemented.
+- H.3d.1 implements Project-owned `Pitch::{Degree(i64), Hertz(FiniteF64)}`
+  and `Ratio::{Rational(Rational), Real(FiniteF64)}` Model enums. They reuse
+  the existing finite-f64 and normalized Rational types, preserve their
+  selected variants, and intentionally permit representable values that later
+  semantic validation may reject (including non-positive Hertz and Ratio
+  values). Both types are Copy, Eq and Hash through their payloads; Model
+  Equality is not numeric equivalence across variants. Ratio's exact mixed
+  Rational/f64 comparison belongs to H.3d.2. H.3d proceeds through exact
+  comparison (2), Tuning Definition (3), Tempo Map Definition (4), time and
+  duration review (5), and integration/completion (6); only H.3d.1 is complete.
