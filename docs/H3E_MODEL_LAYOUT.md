@@ -77,4 +77,30 @@ metadata, and total heap/RSS. No layout assertions, representation
 attributes, boxing, interning, SoA, capacity measurement, or benchmark were
 added. These observations are not an ABI or persistent-format guarantee.
 
-H.3e.3–H.3e.6 will append their own measurements and conditions here.
+## H.3e.3 Sequence Defaults
+
+The temporary harness used the actual Project `SequenceDefaults`, typed IDs,
+`Option` wrappers, and existing `ProjectDefaults`. Conditions remained
+Rust/Cargo 1.85.1, Release, default layout, with Native execution, Wasmtime
+execution for `wasm32-wasip1`, and LLVM IR `LAYOUT_EXPORT` inspection for
+`wasm32-unknown-unknown`.
+
+| Type | Native | `wasm32-wasip1` | `wasm32-unknown-unknown` |
+| --- | ---: | ---: | ---: |
+| `SequenceDefaults` | 48/8 | 24/4 | 24/4 |
+| `TuningId` | 24/8 | 12/4 | 12/4 |
+| `TempoMapId` | 24/8 | 12/4 | 12/4 |
+| `Option<TuningId>` | 24/8 | 12/4 | 12/4 |
+| `Option<TempoMapId>` | 24/8 | 12/4 | 12/4 |
+| `ProjectDefaults` | 48/8 | 24/4 | 24/4 |
+
+Native and WASI values were measured by running the Release harness. The
+unknown-unknown values were decoded from its LLVM IR bytes and not executed.
+In these compiler/target observations, `Option` adds no inline size to either
+typed ID. `SequenceDefaults` matches its estimate and has the same measured
+layout as `ProjectDefaults`, while remaining a distinct type by scope and API.
+The inline ID headers exclude owned logical-ID text. No layout assertions,
+representation attributes, boxing, interning, RSS, or benchmark were added;
+the observed niche optimization and sizes are not guaranteed ABI.
+
+H.3e.4–H.3e.6 will append their own measurements and conditions here.

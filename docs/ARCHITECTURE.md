@@ -120,8 +120,11 @@ without semantic validation, time arithmetic, tuning resolution or Runtime
 conversion. H.3e.2 adds Project-owned `SequenceInstance` with the existing
 typed ID references, direct transform fields, format-default constants, and
 a constructor that does not resolve the referenced Definition. It retains
-representable semantic errors and does not expand transforms; H.3e.3 through
-H.3e.6 remain future work.
+representable semantic errors and does not expand transforms; sequence
+expansion remains future work. H.3e.3 adds a separate `SequenceDefaults` value
+for optional Tuning and Performance Tempo Map IDs. It retains unresolved
+references; top-level precedence and the rule that nested child defaults do
+not replace top-level context remain resolution behavior, not Model behavior.
 
 Asset Definitions identify external Project inputs by logical ID and
 Project-relative path; optional SHA-256 File Hash pins raw file bytes. File

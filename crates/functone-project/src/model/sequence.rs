@@ -54,8 +54,22 @@
 //! };
 //! assert_eq!(instance, explicit);
 //! ```
+//!
+//! Sequence defaults keep optional musical-context references without
+//! resolving them. Their scope is the definition when used as the top-level
+//! sequence; a nested child does not replace that top-level context:
+//!
+//! ```
+//! use functone_project::model::{SequenceDefaults, TempoMapId, TuningId};
+//!
+//! let mut defaults = SequenceDefaults::default();
+//! assert!(defaults.is_empty());
+//! defaults.tuning = Some("missing_tuning".parse::<TuningId>().unwrap());
+//! defaults.tempo_map = Some("performance".parse::<TempoMapId>().unwrap());
+//! assert!(!defaults.is_empty());
+//! ```
 
-use crate::model::{NoteEventId, Pitch, SequenceId, SequenceInstanceId};
+use crate::model::{NoteEventId, Pitch, SequenceId, SequenceInstanceId, TempoMapId, TuningId};
 use crate::{FiniteF64, Rational};
 
 /// An authored Note Event in the Project Model.
@@ -80,6 +94,32 @@ pub struct NoteEvent {
     pub pitch: Pitch,
     /// Finite linear amplitude, retained without clamping or quantization.
     pub amplitude: FiniteF64,
+}
+
+/// Optional musical-context references belonging to a Sequence Definition.
+///
+/// This Project-owned Model retains optional references to a Tuning and a
+/// Performance Tempo Map. IDs may be unresolved; this type does not resolve
+/// either reference or select a fallback. When its Sequence Definition is
+/// used as a top-level Sequence, these defaults are candidates in resolving
+/// that rendering unit's musical context. When the definition is expanded as
+/// a child, its own defaults are retained but are not independently applied
+/// to replace the top-level Sequence's context.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct SequenceDefaults {
+    /// Optional Tuning reference.
+    pub tuning: Option<TuningId>,
+    /// Optional Performance Tempo Map reference, not a Placement Tempo Map.
+    pub tempo_map: Option<TempoMapId>,
+}
+
+impl SequenceDefaults {
+    /// Returns true only when neither reference is specified.
+    ///
+    /// This checks whether IDs are present, not whether they resolve.
+    pub fn is_empty(&self) -> bool {
+        self.tuning.is_none() && self.tempo_map.is_none()
+    }
 }
 
 /// An authored child Sequence placement and its fixed transforms.

@@ -4057,3 +4057,106 @@ fn sequence_instance_model_equality_hash_and_clone_follow_all_fields() {
     assert_eq!(base.start, Rational::new(1, 2).unwrap());
     assert_eq!(base.repeat, 3);
 }
+
+#[test]
+fn sequence_defaults_default_and_empty_reflect_only_reference_presence() {
+    let empty = SequenceDefaults::default();
+    let explicit_empty = SequenceDefaults {
+        tuning: None,
+        tempo_map: None,
+    };
+    assert!(empty.is_empty());
+    assert_eq!(empty, explicit_empty);
+
+    let tuning_only = SequenceDefaults {
+        tuning: Some("missing_tuning".parse().unwrap()),
+        tempo_map: None,
+    };
+    assert!(!tuning_only.is_empty());
+    let tempo_only = SequenceDefaults {
+        tuning: None,
+        tempo_map: Some("missing_tempo".parse().unwrap()),
+    };
+    assert!(!tempo_only.is_empty());
+    let both = SequenceDefaults {
+        tuning: tuning_only.tuning.clone(),
+        tempo_map: tempo_only.tempo_map.clone(),
+    };
+    assert!(!both.is_empty());
+
+    let mut edited = empty;
+    edited.tuning = tuning_only.tuning.clone();
+    assert!(!edited.is_empty());
+    edited.tuning = None;
+    edited.tempo_map = tempo_only.tempo_map.clone();
+    assert!(!edited.is_empty());
+    edited.tempo_map = None;
+    assert!(edited.is_empty());
+}
+
+#[test]
+fn sequence_defaults_preserve_independent_unresolved_typed_references() {
+    let tuning: TuningId = "shared_spelling".parse().unwrap();
+    let tempo_map: TempoMapId = "shared_spelling".parse().unwrap();
+    let defaults = SequenceDefaults {
+        tuning: Some(tuning.clone()),
+        tempo_map: Some(tempo_map.clone()),
+    };
+
+    assert_eq!(
+        defaults.tuning.as_ref().unwrap().as_str(),
+        "shared_spelling"
+    );
+    assert_eq!(
+        defaults.tempo_map.as_ref().unwrap().as_str(),
+        "shared_spelling"
+    );
+
+    // Changing one reference leaves the other reference intact.
+    let mut changed_tuning = defaults.clone();
+    changed_tuning.tuning = Some("another_tuning".parse().unwrap());
+    assert_eq!(changed_tuning.tempo_map, Some(tempo_map.clone()));
+    assert_ne!(changed_tuning, defaults);
+    let mut changed_tempo = defaults.clone();
+    changed_tempo.tempo_map = Some("another_tempo".parse().unwrap());
+    assert_eq!(changed_tempo.tuning, Some(tuning));
+    assert_ne!(changed_tempo, defaults);
+
+    // Unspecified and explicitly unresolved are distinct authored states.
+    assert_ne!(
+        SequenceDefaults::default(),
+        SequenceDefaults {
+            tuning: Some("not_defined".parse().unwrap()),
+            tempo_map: None,
+        }
+    );
+}
+
+#[test]
+fn sequence_defaults_equality_and_clone_follow_authored_references() {
+    let defaults = SequenceDefaults {
+        tuning: Some("tuning_one".parse().unwrap()),
+        tempo_map: Some("tempo_one".parse().unwrap()),
+    };
+    let clone = defaults.clone();
+    assert_eq!(defaults, clone);
+
+    let different_tuning = SequenceDefaults {
+        tuning: Some("tuning_two".parse().unwrap()),
+        ..defaults.clone()
+    };
+    assert_ne!(defaults, different_tuning);
+    let different_tempo = SequenceDefaults {
+        tempo_map: Some("tempo_two".parse().unwrap()),
+        ..defaults.clone()
+    };
+    assert_ne!(defaults, different_tempo);
+
+    let mut edited_clone = clone;
+    edited_clone.tuning = None;
+    edited_clone.tempo_map = None;
+    assert_eq!(defaults.tuning.as_ref().unwrap().as_str(), "tuning_one");
+    assert_eq!(defaults.tempo_map.as_ref().unwrap().as_str(), "tempo_one");
+    assert!(!defaults.is_empty());
+    assert!(edited_clone.is_empty());
+}

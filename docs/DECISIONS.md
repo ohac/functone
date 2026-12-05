@@ -1577,3 +1577,13 @@
   Hash, while no semantic validation, transform arithmetic, cycle detection,
   Runtime conversion, or persistent hash behavior is implied. H.3e.3–.6 remain
   separate work.
+- H.3e.3 implements Sequence musical-context defaults as a separate
+  `SequenceDefaults` type, despite sharing the fields of `ProjectDefaults`;
+  the two scopes must not be aliased, converted, merged, or implicitly copied.
+  Sequence defaults use public optional typed IDs, derive `Default` to mean
+  neither reference is authored, and expose only `is_empty()` for presence.
+  The type does not resolve references or choose a musical fallback. Its
+  fields retain explicit unresolved references, and the independent Tuning/
+  Performance Tempo Map precedence plus top-level-only application remain
+  resolution contracts, not implementation in this stage. No Hash or
+  persistent content/render key is added. H.3e.4–.6 remain separate work.

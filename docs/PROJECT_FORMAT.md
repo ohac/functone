@@ -1240,6 +1240,26 @@ when events lie outside that zero-length range. No instrument or Voice Graph
 reference is stored on a Sequence Definition. Its defaults reference Project
 Tuning and Tempo Map definitions; their resolution is specified below.
 
+H.3e.3 implements the defaults as the independent Project-owned
+`model::SequenceDefaults` type, with public optional `tuning` and `tempo_map`
+typed-ID fields. `SequenceDefinition.defaults` will be a non-optional
+`SequenceDefaults`: omitted JSON defaults and `{}` normalize to the same empty
+value, while `null` is structurally invalid. `SequenceDefaults::default()`
+means that neither reference is specified; it chooses no musical context.
+Unresolved IDs remain present and are not resolved or replaced by Project
+defaults in the Model. The type's `is_empty()` checks only whether both IDs are
+absent. An empty value is omitted by future canonical serialization, but an
+explicit reference is retained even when it equals a Project default.
+
+For a top-level Sequence, Tuning and Performance Tempo Map are each selected
+independently from explicit Renderer selection, that Sequence's defaults, and
+then Project defaults. An invalid explicit reference does not fall back.
+When a Sequence is expanded as a child, its own defaults remain in the Model
+but do not override the top-level Sequence context. The same Definition's
+defaults are candidates when it is itself used as the top-level Sequence.
+Sequence defaults refer to a Performance Tempo Map, not a Placement Tempo
+Map. Resolution remains future work.
+
 ### Note Event
 
 Each Note Event is an object in the `notes` array, with required fields in

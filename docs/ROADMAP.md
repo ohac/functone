@@ -220,7 +220,9 @@ new formal roadmap milestones:
        Project-owned instance value with direct transform fields, fixed
        format-default constants, and a constructor; no reference resolution
        or transform application.
-     - H.3e.3 — Sequence Defaults (not started).
+     - H.3e.3 — Sequence Defaults (complete): adds an independent
+       Project-owned value for optional Tuning and Performance Tempo Map
+       references; no resolution or fallback is performed.
      - H.3e.4 — Sequence Definition (not started).
      - H.3e.5 — Hierarchy and Model Layout Review (not started).
      - H.3e.6 — Integration and Completion (not started).
@@ -240,7 +242,7 @@ new formal roadmap milestones:
    fixture and confirm supported native/portable behavior.
 
 H.1, H.2, H.3a, H.3b, and all of H.3c (H.3c.1–H.3c.5c) are complete.
-H.3d.1–H.3d.6 and H.3e.1–H.3e.2 are complete. H.3e.3–H.3e.6, H.3f–H.3i and
+H.3d.1–H.3d.6 and H.3e.1–H.3e.3 are complete. H.3e.4–H.3e.6, H.3f–H.3i and
 later steps remain out of scope until separately started.
 H completion does not by itself freeze Project Format v1 or complete M5.1
 Runtime/host integration.
