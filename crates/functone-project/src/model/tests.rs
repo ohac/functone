@@ -3602,3 +3602,188 @@ fn tempo_change_copy_hash_and_rational_equality_contracts_hold() {
     let copied = reduced;
     assert_eq!(copied, reduced);
 }
+
+#[test]
+fn note_event_retains_authored_fields_without_semantic_normalization() {
+    let id: NoteEventId = "note_1".parse().unwrap();
+    let degree_note = NoteEvent {
+        id: id.clone(),
+        start: Rational::new(-3, 2).unwrap(),
+        duration: Rational::new(1, 1).unwrap(),
+        gate: Rational::new(3, 2).unwrap(),
+        pitch: Pitch::Degree(7),
+        amplitude: FiniteF64::new(-0.25).unwrap(),
+    };
+    assert_eq!(degree_note.start, Rational::new(-3, 2).unwrap());
+    assert_eq!(degree_note.duration, Rational::one());
+    assert_eq!(degree_note.gate, Rational::new(3, 2).unwrap());
+    assert_eq!(degree_note.pitch, Pitch::Degree(7));
+
+    let mut hertz_note = NoteEvent {
+        id: id.clone(),
+        start: Rational::zero(),
+        duration: Rational::zero(),
+        gate: Rational::new(-1, 1).unwrap(),
+        pitch: Pitch::Hertz(FiniteF64::new(-440.0).unwrap()),
+        amplitude: FiniteF64::new(1.5).unwrap(),
+    };
+    assert_eq!(
+        hertz_note.pitch,
+        Pitch::Hertz(FiniteF64::new(-440.0).unwrap())
+    );
+    assert_eq!(hertz_note.duration, Rational::zero());
+    assert_eq!(hertz_note.gate, Rational::new(-1, 1).unwrap());
+
+    hertz_note.pitch = Pitch::Hertz(FiniteF64::ZERO);
+    hertz_note.duration = Rational::new(-2, 1).unwrap();
+    hertz_note.gate = Rational::new(4, 1).unwrap();
+    assert_eq!(hertz_note.id, id);
+    assert_eq!(hertz_note.pitch, Pitch::Hertz(FiniteF64::ZERO));
+    assert_eq!(hertz_note.duration, Rational::new(-2, 1).unwrap());
+    assert_eq!(hertz_note.gate, Rational::new(4, 1).unwrap());
+
+    let overflowing_end = NoteEvent {
+        id: "note_overflow".parse().unwrap(),
+        start: Rational::new(i64::MAX, 1).unwrap(),
+        duration: Rational::new(i64::MAX, 1).unwrap(),
+        gate: Rational::zero(),
+        pitch: Pitch::Degree(0),
+        amplitude: FiniteF64::ZERO,
+    };
+    assert_eq!(overflowing_end.start.numerator(), i64::MAX);
+    assert_eq!(overflowing_end.duration.numerator(), i64::MAX);
+}
+
+#[test]
+fn note_event_retains_pitch_rational_and_amplitude_boundaries() {
+    let id: NoteEventId = "note_bounds".parse().unwrap();
+    for degree in [i64::MIN, i64::MAX] {
+        let note = NoteEvent {
+            id: id.clone(),
+            start: Rational::zero(),
+            duration: Rational::one(),
+            gate: Rational::one(),
+            pitch: Pitch::Degree(degree),
+            amplitude: FiniteF64::ZERO,
+        };
+        assert_eq!(note.pitch, Pitch::Degree(degree));
+    }
+
+    let rational_bounds = [
+        Rational::new(i64::MIN, 1).unwrap(),
+        Rational::new(i64::MAX, u64::MAX).unwrap(),
+        Rational::new(i64::MAX, 1).unwrap(),
+    ];
+    for (index, value) in rational_bounds.into_iter().enumerate() {
+        let note = NoteEvent {
+            id: id.clone(),
+            start: value,
+            duration: Rational::one(),
+            gate: Rational::one(),
+            pitch: Pitch::Degree(index as i64),
+            amplitude: FiniteF64::ZERO,
+        };
+        assert_eq!(note.start, value);
+    }
+
+    let amplitudes = [
+        -2.0,
+        0.0,
+        -0.0,
+        1.5,
+        f64::from_bits(1),
+        f64::from_bits(0x8000_0000_0000_0001),
+        f64::MAX,
+        -f64::MAX,
+    ];
+    for value in amplitudes {
+        let note = NoteEvent {
+            id: id.clone(),
+            start: Rational::zero(),
+            duration: Rational::one(),
+            gate: Rational::one(),
+            pitch: Pitch::Degree(0),
+            amplitude: FiniteF64::new(value).unwrap(),
+        };
+        assert_eq!(note.amplitude.to_bits(), value.to_bits());
+    }
+
+    let positive_zero = NoteEvent {
+        id: id.clone(),
+        start: Rational::zero(),
+        duration: Rational::one(),
+        gate: Rational::one(),
+        pitch: Pitch::Degree(0),
+        amplitude: FiniteF64::ZERO,
+    };
+    let negative_zero = NoteEvent {
+        amplitude: FiniteF64::NEG_ZERO,
+        ..positive_zero.clone()
+    };
+    assert_ne!(positive_zero, negative_zero);
+}
+
+#[test]
+fn note_event_model_equality_hash_and_clone_follow_all_fields() {
+    fn hash<T: Hash>(value: &T) -> u64 {
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        value.hash(&mut hasher);
+        hasher.finish()
+    }
+
+    let base = NoteEvent {
+        id: "note_equal".parse().unwrap(),
+        start: Rational::new(1, 2).unwrap(),
+        duration: Rational::new(2, 1).unwrap(),
+        gate: Rational::new(3, 2).unwrap(),
+        pitch: Pitch::Degree(12),
+        amplitude: FiniteF64::new(0.75).unwrap(),
+    };
+    let clone = base.clone();
+    assert_eq!(base, clone);
+    assert_eq!(hash(&base), hash(&clone));
+
+    let variants = [
+        NoteEvent {
+            id: "other_id".parse().unwrap(),
+            ..base.clone()
+        },
+        NoteEvent {
+            start: Rational::new(3, 4).unwrap(),
+            ..base.clone()
+        },
+        NoteEvent {
+            duration: Rational::one(),
+            ..base.clone()
+        },
+        NoteEvent {
+            gate: Rational::one(),
+            ..base.clone()
+        },
+        NoteEvent {
+            pitch: Pitch::Degree(13),
+            ..base.clone()
+        },
+        NoteEvent {
+            amplitude: FiniteF64::ONE,
+            ..base.clone()
+        },
+    ];
+    for changed in variants {
+        assert_ne!(base, changed);
+    }
+
+    let rational_equivalent = NoteEvent {
+        start: Rational::new(2, 4).unwrap(),
+        ..base.clone()
+    };
+    assert_eq!(base, rational_equivalent);
+
+    let mut edited_clone = clone;
+    edited_clone.id = "edited_id".parse().unwrap();
+    edited_clone.pitch = Pitch::Hertz(FiniteF64::new(220.0).unwrap());
+    edited_clone.amplitude = FiniteF64::NEG_ZERO;
+    assert_eq!(base.id.as_str(), "note_equal");
+    assert_eq!(base.pitch, Pitch::Degree(12));
+    assert_eq!(base.amplitude.to_bits(), 0.75_f64.to_bits());
+}

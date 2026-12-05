@@ -113,7 +113,11 @@ logic. Its detailed findings are recorded in
 [`H3D5_TIME_AND_DURATION_REVIEW.md`](H3D5_TIME_AND_DURATION_REVIEW.md).
 H.3d.6 completes the cross-model review and consolidates layout measurements
 in [`H3D_MODEL_LAYOUT.md`](H3D_MODEL_LAYOUT.md). H.3e and later Project Model
-domains remain future work.
+domains are implemented incrementally. H.3e.1 adds only the Project-owned
+`model::NoteEvent`, using existing logical ID, Rational, Project Pitch and
+FiniteF64 types in the Project Format field order. It retains authored values
+without semantic validation, time arithmetic, tuning resolution or Runtime
+conversion; H.3e.2 through H.3e.6 remain future work.
 
 Asset Definitions identify external Project inputs by logical ID and
 Project-relative path; optional SHA-256 File Hash pins raw file bytes. File

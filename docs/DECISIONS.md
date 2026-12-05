@@ -1558,3 +1558,13 @@
   are consolidated in `H3D_MODEL_LAYOUT.md`; no Runtime conversion,
   resolution or validation was added. H.3e is the next Project Model domain
   step; H.3d completion does not complete H.3 or M5.1.
+- H.3e is divided into six stages: Note Event; Sequence Instance and
+  Transforms; Sequence Defaults; Sequence Definition; hierarchy/layout
+  review; integration/completion. H.3e.1 implements only the Project-owned
+  `NoteEvent` value with public fields in canonical JSON order, directly
+  reusing `NoteEventId`, `Rational`, Project `Pitch`, and `FiniteF64`. It
+  derives Model `Eq`/`Hash` over all fields; persistent ID identity is not
+  Model Equality, and Rust Hash is not a persistent content/render key.
+  Representable values such as nonpositive duration/gate or invalid musical
+  pitch are retained for later validation. The type is independent of Runtime
+  NoteEvent and performs no resolution, arithmetic, or normalization.

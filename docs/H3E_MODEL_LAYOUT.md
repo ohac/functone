@@ -1,0 +1,54 @@
+# H.3e Project Model Layout Measurements
+
+This document records inline `size_of / align_of` observations for Project
+Sequence Model types as they are implemented. Values are bytes and are not a
+stable ABI, serialization contract, or fixed-size guarantee. The observations
+do not include heap-owned strings, Vec elements/capacity, allocator metadata,
+or total memory use.
+
+## H.3e.1 Note Event
+
+### Measurement conditions
+
+- Rust 1.85.1 and Cargo 1.85.1, Release profile, default layout without
+  `repr` attributes.
+- Native execution: `x86_64-unknown-linux-gnu`.
+- WASI execution: `wasm32-wasip1`, run with Wasmtime 51.0.0.
+- `wasm32-unknown-unknown`: `size_of` and `align_of` constants emitted into
+  LLVM IR and read from the retained `LAYOUT_EXPORT` byte constant; no browser
+  execution.
+- A temporary harness at `/tmp/functone-h3e1-layout` used the actual
+  `functone-project` crate as a path dependency and was kept outside the
+  repository/workspace.
+
+Commands:
+
+```text
+nix develop -c cargo run --manifest-path /tmp/functone-h3e1-layout/Cargo.toml --release --offline
+nix develop -c cargo build --manifest-path /tmp/functone-h3e1-layout/Cargo.toml --target wasm32-wasip1 --release --offline
+wasmtime run /tmp/functone-h3e1-layout/target/wasm32-wasip1/release/functone-h3e1-layout.wasm
+nix develop -c cargo rustc --manifest-path /tmp/functone-h3e1-layout/Cargo.toml --target wasm32-unknown-unknown --release --offline -- --emit=llvm-ir
+```
+
+### Measurements
+
+| Type | Native | `wasm32-wasip1` | `wasm32-unknown-unknown` |
+| --- | ---: | ---: | ---: |
+| `NoteEvent` | 96/8 | 88/8 | 88/8 |
+| `NoteEventId` | 24/8 | 12/4 | 12/4 |
+| `Rational` | 16/8 | 16/8 | 16/8 |
+| `Pitch` | 16/8 | 16/8 | 16/8 |
+| `FiniteF64` | 8/8 | 8/8 | 8/8 |
+| `Vec<NoteEvent>` | 24/8 | 12/4 | 12/4 |
+
+Native values came from executing the Release harness. WASI values came from
+executing the Release WASI binary under Wasmtime 51.0.0. The unknown-unknown
+values were decoded from its LLVM IR `LAYOUT_EXPORT` bytes, not executed.
+`NoteEvent` is 96 bytes on Native and 88 bytes on both 32-bit WASM targets;
+this agrees with the design estimate. `Vec<NoteEvent>` is only the inline Vec
+header, not the elements or allocated capacity. `NoteEventId`'s inline size
+excludes its owned logical-ID text. No allocation, capacity, RSS, or
+performance measurement was made. No layout assertion, representation
+attribute, boxing, interning, or SoA change was introduced.
+
+H.3e.2–H.3e.6 will append their own measurements and conditions here.

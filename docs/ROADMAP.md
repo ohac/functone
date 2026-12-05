@@ -212,7 +212,15 @@ new formal roadmap milestones:
      - H.3d.6 — Integration and completion (complete): cross-checks the
        Project musical value models, adds a public-API integration test,
        records TimePosition/TimeRange layout, and consolidates verification.
-   - H.3e — Sequence Definitions, Events and Instances.
+   - H.3e — Sequence Definitions, Events and Instances:
+     - H.3e.1 — Note Event (complete): Project-owned `NoteEvent` using the
+       existing typed ID, Rational, Pitch and FiniteF64 values; no semantic
+       validation or Runtime conversion.
+     - H.3e.2 — Sequence Instance and Transforms (not started).
+     - H.3e.3 — Sequence Defaults (not started).
+     - H.3e.4 — Sequence Definition (not started).
+     - H.3e.5 — Hierarchy and Model Layout Review (not started).
+     - H.3e.6 — Integration and Completion (not started).
    - H.3f — Asset and Control Definitions.
    - H.3g — Graph, Node, Parameter and Port Definitions.
    - H.3h — Target and Export Definitions.
@@ -229,8 +237,8 @@ new formal roadmap milestones:
    fixture and confirm supported native/portable behavior.
 
 H.1, H.2, H.3a, H.3b, and all of H.3c (H.3c.1–H.3c.5c) are complete.
-H.3d.1–H.3d.6 are complete. H.3e–H.3i and later steps remain out of scope
-until separately started.
+H.3d.1–H.3d.6 and H.3e.1 are complete. H.3e.2–H.3e.6, H.3f–H.3i and
+later steps remain out of scope until separately started.
 H completion does not by itself freeze Project Format v1 or complete M5.1
 Runtime/host integration.
 - M6: WebUI, playback of rendered outputs, browser WASM subset.

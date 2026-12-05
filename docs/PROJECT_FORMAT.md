@@ -1278,6 +1278,15 @@ are not valid musical frequencies; semantic validation is responsible for
 the positive-Hertz rule. This Model type is independent of Runtime Pitch and
 does not convert between degrees and Hertz.
 
+H.3e.1 adds the Project-owned `model::NoteEvent` with public fields in the
+same order as this canonical field list: `id`, `start`, `duration`, `gate`,
+`pitch`, `amplitude`. It directly reuses `NoteEventId`, `Rational`, `Pitch`,
+and `FiniteF64`, and is independent of the Runtime event type. Construction
+does not validate the positive Duration/Gate or `gate <= duration` rules,
+resolve Pitch, calculate an end position, or clamp Amplitude. These remain
+validation or execution responsibilities; representable authored values are
+retained in the Model.
+
 The array order is preserved in canonical output; notes are not sorted by
 start, pitch, or ID. Unsorted starts are valid. Position comes from `start`,
 not array index. A time-ordered consumer may use a stable sort by resolved

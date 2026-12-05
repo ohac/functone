@@ -163,17 +163,19 @@ M5.1 establishes the project serialization policy: JSON is the sole standard
 project format, shared by Native and WASM. The format is declarative; external
 programs may generate project JSON but are not evaluated by Functone. H.1
 added `functone-project` with the shared Diagnostic foundation; H.2 adds the
-strict parser and validated base types. H.2d uses `functone-math` for the same Rational type
-exposed by `functone-seq`. No Project Data Model, serializer, JSON Schema
-file/generator, or CLI/WASM Project API has been implemented. The Project Data
-Model and the Draft 2020-12 Schema generation/validation policy are specified;
-the generated Schema remains
-future work. The graph policy
+strict parser and validated base types. H.2d uses `functone-math` for the same
+Rational type exposed by `functone-seq`. The Project Model is being
+implemented incrementally; the aggregate Project, Reader, serializer, JSON
+Schema file/generator, and CLI/WASM Project API remain unimplemented. The
+Project Data Model and the Draft 2020-12 Schema generation/validation policy
+are specified; the generated Schema remains future work. The graph policy
 distinguishes reusable definitions, independent instances, typed ports and
 static parameters; hierarchical definitions are intended to expand to the
 existing flat runtime DAG. Sequence Definition, Note Event and Sequence Instance
 structures, ordering, transform rules and hierarchy expansion semantics are
-specified, but are not implemented. Tuning, Tempo Map, Ratio, Time Position,
+specified. H.3e.1 now implements the Project-owned Note Event value; Sequence
+instances, defaults, definitions and hierarchy expansion are not implemented.
+Tuning, Tempo Map, Ratio, Time Position,
 default resolution and absolute-frame rounding policies are also specified.
 Sequence Renderer and ordinary Voice Graph integration are now specified,
 including per-note bindings, positioned tails, output extents, cache inputs and
@@ -242,8 +244,11 @@ H.3d.5 reviews and confirms reuse of the existing absolute time-coordinate
 types and Rational relative beat/duration representation, without adding a
 generic Duration type or conversion API. H.3d.6 completes the integration
 review; see [the time and duration review](docs/H3D5_TIME_AND_DURATION_REVIEW.md)
-and [the consolidated layout measurements](docs/H3D_MODEL_LAYOUT.md). H.3e,
-Sequence Definitions, Events and Instances, is the next Project Model step.
+and [the consolidated layout measurements](docs/H3D_MODEL_LAYOUT.md). H.3e
+is split into Note Event, Sequence Instance/transforms, Sequence Defaults,
+Sequence Definition, hierarchy/layout review, and integration/completion.
+H.3e.1 implements the Project-owned `NoteEvent`; the remaining H.3e stages
+are future work.
 Recorded H.3c layouts are indexed in
 [H3C_MODEL_LAYOUT.md](docs/H3C_MODEL_LAYOUT.md); H.3d.1 and H.3d.3 layout
 measurements are recorded in [H3D1_MODEL_LAYOUT.md](docs/H3D1_MODEL_LAYOUT.md)
