@@ -909,8 +909,10 @@ fn op_key(op: &AudioOp, rate: SampleRate) -> (&'static str, Vec<u8>) {
             p.extend_from_slice(&spec.highest_hz.to_bits().to_le_bytes());
             p.extend_from_slice(&spec.q.to_bits().to_le_bytes());
             p.extend_from_slice(&spec.envelope_seconds.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.seed.to_le_bytes());
+            p.extend_from_slice(&spec.unvoiced_mix.to_bits().to_le_bytes());
             p.extend_from_slice(&spec.sample_rate.get().to_le_bytes());
-            "dsp.vocoder.channel.v1"
+            "dsp.vocoder.channel.v2"
         }
         AudioOp::Waveshaper(spec) => {
             p.push(spec.kind as u8);
