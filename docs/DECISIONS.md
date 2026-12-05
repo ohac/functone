@@ -1587,3 +1587,14 @@
   Performance Tempo Map precedence plus top-level-only application remain
   resolution contracts, not implementation in this stage. No Hash or
   persistent content/render key is added. H.3e.4–.6 remain separate work.
+- H.3e.4 implements Project-owned `SequenceDefinition` with public fields in
+  canonical order: optional metadata, non-optional `SequenceDefaults`,
+  required Rational `length`, then independently owned ordered `Vec<NoteEvent>`
+  and `Vec<SequenceInstance>`. `SequenceDefinition::new(length)` retains the
+  given value and initializes the remaining fields to absent/empty values; no
+  `Default` is provided because the format requires an explicit length. The
+  definition ID remains the containing Project map key. Derived Model
+  Equality includes every field and array order; Clone preserves nested
+  persistent IDs. Hash, validation, lookup indexes, reference resolution,
+  clipping, and hierarchy expansion are deliberately absent. H.3e.5–.6 remain
+  separate work.

@@ -174,9 +174,11 @@ static parameters; hierarchical definitions are intended to expand to the
 existing flat runtime DAG. Sequence Definition, Note Event and Sequence Instance
 structures, ordering, transform rules and hierarchy expansion semantics are
 specified. H.3e.1 implements the Project-owned Note Event value, H.3e.2 adds
-Project-owned Sequence Instances with fixed transform defaults, and H.3e.3
-adds independent Sequence Defaults for optional musical-context references;
-Sequence definitions and hierarchy expansion are not implemented.
+Project-owned Sequence Instances with fixed transform defaults, H.3e.3 adds
+independent Sequence Defaults for optional musical-context references, and
+H.3e.4 adds Project-owned Sequence Definitions with explicit length and
+ordered Note/Instance vectors. Validation, resolution, and hierarchy
+expansion remain future work.
 Tuning, Tempo Map, Ratio, Time Position,
 default resolution and absolute-frame rounding policies are also specified.
 Sequence Renderer and ordinary Voice Graph integration are now specified,
@@ -250,8 +252,8 @@ and [the consolidated layout measurements](docs/H3D_MODEL_LAYOUT.md). H.3e
 is split into Note Event, Sequence Instance/transforms, Sequence Defaults,
 Sequence Definition, hierarchy/layout review, and integration/completion.
 H.3e.1 implements the Project-owned `NoteEvent`, H.3e.2 implements
-`SequenceInstance`, and H.3e.3 implements `SequenceDefaults`; H.3e.4–H.3e.6
-remain future work.
+`SequenceInstance`, H.3e.3 implements `SequenceDefaults`, and H.3e.4
+implements `SequenceDefinition`; H.3e.5–H.3e.6 remain future work.
 Recorded H.3c layouts are indexed in
 [H3C_MODEL_LAYOUT.md](docs/H3C_MODEL_LAYOUT.md); H.3d.1 and H.3d.3 layout
 measurements are recorded in [H3D1_MODEL_LAYOUT.md](docs/H3D1_MODEL_LAYOUT.md)

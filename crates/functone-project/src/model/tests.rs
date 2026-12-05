@@ -4160,3 +4160,348 @@ fn sequence_defaults_equality_and_clone_follow_authored_references() {
     assert!(!defaults.is_empty());
     assert!(edited_clone.is_empty());
 }
+
+#[test]
+fn sequence_definition_constructor_and_literal_follow_the_project_model() {
+    let length = Rational::new(4, 1).unwrap();
+    let mut sequence = SequenceDefinition::new(length);
+    assert_eq!(sequence.length, length);
+    assert!(sequence.name.is_none());
+    assert!(sequence.description.is_none());
+    assert!(sequence.defaults.is_empty());
+    assert!(sequence.notes.is_empty());
+    assert!(sequence.instances.is_empty());
+
+    let explicit = SequenceDefinition {
+        name: None,
+        description: None,
+        defaults: SequenceDefaults::default(),
+        length,
+        notes: Vec::new(),
+        instances: Vec::new(),
+    };
+    assert_eq!(sequence, explicit);
+
+    sequence.name = Some("Verse".to_owned());
+    sequence.defaults.tuning = Some("missing_tuning".parse().unwrap());
+    sequence.notes.push(NoteEvent {
+        id: "intro_note".parse().unwrap(),
+        start: Rational::new(-1, 4).unwrap(),
+        duration: Rational::one(),
+        gate: Rational::new(3, 2).unwrap(),
+        pitch: Pitch::Degree(0),
+        amplitude: FiniteF64::ONE,
+    });
+    sequence.instances.push(SequenceInstance::new(
+        "child_use".parse().unwrap(),
+        "missing_child".parse().unwrap(),
+    ));
+    assert_eq!(sequence.name.as_deref(), Some("Verse"));
+    assert_eq!(
+        sequence.defaults.tuning.as_ref().unwrap().as_str(),
+        "missing_tuning"
+    );
+    assert_eq!(sequence.notes.len(), 1);
+    assert_eq!(sequence.instances.len(), 1);
+
+    for value in [
+        Rational::one(),
+        Rational::zero(),
+        Rational::new(-1, 1).unwrap(),
+    ] {
+        assert_eq!(SequenceDefinition::new(value).length, value);
+    }
+    assert_eq!(
+        SequenceDefinition::new(Rational::new(i64::MIN, 1).unwrap())
+            .length
+            .numerator(),
+        i64::MIN
+    );
+    assert_eq!(
+        SequenceDefinition::new(Rational::new(i64::MAX, u64::MAX).unwrap()).length,
+        Rational::new(i64::MAX, u64::MAX).unwrap()
+    );
+}
+
+#[test]
+fn sequence_definition_length_and_events_remain_independent() {
+    let note = |id: &str, start, duration, gate| NoteEvent {
+        id: id.parse().unwrap(),
+        start: Rational::new(start, 1).unwrap(),
+        duration: Rational::new(duration, 1).unwrap(),
+        gate: Rational::new(gate, 1).unwrap(),
+        pitch: Pitch::Hertz(FiniteF64::ZERO),
+        amplitude: FiniteF64::ZERO,
+    };
+    let mut sequence = SequenceDefinition::new(Rational::zero());
+    sequence.notes = vec![note("negative_start", -1, 2, 3), note("past_end", 4, 3, 0)];
+    let mut outside_instance = SequenceInstance::new(
+        "outside".parse().unwrap(),
+        "unresolved_sequence".parse().unwrap(),
+    );
+    outside_instance.start = Rational::new(9, 1).unwrap();
+    outside_instance.repeat = 0;
+    sequence.instances.push(outside_instance);
+
+    let original_notes = sequence.notes.clone();
+    let original_instances = sequence.instances.clone();
+    assert_eq!(sequence.length, Rational::zero());
+    assert_eq!(sequence.notes[0].start, Rational::new(-1, 1).unwrap());
+    assert_eq!(sequence.notes[0].gate, Rational::new(3, 1).unwrap());
+    assert_eq!(sequence.notes[1].start, Rational::new(4, 1).unwrap());
+    assert_eq!(sequence.instances[0].start, Rational::new(9, 1).unwrap());
+
+    sequence.length = Rational::one();
+    assert_eq!(sequence.notes, original_notes);
+    assert_eq!(sequence.instances, original_instances);
+    sequence.notes.push(note("at_zero_length", 20, -2, -3));
+    sequence.instances.push(SequenceInstance::new(
+        "second_outside".parse().unwrap(),
+        "unresolved_sequence".parse().unwrap(),
+    ));
+    assert_eq!(sequence.length, Rational::one());
+
+    let zero_length_with_note = SequenceDefinition {
+        length: Rational::zero(),
+        notes: vec![note("zero_length_note", 0, 1, 1)],
+        ..SequenceDefinition::new(Rational::zero())
+    };
+    assert_eq!(zero_length_with_note.notes.len(), 1);
+    assert_eq!(zero_length_with_note.length, Rational::zero());
+}
+
+#[test]
+fn sequence_definition_retains_note_instance_order_and_duplicate_ids() {
+    let note = |id: &str, start| NoteEvent {
+        id: id.parse().unwrap(),
+        start: Rational::new(start, 1).unwrap(),
+        duration: Rational::one(),
+        gate: Rational::one(),
+        pitch: Pitch::Degree(0),
+        amplitude: FiniteF64::ONE,
+    };
+    let instance = |id: &str, sequence: &str, start| {
+        let mut instance = SequenceInstance::new(id.parse().unwrap(), sequence.parse().unwrap());
+        instance.start = Rational::new(start, 1).unwrap();
+        instance
+    };
+    let sequence = SequenceDefinition {
+        name: None,
+        description: None,
+        defaults: SequenceDefaults::default(),
+        length: Rational::new(8, 1).unwrap(),
+        notes: vec![
+            note("same_note_id", 3),
+            note("same_note_id", 1),
+            note("other_note", 1),
+            note("shared_text", 2),
+        ],
+        instances: vec![
+            instance("same_instance_id", "missing_sequence", 4),
+            instance("same_instance_id", "missing_sequence", 1),
+            instance("third_instance", "missing_sequence", 1),
+            instance("shared_text", "missing_sequence", 2),
+        ],
+    };
+
+    assert_eq!(
+        sequence
+            .notes
+            .iter()
+            .map(|note| (note.id.as_str(), note.start.numerator()))
+            .collect::<Vec<_>>(),
+        [
+            ("same_note_id", 3),
+            ("same_note_id", 1),
+            ("other_note", 1),
+            ("shared_text", 2),
+        ]
+    );
+    assert_eq!(
+        sequence
+            .instances
+            .iter()
+            .map(|instance| (instance.id.as_str(), instance.start.numerator()))
+            .collect::<Vec<_>>(),
+        [
+            ("same_instance_id", 4),
+            ("same_instance_id", 1),
+            ("third_instance", 1),
+            ("shared_text", 2),
+        ]
+    );
+    assert_eq!(
+        sequence.notes[3].id.as_str(),
+        sequence.instances[3].id.as_str()
+    );
+    assert!(
+        sequence
+            .instances
+            .iter()
+            .all(|instance| instance.sequence.as_str() == "missing_sequence")
+    );
+}
+
+#[test]
+fn sequence_definition_retains_metadata_and_sequence_defaults() {
+    let base = SequenceDefinition::new(Rational::zero());
+    let empty_name = SequenceDefinition {
+        name: Some(String::new()),
+        ..base.clone()
+    };
+    assert_ne!(base, empty_name);
+    let empty_description = SequenceDefinition {
+        description: Some(String::new()),
+        ..base.clone()
+    };
+    assert_ne!(base, empty_description);
+
+    let unicode = SequenceDefinition {
+        name: Some("音楽 🎵".to_owned()),
+        description: Some("  line one\nline two\r\n".to_owned()),
+        ..base
+    };
+    assert_eq!(unicode.name.as_deref(), Some("音楽 🎵"));
+    assert_eq!(
+        unicode.description.as_deref(),
+        Some("  line one\nline two\r\n")
+    );
+
+    let defaults = SequenceDefaults {
+        tuning: Some("unresolved_tuning".parse().unwrap()),
+        tempo_map: Some("unresolved_tempo".parse().unwrap()),
+    };
+    let sequence = SequenceDefinition {
+        defaults: defaults.clone(),
+        ..SequenceDefinition::new(Rational::one())
+    };
+    assert_eq!(sequence.defaults, defaults);
+    assert_eq!(
+        sequence.defaults.tuning.as_ref().unwrap().as_str(),
+        "unresolved_tuning"
+    );
+    assert_eq!(
+        sequence.defaults.tempo_map.as_ref().unwrap().as_str(),
+        "unresolved_tempo"
+    );
+}
+
+#[test]
+fn sequence_definition_equality_capacity_and_clone_follow_model_contents() {
+    fn make_note(id: &str, start: i64) -> NoteEvent {
+        NoteEvent {
+            id: id.parse().unwrap(),
+            start: Rational::new(start, 1).unwrap(),
+            duration: Rational::one(),
+            gate: Rational::one(),
+            pitch: Pitch::Degree(start),
+            amplitude: FiniteF64::ONE,
+        }
+    }
+    fn make_instance(id: &str, sequence: &str, start: i64) -> SequenceInstance {
+        let mut value = SequenceInstance::new(id.parse().unwrap(), sequence.parse().unwrap());
+        value.start = Rational::new(start, 1).unwrap();
+        value
+    }
+
+    let base = SequenceDefinition {
+        name: Some("Sequence".to_owned()),
+        description: Some("Description".to_owned()),
+        defaults: SequenceDefaults {
+            tuning: Some("tuning".parse().unwrap()),
+            tempo_map: Some("tempo".parse().unwrap()),
+        },
+        length: Rational::new(4, 1).unwrap(),
+        notes: vec![make_note("note_a", 1), make_note("note_b", 2)],
+        instances: vec![
+            make_instance("instance_a", "child_a", 1),
+            make_instance("instance_b", "child_b", 2),
+        ],
+    };
+    let clone = base.clone();
+    assert_eq!(base, clone);
+
+    let changed = [
+        SequenceDefinition {
+            name: None,
+            ..base.clone()
+        },
+        SequenceDefinition {
+            description: None,
+            ..base.clone()
+        },
+        SequenceDefinition {
+            defaults: SequenceDefaults::default(),
+            ..base.clone()
+        },
+        SequenceDefinition {
+            length: Rational::new(5, 1).unwrap(),
+            ..base.clone()
+        },
+        SequenceDefinition {
+            notes: vec![make_note("different", 1), make_note("note_b", 2)],
+            ..base.clone()
+        },
+        SequenceDefinition {
+            instances: vec![
+                make_instance("different", "child_a", 1),
+                make_instance("instance_b", "child_b", 2),
+            ],
+            ..base.clone()
+        },
+    ];
+    for value in changed {
+        assert_ne!(base, value);
+    }
+
+    let reversed_notes = SequenceDefinition {
+        notes: vec![base.notes[1].clone(), base.notes[0].clone()],
+        ..base.clone()
+    };
+    assert_ne!(base, reversed_notes);
+    let reversed_instances = SequenceDefinition {
+        instances: vec![base.instances[1].clone(), base.instances[0].clone()],
+        ..base.clone()
+    };
+    assert_ne!(base, reversed_instances);
+
+    let mut low_capacity = SequenceDefinition::new(Rational::one());
+    let mut high_capacity = SequenceDefinition::new(Rational::one());
+    low_capacity.name = Some(String::with_capacity(8));
+    low_capacity.name.as_mut().unwrap().push_str("same");
+    high_capacity.name = Some(String::with_capacity(128));
+    high_capacity.name.as_mut().unwrap().push_str("same");
+    low_capacity.notes = Vec::with_capacity(1);
+    high_capacity.notes = Vec::with_capacity(8);
+    low_capacity.notes.push(make_note("capacity_note", 0));
+    high_capacity.notes.push(make_note("capacity_note", 0));
+    assert_ne!(
+        low_capacity.name.as_ref().unwrap().capacity(),
+        high_capacity.name.as_ref().unwrap().capacity()
+    );
+    assert_ne!(
+        low_capacity.notes.capacity(),
+        high_capacity.notes.capacity()
+    );
+    assert_eq!(low_capacity, high_capacity);
+
+    let mut edited = clone;
+    assert_eq!(edited.notes[0].id, base.notes[0].id);
+    assert_eq!(edited.instances[0].id, base.instances[0].id);
+    edited.name.as_mut().unwrap().push_str(" edited");
+    edited.description = Some("Edited".to_owned());
+    edited.defaults.tuning = None;
+    edited.notes[0].pitch = Pitch::Hertz(FiniteF64::new(440.0).unwrap());
+    edited.instances[0].name = Some("edited instance".to_owned());
+    edited.notes.push(make_note("new_note", 3));
+    edited
+        .instances
+        .push(make_instance("new_instance", "child_c", 3));
+    assert_eq!(base.name.as_deref(), Some("Sequence"));
+    assert_eq!(base.description.as_deref(), Some("Description"));
+    assert_eq!(base.defaults.tuning.as_ref().unwrap().as_str(), "tuning");
+    assert_eq!(base.notes.len(), 2);
+    assert_eq!(base.notes[0].pitch, Pitch::Degree(1));
+    assert_eq!(base.instances.len(), 2);
+    assert!(base.instances[0].name.is_none());
+}

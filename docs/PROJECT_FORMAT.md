@@ -1260,6 +1260,19 @@ defaults are candidates when it is itself used as the top-level Sequence.
 Sequence defaults refer to a Performance Tempo Map, not a Placement Tempo
 Map. Resolution remains future work.
 
+H.3e.4 implements the Project-owned `model::SequenceDefinition` with these
+six public fields in canonical order: optional `name` and `description`,
+non-optional `defaults`, required `length`, and ordered `notes` and
+`instances` vectors. Its own `SequenceId` remains the key in the root
+`sequences` map. `SequenceDefinition::new(length)` preserves the supplied
+Rational and initializes metadata, defaults, notes, and instances to their
+empty states; it does not validate or resolve anything. Length is an explicit
+logical width in quarter-note beats, not an event clipping boundary. The Model
+retains event order, duplicates, unresolved references, and representable
+semantically invalid values without sorting, truncating, extending, or
+otherwise normalizing them. Reference resolution, semantic validation,
+canonical serialization, and hierarchy expansion remain later-stage work.
+
 ### Note Event
 
 Each Note Event is an object in the `notes` array, with required fields in

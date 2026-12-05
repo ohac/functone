@@ -125,6 +125,11 @@ expansion remains future work. H.3e.3 adds a separate `SequenceDefaults` value
 for optional Tuning and Performance Tempo Map IDs. It retains unresolved
 references; top-level precedence and the rule that nested child defaults do
 not replace top-level context remain resolution behavior, not Model behavior.
+H.3e.4 adds Project-owned `SequenceDefinition`, which directly owns its
+defaults, explicit beat length, ordered notes, and ordered child instances.
+Its ID remains an outer Project-map key. The model preserves authored values
+and performs no validation, reference resolution, event clipping, or
+hierarchical expansion.
 
 Asset Definitions identify external Project inputs by logical ID and
 Project-relative path; optional SHA-256 File Hash pins raw file bytes. File

@@ -68,6 +68,35 @@
 //! defaults.tempo_map = Some("performance".parse::<TempoMapId>().unwrap());
 //! assert!(!defaults.is_empty());
 //! ```
+//!
+//! A Sequence Definition owns ordered Notes and child Instances, but its ID
+//! belongs to the containing Project map:
+//!
+//! ```
+//! use functone_project::model::{
+//!     NoteEvent, NoteEventId, Pitch, SequenceDefinition, SequenceId,
+//!     SequenceInstance, SequenceInstanceId,
+//! };
+//! use functone_project::{FiniteF64, Rational};
+//!
+//! let mut sequence = SequenceDefinition::new(Rational::new(4, 1).unwrap());
+//! sequence.name = Some("Verse".to_owned());
+//! sequence.notes.push(NoteEvent {
+//!     id: "first_note".parse::<NoteEventId>().unwrap(),
+//!     start: Rational::new(-1, 4).unwrap(),
+//!     duration: Rational::one(),
+//!     gate: Rational::one(),
+//!     pitch: Pitch::Degree(0),
+//!     amplitude: FiniteF64::ONE,
+//! });
+//! sequence.instances.push(SequenceInstance::new(
+//!     "child_use".parse::<SequenceInstanceId>().unwrap(),
+//!     "child_sequence".parse::<SequenceId>().unwrap(),
+//! ));
+//! sequence.length = Rational::new(8, 1).unwrap();
+//! assert_eq!(sequence.notes.len(), 1);
+//! assert_eq!(sequence.instances.len(), 1);
+//! ```
 
 use crate::model::{NoteEventId, Pitch, SequenceId, SequenceInstanceId, TempoMapId, TuningId};
 use crate::{FiniteF64, Rational};
@@ -119,6 +148,49 @@ impl SequenceDefaults {
     /// This checks whether IDs are present, not whether they resolve.
     pub fn is_empty(&self) -> bool {
         self.tuning.is_none() && self.tempo_map.is_none()
+    }
+}
+
+/// A Project-owned, instrument- and DSP-independent Sequence Definition.
+///
+/// The definition's own `SequenceId` is held by its containing Project map,
+/// not duplicated here. `length` is the explicit logical extent in beats,
+/// with a quarter note equal to one; it is not inferred from events and does
+/// not clip them. `notes` and `instances` retain their authored Vec order.
+/// This value performs no semantic validation, reference resolution, length
+/// calculation, or hierarchical expansion.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SequenceDefinition {
+    /// Optional author-provided display name, retained verbatim.
+    pub name: Option<String>,
+    /// Optional author-provided description, retained verbatim.
+    pub description: Option<String>,
+    /// Optional Tuning and Performance Tempo Map references for this
+    /// definition when used as a top-level Sequence.
+    pub defaults: SequenceDefaults,
+    /// Explicit logical extent in quarter-note beats; not a clipping bound.
+    pub length: Rational,
+    /// Authored Note Events in retained order.
+    pub notes: Vec<NoteEvent>,
+    /// Authored child Sequence Instances in retained order.
+    pub instances: Vec<SequenceInstance>,
+}
+
+impl SequenceDefinition {
+    /// Creates a Sequence Definition with the required length and no optional
+    /// metadata, defaults, Notes, or child Instances.
+    ///
+    /// The supplied `length` is retained as-is, including zero or negative
+    /// values. Validation is a separate concern.
+    pub fn new(length: Rational) -> Self {
+        Self {
+            name: None,
+            description: None,
+            defaults: SequenceDefaults::default(),
+            length,
+            notes: Vec::new(),
+            instances: Vec::new(),
+        }
     }
 }
 

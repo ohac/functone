@@ -104,3 +104,43 @@ representation attributes, boxing, interning, RSS, or benchmark were added;
 the observed niche optimization and sizes are not guaranteed ABI.
 
 H.3e.4–H.3e.6 will append their own measurements and conditions here.
+
+## H.3e.4 Sequence Definition
+
+The existing out-of-workspace harness at `/tmp/functone-h3e1-layout` was
+extended to measure the actual Project `SequenceDefinition` and its requested
+component/container types. Conditions remained Rust 1.85.1 and Cargo 1.85.1,
+Release profile, default Rust layout, Native `x86_64-unknown-linux-gnu`,
+`wasm32-wasip1` executed with Wasmtime 51.0.0, and
+`wasm32-unknown-unknown` inspected through LLVM IR `LAYOUT_EXPORT` constants.
+The first two targets were measured by running the harness; the last was not
+executed.
+
+| Type | Native | `wasm32-wasip1` | `wasm32-unknown-unknown` |
+| --- | ---: | ---: | ---: |
+| `SequenceDefinition` | 160/8 | 88/8 | 88/8 |
+| `Vec<SequenceDefinition>` | 24/8 | 12/4 | 12/4 |
+| `SequenceDefaults` | 48/8 | 24/4 | 24/4 |
+| `Option<String>` | 24/8 | 12/4 | 12/4 |
+| `Rational` | 16/8 | 16/8 | 16/8 |
+| `Vec<NoteEvent>` | 24/8 | 12/4 | 12/4 |
+| `Vec<SequenceInstance>` | 24/8 | 12/4 | 12/4 |
+
+Native and WASI values were Release execution measurements. The
+unknown-unknown values came from the LLVM IR bytes, not browser execution.
+`SequenceDefinition` matches the 160-byte Native and 88-byte 32-bit WASM
+design estimates. These are inline size/alignment observations, not ABI
+guarantees. A `Vec<T>` measurement is only its inline header; it excludes the
+element allocation and its capacity. On Native, allocated Note and Instance
+elements occupy 96 and 152 bytes each respectively, based on the H.3e.1 and
+H.3e.2 measurements. A rough owned-storage estimate is therefore
+`160 + 96 * notes.capacity() + 152 * instances.capacity()` plus the allocated
+capacities of owned name, description, and logical-ID strings (including
+references in defaults and child instances). On the 32-bit WASM targets, the
+corresponding measured Note and Instance element sizes are 88 and 104 bytes.
+Vec length and capacity are distinct; allocation headers, allocator metadata,
+fragmentation, process RSS, and transitive allocator costs were not measured.
+The referenced Sequence Definitions are not owned by an Instance, and Repeat
+does not increase the Project Model's stored element count. No layout
+assertion, `repr` attribute, boxing, interning, field reordering, or memory
+optimization was introduced.
