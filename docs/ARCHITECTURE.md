@@ -143,8 +143,8 @@ remain future work.
 
 Asset Definitions identify external Project inputs by logical ID and
 Project-relative path; optional SHA-256 File Hash stores the expected digest
-bytes for raw file content. The Project Model parses/canonicalizes its text
-representation but does not calculate or verify the digest. File
+bytes for raw file content. The Project Model parses and canonicalizes the
+File Hash text representation but does not calculate or verify the digest. File
 lookup, root confinement, hash verification and decoding belong to a host-side
 Asset Resolver, outside core/DSP. Initial WAV decoding is the existing
 RIFF/WAVE integer PCM16/24 byte decoder. Asset identity and File Hash are
@@ -156,9 +156,12 @@ is a Project expansion path, not a new DSP algorithm. Resolver APIs and
 physical Project-root handling remain future work. H.3f.1 implements the
 platform-independent `model::AssetPath` grammar and structural errors only;
 H.3f.2 implements the fixed-size `model::FileHash` value and text conversion
-only. Neither type resolves an asset or performs file access. Successful
-construction does not establish safe file access or portability on every
-host. See
+only; H.3f.3 implements `model::AssetDefinition::Audio` and its declared WAV
+format tag. These are Project-owned declarations, not loaded audio or a
+resolved Asset Map, and they do not perform file access or semantic checks.
+The value types reuse the checked AssetPath and expected FileHash without
+changing their rules. Successful construction does not establish safe file
+access or portability on every host. See
 [PROJECT_FORMAT.md](PROJECT_FORMAT.md).
 
 Render Targets separate instantiation from output conversion. A Target creates

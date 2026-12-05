@@ -1327,8 +1327,10 @@
   is Project-root confined, including symlink resolution. Physical root
   selection and loading belong to M5.2; filesystem, Git/LFS, browser storage
   and network APIs do not enter the portable Project model or DSP.
-- Optional `file_hash` is `sha256:` plus 64 lowercase hex digits, over the
-  entire file byte stream with standard SHA-256 and no Functone prefix. It
+- Optional `file_hash` has the exact lowercase `sha256:` prefix and 64 ASCII
+  hex digits; input digits may use either case and canonical output is
+  lowercase. It identifies the expected digest of the entire file byte stream
+  with standard SHA-256 and no Functone prefix. It
   pins expected bytes when specified; mismatch blocks dependent rendering and
   cannot be bypassed through cache. Omission is distinct and does not cause
   hash insertion on save. Pin/update/inspect workflows are M5.3 work. File
@@ -1395,8 +1397,14 @@
   order. Its Rust equality/order/hash operate on bytes; Rust `Hash` is not
   persistent content identity. It does not compute SHA-256 or inspect files.
   Resolver verification and pin/update workflows remain later
-  responsibilities.
-  H.3f.3–.6 remain future work, with their detailed scopes to be confirmed in
+  responsibilities. H.3f.3 adds Project-owned `AssetDefinition::Audio` and
+  the closed `AudioAssetFormat::Wav` vocabulary. The Asset ID stays in the
+  enclosing map key; optional metadata is retained verbatim; the required
+  checked path and declared format are never inferred from the filesystem.
+  Model equality covers its stored fields, while Runtime/file identity and
+  resolution remain separate. Replacing a path does not implicitly clear an
+  expected File Hash. No Asset map, resolver, or validation behavior is added.
+  H.3f.4–.6 remain future work, with their detailed scopes to be confirmed in
   their design tasks.
 
 ## M5.1 — Render Target and Render Artifact Export

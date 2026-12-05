@@ -2602,6 +2602,18 @@ present at distinct paths. Moving or renaming a file need not change graph
 references when the Asset ID remains stable. Names, descriptions, IDs and
 paths are not unconditional DSP Render Key inputs.
 
+The Project-owned `AssetDefinition` represents this flat tagged structure as
+an `Audio` variant with `name`, `description`, `AssetPath`, `AudioAssetFormat`
+and optional `FileHash` fields. `AudioAssetFormat::Wav` supplies the fixed
+`"wav"` tag; `AssetDefinition::kind_name()` supplies `"audio"`. These Model
+values do not introduce a JSON `kind` field or change the canonical order
+above. The Asset ID remains the outer map key. The constructor requires the
+path and format and initializes only the three optional fields to `None`.
+Metadata is retained as authored, including empty strings and whitespace.
+The Model does not infer format from the extension, access files, or compare
+the declared format/hash with file contents. Path replacement preserves an
+explicit `file_hash` unless the caller edits it directly.
+
 ### Path and resolver boundary
 
 `path` is a portable logical path relative to the Project root, with `/` as

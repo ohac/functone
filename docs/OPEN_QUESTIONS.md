@@ -50,6 +50,11 @@ Before project milestones:
   lowercase output, and a fixed 32-byte Project value. Computing and comparing
   the digest against resolved file bytes remains Resolver work; the text
   grammar and Model representation are no longer open questions.
+- H.3f.3 settles the current Asset Model shape: an `Audio` definition with
+  authored metadata, checked AssetPath, declared `wav` format, and optional
+  expected FileHash. Asset IDs remain external map keys. Format/content
+  checking, file access, Asset Map resolution, and runtime lowering remain
+  future responsibilities.
 - Multi-output Runtime session API for a Target, including same-session
   Impure output sharing and failure propagation.
 - Safe artifact path resolution/publication, overwrite policy plumbing,
