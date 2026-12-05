@@ -13,6 +13,7 @@ pub mod damped_sine;
 pub mod delay;
 pub mod karplus_strong;
 pub mod modulated_delay;
+pub mod noise_band;
 pub mod reverb;
 pub mod waveshaper;
 pub use analysis::{
@@ -25,6 +26,7 @@ pub use damped_sine::{DampedSineError, DampedSineSpec, damped_sine};
 pub use delay::{DelayError, DelaySpec, delay};
 pub use karplus_strong::{KarplusStrongError, KarplusStrongSpec, karplus_strong};
 pub use modulated_delay::{ModulatedDelayError, ModulatedDelaySpec, modulated_delay};
+pub use noise_band::{NoiseBandError, NoiseBandSpec, noise_band};
 pub use reverb::{ReverbError, ReverbSpec, reverb};
 pub use waveshaper::{WaveshaperError, WaveshaperKind, WaveshaperSpec, waveshaper};
 
@@ -426,6 +428,8 @@ pub enum AudioOp {
     Chirplet(ChirpletSpec),
     /// Karplus-Strong plucked string mono synthesizer.
     KarplusStrong(KarplusStrongSpec),
+    /// Band-limited, exponentially decaying mono noise atom.
+    NoiseBand(NoiseBandSpec),
     /// Emits a Control output without allocating a per-frame array for constants.
     ControlSource(ControlSignal),
     /// Input 0 is frequency in Hz; input 1 is a linear amplitude multiplier.
@@ -576,6 +580,16 @@ fn op_key(op: &AudioOp, rate: SampleRate) -> (&'static str, Vec<u8>) {
             p.extend_from_slice(&s.frames.get().to_le_bytes());
             p.extend_from_slice(&s.sample_rate.get().to_le_bytes());
             "dsp.karplus-strong.v1"
+        }
+        AudioOp::NoiseBand(s) => {
+            p.extend_from_slice(&s.center_frequency_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.q.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.damping_rate_per_second.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.seed.to_le_bytes());
+            p.extend_from_slice(&s.amplitude.raw().to_le_bytes());
+            p.extend_from_slice(&s.frames.get().to_le_bytes());
+            p.extend_from_slice(&s.sample_rate.get().to_le_bytes());
+            "dsp.noise-band.v1"
         }
         AudioOp::ControlSource(control) => {
             p.extend_from_slice(&control.canonical_hash());
@@ -780,6 +794,7 @@ impl AudioGraph {
             | AudioOp::DampedSine(_)
             | AudioOp::Chirplet(_)
             | AudioOp::KarplusStrong(_)
+            | AudioOp::NoiseBand(_)
             | AudioOp::ControlSource(_)
             | AudioOp::Noise { .. } => Some(0),
             AudioOp::Additive(_) => Some(1),
@@ -889,6 +904,7 @@ impl AudioGraph {
             | AudioOp::DampedSine(_)
             | AudioOp::Chirplet(_)
             | AudioOp::KarplusStrong(_)
+            | AudioOp::NoiseBand(_)
             | AudioOp::ControlledSine(_)
             | AudioOp::Additive(_)
             | AudioOp::Fm(_)
@@ -1136,6 +1152,7 @@ impl AudioGraph {
                     AudioOp::DampedSine(spec) => spec.sample_rate,
                     AudioOp::Chirplet(spec) => spec.sample_rate,
                     AudioOp::KarplusStrong(spec) => spec.sample_rate,
+                    AudioOp::NoiseBand(spec) => spec.sample_rate,
                     AudioOp::ControlledSine(spec) => spec.sample_rate,
                     AudioOp::Additive(spec) => spec.sample_rate,
                     AudioOp::Fm(spec) => spec.sample_rate,
@@ -1299,6 +1316,10 @@ fn render_audio_node(op: &AudioOp, args: &[SignalValue]) -> Result<PositionedAud
         ),
         AudioOp::KarplusStrong(spec) => positioned(
             karplus_strong(*spec).map_err(|_| GraphError::RenderFailure)?,
+            FramePosition::new(0),
+        ),
+        AudioOp::NoiseBand(spec) => positioned(
+            noise_band(*spec).map_err(|_| GraphError::RenderFailure)?,
             FramePosition::new(0),
         ),
         AudioOp::ControlSource(_) => Err(GraphError::TypeMismatch),
