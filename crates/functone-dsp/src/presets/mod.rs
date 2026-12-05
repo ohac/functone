@@ -1,11 +1,14 @@
-//! Curated, typed DSP parameter presets organized by category.
+//! Curated, typed DSP presets organized by category.
 //!
-//! Each preset is a plain Rust function returning the corresponding
-//! `functone-dsp` `*Spec` struct directly so all values stay strongly typed
-//! and ready for future project-format serialization without depending on an
-//! external file format.
+//! - [`sources`] and [`effects`] return single-operation `functone-dsp`
+//!   `*Spec` structs directly so all values stay strongly typed and ready for
+//!   future project-format serialization.
+//! - [`gm`] provides General MIDI Level 1 synthesis functions that compose one
+//!   or more existing `functone-dsp` operations directly into an
+//!   [`functone_core::AudioBuffer`].
 
 pub mod effects;
+pub mod gm;
 pub mod sources;
 
 use crate::AudioOp;
