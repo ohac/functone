@@ -240,8 +240,10 @@ preserving the existing flat JSON tagged union. H.3d.4 adds Project-owned
 Tempo Map definitions while preserving the JSON fields and ordered changes;
 H.3d.5 reviews and confirms reuse of the existing absolute time-coordinate
 types and Rational relative beat/duration representation, without adding a
-generic Duration type or conversion API. H.3d.6 integration remains future
-work; see [the time and duration review](docs/H3D5_TIME_AND_DURATION_REVIEW.md).
+generic Duration type or conversion API. H.3d.6 completes the integration
+review; see [the time and duration review](docs/H3D5_TIME_AND_DURATION_REVIEW.md)
+and [the consolidated layout measurements](docs/H3D_MODEL_LAYOUT.md). H.3e,
+Sequence Definitions, Events and Instances, is the next Project Model step.
 Recorded H.3c layouts are indexed in
 [H3C_MODEL_LAYOUT.md](docs/H3C_MODEL_LAYOUT.md); H.3d.1 and H.3d.3 layout
 measurements are recorded in [H3D1_MODEL_LAYOUT.md](docs/H3D1_MODEL_LAYOUT.md)
@@ -249,6 +251,7 @@ and [H3D3_MODEL_LAYOUT.md](docs/H3D3_MODEL_LAYOUT.md); H.3d.4 measurements
 are recorded in [H3D4_MODEL_LAYOUT.md](docs/H3D4_MODEL_LAYOUT.md). H.3d.5
 review findings are in
 [H3D5_TIME_AND_DURATION_REVIEW.md](docs/H3D5_TIME_AND_DURATION_REVIEW.md).
+H.3d.6 completion findings are in [H3D_COMPLETION.md](docs/H3D_COMPLETION.md).
 The same document specifies validation and savability separately from
 dependency-scoped rendering, export and publication. Semantic errors in known
 Project structures are retained for editing. H.2a parses JSON documents but

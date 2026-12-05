@@ -111,7 +111,9 @@ H.3d.5 reviews the existing time-coordinate and range types, confirms the
 Rational relative beat/duration policy, and adds no Model types or conversion
 logic. Its detailed findings are recorded in
 [`H3D5_TIME_AND_DURATION_REVIEW.md`](H3D5_TIME_AND_DURATION_REVIEW.md).
-H.3d.6 integration remains future work.
+H.3d.6 completes the cross-model review and consolidates layout measurements
+in [`H3D_MODEL_LAYOUT.md`](H3D_MODEL_LAYOUT.md). H.3e and later Project Model
+domains remain future work.
 
 Asset Definitions identify external Project inputs by logical ID and
 Project-relative path; optional SHA-256 File Hash pins raw file bytes. File

@@ -4227,13 +4227,14 @@ variants while preserving the existing flat JSON tagged union. These stages
 do not implement semantic validation. H.3d.4 implements the Project
 `TempoMapDefinition`/`TempoChange` types without sample rate or Runtime time
 conversion, and preserves the existing `base_bpm`/`changes` JSON structure.
-H.3d.6 and H.3e–H.3i add the remaining domain model structures and Project
-integration. H.3d.5 is a review/documentation milestone: it confirms
-reuse of the existing absolute `TimePosition`/`TimeRange` model and the
-specified Rational relative beat/duration values, without changing this JSON
-format or adding a generic Duration type. Its inventory and implementation
-boundary notes are recorded in `H3D5_TIME_AND_DURATION_REVIEW.md`; H.3d.6
-integration remains future work.
+H.3d.5 is a review/documentation milestone: it confirms reuse of the existing
+absolute `TimePosition`/`TimeRange` model and the specified Rational relative
+beat/duration values, without changing this JSON format or adding a generic
+Duration type. Its inventory and implementation boundary notes are recorded
+in `H3D5_TIME_AND_DURATION_REVIEW.md`. H.3d.6 completes the Musical
+Foundations cross-model review and layout record; its result is documented in
+`H3D_COMPLETION.md`. H.3e–H.3i add the remaining domain model structures and
+Project integration.
 The existing core, DSP and sequence crates currently expose component-local
 error enums and `Result` failures (for example `GraphError`, `AnalysisError`,
 `WavError`, `TempoError` and `SequenceError`); they do not provide this shared

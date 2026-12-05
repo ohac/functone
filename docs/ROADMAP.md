@@ -209,7 +209,9 @@ new formal roadmap milestones:
        existing absolute `TimePosition`/`TimeRange`, Rational relative beat
        and duration values, and signed-position/unsigned-count distinction;
        adds no new Model type or conversion API.
-     - H.3d.6 — Integration and completion (not started).
+     - H.3d.6 — Integration and completion (complete): cross-checks the
+       Project musical value models, adds a public-API integration test,
+       records TimePosition/TimeRange layout, and consolidates verification.
    - H.3e — Sequence Definitions, Events and Instances.
    - H.3f — Asset and Control Definitions.
    - H.3g — Graph, Node, Parameter and Port Definitions.
@@ -227,7 +229,7 @@ new formal roadmap milestones:
    fixture and confirm supported native/portable behavior.
 
 H.1, H.2, H.3a, H.3b, and all of H.3c (H.3c.1–H.3c.5c) are complete.
-H.3d.1–H.3d.5 are complete. H.3d.6–H.3i and later steps remain out of scope
+H.3d.1–H.3d.6 are complete. H.3e–H.3i and later steps remain out of scope
 until separately started.
 H completion does not by itself freeze Project Format v1 or complete M5.1
 Runtime/host integration.

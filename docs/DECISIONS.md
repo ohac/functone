@@ -1549,4 +1549,12 @@
   Duration/Offset/BPM newtype is added to the Project Model. Runtime validated
   wrappers remain separate. The review documents conversion, rounding,
   overflow and sequence/output-extent boundaries in
-  `H3D5_TIME_AND_DURATION_REVIEW.md`; H.3d.6 remains.
+  `H3D5_TIME_AND_DURATION_REVIEW.md`.
+- H.3d.6 completes the integration review for Project Pitch/Ratio, Tuning,
+  Tempo Map, Time Position and Time Range. The project-only integration test
+  combines these public types and verifies that cross-variant numeric
+  equality remains distinct from Model Equality, and that unresolved or
+  semantically invalid authored values remain stored. Layout observations
+  are consolidated in `H3D_MODEL_LAYOUT.md`; no Runtime conversion,
+  resolution or validation was added. H.3e is the next Project Model domain
+  step; H.3d completion does not complete H.3 or M5.1.
