@@ -7,6 +7,7 @@
 pub mod atom;
 pub mod matching_pursuit;
 pub mod mixed_dictionary;
+pub mod noise_layer;
 
 pub use atom::{Atom, PlacedAtom, RenderError, render_atoms};
 pub use matching_pursuit::{
@@ -22,6 +23,11 @@ pub use mixed_dictionary::{
     MixedDictionarySpec, MixedMatchingPursuitConfig, NoopMixedRefiner, matching_pursuit_mixed,
     matching_pursuit_mixed_with_refiner, project_chirplet, project_gabor_atom,
     project_impulse_atom,
+};
+pub use noise_layer::{
+    NoiseBandEnvelope, NoiseLayerError, NoiseLayerSpec, NoiseMeasureConfig, compute_residual,
+    measure_mp_noise_layer, measure_noise_layer, render_atoms_and_noise, render_noise_layer,
+    signal_snr_db,
 };
 
 #[cfg(test)]
@@ -1224,6 +1230,330 @@ mod tests {
         assert_eq!(
             matching_pursuit_mixed(&target, rate, &bad_ratio),
             Err(AnalysisError::InvalidRatioGrid)
+        );
+    }
+
+    #[test]
+    fn noise_layer_measure_and_render_preserves_band_envelopes() {
+        let rate = sample_rate();
+        let total_frames = 48_000_u64; // 1.0 s
+        let hop = 960_u64; // 20 ms (50 knots)
+        let knots = ((total_frames - 1) / hop + 1) as usize;
+
+        // Synthesize a known 2-band noise signal:
+        // - 500 Hz band rises linearly from 0.04 to 0.36
+        // - 4,000 Hz band falls linearly from 0.36 to 0.04
+        let rising: Vec<f64> = (0..knots)
+            .map(|i| 0.04 + 0.32 * (i as f64 / (knots - 1) as f64))
+            .collect();
+        let falling: Vec<f64> = rising.iter().rev().copied().collect();
+
+        let truth_spec = NoiseLayerSpec {
+            frames: FrameCount::new(total_frames),
+            hop_frames: hop,
+            bands: vec![
+                NoiseBandEnvelope {
+                    center_hz: 500.0,
+                    q: 4.0,
+                    rms_envelope: rising,
+                },
+                NoiseBandEnvelope {
+                    center_hz: 4_000.0,
+                    q: 4.0,
+                    rms_envelope: falling,
+                },
+            ],
+            seed: 101,
+            sample_rate: rate,
+        };
+        let original = render_noise_layer(&truth_spec).unwrap();
+
+        // Measure with a 7-band log filterbank (250, 500, 1000, 2000, 4000, 8000 Hz -> 6 bands;
+        // use 7 bands 250..16000 Hz so exact centers land on 250, 500, 1000, 2000, 4000, 8000, 16000 Hz).
+        let measure_cfg = NoiseMeasureConfig {
+            bands: 7,
+            lowest_hz: 250.0,
+            highest_hz: 16_000.0,
+            q: 4.0,
+            hop_frames: hop,
+            seed: 202, // intentionally different seed from original
+        };
+        let measured = measure_noise_layer(&original, rate, &measure_cfg).unwrap();
+        assert_eq!(measured.bands.len(), 7);
+        assert!((measured.bands[1].center_hz - 500.0).abs() < 1e-6);
+        assert!((measured.bands[4].center_hz - 4_000.0).abs() < 1e-6);
+
+        let resynthesized = render_noise_layer(&measured).unwrap();
+        let remeasured = measure_noise_layer(&resynthesized, rate, &measure_cfg).unwrap();
+
+        let half_mean = |env: &[f64], first_half: bool| -> f64 {
+            let mid = env.len() / 2;
+            let slice = if first_half {
+                &env[2..mid]
+            } else {
+                &env[mid..env.len() - 2]
+            };
+            slice.iter().sum::<f64>() / slice.len() as f64
+        };
+
+        // Band 1 (500 Hz): rises strongly in both original measurement and resynthesized measurement.
+        let orig_500_early = half_mean(&measured.bands[1].rms_envelope, true);
+        let orig_500_late = half_mean(&measured.bands[1].rms_envelope, false);
+        let res_500_early = half_mean(&remeasured.bands[1].rms_envelope, true);
+        let res_500_late = half_mean(&remeasured.bands[1].rms_envelope, false);
+        assert!(orig_500_late > orig_500_early * 2.0);
+        assert!(res_500_late > res_500_early * 2.0);
+        let orig_500_slope = orig_500_late / orig_500_early;
+        let res_500_slope = res_500_late / res_500_early;
+        assert!(
+            (res_500_slope - orig_500_slope).abs() / orig_500_slope < 0.25,
+            "expected 500 Hz envelope trend preserved: orig_slope={orig_500_slope}, res_slope={res_500_slope}"
+        );
+
+        // Band 4 (4,000 Hz): falls strongly in both original and resynthesized measurements.
+        let orig_4k_early = half_mean(&measured.bands[4].rms_envelope, true);
+        let orig_4k_late = half_mean(&measured.bands[4].rms_envelope, false);
+        let res_4k_early = half_mean(&remeasured.bands[4].rms_envelope, true);
+        let res_4k_late = half_mean(&remeasured.bands[4].rms_envelope, false);
+        assert!(orig_4k_early > orig_4k_late * 2.0);
+        assert!(res_4k_early > res_4k_late * 2.0);
+        let orig_4k_slope = orig_4k_early / orig_4k_late;
+        let res_4k_slope = res_4k_early / res_4k_late;
+        assert!(
+            (res_4k_slope - orig_4k_slope).abs() / orig_4k_slope < 0.25,
+            "expected 4 kHz envelope trend preserved: orig_slope={orig_4k_slope}, res_slope={res_4k_slope}"
+        );
+
+        // Inactive bands (2 kHz = band 3, 16 kHz = band 6) remain well below the active bands.
+        let res_2k = half_mean(&remeasured.bands[3].rms_envelope, true)
+            .max(half_mean(&remeasured.bands[3].rms_envelope, false));
+        let res_16k = half_mean(&remeasured.bands[6].rms_envelope, true)
+            .max(half_mean(&remeasured.bands[6].rms_envelope, false));
+        assert!(
+            res_2k < res_500_late * 0.6
+                && res_2k < res_4k_early * 0.5
+                && res_16k < res_4k_early * 0.25,
+            "expected inactive bands quieter than active bands: 2k={res_2k}, 16k={res_16k}, 500={res_500_late}, 4k={res_4k_early}"
+        );
+
+        // Overall RMS of resynthesized noise is close to original (within ±4 dB).
+        let buf_rms = |buf: &AudioBuffer| {
+            let ch = buf.channel(0).unwrap();
+            (ch.iter().map(|s| s.to_f64().powi(2)).sum::<f64>() / ch.len() as f64).sqrt()
+        };
+        let orig_rms = buf_rms(&original);
+        let res_rms = buf_rms(&resynthesized);
+        let ratio_db = 20.0 * (res_rms / orig_rms).log10();
+        assert!(
+            ratio_db.abs() < 4.0,
+            "expected overall noise RMS within ±4 dB of original: orig={orig_rms}, res={res_rms} ({ratio_db:.2} dB)"
+        );
+    }
+
+    #[test]
+    fn silent_residual_produces_silent_noise_layer_and_render_is_seed_deterministic() {
+        let rate = sample_rate();
+        let cfg = NoiseMeasureConfig {
+            bands: 6,
+            lowest_hz: 200.0,
+            highest_hz: 6_400.0,
+            q: 4.0,
+            hop_frames: 480,
+            seed: 42,
+        };
+
+        // Silent residual -> all-zero envelopes -> exact silent output.
+        let silence = AudioBuffer::silence(1, 4_800).unwrap();
+        let silent_spec = measure_noise_layer(&silence, rate, &cfg).unwrap();
+        assert!(
+            silent_spec
+                .bands
+                .iter()
+                .all(|b| b.rms_envelope.iter().all(|&v| v == 0.0))
+        );
+        let silent_out = render_noise_layer(&silent_spec).unwrap();
+        assert_eq!(silent_out, silence);
+
+        // Determinism: identical seed produces bit-for-bit identical output; different seed differs.
+        let spec_a = NoiseLayerSpec {
+            frames: FrameCount::new(4_800),
+            hop_frames: 480,
+            bands: vec![
+                NoiseBandEnvelope {
+                    center_hz: 600.0,
+                    q: 4.0,
+                    rms_envelope: vec![0.15; 10],
+                },
+                NoiseBandEnvelope {
+                    center_hz: 3_000.0,
+                    q: 4.0,
+                    rms_envelope: vec![0.10; 10],
+                },
+            ],
+            seed: 777,
+            sample_rate: rate,
+        };
+        let render_1 = render_noise_layer(&spec_a).unwrap();
+        let render_2 = render_noise_layer(&spec_a).unwrap();
+        assert_eq!(render_1, render_2);
+
+        let mut spec_b = spec_a.clone();
+        spec_b.seed = 778;
+        let render_other = render_noise_layer(&spec_b).unwrap();
+        assert_ne!(render_1, render_other);
+
+        // Empty input and validation errors.
+        let empty = AudioBuffer::silence(1, 0).unwrap();
+        let empty_spec = measure_noise_layer(&empty, rate, &cfg).unwrap();
+        let empty_out = render_noise_layer(&empty_spec).unwrap();
+        assert_eq!(empty_out.frame_count(), 0);
+
+        let stereo = AudioBuffer::silence(2, 512).unwrap();
+        assert_eq!(
+            measure_noise_layer(&stereo, rate, &cfg),
+            Err(NoiseLayerError::UnsupportedChannelCount)
+        );
+        assert_eq!(
+            measure_noise_layer(&silence, rate, &NoiseMeasureConfig { bands: 0, ..cfg }),
+            Err(NoiseLayerError::InvalidBands)
+        );
+        assert_eq!(
+            measure_noise_layer(&silence, rate, &NoiseMeasureConfig { q: 0.0, ..cfg }),
+            Err(NoiseLayerError::InvalidQ)
+        );
+        assert_eq!(
+            measure_noise_layer(
+                &silence,
+                rate,
+                &NoiseMeasureConfig {
+                    hop_frames: 0,
+                    ..cfg
+                }
+            ),
+            Err(NoiseLayerError::InvalidHopFrames)
+        );
+        assert_eq!(
+            measure_noise_layer(
+                &silence,
+                rate,
+                &NoiseMeasureConfig {
+                    lowest_hz: 8_000.0,
+                    highest_hz: 4_000.0,
+                    ..cfg
+                }
+            ),
+            Err(NoiseLayerError::InvalidFrequencyRange)
+        );
+        let mut bad_env = spec_a;
+        bad_env.bands[0].rms_envelope[0] = -0.1;
+        assert_eq!(
+            render_noise_layer(&bad_env),
+            Err(NoiseLayerError::InvalidEnvelope)
+        );
+    }
+
+    #[test]
+    fn mp_plus_noise_layer_measures_residual_and_evaluates_combined_snr() {
+        let rate = sample_rate();
+        let total_frames = 24_000_u64; // 0.5 s
+
+        // Tonal DampedSine + high-frequency breathy noise residual.
+        let tone_atom = PlacedAtom {
+            start_frame: 0,
+            atom: Atom::DampedSine(DampedSineSpec {
+                frequency_hz: 440.0,
+                damping_rate_per_second: 3.0,
+                amplitude: Sample::from_f64(0.7).unwrap(),
+                phase_cycles: 0.15,
+                frames: FrameCount::new(total_frames),
+                sample_rate: rate,
+            }),
+        };
+        let noise_truth = NoiseLayerSpec {
+            frames: FrameCount::new(total_frames),
+            hop_frames: 480,
+            bands: vec![NoiseBandEnvelope {
+                center_hz: 4_000.0,
+                q: 4.0,
+                rms_envelope: vec![0.06; 50],
+            }],
+            seed: 55,
+            sample_rate: rate,
+        };
+        let signal = render_atoms_and_noise(&[tone_atom], &noise_truth).unwrap();
+
+        // Extract tonal atom via Matching Pursuit.
+        let grid = DampedSineGridSpec {
+            frequency_min_hz: 200.0,
+            frequency_max_hz: 1_000.0,
+            frequency_steps: 41,
+            frequency_spacing: GridSpacing::Logarithmic,
+            damping_min_per_second: 1.0,
+            damping_max_per_second: 10.0,
+            damping_steps: 5,
+            damping_spacing: GridSpacing::Logarithmic,
+            start_frame_hop: total_frames,
+            atom_frames: FrameCount::new(total_frames),
+        };
+        let mp_cfg = MatchingPursuitConfig {
+            max_atoms: 1,
+            residual_energy_ratio_threshold: 0.0,
+            grid,
+            refit_amplitudes: true,
+            prune_amplitude_threshold: 1e-3,
+        };
+        let refiner = LocalDampedSineRefiner::from_grid(&grid);
+        let mp_res =
+            matching_pursuit_damped_sine_with_refiner(&signal, rate, &mp_cfg, &refiner).unwrap();
+        assert_eq!(mp_res.atoms.len(), 1);
+
+        // Measure residual noise layer and resynthesize combined atoms + noise.
+        let noise_cfg = NoiseMeasureConfig {
+            bands: 6,
+            lowest_hz: 250.0,
+            highest_hz: 8_000.0,
+            q: 4.0,
+            hop_frames: 480,
+            seed: 99,
+        };
+        let measured_noise = measure_mp_noise_layer(&signal, &mp_res, rate, &noise_cfg).unwrap();
+        let atomic_only = render_atoms(&mp_res.atoms, FrameCount::new(total_frames), rate).unwrap();
+        let combined = render_atoms_and_noise(&mp_res.atoms, &measured_noise).unwrap();
+
+        // Evaluate SNR of both atomic-only and combined outputs against original signal.
+        let snr_atomic = signal_snr_db(&signal, &atomic_only).unwrap().unwrap();
+        let snr_combined = signal_snr_db(&signal, &combined).unwrap().unwrap();
+        assert!(
+            snr_atomic > 12.0 && snr_combined > 10.0,
+            "expected healthy SNR for tonal+noise signal: atomic={snr_atomic:.2} dB, combined={snr_combined:.2} dB"
+        );
+
+        // Verify the 4 kHz noise band energy is present in combined output (unlike atomic_only).
+        let check_cfg = NoiseMeasureConfig {
+            bands: 1,
+            lowest_hz: 4_000.0,
+            highest_hz: 4_000.0,
+            q: 4.0,
+            hop_frames: 480,
+            seed: 1,
+        };
+        let orig_4k = measure_noise_layer(&signal, rate, &check_cfg).unwrap();
+        let atomic_4k = measure_noise_layer(&atomic_only, rate, &check_cfg).unwrap();
+        let combined_4k = measure_noise_layer(&combined, rate, &check_cfg).unwrap();
+        let mean_env = |s: &NoiseLayerSpec| {
+            let e = &s.bands[0].rms_envelope[2..48];
+            e.iter().sum::<f64>() / e.len() as f64
+        };
+        let atomic_4k_env = mean_env(&atomic_4k);
+        let orig_4k_env = mean_env(&orig_4k);
+        let combined_4k_env = mean_env(&combined_4k);
+        assert!(
+            atomic_4k_env < orig_4k_env * 0.45,
+            "expected atomic-only 4 kHz energy far below original: atomic={atomic_4k_env}, orig={orig_4k_env}"
+        );
+        assert!(
+            combined_4k_env > orig_4k_env * 0.6 && combined_4k_env > atomic_4k_env * 1.8,
+            "expected combined output to restore 4 kHz noise energy: atomic={atomic_4k_env}, combined={combined_4k_env}, orig={orig_4k_env}"
         );
     }
 }
