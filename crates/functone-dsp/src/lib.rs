@@ -11,6 +11,7 @@ pub mod chirplet;
 pub mod convolution;
 pub mod damped_sine;
 pub mod delay;
+pub mod formant_synth;
 pub mod glottal_pulse;
 pub mod glottal_pulse_lf;
 pub mod karplus_strong;
@@ -32,6 +33,9 @@ pub use chirplet::{ChirpletError, ChirpletSpec, chirplet};
 pub use convolution::{ConvolutionError, ConvolutionSpec, convolution};
 pub use damped_sine::{DampedSineError, DampedSineSpec, damped_sine};
 pub use delay::{DelayError, DelaySpec, delay};
+pub use formant_synth::{
+    Formant, FormantKeyframe, FormantSynthError, FormantSynthSpec, formant_synth,
+};
 pub use glottal_pulse::{GlottalPulseError, GlottalPulseSpec, glottal_pulse};
 pub use glottal_pulse_lf::{GlottalPulseLfError, GlottalPulseLfSpec, glottal_pulse_lf};
 pub use karplus_strong::{KarplusStrongError, KarplusStrongSpec, karplus_strong};
@@ -450,6 +454,8 @@ pub enum AudioOp {
     GlottalPulse(GlottalPulseSpec),
     /// Liljencrants-Fant (LF) model glottal flow derivative mono source.
     GlottalPulseLf(GlottalPulseLfSpec),
+    /// Glottal-source plus time-varying parallel formant resonator vowel synthesizer.
+    FormantSynth(FormantSynthSpec),
     /// Emits a Control output without allocating a per-frame array for constants.
     ControlSource(ControlSignal),
     /// Input 0 is frequency in Hz; input 1 is a linear amplitude multiplier.
@@ -638,6 +644,27 @@ fn op_key(op: &AudioOp, rate: SampleRate) -> (&'static str, Vec<u8>) {
             p.extend_from_slice(&s.frames.get().to_le_bytes());
             p.extend_from_slice(&s.sample_rate.get().to_le_bytes());
             "dsp.glottal-pulse.lf.v1"
+        }
+        AudioOp::FormantSynth(s) => {
+            p.extend_from_slice(&s.frequency_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.open_quotient.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.skew.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.amplitude.raw().to_le_bytes());
+            p.extend_from_slice(&s.vibrato_rate_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.vibrato_depth.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.frames.get().to_le_bytes());
+            p.extend_from_slice(&s.sample_rate.get().to_le_bytes());
+            p.extend_from_slice(&(s.keyframes.len() as u64).to_le_bytes());
+            for kf in &s.keyframes {
+                p.extend_from_slice(&kf.at_frame.to_le_bytes());
+                p.extend_from_slice(&(kf.formants.len() as u64).to_le_bytes());
+                for f in &kf.formants {
+                    p.extend_from_slice(&f.frequency_hz.to_bits().to_le_bytes());
+                    p.extend_from_slice(&f.bandwidth_hz.to_bits().to_le_bytes());
+                    p.extend_from_slice(&f.amplitude.to_bits().to_le_bytes());
+                }
+            }
+            "dsp.formant-synth.v1"
         }
         AudioOp::ControlSource(control) => {
             p.extend_from_slice(&control.canonical_hash());
@@ -891,6 +918,7 @@ impl AudioGraph {
             | AudioOp::NoiseBand(_)
             | AudioOp::GlottalPulse(_)
             | AudioOp::GlottalPulseLf(_)
+            | AudioOp::FormantSynth(_)
             | AudioOp::ControlSource(_)
             | AudioOp::Noise { .. } => Some(0),
             AudioOp::Additive(_) => Some(1),
@@ -1013,6 +1041,7 @@ impl AudioGraph {
             | AudioOp::NoiseBand(_)
             | AudioOp::GlottalPulse(_)
             | AudioOp::GlottalPulseLf(_)
+            | AudioOp::FormantSynth(_)
             | AudioOp::ControlledSine(_)
             | AudioOp::Additive(_)
             | AudioOp::Fm(_)
@@ -1269,6 +1298,7 @@ impl AudioGraph {
                     AudioOp::NoiseBand(spec) => spec.sample_rate,
                     AudioOp::GlottalPulse(spec) => spec.sample_rate,
                     AudioOp::GlottalPulseLf(spec) => spec.sample_rate,
+                    AudioOp::FormantSynth(spec) => spec.sample_rate,
                     AudioOp::ControlledSine(spec) => spec.sample_rate,
                     AudioOp::Additive(spec) => spec.sample_rate,
                     AudioOp::Fm(spec) => spec.sample_rate,
@@ -1448,6 +1478,10 @@ fn render_audio_node(op: &AudioOp, args: &[SignalValue]) -> Result<PositionedAud
         ),
         AudioOp::GlottalPulseLf(spec) => positioned(
             glottal_pulse_lf(*spec).map_err(|_| GraphError::RenderFailure)?,
+            FramePosition::new(0),
+        ),
+        AudioOp::FormantSynth(spec) => positioned(
+            formant_synth(spec).map_err(|_| GraphError::RenderFailure)?,
             FramePosition::new(0),
         ),
         AudioOp::ControlSource(_) => Err(GraphError::TypeMismatch),
