@@ -267,7 +267,11 @@ structural error types. H.3f.2 adds the fixed-size Project `FileHash` value
 and strict SHA-256 text conversion; digest calculation, file verification,
 host resolution, and file access remain future work. H.3f.3 adds the
 Project-owned audio `AssetDefinition` and `AudioAssetFormat::Wav`; Asset Map
-resolution and Runtime loading remain future work.
+resolution and Runtime loading remain future work. H.3f.4 reviews the Control
+and Asset Model boundaries against the existing Runtime and Project Format;
+the review record is in [H3F4_BOUNDARY_REVIEW.md](docs/H3F4_BOUNDARY_REVIEW.md).
+Control lowering, secure Asset resolution, and Runtime loading remain future
+work.
 Recorded H.3c layouts are indexed in
 [H3C_MODEL_LAYOUT.md](docs/H3C_MODEL_LAYOUT.md); H.3d.1 and H.3d.3 layout
 measurements are recorded in [H3D1_MODEL_LAYOUT.md](docs/H3D1_MODEL_LAYOUT.md)

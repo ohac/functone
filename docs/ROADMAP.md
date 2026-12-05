@@ -243,8 +243,12 @@ new formal roadmap milestones:
      - H.3f.3 — Asset Definition (complete): models the audio Asset variant,
        declared WAV format, metadata and references using existing value
        types, without file access or resolution.
-     - H.3f.4–H.3f.6 — Remaining Asset/Control milestones (not started;
-       each scope and title will be confirmed in its detailed design).
+     - H.3f.4 — Control Definition and Runtime Boundary Review (complete):
+       reviews Control/Asset conformance, bindings, Runtime correspondence,
+       identity/hash boundaries, and deferred lowering/resolver duties;
+       findings are recorded in `H3F4_BOUNDARY_REVIEW.md`.
+     - H.3f.5 — Asset/Control Model Layout Review (not started).
+     - H.3f.6 — Asset/Control Integration and Completion (not started).
    - H.3g — Graph, Node, Parameter and Port Definitions.
    - H.3h — Target and Export Definitions.
    - H.3i — Model integration.

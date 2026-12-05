@@ -1404,8 +1404,11 @@
   Model equality covers its stored fields, while Runtime/file identity and
   resolution remain separate. Replacing a path does not implicitly clear an
   expected File Hash. No Asset map, resolver, or validation behavior is added.
-  H.3f.4–.6 remain future work, with their detailed scopes to be confirmed in
-  their design tasks.
+  H.3f.4 reviews the Control/Asset Model against Project Format and Runtime
+  boundaries without changing production behavior; its evidence and one
+  Runtime numerical finding are recorded in `H3F4_BOUNDARY_REVIEW.md`.
+  Control lowering, secure Asset resolution, layout review, and final
+  integration remain future work.
 
 ## M5.1 — Render Target and Render Artifact Export
 

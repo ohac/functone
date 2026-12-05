@@ -1117,6 +1117,89 @@ fn samples_keep_start_empty_state_order_and_signed_zero() {
 }
 
 #[test]
+fn control_model_keeps_empty_curves_and_sample_range_boundaries() {
+    let empty_frame = ControlCurve::Frame { points: vec![] };
+    let empty_seconds = ControlCurve::Seconds { points: vec![] };
+    let empty_beat = ControlCurve::Beat {
+        tempo_map: TempoMapId::from_str("unresolved_tempo").unwrap(),
+        points: vec![],
+    };
+    assert!(matches!(empty_frame, ControlCurve::Frame { points } if points.is_empty()));
+    assert!(matches!(empty_seconds, ControlCurve::Seconds { points } if points.is_empty()));
+    assert!(matches!(empty_beat, ControlCurve::Beat { points, .. } if points.is_empty()));
+
+    let make_point = |at| ControlPoint {
+        at,
+        value: FiniteF64::ONE,
+        interpolation: ControlInterpolation::Step,
+    };
+    let seconds = ControlCurve::Seconds {
+        points: vec![
+            make_point(Rational::new(2, 1).unwrap()),
+            make_point(Rational::new(1, 1).unwrap()),
+            make_point(Rational::new(1, 1).unwrap()),
+        ],
+    };
+    assert!(matches!(seconds, ControlCurve::Seconds { points }
+        if points[0].at == Rational::new(2, 1).unwrap()
+            && points[1].at == Rational::new(1, 1).unwrap()
+            && points[2].at == Rational::new(1, 1).unwrap()));
+    let beat = ControlCurve::Beat {
+        tempo_map: TempoMapId::from_str("unresolved_tempo").unwrap(),
+        points: vec![
+            make_point(Rational::new(2, 1).unwrap()),
+            make_point(Rational::new(1, 1).unwrap()),
+            make_point(Rational::new(1, 1).unwrap()),
+        ],
+    };
+    assert!(matches!(beat, ControlCurve::Beat { points, .. }
+        if points[0].at == Rational::new(2, 1).unwrap()
+            && points[1].at == Rational::new(1, 1).unwrap()
+            && points[2].at == Rational::new(1, 1).unwrap()));
+    let mut edited_beat = ControlCurve::Beat {
+        tempo_map: TempoMapId::from_str("tempo_a").unwrap(),
+        points: vec![],
+    };
+    let original_beat = edited_beat.clone();
+    if let ControlCurve::Beat { tempo_map, .. } = &mut edited_beat {
+        *tempo_map = TempoMapId::from_str("tempo_b").unwrap();
+    }
+    assert_ne!(original_beat, edited_beat);
+    assert!(matches!(original_beat, ControlCurve::Beat { tempo_map, .. }
+        if tempo_map.as_str() == "tempo_a"));
+
+    for value in [f64::from_bits(1), -f64::from_bits(1), f64::MAX, -f64::MAX] {
+        let retained = ControlDefinition::Constant {
+            value: FiniteF64::new(value).unwrap(),
+        };
+        assert!(
+            matches!(retained, ControlDefinition::Constant { value: stored }
+            if stored.to_bits() == value.to_bits())
+        );
+    }
+
+    let samples = [
+        (-100, 3),
+        (0, 0),
+        (i64::MIN, 1),
+        (i64::MAX, 0),
+        (i64::MAX - 1, 1),
+        (i64::MAX - 1, 2),
+        (i64::MAX, 1),
+    ];
+    for (start, len) in samples {
+        let definition = ControlDefinition::Samples {
+            start,
+            values: vec![FiniteF64::ONE; len],
+        };
+        assert!(
+            matches!(definition, ControlDefinition::Samples { start: actual, values }
+            if actual == start && values.len() == len)
+        );
+    }
+}
+
+#[test]
 fn cloned_control_curve_and_samples_can_be_edited_independently() {
     let curve = ControlDefinition::Curve(ControlCurve::Frame {
         points: vec![ControlPoint {

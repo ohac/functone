@@ -164,6 +164,15 @@ changing their rules. Successful construction does not establish safe file
 access or portability on every host. See
 [PROJECT_FORMAT.md](PROJECT_FORMAT.md).
 
+H.3f.4 reviewed the existing Control and Asset values against their specified
+Runtime boundaries. It confirms that the Project Model retains authored
+coordinates, values, references and metadata, while evaluation, frame
+lowering, file resolution and decoded audio remain separate responsibilities.
+The review record is in [H3F4_BOUNDARY_REVIEW.md](H3F4_BOUNDARY_REVIEW.md).
+No Runtime code changed. That review also records a separate numerical finding
+in Runtime Linear interpolation for finite extreme endpoints; it does not
+change the Project `FiniteF64` range.
+
 Render Targets separate instantiation from output conversion. A Target creates
 one independent top-level Graph Instance; selected Audio, Control or Analysis
 outputs share its render session and can optionally export to WAV, Control

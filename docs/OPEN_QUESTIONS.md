@@ -55,6 +55,13 @@ Before project milestones:
   expected FileHash. Asset IDs remain external map keys. Format/content
   checking, file access, Asset Map resolution, and runtime lowering remain
   future responsibilities.
+- H.3f.4 review found that Runtime `Envelope::value_at` can overflow the
+  intermediate difference for finite extreme Linear endpoints (for example
+  `-f64::MAX` to `f64::MAX`) and does not check the computed result. Decide in
+  a separate Runtime task whether the implementation should use an
+  overflow-safe interpolation formula, reject a non-finite result, or define
+  another explicit policy. This review did not alter Runtime behavior or
+  narrow the Project `FiniteF64` range.
 - Multi-output Runtime session API for a Target, including same-session
   Impure output sharing and failure propagation.
 - Safe artifact path resolution/publication, overwrite policy plumbing,
