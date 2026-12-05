@@ -371,6 +371,9 @@ fn nested_sketch_composes_public_musical_and_sequence_models_without_resolution(
     );
     assert_eq!(sequences[&phrase_id].notes[0].id.as_str(), "n1");
     assert_eq!(edited_sequences[&phrase_id].notes[0].id.as_str(), "n1");
+    assert_eq!(edited_sequences[&verse_id], original_sequences[&verse_id]);
+    assert_eq!(edited_sequences[&chorus_id], original_sequences[&chorus_id]);
+    assert_eq!(edited_sequences[&song_id], original_sequences[&song_id]);
     assert_ne!(edited_sequences, original_sequences);
 
     let mut invalid_sequences = original_sequences.clone();
