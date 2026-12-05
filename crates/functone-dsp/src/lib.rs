@@ -25,6 +25,7 @@ pub mod modulated_delay;
 pub mod noise_band;
 pub mod paul_stretch;
 pub mod pitch_shift;
+pub mod polyphase_resampler;
 pub mod resampler;
 pub mod resonator_bank;
 pub mod reverb;
@@ -60,6 +61,9 @@ pub use modulated_delay::{ModulatedDelayError, ModulatedDelaySpec, modulated_del
 pub use noise_band::{NoiseBandError, NoiseBandSpec, noise_band};
 pub use paul_stretch::{PaulStretchError, PaulStretchSpec, paul_stretch};
 pub use pitch_shift::{PitchShiftError, PitchShiftSpec, pitch_shift};
+pub use polyphase_resampler::{
+    PolyphaseResamplerError, PolyphaseResamplerSpec, polyphase_resampler,
+};
 pub use resampler::{ResamplerError, ResamplerSpec, resampler};
 pub use resonator_bank::{ResonatorBankError, ResonatorBankSpec, ResonatorMode, resonator_bank};
 pub use reverb::{ReverbError, ReverbSpec, reverb};
@@ -509,6 +513,7 @@ pub enum AudioOp {
     ReverseReverb(ReverseReverbSpec),
     ResonatorBank(ResonatorBankSpec),
     Resampler(ResamplerSpec),
+    PolyphaseResampler(PolyphaseResamplerSpec),
     PitchShift(PitchShiftSpec),
     Granular(GranularSpec),
     SpectralFreeze(SpectralFreezeSpec),
@@ -843,6 +848,10 @@ fn op_key(op: &AudioOp, rate: SampleRate) -> (&'static str, Vec<u8>) {
             p.extend_from_slice(&spec.ratio.to_bits().to_le_bytes());
             "dsp.resampler.linear.v1"
         }
+        AudioOp::PolyphaseResampler(spec) => {
+            p.extend_from_slice(&spec.ratio.to_bits().to_le_bytes());
+            "dsp.polyphase-resampler.sinc.v1"
+        }
         AudioOp::PitchShift(spec) => {
             p.extend_from_slice(&spec.ratio.to_bits().to_le_bytes());
             p.extend_from_slice(&(spec.window_frames as u64).to_le_bytes());
@@ -1047,6 +1056,7 @@ impl AudioGraph {
             | AudioOp::ReverseReverb(_)
             | AudioOp::ResonatorBank(_)
             | AudioOp::Resampler(_)
+            | AudioOp::PolyphaseResampler(_)
             | AudioOp::PitchShift(_)
             | AudioOp::Granular(_)
             | AudioOp::SpectralFreeze(_)
@@ -1112,6 +1122,7 @@ impl AudioGraph {
             | AudioOp::ReverseReverb(_)
             | AudioOp::ResonatorBank(_)
             | AudioOp::Resampler(_)
+            | AudioOp::PolyphaseResampler(_)
             | AudioOp::PitchShift(_)
             | AudioOp::Granular(_)
             | AudioOp::SpectralFreeze(_)
@@ -1185,6 +1196,7 @@ impl AudioGraph {
             | AudioOp::ReverseReverb(_)
             | AudioOp::ResonatorBank(_)
             | AudioOp::Resampler(_)
+            | AudioOp::PolyphaseResampler(_)
             | AudioOp::PitchShift(_)
             | AudioOp::Granular(_)
             | AudioOp::SpectralFreeze(_)
@@ -1754,6 +1766,14 @@ fn render_audio_node(op: &AudioOp, args: &[SignalValue]) -> Result<PositionedAud
             let input = audio_arg(args, 0)?;
             positioned(
                 resampler(input.buffer(), *spec).map_err(|_| GraphError::RenderFailure)?,
+                input.start(),
+            )
+        }
+        AudioOp::PolyphaseResampler(spec) => {
+            let input = audio_arg(args, 0)?;
+            positioned(
+                polyphase_resampler(input.buffer(), *spec)
+                    .map_err(|_| GraphError::RenderFailure)?,
                 input.start(),
             )
         }
