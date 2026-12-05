@@ -31,6 +31,7 @@ pub mod reverb;
 pub mod reverse_reverb;
 pub mod rotary_speaker;
 pub mod spectral_freeze;
+pub mod tape_sim;
 pub mod vocoder;
 pub mod waveshaper;
 pub use analysis::{
@@ -65,6 +66,7 @@ pub use reverb::{ReverbError, ReverbSpec, reverb};
 pub use reverse_reverb::{ReverseReverbError, ReverseReverbSpec, reverse_reverb};
 pub use rotary_speaker::{RotarySpeakerError, RotarySpeakerSpec, rotary_speaker};
 pub use spectral_freeze::{SpectralFreezeError, SpectralFreezeSpec, spectral_freeze};
+pub use tape_sim::{TapeSimError, TapeSimSpec, tape_sim};
 pub use vocoder::{VocoderError, VocoderSpec, vocoder};
 pub use waveshaper::{WaveshaperError, WaveshaperKind, WaveshaperSpec, waveshaper};
 
@@ -519,6 +521,7 @@ pub enum AudioOp {
     Vocoder(VocoderSpec),
     Waveshaper(WaveshaperSpec),
     Distortion(DistortionSpec),
+    TapeSim(TapeSimSpec),
     Analyze(AnalysisNodeSpec),
     AnalysisToControl {
         source: AnalysisKind,
@@ -915,6 +918,16 @@ fn op_key(op: &AudioOp, rate: SampleRate) -> (&'static str, Vec<u8>) {
             p.extend_from_slice(&spec.sample_rate.get().to_le_bytes());
             "dsp.distortion.sinc-os.v1"
         }
+        AudioOp::TapeSim(spec) => {
+            p.extend_from_slice(&spec.drive.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.wow_flutter_depth.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.brightness.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.hiss_level.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.mix.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.seed.to_le_bytes());
+            p.extend_from_slice(&spec.sample_rate.get().to_le_bytes());
+            "dsp.tape-sim.v1"
+        }
         AudioOp::Sampler(spec) => {
             p.extend_from_slice(&spec.source_range.start().to_le_bytes());
             p.extend_from_slice(&spec.source_range.end().to_le_bytes());
@@ -1041,7 +1054,8 @@ impl AudioGraph {
             | AudioOp::FormantShift(_)
             | AudioOp::RotarySpeaker(_)
             | AudioOp::Waveshaper(_)
-            | AudioOp::Distortion(_) => Some(1),
+            | AudioOp::Distortion(_)
+            | AudioOp::TapeSim(_) => Some(1),
             AudioOp::Convolution(_) | AudioOp::Vocoder(_) => Some(2),
             AudioOp::Gain(_) | AudioOp::Reverse => Some(1),
             AudioOp::ControlGain => Some(2),
@@ -1105,7 +1119,8 @@ impl AudioGraph {
             | AudioOp::FormantShift(_)
             | AudioOp::RotarySpeaker(_)
             | AudioOp::Waveshaper(_)
-            | AudioOp::Distortion(_) => {
+            | AudioOp::Distortion(_)
+            | AudioOp::TapeSim(_) => {
                 vec![PortType::Audio]
             }
             AudioOp::Convolution(_) | AudioOp::Vocoder(_) => vec![PortType::Audio, PortType::Audio],
@@ -1179,7 +1194,8 @@ impl AudioGraph {
             | AudioOp::Convolution(_)
             | AudioOp::Vocoder(_)
             | AudioOp::Waveshaper(_)
-            | AudioOp::Distortion(_) => Reproducibility::Pure,
+            | AudioOp::Distortion(_)
+            | AudioOp::TapeSim(_) => Reproducibility::Pure,
             AudioOp::Analyze(spec) => spec.reproducibility(),
             AudioOp::AnalysisToControl { .. } => Reproducibility::Pure,
             AudioOp::PeakNormalize { .. } => Reproducibility::Exact,
@@ -1438,6 +1454,7 @@ impl AudioGraph {
                     AudioOp::PaulStretch(spec) => spec.sample_rate,
                     AudioOp::FormantShift(spec) => spec.sample_rate,
                     AudioOp::Distortion(spec) => spec.sample_rate,
+                    AudioOp::TapeSim(spec) => spec.sample_rate,
                     AudioOp::Vocoder(spec) => spec.sample_rate,
                     _ => SampleRate::new(1).expect("positive sample rate"),
                 });
@@ -1811,6 +1828,13 @@ fn render_audio_node(op: &AudioOp, args: &[SignalValue]) -> Result<PositionedAud
             let input = audio_arg(args, 0)?;
             positioned(
                 distortion(input.buffer(), *spec).map_err(|_| GraphError::RenderFailure)?,
+                input.start(),
+            )
+        }
+        AudioOp::TapeSim(spec) => {
+            let input = audio_arg(args, 0)?;
+            positioned(
+                tape_sim(input.buffer(), *spec).map_err(|_| GraphError::RenderFailure)?,
                 input.start(),
             )
         }
