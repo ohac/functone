@@ -130,6 +130,12 @@ defaults, explicit beat length, ordered notes, and ordered child instances.
 Its ID remains an outer Project-map key. The model preserves authored values
 and performs no validation, reference resolution, event clipping, or
 hierarchical expansion.
+H.3e.5 reviews Sequence references as a local ID-keyed graph: sharing and
+cycles do not make Rust values recursively own one another. The specified
+source IDs, instance path, and runtime-generated repeat indices are sufficient
+for expansion provenance under the existing uniqueness/resolution/acyclicity
+preconditions. A production Sequence map, resolver, semantic checks,
+expansion, and Runtime resource limits remain unimplemented.
 
 Asset Definitions identify external Project inputs by logical ID and
 Project-relative path; optional SHA-256 File Hash pins raw file bytes. File

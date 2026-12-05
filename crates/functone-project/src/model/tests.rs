@@ -4505,3 +4505,387 @@ fn sequence_definition_equality_capacity_and_clone_follow_model_contents() {
     assert_eq!(base.instances.len(), 2);
     assert!(base.instances[0].name.is_none());
 }
+
+#[test]
+fn sequence_definition_hierarchy_patterns_are_id_references_not_owned_cycles() {
+    fn definition(instances: &[(&str, &str)], note_ids: &[&str]) -> SequenceDefinition {
+        let mut value = SequenceDefinition::new(Rational::one());
+        value.notes = note_ids
+            .iter()
+            .map(|id| NoteEvent {
+                id: (*id).parse().unwrap(),
+                start: Rational::zero(),
+                duration: Rational::one(),
+                gate: Rational::one(),
+                pitch: Pitch::Degree(0),
+                amplitude: FiniteF64::ONE,
+            })
+            .collect();
+        value.instances = instances
+            .iter()
+            .map(|(id, sequence)| {
+                SequenceInstance::new(id.parse().unwrap(), sequence.parse().unwrap())
+            })
+            .collect();
+        value
+    }
+    fn key(id: &str) -> SequenceId {
+        id.parse().unwrap()
+    }
+
+    let mut song = definition(&[("phrase_use", "phrase")], &[]);
+    let phrase = definition(&[], &["phrase_note"]);
+    let mut map = BTreeMap::new();
+    map.insert(key("song"), song.clone());
+    map.insert(key("phrase"), phrase.clone());
+    assert_eq!(map[&key("song")].instances[0].sequence, key("phrase"));
+    assert_eq!(
+        map.get(&map[&key("song")].instances[0].sequence),
+        Some(&phrase)
+    );
+
+    // One definition can be reused by independent instances with independent transforms.
+    song.instances = ["use_one", "use_two", "use_three"]
+        .into_iter()
+        .map(|id| SequenceInstance::new(id.parse().unwrap(), key("phrase")))
+        .collect();
+    song.instances[0].start = Rational::new(-1, 2).unwrap();
+    song.instances[0].transpose = 3;
+    song.instances[0].repeat = 2;
+    song.instances[1].time_scale = Rational::new(3, 2).unwrap();
+    song.instances[1].amplitude_scale = FiniteF64::new(0.5).unwrap();
+    song.instances[2].start = Rational::new(7, 1).unwrap();
+    assert_eq!(song.instances.len(), 3);
+    assert!(
+        song.instances
+            .iter()
+            .all(|instance| instance.sequence == key("phrase"))
+    );
+    assert_eq!(song.instances[0].transpose, 3);
+    assert_eq!(song.instances[1].time_scale, Rational::new(3, 2).unwrap());
+    assert_eq!(
+        song.instances[1].amplitude_scale,
+        FiniteF64::new(0.5).unwrap()
+    );
+    assert_eq!(song.instances[2].start, Rational::new(7, 1).unwrap());
+
+    // Four levels are represented by IDs; definitions do not recursively own each other.
+    let chain = BTreeMap::from([
+        (key("song"), definition(&[("verse_use", "verse")], &[])),
+        (key("verse"), definition(&[("phrase_use", "phrase")], &[])),
+        (key("phrase"), definition(&[("motif_use", "motif")], &[])),
+        (key("motif"), definition(&[], &["motif_note"])),
+    ]);
+    let mut current = key("song");
+    let mut chain_ids = vec![current.clone()];
+    for _ in 0..3 {
+        current = chain[&current].instances[0].sequence.clone();
+        chain_ids.push(current.clone());
+    }
+    assert_eq!(chain_ids, ["song", "verse", "phrase", "motif"].map(key));
+
+    // Diamond sharing stores phrase once and references it from both branches.
+    let diamond = BTreeMap::from([
+        (
+            key("song"),
+            definition(&[("verse_use", "verse"), ("chorus_use", "chorus")], &[]),
+        ),
+        (
+            key("verse"),
+            definition(&[("phrase_from_verse", "phrase")], &[]),
+        ),
+        (
+            key("chorus"),
+            definition(&[("phrase_from_chorus", "phrase")], &[]),
+        ),
+        (key("phrase"), phrase.clone()),
+    ]);
+    assert_eq!(diamond.len(), 4);
+    assert_eq!(diamond[&key("verse")].instances[0].sequence, key("phrase"));
+    assert_eq!(diamond[&key("chorus")].instances[0].sequence, key("phrase"));
+
+    // Self-reference, an indirect cycle, a dangling edge, and an unused node all remain stored.
+    let self_cycle = BTreeMap::from([(key("self"), definition(&[("self_use", "self")], &[]))]);
+    let indirect_cycle = BTreeMap::from([
+        (key("cycle_a"), definition(&[("a_to_b", "cycle_b")], &[])),
+        (key("cycle_b"), definition(&[("b_to_c", "cycle_c")], &[])),
+        (key("cycle_c"), definition(&[("c_to_a", "cycle_a")], &[])),
+    ]);
+    let unresolved_and_unused = BTreeMap::from([
+        (key("root"), definition(&[("missing_use", "missing")], &[])),
+        (key("unused"), definition(&[], &["unused_note"])),
+    ]);
+    assert_eq!(self_cycle[&key("self")].instances[0].sequence, key("self"));
+    assert_eq!(
+        indirect_cycle[&key("cycle_c")].instances[0].sequence,
+        key("cycle_a")
+    );
+    assert!(
+        !unresolved_and_unused
+            .contains_key(&unresolved_and_unused[&key("root")].instances[0].sequence)
+    );
+    assert!(unresolved_and_unused.contains_key(&key("unused")));
+
+    let cycle_clone = indirect_cycle.clone();
+    assert_eq!(cycle_clone, indirect_cycle);
+    let debug = format!("{cycle_clone:?}");
+    assert!(debug.contains("cycle_a"));
+    let mut edited_cycle = cycle_clone;
+    edited_cycle.get_mut(&key("cycle_c")).unwrap().instances[0].sequence = key("cycle_d");
+    assert_ne!(edited_cycle, indirect_cycle);
+    drop(edited_cycle);
+    drop(indirect_cycle);
+    drop(self_cycle);
+}
+
+#[test]
+fn sequence_definition_ids_defaults_and_references_are_independent_across_map_entries() {
+    fn definition(note_id: &str, instance_id: &str) -> SequenceDefinition {
+        SequenceDefinition {
+            notes: vec![NoteEvent {
+                id: note_id.parse().unwrap(),
+                start: Rational::zero(),
+                duration: Rational::one(),
+                gate: Rational::one(),
+                pitch: Pitch::Degree(0),
+                amplitude: FiniteF64::ONE,
+            }],
+            instances: vec![SequenceInstance::new(
+                instance_id.parse().unwrap(),
+                "target".parse().unwrap(),
+            )],
+            ..SequenceDefinition::new(Rational::one())
+        }
+    }
+    fn key(id: &str) -> SequenceId {
+        id.parse().unwrap()
+    }
+
+    let mut map = BTreeMap::from([
+        (key("left"), definition("shared_note", "shared_instance")),
+        (key("right"), definition("shared_note", "shared_instance")),
+        (key("target"), definition("target_note", "target_instance")),
+    ]);
+    assert_eq!(map[&key("left")], map[&key("right")]);
+    assert_eq!(map.len(), 3);
+
+    let original_reference = map[&key("left")].instances[0].clone();
+    let left_definition_before = map[&key("left")].clone();
+    map.get_mut(&key("target")).unwrap().notes[0].pitch = Pitch::Degree(12);
+    assert_eq!(map[&key("left")].instances[0], original_reference);
+    assert_eq!(map[&key("left")], left_definition_before);
+    assert_ne!(map, {
+        let mut before = map.clone();
+        before.get_mut(&key("target")).unwrap().notes[0].pitch = Pitch::Degree(0);
+        before
+    });
+
+    map.remove(&key("target"));
+    assert_eq!(map[&key("left")].instances[0].sequence, key("target"));
+    map.get_mut(&key("left")).unwrap().instances[0].sequence = key("right");
+    let moved = map.remove(&key("right")).unwrap();
+    map.insert(key("renamed"), moved);
+    assert!(map.contains_key(&key("renamed")));
+    assert_eq!(map[&key("left")].instances[0].sequence, key("right"));
+
+    let mut duplicate_ids = definition("duplicate_note", "duplicate_instance");
+    duplicate_ids.notes.push(duplicate_ids.notes[0].clone());
+    duplicate_ids
+        .instances
+        .push(duplicate_ids.instances[0].clone());
+    map.insert(key("duplicates"), duplicate_ids);
+    assert_eq!(map[&key("duplicates")].notes.len(), 2);
+    assert_eq!(map[&key("duplicates")].instances.len(), 2);
+
+    let mut defaults = BTreeMap::from([
+        (key("song"), SequenceDefinition::new(Rational::one())),
+        (key("verse"), SequenceDefinition::new(Rational::one())),
+        (key("chorus"), SequenceDefinition::new(Rational::one())),
+        (key("phrase"), SequenceDefinition::new(Rational::one())),
+    ]);
+    defaults.get_mut(&key("song")).unwrap().defaults = SequenceDefaults {
+        tuning: Some("t19tet".parse().unwrap()),
+        tempo_map: Some("slow".parse().unwrap()),
+    };
+    defaults.get_mut(&key("verse")).unwrap().defaults = SequenceDefaults {
+        tuning: Some("t12tet".parse().unwrap()),
+        tempo_map: Some("fast".parse().unwrap()),
+    };
+    defaults.get_mut(&key("chorus")).unwrap().defaults = SequenceDefaults {
+        tuning: None,
+        tempo_map: Some("normal".parse().unwrap()),
+    };
+    defaults.get_mut(&key("phrase")).unwrap().defaults = SequenceDefaults {
+        tuning: Some("tjust_intonation".parse().unwrap()),
+        tempo_map: None,
+    };
+    let verse_defaults = defaults[&key("verse")].defaults.clone();
+    defaults.get_mut(&key("song")).unwrap().defaults.tuning = None;
+    assert_eq!(defaults[&key("verse")].defaults, verse_defaults);
+    assert_eq!(defaults[&key("phrase")].defaults.tempo_map, None);
+    assert_eq!(defaults[&key("chorus")].defaults.tuning, None);
+}
+
+#[test]
+fn sequence_instance_repeat_does_not_expand_owned_model_storage() {
+    let phrase_id: SequenceId = "phrase".parse().unwrap();
+    let mut phrase = SequenceDefinition::new(Rational::one());
+    phrase.notes = Vec::with_capacity(2);
+    phrase.notes.push(NoteEvent {
+        id: "n0000000".parse().unwrap(),
+        start: Rational::zero(),
+        duration: Rational::one(),
+        gate: Rational::one(),
+        pitch: Pitch::Degree(0),
+        amplitude: FiniteF64::ONE,
+    });
+    let mut song = SequenceDefinition::new(Rational::one());
+    song.instances = Vec::with_capacity(1);
+    song.instances.push(SequenceInstance::new(
+        "i0000000".parse().unwrap(),
+        phrase_id.clone(),
+    ));
+    assert_eq!(song.instances[0].repeat, 1);
+    let mut definitions = BTreeMap::from([(phrase_id, phrase), ("song".parse().unwrap(), song)]);
+    let phrase_key: SequenceId = "phrase".parse().unwrap();
+    let song_key: SequenceId = "song".parse().unwrap();
+
+    let (note_count, note_capacity, instance_count, instance_capacity) = {
+        let phrase = &definitions[&phrase_key];
+        let song = &definitions[&song_key];
+        (
+            phrase.notes.len(),
+            phrase.notes.capacity(),
+            song.instances.len(),
+            song.instances.capacity(),
+        )
+    };
+    definitions.get_mut(&song_key).unwrap().instances[0].repeat = u32::MAX;
+
+    let phrase = &definitions[&phrase_key];
+    let song = &definitions[&song_key];
+    assert_eq!(song.instances[0].repeat, u32::MAX);
+    assert_eq!(song.instances[0].sequence, "phrase".parse().unwrap());
+    assert_eq!(phrase.notes.len(), note_count);
+    assert_eq!(phrase.notes.capacity(), note_capacity);
+    assert_eq!(song.instances.len(), instance_count);
+    assert_eq!(song.instances.capacity(), instance_capacity);
+    assert_eq!(definitions.len(), 2);
+}
+
+#[test]
+fn sequence_provenance_fields_distinguish_shared_repeat_occurrences() {
+    // This fixture records the explicit coordinates described by the format;
+    // it deliberately does not implement a resolver or provenance generator.
+    let mut definitions = BTreeMap::from([
+        (
+            "song".parse::<SequenceId>().unwrap(),
+            SequenceDefinition {
+                instances: vec![
+                    SequenceInstance {
+                        repeat: 2,
+                        ..SequenceInstance::new(
+                            "verse_use".parse().unwrap(),
+                            "verse".parse().unwrap(),
+                        )
+                    },
+                    SequenceInstance {
+                        repeat: 2,
+                        ..SequenceInstance::new(
+                            "chorus_use".parse().unwrap(),
+                            "chorus".parse().unwrap(),
+                        )
+                    },
+                ],
+                ..SequenceDefinition::new(Rational::one())
+            },
+        ),
+        (
+            "verse".parse().unwrap(),
+            SequenceDefinition {
+                instances: vec![SequenceInstance {
+                    repeat: 3,
+                    ..SequenceInstance::new(
+                        "phrase_from_verse".parse().unwrap(),
+                        "phrase".parse().unwrap(),
+                    )
+                }],
+                ..SequenceDefinition::new(Rational::one())
+            },
+        ),
+        (
+            "chorus".parse().unwrap(),
+            SequenceDefinition {
+                instances: vec![SequenceInstance {
+                    repeat: 3,
+                    ..SequenceInstance::new(
+                        "phrase_from_chorus".parse().unwrap(),
+                        "phrase".parse().unwrap(),
+                    )
+                }],
+                ..SequenceDefinition::new(Rational::one())
+            },
+        ),
+        (
+            "phrase".parse().unwrap(),
+            SequenceDefinition {
+                notes: vec![NoteEvent {
+                    id: "n1".parse().unwrap(),
+                    start: Rational::zero(),
+                    duration: Rational::one(),
+                    gate: Rational::one(),
+                    pitch: Pitch::Degree(0),
+                    amplitude: FiniteF64::ONE,
+                }],
+                ..SequenceDefinition::new(Rational::one())
+            },
+        ),
+    ]);
+    let root = "song".parse::<SequenceId>().unwrap();
+    let source = "phrase".parse::<SequenceId>().unwrap();
+    assert!(definitions.contains_key(&root));
+    assert_eq!(definitions[&source].notes[0].id.as_str(), "n1");
+
+    let verse_occurrence = (
+        root.as_str(),
+        source.as_str(),
+        "n1",
+        ["verse_use", "phrase_from_verse"],
+        [0, 1],
+    );
+    let chorus_occurrence = (
+        root.as_str(),
+        source.as_str(),
+        "n1",
+        ["chorus_use", "phrase_from_chorus"],
+        [0, 1],
+    );
+    assert_ne!(verse_occurrence, chorus_occurrence);
+    let next_phrase_repeat = (
+        root.as_str(),
+        source.as_str(),
+        "n1",
+        ["verse_use", "phrase_from_verse"],
+        [0, 2],
+    );
+    assert_ne!(verse_occurrence, next_phrase_repeat);
+
+    let top_level_note_provenance: (&str, &str, &str, [&str; 0], [u32; 0]) = (
+        root.as_str(),
+        root.as_str(),
+        "root_note",
+        [],
+        [] as [u32; 0],
+    );
+    assert_eq!(top_level_note_provenance.3.len(), 0);
+    assert_eq!(top_level_note_provenance.4.len(), 0);
+    definitions.get_mut(&root).unwrap().notes.push(NoteEvent {
+        id: "root_note".parse().unwrap(),
+        start: Rational::zero(),
+        duration: Rational::one(),
+        gate: Rational::one(),
+        pitch: Pitch::Degree(1),
+        amplitude: FiniteF64::ONE,
+    });
+    assert_eq!(definitions[&root].notes[0].id.as_str(), "root_note");
+}

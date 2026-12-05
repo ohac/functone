@@ -1586,7 +1586,8 @@
   fields retain explicit unresolved references, and the independent Tuning/
   Performance Tempo Map precedence plus top-level-only application remain
   resolution contracts, not implementation in this stage. No Hash or
-  persistent content/render key is added. H.3e.4–.6 remain separate work.
+  persistent content/render key is added. H.3e.4 adds the containing
+  definition; H.3e.5 reviews hierarchy/layout; H.3e.6 remains integration work.
 - H.3e.4 implements Project-owned `SequenceDefinition` with public fields in
   canonical order: optional metadata, non-optional `SequenceDefaults`,
   required Rational `length`, then independently owned ordered `Vec<NoteEvent>`
@@ -1596,5 +1597,16 @@
   definition ID remains the containing Project map key. Derived Model
   Equality includes every field and array order; Clone preserves nested
   persistent IDs. Hash, validation, lookup indexes, reference resolution,
-  clipping, and hierarchy expansion are deliberately absent. H.3e.5–.6 remain
-  separate work.
+  clipping, and hierarchy expansion are deliberately absent. H.3e.5 reviews
+  hierarchy and layout; H.3e.6 remains separate integration work.
+- H.3e.5 confirms that Sequence hierarchy is represented by a local
+  ID-keyed map of independently owned definitions; instances retain typed
+  reference IDs rather than owning target definitions. Semantic cycles and
+  dangling references therefore remain finite Model values and do not create
+  Rust ownership cycles. Existing structured provenance coordinates (root
+  and source Sequence IDs, source Note Event ID, Instance path, and generated
+  per-level repeat indices) are sufficient under the specified uniqueness,
+  resolution, acyclicity, and resource-limit preconditions. No production Map,
+  resolver, provenance type, resource limit, or memory optimization was
+  introduced. Native/WASI workload results and limitations are recorded in
+  `H3E_MODEL_LAYOUT.md`; H.3e.6 remains separate integration work.

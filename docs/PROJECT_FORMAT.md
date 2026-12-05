@@ -1273,6 +1273,12 @@ semantically invalid values without sorting, truncating, extending, or
 otherwise normalizing them. Reference resolution, semantic validation,
 canonical serialization, and hierarchy expansion remain later-stage work.
 
+H.3e.5 reviews the specified hierarchy with ID-keyed local test maps and
+confirms the existing provenance coordinates are available from the model
+references and IDs. It also records large-model measurements in
+`H3E_MODEL_LAYOUT.md`. This review adds no stored field, traversal algorithm,
+ID validation, Resource Limit, or change to the hierarchy semantics above.
+
 ### Note Event
 
 Each Note Event is an object in the `notes` array, with required fields in
@@ -4284,8 +4290,9 @@ beat/duration values, without changing this JSON format or adding a generic
 Duration type. Its inventory and implementation boundary notes are recorded
 in `H3D5_TIME_AND_DURATION_REVIEW.md`. H.3d.6 completes the Musical
 Foundations cross-model review and layout record; its result is documented in
-`H3D_COMPLETION.md`. H.3e–H.3i add the remaining domain model structures and
-Project integration.
+`H3D_COMPLETION.md`. H.3e.1–.5 implement and review the Sequence Model
+values; H.3e.6 remains integration work. H.3f–H.3i add the remaining domain
+model structures and Project integration.
 The existing core, DSP and sequence crates currently expose component-local
 error enums and `Result` failures (for example `GraphError`, `AnalysisError`,
 `WavError`, `TempoError` and `SequenceError`); they do not provide this shared

@@ -9,7 +9,7 @@ ties-to-even rounding, saturation, planar buffer invariants, frame coordinate
 types and half-open ranges, PCM16/24 conversion, and sine input validation.
 
 Before project milestones:
-- H.3e–H.3i Project Data Model domain types and remaining Rust type
+- H.3e.6 integration and H.3f–H.3i Project Data Model domains and remaining Rust type
   boundaries. H.3a establishes the model contracts and typed IDs; H.3b
   implements the fixed version constant and root metadata/settings/defaults;
   H.3c.1 implements the shared Parameter/Builtin Type vocabulary, H.3c.2a
@@ -37,7 +37,7 @@ Before project milestones:
   Project Tempo Map definition and ordered-change types without validation
   or time conversion. H.3d.5 completed the time/duration representation
   review without changing Model types; H.3d.6 completes the Musical
-  Foundations integration review. H.3e–H.3i Project Model domains remain.
+  Foundations integration review. H.3e.6 and H.3f–H.3i Project Model work remain.
   Structural and semantic validation remain H.5–H.7.
 - Multi-output Runtime session API for a Target, including same-session
   Impure output sharing and failure propagation.

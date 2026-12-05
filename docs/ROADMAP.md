@@ -227,7 +227,10 @@ new formal roadmap milestones:
        `SequenceDefinition` with required Rational length, non-optional
        defaults, and independently owned ordered Note and Instance vectors;
        no validation, resolution, clipping, or hierarchy expansion.
-     - H.3e.5 — Hierarchy and Model Layout Review (not started).
+     - H.3e.5 — Hierarchy and Model Layout Review (complete): tests
+       hierarchy shapes, ID/ownership independence, and provenance information
+       with local tests; records Native/WASI workload measurements without
+       adding a resolver or production Sequence Map.
      - H.3e.6 — Integration and Completion (not started).
    - H.3f — Asset and Control Definitions.
    - H.3g — Graph, Node, Parameter and Port Definitions.
@@ -245,7 +248,7 @@ new formal roadmap milestones:
    fixture and confirm supported native/portable behavior.
 
 H.1, H.2, H.3a, H.3b, and all of H.3c (H.3c.1–H.3c.5c) are complete.
-H.3d.1–H.3d.6 and H.3e.1–H.3e.4 are complete. H.3e.5–H.3e.6, H.3f–H.3i and
+H.3d.1–H.3d.6 and H.3e.1–H.3e.5 are complete. H.3e.6, H.3f–H.3i and
 later steps remain out of scope until separately started.
 H completion does not by itself freeze Project Format v1 or complete M5.1
 Runtime/host integration.
