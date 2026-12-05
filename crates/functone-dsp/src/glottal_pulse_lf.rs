@@ -5,6 +5,36 @@
 //! synthesizes the bipolar **glottal flow derivative** `E(t) = U'(t)` with a
 //! sharp negative excitation peak `-Ee` at glottal closure `t = te` and zero
 //! net integral over each period.
+//!
+//! # `Rd` parameterization (Fant 1995)
+//!
+//! [`GlottalPulseLfRdSpec`] / [`glottal_pulse_lf_rd`] provides a single-parameter
+//! voice-quality entry point using the global waveshape parameter `Rd` in
+//! `[0.3, 2.7]` from G. Fant (1995), *"The LF-model revisited. Transformations
+//! and frequency domain analysis"*, STL-QPSR 36(2-3), pp. 119-156:
+//! - `Rd = 0.3`: pressed / tense phonation (sharp return, low open quotient).
+//! - `Rd ≈ 1.0`: modal phonation.
+//! - `Rd = 2.7`: breathy / lax phonation (slow return, high open quotient).
+//!
+//! `Rd` is mapped to intermediate R-parameters via Fant's statistical default
+//! prediction equations:
+//! - `Ra = (-1 + 4.8 * Rd) / 100`
+//! - `Rk = (22.4 + 11.8 * Rd) / 100`
+//! - `Rg = Rk * (0.5 + 1.2 * Rk) / (0.44 * Rd - 4 * Ra * (0.5 + 1.2 * Rk))`
+//!
+//! and then converted to [`GlottalPulseLfSpec`] phase ratios before delegating
+//! synthesis to [`glottal_pulse_lf`]:
+//! - `closure_phase = (1 + Rk) / (2 * Rg)`
+//! - `peak_phase = closure_phase / (1 + Rk)`
+//! - `return_phase = Ra`
+//!
+//! Because these equations are statistical default regressions, the effective
+//! `Rd` measured back from the synthesized waveform may deviate slightly from
+//! the requested `rd`. Spectrally, increasing `Rd` increases the low-frequency
+//! harmonic tilt approximately following Fant's relation
+//! `H1 - H2 ≈ -7.6 + 11.1 * Rd` (dB) on the glottal flow spectrum `U(f)` (and
+//! `6.02 dB` lower on the flow derivative spectrum `E(f) = U'(f)` emitted by
+//! this source, preserving the `+11.1 dB / Rd` slope).
 
 use functone_core::{AudioBuffer, FrameCount, Sample, SampleRate};
 
@@ -256,6 +286,137 @@ pub fn glottal_pulse_lf(spec: GlottalPulseLfSpec) -> Result<AudioBuffer, Glottal
     }
 
     AudioBuffer::from_channels(vec![channel]).map_err(|_| GlottalPulseLfError::Allocation)
+}
+
+/// Minimum supported Fant (1995) `Rd` parameter (pressed / tense phonation).
+const LF_RD_MIN: f64 = 0.3;
+/// Maximum supported Fant (1995) `Rd` parameter (breathy / lax phonation).
+const LF_RD_MAX: f64 = 2.7;
+
+/// Parameters for an `Rd`-parameterized Liljencrants-Fant (LF) glottal flow
+/// derivative mono source.
+///
+/// Uses Fant's (1995) statistical default prediction equations to derive
+/// `peak_phase`, `closure_phase`, and `return_phase` from a single voice-quality
+/// parameter `rd` in `[0.3, 2.7]`:
+/// - `0.3`: pressed / tense phonation
+/// - `~1.0`: modal phonation
+/// - `2.7`: breathy / lax phonation
+///
+/// The prediction formulas are statistical defaults, so the `Rd` measured back
+/// from the resulting waveform may differ slightly from `rd`. Increasing `rd`
+/// increases the first-to-second harmonic level difference approximately as
+/// `H1 - H2 ≈ -7.6 + 11.1 * Rd` (dB) on the glottal flow spectrum (`6.02 dB`
+/// lower on the flow derivative spectrum emitted here).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct GlottalPulseLfRdSpec {
+    /// Fundamental pulse frequency in Hz (`T0 = 1 / frequency_hz`).
+    /// Must be finite and in `(0, sample_rate / 2)`.
+    pub frequency_hz: f64,
+    /// Fant (1995) global waveshape parameter `Rd` in `[0.3, 2.7]`.
+    pub rd: f64,
+    /// Negative derivative peak magnitude `Ee` at `t = te`, in signed Q4.28 storage.
+    pub amplitude: Sample,
+    /// Initial phase in cycles at frame zero. Must be finite.
+    pub phase_cycles: f64,
+    /// Number of output frames to generate.
+    pub frames: FrameCount,
+    /// Explicit sample rate for converting integer frame indices.
+    pub sample_rate: SampleRate,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum GlottalPulseLfRdError {
+    InvalidFrequency,
+    InvalidRd,
+    InvalidPhase,
+    SolverFailed,
+    NonFinite,
+    Allocation,
+}
+
+impl core::fmt::Display for GlottalPulseLfRdError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "{self:?}")
+    }
+}
+
+impl std::error::Error for GlottalPulseLfRdError {}
+
+/// Intermediate Fant (1995) R-parameters derived from `Rd`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct LfRParams {
+    ra: f64,
+    rk: f64,
+    rg: f64,
+}
+
+/// Evaluates Fant (1995) default prediction equations for `(Ra, Rk, Rg)` from
+/// `rd` in `[0.3, 2.7]`.
+fn rd_to_r_params(rd: f64) -> Result<LfRParams, GlottalPulseLfRdError> {
+    if !rd.is_finite() || !(LF_RD_MIN..=LF_RD_MAX).contains(&rd) {
+        return Err(GlottalPulseLfRdError::InvalidRd);
+    }
+    let ra = (-1.0 + 4.8 * rd) / 100.0;
+    let rk = (22.4 + 11.8 * rd) / 100.0;
+    let factor = 0.5 + 1.2 * rk;
+    let denom = 0.44 * rd - 4.0 * ra * factor;
+    if !denom.is_finite() || denom <= 0.0 {
+        return Err(GlottalPulseLfRdError::InvalidRd);
+    }
+    let rg = (rk * factor) / denom;
+    if !ra.is_finite() || !rk.is_finite() || !rg.is_finite() || ra <= 0.0 || rk <= 0.0 || rg <= 0.0
+    {
+        return Err(GlottalPulseLfRdError::InvalidRd);
+    }
+    Ok(LfRParams { ra, rk, rg })
+}
+
+impl GlottalPulseLfRdSpec {
+    /// Converts this `Rd`-parameterized specification into an explicit phase-ratio
+    /// [`GlottalPulseLfSpec`] via Fant's (1995) default prediction equations.
+    pub fn to_lf_spec(self) -> Result<GlottalPulseLfSpec, GlottalPulseLfRdError> {
+        let r = rd_to_r_params(self.rd)?;
+        let closure_phase = (1.0 + r.rk) / (2.0 * r.rg);
+        let peak_phase = closure_phase / (1.0 + r.rk);
+        let return_phase = r.ra;
+        Ok(GlottalPulseLfSpec {
+            frequency_hz: self.frequency_hz,
+            peak_phase,
+            closure_phase,
+            return_phase,
+            amplitude: self.amplitude,
+            phase_cycles: self.phase_cycles,
+            frames: self.frames,
+            sample_rate: self.sample_rate,
+        })
+    }
+}
+
+fn map_lf_error(err: GlottalPulseLfError) -> GlottalPulseLfRdError {
+    match err {
+        GlottalPulseLfError::InvalidFrequency => GlottalPulseLfRdError::InvalidFrequency,
+        GlottalPulseLfError::InvalidPeakPhase
+        | GlottalPulseLfError::InvalidClosurePhase
+        | GlottalPulseLfError::InvalidReturnPhase => GlottalPulseLfRdError::InvalidRd,
+        GlottalPulseLfError::InvalidPhase => GlottalPulseLfRdError::InvalidPhase,
+        GlottalPulseLfError::SolverFailed => GlottalPulseLfRdError::SolverFailed,
+        GlottalPulseLfError::NonFinite => GlottalPulseLfRdError::NonFinite,
+        GlottalPulseLfError::Allocation => GlottalPulseLfRdError::Allocation,
+    }
+}
+
+/// Generates one mono Liljencrants-Fant (LF) glottal flow derivative buffer
+/// parameterized by Fant's (1995) `Rd` waveshape parameter.
+///
+/// Converts `spec` into [`GlottalPulseLfSpec`] via [`GlottalPulseLfRdSpec::to_lf_spec`]
+/// and delegates waveform synthesis directly to [`glottal_pulse_lf`]. Floating-point
+/// parameter conversion and evaluation classify this operation as `Pure`.
+pub fn glottal_pulse_lf_rd(
+    spec: GlottalPulseLfRdSpec,
+) -> Result<AudioBuffer, GlottalPulseLfRdError> {
+    let lf_spec = spec.to_lf_spec()?;
+    glottal_pulse_lf(lf_spec).map_err(map_lf_error)
 }
 
 #[cfg(test)]
@@ -575,6 +736,287 @@ mod tests {
         let mut bad_graph = AudioGraph::default();
         bad_graph
             .add_node(1, AudioOp::GlottalPulseLf(bad), 0, 1)
+            .unwrap();
+        assert_eq!(bad_graph.render((1, 0)), Err(GraphError::RenderFailure));
+    }
+
+    fn base_rd_spec() -> GlottalPulseLfRdSpec {
+        GlottalPulseLfRdSpec {
+            frequency_hz: 120.0,
+            rd: 1.0,
+            amplitude: Sample::ONE,
+            phase_cycles: 0.0,
+            frames: FrameCount::new(400),
+            sample_rate: sample_rate(),
+        }
+    }
+
+    #[test]
+    fn rd_conversion_matches_fant_1995_values_at_0_3_1_0_and_2_7() {
+        let base = base_rd_spec();
+
+        // Rd = 1.0 (modal): Ra = 0.038, Rk = 0.342, Rg ≈ 1.032284, closure ≈ 0.650015, peak ≈ 0.484363.
+        let r_modal = rd_to_r_params(1.0).unwrap();
+        let lf_modal = GlottalPulseLfRdSpec { rd: 1.0, ..base }
+            .to_lf_spec()
+            .unwrap();
+        assert!((r_modal.ra - 0.038).abs() < 1e-12);
+        assert!((r_modal.rk - 0.342).abs() < 1e-12);
+        assert!((r_modal.rg - 1.032_284_416_907).abs() < 1e-9);
+        assert!((lf_modal.return_phase - 0.038).abs() < 1e-12);
+        assert!((lf_modal.closure_phase - 0.650).abs() < 1e-3);
+        assert!((lf_modal.peak_phase - 0.484).abs() < 1e-3);
+
+        // Rd = 0.3 (pressed): Ra = 0.0044, Rk = 0.2594, Rg ≈ 1.787661, closure ≈ 0.352248, peak ≈ 0.279695.
+        let r_pressed = rd_to_r_params(0.3).unwrap();
+        let lf_pressed = GlottalPulseLfRdSpec { rd: 0.3, ..base }
+            .to_lf_spec()
+            .unwrap();
+        assert!((r_pressed.ra - 0.0044).abs() < 1e-12);
+        assert!((r_pressed.rk - 0.2594).abs() < 1e-12);
+        assert!((r_pressed.rg - 1.787_660_555_247).abs() < 1e-9);
+        assert!((lf_pressed.return_phase - 0.0044).abs() < 1e-12);
+        assert!((lf_pressed.closure_phase - 0.352_248).abs() < 1e-5);
+        assert!((lf_pressed.peak_phase - 0.279_695).abs() < 1e-5);
+
+        // Rd = 2.7 (breathy): Ra = 0.1196, Rk = 0.5426, Rg ≈ 0.980062, closure ≈ 0.786991, peak ≈ 0.510172.
+        let r_breathy = rd_to_r_params(2.7).unwrap();
+        let lf_breathy = GlottalPulseLfRdSpec { rd: 2.7, ..base }
+            .to_lf_spec()
+            .unwrap();
+        assert!((r_breathy.ra - 0.1196).abs() < 1e-12);
+        assert!((r_breathy.rk - 0.5426).abs() < 1e-12);
+        assert!((r_breathy.rg - 0.980_062_142_758).abs() < 1e-9);
+        assert!((lf_breathy.return_phase - 0.1196).abs() < 1e-12);
+        assert!((lf_breathy.closure_phase - 0.786_991).abs() < 1e-5);
+        assert!((lf_breathy.peak_phase - 0.510_172).abs() < 1e-5);
+    }
+
+    #[test]
+    fn rd_output_matches_direct_glottal_pulse_lf_with_converted_phase_parameters() {
+        let base = base_rd_spec();
+        for rd in [0.3, 0.7, 1.0, 1.7, 2.7] {
+            let rd_spec = GlottalPulseLfRdSpec {
+                rd,
+                frames: FrameCount::new(1_200),
+                phase_cycles: 0.125,
+                ..base
+            };
+            let direct_spec = rd_spec.to_lf_spec().unwrap();
+            let from_rd = glottal_pulse_lf_rd(rd_spec).unwrap();
+            let from_direct = glottal_pulse_lf(direct_spec).unwrap();
+            assert_eq!(from_rd, from_direct);
+        }
+    }
+
+    #[test]
+    fn higher_rd_increases_h1_minus_h2_monotonically() {
+        use crate::analysis::{AnalysisWindow, spectrum};
+        use functone_core::PositionedAudio;
+
+        let rate = sample_rate();
+        let fft_size = 16_384_usize;
+        // Exact bin fundamental: 40 cycles in 16,384 frames => 117.1875 Hz (zero leakage under rectangular window).
+        let h1_bin = 40_usize;
+        let h2_bin = 2 * h1_bin;
+        let f0_hz = h1_bin as f64 * rate.get() as f64 / fft_size as f64;
+
+        let rds = [0.3, 0.7, 1.0, 1.7, 2.7];
+        let mut h1_minus_h2_db = Vec::with_capacity(rds.len());
+        for rd in rds {
+            let buf = glottal_pulse_lf_rd(GlottalPulseLfRdSpec {
+                frequency_hz: f0_hz,
+                rd,
+                amplitude: Sample::ONE,
+                phase_cycles: 0.0,
+                frames: FrameCount::new(fft_size as u64),
+                sample_rate: rate,
+            })
+            .unwrap();
+            let audio = PositionedAudio::new(FramePosition::new(0), buf).unwrap();
+            let spec_data =
+                spectrum(&audio, rate, 0, None, fft_size, AnalysisWindow::Rectangular).unwrap();
+            let h1 = spec_data.magnitudes[h1_bin];
+            let h2 = spec_data.magnitudes[h2_bin];
+            assert!(h1 > 0.0 && h2 > 0.0);
+            h1_minus_h2_db.push(20.0 * (h1 / h2).log10());
+        }
+
+        for pair in h1_minus_h2_db.windows(2) {
+            assert!(
+                pair[1] > pair[0] + 2.0,
+                "expected H1-H2 (dB) to increase strictly with Rd: {h1_minus_h2_db:?}"
+            );
+        }
+        // Across Rd = 0.3..2.7 (delta = 2.4), Fant's slope ~11.1 dB/Rd predicts > 15 dB increase.
+        let total_rise = h1_minus_h2_db.last().unwrap() - h1_minus_h2_db.first().unwrap();
+        assert!(
+            total_rise > 15.0,
+            "expected large H1-H2 rise from Rd=0.3 to Rd=2.7, got {total_rise} dB ({h1_minus_h2_db:?})"
+        );
+    }
+
+    #[test]
+    fn rd_single_period_integral_is_near_zero_across_valid_range() {
+        // 120 Hz at 48 kHz => exact 400-frame period.
+        for rd in [0.3, 0.5, 0.8, 1.0, 1.4, 2.0, 2.7] {
+            let buf = glottal_pulse_lf_rd(GlottalPulseLfRdSpec {
+                rd,
+                ..base_rd_spec()
+            })
+            .unwrap();
+            let ch = buf.channel(0).unwrap();
+            let mean: f64 = ch.iter().map(|s| s.to_f64()).sum::<f64>() / ch.len() as f64;
+            assert!(
+                mean.abs() < 2e-3,
+                "expected near-zero period mean for Rd={rd}, got {mean}"
+            );
+        }
+    }
+
+    #[test]
+    fn rd_zero_frames_and_invalid_parameters_are_validated() {
+        let base = base_rd_spec();
+        let mut empty_spec = base;
+        empty_spec.frames = FrameCount::new(0);
+        let empty = glottal_pulse_lf_rd(empty_spec).unwrap();
+        assert_eq!(empty.channel_count(), 1);
+        assert_eq!(empty.frame_count(), 0);
+
+        empty_spec.rd = 0.2;
+        assert_eq!(
+            glottal_pulse_lf_rd(empty_spec),
+            Err(GlottalPulseLfRdError::InvalidRd)
+        );
+
+        for bad_rd in [
+            f64::NAN,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            -1.0,
+            0.0,
+            0.2999,
+            2.7001,
+            3.5,
+        ] {
+            let mut spec = base;
+            spec.rd = bad_rd;
+            assert_eq!(
+                glottal_pulse_lf_rd(spec),
+                Err(GlottalPulseLfRdError::InvalidRd)
+            );
+            assert_eq!(spec.to_lf_spec(), Err(GlottalPulseLfRdError::InvalidRd));
+        }
+
+        for bad_freq in [
+            f64::NAN,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            -10.0,
+            0.0,
+            24_000.0,
+            48_000.0,
+        ] {
+            let mut spec = base;
+            spec.frequency_hz = bad_freq;
+            assert_eq!(
+                glottal_pulse_lf_rd(spec),
+                Err(GlottalPulseLfRdError::InvalidFrequency)
+            );
+        }
+
+        for bad_phase in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            let mut spec = base;
+            spec.phase_cycles = bad_phase;
+            assert_eq!(
+                glottal_pulse_lf_rd(spec),
+                Err(GlottalPulseLfRdError::InvalidPhase)
+            );
+        }
+    }
+
+    #[test]
+    fn rd_graph_node_renders_is_pure_and_caches_by_all_parameters() {
+        let spec = base_rd_spec();
+        let mut graph = AudioGraph::default();
+        assert_eq!(
+            graph.add_node(1, AudioOp::GlottalPulseLfRd(spec), 1, 1),
+            Err(GraphError::InvalidPort)
+        );
+        graph
+            .add_node(1, AudioOp::GlottalPulseLfRd(spec), 0, 1)
+            .unwrap();
+        assert_eq!(
+            graph.intrinsic_reproducibility(1),
+            Ok(Reproducibility::Pure)
+        );
+        assert_eq!(
+            graph.effective_reproducibility((1, 0)),
+            Ok(Reproducibility::Pure)
+        );
+
+        let uncached = graph.render((1, 0)).unwrap();
+        assert_eq!(uncached.start(), FramePosition::new(0));
+        assert_eq!(uncached.buffer(), &glottal_pulse_lf_rd(spec).unwrap());
+
+        let mut cache = MemoryRenderCache::default();
+        let cached = graph
+            .render_cached((1, 0), spec.sample_rate, "native-v1", &mut cache)
+            .unwrap();
+        assert_eq!(*cached, *uncached);
+        let again = graph
+            .render_cached((1, 0), spec.sample_rate, "native-v1", &mut cache)
+            .unwrap();
+        assert_eq!(*again, *cached);
+        assert_eq!(cache.stats().hits, 1);
+        assert_eq!(cache.stats().renders, 1);
+
+        let before_env = cache.stats().renders;
+        graph
+            .render_cached((1, 0), spec.sample_rate, "native-v2", &mut cache)
+            .unwrap();
+        assert_eq!(cache.stats().renders, before_env + 1);
+
+        let variants = [
+            GlottalPulseLfRdSpec {
+                frequency_hz: 150.0,
+                ..spec
+            },
+            GlottalPulseLfRdSpec { rd: 1.5, ..spec },
+            GlottalPulseLfRdSpec {
+                amplitude: Sample::from_f64(0.5).unwrap(),
+                ..spec
+            },
+            GlottalPulseLfRdSpec {
+                phase_cycles: 0.25,
+                ..spec
+            },
+            GlottalPulseLfRdSpec {
+                frames: FrameCount::new(401),
+                ..spec
+            },
+            GlottalPulseLfRdSpec {
+                sample_rate: SampleRate::new(44_100).unwrap(),
+                ..spec
+            },
+        ];
+        for variant in variants {
+            let mut g = AudioGraph::default();
+            g.add_node(1, AudioOp::GlottalPulseLfRd(variant), 0, 1)
+                .unwrap();
+            let before = cache.stats().renders;
+            let rendered = g
+                .render_cached((1, 0), variant.sample_rate, "native-v1", &mut cache)
+                .unwrap();
+            assert_eq!(cache.stats().renders, before + 1);
+            assert_ne!(*rendered, *cached);
+        }
+
+        let mut bad = spec;
+        bad.rd = 3.0;
+        let mut bad_graph = AudioGraph::default();
+        bad_graph
+            .add_node(1, AudioOp::GlottalPulseLfRd(bad), 0, 1)
             .unwrap();
         assert_eq!(bad_graph.render((1, 0)), Err(GraphError::RenderFailure));
     }

@@ -51,7 +51,10 @@ pub use formant_synth::{
     Formant, FormantKeyframe, FormantSynthError, FormantSynthSpec, formant_synth,
 };
 pub use glottal_pulse::{GlottalPulseError, GlottalPulseSpec, glottal_pulse};
-pub use glottal_pulse_lf::{GlottalPulseLfError, GlottalPulseLfSpec, glottal_pulse_lf};
+pub use glottal_pulse_lf::{
+    GlottalPulseLfError, GlottalPulseLfRdError, GlottalPulseLfRdSpec, GlottalPulseLfSpec,
+    glottal_pulse_lf, glottal_pulse_lf_rd,
+};
 pub use granular::{GranularError, GranularSpec, granular};
 pub use inharmonic_additive::{
     InharmonicAdditiveError, InharmonicAdditiveSpec, inharmonic_additive,
@@ -480,6 +483,8 @@ pub enum AudioOp {
     GlottalPulse(GlottalPulseSpec),
     /// Liljencrants-Fant (LF) model glottal flow derivative mono source.
     GlottalPulseLf(GlottalPulseLfSpec),
+    /// Fant (1995) `Rd`-parameterized Liljencrants-Fant (LF) glottal flow derivative mono source.
+    GlottalPulseLfRd(GlottalPulseLfRdSpec),
     /// Glottal-source plus time-varying parallel formant resonator vowel synthesizer.
     FormantSynth(FormantSynthSpec),
     /// Inharmonic stiff-string damped additive mono synthesizer.
@@ -691,6 +696,15 @@ fn op_key(op: &AudioOp, rate: SampleRate) -> (&'static str, Vec<u8>) {
             p.extend_from_slice(&s.frames.get().to_le_bytes());
             p.extend_from_slice(&s.sample_rate.get().to_le_bytes());
             "dsp.glottal-pulse.lf.v1"
+        }
+        AudioOp::GlottalPulseLfRd(s) => {
+            p.extend_from_slice(&s.frequency_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.rd.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.amplitude.raw().to_le_bytes());
+            p.extend_from_slice(&s.phase_cycles.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.frames.get().to_le_bytes());
+            p.extend_from_slice(&s.sample_rate.get().to_le_bytes());
+            "dsp.glottal-pulse.lf-rd.v1"
         }
         AudioOp::FormantSynth(s) => {
             p.extend_from_slice(&s.frequency_hz.to_bits().to_le_bytes());
@@ -1041,6 +1055,7 @@ impl AudioGraph {
             | AudioOp::NoiseBand(_)
             | AudioOp::GlottalPulse(_)
             | AudioOp::GlottalPulseLf(_)
+            | AudioOp::GlottalPulseLfRd(_)
             | AudioOp::FormantSynth(_)
             | AudioOp::InharmonicAdditive(_)
             | AudioOp::ControlSource(_)
@@ -1182,6 +1197,7 @@ impl AudioGraph {
             | AudioOp::NoiseBand(_)
             | AudioOp::GlottalPulse(_)
             | AudioOp::GlottalPulseLf(_)
+            | AudioOp::GlottalPulseLfRd(_)
             | AudioOp::FormantSynth(_)
             | AudioOp::InharmonicAdditive(_)
             | AudioOp::ControlledSine(_)
@@ -1449,6 +1465,7 @@ impl AudioGraph {
                     AudioOp::NoiseBand(spec) => spec.sample_rate,
                     AudioOp::GlottalPulse(spec) => spec.sample_rate,
                     AudioOp::GlottalPulseLf(spec) => spec.sample_rate,
+                    AudioOp::GlottalPulseLfRd(spec) => spec.sample_rate,
                     AudioOp::FormantSynth(spec) => spec.sample_rate,
                     AudioOp::InharmonicAdditive(spec) => spec.sample_rate,
                     AudioOp::ControlledSine(spec) => spec.sample_rate,
@@ -1641,6 +1658,10 @@ fn render_audio_node(op: &AudioOp, args: &[SignalValue]) -> Result<PositionedAud
         ),
         AudioOp::GlottalPulseLf(spec) => positioned(
             glottal_pulse_lf(*spec).map_err(|_| GraphError::RenderFailure)?,
+            FramePosition::new(0),
+        ),
+        AudioOp::GlottalPulseLfRd(spec) => positioned(
+            glottal_pulse_lf_rd(*spec).map_err(|_| GraphError::RenderFailure)?,
             FramePosition::new(0),
         ),
         AudioOp::FormantSynth(spec) => positioned(
