@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
 
 pub mod analysis;
+pub mod bowed_string;
 pub mod chirplet;
 pub mod convolution;
 pub mod damped_sine;
@@ -31,6 +32,7 @@ pub use analysis::{
     AmplitudeDistributionData, AnalysisControlField, AnalysisData, AnalysisError, AnalysisKind,
     AnalysisNodeSpec, AnalysisWindow, LoudnessLayout, Measurement, PeakNormalizationInfo,
 };
+pub use bowed_string::{BowedStringError, BowedStringSpec, bowed_string};
 pub use chirplet::{ChirpletError, ChirpletSpec, chirplet};
 pub use convolution::{ConvolutionError, ConvolutionSpec, convolution};
 pub use damped_sine::{DampedSineError, DampedSineSpec, damped_sine};
@@ -454,6 +456,8 @@ pub enum AudioOp {
     Chirplet(ChirpletSpec),
     /// Karplus-Strong plucked string mono synthesizer.
     KarplusStrong(KarplusStrongSpec),
+    /// Bowed-string waveguide mono synthesizer.
+    BowedString(BowedStringSpec),
     /// Band-limited, exponentially decaying mono noise atom.
     NoiseBand(NoiseBandSpec),
     /// Rosenberg-model glottal flow pulse train mono source.
@@ -622,6 +626,17 @@ fn op_key(op: &AudioOp, rate: SampleRate) -> (&'static str, Vec<u8>) {
             p.extend_from_slice(&s.frames.get().to_le_bytes());
             p.extend_from_slice(&s.sample_rate.get().to_le_bytes());
             "dsp.karplus-strong.v1"
+        }
+        AudioOp::BowedString(s) => {
+            p.extend_from_slice(&s.frequency_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.bow_pressure.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.bow_velocity.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.damping.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.seed.to_le_bytes());
+            p.extend_from_slice(&s.amplitude.raw().to_le_bytes());
+            p.extend_from_slice(&s.frames.get().to_le_bytes());
+            p.extend_from_slice(&s.sample_rate.get().to_le_bytes());
+            "dsp.bowed-string.waveguide.v1"
         }
         AudioOp::NoiseBand(s) => {
             p.extend_from_slice(&s.center_frequency_hz.to_bits().to_le_bytes());
@@ -946,6 +961,7 @@ impl AudioGraph {
             | AudioOp::DampedSine(_)
             | AudioOp::Chirplet(_)
             | AudioOp::KarplusStrong(_)
+            | AudioOp::BowedString(_)
             | AudioOp::NoiseBand(_)
             | AudioOp::GlottalPulse(_)
             | AudioOp::GlottalPulseLf(_)
@@ -1072,6 +1088,7 @@ impl AudioGraph {
             | AudioOp::DampedSine(_)
             | AudioOp::Chirplet(_)
             | AudioOp::KarplusStrong(_)
+            | AudioOp::BowedString(_)
             | AudioOp::NoiseBand(_)
             | AudioOp::GlottalPulse(_)
             | AudioOp::GlottalPulseLf(_)
@@ -1331,6 +1348,7 @@ impl AudioGraph {
                     AudioOp::DampedSine(spec) => spec.sample_rate,
                     AudioOp::Chirplet(spec) => spec.sample_rate,
                     AudioOp::KarplusStrong(spec) => spec.sample_rate,
+                    AudioOp::BowedString(spec) => spec.sample_rate,
                     AudioOp::NoiseBand(spec) => spec.sample_rate,
                     AudioOp::GlottalPulse(spec) => spec.sample_rate,
                     AudioOp::GlottalPulseLf(spec) => spec.sample_rate,
@@ -1504,6 +1522,10 @@ fn render_audio_node(op: &AudioOp, args: &[SignalValue]) -> Result<PositionedAud
         ),
         AudioOp::KarplusStrong(spec) => positioned(
             karplus_strong(*spec).map_err(|_| GraphError::RenderFailure)?,
+            FramePosition::new(0),
+        ),
+        AudioOp::BowedString(spec) => positioned(
+            bowed_string(*spec).map_err(|_| GraphError::RenderFailure)?,
             FramePosition::new(0),
         ),
         AudioOp::NoiseBand(spec) => positioned(
