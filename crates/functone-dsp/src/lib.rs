@@ -20,6 +20,7 @@ pub mod inharmonic_additive;
 pub mod karplus_strong;
 pub mod modulated_delay;
 pub mod noise_band;
+pub mod paul_stretch;
 pub mod pitch_shift;
 pub mod resampler;
 pub mod resonator_bank;
@@ -50,6 +51,7 @@ pub use inharmonic_additive::{
 pub use karplus_strong::{KarplusStrongError, KarplusStrongSpec, karplus_strong};
 pub use modulated_delay::{ModulatedDelayError, ModulatedDelaySpec, modulated_delay};
 pub use noise_band::{NoiseBandError, NoiseBandSpec, noise_band};
+pub use paul_stretch::{PaulStretchError, PaulStretchSpec, paul_stretch};
 pub use pitch_shift::{PitchShiftError, PitchShiftSpec, pitch_shift};
 pub use resampler::{ResamplerError, ResamplerSpec, resampler};
 pub use resonator_bank::{ResonatorBankError, ResonatorBankSpec, ResonatorMode, resonator_bank};
@@ -501,6 +503,7 @@ pub enum AudioOp {
     PitchShift(PitchShiftSpec),
     Granular(GranularSpec),
     SpectralFreeze(SpectralFreezeSpec),
+    PaulStretch(PaulStretchSpec),
     RotarySpeaker(RotarySpeakerSpec),
     /// Inputs: signal Audio, then impulse-response Audio.
     Convolution(ConvolutionSpec),
@@ -843,6 +846,13 @@ fn op_key(op: &AudioOp, rate: SampleRate) -> (&'static str, Vec<u8>) {
             p.extend_from_slice(&spec.sample_rate.get().to_le_bytes());
             "dsp.spectral-freeze.stft.v1"
         }
+        AudioOp::PaulStretch(spec) => {
+            p.extend_from_slice(&spec.stretch.to_bits().to_le_bytes());
+            p.extend_from_slice(&(spec.window_frames as u64).to_le_bytes());
+            p.extend_from_slice(&spec.seed.to_le_bytes());
+            p.extend_from_slice(&spec.sample_rate.get().to_le_bytes());
+            "dsp.paul-stretch.v1"
+        }
         AudioOp::RotarySpeaker(spec) => {
             p.extend_from_slice(&spec.horn_rate_hz.to_bits().to_le_bytes());
             p.extend_from_slice(&spec.drum_rate_hz.to_bits().to_le_bytes());
@@ -994,6 +1004,7 @@ impl AudioGraph {
             | AudioOp::PitchShift(_)
             | AudioOp::Granular(_)
             | AudioOp::SpectralFreeze(_)
+            | AudioOp::PaulStretch(_)
             | AudioOp::RotarySpeaker(_)
             | AudioOp::Waveshaper(_) => Some(1),
             AudioOp::Convolution(_) | AudioOp::Vocoder(_) => Some(2),
@@ -1054,6 +1065,7 @@ impl AudioGraph {
             | AudioOp::PitchShift(_)
             | AudioOp::Granular(_)
             | AudioOp::SpectralFreeze(_)
+            | AudioOp::PaulStretch(_)
             | AudioOp::RotarySpeaker(_)
             | AudioOp::Waveshaper(_) => {
                 vec![PortType::Audio]
@@ -1122,6 +1134,7 @@ impl AudioGraph {
             | AudioOp::PitchShift(_)
             | AudioOp::Granular(_)
             | AudioOp::SpectralFreeze(_)
+            | AudioOp::PaulStretch(_)
             | AudioOp::RotarySpeaker(_)
             | AudioOp::Convolution(_)
             | AudioOp::Vocoder(_)
@@ -1380,6 +1393,7 @@ impl AudioGraph {
                     AudioOp::RotarySpeaker(spec) => spec.sample_rate,
                     AudioOp::Granular(spec) => spec.sample_rate,
                     AudioOp::SpectralFreeze(spec) => spec.sample_rate,
+                    AudioOp::PaulStretch(spec) => spec.sample_rate,
                     AudioOp::Vocoder(spec) => spec.sample_rate,
                     _ => SampleRate::new(1).expect("positive sample rate"),
                 });
@@ -1693,6 +1707,13 @@ fn render_audio_node(op: &AudioOp, args: &[SignalValue]) -> Result<PositionedAud
             let input = audio_arg(args, 0)?;
             positioned(
                 spectral_freeze(input.buffer(), *spec).map_err(|_| GraphError::RenderFailure)?,
+                input.start(),
+            )
+        }
+        AudioOp::PaulStretch(spec) => {
+            let input = audio_arg(args, 0)?;
+            positioned(
+                paul_stretch(input.buffer(), *spec).map_err(|_| GraphError::RenderFailure)?,
                 input.start(),
             )
         }
