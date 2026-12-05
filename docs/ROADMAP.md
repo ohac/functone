@@ -202,7 +202,9 @@ new formal roadmap milestones:
      - H.3d.3 — Tuning Definition (complete): Project-owned common tuning
        fields and a mutually exclusive equal-divisions/ordered-ratios model;
        semantic validation and Runtime conversion remain later work.
-     - H.3d.4 — Tempo Map Definition (not started).
+     - H.3d.4 — Tempo Map Definition (complete): Project-owned Rational base
+       BPM and ordered tempo-change definitions; validation and time
+       conversion remain later work.
      - H.3d.5 — Time and Duration review (not started).
      - H.3d.6 — Integration and completion (not started).
    - H.3e — Sequence Definitions, Events and Instances.
@@ -222,7 +224,7 @@ new formal roadmap milestones:
    fixture and confirm supported native/portable behavior.
 
 H.1, H.2, H.3a, H.3b, and all of H.3c (H.3c.1–H.3c.5c) are complete.
-H.3d.1–H.3d.3 are complete. H.3d.4–H.3i and later steps remain out of scope
+H.3d.1–H.3d.4 are complete. H.3d.5–H.3i and later steps remain out of scope
 until separately started.
 H completion does not by itself freeze Project Format v1 or complete M5.1
 Runtime/host integration.

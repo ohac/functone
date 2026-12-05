@@ -1687,6 +1687,18 @@ everywhere. Beat zero is absolute time zero. Existing TempoMap behavior uses
 Rational segment integration and nearest-even rounding for its integer frame
 result, and is Exact.
 
+The Project Model represents these existing fields as
+`model::TempoMapDefinition { name, description, base_bpm, changes }` and
+`model::TempoChange { at, bpm }`. Both Project types reuse `Rational`; the map
+ID remains the containing definition-map key, and sample rate remains in
+Project settings. These are Rust model types, not a JSON format change or the
+Runtime `TempoMap`/`TempoChange`. They retain optional strings exactly, empty
+or out-of-order change lists, repeated positions, redundant entries, and
+non-positive BPM values for later validation. They do not sort, remove, or
+resolve changes. The existing read rule (omitted `changes` equals empty) and
+canonical write rule (always emit `changes`) belong to the future Reader and
+Serializer.
+
 ### Time Position
 
 An absolute Placement uses a tagged Time Position. Canonical field order puts
@@ -4212,8 +4224,11 @@ H.3d.1 implements Project-owned `Pitch` and `Ratio` storage; H.3d.2 adds
 exact numeric comparison while preserving their stored numeric kind and Model
 Equality; H.3d.3 implements the Project Tuning Definition and its scale
 variants while preserving the existing flat JSON tagged union. These stages
-do not implement semantic validation. H.3d.4–H.3d.6 and H.3e–H.3i add the
-remaining domain model structures and Project integration.
+do not implement semantic validation. H.3d.4 implements the Project
+`TempoMapDefinition`/`TempoChange` types without sample rate or Runtime time
+conversion, and preserves the existing `base_bpm`/`changes` JSON structure.
+H.3d.5–H.3d.6 and H.3e–H.3i add the remaining domain model structures and
+Project integration.
 The existing core, DSP and sequence crates currently expose component-local
 error enums and `Result` failures (for example `GraphError`, `AnalysisError`,
 `WavError`, `TempoError` and `SequenceError`); they do not provide this shared

@@ -33,8 +33,10 @@ Before project milestones:
   `Pitch` and `Ratio` value enums; H.3d.2 implements exact cross-variant Ratio
   comparison. H.3d.3 implements the Project Tuning Definition and scale-form
   types while preserving the current JSON representation and deferring
-  semantic validation and Runtime conversion. H.3d.4–H.3d.6 remain
-  outstanding for Tempo Map Definition, time/duration review, and integration.
+  semantic validation and Runtime conversion. H.3d.4 implements the
+  Project Tempo Map definition and ordered-change types without validation
+  or time conversion. H.3d.5–H.3d.6 remain outstanding for time/duration
+  review and integration.
   Structural and semantic validation remain H.5–H.7.
 - Multi-output Runtime session API for a Target, including same-session
   Impure output sharing and failure propagation.

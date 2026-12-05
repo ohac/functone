@@ -1532,5 +1532,13 @@
   `ParameterDefinition` trait convention (`Debug`, `Clone`, `PartialEq`, and
   `Eq`, without `Hash`). The Project definition ID remains the enclosing map
   key; this choice does not establish or constrain a persistent content-hash
-  scheme. Runtime Tuning and semantic validation are unchanged. H.3d.4–H.3d.6
-  remain outstanding.
+  scheme. Runtime Tuning and semantic validation are unchanged.
+- H.3d.4 implements Project-owned `TempoMapDefinition` and `TempoChange`
+  values. `Rational` is reused for both BPM and beat position; authored change
+  order, equal positions, redundant entries, optional metadata, and empty
+  changes are preserved. The definition does not include a map ID or sample
+  rate, and it is independent of Runtime `TempoMap`. The named definition
+  follows `ParameterDefinition` and `TuningDefinition` by deriving
+  `Debug`/`Clone`/`PartialEq`/`Eq` without `Hash`; `TempoChange` is a small
+  value deriving `Debug`/`Clone`/`Copy`/`PartialEq`/`Eq`/`Hash`. No
+  validation, BPM lookup, or time conversion is added. H.3d.5–H.3d.6 remain.

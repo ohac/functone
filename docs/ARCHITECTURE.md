@@ -103,8 +103,11 @@ Project-owned `TuningDefinition` and the `TuningScale::{EqualDivisions,
 Ratios}` tagged-union model. The Rust `scale` field maps to the existing flat
 JSON `kind` form and does not add a JSON field. It retains authored values
 without semantic validation or equal-division expansion; Runtime conversion
-remains separate. H.3d.4–H.3d.6 Tempo Map definitions, time/duration review,
-and integration remain future work.
+remains separate. H.3d.4 implements Project-owned `TempoMapDefinition` and
+`TempoChange` values with Rational BPM/beat positions, ordered changes,
+optional metadata, and no embedded sample rate. It preserves authored change
+order and representable invalid states without Runtime time conversion.
+H.3d.5–H.3d.6 time/duration review and integration remain future work.
 
 Asset Definitions identify external Project inputs by logical ID and
 Project-relative path; optional SHA-256 File Hash pins raw file bytes. File

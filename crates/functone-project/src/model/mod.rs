@@ -85,6 +85,7 @@ mod pitch;
 mod port_type;
 mod project;
 mod reference;
+mod tempo;
 mod time;
 mod tuning;
 
@@ -104,6 +105,7 @@ pub use pitch::{Pitch, Ratio};
 pub use port_type::{AnalysisKind, AnalysisKindError, PortType};
 pub use project::{PROJECT_FORMAT_VERSION, ProjectDefaults, ProjectMetadata, ProjectSettings};
 pub use reference::NodeOutputRef;
+pub use tempo::{TempoChange, TempoMapDefinition};
 pub use time::{TimePosition, TimeRange};
 pub use tuning::{TuningDefinition, TuningScale};
 

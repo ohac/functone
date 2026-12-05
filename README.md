@@ -236,12 +236,14 @@ constraints and declarations, plus their integration review. Project
 aggregation, Reader, validation and canonical writing remain future work.
 H.3d.1 adds Project-owned Pitch and Ratio value types, H.3d.2 adds exact
 numeric comparison, and H.3d.3 adds Project-owned Tuning definitions while
-preserving the existing flat JSON tagged union. H.3d.4–H.3d.6 (Tempo Map
-definitions, time/duration review, and integration) remain future work.
+preserving the existing flat JSON tagged union. H.3d.4 adds Project-owned
+Tempo Map definitions while preserving the JSON fields and ordered changes;
+H.3d.5–H.3d.6 (time/duration review and integration) remain future work.
 Recorded H.3c layouts are indexed in
 [H3C_MODEL_LAYOUT.md](docs/H3C_MODEL_LAYOUT.md); H.3d.1 and H.3d.3 layout
 measurements are recorded in [H3D1_MODEL_LAYOUT.md](docs/H3D1_MODEL_LAYOUT.md)
-and [H3D3_MODEL_LAYOUT.md](docs/H3D3_MODEL_LAYOUT.md).
+and [H3D3_MODEL_LAYOUT.md](docs/H3D3_MODEL_LAYOUT.md); H.3d.4 measurements
+are recorded in [H3D4_MODEL_LAYOUT.md](docs/H3D4_MODEL_LAYOUT.md).
 The same document specifies validation and savability separately from
 dependency-scoped rendering, export and publication. Semantic errors in known
 Project structures are retained for editing. H.2a parses JSON documents but

@@ -3392,3 +3392,213 @@ fn parameter_definition_clone_copies_owned_fields_independently() {
         )]))
     );
 }
+
+#[test]
+fn tempo_map_definition_retains_authored_changes_and_rational_values() {
+    use crate::model::{TempoChange, TempoMapDefinition};
+
+    let changes = vec![
+        TempoChange {
+            at: Rational::new(3, 2).unwrap(),
+            bpm: Rational::new(121, 2).unwrap(),
+        },
+        TempoChange {
+            at: Rational::new(-1, 2).unwrap(),
+            bpm: Rational::new(0, 1).unwrap(),
+        },
+        TempoChange {
+            at: Rational::zero(),
+            bpm: Rational::new(-60, 1).unwrap(),
+        },
+        TempoChange {
+            at: Rational::new(3, 2).unwrap(),
+            bpm: Rational::new(121, 2).unwrap(),
+        },
+        TempoChange {
+            at: Rational::new(4, 1).unwrap(),
+            bpm: Rational::new(121, 2).unwrap(),
+        },
+    ];
+    let definition = TempoMapDefinition {
+        name: Some(String::new()),
+        description: Some("  authored\nmap  ".to_owned()),
+        base_bpm: Rational::new(-120, 1).unwrap(),
+        changes: changes.clone(),
+    };
+
+    assert_eq!(definition.name.as_deref(), Some(""));
+    assert_eq!(definition.description.as_deref(), Some("  authored\nmap  "));
+    assert_eq!(definition.base_bpm, Rational::new(-120, 1).unwrap());
+    assert_eq!(definition.changes, changes);
+    assert_eq!(definition.changes[0].at, Rational::new(3, 2).unwrap());
+    assert_eq!(definition.changes[1].at, Rational::new(-1, 2).unwrap());
+    assert_eq!(definition.changes[2].at, Rational::zero());
+    assert_eq!(definition.changes[0], definition.changes[3]);
+    assert_eq!(definition.changes[3].bpm, definition.changes[4].bpm);
+
+    let fixed = TempoMapDefinition {
+        name: None,
+        description: None,
+        base_bpm: Rational::new(120, 1).unwrap(),
+        changes: Vec::new(),
+    };
+    assert!(fixed.changes.is_empty());
+    assert_ne!(fixed.name, Some(String::new()));
+}
+
+#[test]
+fn tempo_map_definition_preserves_rational_extremes_and_invalid_values() {
+    use crate::model::{TempoChange, TempoMapDefinition};
+
+    let minimum = Rational::new(i64::MIN, u64::MAX).unwrap();
+    let maximum = Rational::new(i64::MAX, u64::MAX).unwrap();
+    let definition = TempoMapDefinition {
+        name: None,
+        description: None,
+        base_bpm: minimum,
+        changes: vec![
+            TempoChange {
+                at: minimum,
+                bpm: Rational::zero(),
+            },
+            TempoChange {
+                at: maximum,
+                bpm: Rational::new(-1, u64::MAX).unwrap(),
+            },
+        ],
+    };
+
+    assert_eq!(definition.base_bpm, minimum);
+    assert_eq!(definition.changes[0].at, minimum);
+    assert_eq!(definition.changes[0].bpm, Rational::zero());
+    assert_eq!(definition.changes[1].at, maximum);
+    assert_eq!(
+        definition.changes[1].bpm,
+        Rational::new(-1, u64::MAX).unwrap()
+    );
+}
+
+#[test]
+fn tempo_model_equality_and_clone_preserve_order_and_authored_fields() {
+    use crate::model::{TempoChange, TempoMapDefinition};
+
+    let first = TempoChange {
+        at: Rational::new(-1, 2).unwrap(),
+        bpm: Rational::new(90, 1).unwrap(),
+    };
+    let second = TempoChange {
+        at: Rational::new(3, 2).unwrap(),
+        bpm: Rational::new(120, 1).unwrap(),
+    };
+    let base = TempoMapDefinition {
+        name: None,
+        description: None,
+        base_bpm: Rational::new(100, 1).unwrap(),
+        changes: vec![first, second],
+    };
+    assert_eq!(base, base.clone());
+    assert_ne!(
+        base,
+        TempoMapDefinition {
+            name: Some(String::new()),
+            ..base.clone()
+        }
+    );
+    assert_ne!(
+        base,
+        TempoMapDefinition {
+            name: Some("Name".to_owned()),
+            ..base.clone()
+        }
+    );
+    assert_ne!(
+        base,
+        TempoMapDefinition {
+            description: Some("Description".to_owned()),
+            ..base.clone()
+        }
+    );
+    assert_ne!(
+        base,
+        TempoMapDefinition {
+            base_bpm: Rational::new(101, 1).unwrap(),
+            ..base.clone()
+        }
+    );
+
+    let mut different_at = base.clone();
+    different_at.changes[0].at = Rational::new(-3, 2).unwrap();
+    assert_ne!(base, different_at);
+
+    let mut different_bpm = base.clone();
+    different_bpm.changes[0].bpm = Rational::new(91, 1).unwrap();
+    assert_ne!(base, different_bpm);
+
+    let reversed = TempoMapDefinition {
+        changes: vec![second, first],
+        ..base.clone()
+    };
+    assert_ne!(base, reversed);
+
+    let with_redundant_change = TempoMapDefinition {
+        changes: vec![first, second, second],
+        ..base.clone()
+    };
+    assert_ne!(base, with_redundant_change);
+
+    let equivalent_rational = TempoMapDefinition {
+        base_bpm: Rational::new(200, 2).unwrap(),
+        changes: vec![
+            TempoChange {
+                at: Rational::new(-2, 4).unwrap(),
+                bpm: Rational::new(180, 2).unwrap(),
+            },
+            TempoChange {
+                at: Rational::new(6, 4).unwrap(),
+                bpm: Rational::new(240, 2).unwrap(),
+            },
+        ],
+        ..base.clone()
+    };
+    assert_eq!(base, equivalent_rational);
+
+    let mut clone = base.clone();
+    clone.name = Some("Edited clone".to_owned());
+    clone.changes[0].bpm = Rational::new(60, 1).unwrap();
+    clone.changes.push(TempoChange {
+        at: Rational::new(8, 1).unwrap(),
+        bpm: Rational::new(80, 1).unwrap(),
+    });
+    assert!(base.name.is_none());
+    assert_eq!(base.changes.len(), 2);
+    assert_eq!(base.changes[0].bpm, Rational::new(90, 1).unwrap());
+}
+
+#[test]
+fn tempo_change_copy_hash_and_rational_equality_contracts_hold() {
+    use crate::model::TempoChange;
+    use core::hash::{Hash, Hasher};
+    use std::collections::hash_map::DefaultHasher;
+
+    fn assert_copy<T: Copy>() {}
+    fn hash<T: Hash>(value: &T) -> u64 {
+        let mut hasher = DefaultHasher::new();
+        value.hash(&mut hasher);
+        hasher.finish()
+    }
+
+    assert_copy::<TempoChange>();
+    let reduced = TempoChange {
+        at: Rational::new(-1, 2).unwrap(),
+        bpm: Rational::new(120, 1).unwrap(),
+    };
+    let equivalent = TempoChange {
+        at: Rational::new(-2, 4).unwrap(),
+        bpm: Rational::new(240, 2).unwrap(),
+    };
+    assert_eq!(reduced, equivalent);
+    assert_eq!(hash(&reduced), hash(&equivalent));
+
+    let copied = reduced;
+    assert_eq!(copied, reduced);
+}
