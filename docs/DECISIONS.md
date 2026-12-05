@@ -1609,4 +1609,7 @@
   resolution, acyclicity, and resource-limit preconditions. No production Map,
   resolver, provenance type, resource limit, or memory optimization was
   introduced. Native/WASI workload results and limitations are recorded in
-  `H3E_MODEL_LAYOUT.md`; H.3e.6 remains separate integration work.
+  `H3E_MODEL_LAYOUT.md`. H.3e.6 adds a public-API integration test and final
+  compatibility review, recorded in `H3E_COMPLETION.md`. H.3e.1–.6 and H.3e
+  are complete; resolution, validation, expansion, and Runtime conversion
+  remain later work.

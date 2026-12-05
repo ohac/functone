@@ -257,7 +257,11 @@ H.3e.1 implements the Project-owned `NoteEvent`, H.3e.2 implements
 `SequenceInstance`, H.3e.3 implements `SequenceDefaults`, and H.3e.4
 implements `SequenceDefinition`; H.3e.5 completes the hierarchy/layout
 review (see [H3E_HIERARCHY_REVIEW.md](docs/H3E_HIERARCHY_REVIEW.md) and
-[H3E_MODEL_LAYOUT.md](docs/H3E_MODEL_LAYOUT.md)). H.3e.6 remains future work.
+[H3E_MODEL_LAYOUT.md](docs/H3E_MODEL_LAYOUT.md)); H.3e.6 adds the public API
+integration and final review (see [H3E_COMPLETION.md](docs/H3E_COMPLETION.md)).
+H.3e is complete as a Project-owned value model; resolution, validation,
+serialization, hierarchy expansion, and Runtime conversion remain future
+work.
 Recorded H.3c layouts are indexed in
 [H3C_MODEL_LAYOUT.md](docs/H3C_MODEL_LAYOUT.md); H.3d.1 and H.3d.3 layout
 measurements are recorded in [H3D1_MODEL_LAYOUT.md](docs/H3D1_MODEL_LAYOUT.md)

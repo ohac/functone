@@ -4291,8 +4291,11 @@ Duration type. Its inventory and implementation boundary notes are recorded
 in `H3D5_TIME_AND_DURATION_REVIEW.md`. H.3d.6 completes the Musical
 Foundations cross-model review and layout record; its result is documented in
 `H3D_COMPLETION.md`. H.3e.1–.5 implement and review the Sequence Model
-values; H.3e.6 remains integration work. H.3f–H.3i add the remaining domain
-model structures and Project integration.
+values; H.3e.6 adds its public-API integration test and final compatibility
+review, recorded in `H3E_COMPLETION.md`. H.3e is complete as a Project-owned
+value model. H.3f–H.3i add the remaining domain model structures and Project
+integration; Reader, Serializer, validation, and Runtime expansion remain
+later work.
 The existing core, DSP and sequence crates currently expose component-local
 error enums and `Result` failures (for example `GraphError`, `AnalysisError`,
 `WavError`, `TempoError` and `SequenceError`); they do not provide this shared

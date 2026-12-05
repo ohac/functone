@@ -135,7 +135,11 @@ cycles do not make Rust values recursively own one another. The specified
 source IDs, instance path, and runtime-generated repeat indices are sufficient
 for expansion provenance under the existing uniqueness/resolution/acyclicity
 preconditions. A production Sequence map, resolver, semantic checks,
-expansion, and Runtime resource limits remain unimplemented.
+expansion, and Runtime resource limits remain unimplemented. H.3e.6 composes
+the public H.3d and H.3e values in an integration test and records the final
+review in [`H3E_COMPLETION.md`](H3E_COMPLETION.md); the Project-owned sequence
+value model is complete, while the surrounding Project and execution layers
+remain future work.
 
 Asset Definitions identify external Project inputs by logical ID and
 Project-relative path; optional SHA-256 File Hash pins raw file bytes. File
