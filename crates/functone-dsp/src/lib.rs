@@ -12,6 +12,7 @@ pub mod chirplet;
 pub mod convolution;
 pub mod damped_sine;
 pub mod delay;
+pub mod fdn_reverb;
 pub mod formant_shift;
 pub mod formant_synth;
 pub mod glottal_pulse;
@@ -40,6 +41,7 @@ pub use chirplet::{ChirpletError, ChirpletSpec, chirplet};
 pub use convolution::{ConvolutionError, ConvolutionSpec, convolution};
 pub use damped_sine::{DampedSineError, DampedSineSpec, damped_sine};
 pub use delay::{DelayError, DelaySpec, delay};
+pub use fdn_reverb::{FdnReverbError, FdnReverbSpec, fdn_reverb};
 pub use formant_shift::{FormantShiftError, FormantShiftSpec, formant_shift};
 pub use formant_synth::{
     Formant, FormantKeyframe, FormantSynthError, FormantSynthSpec, formant_synth,
@@ -499,6 +501,7 @@ pub enum AudioOp {
     Delay(DelaySpec),
     ModulatedDelay(ModulatedDelaySpec),
     Reverb(ReverbSpec),
+    FdnReverb(FdnReverbSpec),
     ReverseReverb(ReverseReverbSpec),
     ResonatorBank(ResonatorBankSpec),
     Resampler(ResamplerSpec),
@@ -805,6 +808,14 @@ fn op_key(op: &AudioOp, rate: SampleRate) -> (&'static str, Vec<u8>) {
             p.extend_from_slice(&spec.sample_rate.get().to_le_bytes());
             "dsp.reverb.freeverb.v1"
         }
+        AudioOp::FdnReverb(spec) => {
+            p.extend_from_slice(&spec.decay_seconds.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.damping.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.size.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.mix.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.sample_rate.get().to_le_bytes());
+            "dsp.fdn-reverb.hadamard8.v1"
+        }
         AudioOp::ReverseReverb(spec) => {
             p.extend_from_slice(&spec.room_size.to_bits().to_le_bytes());
             p.extend_from_slice(&spec.damping.to_bits().to_le_bytes());
@@ -1007,6 +1018,7 @@ impl AudioGraph {
             | AudioOp::Delay(_)
             | AudioOp::ModulatedDelay(_)
             | AudioOp::Reverb(_)
+            | AudioOp::FdnReverb(_)
             | AudioOp::ReverseReverb(_)
             | AudioOp::ResonatorBank(_)
             | AudioOp::Resampler(_)
@@ -1069,6 +1081,7 @@ impl AudioGraph {
             | AudioOp::Delay(_)
             | AudioOp::ModulatedDelay(_)
             | AudioOp::Reverb(_)
+            | AudioOp::FdnReverb(_)
             | AudioOp::ReverseReverb(_)
             | AudioOp::ResonatorBank(_)
             | AudioOp::Resampler(_)
@@ -1139,6 +1152,7 @@ impl AudioGraph {
             | AudioOp::Delay(_)
             | AudioOp::ModulatedDelay(_)
             | AudioOp::Reverb(_)
+            | AudioOp::FdnReverb(_)
             | AudioOp::ReverseReverb(_)
             | AudioOp::ResonatorBank(_)
             | AudioOp::Resampler(_)
@@ -1400,6 +1414,7 @@ impl AudioGraph {
                     AudioOp::Delay(spec) => spec.sample_rate,
                     AudioOp::ModulatedDelay(spec) => spec.sample_rate,
                     AudioOp::Reverb(spec) => spec.sample_rate,
+                    AudioOp::FdnReverb(spec) => spec.sample_rate,
                     AudioOp::ReverseReverb(spec) => spec.sample_rate,
                     AudioOp::ResonatorBank(spec) => spec.sample_rate,
                     AudioOp::RotarySpeaker(spec) => spec.sample_rate,
@@ -1678,6 +1693,13 @@ fn render_audio_node(op: &AudioOp, args: &[SignalValue]) -> Result<PositionedAud
             let input = audio_arg(args, 0)?;
             positioned(
                 reverb(input.buffer(), *spec).map_err(|_| GraphError::RenderFailure)?,
+                input.start(),
+            )
+        }
+        AudioOp::FdnReverb(spec) => {
+            let input = audio_arg(args, 0)?;
+            positioned(
+                fdn_reverb(input.buffer(), *spec).map_err(|_| GraphError::RenderFailure)?,
                 input.start(),
             )
         }
