@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
 
 pub mod analysis;
+pub mod chirplet;
 pub mod convolution;
 pub mod damped_sine;
 pub mod delay;
@@ -18,6 +19,7 @@ pub use analysis::{
     AmplitudeDistributionData, AnalysisControlField, AnalysisData, AnalysisError, AnalysisKind,
     AnalysisNodeSpec, AnalysisWindow, LoudnessLayout, Measurement, PeakNormalizationInfo,
 };
+pub use chirplet::{ChirpletError, ChirpletSpec, chirplet};
 pub use convolution::{ConvolutionError, ConvolutionSpec, convolution};
 pub use damped_sine::{DampedSineError, DampedSineSpec, damped_sine};
 pub use delay::{DelayError, DelaySpec, delay};
@@ -420,6 +422,8 @@ pub enum AudioOp {
     Sine(SineSpec),
     /// Exponentially damped mono sine wave atom.
     DampedSine(DampedSineSpec),
+    /// Exponentially damped mono sine wave atom with linear frequency sweep.
+    Chirplet(ChirpletSpec),
     /// Karplus-Strong plucked string mono synthesizer.
     KarplusStrong(KarplusStrongSpec),
     /// Emits a Control output without allocating a per-frame array for constants.
@@ -552,6 +556,16 @@ fn op_key(op: &AudioOp, rate: SampleRate) -> (&'static str, Vec<u8>) {
             p.extend_from_slice(&s.sample_rate.get().to_le_bytes());
             p.extend_from_slice(&s.phase_cycles.to_bits().to_le_bytes());
             "dsp.damped-sine.v1"
+        }
+        AudioOp::Chirplet(s) => {
+            p.extend_from_slice(&s.start_frequency_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.end_frequency_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.damping_rate_per_second.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.amplitude.raw().to_le_bytes());
+            p.extend_from_slice(&s.frames.get().to_le_bytes());
+            p.extend_from_slice(&s.sample_rate.get().to_le_bytes());
+            p.extend_from_slice(&s.phase_cycles.to_bits().to_le_bytes());
+            "dsp.chirplet.v1"
         }
         AudioOp::KarplusStrong(s) => {
             p.extend_from_slice(&s.frequency_hz.to_bits().to_le_bytes());
@@ -764,6 +778,7 @@ impl AudioGraph {
             | AudioOp::SourceWithReproducibility(_, _)
             | AudioOp::Sine(_)
             | AudioOp::DampedSine(_)
+            | AudioOp::Chirplet(_)
             | AudioOp::KarplusStrong(_)
             | AudioOp::ControlSource(_)
             | AudioOp::Noise { .. } => Some(0),
@@ -872,6 +887,7 @@ impl AudioGraph {
             AudioOp::SourceWithReproducibility(_, r) => *r,
             AudioOp::Sine(_)
             | AudioOp::DampedSine(_)
+            | AudioOp::Chirplet(_)
             | AudioOp::KarplusStrong(_)
             | AudioOp::ControlledSine(_)
             | AudioOp::Additive(_)
@@ -1118,6 +1134,7 @@ impl AudioGraph {
                 .unwrap_or_else(|| match &node.op {
                     AudioOp::Sine(spec) => spec.sample_rate,
                     AudioOp::DampedSine(spec) => spec.sample_rate,
+                    AudioOp::Chirplet(spec) => spec.sample_rate,
                     AudioOp::KarplusStrong(spec) => spec.sample_rate,
                     AudioOp::ControlledSine(spec) => spec.sample_rate,
                     AudioOp::Additive(spec) => spec.sample_rate,
@@ -1274,6 +1291,10 @@ fn render_audio_node(op: &AudioOp, args: &[SignalValue]) -> Result<PositionedAud
         ),
         AudioOp::DampedSine(spec) => positioned(
             damped_sine(*spec).map_err(|_| GraphError::RenderFailure)?,
+            FramePosition::new(0),
+        ),
+        AudioOp::Chirplet(spec) => positioned(
+            chirplet(*spec).map_err(|_| GraphError::RenderFailure)?,
             FramePosition::new(0),
         ),
         AudioOp::KarplusStrong(spec) => positioned(
