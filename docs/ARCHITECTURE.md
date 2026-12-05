@@ -107,7 +107,11 @@ remains separate. H.3d.4 implements Project-owned `TempoMapDefinition` and
 `TempoChange` values with Rational BPM/beat positions, ordered changes,
 optional metadata, and no embedded sample rate. It preserves authored change
 order and representable invalid states without Runtime time conversion.
-H.3d.5–H.3d.6 time/duration review and integration remain future work.
+H.3d.5 reviews the existing time-coordinate and range types, confirms the
+Rational relative beat/duration policy, and adds no Model types or conversion
+logic. Its detailed findings are recorded in
+[`H3D5_TIME_AND_DURATION_REVIEW.md`](H3D5_TIME_AND_DURATION_REVIEW.md).
+H.3d.6 integration remains future work.
 
 Asset Definitions identify external Project inputs by logical ID and
 Project-relative path; optional SHA-256 File Hash pins raw file bytes. File
@@ -229,6 +233,14 @@ absolute endpoints. No intermediate frame rounding or implicit map
 reinterpretation is allowed. `TempoMap::frame_at()` currently exposes only a
 rounded frame, so an exact unrounded coordinate API may be needed; the runtime
 API change is not implemented.
+
+H.3d.5 reviewed the existing Project `TimePosition` and `TimeRange` against
+these rules. Absolute Frame/Seconds/Beat coordinates stay distinct from
+Sequence-relative Rational beats, lengths, Note Durations and Gates. The
+Project Model adds no generic Duration enum or BPM/beat-offset newtype;
+Runtime's validated beat and BPM wrappers remain separate. See
+[`H3D5_TIME_AND_DURATION_REVIEW.md`](H3D5_TIME_AND_DURATION_REVIEW.md) for the
+concept inventory, test review, and later-stage boundaries.
 
 The initial sound-generation strategy creates one instance of a normal graph
 per note and mixes each positioned voice. A note-to-graph mapping explicitly

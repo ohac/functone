@@ -35,8 +35,9 @@ Before project milestones:
   types while preserving the current JSON representation and deferring
   semantic validation and Runtime conversion. H.3d.4 implements the
   Project Tempo Map definition and ordered-change types without validation
-  or time conversion. H.3d.5–H.3d.6 remain outstanding for time/duration
-  review and integration.
+  or time conversion. H.3d.5 completed the time/duration representation
+  review without changing Model types; H.3d.6 remains outstanding for
+  integration.
   Structural and semantic validation remain H.5–H.7.
 - Multi-output Runtime session API for a Target, including same-session
   Impure output sharing and failure propagation.

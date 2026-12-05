@@ -1541,4 +1541,12 @@
   follows `ParameterDefinition` and `TuningDefinition` by deriving
   `Debug`/`Clone`/`PartialEq`/`Eq` without `Hash`; `TempoChange` is a small
   value deriving `Debug`/`Clone`/`Copy`/`PartialEq`/`Eq`/`Hash`. No
-  validation, BPM lookup, or time conversion is added. H.3d.5–H.3d.6 remain.
+  validation, BPM lookup, or time conversion is added.
+- H.3d.5 reviews the existing Project `TimePosition` and `TimeRange` without
+  changing their representation. Absolute Frame/Seconds/Beat coordinates
+  remain separate from relative Rational beats and lengths; Frame Position
+  remains distinct from Frame Count. No generic Duration enum or Beat
+  Duration/Offset/BPM newtype is added to the Project Model. Runtime validated
+  wrappers remain separate. The review documents conversion, rounding,
+  overflow and sequence/output-extent boundaries in
+  `H3D5_TIME_AND_DURATION_REVIEW.md`; H.3d.6 remains.
