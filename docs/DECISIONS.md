@@ -1513,4 +1513,13 @@
   Equality is not numeric equivalence across variants. Ratio's exact mixed
   Rational/f64 comparison belongs to H.3d.2. H.3d proceeds through exact
   comparison (2), Tuning Definition (3), Tempo Map Definition (4), time and
-  duration review (5), and integration/completion (6); only H.3d.1 is complete.
+  duration review (5), and integration/completion (6).
+- H.3d.2 adds `Ratio::numeric_cmp()` without changing Ratio's Model Equality
+  or data representation. Rational/Rational uses `Rational::cmp_checked`,
+  Real/Real uses `FiniteF64::numeric_cmp`, and mixed variants compare the
+  exact binary64 significand/exponent against the Rational with bounded u128
+  integer operations. Sign and zero handling precede magnitude comparison;
+  effective bit lengths precede shifts, bounding the largest intermediate to
+  117 bits. A fixed 10,000-case fixture generated with Python's standard
+  `fractions.Fraction` is checked by a Rust integration test on Native and
+  WASI. H.3d.2 does not implement Tuning validation; H.3d.3–H.3d.6 remain.

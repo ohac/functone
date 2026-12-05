@@ -95,8 +95,11 @@ H.3d.1 adds Project-owned `Pitch::{Degree(i64), Hertz(FiniteF64)}` and
 Runtime Pitch/Tuning types. They preserve the selected variant and authored
 numeric representation, including semantically invalid values that remain
 structurally representable. Model Equality follows the wrapped type and
-variant; exact cross-variant Ratio comparison is H.3d.2 work. Tuning and Tempo
-Map definitions, and the remaining H.3d integration stages, are not yet
+variant. `Ratio::numeric_cmp()` compares Rational and Real exactly using the
+normalized Rational comparator, `FiniteF64::numeric_cmp()`, and bounded
+integer comparison against the exact binary64 value. This numeric ordering is
+not Model Equality and does not add `Ord`/`PartialOrd`. H.3d.3–H.3d.6 Tuning
+and Tempo Map definitions, time/duration review, and integration are not yet
 implemented.
 
 Asset Definitions identify external Project inputs by logical ID and

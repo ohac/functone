@@ -101,6 +101,209 @@ fn project_pitch_and_ratio_equal_values_hash_equally_and_clone() {
     }
 }
 
+#[test]
+fn ratio_numeric_comparison_handles_exact_and_mixed_values() {
+    use crate::model::Ratio;
+    use core::cmp::Ordering::{Equal, Greater, Less};
+
+    let rational = |n, d| Ratio::Rational(Rational::new(n, d).unwrap());
+    let real = |value| Ratio::Real(FiniteF64::new(value).unwrap());
+
+    assert_eq!(rational(3, 2).numeric_cmp(&rational(6, 4)), Equal);
+    assert_eq!(rational(-3, 2).numeric_cmp(&rational(-2, 1)), Greater);
+    assert_eq!(real(1.25).numeric_cmp(&real(1.5)), Less);
+    assert_eq!(rational(3, 2).numeric_cmp(&real(1.5)), Equal);
+    assert_eq!(rational(1, 10).numeric_cmp(&real(0.1)), Less);
+    assert_eq!(rational(1, 3).numeric_cmp(&real(1.0 / 3.0)), Greater);
+    assert_eq!(
+        real(0.0).numeric_cmp(&real(-0.0)),
+        Equal,
+        "signed zero is numerically equal"
+    );
+    assert_eq!(real(-0.0).numeric_cmp(&rational(0, 1)), Equal);
+
+    let signs = [
+        rational(-1, 1),
+        real(-0.0),
+        rational(0, 7),
+        real(0.0),
+        rational(1, 1),
+    ];
+    let expected = [
+        [Equal, Less, Less, Less, Less],
+        [Greater, Equal, Equal, Equal, Less],
+        [Greater, Equal, Equal, Equal, Less],
+        [Greater, Equal, Equal, Equal, Less],
+        [Greater, Greater, Greater, Greater, Equal],
+    ];
+    for (left_index, left) in signs.iter().enumerate() {
+        for (right_index, right) in signs.iter().enumerate() {
+            assert_eq!(
+                left.numeric_cmp(right),
+                expected[left_index][right_index],
+                "sign comparison matrix at ({left_index}, {right_index})"
+            );
+        }
+    }
+}
+
+#[test]
+fn ratio_numeric_comparison_covers_binary64_boundaries_and_shift_paths() {
+    use crate::model::Ratio;
+    use core::cmp::Ordering::{Equal, Greater, Less};
+
+    let rational = |n, d| Ratio::Rational(Rational::new(n, d).unwrap());
+    let bits = |value| Ratio::Real(FiniteF64::from_bits(value).unwrap());
+
+    assert_eq!(
+        rational(i64::MIN, 1).numeric_cmp(&bits(0xc3e0_0000_0000_0000)),
+        Equal
+    );
+    assert_eq!(
+        rational(i64::MAX, 1).numeric_cmp(&bits(0x43e0_0000_0000_0000)),
+        Less
+    );
+    assert_eq!(
+        rational((1_i64 << 53) + 1, 1_u64 << 53).numeric_cmp(&rational(1, 1)),
+        Greater
+    );
+    assert_eq!(
+        rational((1_i64 << 53) + 1, 1_u64 << 53).numeric_cmp(&bits(1.0_f64.to_bits())),
+        Greater
+    );
+    assert_eq!(
+        rational(i64::MAX, 1).numeric_cmp(&bits(((1_u64 << 62) as f64).to_bits())),
+        Greater
+    );
+
+    let max_subnormal = bits(0x000f_ffff_ffff_ffff);
+    let min_normal = bits(0x0010_0000_0000_0000);
+    assert_eq!(max_subnormal.numeric_cmp(&min_normal), Less);
+    assert_eq!(rational(0, 1).numeric_cmp(&bits(1)), Less);
+    assert_eq!(
+        rational(0, 1).numeric_cmp(&bits(0x8000_0000_0000_0001)),
+        Greater
+    );
+    assert_eq!(
+        rational(1, u64::MAX).numeric_cmp(&bits(1)),
+        Greater,
+        "1/u64::MAX is greater than the minimum positive subnormal"
+    );
+    assert_eq!(
+        rational(-1, u64::MAX).numeric_cmp(&bits(0x8000_0000_0000_0001)),
+        Less
+    );
+    assert_eq!(
+        rational(i64::MAX, u64::MAX).numeric_cmp(&bits(f64::MAX.to_bits())),
+        Less,
+        "effective bit-length mismatch exits before shifting"
+    );
+    assert_eq!(
+        rational(1_i64 << 62, 1).numeric_cmp(&bits(((1_u64 << 62) as f64).to_bits())),
+        Equal,
+        "the equal-effective-bit-length positive-shift path is exact"
+    );
+
+    let positive_min_subnormal = bits(1);
+    let negative_min_subnormal = bits(0x8000_0000_0000_0001);
+    let positive_max_finite = bits(f64::MAX.to_bits());
+    let negative_max_finite = bits((-f64::MAX).to_bits());
+    assert_eq!(positive_min_subnormal.numeric_cmp(&rational(0, 1)), Greater);
+    assert_eq!(negative_min_subnormal.numeric_cmp(&rational(0, 1)), Less);
+    assert_eq!(
+        positive_max_finite.numeric_cmp(&rational(i64::MAX, 1)),
+        Greater
+    );
+    assert_eq!(
+        negative_max_finite.numeric_cmp(&rational(i64::MIN, 1)),
+        Less
+    );
+}
+
+#[test]
+fn ratio_numeric_comparison_is_symmetric_transitive_and_distinct_from_model_equality() {
+    use crate::model::Ratio;
+    use core::cmp::Ordering::{Equal, Greater};
+    use std::hash::{Hash, Hasher};
+
+    let values = [
+        Ratio::Rational(Rational::new(-3, 2).unwrap()),
+        Ratio::Real(FiniteF64::new(-1.5).unwrap()),
+        Ratio::Rational(Rational::zero()),
+        Ratio::Real(FiniteF64::NEG_ZERO),
+        Ratio::Real(FiniteF64::ZERO),
+        Ratio::Rational(Rational::new(1, 3).unwrap()),
+        Ratio::Real(FiniteF64::new(1.0 / 3.0).unwrap()),
+        Ratio::Rational(Rational::new(1, 2).unwrap()),
+        Ratio::Real(FiniteF64::new(0.5).unwrap()),
+        Ratio::Rational(Rational::new(3, 2).unwrap()),
+        Ratio::Real(FiniteF64::new(1.5).unwrap()),
+    ];
+
+    for left in &values {
+        assert_eq!(left.numeric_cmp(left), Equal);
+        for right in &values {
+            assert_eq!(
+                left.numeric_cmp(right),
+                right.numeric_cmp(left).reverse(),
+                "comparison direction symmetry"
+            );
+        }
+    }
+    for a in &values {
+        for b in &values {
+            for c in &values {
+                if a.numeric_cmp(b) != Greater && b.numeric_cmp(c) != Greater {
+                    assert_ne!(a.numeric_cmp(c), Greater, "comparison transitivity");
+                }
+            }
+        }
+    }
+
+    for (left, right) in [
+        (&values[0], &values[1]),
+        (&values[2], &values[3]),
+        (&values[2], &values[4]),
+        (&values[7], &values[8]),
+        (&values[9], &values[10]),
+    ] {
+        assert_eq!(left.numeric_cmp(right), Equal);
+        for third in &values {
+            assert_eq!(
+                left.numeric_cmp(third),
+                right.numeric_cmp(third),
+                "numerically equal representations compare equally against third values"
+            );
+        }
+    }
+
+    let rational_three_halves = Ratio::Rational(Rational::new(3, 2).unwrap());
+    let rational_six_fourths = Ratio::Rational(Rational::new(6, 4).unwrap());
+    assert_eq!(rational_three_halves, rational_six_fourths);
+    assert_eq!(
+        rational_three_halves.numeric_cmp(&rational_six_fourths),
+        Equal
+    );
+
+    let rational = Ratio::Rational(Rational::new(3, 2).unwrap());
+    let real = Ratio::Real(FiniteF64::new(1.5).unwrap());
+    assert_ne!(rational, real);
+    assert_eq!(rational.numeric_cmp(&real), Equal);
+
+    let plus_zero = Ratio::Real(FiniteF64::ZERO);
+    let minus_zero = Ratio::Real(FiniteF64::NEG_ZERO);
+    assert_ne!(plus_zero, minus_zero);
+    assert_eq!(plus_zero.numeric_cmp(&minus_zero), Equal);
+
+    fn hash<T: Hash>(value: &T) -> u64 {
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        value.hash(&mut hasher);
+        hasher.finish()
+    }
+    assert_eq!(hash(&rational_three_halves), hash(&rational_six_fourths));
+    assert_eq!(rational_three_halves.numeric_cmp(&rational), Equal);
+}
+
 fn assert_id_type<T>()
 where
     T: Clone

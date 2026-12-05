@@ -1551,14 +1551,18 @@ f64 bits. A rational value can become indistinguishable from another entry
 after conversion to f64; that does not make the Project values identical, but
 it can make the Runtime Tuning invalid. Such a conversion collision is an
 error/diagnostic and is never repaired or reordered implicitly. The exact
-mixed Rational/f64 comparison algorithm is an implementation question: it
-must not silently convert Rational values to f64 merely to validate ordering.
+mixed Rational/f64 comparison is performed against the exact binary value of
+the finite f64, without converting the Rational to f64. The Project Model's
+`Ratio::numeric_cmp()` uses bounded integer comparison for mixed values;
+H.3d.2 records the algorithm and its safety bounds. It does not change the
+stored numeric kind or Model Equality.
 The Project-owned Rust Model represents these tagged values as
 `model::Ratio::{Rational(Rational), Real(FiniteF64)}`. Model Equality
 preserves the selected representation: a Rational and a Real with the same
 mathematical value remain unequal, as do positive and negative zero Real bit
 patterns. H.3d.1 implements storage and Model Equality only; exact numeric
-comparison between Ratio variants remains H.3d.2 work.
+comparison between Ratio variants is added by H.3d.2 without changing Model
+Equality.
 
 ### Tuning Definition
 
@@ -4190,10 +4194,11 @@ integration review and layout-record documentation. H.3c is complete. H.3d
 Musical Foundations is divided into H.3d.1 Project Pitch/Ratio storage,
 H.3d.2 exact numeric comparison, H.3d.3 Tuning Definition, H.3d.4 Tempo Map
 Definition, H.3d.5 time/duration review, and H.3d.6 integration/completion.
-H.3d.1 implements Project-owned `Pitch` and `Ratio` storage without semantic
-validation or cross-variant numeric comparison; the remaining H.3d stages are
-not implemented. H.3e–H.3i add the remaining domain model structures and
-Project integration.
+H.3d.1 implements Project-owned `Pitch` and `Ratio` storage; H.3d.2 adds
+exact numeric comparison while preserving their stored numeric kind and Model
+Equality. These stages do not implement semantic validation. H.3d.3–H.3d.6
+and H.3e–H.3i add the remaining domain model structures and Project
+integration.
 The existing core, DSP and sequence crates currently expose component-local
 error enums and `Result` failures (for example `GraphError`, `AnalysisError`,
 `WavError`, `TempoError` and `SequenceError`); they do not provide this shared
