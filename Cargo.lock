@@ -53,6 +53,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "functone-analysis"
+version = "0.1.0"
+dependencies = [
+ "functone-core",
+ "functone-dsp",
+]
+
+[[package]]
 name = "functone-cli"
 version = "0.1.0"
 dependencies = [

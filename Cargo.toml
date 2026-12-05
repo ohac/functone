@@ -8,6 +8,7 @@ members = [
     "crates/functone-seq",
     "crates/functone-math",
     "crates/functone-project",
+    "crates/functone-analysis",
 ]
 
 [workspace.package]
