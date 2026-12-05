@@ -2388,3 +2388,451 @@ fn parameter_constraints_clone_keeps_owned_bounds_independent() {
         Some(TypedLiteral::Array(vec![TypedLiteral::I32(9)]))
     );
 }
+
+#[test]
+fn parameter_definition_new_is_const_and_initializes_all_optional_fields() {
+    const DEFINITION: ParameterDefinition = ParameterDefinition::new(ParameterType::Bool);
+    assert_eq!(DEFINITION.parameter_type, ParameterType::Bool);
+    assert_eq!(DEFINITION.name, None);
+    assert_eq!(DEFINITION.description, None);
+    assert_eq!(DEFINITION.unit, None);
+    assert!(DEFINITION.constraints.is_empty());
+    assert_eq!(DEFINITION.default, None);
+
+    for (name, parameter_type, _, _) in parameter_type_literal_representatives() {
+        let definition = ParameterDefinition::new(parameter_type.clone());
+        assert_eq!(definition.parameter_type, parameter_type, "{name}");
+        assert!(definition.constraints.is_empty(), "{name}");
+        assert!(definition.default.is_none(), "{name}");
+    }
+}
+
+#[test]
+fn parameter_definition_public_fields_retain_metadata_and_authored_values() {
+    let metadata = [
+        String::new(),
+        " Frequency ".to_owned(),
+        "line one\nline two".to_owned(),
+        "周波数".to_owned(),
+        "é".to_owned(),
+        "e\u{301}".to_owned(),
+    ];
+    for value in metadata {
+        let definition = ParameterDefinition {
+            parameter_type: ParameterType::U32,
+            name: Some(value.clone()),
+            description: Some(value.clone()),
+            unit: Some(value.clone()),
+            constraints: ParameterConstraints::default(),
+            default: Some(TypedLiteral::U32(0)),
+        };
+        assert_eq!(definition.name.as_deref(), Some(value.as_str()));
+        assert_eq!(definition.description.as_deref(), Some(value.as_str()));
+        assert_eq!(definition.unit.as_deref(), Some(value.as_str()));
+        assert_eq!(definition.default, Some(TypedLiteral::U32(0)));
+    }
+
+    let none = ParameterDefinition::new(ParameterType::String);
+    let empty = ParameterDefinition {
+        name: Some(String::new()),
+        ..ParameterDefinition::new(ParameterType::String)
+    };
+    assert_ne!(none, empty);
+    let empty_metadata = ParameterDefinition {
+        name: Some(String::new()),
+        description: Some(String::new()),
+        unit: Some(String::new()),
+        ..ParameterDefinition::new(ParameterType::String)
+    };
+    for definition in [
+        ParameterDefinition {
+            name: None,
+            ..empty_metadata.clone()
+        },
+        ParameterDefinition {
+            description: None,
+            ..empty_metadata.clone()
+        },
+        ParameterDefinition {
+            unit: None,
+            ..empty_metadata.clone()
+        },
+    ] {
+        assert_ne!(empty_metadata, definition);
+    }
+
+    let rich = ParameterDefinition {
+        parameter_type: ParameterType::U32,
+        name: Some("Input".to_owned()),
+        description: Some("A value".to_owned()),
+        unit: Some("frames".to_owned()),
+        constraints: ParameterConstraints {
+            min: Some(TypedLiteral::U32(1)),
+            max: Some(TypedLiteral::U32(10)),
+        },
+        default: Some(TypedLiteral::U32(5)),
+    };
+    assert_eq!(rich.parameter_type, ParameterType::U32);
+    assert_eq!(rich.name.as_deref(), Some("Input"));
+    assert_eq!(rich.description.as_deref(), Some("A value"));
+    assert_eq!(rich.unit.as_deref(), Some("frames"));
+    assert!(!rich.constraints.is_empty());
+    assert_eq!(rich.default, Some(TypedLiteral::U32(5)));
+}
+
+#[test]
+fn parameter_definition_accepts_all_typed_literal_variants_as_authored_defaults() {
+    for (name, parameter_type, literal, _) in parameter_type_literal_representatives() {
+        let definition = ParameterDefinition {
+            default: Some(literal.clone()),
+            ..ParameterDefinition::new(parameter_type.clone())
+        };
+        assert_eq!(definition.default, Some(literal.clone()), "{name}");
+        assert!(
+            definition
+                .default
+                .as_ref()
+                .unwrap()
+                .matches_type(&parameter_type),
+            "representative Default for {name} should match"
+        );
+    }
+
+    let zero = ParameterDefinition {
+        parameter_type: ParameterType::I32,
+        default: Some(TypedLiteral::I32(0)),
+        ..ParameterDefinition::new(ParameterType::I32)
+    };
+    let absent = ParameterDefinition::new(ParameterType::I32);
+    assert_ne!(zero, absent);
+
+    for literal in [
+        TypedLiteral::Bool(false),
+        TypedLiteral::String(String::new()),
+        TypedLiteral::Array(Vec::new()),
+        TypedLiteral::F64(FiniteF64::ZERO),
+        TypedLiteral::F64(FiniteF64::NEG_ZERO),
+    ] {
+        let parameter_type = match &literal {
+            TypedLiteral::Bool(_) => ParameterType::Bool,
+            TypedLiteral::String(_) => ParameterType::String,
+            TypedLiteral::Array(_) => ParameterType::Array(Box::new(ParameterType::I32)),
+            TypedLiteral::F64(_) => ParameterType::F64,
+            _ => unreachable!(),
+        };
+        let definition = ParameterDefinition {
+            default: Some(literal.clone()),
+            ..ParameterDefinition::new(parameter_type)
+        };
+        assert_eq!(definition.default, Some(literal));
+    }
+
+    let unresolved_asset = AssetId::from_str("missing_asset").unwrap();
+    let definition = ParameterDefinition {
+        default: Some(TypedLiteral::AssetRef(unresolved_asset.clone())),
+        ..ParameterDefinition::new(ParameterType::AssetRef)
+    };
+    assert_eq!(
+        definition.default,
+        Some(TypedLiteral::AssetRef(unresolved_asset))
+    );
+}
+
+#[test]
+fn parameter_definition_reuses_constraints_in_all_four_bound_states() {
+    let states = [
+        ParameterConstraints::default(),
+        ParameterConstraints {
+            min: Some(TypedLiteral::U32(1)),
+            max: None,
+        },
+        ParameterConstraints {
+            min: None,
+            max: Some(TypedLiteral::U32(9)),
+        },
+        ParameterConstraints {
+            min: Some(TypedLiteral::U32(1)),
+            max: Some(TypedLiteral::U32(9)),
+        },
+    ];
+    for constraints in states {
+        let definition = ParameterDefinition {
+            constraints: constraints.clone(),
+            ..ParameterDefinition::new(ParameterType::U32)
+        };
+        assert_eq!(definition.constraints, constraints);
+        assert_eq!(definition.constraints.is_empty(), constraints.is_empty());
+    }
+
+    let non_numeric_empty = ParameterDefinition {
+        constraints: ParameterConstraints::default(),
+        ..ParameterDefinition::new(ParameterType::Bool)
+    };
+    assert!(non_numeric_empty.constraints.is_empty());
+}
+
+#[test]
+fn parameter_definition_type_edits_preserve_incompatible_authored_data() {
+    let mut definition = ParameterDefinition {
+        parameter_type: ParameterType::U32,
+        name: Some("count".to_owned()),
+        description: Some("Unmodified metadata".to_owned()),
+        unit: Some("items".to_owned()),
+        constraints: ParameterConstraints {
+            min: Some(TypedLiteral::U32(1)),
+            max: Some(TypedLiteral::U32(8)),
+        },
+        default: Some(TypedLiteral::U32(4)),
+    };
+    definition.parameter_type = ParameterType::F64;
+    assert_eq!(definition.parameter_type, ParameterType::F64);
+    assert_eq!(definition.default, Some(TypedLiteral::U32(4)));
+    assert_eq!(definition.constraints.min, Some(TypedLiteral::U32(1)));
+    assert_eq!(definition.constraints.max, Some(TypedLiteral::U32(8)));
+    assert_eq!(definition.name.as_deref(), Some("count"));
+    assert_eq!(
+        definition.description.as_deref(),
+        Some("Unmodified metadata")
+    );
+    assert_eq!(definition.unit.as_deref(), Some("items"));
+    assert!(
+        !definition
+            .default
+            .as_ref()
+            .unwrap()
+            .matches_type(&definition.parameter_type)
+    );
+
+    let choices_a = EnumChoices::new(vec!["a".to_owned(), "b".to_owned()]).unwrap();
+    let mut enum_definition = ParameterDefinition {
+        default: Some(TypedLiteral::Enum("b".to_owned())),
+        ..ParameterDefinition::new(ParameterType::Enum(choices_a))
+    };
+    enum_definition.parameter_type =
+        ParameterType::Enum(EnumChoices::new(vec!["a".to_owned()]).unwrap());
+    assert_eq!(
+        enum_definition.default,
+        Some(TypedLiteral::Enum("b".to_owned()))
+    );
+    assert!(
+        !enum_definition
+            .default
+            .as_ref()
+            .unwrap()
+            .matches_type(&enum_definition.parameter_type)
+    );
+
+    let mut array_definition = ParameterDefinition {
+        default: Some(TypedLiteral::Array(vec![TypedLiteral::I32(1)])),
+        ..ParameterDefinition::new(ParameterType::Array(Box::new(ParameterType::I32)))
+    };
+    array_definition.parameter_type = ParameterType::Array(Box::new(ParameterType::String));
+    assert_eq!(
+        array_definition.default,
+        Some(TypedLiteral::Array(vec![TypedLiteral::I32(1)]))
+    );
+    assert!(
+        !array_definition
+            .default
+            .as_ref()
+            .unwrap()
+            .matches_type(&array_definition.parameter_type)
+    );
+}
+
+#[test]
+fn parameter_definition_preserves_structurally_and_semantically_invalid_states() {
+    let mismatched_default = ParameterDefinition {
+        default: Some(TypedLiteral::String("wrong type".to_owned())),
+        ..ParameterDefinition::new(ParameterType::I32)
+    };
+    let mismatched_constraints = ParameterDefinition {
+        constraints: ParameterConstraints {
+            min: Some(TypedLiteral::U32(10)),
+            max: Some(TypedLiteral::U32(2)),
+        },
+        ..ParameterDefinition::new(ParameterType::I32)
+    };
+    let non_numeric_bounds = ParameterDefinition {
+        constraints: ParameterConstraints {
+            min: Some(TypedLiteral::Bool(false)),
+            max: None,
+        },
+        ..ParameterDefinition::new(ParameterType::Bool)
+    };
+    let out_of_range_default = ParameterDefinition {
+        constraints: ParameterConstraints {
+            min: Some(TypedLiteral::I32(5)),
+            max: Some(TypedLiteral::I32(10)),
+        },
+        default: Some(TypedLiteral::I32(1)),
+        ..ParameterDefinition::new(ParameterType::I32)
+    };
+    for definition in [
+        mismatched_default,
+        mismatched_constraints,
+        non_numeric_bounds,
+        out_of_range_default,
+    ] {
+        assert_eq!(definition.clone(), definition);
+    }
+
+    let unresolved_references = [
+        (
+            ParameterType::TuningRef,
+            TypedLiteral::TuningRef(TuningId::from_str("missing_tuning").unwrap()),
+        ),
+        (
+            ParameterType::TempoMapRef,
+            TypedLiteral::TempoMapRef(TempoMapId::from_str("missing_tempo").unwrap()),
+        ),
+        (
+            ParameterType::SequenceRef,
+            TypedLiteral::SequenceRef(SequenceId::from_str("missing_sequence").unwrap()),
+        ),
+    ];
+    for (parameter_type, default) in unresolved_references {
+        let definition = ParameterDefinition {
+            default: Some(default.clone()),
+            ..ParameterDefinition::new(parameter_type)
+        };
+        assert_eq!(definition.default, Some(default));
+    }
+}
+
+#[test]
+fn parameter_definition_equality_includes_each_field_and_authored_order() {
+    let base = ParameterDefinition {
+        parameter_type: ParameterType::Enum(
+            EnumChoices::new(vec!["a".to_owned(), "b".to_owned()]).unwrap(),
+        ),
+        name: Some("name".to_owned()),
+        description: Some("description".to_owned()),
+        unit: Some("unit".to_owned()),
+        constraints: ParameterConstraints::default(),
+        default: Some(TypedLiteral::Enum("a".to_owned())),
+    };
+    assert_eq!(base.clone(), base);
+    assert_ne!(
+        base,
+        ParameterDefinition {
+            parameter_type: ParameterType::Enum(
+                EnumChoices::new(vec!["b".to_owned(), "a".to_owned()]).unwrap(),
+            ),
+            ..base.clone()
+        }
+    );
+    let ordered_a = ParameterDefinition::new(ParameterType::Enum(
+        EnumChoices::new(vec!["a".to_owned(), "b".to_owned()]).unwrap(),
+    ));
+    let ordered_b = ParameterDefinition::new(ParameterType::Enum(
+        EnumChoices::new(vec!["b".to_owned(), "a".to_owned()]).unwrap(),
+    ));
+    assert!(
+        ordered_a
+            .parameter_type
+            .same_type_as(&ordered_b.parameter_type)
+    );
+    assert_ne!(ordered_a, ordered_b);
+
+    let variants = [
+        ParameterDefinition {
+            parameter_type: ParameterType::I64,
+            ..base.clone()
+        },
+        ParameterDefinition {
+            name: None,
+            ..base.clone()
+        },
+        ParameterDefinition {
+            description: None,
+            ..base.clone()
+        },
+        ParameterDefinition {
+            unit: None,
+            ..base.clone()
+        },
+        ParameterDefinition {
+            constraints: ParameterConstraints {
+                min: Some(TypedLiteral::I32(0)),
+                max: None,
+            },
+            ..base.clone()
+        },
+        ParameterDefinition {
+            default: None,
+            ..base.clone()
+        },
+    ];
+    for definition in variants {
+        assert_ne!(base, definition);
+    }
+
+    let positive_zero = ParameterDefinition {
+        parameter_type: ParameterType::F64,
+        default: Some(TypedLiteral::F64(FiniteF64::ZERO)),
+        ..ParameterDefinition::new(ParameterType::F64)
+    };
+    let negative_zero = ParameterDefinition {
+        default: Some(TypedLiteral::F64(FiniteF64::NEG_ZERO)),
+        ..positive_zero.clone()
+    };
+    assert_ne!(positive_zero, negative_zero);
+}
+
+#[test]
+fn parameter_definition_clone_copies_owned_fields_independently() {
+    let original = ParameterDefinition {
+        parameter_type: ParameterType::Array(Box::new(ParameterType::Builtin(
+            BuiltinType::ControlDefinition,
+        ))),
+        name: Some("authored".to_owned()),
+        description: Some("details".to_owned()),
+        unit: Some("unit".to_owned()),
+        constraints: ParameterConstraints {
+            min: Some(TypedLiteral::I32(1)),
+            max: Some(TypedLiteral::I32(4)),
+        },
+        default: Some(TypedLiteral::Array(vec![TypedLiteral::Builtin(
+            BuiltinValue::ControlDefinition(Box::new(ControlDefinition::Constant {
+                value: FiniteF64::ONE,
+            })),
+        )])),
+    };
+    let mut clone = original.clone();
+    assert_eq!(original, clone);
+
+    clone.name.as_mut().unwrap().push_str(" edited");
+    clone.description = None;
+    clone.unit = Some("changed".to_owned());
+    clone.parameter_type = ParameterType::Bool;
+    clone.constraints.min = None;
+    clone.constraints.max = Some(TypedLiteral::I32(20));
+    if let Some(TypedLiteral::Array(values)) = clone.default.as_mut() {
+        if let TypedLiteral::Builtin(BuiltinValue::ControlDefinition(control)) = &mut values[0] {
+            if let ControlDefinition::Constant { value } = control.as_mut() {
+                *value = FiniteF64::new(2.0).unwrap();
+            }
+        }
+    }
+
+    assert_eq!(original.name.as_deref(), Some("authored"));
+    assert_eq!(original.description.as_deref(), Some("details"));
+    assert_eq!(original.unit.as_deref(), Some("unit"));
+    assert_eq!(
+        original.parameter_type,
+        ParameterType::Array(Box::new(ParameterType::Builtin(
+            BuiltinType::ControlDefinition
+        )))
+    );
+    assert_eq!(original.constraints.min, Some(TypedLiteral::I32(1)));
+    assert_eq!(original.constraints.max, Some(TypedLiteral::I32(4)));
+    assert_eq!(
+        original.default,
+        Some(TypedLiteral::Array(vec![TypedLiteral::Builtin(
+            BuiltinValue::ControlDefinition(Box::new(ControlDefinition::Constant {
+                value: FiniteF64::ONE,
+            })),
+        )]))
+    );
+}

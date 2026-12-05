@@ -231,10 +231,11 @@ and explicit Migration policy are documented in
 [PROJECT_FORMAT.md](docs/PROJECT_FORMAT.md); v1 is not yet frozen and no
 version parser or Migration mechanism is implemented.
 The Project Model is being implemented incrementally: H.3c.1–H.3c.4 add
-parameter/value/port/binding types, and H.3c.5a adds numeric Graph Parameter
-constraints plus exact typed numeric comparison. Parameter Definitions,
-Project aggregation, Reader, validation and canonical writing remain future
-work.
+parameter/value/port/binding types, H.3c.5a adds numeric Graph Parameter
+constraints and exact typed numeric comparison, and H.3c.5b adds Graph
+Parameter declarations with typed defaults and descriptive metadata. Parameter
+integration, Project aggregation, Reader, validation and canonical writing
+remain future work.
 The same document specifies validation and savability separately from
 dependency-scoped rendering, export and publication. Semantic errors in known
 Project structures are retained for editing. H.2a parses JSON documents but

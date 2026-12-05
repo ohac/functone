@@ -582,7 +582,7 @@
   Reversed typed numeric bounds, out-of-range Defaults, and out-of-range
   Arguments remain savable semantic errors under G.2. Neither validation nor
   canonical reading/writing is implemented here. ParameterDefinition (5b)
-  and integration (5c) remain future work.
+  is implemented separately below; integration (5c) remains future work.
 - H.3c.5a Release layout with Rust 1.85.1 was measured using the actual Model
   types: `TypedLiteral` is 40/8 bytes (size/alignment),
   `Option<TypedLiteral>` is 40/8, and `ParameterConstraints` is 80/8 on
@@ -591,6 +591,34 @@
   these observed layouts; `ParameterConstraints` matches the lower end of
   the prior 80–96-byte estimate. These are compiler/target observations, not ABI
   guarantees; heap allocations owned by nested values are excluded.
+- H.3c.5b implements Graph `ParameterDefinition`: declared type, optional
+  exact metadata strings, direct `ParameterConstraints`, and optional
+  `TypedLiteral` default. Its ID remains the containing map key. It has a
+  `const fn new(type)` with no optional values set and no `Default` trait.
+  Operation Parameter Definitions remain Catalog-owned for H.4. Type edits
+  preserve stale defaults and constraints without conversion. Model equality
+  includes metadata, while metadata is descriptive and does not itself alter
+  signal meaning. Canonical field omission/emission, validation, default
+  application and effective value calculation are documented contracts, not
+  implemented behavior. Defaults are typed; unresolved logical references
+  inside them remain representable under existing rules.
+- H.3c.5b Release layout was measured with Rust 1.85.1 and actual Model types
+  (size/alignment bytes):
+
+  | Type | Native | wasm32-wasip1 | wasm32-unknown-unknown |
+  |---|---:|---:|---:|
+  | `ParameterType` | 24/8 | 12/4 | 12/4 |
+  | `String` | 24/8 | 12/4 | 12/4 |
+  | `Option<String>` | 24/8 | 12/4 | 12/4 |
+  | `TypedLiteral` | 40/8 | 40/8 | 40/8 |
+  | `Option<TypedLiteral>` | 40/8 | 40/8 | 40/8 |
+  | `ParameterConstraints` | 80/8 | 80/8 | 80/8 |
+  | `ParameterDefinition` | 216/8 | 168/8 | 168/8 |
+
+  WASI was executed under Wasmtime 51.0.0 and unknown-target layout was read
+  from LLVM IR. ParameterDefinition matches the 216-byte Native and 168-byte
+  WASM component estimates. Nested String/Vec/Box allocations are excluded;
+  these are compiler/target observations, not ABI guarantees.
 - H.3c.4b Release layout with Rust 1.85.1 was measured on x86_64 Native,
   wasm32-wasip1 under Wasmtime 51.0.0, and wasm32-unknown-unknown (LLVM IR):
   `LiteralValue` is 40/8 bytes (size/alignment) on all three; `ParameterId`

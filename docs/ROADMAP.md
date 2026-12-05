@@ -187,7 +187,8 @@ new formal roadmap milestones:
      - H.3c.5 — Parameter Definition and integration:
        - H.3c.5a — Numeric Constraints (complete): typed inclusive min/max
          bounds and exact same-variant numeric comparison/classification.
-       - H.3c.5b — Parameter Definition.
+       - H.3c.5b — Parameter Definition (complete): Graph Parameter
+         declarations with typed defaults, metadata, and constraints.
        - H.3c.5c — Parameter integration.
    - H.3d — Tuning and Tempo Map foundations.
    - H.3e — Sequence Definitions, Events and Instances.
@@ -207,8 +208,8 @@ new formal roadmap milestones:
    fixture and confirm supported native/portable behavior.
 
 H.1, H.2, H.3a, H.3b, H.3c.1, H.3c.2a–H.3c.2d, H.3c.3, H.3c.4a–
-H.3c.4c, and H.3c.5a are implemented; other H.3 and later steps remain out
-of scope until separately started.
+H.3c.4c, H.3c.5a, and H.3c.5b are implemented; other H.3 and later steps
+remain out of scope until separately started.
 H completion does not by itself freeze Project Format v1 or complete M5.1
 Runtime/host integration.
 - M6: WebUI, playback of rendered outputs, browser WASM subset.

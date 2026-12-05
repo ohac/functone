@@ -77,7 +77,13 @@ plus `ParameterType::is_numeric()` and same-variant
 `TypedLiteral::numeric_cmp()`. These APIs distinguish numeric ordering from
 Model Equality and do not validate constraints. Empty constraints normalize
 to an all-None Model value and are planned to be omitted by canonical output.
-ParameterDefinition, validation, and serialization remain later work.
+Validation and serialization remain later work.
+H.3c.5b implements `ParameterDefinition` for Graph declarations only. It owns
+the declared type, exact optional descriptive strings, numeric constraints,
+and an optional typed literal default; the Parameter ID remains the enclosing
+map key. Public edits preserve incompatible authored state for later
+validation. Operation Parameter declarations remain Catalog-owned and are
+designed separately in H.4.
 
 Asset Definitions identify external Project inputs by logical ID and
 Project-relative path; optional SHA-256 File Hash pins raw file bytes. File

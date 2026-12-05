@@ -67,6 +67,10 @@ reproducibility, Render Keys, caching, or runtime port ordering.
   and exact same-variant Model numeric comparison. Operation-specific ranges,
   defaults and shape constraints remain Catalog responsibilities; the Model
   does not make Operation Parameter Definitions share Graph constraints.
+- H.3c.5b implements the Graph-owned `ParameterDefinition` Model value. It
+  does not define an Operation Parameter structure: Catalog defaults,
+  constraints, literal-only selectors, conditional parameters, and
+  cross-parameter rules remain Catalog-owned and are designed in H.4.
 - The initial Project catalog contains exactly the twenty operations in the
   summary table. `sequence_renderer` is a separate Node kind; `asset_sampler`
   is included as a Project operation that lowers through existing runtime

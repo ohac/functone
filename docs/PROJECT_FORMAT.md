@@ -919,6 +919,39 @@ that remains saveable under the G.2 contract. Bounds are inclusive, and equal
 min/max admits exactly that numeric value. Validation never clamps, swaps or
 deletes authored bounds.
 
+The Rust `ParameterDefinition` represents this Graph Parameter declaration
+with `parameter_type`, optional `name`, `description`, and `unit`, direct
+`ParameterConstraints`, and an optional `TypedLiteral` default. Its Parameter
+ID is held only by the containing definition map key. Operation Parameter
+definitions remain separate Catalog-owned declarations and do not reuse this
+Graph Model structure. `ParameterDefinition::new(type)` initializes all
+optional fields to `None` and constraints to empty; there is no default
+declaration type or `Default` implementation. All fields remain editable so
+type changes preserve existing Default and constraints verbatim, even when
+they become structurally incompatible.
+
+Metadata strings are retained exactly: `None` differs from `Some("")`, and
+whitespace, line breaks, and Unicode forms are not normalized. `unit` is
+descriptive and does not convert numeric values. The Model includes metadata
+in equality, while rendering meaning and future Render Key behavior must
+distinguish descriptive edits from value changes. A Graph Parameter default
+is `Option<TypedLiteral>` rather than a Raw value or Binding; unresolved
+logical references inside typed literals remain representable under their
+existing rules. Default omission remains distinct from an explicit zero,
+false, empty string, or empty array. No `required` flag is inferred from the
+default.
+
+Canonical output always emits `type`, omits `None` metadata/default fields,
+omits empty constraints, and emits `Some("")` as an empty JSON string.
+Non-empty constraints use the existing `min`/`max` representations and a
+present default uses the declared type's Literal representation. Structural
+type mismatches remain unsaveable rather than being discarded; semantic
+constraint violations remain representable and saveable under G.2 when other
+conditions permit. Explicit Arguments are not replaced by Defaults in the
+authored Model or during canonical output. These are design contracts; the
+Reader, Serializer, validation, Default resolution, and effective Parameter
+calculation are not implemented by H.3c.5b.
+
 The `default` is a direct literal value of the declared type, not a Binding;
 defaults cannot reference other Parameters or evaluate expressions. An
 explicit Argument remains distinct from an omitted Argument, even when both
@@ -4130,9 +4163,9 @@ H.3c.2c adds TypedLiteral/BuiltinValue and structural type matching.
 H.3c.2d implements the Typed/Raw `LiteralValue` union, and H.3c.3 implements
 Project-owned Port and Analysis Types. H.3c.4a implements `NodeOutputRef`;
 H.3c.4b implements `StaticBinding`, `NoteField`, and `NoteFieldError`.
-H.3c.4c completes `SignalBinding`; H.3c.5a implements numeric constraints,
-while H.3c.5b–H.3i add the remaining domain model structures and Project
-integration.
+H.3c.4c completes `SignalBinding`; H.3c.5a implements numeric constraints
+and H.3c.5b implements Graph `ParameterDefinition`. H.3c.5c–H.3i add the
+remaining domain model structures and Project integration.
 The existing core, DSP and sequence crates currently expose component-local
 error enums and `Result` failures (for example `GraphError`, `AnalysisError`,
 `WavError`, `TempoError` and `SequenceError`); they do not provide this shared
