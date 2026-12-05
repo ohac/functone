@@ -19,6 +19,7 @@ pub mod noise_band;
 pub mod resampler;
 pub mod resonator_bank;
 pub mod reverb;
+pub mod rotary_speaker;
 pub mod waveshaper;
 pub use analysis::{
     AmplitudeDistributionData, AnalysisControlField, AnalysisData, AnalysisError, AnalysisKind,
@@ -36,6 +37,7 @@ pub use noise_band::{NoiseBandError, NoiseBandSpec, noise_band};
 pub use resampler::{ResamplerError, ResamplerSpec, resampler};
 pub use resonator_bank::{ResonatorBankError, ResonatorBankSpec, ResonatorMode, resonator_bank};
 pub use reverb::{ReverbError, ReverbSpec, reverb};
+pub use rotary_speaker::{RotarySpeakerError, RotarySpeakerSpec, rotary_speaker};
 pub use waveshaper::{WaveshaperError, WaveshaperKind, WaveshaperSpec, waveshaper};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
@@ -469,6 +471,7 @@ pub enum AudioOp {
     Reverb(ReverbSpec),
     ResonatorBank(ResonatorBankSpec),
     Resampler(ResamplerSpec),
+    RotarySpeaker(RotarySpeakerSpec),
     /// Inputs: signal Audio, then impulse-response Audio.
     Convolution(ConvolutionSpec),
     Waveshaper(WaveshaperSpec),
@@ -735,6 +738,17 @@ fn op_key(op: &AudioOp, rate: SampleRate) -> (&'static str, Vec<u8>) {
             p.extend_from_slice(&spec.ratio.to_bits().to_le_bytes());
             "dsp.resampler.linear.v1"
         }
+        AudioOp::RotarySpeaker(spec) => {
+            p.extend_from_slice(&spec.horn_rate_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.drum_rate_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.ramp_seconds.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.crossover_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.depth_seconds.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.am_depth.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.mix.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.sample_rate.get().to_le_bytes());
+            "dsp.rotary-speaker.v1"
+        }
         AudioOp::Convolution(spec) => {
             p.extend_from_slice(&spec.mix.to_bits().to_le_bytes());
             "dsp.convolution.fft.v1"
@@ -859,6 +873,7 @@ impl AudioGraph {
             | AudioOp::Reverb(_)
             | AudioOp::ResonatorBank(_)
             | AudioOp::Resampler(_)
+            | AudioOp::RotarySpeaker(_)
             | AudioOp::Waveshaper(_) => Some(1),
             AudioOp::Convolution(_) => Some(2),
             AudioOp::Gain(_) | AudioOp::Reverse => Some(1),
@@ -914,6 +929,7 @@ impl AudioGraph {
             | AudioOp::Reverb(_)
             | AudioOp::ResonatorBank(_)
             | AudioOp::Resampler(_)
+            | AudioOp::RotarySpeaker(_)
             | AudioOp::Waveshaper(_) => {
                 vec![PortType::Audio]
             }
@@ -974,6 +990,7 @@ impl AudioGraph {
             | AudioOp::Reverb(_)
             | AudioOp::ResonatorBank(_)
             | AudioOp::Resampler(_)
+            | AudioOp::RotarySpeaker(_)
             | AudioOp::Convolution(_)
             | AudioOp::Waveshaper(_) => Reproducibility::Pure,
             AudioOp::Analyze(spec) => spec.reproducibility(),
@@ -1223,6 +1240,7 @@ impl AudioGraph {
                     AudioOp::ModulatedDelay(spec) => spec.sample_rate,
                     AudioOp::Reverb(spec) => spec.sample_rate,
                     AudioOp::ResonatorBank(spec) => spec.sample_rate,
+                    AudioOp::RotarySpeaker(spec) => spec.sample_rate,
                     _ => SampleRate::new(1).expect("positive sample rate"),
                 });
             let (module, params) = op_key(&node.op, rate);
@@ -1495,6 +1513,13 @@ fn render_audio_node(op: &AudioOp, args: &[SignalValue]) -> Result<PositionedAud
             let input = audio_arg(args, 0)?;
             positioned(
                 resampler(input.buffer(), *spec).map_err(|_| GraphError::RenderFailure)?,
+                input.start(),
+            )
+        }
+        AudioOp::RotarySpeaker(spec) => {
+            let input = audio_arg(args, 0)?;
+            positioned(
+                rotary_speaker(input.buffer(), *spec).map_err(|_| GraphError::RenderFailure)?,
                 input.start(),
             )
         }
