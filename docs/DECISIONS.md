@@ -461,7 +461,9 @@
   literal value model; H.3c.3 implements Port/Analysis Types, H.3c.4a
   implements reference types, H.3c.4b implements Static Binding types, and
   H.3c.4c completes Signal Binding. H.3c.5 is split into numeric constraints
-  (5a), Parameter Definition (5b), and integration (5c); 5a is implemented.
+  (5a), Parameter Definition (5b), and integration finalization (5c); all
+  three steps are complete. H.3c.5c reviews and closes the shared Model
+  contracts without adding a Resolver, Graph Model, or Validator.
   Across H.3c.2,
   TypedLiteral and RawLiteral remain
   distinct, Bindings are not nested in Literal values, Typed Arrays do not mix
@@ -582,7 +584,8 @@
   Reversed typed numeric bounds, out-of-range Defaults, and out-of-range
   Arguments remain savable semantic errors under G.2. Neither validation nor
   canonical reading/writing is implemented here. ParameterDefinition (5b)
-  is implemented separately below; integration (5c) remains future work.
+  is implemented separately below; H.3c.5c completes their cross-model
+  review and documentation without adding validation or resolution APIs.
 - H.3c.5a Release layout with Rust 1.85.1 was measured using the actual Model
   types: `TypedLiteral` is 40/8 bytes (size/alignment),
   `Option<TypedLiteral>` is 40/8, and `ParameterConstraints` is 80/8 on
@@ -619,6 +622,15 @@
   from LLVM IR. ParameterDefinition matches the 216-byte Native and 168-byte
   WASM component estimates. Nested String/Vec/Box allocations are excluded;
   these are compiler/target observations, not ABI guarantees.
+- H.3c.5c completes the value/type/reference/binding integration review. The
+  review found no required Rust or test changes; the NoteField usage wording
+  is clarified in Project Format and related Catalog documentation. Existing
+  per-step layout observations are indexed in `docs/H3C_MODEL_LAYOUT.md`,
+  which distinguishes recorded measurements from unmeasured types and Box
+  payload estimates. H.3c.5c adds no Resolver, Graph Model, validation,
+  Reader, or Serializer. No additional isolated integration test was
+  warranted before those use-site models exist. H.3c.5, and H.3c as a whole,
+  are complete; later H.3, H.4–H.7, and Runtime lowering remain separate work.
 - H.3c.4b Release layout with Rust 1.85.1 was measured on x86_64 Native,
   wasm32-wasip1 under Wasmtime 51.0.0, and wasm32-unknown-unknown (LLVM IR):
   `LiteralValue` is 40/8 bytes (size/alignment) on all three; `ParameterId`

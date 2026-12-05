@@ -1986,10 +1986,19 @@ Neither this extent nor repeat boundaries crop Notes or Voice audio.
 
 ### Note field and Gate bindings
 
-`note_field` extends Static Binding only in `voice.arguments`. It reads a
-typed attribute of the currently planned Note; it is invalid in an ordinary
-Graph Instance, in the Voice Graph’s own internal bindings, or anywhere
-outside this Voice context. Initially supported fields are:
+`note_field` may be specified directly as a Static Binding only in the
+`arguments` of a Sequence Renderer Voice. Its type must exactly match the
+destination Voice Graph Parameter. This direct-argument rule does not make a
+Note Field available in an ordinary Graph Instance, a Voice Graph's own
+internal bindings, a Primitive Parameter, a Graph Output, a Target, or a Graph
+Parameter Default.
+
+There is one separate nested use: a `note_field` may be the Static Binding
+inside a `constant` Signal Binding in that Voice's `inputs`. A Constant always
+expects `f64`, so only `frequency_hz` and `amplitude` are allowed there;
+`duration_frames`, `gate_frames`, and `start_frame` do not convert to `f64`.
+This nested Constant exception does not enable direct Note Field use inside
+the Voice Graph. Initially supported fields are:
 
 | `field` | Type | Meaning |
 | --- | --- | --- |
@@ -1999,16 +2008,15 @@ outside this Voice context. Initially supported fields are:
 | `gate_frames` | `frame_count` | `gate_end_frame - start_frame` |
 | `start_frame` | `frame_position` | Absolute onset on the common frame timeline |
 
-The field type must exactly match the Voice Graph Parameter type; no numeric
-conversion is implicit. A `note_field` of type `f64` may be used as the
-Static Binding inside an explicit `constant` Signal Binding, then becomes a
-constant Control. Frame counts and frame positions do not convert to f64.
+No numeric conversion is implicit. An allowed `f64` Note Field inside an
+explicit Voice Input `constant` Signal Binding becomes a constant Control.
 Note ID, pitch provenance, repeat indices and expanded-note ordinal are
 retained as provenance/diagnostic information, not exposed to Voice bindings
 initially.
 
-`note_gate` is a Signal Binding available only in the same current-Note Voice
-context. It produces a Control whose value at Voice-local integer frame `f`
+`note_gate` is a separate Signal Binding, available only in the same
+current-Note Voice input context. It produces a Control whose value at
+Voice-local integer frame `f`
 is 0 when `f < 0`, 1 when `0 <= f < gate_frames`, and 0 when
 `f >= gate_frames`; the interval is half-open and a zero-frame Gate is all
 zero. It does not synthesize an envelope. The Voice Graph decides how to use
@@ -4163,9 +4171,10 @@ H.3c.2c adds TypedLiteral/BuiltinValue and structural type matching.
 H.3c.2d implements the Typed/Raw `LiteralValue` union, and H.3c.3 implements
 Project-owned Port and Analysis Types. H.3c.4a implements `NodeOutputRef`;
 H.3c.4b implements `StaticBinding`, `NoteField`, and `NoteFieldError`.
-H.3c.4c completes `SignalBinding`; H.3c.5a implements numeric constraints
-and H.3c.5b implements Graph `ParameterDefinition`. H.3c.5c–H.3i add the
-remaining domain model structures and Project integration.
+H.3c.4c completes `SignalBinding`; H.3c.5a implements numeric constraints,
+H.3c.5b implements Graph `ParameterDefinition`, and H.3c.5c completes their
+integration review and layout-record documentation. H.3c is complete. H.3d–
+H.3i add the remaining domain model structures and Project integration.
 The existing core, DSP and sequence crates currently expose component-local
 error enums and `Result` failures (for example `GraphError`, `AnalysisError`,
 `WavError`, `TempoError` and `SequenceError`); they do not provide this shared

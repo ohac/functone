@@ -57,7 +57,10 @@ reproducibility, Render Keys, caching, or runtime port ordering.
   Binding variants and resolution remain outside the Catalog's Model dependency.
 - H.3c.4b adds the shared `StaticBinding` vocabulary (`literal`, `parameter`,
   `note_field`) and the closed, typed `NoteField` names. Catalog and use-site
-  context still determine which forms are allowed; the Model does not resolve
+  context still determine which forms are allowed. A Note Field may be used
+  directly only in Sequence Renderer Voice arguments; `frequency_hz` and
+  `amplitude` are also allowed inside a Constant Signal Binding for a Voice
+  input because that binding expects `f64`. The Model does not resolve
   Parameter references or compute Note attributes.
 - H.3c.4c adds the Model `SignalBinding` forms `node_output`, `graph_input`,
   `constant`, and `note_gate`. Constant and Note Gate supply Control signals;

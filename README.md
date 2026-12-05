@@ -230,12 +230,12 @@ Project Format version compatibility, strict handling of unknown structures,
 and explicit Migration policy are documented in
 [PROJECT_FORMAT.md](docs/PROJECT_FORMAT.md); v1 is not yet frozen and no
 version parser or Migration mechanism is implemented.
-The Project Model is being implemented incrementally: H.3c.1–H.3c.4 add
-parameter/value/port/binding types, H.3c.5a adds numeric Graph Parameter
-constraints and exact typed numeric comparison, and H.3c.5b adds Graph
-Parameter declarations with typed defaults and descriptive metadata. Parameter
-integration, Project aggregation, Reader, validation and canonical writing
-remain future work.
+The Project Model is being implemented incrementally. H.3c.1–H.3c.5c now
+provide the Parameter/value/port/reference/binding model, Graph Parameter
+constraints and declarations, plus their integration review. Project
+aggregation, Reader, validation and canonical writing remain future work; H.3d
+is the next Project Model milestone. Recorded H.3c layouts are indexed in
+[H3C_MODEL_LAYOUT.md](docs/H3C_MODEL_LAYOUT.md).
 The same document specifies validation and savability separately from
 dependency-scoped rendering, export and publication. Semantic errors in known
 Project structures are retained for editing. H.2a parses JSON documents but

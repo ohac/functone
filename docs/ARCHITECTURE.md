@@ -83,7 +83,12 @@ the declared type, exact optional descriptive strings, numeric constraints,
 and an optional typed literal default; the Parameter ID remains the enclosing
 map key. Public edits preserve incompatible authored state for later
 validation. Operation Parameter declarations remain Catalog-owned and are
-designed separately in H.4.
+designed separately in H.4. H.3c.5c completes the cross-model contract review,
+clarifies direct and nested Voice Note Field use, and records the consolidated
+layout observations in `H3C_MODEL_LAYOUT.md`; it adds no Rust types or
+validation behavior. H.3c is complete as the value/type/reference/binding
+foundation. Graph resolution, Project aggregation, reading, canonical writing,
+validation, and Runtime lowering remain later work.
 
 Asset Definitions identify external Project inputs by logical ID and
 Project-relative path; optional SHA-256 File Hash pins raw file bytes. File
