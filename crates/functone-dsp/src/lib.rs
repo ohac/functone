@@ -16,6 +16,7 @@ pub mod glottal_pulse_lf;
 pub mod karplus_strong;
 pub mod modulated_delay;
 pub mod noise_band;
+pub mod pitch_shift;
 pub mod resampler;
 pub mod resonator_bank;
 pub mod reverb;
@@ -35,6 +36,7 @@ pub use glottal_pulse_lf::{GlottalPulseLfError, GlottalPulseLfSpec, glottal_puls
 pub use karplus_strong::{KarplusStrongError, KarplusStrongSpec, karplus_strong};
 pub use modulated_delay::{ModulatedDelayError, ModulatedDelaySpec, modulated_delay};
 pub use noise_band::{NoiseBandError, NoiseBandSpec, noise_band};
+pub use pitch_shift::{PitchShiftError, PitchShiftSpec, pitch_shift};
 pub use resampler::{ResamplerError, ResamplerSpec, resampler};
 pub use resonator_bank::{ResonatorBankError, ResonatorBankSpec, ResonatorMode, resonator_bank};
 pub use reverb::{ReverbError, ReverbSpec, reverb};
@@ -473,6 +475,7 @@ pub enum AudioOp {
     Reverb(ReverbSpec),
     ResonatorBank(ResonatorBankSpec),
     Resampler(ResamplerSpec),
+    PitchShift(PitchShiftSpec),
     RotarySpeaker(RotarySpeakerSpec),
     /// Inputs: signal Audio, then impulse-response Audio.
     Convolution(ConvolutionSpec),
@@ -742,6 +745,11 @@ fn op_key(op: &AudioOp, rate: SampleRate) -> (&'static str, Vec<u8>) {
             p.extend_from_slice(&spec.ratio.to_bits().to_le_bytes());
             "dsp.resampler.linear.v1"
         }
+        AudioOp::PitchShift(spec) => {
+            p.extend_from_slice(&spec.ratio.to_bits().to_le_bytes());
+            p.extend_from_slice(&(spec.window_frames as u64).to_le_bytes());
+            "dsp.pitch-shift.phase-vocoder.v1"
+        }
         AudioOp::RotarySpeaker(spec) => {
             p.extend_from_slice(&spec.horn_rate_hz.to_bits().to_le_bytes());
             p.extend_from_slice(&spec.drum_rate_hz.to_bits().to_le_bytes());
@@ -886,6 +894,7 @@ impl AudioGraph {
             | AudioOp::Reverb(_)
             | AudioOp::ResonatorBank(_)
             | AudioOp::Resampler(_)
+            | AudioOp::PitchShift(_)
             | AudioOp::RotarySpeaker(_)
             | AudioOp::Waveshaper(_) => Some(1),
             AudioOp::Convolution(_) | AudioOp::Vocoder(_) => Some(2),
@@ -942,6 +951,7 @@ impl AudioGraph {
             | AudioOp::Reverb(_)
             | AudioOp::ResonatorBank(_)
             | AudioOp::Resampler(_)
+            | AudioOp::PitchShift(_)
             | AudioOp::RotarySpeaker(_)
             | AudioOp::Waveshaper(_) => {
                 vec![PortType::Audio]
@@ -1003,6 +1013,7 @@ impl AudioGraph {
             | AudioOp::Reverb(_)
             | AudioOp::ResonatorBank(_)
             | AudioOp::Resampler(_)
+            | AudioOp::PitchShift(_)
             | AudioOp::RotarySpeaker(_)
             | AudioOp::Convolution(_)
             | AudioOp::Vocoder(_)
@@ -1528,6 +1539,13 @@ fn render_audio_node(op: &AudioOp, args: &[SignalValue]) -> Result<PositionedAud
             let input = audio_arg(args, 0)?;
             positioned(
                 resampler(input.buffer(), *spec).map_err(|_| GraphError::RenderFailure)?,
+                input.start(),
+            )
+        }
+        AudioOp::PitchShift(spec) => {
+            let input = audio_arg(args, 0)?;
+            positioned(
+                pitch_shift(input.buffer(), *spec).map_err(|_| GraphError::RenderFailure)?,
                 input.start(),
             )
         }
