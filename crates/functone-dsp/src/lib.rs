@@ -16,6 +16,7 @@ pub mod distortion;
 pub mod fdn_reverb;
 pub mod formant_shift;
 pub mod formant_synth;
+pub mod gabor_atom;
 pub mod glottal_pulse;
 pub mod glottal_pulse_lf;
 pub mod granular;
@@ -50,6 +51,7 @@ pub use formant_shift::{FormantShiftError, FormantShiftSpec, formant_shift};
 pub use formant_synth::{
     Formant, FormantKeyframe, FormantSynthError, FormantSynthSpec, formant_synth,
 };
+pub use gabor_atom::{GaborAtomError, GaborAtomSpec, gabor_atom};
 pub use glottal_pulse::{GlottalPulseError, GlottalPulseSpec, glottal_pulse};
 pub use glottal_pulse_lf::{
     GlottalPulseLfError, GlottalPulseLfRdError, GlottalPulseLfRdSpec, GlottalPulseLfSpec,
@@ -471,6 +473,8 @@ pub enum AudioOp {
     Sine(SineSpec),
     /// Exponentially damped mono sine wave atom.
     DampedSine(DampedSineSpec),
+    /// Gaussian-windowed mono sine wave (Gabor) atom.
+    GaborAtom(GaborAtomSpec),
     /// Exponentially damped mono sine wave atom with linear frequency sweep.
     Chirplet(ChirpletSpec),
     /// Karplus-Strong plucked string mono synthesizer.
@@ -634,6 +638,16 @@ fn op_key(op: &AudioOp, rate: SampleRate) -> (&'static str, Vec<u8>) {
             p.extend_from_slice(&s.sample_rate.get().to_le_bytes());
             p.extend_from_slice(&s.phase_cycles.to_bits().to_le_bytes());
             "dsp.damped-sine.v1"
+        }
+        AudioOp::GaborAtom(s) => {
+            p.extend_from_slice(&s.frequency_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.center_seconds.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.sigma_seconds.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.amplitude.raw().to_le_bytes());
+            p.extend_from_slice(&s.phase_cycles.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.frames.get().to_le_bytes());
+            p.extend_from_slice(&s.sample_rate.get().to_le_bytes());
+            "dsp.gabor-atom.v1"
         }
         AudioOp::Chirplet(s) => {
             p.extend_from_slice(&s.start_frequency_hz.to_bits().to_le_bytes());
@@ -1049,6 +1063,7 @@ impl AudioGraph {
             | AudioOp::SourceWithReproducibility(_, _)
             | AudioOp::Sine(_)
             | AudioOp::DampedSine(_)
+            | AudioOp::GaborAtom(_)
             | AudioOp::Chirplet(_)
             | AudioOp::KarplusStrong(_)
             | AudioOp::BowedString(_)
@@ -1191,6 +1206,7 @@ impl AudioGraph {
             AudioOp::SourceWithReproducibility(_, r) => *r,
             AudioOp::Sine(_)
             | AudioOp::DampedSine(_)
+            | AudioOp::GaborAtom(_)
             | AudioOp::Chirplet(_)
             | AudioOp::KarplusStrong(_)
             | AudioOp::BowedString(_)
@@ -1459,6 +1475,7 @@ impl AudioGraph {
                 .unwrap_or_else(|| match &node.op {
                     AudioOp::Sine(spec) => spec.sample_rate,
                     AudioOp::DampedSine(spec) => spec.sample_rate,
+                    AudioOp::GaborAtom(spec) => spec.sample_rate,
                     AudioOp::Chirplet(spec) => spec.sample_rate,
                     AudioOp::KarplusStrong(spec) => spec.sample_rate,
                     AudioOp::BowedString(spec) => spec.sample_rate,
@@ -1634,6 +1651,10 @@ fn render_audio_node(op: &AudioOp, args: &[SignalValue]) -> Result<PositionedAud
         ),
         AudioOp::DampedSine(spec) => positioned(
             damped_sine(*spec).map_err(|_| GraphError::RenderFailure)?,
+            FramePosition::new(0),
+        ),
+        AudioOp::GaborAtom(spec) => positioned(
+            gabor_atom(*spec).map_err(|_| GraphError::RenderFailure)?,
             FramePosition::new(0),
         ),
         AudioOp::Chirplet(spec) => positioned(
