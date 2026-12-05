@@ -10,8 +10,9 @@ pub mod matching_pursuit;
 pub use atom::{Atom, PlacedAtom, RenderError, render_atoms};
 pub use matching_pursuit::{
     AnalysisError, DampedSineCandidate, DampedSineGridSpec, DampedSineRefiner, GridSpacing,
-    MatchingPursuitConfig, MatchingPursuitResult, NoopRefiner, matching_pursuit_damped_sine,
-    matching_pursuit_damped_sine_with_refiner, project_damped_sine,
+    LocalDampedSineRefiner, LocalRefinerConfig, MatchingPursuitConfig, MatchingPursuitResult,
+    NoopRefiner, matching_pursuit_damped_sine, matching_pursuit_damped_sine_with_refiner,
+    project_damped_sine,
 };
 
 #[cfg(test)]
@@ -309,6 +310,8 @@ mod tests {
                 start_frame_hop: 1_200,
                 atom_frames: atom_len,
             },
+            refit_amplitudes: false,
+            prune_amplitude_threshold: 0.0,
         };
 
         let result = matching_pursuit_damped_sine(&target, rate, &config).unwrap();
@@ -394,6 +397,8 @@ mod tests {
                 start_frame_hop: total_frames,
                 atom_frames: FrameCount::new(total_frames),
             },
+            refit_amplitudes: false,
+            prune_amplitude_threshold: 0.0,
         };
 
         let result = matching_pursuit_damped_sine(&target, rate, &config).unwrap();
@@ -434,6 +439,8 @@ mod tests {
                 start_frame_hop: 256,
                 atom_frames: FrameCount::new(512),
             },
+            refit_amplitudes: false,
+            prune_amplitude_threshold: 0.0,
         };
 
         // Empty input buffer.
@@ -598,6 +605,8 @@ mod tests {
                 start_frame_hop: 4_800,
                 atom_frames: FrameCount::new(4_800),
             },
+            refit_amplitudes: false,
+            prune_amplitude_threshold: 0.0,
         };
 
         let coarse = matching_pursuit_damped_sine(&target, rate, &cfg).unwrap();
@@ -605,5 +614,271 @@ mod tests {
             matching_pursuit_damped_sine_with_refiner(&target, rate, &cfg, &SimpleFreqRefiner)
                 .unwrap();
         assert!(refined.residual_energy < coarse.residual_energy * 0.01);
+    }
+
+    #[test]
+    fn benchmark_1_2s_three_damped_sines_recovers_frequencies_and_snr_above_20db() {
+        let rate = sample_rate();
+        let total_frames = 57_600_u64; // 1.2 s at 48 kHz
+        let start_third = 16_800_u64; // 0.35 s at 48 kHz
+
+        let ground_truth = [
+            PlacedAtom {
+                start_frame: 0,
+                atom: Atom::DampedSine(DampedSineSpec {
+                    frequency_hz: 223.5,
+                    damping_rate_per_second: 2.5,
+                    amplitude: Sample::from_f64(0.8).unwrap(),
+                    phase_cycles: 0.0,
+                    frames: FrameCount::new(total_frames),
+                    sample_rate: rate,
+                }),
+            },
+            PlacedAtom {
+                start_frame: 0,
+                atom: Atom::DampedSine(DampedSineSpec {
+                    frequency_hz: 447.0,
+                    damping_rate_per_second: 4.0,
+                    amplitude: Sample::from_f64(0.5).unwrap(),
+                    phase_cycles: 0.25,
+                    frames: FrameCount::new(total_frames),
+                    sample_rate: rate,
+                }),
+            },
+            PlacedAtom {
+                start_frame: start_third,
+                atom: Atom::DampedSine(DampedSineSpec {
+                    frequency_hz: 891.0,
+                    damping_rate_per_second: 7.0,
+                    amplitude: Sample::from_f64(0.45).unwrap(),
+                    phase_cycles: 0.15,
+                    frames: FrameCount::new(total_frames - start_third),
+                    sample_rate: rate,
+                }),
+            },
+        ];
+
+        let target = render_atoms(&ground_truth, FrameCount::new(total_frames), rate).unwrap();
+
+        let grid = DampedSineGridSpec {
+            frequency_min_hz: 50.0,
+            frequency_max_hz: 4_000.0,
+            frequency_steps: 160,
+            frequency_spacing: GridSpacing::Logarithmic,
+            damping_min_per_second: 0.5,
+            damping_max_per_second: 20.0,
+            damping_steps: 16,
+            damping_spacing: GridSpacing::Logarithmic,
+            start_frame_hop: 512,
+            atom_frames: FrameCount::new(total_frames),
+        };
+        let config = MatchingPursuitConfig {
+            max_atoms: 6,
+            residual_energy_ratio_threshold: 1e-4, // 40 dB target
+            grid,
+            refit_amplitudes: true,
+            prune_amplitude_threshold: 1e-3,
+        };
+        let refiner = LocalDampedSineRefiner::from_grid(&grid);
+
+        let result =
+            matching_pursuit_damped_sine_with_refiner(&target, rate, &config, &refiner).unwrap();
+        assert!(
+            result.atoms.len() <= 6,
+            "expected <= 6 atoms, got {}",
+            result.atoms.len()
+        );
+
+        let reconstructed =
+            render_atoms(&result.atoms, FrameCount::new(total_frames), rate).unwrap();
+        let snr_db = compute_snr_db(&target, &reconstructed);
+        assert!(
+            snr_db >= 20.0,
+            "expected reconstructed SNR >= 20 dB, got {snr_db:.2} dB (atoms={}, ratio={})",
+            result.atoms.len(),
+            result.residual_energy_ratio
+        );
+
+        let recovered_freqs: Vec<f64> = result
+            .atoms
+            .iter()
+            .filter_map(|p| match p.atom {
+                Atom::DampedSine(s) => Some(s.frequency_hz),
+                _ => None,
+            })
+            .collect();
+
+        for expected_hz in [223.5_f64, 447.0, 891.0] {
+            let matched = recovered_freqs
+                .iter()
+                .any(|&f| (f - expected_hz).abs() / expected_hz <= 0.02);
+            assert!(
+                matched,
+                "expected recovered frequency within ±2% of {expected_hz} Hz, got {recovered_freqs:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn omp_refit_improves_correlated_atoms_prunes_tiny_atoms_and_guards_bad_refiner() {
+        let rate = sample_rate();
+        let frames = 4_800_u64;
+
+        // Two close frequencies whose bases have strong non-zero inner product:
+        // OMP refit recovers exact amplitudes/phases in 2 atoms, beating pure greedy MP.
+        let truth = [
+            PlacedAtom {
+                start_frame: 0,
+                atom: Atom::DampedSine(DampedSineSpec {
+                    frequency_hz: 200.0,
+                    damping_rate_per_second: 10.0,
+                    amplitude: Sample::from_f64(0.6).unwrap(),
+                    phase_cycles: 0.1,
+                    frames: FrameCount::new(frames),
+                    sample_rate: rate,
+                }),
+            },
+            PlacedAtom {
+                start_frame: 0,
+                atom: Atom::DampedSine(DampedSineSpec {
+                    frequency_hz: 210.0,
+                    damping_rate_per_second: 10.0,
+                    amplitude: Sample::from_f64(0.55).unwrap(),
+                    phase_cycles: 0.4,
+                    frames: FrameCount::new(frames),
+                    sample_rate: rate,
+                }),
+            },
+        ];
+        let target = render_atoms(&truth, FrameCount::new(frames), rate).unwrap();
+
+        let grid = DampedSineGridSpec {
+            frequency_min_hz: 200.0,
+            frequency_max_hz: 210.0,
+            frequency_steps: 2,
+            frequency_spacing: GridSpacing::Linear,
+            damping_min_per_second: 10.0,
+            damping_max_per_second: 10.0,
+            damping_steps: 1,
+            damping_spacing: GridSpacing::Linear,
+            start_frame_hop: frames,
+            atom_frames: FrameCount::new(frames),
+        };
+        let greedy_cfg = MatchingPursuitConfig {
+            max_atoms: 2,
+            residual_energy_ratio_threshold: 0.0,
+            grid,
+            refit_amplitudes: false,
+            prune_amplitude_threshold: 0.0,
+        };
+        let omp_cfg = MatchingPursuitConfig {
+            refit_amplitudes: true,
+            prune_amplitude_threshold: 1e-4,
+            ..greedy_cfg
+        };
+
+        let greedy = matching_pursuit_damped_sine(&target, rate, &greedy_cfg).unwrap();
+        let omp = matching_pursuit_damped_sine(&target, rate, &omp_cfg).unwrap();
+        assert_eq!(omp.atoms.len(), 2);
+        assert!(
+            omp.residual_energy < greedy.residual_energy * 1e-3,
+            "expected OMP refit to far outperform greedy on correlated atoms: omp={}, greedy={}",
+            omp.residual_energy,
+            greedy.residual_energy
+        );
+
+        // Pruning test: grid has [434 Hz, 446 Hz] (neither is 440 Hz).
+        // Iteration 0 accepts off-grid 434 Hz; iteration 1 refines onto exact 440 Hz;
+        // joint OMP refit drives the 434 Hz atom's weight to ~0 and prunes it (2 iterations -> 1 atom).
+        let single_target = damped_sine(DampedSineSpec {
+            frequency_hz: 440.0,
+            damping_rate_per_second: 5.0,
+            amplitude: Sample::from_f64(0.7).unwrap(),
+            phase_cycles: 0.2,
+            frames: FrameCount::new(frames),
+            sample_rate: rate,
+        })
+        .unwrap();
+        struct SecondIterExactRefiner(std::cell::Cell<usize>);
+        impl DampedSineRefiner for SecondIterExactRefiner {
+            fn refine(
+                &self,
+                residual: &[f64],
+                sample_rate: SampleRate,
+                candidate: DampedSineCandidate,
+            ) -> DampedSineCandidate {
+                let n = self.0.get();
+                self.0.set(n + 1);
+                if n == 0 {
+                    // First iteration: leave off-frequency grid winner unchanged.
+                    candidate
+                } else {
+                    // Second iteration: snap onto exact 440 Hz; joint refit should zero & prune the 1st atom.
+                    project_damped_sine(residual, sample_rate, 0, candidate.frames, 440.0, 5.0)
+                        .unwrap_or(candidate)
+                }
+            }
+        }
+        let prune_cfg = MatchingPursuitConfig {
+            max_atoms: 3,
+            residual_energy_ratio_threshold: 1e-8,
+            grid: DampedSineGridSpec {
+                frequency_min_hz: 434.0,
+                frequency_max_hz: 446.0,
+                frequency_steps: 2, // 434 Hz and 446 Hz only
+                frequency_spacing: GridSpacing::Linear,
+                damping_min_per_second: 5.0,
+                damping_max_per_second: 5.0,
+                damping_steps: 1,
+                damping_spacing: GridSpacing::Linear,
+                start_frame_hop: frames,
+                atom_frames: FrameCount::new(frames),
+            },
+            refit_amplitudes: true,
+            prune_amplitude_threshold: 1e-3,
+        };
+        let pruned = matching_pursuit_damped_sine_with_refiner(
+            &single_target,
+            rate,
+            &prune_cfg,
+            &SecondIterExactRefiner(std::cell::Cell::new(0)),
+        )
+        .unwrap();
+        assert_eq!(pruned.iterations, 2);
+        assert_eq!(pruned.atoms.len(), 1);
+        assert!(pruned.residual_energy_ratio < 1e-8);
+
+        // Adversarial refiner guard: a refiner that worsens the candidate must be rejected
+        // in favor of the grid winner.
+        struct BadRefiner;
+        impl DampedSineRefiner for BadRefiner {
+            fn refine(
+                &self,
+                _residual: &[f64],
+                _sample_rate: SampleRate,
+                mut candidate: DampedSineCandidate,
+            ) -> DampedSineCandidate {
+                candidate.frequency_hz = 2_000.0;
+                candidate.amplitude = 0.01;
+                candidate
+            }
+        }
+        let baseline = matching_pursuit_damped_sine(&single_target, rate, &prune_cfg).unwrap();
+        let guarded = matching_pursuit_damped_sine_with_refiner(
+            &single_target,
+            rate,
+            &prune_cfg,
+            &BadRefiner,
+        )
+        .unwrap();
+        assert_eq!(guarded.atoms, baseline.atoms);
+
+        // Invalid prune threshold is rejected.
+        let mut bad_prune = prune_cfg;
+        bad_prune.prune_amplitude_threshold = -0.1;
+        assert_eq!(
+            matching_pursuit_damped_sine(&single_target, rate, &bad_prune),
+            Err(AnalysisError::InvalidPruneThreshold)
+        );
     }
 }
