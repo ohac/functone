@@ -1556,4 +1556,79 @@ mod tests {
             "expected combined output to restore 4 kHz noise energy: atomic={atomic_4k_env}, combined={combined_4k_env}, orig={orig_4k_env}"
         );
     }
+
+    #[test]
+    fn single_band_stationary_noise_round_trip_matches_rms_within_five_percent() {
+        let rate = sample_rate();
+        let total_frames = 96_000_u64; // 2.0 s for low-variance stationary RMS
+        let hop = 960_u64;
+        let knots = ((total_frames - 1) / hop + 1) as usize;
+        let target_rms = 0.20_f64;
+
+        // Measure RMS over steady interior [0.25 s, 1.75 s) to exclude filter startup transient.
+        let steady_rms = |buf: &AudioBuffer| -> f64 {
+            let ch = buf.channel(0).unwrap();
+            let slice = &ch[12_000..84_000];
+            (slice.iter().map(|s| s.to_f64().powi(2)).sum::<f64>() / slice.len() as f64).sqrt()
+        };
+
+        let cases = [
+            (200.0_f64, 2.0_f64),
+            (200.0, 4.0),
+            (1_000.0, 2.0),
+            (1_000.0, 4.0),
+            (1_000.0, 8.0),
+            (6_400.0, 2.0),
+            (6_400.0, 4.0),
+            (12_000.0, 2.0),
+        ];
+
+        let mut failures = Vec::new();
+        for &(center_hz, q) in &cases {
+            let gen_spec = NoiseLayerSpec {
+                frames: FrameCount::new(total_frames),
+                hop_frames: hop,
+                bands: vec![NoiseBandEnvelope {
+                    center_hz,
+                    q,
+                    rms_envelope: vec![target_rms; knots],
+                }],
+                seed: 1001,
+                sample_rate: rate,
+            };
+            let generated = render_noise_layer(&gen_spec).unwrap();
+            let gen_rms = steady_rms(&generated);
+
+            let measured = measure_noise_layer(
+                &generated,
+                rate,
+                &NoiseMeasureConfig {
+                    bands: 1,
+                    lowest_hz: center_hz,
+                    highest_hz: center_hz,
+                    q,
+                    hop_frames: hop,
+                    seed: 2002,
+                },
+            )
+            .unwrap();
+            let env_slice = &measured.bands[0].rms_envelope[12..88];
+            let mean_env = env_slice.iter().sum::<f64>() / env_slice.len() as f64;
+
+            let resynthesized = render_noise_layer(&measured).unwrap();
+            let res_rms = steady_rms(&resynthesized);
+
+            let gen_to_target = gen_rms / target_rms;
+            let meas_to_gen = mean_env / gen_rms;
+            let round_trip_ratio = res_rms / gen_rms;
+            if (gen_to_target - 1.0).abs() > 0.05 || (round_trip_ratio - 1.0).abs() > 0.05 {
+                failures.push((center_hz, q, gen_to_target, meas_to_gen, round_trip_ratio));
+            }
+        }
+
+        assert!(
+            failures.is_empty(),
+            "round-trip RMS ratio exceeded ±5% tolerance: {failures:?}"
+        );
+    }
 }

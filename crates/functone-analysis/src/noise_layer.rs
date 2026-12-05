@@ -11,13 +11,25 @@
 //!
 //! For uniform `[-1.0, 1.0)` white noise (`variance = 1 / 3`) passed through an
 //! RBJ constant-0-dB-peak `BiquadKind::BandPass` filter with
-//! `alpha = sin(2π * center_hz / sample_rate) / (2 * q)`, the exact
-//! discrete-time squared H2 norm is `alpha / (1 + alpha)`. During
-//! [`render_noise_layer`], each band's bandpass-filtered SplitMix64 noise is
-//! normalized by its exact stationary RMS `sqrt(alpha / (3 * (1 + alpha)))`
-//! before applying the linearly interpolated target RMS envelope. Note that
-//! filtering an already bandpass-filtered noise through the identical filter a
-//! second time reduces RMS by `sqrt(H4 / H2) ≈ 1 / sqrt(2)` (`≈ -3 dB`).
+//! `alpha = sin(2π * center_hz / sample_rate) / (2 * q)`:
+//! 1. The exact discrete-time squared H2 norm is
+//!    `‖H‖_2^2 = alpha / (1 + alpha)`. During [`render_noise_layer`], each band's
+//!    bandpass-filtered SplitMix64 noise is normalized by its exact stationary
+//!    RMS `sqrt(alpha / (3 * (1 + alpha)))`, so multiplying by `rms_envelope`
+//!    produces that exact target band RMS (`gen / target ≈ 1.0`).
+//! 2. When [`measure_noise_layer`] analyzes band-limited noise (whose power
+//!    spectral density is shaped by `|H(e^{jω})|^2`) through the identical
+//!    bandpass filter `H`, the cascaded magnitude-squared response `|H|^4`
+//!    narrows the noise-equivalent bandwidth by the exact discrete-time ratio
+//!    `‖H‖_4^4 / ‖H‖_2^2 = (1 + 2 * alpha) / (2 * (1 + alpha))`.
+//!    Without compensation, the measured band RMS is attenuated by
+//!    `sqrt((1 + 2 * alpha) / (2 * (1 + alpha)))` (ranging from `≈ 0.708` at
+//!    small `alpha` up to `≈ 0.77+` at high `center_hz` / low `q`).
+//!    [`measure_noise_layer`] therefore divides each band's measured bandpass
+//!    RMS by `sqrt((1 + 2 * alpha) / (2 * (1 + alpha)))`, making the
+//!    `render_noise_layer -> measure_noise_layer -> render_noise_layer`
+//!    round-trip unity-gain across `(center_hz, q)` while leaving
+//!    [`render_noise_layer`]'s target-RMS definition exact.
 
 use crate::atom::{PlacedAtom, RenderError, render_atoms};
 use crate::matching_pursuit::MatchingPursuitResult;
@@ -126,6 +138,23 @@ fn bandpass_unit_noise_rms(center_hz: f64, q: f64, rate: f64) -> Result<f64, Noi
         return Err(NoiseLayerError::NonFinite);
     }
     Ok(rms)
+}
+
+/// Exact discrete-time RMS attenuation factor `sqrt(‖H‖_4^4 / ‖H‖_2^2)` when
+/// band-limited noise (PSD ∝ `|H|^2`) is passed through the identical RBJ
+/// constant-0-dB-peak `BiquadKind::BandPass` filter `H` during analysis.
+fn bandpass_cascade_rms_gain(center_hz: f64, q: f64, rate: f64) -> Result<f64, NoiseLayerError> {
+    let w0 = core::f64::consts::TAU * center_hz / rate;
+    let alpha = w0.sin() / (2.0 * q);
+    if !alpha.is_finite() || alpha <= 0.0 {
+        return Err(NoiseLayerError::InvalidFrequencyRange);
+    }
+    let ratio = (1.0 + 2.0 * alpha) / (2.0 * (1.0 + alpha));
+    let gain = ratio.sqrt();
+    if !gain.is_finite() || gain <= 0.0 {
+        return Err(NoiseLayerError::NonFinite);
+    }
+    Ok(gain)
 }
 
 /// Linearly interpolates an envelope knot array sampled every `hop` frames.
@@ -250,6 +279,9 @@ pub fn measure_noise_layer(
             .channel(0)
             .ok_or(NoiseLayerError::Allocation)?;
 
+        let cascade_gain = bandpass_cascade_rms_gain(center_hz, config.q, rate)?;
+        let inv_cascade_gain = 1.0 / cascade_gain;
+
         let mut rms_envelope = Vec::new();
         rms_envelope
             .try_reserve_exact(knot_count)
@@ -265,7 +297,7 @@ pub fn measure_noise_layer(
                 let v = s.to_f64();
                 sum_sq += v * v;
             }
-            let rms = (sum_sq / win_len as f64).sqrt();
+            let rms = (sum_sq / win_len as f64).sqrt() * inv_cascade_gain;
             if !rms.is_finite() {
                 return Err(NoiseLayerError::NonFinite);
             }
