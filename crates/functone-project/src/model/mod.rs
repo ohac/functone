@@ -74,6 +74,7 @@
 //! assert!(defaults.is_empty());
 //! ```
 
+mod asset_path;
 mod binding;
 mod builtin;
 mod control;
@@ -90,6 +91,7 @@ mod tempo;
 mod time;
 mod tuning;
 
+pub use asset_path::{AssetPath, AssetPathError, InvalidAssetPathComponent};
 pub use binding::{NoteField, NoteFieldError, SignalBinding, StaticBinding};
 pub use builtin::{BuiltinValue, CompressorKnee, SamplerLoop, SamplerRange, SinePartial};
 pub use control::{ControlCurve, ControlDefinition, ControlInterpolation, ControlPoint};

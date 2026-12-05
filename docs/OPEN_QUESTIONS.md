@@ -40,6 +40,11 @@ Before project milestones:
   Foundations integration review. H.3e is complete; H.3f–H.3i Project Model
   work remains.
   Structural and semantic validation remain H.5–H.7.
+- H.3f.1 settles the portable AssetPath syntax and deterministic structural
+  error precedence. Host Resolver design remains open: secure Project-root
+  confinement across symlinks and check/use races, Windows-specific component
+  handling, acquisition/cache lifecycle, and ensuring the bytes checked by a
+  File Hash are the bytes decoded. Resolver work remains M5.2+.
 - Multi-output Runtime session API for a Target, including same-session
   Impure output sharing and failure propagation.
 - Safe artifact path resolution/publication, overwrite policy plumbing,

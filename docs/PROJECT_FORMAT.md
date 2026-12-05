@@ -2605,24 +2605,43 @@ paths are not unconditional DSP Render Key inputs.
 ### Path and resolver boundary
 
 `path` is a portable logical path relative to the Project root, with `/` as
-the only separator. Unicode path components are allowed and are not case-folded
-or Unicode-normalized. The initial grammar rejects absolute paths, drive or
-UNC paths, parent traversal, URL schemes, home/environment expansion,
-backslashes, empty components, `.` or `..` components, and NUL. An `assets/`
-directory is conventional but not required. Portability diagnostics may flag
-names that cannot be represented on some filesystems or collide under their
-case rules. Physical Project-root selection and multi-file loading are M5.2
-work.
+the only separator and grammar `Component ( "/" Component )*`. `AssetPath`
+performs this structural check in `functone-project` without OS APIs. It
+rejects, in order, empty input, NUL, ASCII backslash, leading slash, a leading
+drive prefix `[A-Za-z]:` (absolute or relative), a leading URI scheme
+`[A-Za-z][A-Za-z0-9+.-]*:` whether or not followed by `//`, leading ASCII
+`~`, the first empty/`.`/`..` component, then recognized environment-variable
+forms anywhere in the path:
+`$NAME`, `${NAME}`, or `%NAME%`, where `NAME` matches
+`[A-Za-z_][A-Za-z0-9_]*`. A drive prefix takes precedence over a URI scheme;
+colons elsewhere are allowed. UNC-like leading slash paths are rejected as
+absolute. This precedence determines the structural `AssetPathError` when an
+input has more than one problem.
+Only those three environment-variable forms are recognized; this is not a
+shell-expansion parser. For example, `$100`, `${}`, `%VAR-NAME%`, and
+`${HOME:-default}` are literal path text and remain unchanged.
 
-The initial filesystem resolver is confined to the Project: it must reject a
-resolved path that escapes the root, including through symlinks. Lexical path
-validation alone is not an access-control check. Asset retrieval, bytes
-verification, decoding and Runtime-data construction belong to a host-side
-resolver boundary, not `functone-core` or DSP. The Project model does not depend
-on OS filesystem APIs, Git/Git LFS, browser File API, OPFS, IndexedDB, HTTP or
-other network clients. Future explicit resolvers may provide filesystem,
-WASM-host, in-memory, test or content-addressed storage inputs. Resolver traits,
-sync/async behavior, streaming and buffer ownership remain undecided.
+Valid path text is retained exactly: Unicode, whitespace, non-NUL control
+characters, percent escapes, case, and Unicode normalization form are not
+changed. There is no extension check or Model-specific length/component cap.
+OS-specific reserved names and characters are not rejected by this portable
+grammar; Portability diagnostics may report incompatibilities separately. An
+`assets/` directory is conventional but not required. These lexical rules do
+not grant filesystem access or prove containment.
+
+A future Resolver must not expand home directories or environment variables,
+or decode URL percent escapes into different components. It must safely
+interpret each component under host rules (including Windows drive syntax,
+reserved names, and alternate data streams), confine access to the Project
+root, and account for symlink traversal and check/use races. Checking only a
+canonicalized path before later opening is not a complete safety guarantee.
+When a File Hash is checked, the bytes verified must be the same bytes passed
+to decoding. Asset retrieval, hash verification, decoding and Runtime-data
+construction belong to a host-side resolver boundary, not `functone-core` or
+DSP. The Project model does not depend on OS filesystem APIs, Git/Git LFS,
+browser File API, OPFS, IndexedDB, HTTP or other network clients. Resolver
+implementation is M5.2+ work; resolver traits, sync/async behavior, streaming
+and buffer ownership remain undecided.
 
 ### File Hash and decoded audio identity
 

@@ -151,7 +151,10 @@ resolved, Project-rate Audio Asset into the existing in-memory positioned
 source. `sampler` consumes Project-rate graph Audio, while `asset_sampler`
 uses an Asset's native rate and explicitly samples to Project rate. The latter
 is a Project expansion path, not a new DSP algorithm. Resolver APIs and
-physical Project-root handling remain future work. See
+physical Project-root handling remain future work. H.3f.1 implements the
+platform-independent `model::AssetPath` grammar and structural errors only;
+successful construction does not establish safe file access or portability
+on every host. See
 [PROJECT_FORMAT.md](PROJECT_FORMAT.md).
 
 Render Targets separate instantiation from output conversion. A Target creates

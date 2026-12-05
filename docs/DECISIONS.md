@@ -1375,6 +1375,22 @@
   Asset-management/Git LFS workflows. No code, Project crate, complete
   Operation Catalog or JSON Schema is introduced by this decision.
 
+### H.3f — Asset and Control Definitions
+
+- H.3f proceeds through six incremental stages. H.3f.1 adds Project-owned
+  `AssetPath`, whose private String is constructed
+  only after the platform-independent logical-path grammar succeeds. It keeps
+  accepted text exactly and reports structural errors with a fixed
+  deterministic precedence. It does not normalize, check filesystem
+  portability, resolve references, or access files. Its Error types carry no
+  input copy, source span or Diagnostic state. The type supports borrowed
+  string lookup and ordinary Rust hashing/order; this is not persistent
+  content hashing. Host-side resolver safety remains a distinct M5.2+
+  responsibility, including root confinement, symlink/check-use concerns,
+  Windows path rules, no expansion or URL decoding, and verification of the
+  same bytes that are decoded. H.3f.2–.6 remain future work, with their
+  detailed scopes to be confirmed in their design tasks.
+
 ## M5.1 — Render Target and Render Artifact Export
 
 - Separate Graph Instantiation, Signal Rendering and Artifact Export. A

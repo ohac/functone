@@ -235,7 +235,11 @@ new formal roadmap milestones:
        Musical Foundations and Sequence Model APIs in one integration test,
        performs the final format/API review, and records the completion
        decision in `H3E_COMPLETION.md`.
-   - H.3f — Asset and Control Definitions.
+   - H.3f — Asset and Control Definitions:
+     - H.3f.1 — Asset Path (complete): implements the checked,
+       platform-independent logical Project path and structural errors.
+     - H.3f.2–H.3f.6 — Remaining Asset/Control milestones (not started;
+       each scope and title will be confirmed in its detailed design).
    - H.3g — Graph, Node, Parameter and Port Definitions.
    - H.3h — Target and Export Definitions.
    - H.3i — Model integration.
