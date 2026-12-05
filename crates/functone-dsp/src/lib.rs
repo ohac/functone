@@ -20,6 +20,7 @@ pub mod resampler;
 pub mod resonator_bank;
 pub mod reverb;
 pub mod rotary_speaker;
+pub mod vocoder;
 pub mod waveshaper;
 pub use analysis::{
     AmplitudeDistributionData, AnalysisControlField, AnalysisData, AnalysisError, AnalysisKind,
@@ -38,6 +39,7 @@ pub use resampler::{ResamplerError, ResamplerSpec, resampler};
 pub use resonator_bank::{ResonatorBankError, ResonatorBankSpec, ResonatorMode, resonator_bank};
 pub use reverb::{ReverbError, ReverbSpec, reverb};
 pub use rotary_speaker::{RotarySpeakerError, RotarySpeakerSpec, rotary_speaker};
+pub use vocoder::{VocoderError, VocoderSpec, vocoder};
 pub use waveshaper::{WaveshaperError, WaveshaperKind, WaveshaperSpec, waveshaper};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
@@ -474,6 +476,8 @@ pub enum AudioOp {
     RotarySpeaker(RotarySpeakerSpec),
     /// Inputs: signal Audio, then impulse-response Audio.
     Convolution(ConvolutionSpec),
+    /// Inputs: modulator Audio, then carrier Audio.
+    Vocoder(VocoderSpec),
     Waveshaper(WaveshaperSpec),
     Analyze(AnalysisNodeSpec),
     AnalysisToControl {
@@ -753,6 +757,15 @@ fn op_key(op: &AudioOp, rate: SampleRate) -> (&'static str, Vec<u8>) {
             p.extend_from_slice(&spec.mix.to_bits().to_le_bytes());
             "dsp.convolution.fft.v1"
         }
+        AudioOp::Vocoder(spec) => {
+            p.extend_from_slice(&(spec.bands as u64).to_le_bytes());
+            p.extend_from_slice(&spec.lowest_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.highest_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.q.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.envelope_seconds.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.sample_rate.get().to_le_bytes());
+            "dsp.vocoder.channel.v1"
+        }
         AudioOp::Waveshaper(spec) => {
             p.push(spec.kind as u8);
             p.extend_from_slice(&spec.drive.to_bits().to_le_bytes());
@@ -875,7 +888,7 @@ impl AudioGraph {
             | AudioOp::Resampler(_)
             | AudioOp::RotarySpeaker(_)
             | AudioOp::Waveshaper(_) => Some(1),
-            AudioOp::Convolution(_) => Some(2),
+            AudioOp::Convolution(_) | AudioOp::Vocoder(_) => Some(2),
             AudioOp::Gain(_) | AudioOp::Reverse => Some(1),
             AudioOp::ControlGain => Some(2),
             AudioOp::Analyze(_)
@@ -933,7 +946,7 @@ impl AudioGraph {
             | AudioOp::Waveshaper(_) => {
                 vec![PortType::Audio]
             }
-            AudioOp::Convolution(_) => vec![PortType::Audio, PortType::Audio],
+            AudioOp::Convolution(_) | AudioOp::Vocoder(_) => vec![PortType::Audio, PortType::Audio],
             AudioOp::Analyze(_) | AudioOp::PeakNormalize { .. } => vec![PortType::Audio],
             AudioOp::AnalysisToControl { source, .. } => vec![PortType::Analysis(*source)],
             AudioOp::Gain(_) | AudioOp::Reverse | AudioOp::Mix { .. } => {
@@ -992,6 +1005,7 @@ impl AudioGraph {
             | AudioOp::Resampler(_)
             | AudioOp::RotarySpeaker(_)
             | AudioOp::Convolution(_)
+            | AudioOp::Vocoder(_)
             | AudioOp::Waveshaper(_) => Reproducibility::Pure,
             AudioOp::Analyze(spec) => spec.reproducibility(),
             AudioOp::AnalysisToControl { .. } => Reproducibility::Pure,
@@ -1241,6 +1255,7 @@ impl AudioGraph {
                     AudioOp::Reverb(spec) => spec.sample_rate,
                     AudioOp::ResonatorBank(spec) => spec.sample_rate,
                     AudioOp::RotarySpeaker(spec) => spec.sample_rate,
+                    AudioOp::Vocoder(spec) => spec.sample_rate,
                     _ => SampleRate::new(1).expect("positive sample rate"),
                 });
             let (module, params) = op_key(&node.op, rate);
@@ -1530,6 +1545,15 @@ fn render_audio_node(op: &AudioOp, args: &[SignalValue]) -> Result<PositionedAud
                 convolution(signal.buffer(), ir.buffer(), *spec)
                     .map_err(|_| GraphError::RenderFailure)?,
                 signal.start(),
+            )
+        }
+        AudioOp::Vocoder(spec) => {
+            let modulator = audio_arg(args, 0)?;
+            let carrier = audio_arg(args, 1)?;
+            positioned(
+                vocoder(modulator.buffer(), carrier.buffer(), *spec)
+                    .map_err(|_| GraphError::RenderFailure)?,
+                modulator.start(),
             )
         }
         AudioOp::Waveshaper(spec) => {
