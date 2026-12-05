@@ -16,6 +16,7 @@ pub mod glottal_pulse_lf;
 pub mod karplus_strong;
 pub mod modulated_delay;
 pub mod noise_band;
+pub mod resampler;
 pub mod resonator_bank;
 pub mod reverb;
 pub mod waveshaper;
@@ -32,6 +33,7 @@ pub use glottal_pulse_lf::{GlottalPulseLfError, GlottalPulseLfSpec, glottal_puls
 pub use karplus_strong::{KarplusStrongError, KarplusStrongSpec, karplus_strong};
 pub use modulated_delay::{ModulatedDelayError, ModulatedDelaySpec, modulated_delay};
 pub use noise_band::{NoiseBandError, NoiseBandSpec, noise_band};
+pub use resampler::{ResamplerError, ResamplerSpec, resampler};
 pub use resonator_bank::{ResonatorBankError, ResonatorBankSpec, ResonatorMode, resonator_bank};
 pub use reverb::{ReverbError, ReverbSpec, reverb};
 pub use waveshaper::{WaveshaperError, WaveshaperKind, WaveshaperSpec, waveshaper};
@@ -466,6 +468,7 @@ pub enum AudioOp {
     ModulatedDelay(ModulatedDelaySpec),
     Reverb(ReverbSpec),
     ResonatorBank(ResonatorBankSpec),
+    Resampler(ResamplerSpec),
     /// Inputs: signal Audio, then impulse-response Audio.
     Convolution(ConvolutionSpec),
     Waveshaper(WaveshaperSpec),
@@ -728,6 +731,10 @@ fn op_key(op: &AudioOp, rate: SampleRate) -> (&'static str, Vec<u8>) {
             }
             "dsp.resonator-bank.v1"
         }
+        AudioOp::Resampler(spec) => {
+            p.extend_from_slice(&spec.ratio.to_bits().to_le_bytes());
+            "dsp.resampler.linear.v1"
+        }
         AudioOp::Convolution(spec) => {
             p.extend_from_slice(&spec.mix.to_bits().to_le_bytes());
             "dsp.convolution.fft.v1"
@@ -851,6 +858,7 @@ impl AudioGraph {
             | AudioOp::ModulatedDelay(_)
             | AudioOp::Reverb(_)
             | AudioOp::ResonatorBank(_)
+            | AudioOp::Resampler(_)
             | AudioOp::Waveshaper(_) => Some(1),
             AudioOp::Convolution(_) => Some(2),
             AudioOp::Gain(_) | AudioOp::Reverse => Some(1),
@@ -905,6 +913,7 @@ impl AudioGraph {
             | AudioOp::ModulatedDelay(_)
             | AudioOp::Reverb(_)
             | AudioOp::ResonatorBank(_)
+            | AudioOp::Resampler(_)
             | AudioOp::Waveshaper(_) => {
                 vec![PortType::Audio]
             }
@@ -964,6 +973,7 @@ impl AudioGraph {
             | AudioOp::ModulatedDelay(_)
             | AudioOp::Reverb(_)
             | AudioOp::ResonatorBank(_)
+            | AudioOp::Resampler(_)
             | AudioOp::Convolution(_)
             | AudioOp::Waveshaper(_) => Reproducibility::Pure,
             AudioOp::Analyze(spec) => spec.reproducibility(),
@@ -1478,6 +1488,13 @@ fn render_audio_node(op: &AudioOp, args: &[SignalValue]) -> Result<PositionedAud
             let input = audio_arg(args, 0)?;
             positioned(
                 resonator_bank(input.buffer(), spec).map_err(|_| GraphError::RenderFailure)?,
+                input.start(),
+            )
+        }
+        AudioOp::Resampler(spec) => {
+            let input = audio_arg(args, 0)?;
+            positioned(
+                resampler(input.buffer(), *spec).map_err(|_| GraphError::RenderFailure)?,
                 input.start(),
             )
         }
