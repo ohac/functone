@@ -20,6 +20,7 @@ pub mod gabor_atom;
 pub mod glottal_pulse;
 pub mod glottal_pulse_lf;
 pub mod granular;
+pub mod harmonic_stack;
 pub mod inharmonic_additive;
 pub mod karplus_strong;
 pub mod modulated_delay;
@@ -58,6 +59,7 @@ pub use glottal_pulse_lf::{
     glottal_pulse_lf, glottal_pulse_lf_rd,
 };
 pub use granular::{GranularError, GranularSpec, granular};
+pub use harmonic_stack::{HarmonicStackError, HarmonicStackSpec, harmonic_stack};
 pub use inharmonic_additive::{
     InharmonicAdditiveError, InharmonicAdditiveSpec, inharmonic_additive,
 };
@@ -491,6 +493,8 @@ pub enum AudioOp {
     GlottalPulseLfRd(GlottalPulseLfRdSpec),
     /// Glottal-source plus time-varying parallel formant resonator vowel synthesizer.
     FormantSynth(FormantSynthSpec),
+    /// Harmonic damped-sine stack mono atom.
+    HarmonicStack(HarmonicStackSpec),
     /// Inharmonic stiff-string damped additive mono synthesizer.
     InharmonicAdditive(InharmonicAdditiveSpec),
     /// Emits a Control output without allocating a per-frame array for constants.
@@ -740,6 +744,17 @@ fn op_key(op: &AudioOp, rate: SampleRate) -> (&'static str, Vec<u8>) {
                 }
             }
             "dsp.formant-synth.v1"
+        }
+        AudioOp::HarmonicStack(s) => {
+            p.extend_from_slice(&s.frequency_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&(s.partials as u64).to_le_bytes());
+            p.extend_from_slice(&s.rolloff.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.decay_rate_per_second.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.amplitude.raw().to_le_bytes());
+            p.extend_from_slice(&s.phase_cycles.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.frames.get().to_le_bytes());
+            p.extend_from_slice(&s.sample_rate.get().to_le_bytes());
+            "dsp.harmonic-stack.v1"
         }
         AudioOp::InharmonicAdditive(s) => {
             p.extend_from_slice(&s.frequency_hz.to_bits().to_le_bytes());
@@ -1072,6 +1087,7 @@ impl AudioGraph {
             | AudioOp::GlottalPulseLf(_)
             | AudioOp::GlottalPulseLfRd(_)
             | AudioOp::FormantSynth(_)
+            | AudioOp::HarmonicStack(_)
             | AudioOp::InharmonicAdditive(_)
             | AudioOp::ControlSource(_)
             | AudioOp::Noise { .. } => Some(0),
@@ -1215,6 +1231,7 @@ impl AudioGraph {
             | AudioOp::GlottalPulseLf(_)
             | AudioOp::GlottalPulseLfRd(_)
             | AudioOp::FormantSynth(_)
+            | AudioOp::HarmonicStack(_)
             | AudioOp::InharmonicAdditive(_)
             | AudioOp::ControlledSine(_)
             | AudioOp::Additive(_)
@@ -1484,6 +1501,7 @@ impl AudioGraph {
                     AudioOp::GlottalPulseLf(spec) => spec.sample_rate,
                     AudioOp::GlottalPulseLfRd(spec) => spec.sample_rate,
                     AudioOp::FormantSynth(spec) => spec.sample_rate,
+                    AudioOp::HarmonicStack(spec) => spec.sample_rate,
                     AudioOp::InharmonicAdditive(spec) => spec.sample_rate,
                     AudioOp::ControlledSine(spec) => spec.sample_rate,
                     AudioOp::Additive(spec) => spec.sample_rate,
@@ -1687,6 +1705,10 @@ fn render_audio_node(op: &AudioOp, args: &[SignalValue]) -> Result<PositionedAud
         ),
         AudioOp::FormantSynth(spec) => positioned(
             formant_synth(spec).map_err(|_| GraphError::RenderFailure)?,
+            FramePosition::new(0),
+        ),
+        AudioOp::HarmonicStack(spec) => positioned(
+            harmonic_stack(*spec).map_err(|_| GraphError::RenderFailure)?,
             FramePosition::new(0),
         ),
         AudioOp::InharmonicAdditive(spec) => positioned(
