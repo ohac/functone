@@ -31,9 +31,11 @@ Before project milestones:
   `ParameterDefinition` support type. H.3c.5c completes their cross-model
   review and documentation; H.3c is complete. H.3d.1 implements Project-owned
   `Pitch` and `Ratio` value enums; H.3d.2 implements exact cross-variant Ratio
-  comparison. H.3d.3–H.3d.6 remain outstanding for Tuning/Tempo Map
-  definitions, time/duration review, and integration. Structural and semantic
-  validation remain H.5–H.7.
+  comparison. H.3d.3 implements the Project Tuning Definition and scale-form
+  types while preserving the current JSON representation and deferring
+  semantic validation and Runtime conversion. H.3d.4–H.3d.6 remain
+  outstanding for Tempo Map Definition, time/duration review, and integration.
+  Structural and semantic validation remain H.5–H.7.
 - Multi-output Runtime session API for a Target, including same-session
   Impure output sharing and failure propagation.
 - Safe artifact path resolution/publication, overwrite policy plumbing,

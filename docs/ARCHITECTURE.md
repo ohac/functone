@@ -98,9 +98,13 @@ structurally representable. Model Equality follows the wrapped type and
 variant. `Ratio::numeric_cmp()` compares Rational and Real exactly using the
 normalized Rational comparator, `FiniteF64::numeric_cmp()`, and bounded
 integer comparison against the exact binary64 value. This numeric ordering is
-not Model Equality and does not add `Ord`/`PartialOrd`. H.3d.3–H.3d.6 Tuning
-and Tempo Map definitions, time/duration review, and integration are not yet
-implemented.
+not Model Equality and does not add `Ord`/`PartialOrd`. H.3d.3 implements
+Project-owned `TuningDefinition` and the `TuningScale::{EqualDivisions,
+Ratios}` tagged-union model. The Rust `scale` field maps to the existing flat
+JSON `kind` form and does not add a JSON field. It retains authored values
+without semantic validation or equal-division expansion; Runtime conversion
+remains separate. H.3d.4–H.3d.6 Tempo Map definitions, time/duration review,
+and integration remain future work.
 
 Asset Definitions identify external Project inputs by logical ID and
 Project-relative path; optional SHA-256 File Hash pins raw file bytes. File

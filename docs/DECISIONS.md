@@ -1522,4 +1522,15 @@
   effective bit lengths precede shifts, bounding the largest intermediate to
   117 bits. A fixed 10,000-case fixture generated with Python's standard
   `fractions.Fraction` is checked by a Rust integration test on Native and
-  WASI. H.3d.2 does not implement Tuning validation; H.3d.3–H.3d.6 remain.
+  WASI. H.3d.2 does not implement Tuning validation.
+- H.3d.3 implements Project-owned `TuningDefinition` and `TuningScale`.
+  Shared authored values are separated from the `EqualDivisions` and `Ratios`
+  payloads, while JSON remains the existing flat `kind` tagged union. The
+  Model retains semantically invalid but structurally representable values,
+  preserves metadata, Ratio variants and list order, and does not expand
+  divisions or validate scales. Named definitions follow the existing
+  `ParameterDefinition` trait convention (`Debug`, `Clone`, `PartialEq`, and
+  `Eq`, without `Hash`). The Project definition ID remains the enclosing map
+  key; this choice does not establish or constrain a persistent content-hash
+  scheme. Runtime Tuning and semantic validation are unchanged. H.3d.4–H.3d.6
+  remain outstanding.

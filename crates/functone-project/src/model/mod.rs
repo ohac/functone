@@ -86,6 +86,7 @@ mod port_type;
 mod project;
 mod reference;
 mod time;
+mod tuning;
 
 pub use binding::{NoteField, NoteFieldError, SignalBinding, StaticBinding};
 pub use builtin::{BuiltinValue, CompressorKnee, SamplerLoop, SamplerRange, SinePartial};
@@ -104,6 +105,7 @@ pub use port_type::{AnalysisKind, AnalysisKindError, PortType};
 pub use project::{PROJECT_FORMAT_VERSION, ProjectDefaults, ProjectMetadata, ProjectSettings};
 pub use reference::NodeOutputRef;
 pub use time::{TimePosition, TimeRange};
+pub use tuning::{TuningDefinition, TuningScale};
 
 #[cfg(test)]
 mod tests;

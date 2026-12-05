@@ -1613,6 +1613,20 @@ For example, a just major scale may store `1/1`, `9/8`, `5/4`, `4/3`, `3/2`,
 }
 ```
 
+The Project Model represents the common fields above in
+`model::TuningDefinition` and the two mutually exclusive `kind` forms in
+`model::TuningScale::{EqualDivisions, Ratios}`. This is an in-memory mapping:
+the JSON representation remains the flat tagged union shown here and gains no
+`scale` property. The Model retains optional metadata exactly (`None` differs
+from an empty string), the selected `Ratio` variants, and ratio-array order.
+It does not sort, deduplicate, expand equal divisions, or perform semantic
+validation. Consequently, representable invalid edits such as a non-positive
+reference frequency, zero divisions, or an empty/out-of-order ratio list can
+remain in the Model for later validation. Their representability does not
+make them semantically valid or Runtime-usable; the existing distinction
+between structural saveability and semantic errors continues to apply.
+Runtime Tuning construction and its stricter checks remain separate.
+
 ### Runtime Tuning conversion and pitch resolution
 
 The existing Runtime `Tuning` stores f64 ratios and returns Pure frequency
@@ -4196,9 +4210,10 @@ H.3d.2 exact numeric comparison, H.3d.3 Tuning Definition, H.3d.4 Tempo Map
 Definition, H.3d.5 time/duration review, and H.3d.6 integration/completion.
 H.3d.1 implements Project-owned `Pitch` and `Ratio` storage; H.3d.2 adds
 exact numeric comparison while preserving their stored numeric kind and Model
-Equality. These stages do not implement semantic validation. H.3d.3–H.3d.6
-and H.3e–H.3i add the remaining domain model structures and Project
-integration.
+Equality; H.3d.3 implements the Project Tuning Definition and its scale
+variants while preserving the existing flat JSON tagged union. These stages
+do not implement semantic validation. H.3d.4–H.3d.6 and H.3e–H.3i add the
+remaining domain model structures and Project integration.
 The existing core, DSP and sequence crates currently expose component-local
 error enums and `Result` failures (for example `GraphError`, `AnalysisError`,
 `WavError`, `TempoError` and `SequenceError`); they do not provide this shared

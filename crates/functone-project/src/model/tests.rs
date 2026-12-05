@@ -30,6 +30,264 @@ fn project_pitch_retains_degree_and_finite_hertz_values() {
 }
 
 #[test]
+fn tuning_definition_retains_named_and_scale_data() {
+    use crate::model::{Ratio, TuningDefinition, TuningScale};
+
+    let rational = |n, d| Ratio::Rational(Rational::new(n, d).unwrap());
+    let real = |value| Ratio::Real(FiniteF64::new(value).unwrap());
+    let definition = |reference_hz, reference_degree, period_ratio, scale| TuningDefinition {
+        name: None,
+        description: None,
+        reference_hz: FiniteF64::new(reference_hz).unwrap(),
+        reference_degree,
+        period_ratio,
+        scale,
+    };
+
+    let twelve_tet = definition(
+        440.0,
+        69,
+        rational(2, 1),
+        TuningScale::EqualDivisions { divisions: 12 },
+    );
+    let thirty_one_tet = definition(
+        440.0,
+        69,
+        real(2.0),
+        TuningScale::EqualDivisions { divisions: 31 },
+    );
+    let thirteen_steps_of_three = definition(
+        261.6255653005986,
+        0,
+        rational(3, 1),
+        TuningScale::EqualDivisions { divisions: 13 },
+    );
+    let just_major = definition(
+        440.0,
+        69,
+        rational(2, 1),
+        TuningScale::Ratios {
+            ratios: vec![
+                rational(1, 1),
+                rational(9, 8),
+                real(1.25),
+                rational(4, 3),
+                rational(3, 2),
+                rational(5, 3),
+                rational(15, 8),
+            ],
+        },
+    );
+
+    assert!(matches!(
+        twelve_tet.scale,
+        TuningScale::EqualDivisions { divisions: 12 }
+    ));
+    assert!(matches!(
+        thirty_one_tet.scale,
+        TuningScale::EqualDivisions { divisions: 31 }
+    ));
+    assert!(matches!(
+        thirteen_steps_of_three.scale,
+        TuningScale::EqualDivisions { divisions: 13 }
+    ));
+    assert!(matches!(
+        TuningDefinition {
+            scale: TuningScale::EqualDivisions { divisions: 0 },
+            ..twelve_tet.clone()
+        }
+        .scale,
+        TuningScale::EqualDivisions { divisions: 0 }
+    ));
+    assert!(matches!(
+        TuningDefinition {
+            scale: TuningScale::EqualDivisions {
+                divisions: u32::MAX
+            },
+            ..twelve_tet.clone()
+        }
+        .scale,
+        TuningScale::EqualDivisions {
+            divisions: u32::MAX
+        }
+    ));
+    assert!(matches!(just_major.scale, TuningScale::Ratios { ref ratios } if ratios.len() == 7));
+    assert!(just_major.name.is_none());
+    assert!(just_major.description.is_none());
+
+    let named = TuningDefinition {
+        name: Some("Just Major".to_owned()),
+        description: Some("An authored scale".to_owned()),
+        ..just_major
+    };
+    assert_eq!(named.name.as_deref(), Some("Just Major"));
+    assert_eq!(named.description.as_deref(), Some("An authored scale"));
+}
+
+#[test]
+fn tuning_definition_preserves_values_without_semantic_normalization() {
+    use crate::model::{Ratio, TuningDefinition, TuningScale};
+
+    let ratio = |n, d| Ratio::Rational(Rational::new(n, d).unwrap());
+    let negative_zero = FiniteF64::NEG_ZERO;
+    let unusual = TuningDefinition {
+        name: Some(String::new()),
+        description: Some("  authored\ntext  ".to_owned()),
+        reference_hz: negative_zero,
+        reference_degree: i64::MIN,
+        period_ratio: ratio(-1, 2),
+        scale: TuningScale::Ratios {
+            ratios: vec![
+                ratio(-3, 2),
+                ratio(0, 1),
+                ratio(3, 2),
+                ratio(1, 1),
+                ratio(3, 2),
+                ratio(2, 1),
+            ],
+        },
+    };
+    assert_eq!(unusual.name.as_deref(), Some(""));
+    assert_eq!(unusual.description.as_deref(), Some("  authored\ntext  "));
+    assert_eq!(unusual.reference_hz.to_bits(), (-0.0_f64).to_bits());
+    assert_eq!(unusual.reference_degree, i64::MIN);
+    assert_eq!(unusual.period_ratio, ratio(-1, 2));
+    let TuningScale::Ratios { ratios } = &unusual.scale else {
+        panic!("ratio scale variant must be retained");
+    };
+    assert_eq!(
+        ratios,
+        &[
+            ratio(-3, 2),
+            ratio(0, 1),
+            ratio(3, 2),
+            ratio(1, 1),
+            ratio(3, 2),
+            ratio(2, 1)
+        ]
+    );
+
+    let retained_values = [0.0, -440.0, -0.0, f64::from_bits(1), f64::MAX];
+    for value in retained_values {
+        let definition = TuningDefinition {
+            reference_hz: FiniteF64::new(value).unwrap(),
+            reference_degree: i64::MAX,
+            period_ratio: ratio(0, 1),
+            scale: TuningScale::EqualDivisions {
+                divisions: if value.is_sign_negative() {
+                    0
+                } else {
+                    u32::MAX
+                },
+            },
+            name: None,
+            description: None,
+        };
+        assert_eq!(definition.reference_hz.to_bits(), value.to_bits());
+        assert_eq!(definition.reference_degree, i64::MAX);
+        assert_eq!(definition.period_ratio, ratio(0, 1));
+    }
+
+    let empty = TuningDefinition {
+        name: None,
+        description: None,
+        reference_hz: FiniteF64::ZERO,
+        reference_degree: 0,
+        period_ratio: ratio(1, 1),
+        scale: TuningScale::Ratios { ratios: Vec::new() },
+    };
+    assert!(matches!(empty.scale, TuningScale::Ratios { ref ratios } if ratios.is_empty()));
+}
+
+#[test]
+fn tuning_model_equality_preserves_authored_representation_and_order() {
+    use crate::model::{Ratio, TuningDefinition, TuningScale};
+
+    let exact = || Ratio::Rational(Rational::new(3, 2).unwrap());
+    let real = || Ratio::Real(FiniteF64::new(1.5).unwrap());
+    let base = TuningDefinition {
+        name: None,
+        description: None,
+        reference_hz: FiniteF64::new(440.0).unwrap(),
+        reference_degree: 69,
+        period_ratio: exact(),
+        scale: TuningScale::Ratios {
+            ratios: vec![exact(), Ratio::Rational(Rational::new(5, 4).unwrap())],
+        },
+    };
+    assert_eq!(base, base.clone());
+
+    let empty_name = TuningDefinition {
+        name: Some(String::new()),
+        ..base.clone()
+    };
+    assert_ne!(base, empty_name);
+    assert_ne!(
+        base,
+        TuningDefinition {
+            name: Some("Scale".to_owned()),
+            ..base.clone()
+        }
+    );
+    assert_ne!(
+        base,
+        TuningDefinition {
+            description: Some("Description".to_owned()),
+            ..base.clone()
+        }
+    );
+    assert_ne!(
+        base,
+        TuningDefinition {
+            reference_degree: 70,
+            ..base.clone()
+        }
+    );
+    assert_ne!(
+        base,
+        TuningDefinition {
+            period_ratio: real(),
+            ..base.clone()
+        }
+    );
+    assert_ne!(
+        base,
+        TuningDefinition {
+            reference_hz: FiniteF64::NEG_ZERO,
+            ..TuningDefinition {
+                reference_hz: FiniteF64::ZERO,
+                ..base.clone()
+            }
+        }
+    );
+    assert_ne!(
+        base,
+        TuningDefinition {
+            scale: TuningScale::Ratios {
+                ratios: vec![Ratio::Rational(Rational::new(5, 4).unwrap()), exact()],
+            },
+            ..base.clone()
+        }
+    );
+    assert_ne!(
+        base,
+        TuningDefinition {
+            scale: TuningScale::EqualDivisions { divisions: 2 },
+            ..base.clone()
+        }
+    );
+
+    let mut cloned = base.clone();
+    cloned.name = Some("Edited clone".to_owned());
+    if let TuningScale::Ratios { ratios } = &mut cloned.scale {
+        ratios[0] = real();
+    }
+    assert!(base.name.is_none());
+    assert!(matches!(&base.scale, TuningScale::Ratios { ratios } if ratios[0] == exact()));
+    assert!(matches!(&cloned.scale, TuningScale::Ratios { ratios } if ratios[0] == real()));
+}
+
+#[test]
 fn project_ratio_retains_variant_and_underlying_equality_contracts() {
     use crate::model::Ratio;
 

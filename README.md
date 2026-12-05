@@ -234,11 +234,14 @@ The Project Model is being implemented incrementally. H.3c.1–H.3c.5c now
 provide the Parameter/value/port/reference/binding model, Graph Parameter
 constraints and declarations, plus their integration review. Project
 aggregation, Reader, validation and canonical writing remain future work.
-H.3d.1 adds Project-owned Pitch and Ratio value types, and H.3d.2 adds exact
-numeric comparison; H.3d.3–H.3d.6 (Tuning/Tempo Map definitions,
-time/duration review, and integration) remain future work. Recorded H.3c
-layouts are indexed in [H3C_MODEL_LAYOUT.md](docs/H3C_MODEL_LAYOUT.md), and
-H.3d.1 layouts are recorded in [H3D1_MODEL_LAYOUT.md](docs/H3D1_MODEL_LAYOUT.md).
+H.3d.1 adds Project-owned Pitch and Ratio value types, H.3d.2 adds exact
+numeric comparison, and H.3d.3 adds Project-owned Tuning definitions while
+preserving the existing flat JSON tagged union. H.3d.4–H.3d.6 (Tempo Map
+definitions, time/duration review, and integration) remain future work.
+Recorded H.3c layouts are indexed in
+[H3C_MODEL_LAYOUT.md](docs/H3C_MODEL_LAYOUT.md); H.3d.1 and H.3d.3 layout
+measurements are recorded in [H3D1_MODEL_LAYOUT.md](docs/H3D1_MODEL_LAYOUT.md)
+and [H3D3_MODEL_LAYOUT.md](docs/H3D3_MODEL_LAYOUT.md).
 The same document specifies validation and savability separately from
 dependency-scoped rendering, export and publication. Semantic errors in known
 Project structures are retained for editing. H.2a parses JSON documents but
