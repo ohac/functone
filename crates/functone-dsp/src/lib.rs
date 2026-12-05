@@ -35,6 +35,7 @@ pub mod reverse_reverb;
 pub mod rotary_speaker;
 pub mod spectral_freeze;
 pub mod tape_sim;
+pub mod vibrato_atom;
 pub mod vocoder;
 pub mod waveshaper;
 pub use analysis::{
@@ -78,6 +79,7 @@ pub use reverse_reverb::{ReverseReverbError, ReverseReverbSpec, reverse_reverb};
 pub use rotary_speaker::{RotarySpeakerError, RotarySpeakerSpec, rotary_speaker};
 pub use spectral_freeze::{SpectralFreezeError, SpectralFreezeSpec, spectral_freeze};
 pub use tape_sim::{TapeSimError, TapeSimSpec, tape_sim};
+pub use vibrato_atom::{VibratoAtomError, VibratoAtomSpec, vibrato_atom};
 pub use vocoder::{VocoderError, VocoderSpec, vocoder};
 pub use waveshaper::{WaveshaperError, WaveshaperKind, WaveshaperSpec, waveshaper};
 
@@ -479,6 +481,8 @@ pub enum AudioOp {
     GaborAtom(GaborAtomSpec),
     /// Exponentially damped mono sine wave atom with linear frequency sweep.
     Chirplet(ChirpletSpec),
+    /// Exponentially damped mono sine wave atom with sinusoidal vibrato (periodic FM).
+    VibratoAtom(VibratoAtomSpec),
     /// Karplus-Strong plucked string mono synthesizer.
     KarplusStrong(KarplusStrongSpec),
     /// Bowed-string waveguide mono synthesizer.
@@ -662,6 +666,18 @@ fn op_key(op: &AudioOp, rate: SampleRate) -> (&'static str, Vec<u8>) {
             p.extend_from_slice(&s.sample_rate.get().to_le_bytes());
             p.extend_from_slice(&s.phase_cycles.to_bits().to_le_bytes());
             "dsp.chirplet.v1"
+        }
+        AudioOp::VibratoAtom(s) => {
+            p.extend_from_slice(&s.frequency_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.damping_rate_per_second.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.vibrato_rate_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.vibrato_depth.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.vibrato_phase_cycles.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.amplitude.raw().to_le_bytes());
+            p.extend_from_slice(&s.phase_cycles.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.frames.get().to_le_bytes());
+            p.extend_from_slice(&s.sample_rate.get().to_le_bytes());
+            "dsp.vibrato-atom.v1"
         }
         AudioOp::KarplusStrong(s) => {
             p.extend_from_slice(&s.frequency_hz.to_bits().to_le_bytes());
@@ -1080,6 +1096,7 @@ impl AudioGraph {
             | AudioOp::DampedSine(_)
             | AudioOp::GaborAtom(_)
             | AudioOp::Chirplet(_)
+            | AudioOp::VibratoAtom(_)
             | AudioOp::KarplusStrong(_)
             | AudioOp::BowedString(_)
             | AudioOp::NoiseBand(_)
@@ -1224,6 +1241,7 @@ impl AudioGraph {
             | AudioOp::DampedSine(_)
             | AudioOp::GaborAtom(_)
             | AudioOp::Chirplet(_)
+            | AudioOp::VibratoAtom(_)
             | AudioOp::KarplusStrong(_)
             | AudioOp::BowedString(_)
             | AudioOp::NoiseBand(_)
@@ -1494,6 +1512,7 @@ impl AudioGraph {
                     AudioOp::DampedSine(spec) => spec.sample_rate,
                     AudioOp::GaborAtom(spec) => spec.sample_rate,
                     AudioOp::Chirplet(spec) => spec.sample_rate,
+                    AudioOp::VibratoAtom(spec) => spec.sample_rate,
                     AudioOp::KarplusStrong(spec) => spec.sample_rate,
                     AudioOp::BowedString(spec) => spec.sample_rate,
                     AudioOp::NoiseBand(spec) => spec.sample_rate,
@@ -1677,6 +1696,10 @@ fn render_audio_node(op: &AudioOp, args: &[SignalValue]) -> Result<PositionedAud
         ),
         AudioOp::Chirplet(spec) => positioned(
             chirplet(*spec).map_err(|_| GraphError::RenderFailure)?,
+            FramePosition::new(0),
+        ),
+        AudioOp::VibratoAtom(spec) => positioned(
+            vibrato_atom(*spec).map_err(|_| GraphError::RenderFailure)?,
             FramePosition::new(0),
         ),
         AudioOp::KarplusStrong(spec) => positioned(
