@@ -14,6 +14,7 @@ pub mod delay;
 pub mod formant_synth;
 pub mod glottal_pulse;
 pub mod glottal_pulse_lf;
+pub mod granular;
 pub mod inharmonic_additive;
 pub mod karplus_strong;
 pub mod modulated_delay;
@@ -39,6 +40,7 @@ pub use formant_synth::{
 };
 pub use glottal_pulse::{GlottalPulseError, GlottalPulseSpec, glottal_pulse};
 pub use glottal_pulse_lf::{GlottalPulseLfError, GlottalPulseLfSpec, glottal_pulse_lf};
+pub use granular::{GranularError, GranularSpec, granular};
 pub use inharmonic_additive::{
     InharmonicAdditiveError, InharmonicAdditiveSpec, inharmonic_additive,
 };
@@ -491,6 +493,7 @@ pub enum AudioOp {
     ResonatorBank(ResonatorBankSpec),
     Resampler(ResamplerSpec),
     PitchShift(PitchShiftSpec),
+    Granular(GranularSpec),
     RotarySpeaker(RotarySpeakerSpec),
     /// Inputs: signal Audio, then impulse-response Audio.
     Convolution(ConvolutionSpec),
@@ -804,6 +807,17 @@ fn op_key(op: &AudioOp, rate: SampleRate) -> (&'static str, Vec<u8>) {
             p.extend_from_slice(&(spec.window_frames as u64).to_le_bytes());
             "dsp.pitch-shift.phase-vocoder.v1"
         }
+        AudioOp::Granular(spec) => {
+            p.extend_from_slice(&spec.grain_seconds.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.density_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.pitch_ratio.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.position_jitter_seconds.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.pitch_jitter.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.seed.to_le_bytes());
+            p.extend_from_slice(&spec.mix.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.sample_rate.get().to_le_bytes());
+            "dsp.granular.splitmix64.v1"
+        }
         AudioOp::RotarySpeaker(spec) => {
             p.extend_from_slice(&spec.horn_rate_hz.to_bits().to_le_bytes());
             p.extend_from_slice(&spec.drum_rate_hz.to_bits().to_le_bytes());
@@ -952,6 +966,7 @@ impl AudioGraph {
             | AudioOp::ResonatorBank(_)
             | AudioOp::Resampler(_)
             | AudioOp::PitchShift(_)
+            | AudioOp::Granular(_)
             | AudioOp::RotarySpeaker(_)
             | AudioOp::Waveshaper(_) => Some(1),
             AudioOp::Convolution(_) | AudioOp::Vocoder(_) => Some(2),
@@ -1010,6 +1025,7 @@ impl AudioGraph {
             | AudioOp::ResonatorBank(_)
             | AudioOp::Resampler(_)
             | AudioOp::PitchShift(_)
+            | AudioOp::Granular(_)
             | AudioOp::RotarySpeaker(_)
             | AudioOp::Waveshaper(_) => {
                 vec![PortType::Audio]
@@ -1075,6 +1091,7 @@ impl AudioGraph {
             | AudioOp::ResonatorBank(_)
             | AudioOp::Resampler(_)
             | AudioOp::PitchShift(_)
+            | AudioOp::Granular(_)
             | AudioOp::RotarySpeaker(_)
             | AudioOp::Convolution(_)
             | AudioOp::Vocoder(_)
@@ -1330,6 +1347,7 @@ impl AudioGraph {
                     AudioOp::ReverseReverb(spec) => spec.sample_rate,
                     AudioOp::ResonatorBank(spec) => spec.sample_rate,
                     AudioOp::RotarySpeaker(spec) => spec.sample_rate,
+                    AudioOp::Granular(spec) => spec.sample_rate,
                     AudioOp::Vocoder(spec) => spec.sample_rate,
                     _ => SampleRate::new(1).expect("positive sample rate"),
                 });
@@ -1625,6 +1643,13 @@ fn render_audio_node(op: &AudioOp, args: &[SignalValue]) -> Result<PositionedAud
             let input = audio_arg(args, 0)?;
             positioned(
                 pitch_shift(input.buffer(), *spec).map_err(|_| GraphError::RenderFailure)?,
+                input.start(),
+            )
+        }
+        AudioOp::Granular(spec) => {
+            let input = audio_arg(args, 0)?;
+            positioned(
+                granular(input.buffer(), *spec).map_err(|_| GraphError::RenderFailure)?,
                 input.start(),
             )
         }
