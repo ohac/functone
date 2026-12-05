@@ -6,6 +6,7 @@
 
 pub mod atom;
 pub mod matching_pursuit;
+pub mod mixed_dictionary;
 
 pub use atom::{Atom, PlacedAtom, RenderError, render_atoms};
 pub use matching_pursuit::{
@@ -13,6 +14,14 @@ pub use matching_pursuit::{
     LocalDampedSineRefiner, LocalRefinerConfig, MatchingPursuitConfig, MatchingPursuitResult,
     NoopRefiner, matching_pursuit_damped_sine, matching_pursuit_damped_sine_with_refiner,
     project_damped_sine,
+};
+pub use mixed_dictionary::{
+    ChirpletCandidate, ChirpletGridSpec, GaborCandidate, GaborGridSpec, ImpulseCandidate,
+    ImpulseGridSpec, LocalChirpletRefinerConfig, LocalGaborRefinerConfig,
+    LocalImpulseRefinerConfig, LocalMixedRefiner, MixedAtomRefiner, MixedCandidate,
+    MixedDictionarySpec, MixedMatchingPursuitConfig, NoopMixedRefiner, matching_pursuit_mixed,
+    matching_pursuit_mixed_with_refiner, project_chirplet, project_gabor_atom,
+    project_impulse_atom,
 };
 
 #[cfg(test)]
@@ -879,6 +888,342 @@ mod tests {
         assert_eq!(
             matching_pursuit_damped_sine(&single_target, rate, &bad_prune),
             Err(AnalysisError::InvalidPruneThreshold)
+        );
+    }
+
+    #[test]
+    fn benchmark_mixed_dictionary_recovers_four_atom_families_above_20db_snr() {
+        let rate = sample_rate();
+        let rate_f = rate.get() as f64;
+        let total_frames = 57_600_u64; // 1.2 s at 48 kHz
+        let chirp_start = 7_200_u64; // 0.15 s at 48 kHz
+
+        let ground_truth = [
+            PlacedAtom {
+                start_frame: 0,
+                atom: Atom::DampedSine(DampedSineSpec {
+                    frequency_hz: 330.0,
+                    damping_rate_per_second: 3.0,
+                    amplitude: Sample::from_f64(0.6).unwrap(),
+                    phase_cycles: 0.12,
+                    frames: FrameCount::new(total_frames),
+                    sample_rate: rate,
+                }),
+            },
+            PlacedAtom {
+                start_frame: 0,
+                atom: Atom::GaborAtom(GaborAtomSpec {
+                    frequency_hz: 1_200.0,
+                    center_seconds: 0.5,
+                    sigma_seconds: 0.030,
+                    amplitude: Sample::from_f64(0.5).unwrap(),
+                    phase_cycles: 0.27,
+                    frames: FrameCount::new(total_frames),
+                    sample_rate: rate,
+                }),
+            },
+            PlacedAtom {
+                start_frame: 0,
+                atom: Atom::ImpulseAtom(ImpulseAtomSpec {
+                    center_seconds: 0.8,
+                    sigma_seconds: 0.000_2,
+                    amplitude: Sample::from_f64(0.7).unwrap(),
+                    frames: FrameCount::new(total_frames),
+                    sample_rate: rate,
+                }),
+            },
+            PlacedAtom {
+                start_frame: chirp_start,
+                atom: Atom::Chirplet(ChirpletSpec {
+                    start_frequency_hz: 400.0,
+                    end_frequency_hz: 900.0,
+                    damping_rate_per_second: 1.0,
+                    amplitude: Sample::from_f64(0.4).unwrap(),
+                    phase_cycles: 0.08,
+                    frames: FrameCount::new(total_frames - chirp_start),
+                    sample_rate: rate,
+                }),
+            },
+        ];
+
+        let target = render_atoms(&ground_truth, FrameCount::new(total_frames), rate).unwrap();
+
+        let dictionary = MixedDictionarySpec {
+            damped_sine: Some(DampedSineGridSpec {
+                frequency_min_hz: 100.0,
+                frequency_max_hz: 2_000.0,
+                frequency_steps: 96,
+                frequency_spacing: GridSpacing::Logarithmic,
+                damping_min_per_second: 0.5,
+                damping_max_per_second: 12.0,
+                damping_steps: 6,
+                damping_spacing: GridSpacing::Logarithmic,
+                start_frame_hop: 1_200,
+                atom_frames: FrameCount::new(total_frames),
+            }),
+            gabor: Some(GaborGridSpec {
+                frequency_min_hz: 200.0,
+                frequency_max_hz: 2_400.0,
+                frequency_steps: 36,
+                frequency_spacing: GridSpacing::Logarithmic,
+                sigma_min_seconds: 0.010,
+                sigma_max_seconds: 0.060,
+                sigma_steps: 4,
+                sigma_spacing: GridSpacing::Logarithmic,
+                center_frame_hop: 1_200,
+                support_sigmas: 4.5,
+            }),
+            impulse: Some(ImpulseGridSpec {
+                sigma_min_seconds: 0.000_1,
+                sigma_max_seconds: 0.001_0,
+                sigma_steps: 5,
+                sigma_spacing: GridSpacing::Logarithmic,
+                center_frame_hop: 16,
+                support_sigmas: 5.0,
+            }),
+            chirplet: Some(ChirpletGridSpec {
+                start_frequency_min_hz: 200.0,
+                start_frequency_max_hz: 1_000.0,
+                start_frequency_steps: 9,
+                start_frequency_spacing: GridSpacing::Logarithmic,
+                freq_ratio_min: 0.5,
+                freq_ratio_max: 4.0,
+                freq_ratio_steps: 6,
+                damping_min_per_second: 0.5,
+                damping_max_per_second: 4.0,
+                damping_steps: 3,
+                damping_spacing: GridSpacing::Logarithmic,
+                start_frame_hop: 3_600,
+                atom_frames: FrameCount::new(total_frames),
+            }),
+        };
+
+        let config = MixedMatchingPursuitConfig {
+            max_atoms: 6,
+            residual_energy_ratio_threshold: 1e-4,
+            dictionary,
+            refit_amplitudes: true,
+            prune_amplitude_threshold: 1e-3,
+        };
+        let refiner = LocalMixedRefiner::from_dictionary(&dictionary, rate);
+
+        let result = matching_pursuit_mixed_with_refiner(&target, rate, &config, &refiner).unwrap();
+        let reconstructed =
+            render_atoms(&result.atoms, FrameCount::new(total_frames), rate).unwrap();
+        let snr_db = compute_snr_db(&target, &reconstructed);
+        assert!(
+            snr_db >= 20.0,
+            "expected mixed-dictionary reconstructed SNR >= 20 dB, got {snr_db:.2} dB (atoms={:?})",
+            result.atoms
+        );
+
+        let has_damped = result.atoms.iter().any(|p| match p.atom {
+            Atom::DampedSine(s) => (s.frequency_hz - 330.0).abs() / 330.0 <= 0.03,
+            _ => false,
+        });
+        assert!(
+            has_damped,
+            "expected DampedSine near 330 Hz (±3%), got {:?}",
+            result.atoms
+        );
+
+        let has_gabor = result.atoms.iter().any(|p| match p.atom {
+            Atom::GaborAtom(s) => {
+                let global_center = p.start_frame as f64 / rate_f + s.center_seconds;
+                (s.frequency_hz - 1_200.0).abs() / 1_200.0 <= 0.03
+                    && (global_center - 0.5).abs() <= 0.020
+            }
+            _ => false,
+        });
+        assert!(
+            has_gabor,
+            "expected GaborAtom near 1200 Hz (±3%) and center 0.5 s (±20 ms), got {:?}",
+            result.atoms
+        );
+
+        let has_impulse = result.atoms.iter().any(|p| match p.atom {
+            Atom::ImpulseAtom(s) => {
+                let global_center = p.start_frame as f64 / rate_f + s.center_seconds;
+                (global_center - 0.8).abs() <= 0.020
+            }
+            _ => false,
+        });
+        assert!(
+            has_impulse,
+            "expected ImpulseAtom near center 0.8 s (±20 ms), got {:?}",
+            result.atoms
+        );
+
+        let has_chirplet = result.atoms.iter().any(|p| match p.atom {
+            Atom::Chirplet(s) => {
+                (s.start_frequency_hz - 400.0).abs() / 400.0 <= 0.03
+                    && (s.end_frequency_hz - 900.0).abs() / 900.0 <= 0.03
+            }
+            _ => false,
+        });
+        assert!(
+            has_chirplet,
+            "expected Chirplet near 400 -> 900 Hz (±3%), got {:?}",
+            result.atoms
+        );
+    }
+
+    #[test]
+    fn mixed_dictionary_handles_negative_impulse_damped_only_parity_and_validation() {
+        let rate = sample_rate();
+        let total = 4_800_u64;
+
+        // Negative-polarity ImpulseAtom + DampedSine with generalized 1D+2D OMP refit.
+        let truth = [
+            PlacedAtom {
+                start_frame: 0,
+                atom: Atom::DampedSine(DampedSineSpec {
+                    frequency_hz: 300.0,
+                    damping_rate_per_second: 5.0,
+                    amplitude: Sample::from_f64(0.5).unwrap(),
+                    phase_cycles: 0.2,
+                    frames: FrameCount::new(total),
+                    sample_rate: rate,
+                }),
+            },
+            PlacedAtom {
+                start_frame: 0,
+                atom: Atom::ImpulseAtom(ImpulseAtomSpec {
+                    center_seconds: 0.05,
+                    sigma_seconds: 0.000_5,
+                    amplitude: Sample::from_f64(-0.65).unwrap(),
+                    frames: FrameCount::new(total),
+                    sample_rate: rate,
+                }),
+            },
+        ];
+        let target = render_atoms(&truth, FrameCount::new(total), rate).unwrap();
+
+        let dict = MixedDictionarySpec {
+            damped_sine: Some(DampedSineGridSpec {
+                frequency_min_hz: 200.0,
+                frequency_max_hz: 400.0,
+                frequency_steps: 5,
+                frequency_spacing: GridSpacing::Linear,
+                damping_min_per_second: 5.0,
+                damping_max_per_second: 5.0,
+                damping_steps: 1,
+                damping_spacing: GridSpacing::Linear,
+                start_frame_hop: total,
+                atom_frames: FrameCount::new(total),
+            }),
+            gabor: None,
+            impulse: Some(ImpulseGridSpec {
+                sigma_min_seconds: 0.000_25,
+                sigma_max_seconds: 0.001,
+                sigma_steps: 3,
+                sigma_spacing: GridSpacing::Logarithmic,
+                center_frame_hop: 32,
+                support_sigmas: 5.0,
+            }),
+            chirplet: None,
+        };
+        let cfg = MixedMatchingPursuitConfig {
+            max_atoms: 2,
+            residual_energy_ratio_threshold: 1e-6,
+            dictionary: dict,
+            refit_amplitudes: true,
+            prune_amplitude_threshold: 1e-3,
+        };
+        let refiner = LocalMixedRefiner::from_dictionary(&dict, rate);
+        let res = matching_pursuit_mixed_with_refiner(&target, rate, &cfg, &refiner).unwrap();
+        let recon = render_atoms(&res.atoms, FrameCount::new(total), rate).unwrap();
+        assert!(compute_snr_db(&target, &recon) >= 40.0);
+        assert!(res.atoms.iter().any(|p| match p.atom {
+            Atom::ImpulseAtom(s) => s.amplitude.to_f64() < -0.5,
+            _ => false,
+        }));
+
+        // DampedSine-only mixed dictionary with refit=false matches matching_pursuit_damped_sine.
+        let ds_grid = dict.damped_sine.unwrap();
+        let ds_only_mixed = matching_pursuit_mixed(
+            &target,
+            rate,
+            &MixedMatchingPursuitConfig {
+                max_atoms: 1,
+                residual_energy_ratio_threshold: 0.0,
+                dictionary: MixedDictionarySpec {
+                    damped_sine: Some(ds_grid),
+                    ..MixedDictionarySpec::default()
+                },
+                refit_amplitudes: false,
+                prune_amplitude_threshold: 0.0,
+            },
+        )
+        .unwrap();
+        let ds_only_direct = matching_pursuit_damped_sine(
+            &target,
+            rate,
+            &MatchingPursuitConfig {
+                max_atoms: 1,
+                residual_energy_ratio_threshold: 0.0,
+                grid: ds_grid,
+                refit_amplitudes: false,
+                prune_amplitude_threshold: 0.0,
+            },
+        )
+        .unwrap();
+        assert_eq!(ds_only_mixed.atoms, ds_only_direct.atoms);
+
+        // Validation error checks.
+        assert_eq!(
+            matching_pursuit_mixed(
+                &target,
+                rate,
+                &MixedMatchingPursuitConfig {
+                    dictionary: MixedDictionarySpec::default(),
+                    ..cfg
+                },
+            ),
+            Err(AnalysisError::EmptyDictionary)
+        );
+        let mut bad_sigma = cfg;
+        bad_sigma.dictionary.impulse = Some(ImpulseGridSpec {
+            sigma_min_seconds: 0.0,
+            ..dict.impulse.unwrap()
+        });
+        assert_eq!(
+            matching_pursuit_mixed(&target, rate, &bad_sigma),
+            Err(AnalysisError::InvalidSigmaGrid)
+        );
+        let mut bad_support = cfg;
+        bad_support.dictionary.impulse = Some(ImpulseGridSpec {
+            support_sigmas: 0.0,
+            ..dict.impulse.unwrap()
+        });
+        assert_eq!(
+            matching_pursuit_mixed(&target, rate, &bad_support),
+            Err(AnalysisError::InvalidSupportSigmas)
+        );
+        let bad_ratio = MixedMatchingPursuitConfig {
+            dictionary: MixedDictionarySpec {
+                chirplet: Some(ChirpletGridSpec {
+                    start_frequency_min_hz: 200.0,
+                    start_frequency_max_hz: 400.0,
+                    start_frequency_steps: 2,
+                    start_frequency_spacing: GridSpacing::Linear,
+                    freq_ratio_min: 0.0,
+                    freq_ratio_max: 2.0,
+                    freq_ratio_steps: 2,
+                    damping_min_per_second: 1.0,
+                    damping_max_per_second: 2.0,
+                    damping_steps: 2,
+                    damping_spacing: GridSpacing::Linear,
+                    start_frame_hop: 512,
+                    atom_frames: FrameCount::new(total),
+                }),
+                ..MixedDictionarySpec::default()
+            },
+            ..cfg
+        };
+        assert_eq!(
+            matching_pursuit_mixed(&target, rate, &bad_ratio),
+            Err(AnalysisError::InvalidRatioGrid)
         );
     }
 }

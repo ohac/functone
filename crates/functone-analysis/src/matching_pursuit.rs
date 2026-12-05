@@ -1,12 +1,12 @@
 //! Greedy and OMP-refit Matching Pursuit decomposition over a `DampedSine`
 //! dictionary with optional continuous local parameter refinement.
 
-use crate::atom::{Atom, PlacedAtom};
+use crate::atom::{Atom, PlacedAtom, RenderError};
 use functone_core::{AudioBuffer, FrameCount, Sample, SampleRate};
 use functone_dsp::{DampedSineError, DampedSineSpec, damped_sine};
 
 /// Golden ratio reciprocal `(sqrt(5) - 1) / 2` used for 1D golden-section search.
-const GOLDEN_INV: f64 = 0.618_033_988_749_894_9;
+pub(crate) const GOLDEN_INV: f64 = 0.618_033_988_749_894_9;
 
 /// Spacing mode for a 1D parameter search axis.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -613,13 +613,18 @@ impl MatchingPursuitResult {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum AnalysisError {
     UnsupportedChannelCount,
+    EmptyDictionary,
     InvalidThreshold,
     InvalidPruneThreshold,
     InvalidFrequencyGrid,
     InvalidDampingGrid,
+    InvalidSigmaGrid,
+    InvalidRatioGrid,
+    InvalidSupportSigmas,
     InvalidStartFrameHop,
     InvalidAtomFrames,
     DampedSine(DampedSineError),
+    Render(RenderError),
     NonFinite,
     Allocation,
 }
@@ -685,7 +690,7 @@ fn gram_damped_sine(
 ///
 /// Returns `(amplitude, phase_cycles, energy_reduction)` when the projection
 /// yields a finite positive energy reduction.
-fn solve_sin_cos_projection(
+pub(crate) fn solve_sin_cos_projection(
     ps: f64,
     pc: f64,
     g_ss: f64,
@@ -807,7 +812,7 @@ pub fn project_damped_sine(
     })
 }
 
-fn build_axis_values(
+pub(crate) fn build_axis_values(
     min: f64,
     max: f64,
     steps: usize,
@@ -862,7 +867,7 @@ fn build_axis_values(
 /// in `O(F * D * N)` time using exact backward complex recurrence and `O(1)`
 /// closed-form Gram matrices.
 #[allow(clippy::too_many_arguments)]
-fn search_damped_sine_grid(
+pub(crate) fn search_damped_sine_grid(
     residual: &[f64],
     rate: f64,
     frequencies: &[f64],
@@ -1047,7 +1052,7 @@ impl AtomBasis {
     }
 }
 
-fn dot_basis(a_start: usize, a: &[f64], b_start: usize, b: &[f64]) -> f64 {
+pub(crate) fn dot_basis(a_start: usize, a: &[f64], b_start: usize, b: &[f64]) -> f64 {
     let lo = a_start.max(b_start);
     let hi = (a_start + a.len()).min(b_start + b.len());
     if lo >= hi {
@@ -1065,7 +1070,7 @@ fn dot_basis(a_start: usize, a: &[f64], b_start: usize, b: &[f64]) -> f64 {
 
 /// Solves a dense `m × m` linear system `A x = b` via Gaussian elimination with
 /// partial pivoting. Returns `None` if singular or non-finite.
-fn solve_linear_system(mut a: Vec<f64>, mut b: Vec<f64>, m: usize) -> Option<Vec<f64>> {
+pub(crate) fn solve_linear_system(mut a: Vec<f64>, mut b: Vec<f64>, m: usize) -> Option<Vec<f64>> {
     for col in 0..m {
         let mut pivot_row = col;
         let mut pivot_abs = a[col * m + col].abs();
