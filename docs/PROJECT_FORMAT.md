@@ -1337,6 +1337,15 @@ general Parameter Binding, arithmetic expression, or dynamic control is
 allowed in these fields. A zero-length referenced Sequence may be used once
 (`repeat: 1`), but repeating it multiple times is invalid.
 
+H.3e.2 implements the Project-owned `model::SequenceInstance` with these nine
+fields in the same order. It stores `SequenceInstanceId` and `SequenceId`
+without resolving or copying the referenced Definition, and exposes the five
+format-fixed transform defaults as associated constants. `SequenceInstance::new`
+uses those defaults and leaves `name`/`description` unset; explicit values are
+ordinary public fields. The Model itself does not check positivity, resolve
+references, detect cycles, or apply transforms. Reader, validation, and
+expansion remain separate responsibilities; the JSON format is unchanged.
+
 ### Time scaling and repetition
 
 `time_scale` multiplies musical durations and positions, not playback speed:

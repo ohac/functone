@@ -3787,3 +3787,273 @@ fn note_event_model_equality_hash_and_clone_follow_all_fields() {
     assert_eq!(base.pitch, Pitch::Degree(12));
     assert_eq!(base.amplitude.to_bits(), 0.75_f64.to_bits());
 }
+
+#[test]
+fn sequence_instance_constructor_and_fixed_defaults_match_the_format() {
+    let id: SequenceInstanceId = "instance_1".parse().unwrap();
+    let sequence: SequenceId = "missing_sequence".parse().unwrap();
+    let instance = SequenceInstance::new(id.clone(), sequence.clone());
+
+    assert_eq!(SequenceInstance::DEFAULT_START, Rational::zero());
+    assert_eq!(SequenceInstance::DEFAULT_TRANSPOSE, 0);
+    assert_eq!(SequenceInstance::DEFAULT_TIME_SCALE, Rational::one());
+    assert_eq!(SequenceInstance::DEFAULT_AMPLITUDE_SCALE, FiniteF64::ONE);
+    assert_eq!(SequenceInstance::DEFAULT_REPEAT, 1);
+    assert_eq!(instance.id, id);
+    assert_eq!(instance.sequence, sequence);
+    assert!(instance.name.is_none());
+    assert!(instance.description.is_none());
+    assert_eq!(instance.start, SequenceInstance::DEFAULT_START);
+    assert_eq!(instance.transpose, SequenceInstance::DEFAULT_TRANSPOSE);
+    assert_eq!(instance.time_scale, SequenceInstance::DEFAULT_TIME_SCALE);
+    assert_eq!(
+        instance.amplitude_scale,
+        SequenceInstance::DEFAULT_AMPLITUDE_SCALE
+    );
+    assert_eq!(instance.repeat, SequenceInstance::DEFAULT_REPEAT);
+
+    let explicit_defaults = SequenceInstance {
+        id: instance.id.clone(),
+        sequence: instance.sequence.clone(),
+        name: None,
+        description: None,
+        start: Rational::zero(),
+        transpose: 0,
+        time_scale: Rational::one(),
+        amplitude_scale: FiniteF64::ONE,
+        repeat: 1,
+    };
+    assert_eq!(instance, explicit_defaults);
+}
+
+#[test]
+fn sequence_instance_retains_ids_metadata_and_transforms_verbatim() {
+    let id: SequenceInstanceId = "instance_1".parse().unwrap();
+    let sequence: SequenceId = "unresolved_sequence".parse().unwrap();
+    let mut instance = SequenceInstance::new(id.clone(), sequence.clone());
+    assert_eq!(instance.sequence.as_str(), "unresolved_sequence");
+
+    // Instance identity and referenced-definition identity are independent.
+    let other_reference = SequenceInstance {
+        sequence: "another_sequence".parse().unwrap(),
+        ..instance.clone()
+    };
+    let other_instance_id = SequenceInstance {
+        id: "instance_2".parse().unwrap(),
+        ..instance.clone()
+    };
+    assert_ne!(instance, other_reference);
+    assert_ne!(instance, other_instance_id);
+
+    instance.name = Some("".to_owned());
+    assert_eq!(instance.name.as_deref(), Some(""));
+    instance.description = Some("音楽 / 𝄞\n".to_owned());
+    assert_eq!(instance.description.as_deref(), Some("音楽 / 𝄞\n"));
+    instance.name = Some("  upper voice\r\n ".to_owned());
+    assert_eq!(instance.name.as_deref(), Some("  upper voice\r\n "));
+    instance.start = Rational::new(-3, 2).unwrap();
+    instance.transpose = i64::MIN;
+    instance.time_scale = Rational::new(-2, 3).unwrap();
+    instance.amplitude_scale = FiniteF64::new(-2.5).unwrap();
+    instance.repeat = 0;
+
+    assert_eq!(instance.id, id);
+    assert_eq!(instance.sequence, sequence);
+    assert_eq!(instance.start, Rational::new(-3, 2).unwrap());
+    assert_eq!(instance.transpose, i64::MIN);
+    assert_eq!(instance.time_scale, Rational::new(-2, 3).unwrap());
+    assert_eq!(instance.amplitude_scale.get(), -2.5);
+    assert_eq!(instance.repeat, 0);
+}
+
+#[test]
+fn sequence_instance_retains_transform_boundaries_and_semantic_errors() {
+    let id: SequenceInstanceId = "instance_bounds".parse().unwrap();
+    let sequence: SequenceId = "seq_bounds".parse().unwrap();
+    let amplitude_values = [
+        -1.0,
+        0.0,
+        -0.0,
+        2.0,
+        f64::from_bits(1),
+        f64::from_bits(0x8000_0000_0000_0001),
+        f64::MAX,
+        -f64::MAX,
+    ];
+
+    for start in [
+        Rational::new(-1, 1).unwrap(),
+        Rational::zero(),
+        Rational::one(),
+        Rational::new(i64::MIN, 1).unwrap(),
+        Rational::new(i64::MAX, u64::MAX).unwrap(),
+        Rational::new(i64::MAX, 1).unwrap(),
+    ] {
+        let instance = SequenceInstance {
+            id: id.clone(),
+            sequence: sequence.clone(),
+            name: None,
+            description: None,
+            start,
+            transpose: i64::MAX,
+            time_scale: Rational::one(),
+            amplitude_scale: FiniteF64::ONE,
+            repeat: u32::MAX,
+        };
+        assert_eq!(instance.start, start);
+    }
+
+    for transpose in [i64::MIN, i64::MAX] {
+        assert_eq!(
+            SequenceInstance {
+                transpose,
+                ..SequenceInstance::new(id.clone(), sequence.clone())
+            }
+            .transpose,
+            transpose
+        );
+    }
+
+    for time_scale in [
+        Rational::new(2, 3).unwrap(),
+        Rational::zero(),
+        Rational::new(-1, 2).unwrap(),
+        Rational::new(i64::MIN, 1).unwrap(),
+        Rational::new(i64::MAX, u64::MAX).unwrap(),
+    ] {
+        let instance = SequenceInstance {
+            time_scale,
+            ..SequenceInstance::new(id.clone(), sequence.clone())
+        };
+        assert_eq!(instance.time_scale, time_scale);
+    }
+
+    for value in amplitude_values {
+        let instance = SequenceInstance {
+            amplitude_scale: FiniteF64::new(value).unwrap(),
+            ..SequenceInstance::new(id.clone(), sequence.clone())
+        };
+        assert_eq!(instance.amplitude_scale.to_bits(), value.to_bits());
+    }
+    let positive_zero = SequenceInstance::new(id.clone(), sequence.clone());
+    let negative_zero = SequenceInstance {
+        amplitude_scale: FiniteF64::NEG_ZERO,
+        ..positive_zero.clone()
+    };
+    assert_ne!(positive_zero, negative_zero);
+
+    for repeat in [0, 1, 2, u32::MAX] {
+        let instance = SequenceInstance {
+            repeat,
+            ..SequenceInstance::new(id.clone(), sequence.clone())
+        };
+        assert_eq!(instance.repeat, repeat);
+    }
+
+    // This combination is stored without applying transforms or doing the
+    // Rational arithmetic that a later expansion may find unrepresentable.
+    let potential_overflow = SequenceInstance {
+        start: Rational::new(i64::MAX, 1).unwrap(),
+        time_scale: Rational::new(i64::MAX, 1).unwrap(),
+        transpose: i64::MAX,
+        amplitude_scale: FiniteF64::new(f64::MAX).unwrap(),
+        repeat: u32::MAX,
+        ..SequenceInstance::new(id, sequence)
+    };
+    assert_eq!(potential_overflow.start.numerator(), i64::MAX);
+    assert_eq!(potential_overflow.time_scale.numerator(), i64::MAX);
+    assert_eq!(potential_overflow.repeat, u32::MAX);
+}
+
+#[test]
+fn sequence_instance_model_equality_hash_and_clone_follow_all_fields() {
+    fn hash<T: Hash>(value: &T) -> u64 {
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        value.hash(&mut hasher);
+        hasher.finish()
+    }
+
+    let base = SequenceInstance {
+        id: "instance_eq".parse().unwrap(),
+        sequence: "seq_eq".parse().unwrap(),
+        name: Some("Name".to_owned()),
+        description: Some("Description".to_owned()),
+        start: Rational::new(1, 2).unwrap(),
+        transpose: -4,
+        time_scale: Rational::new(3, 2).unwrap(),
+        amplitude_scale: FiniteF64::new(0.75).unwrap(),
+        repeat: 3,
+    };
+    let clone = base.clone();
+    assert_eq!(base, clone);
+    assert_eq!(hash(&base), hash(&clone));
+
+    let changed = [
+        SequenceInstance {
+            id: "different_id".parse().unwrap(),
+            ..base.clone()
+        },
+        SequenceInstance {
+            sequence: "different_sequence".parse().unwrap(),
+            ..base.clone()
+        },
+        SequenceInstance {
+            name: None,
+            ..base.clone()
+        },
+        SequenceInstance {
+            description: None,
+            ..base.clone()
+        },
+        SequenceInstance {
+            start: Rational::new(2, 3).unwrap(),
+            ..base.clone()
+        },
+        SequenceInstance {
+            transpose: 4,
+            ..base.clone()
+        },
+        SequenceInstance {
+            time_scale: Rational::new(2, 3).unwrap(),
+            ..base.clone()
+        },
+        SequenceInstance {
+            amplitude_scale: FiniteF64::new(0.5).unwrap(),
+            ..base.clone()
+        },
+        SequenceInstance {
+            repeat: 4,
+            ..base.clone()
+        },
+    ];
+    for value in changed {
+        assert_ne!(base, value);
+    }
+
+    assert_ne!(
+        SequenceInstance {
+            name: None,
+            ..base.clone()
+        },
+        SequenceInstance {
+            name: Some(String::new()),
+            ..base.clone()
+        }
+    );
+    let rational_equivalent = SequenceInstance {
+        start: Rational::new(2, 4).unwrap(),
+        time_scale: Rational::new(6, 4).unwrap(),
+        ..base.clone()
+    };
+    assert_eq!(base, rational_equivalent);
+
+    let mut edited_clone = clone;
+    edited_clone.name.as_mut().unwrap().push_str(" clone");
+    edited_clone.description = Some("Edited description".to_owned());
+    edited_clone.start = Rational::new(-1, 1).unwrap();
+    edited_clone.repeat = 0;
+    assert_eq!(base.name.as_deref(), Some("Name"));
+    assert_eq!(base.description.as_deref(), Some("Description"));
+    assert_eq!(base.start, Rational::new(1, 2).unwrap());
+    assert_eq!(base.repeat, 3);
+}

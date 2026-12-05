@@ -117,7 +117,11 @@ domains are implemented incrementally. H.3e.1 adds only the Project-owned
 `model::NoteEvent`, using existing logical ID, Rational, Project Pitch and
 FiniteF64 types in the Project Format field order. It retains authored values
 without semantic validation, time arithmetic, tuning resolution or Runtime
-conversion; H.3e.2 through H.3e.6 remain future work.
+conversion. H.3e.2 adds Project-owned `SequenceInstance` with the existing
+typed ID references, direct transform fields, format-default constants, and
+a constructor that does not resolve the referenced Definition. It retains
+representable semantic errors and does not expand transforms; H.3e.3 through
+H.3e.6 remain future work.
 
 Asset Definitions identify external Project inputs by logical ID and
 Project-relative path; optional SHA-256 File Hash pins raw file bytes. File

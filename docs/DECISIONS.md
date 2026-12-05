@@ -1568,3 +1568,12 @@
   Representable values such as nonpositive duration/gate or invalid musical
   pitch are retained for later validation. The type is independent of Runtime
   NoteEvent and performs no resolution, arithmetic, or normalization.
+- H.3e.2 adds Project-owned `SequenceInstance` with its nine canonical fields
+  directly stored, rather than a separate Transform type. Public associated
+  constants expose the existing format defaults, and `new(id, sequence)`
+  initializes optional metadata as absent and transform fields to those
+  constants. Both IDs are caller supplied; the referenced Sequence remains an
+  unresolved logical ID. All fields participate in Model Equality and Rust
+  Hash, while no semantic validation, transform arithmetic, cycle detection,
+  Runtime conversion, or persistent hash behavior is implied. H.3e.3–.6 remain
+  separate work.

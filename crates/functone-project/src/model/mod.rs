@@ -106,7 +106,7 @@ pub use pitch::{Pitch, Ratio};
 pub use port_type::{AnalysisKind, AnalysisKindError, PortType};
 pub use project::{PROJECT_FORMAT_VERSION, ProjectDefaults, ProjectMetadata, ProjectSettings};
 pub use reference::NodeOutputRef;
-pub use sequence::NoteEvent;
+pub use sequence::{NoteEvent, SequenceInstance};
 pub use tempo::{TempoChange, TempoMapDefinition};
 pub use time::{TimePosition, TimeRange};
 pub use tuning::{TuningDefinition, TuningScale};

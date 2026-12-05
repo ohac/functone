@@ -51,4 +51,30 @@ excludes its owned logical-ID text. No allocation, capacity, RSS, or
 performance measurement was made. No layout assertion, representation
 attribute, boxing, interning, or SoA change was introduced.
 
-H.3e.2–H.3e.6 will append their own measurements and conditions here.
+## H.3e.2 Sequence Instance
+
+The same measurement harness was extended outside the repository to report
+the actual Project `SequenceInstance`, its typed ID wrappers, `Option<String>`,
+and `Vec<SequenceInstance>`. Conditions remained Rust/Cargo 1.85.1, Release,
+default layout, with Native execution, Wasmtime execution for `wasm32-wasip1`,
+and LLVM IR `LAYOUT_EXPORT` inspection for `wasm32-unknown-unknown`.
+
+| Type | Native | `wasm32-wasip1` | `wasm32-unknown-unknown` |
+| --- | ---: | ---: | ---: |
+| `SequenceInstance` | 152/8 | 104/8 | 104/8 |
+| `SequenceInstanceId` | 24/8 | 12/4 | 12/4 |
+| `SequenceId` | 24/8 | 12/4 | 12/4 |
+| `Option<String>` | 24/8 | 12/4 | 12/4 |
+| `Vec<SequenceInstance>` | 24/8 | 12/4 | 12/4 |
+
+The Native and WASI measurements were obtained by running the Release harness;
+the unknown-unknown values were decoded from emitted LLVM IR, not executed.
+The `SequenceInstance` measurements match the design estimates. Its inline
+size contains two typed-ID String headers and two `Option<String>` headers,
+but excludes the logical ID text and metadata text. `Vec<SequenceInstance>`
+is the Vec header only; it excludes element storage, capacity, allocator
+metadata, and total heap/RSS. No layout assertions, representation
+attributes, boxing, interning, SoA, capacity measurement, or benchmark were
+added. These observations are not an ABI or persistent-format guarantee.
+
+H.3e.3–H.3e.6 will append their own measurements and conditions here.

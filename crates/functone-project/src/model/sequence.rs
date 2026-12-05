@@ -1,4 +1,4 @@
-//! Project-owned sequence event values.
+//! Project-owned sequence event and instance values.
 //!
 //! These authored values are separate from Runtime events. Relative time
 //! fields use quarter-note beats (`1/1` is one quarter note); semantic checks
@@ -25,8 +25,37 @@
 //! assert_eq!(note.id.as_str(), "note_1");
 //! assert_eq!(note.start, Rational::new(-1, 4).unwrap());
 //! ```
+//!
+//! Sequence instances have fixed defaults for omitted transforms. The
+//! definition reference is a logical ID and is not resolved by construction:
+//!
+//! ```
+//! use functone_project::model::{SequenceId, SequenceInstance, SequenceInstanceId};
+//! use std::str::FromStr;
+//!
+//! let id = SequenceInstanceId::from_str("verse_use").unwrap();
+//! let sequence = SequenceId::from_str("missing_verse").unwrap();
+//! let mut instance = SequenceInstance::new(id, sequence);
+//! assert_eq!(instance.start, SequenceInstance::DEFAULT_START);
+//! assert_eq!(instance.repeat, SequenceInstance::DEFAULT_REPEAT);
+//!
+//! instance.transpose = -2;
+//! instance.name = Some("  lower voice\n".to_owned());
+//! let explicit = SequenceInstance {
+//!     id: instance.id.clone(),
+//!     sequence: instance.sequence.clone(),
+//!     name: instance.name.clone(),
+//!     description: None,
+//!     start: SequenceInstance::DEFAULT_START,
+//!     transpose: -2,
+//!     time_scale: SequenceInstance::DEFAULT_TIME_SCALE,
+//!     amplitude_scale: SequenceInstance::DEFAULT_AMPLITUDE_SCALE,
+//!     repeat: SequenceInstance::DEFAULT_REPEAT,
+//! };
+//! assert_eq!(instance, explicit);
+//! ```
 
-use crate::model::{NoteEventId, Pitch};
+use crate::model::{NoteEventId, Pitch, SequenceId, SequenceInstanceId};
 use crate::{FiniteF64, Rational};
 
 /// An authored Note Event in the Project Model.
@@ -51,4 +80,68 @@ pub struct NoteEvent {
     pub pitch: Pitch,
     /// Finite linear amplitude, retained without clamping or quantization.
     pub amplitude: FiniteF64,
+}
+
+/// An authored child Sequence placement and its fixed transforms.
+///
+/// This Project-owned value stores only the referenced `SequenceId`; it does
+/// not resolve or copy the referenced definition, detect cycles, apply
+/// transforms, or perform semantic validation. `start` is a parent-relative
+/// beat position where a quarter note is one. `transpose` is a signed scale
+/// degree offset (not semitones or MIDI notes), `time_scale` multiplies
+/// musical positions and lengths, `amplitude_scale` is a finite multiplier,
+/// and `repeat` is the requested repetition count. Representable values such
+/// as nonpositive time scales or a zero repeat count are retained for later
+/// validation.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct SequenceInstance {
+    /// Persistent identity within the containing Sequence Definition.
+    pub id: SequenceInstanceId,
+    /// Logical ID of the referenced Sequence Definition.
+    pub sequence: SequenceId,
+    /// Optional author-provided display name, retained verbatim.
+    pub name: Option<String>,
+    /// Optional author-provided description, retained verbatim.
+    pub description: Option<String>,
+    /// Placement in parent-relative quarter-note beats.
+    pub start: Rational,
+    /// Signed Scale Degree offset applied to descendant Degree pitches.
+    pub transpose: i64,
+    /// Positive musical-time multiplier when semantically valid.
+    pub time_scale: Rational,
+    /// Finite amplitude multiplier, retained without clamping.
+    pub amplitude_scale: FiniteF64,
+    /// Repetition count; a positive value is required semantically.
+    pub repeat: u32,
+}
+
+impl SequenceInstance {
+    /// Fixed Project Format default for an omitted `start` field.
+    pub const DEFAULT_START: Rational = Rational::zero();
+    /// Fixed Project Format default for an omitted `transpose` field.
+    pub const DEFAULT_TRANSPOSE: i64 = 0;
+    /// Fixed Project Format default for an omitted `time_scale` field.
+    pub const DEFAULT_TIME_SCALE: Rational = Rational::one();
+    /// Fixed Project Format default for an omitted `amplitude_scale` field.
+    pub const DEFAULT_AMPLITUDE_SCALE: FiniteF64 = FiniteF64::ONE;
+    /// Fixed Project Format default for an omitted `repeat` field.
+    pub const DEFAULT_REPEAT: u32 = 1;
+
+    /// Creates an instance with the given persistent IDs and format defaults.
+    ///
+    /// IDs are retained verbatim. This does not check whether `sequence`
+    /// resolves or whether the defaulted values are valid in a larger model.
+    pub fn new(id: SequenceInstanceId, sequence: SequenceId) -> Self {
+        Self {
+            id,
+            sequence,
+            name: None,
+            description: None,
+            start: Self::DEFAULT_START,
+            transpose: Self::DEFAULT_TRANSPOSE,
+            time_scale: Self::DEFAULT_TIME_SCALE,
+            amplitude_scale: Self::DEFAULT_AMPLITUDE_SCALE,
+            repeat: Self::DEFAULT_REPEAT,
+        }
+    }
 }
