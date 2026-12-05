@@ -12,6 +12,7 @@ pub mod convolution;
 pub mod damped_sine;
 pub mod delay;
 pub mod glottal_pulse;
+pub mod glottal_pulse_lf;
 pub mod karplus_strong;
 pub mod modulated_delay;
 pub mod noise_band;
@@ -27,6 +28,7 @@ pub use convolution::{ConvolutionError, ConvolutionSpec, convolution};
 pub use damped_sine::{DampedSineError, DampedSineSpec, damped_sine};
 pub use delay::{DelayError, DelaySpec, delay};
 pub use glottal_pulse::{GlottalPulseError, GlottalPulseSpec, glottal_pulse};
+pub use glottal_pulse_lf::{GlottalPulseLfError, GlottalPulseLfSpec, glottal_pulse_lf};
 pub use karplus_strong::{KarplusStrongError, KarplusStrongSpec, karplus_strong};
 pub use modulated_delay::{ModulatedDelayError, ModulatedDelaySpec, modulated_delay};
 pub use noise_band::{NoiseBandError, NoiseBandSpec, noise_band};
@@ -436,6 +438,8 @@ pub enum AudioOp {
     NoiseBand(NoiseBandSpec),
     /// Rosenberg-model glottal flow pulse train mono source.
     GlottalPulse(GlottalPulseSpec),
+    /// Liljencrants-Fant (LF) model glottal flow derivative mono source.
+    GlottalPulseLf(GlottalPulseLfSpec),
     /// Emits a Control output without allocating a per-frame array for constants.
     ControlSource(ControlSignal),
     /// Input 0 is frequency in Hz; input 1 is a linear amplitude multiplier.
@@ -607,6 +611,17 @@ fn op_key(op: &AudioOp, rate: SampleRate) -> (&'static str, Vec<u8>) {
             p.extend_from_slice(&s.frames.get().to_le_bytes());
             p.extend_from_slice(&s.sample_rate.get().to_le_bytes());
             "dsp.glottal-pulse.rosenberg.v1"
+        }
+        AudioOp::GlottalPulseLf(s) => {
+            p.extend_from_slice(&s.frequency_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.peak_phase.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.closure_phase.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.return_phase.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.amplitude.raw().to_le_bytes());
+            p.extend_from_slice(&s.phase_cycles.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.frames.get().to_le_bytes());
+            p.extend_from_slice(&s.sample_rate.get().to_le_bytes());
+            "dsp.glottal-pulse.lf.v1"
         }
         AudioOp::ControlSource(control) => {
             p.extend_from_slice(&control.canonical_hash());
@@ -823,6 +838,7 @@ impl AudioGraph {
             | AudioOp::KarplusStrong(_)
             | AudioOp::NoiseBand(_)
             | AudioOp::GlottalPulse(_)
+            | AudioOp::GlottalPulseLf(_)
             | AudioOp::ControlSource(_)
             | AudioOp::Noise { .. } => Some(0),
             AudioOp::Additive(_) => Some(1),
@@ -936,6 +952,7 @@ impl AudioGraph {
             | AudioOp::KarplusStrong(_)
             | AudioOp::NoiseBand(_)
             | AudioOp::GlottalPulse(_)
+            | AudioOp::GlottalPulseLf(_)
             | AudioOp::ControlledSine(_)
             | AudioOp::Additive(_)
             | AudioOp::Fm(_)
@@ -1186,6 +1203,7 @@ impl AudioGraph {
                     AudioOp::KarplusStrong(spec) => spec.sample_rate,
                     AudioOp::NoiseBand(spec) => spec.sample_rate,
                     AudioOp::GlottalPulse(spec) => spec.sample_rate,
+                    AudioOp::GlottalPulseLf(spec) => spec.sample_rate,
                     AudioOp::ControlledSine(spec) => spec.sample_rate,
                     AudioOp::Additive(spec) => spec.sample_rate,
                     AudioOp::Fm(spec) => spec.sample_rate,
@@ -1358,6 +1376,10 @@ fn render_audio_node(op: &AudioOp, args: &[SignalValue]) -> Result<PositionedAud
         ),
         AudioOp::GlottalPulse(spec) => positioned(
             glottal_pulse(*spec).map_err(|_| GraphError::RenderFailure)?,
+            FramePosition::new(0),
+        ),
+        AudioOp::GlottalPulseLf(spec) => positioned(
+            glottal_pulse_lf(*spec).map_err(|_| GraphError::RenderFailure)?,
             FramePosition::new(0),
         ),
         AudioOp::ControlSource(_) => Err(GraphError::TypeMismatch),
