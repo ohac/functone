@@ -30,6 +30,7 @@ pub mod noise_band;
 pub mod paul_stretch;
 pub mod pitch_shift;
 pub mod polyphase_resampler;
+pub mod presets;
 pub mod resampler;
 pub mod resonator_bank;
 pub mod reverb;
