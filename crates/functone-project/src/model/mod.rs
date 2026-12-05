@@ -79,6 +79,7 @@ mod builtin;
 mod control;
 mod id;
 mod literal;
+mod parameter;
 mod parameter_type;
 mod port_type;
 mod project;
@@ -93,6 +94,7 @@ pub use id::{
     SequenceId, SequenceInstanceId, TargetId, TargetOutputId, TempoMapId, TuningId,
 };
 pub use literal::{LiteralValue, TypedLiteral};
+pub use parameter::ParameterConstraints;
 pub use parameter_type::{
     BuiltinType, BuiltinTypeError, EnumChoices, EnumChoicesError, ParameterType,
 };

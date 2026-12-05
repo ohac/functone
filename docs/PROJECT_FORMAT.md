@@ -849,6 +849,19 @@ resolution context changes. Canonical output must still be idempotent for
 saveable Models; equality of every editable Model with its Save/Reload result
 is not promised. Project JSON gains no Typed/Raw discriminator tag.
 
+H.3c.5a implements the Rust `ParameterConstraints { min, max }` support type,
+its empty `Default` and `is_empty()`, `ParameterType::is_numeric()`, and
+`TypedLiteral::numeric_cmp()`. The numeric classification includes the ten
+integer, finite-float, Rational and semantic numeric variants; Arrays,
+Builtins, Enum and other types are excluded. Numeric comparison is defined
+only between the same numeric TypedLiteral variant, without conversion across
+primitive and semantic types. F64 comparison uses `FiniteF64::numeric_cmp()`:
+signed zeros compare numerically equal while remaining unequal under Model
+Equality. Rational comparison reuses its exact existing ordering. These APIs
+do not validate constraint structure, range ordering, Defaults, Arguments or
+Runtime usability. ParameterDefinition, actual validation and canonical
+normalization remain later work.
+
 Semantic Parameter Types may distinguish values with identical JSON forms:
 
 | `kind` | Meaning and representation |
@@ -894,6 +907,17 @@ and that defaults and resolved Arguments lie within the bounds. No constraint
 expressions or cross-Parameter rules are introduced. `unit` is descriptive
 metadata only; it does not convert values. Primitive-specific constraints
 belong to the Operation Catalog.
+
+In the Rust Model, `ParameterConstraints` owns optional typed `min` and `max`
+values. Omitted `constraints` and an empty constraints object normalize to the
+same all-`None` Model state; canonical serialization omits that empty state.
+The Model can retain wrong-type/non-numeric bounds and `min > max` without
+repairing them. Wrong-type or non-numeric specified bounds are structural
+errors and are not normally saveable. A correctly typed numeric range with
+`min > max`, or a Default/Argument outside a valid range, is a semantic error
+that remains saveable under the G.2 contract. Bounds are inclusive, and equal
+min/max admits exactly that numeric value. Validation never clamps, swaps or
+deletes authored bounds.
 
 The `default` is a direct literal value of the declared type, not a Binding;
 defaults cannot reference other Parameters or evaluate expressions. An
@@ -4106,8 +4130,9 @@ H.3c.2c adds TypedLiteral/BuiltinValue and structural type matching.
 H.3c.2d implements the Typed/Raw `LiteralValue` union, and H.3c.3 implements
 Project-owned Port and Analysis Types. H.3c.4a implements `NodeOutputRef`;
 H.3c.4b implements `StaticBinding`, `NoteField`, and `NoteFieldError`.
-H.3c.4c completes `SignalBinding`; H.3c.5–H.3i add the remaining domain
-model structures and Project integration.
+H.3c.4c completes `SignalBinding`; H.3c.5a implements numeric constraints,
+while H.3c.5b–H.3i add the remaining domain model structures and Project
+integration.
 The existing core, DSP and sequence crates currently expose component-local
 error enums and `Result` failures (for example `GraphError`, `AnalysisError`,
 `WavError`, `TempoError` and `SequenceError`); they do not provide this shared

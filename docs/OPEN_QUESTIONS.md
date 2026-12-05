@@ -9,7 +9,7 @@ ties-to-even rounding, saturation, planar buffer invariants, frame coordinate
 types and half-open ranges, PCM16/24 conversion, and sine input validation.
 
 Before project milestones:
-- H.3c.5–H.3i Project Data Model domain types and remaining Rust type
+- H.3c.5b–H.3i Project Data Model domain types and remaining Rust type
   boundaries. H.3a establishes the model contracts and typed IDs; H.3b
   implements the fixed version constant and root metadata/settings/defaults;
   H.3c.1 implements the shared Parameter/Builtin Type vocabulary, H.3c.2a
@@ -26,6 +26,9 @@ Before project milestones:
   diagnostics and serialization remain later work. The Draft
   2020-12 Schema design is specified; generation, publication, and consistency
   checks against the Rust Data Model/Catalog remain implementation work.
+- H.3c.5a implements numeric Graph Parameter `min`/`max` constraints and
+  same-variant numeric comparison APIs. ParameterDefinition and integration
+  remain H.3c.5b/5c; structural and semantic validation remain H.5–H.7.
 - Multi-output Runtime session API for a Target, including same-session
   Impure output sharing and failure propagation.
 - Safe artifact path resolution/publication, overwrite policy plumbing,

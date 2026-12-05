@@ -460,7 +460,8 @@
   `SinePartial` itself has no `Default`. H.3c.2 is complete as the owned
   literal value model; H.3c.3 implements Port/Analysis Types, H.3c.4a
   implements reference types, H.3c.4b implements Static Binding types, and
-  H.3c.4c completes Signal Binding. H.3c.5 remains unimplemented.
+  H.3c.4c completes Signal Binding. H.3c.5 is split into numeric constraints
+  (5a), Parameter Definition (5b), and integration (5c); 5a is implemented.
   Across H.3c.2,
   TypedLiteral and RawLiteral remain
   distinct, Bindings are not nested in Literal values, Typed Arrays do not mix
@@ -569,6 +570,27 @@
   outside `SignalBinding`. H.3c.4 layout measurements and reproduction notes
   are recorded in `docs/H3C4_BINDING_LAYOUT.md`; these are not layout
   guarantees.
+- H.3c.5a implements `ParameterConstraints` with optional inclusive typed
+  `min`/`max`, an all-None `Default`, and `is_empty()` based only on whether
+  bounds are present. Omitted and empty constraints normalize to this same
+  Model state; canonical output is planned to omit it. `ParameterType::is_numeric`
+  classifies exactly ten numeric variants, while `TypedLiteral::numeric_cmp`
+  compares only the same numeric variant. It reuses finite-float numeric
+  comparison and exact Rational ordering; signed zero is numerically equal
+  but remains distinct under Model Equality. Wrong-type/non-numeric bounds
+  remain representable but are structural errors and not normally saveable.
+  Reversed typed numeric bounds, out-of-range Defaults, and out-of-range
+  Arguments remain savable semantic errors under G.2. Neither validation nor
+  canonical reading/writing is implemented here. ParameterDefinition (5b)
+  and integration (5c) remain future work.
+- H.3c.5a Release layout with Rust 1.85.1 was measured using the actual Model
+  types: `TypedLiteral` is 40/8 bytes (size/alignment),
+  `Option<TypedLiteral>` is 40/8, and `ParameterConstraints` is 80/8 on
+  x86_64 Native, wasm32-wasip1 under Wasmtime 51.0.0, and
+  wasm32-unknown-unknown (LLVM IR). `Option<TypedLiteral>` adds no size in
+  these observed layouts; `ParameterConstraints` matches the lower end of
+  the prior 80–96-byte estimate. These are compiler/target observations, not ABI
+  guarantees; heap allocations owned by nested values are excluded.
 - H.3c.4b Release layout with Rust 1.85.1 was measured on x86_64 Native,
   wasm32-wasip1 under Wasmtime 51.0.0, and wasm32-unknown-unknown (LLVM IR):
   `LiteralValue` is 40/8 bytes (size/alignment) on all three; `ParameterId`

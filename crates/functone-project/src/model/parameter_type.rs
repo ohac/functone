@@ -74,6 +74,35 @@ pub enum ParameterType {
 }
 
 impl ParameterType {
+    /// Returns whether this type supports ordered numeric min/max constraints.
+    ///
+    /// This is a type classification only. It does not validate values or
+    /// imply conversion between different numeric or semantic types.
+    pub const fn is_numeric(&self) -> bool {
+        match self {
+            Self::I32
+            | Self::U32
+            | Self::I64
+            | Self::U64
+            | Self::F64
+            | Self::Rational
+            | Self::FrameCount
+            | Self::FramePosition
+            | Self::SampleRate
+            | Self::Sample => true,
+            Self::Bool
+            | Self::String
+            | Self::Array(_)
+            | Self::Enum(_)
+            | Self::Builtin(_)
+            | Self::AssetRef
+            | Self::TuningRef
+            | Self::TempoMapRef
+            | Self::SequenceRef
+            | Self::TimePosition => false,
+        }
+    }
+
     /// Returns the Project Format `kind` name for this type.
     pub const fn kind_name(&self) -> &'static str {
         match self {

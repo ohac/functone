@@ -212,8 +212,8 @@ standard-library conversion. H.2d extracts shared Rational arithmetic into
 `functone-math` and implements Project fraction-string conversion. H.2e adds
 the owned, normalized RawLiteral arena for eligible unresolved literal values,
 preserving number lexemes and decoded strings while sorting object keys by
-UTF-8 bytes. The Project Data Model/Reader, full validation, canonical writer,
-CLI/WASM integration and rendering remain unimplemented.
+UTF-8 bytes. At H.2e, the remaining Project Model/Reader, full validation,
+canonical writer, CLI/WASM integration and rendering remained unimplemented.
 H.2f sets shared Native/WASM defaults (64 MiB input, depth 128, 4,096-byte
 Number, 8 MiB raw String token and 1,000,000 JSON Nodes), exposes `JsonLimits`,
 and adds a transactional cumulative RawLiteral budget (1,000,000 Nodes and
@@ -230,6 +230,11 @@ Project Format version compatibility, strict handling of unknown structures,
 and explicit Migration policy are documented in
 [PROJECT_FORMAT.md](docs/PROJECT_FORMAT.md); v1 is not yet frozen and no
 version parser or Migration mechanism is implemented.
+The Project Model is being implemented incrementally: H.3c.1–H.3c.4 add
+parameter/value/port/binding types, and H.3c.5a adds numeric Graph Parameter
+constraints plus exact typed numeric comparison. Parameter Definitions,
+Project aggregation, Reader, validation and canonical writing remain future
+work.
 The same document specifies validation and savability separately from
 dependency-scoped rendering, export and publication. Semantic errors in known
 Project structures are retained for editing. H.2a parses JSON documents but

@@ -184,7 +184,11 @@ new formal roadmap milestones:
          LiteralValue, Parameter, or current-Note `NoteField` sources.
        - H.3c.4c — Signal Binding / Integration (complete): closed
          `SignalBinding` for Node Output, Graph Input, Constant, and Note Gate.
-     - H.3c.5 — Parameter Definition and integration.
+     - H.3c.5 — Parameter Definition and integration:
+       - H.3c.5a — Numeric Constraints (complete): typed inclusive min/max
+         bounds and exact same-variant numeric comparison/classification.
+       - H.3c.5b — Parameter Definition.
+       - H.3c.5c — Parameter integration.
    - H.3d — Tuning and Tempo Map foundations.
    - H.3e — Sequence Definitions, Events and Instances.
    - H.3f — Asset and Control Definitions.
@@ -202,9 +206,9 @@ new formal roadmap milestones:
 9. **H.9 — Integration and Native/WASM verification.** Exercise the Project
    fixture and confirm supported native/portable behavior.
 
-H.1, H.2, H.3a, H.3b, H.3c.1, H.3c.2a–H.3c.2d, H.3c.3, and H.3c.4a–
-H.3c.4c are implemented; other H.3 and later steps remain out of scope until
-separately started.
+H.1, H.2, H.3a, H.3b, H.3c.1, H.3c.2a–H.3c.2d, H.3c.3, H.3c.4a–
+H.3c.4c, and H.3c.5a are implemented; other H.3 and later steps remain out
+of scope until separately started.
 H completion does not by itself freeze Project Format v1 or complete M5.1
 Runtime/host integration.
 - M6: WebUI, playback of rendered outputs, browser WASM subset.

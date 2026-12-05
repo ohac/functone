@@ -73,6 +73,7 @@
 
 use super::{AssetId, BuiltinValue, ParameterType, SequenceId, TempoMapId, TimePosition, TuningId};
 use crate::types::{FiniteF64, Rational, RawLiteral};
+use core::cmp::Ordering;
 
 /// An owned value corresponding to a Project [`ParameterType`].
 ///
@@ -126,6 +127,31 @@ pub enum TypedLiteral {
 }
 
 impl TypedLiteral {
+    /// Compares numeric values when both literals have the same numeric
+    /// variant.
+    ///
+    /// Different variants, including a primitive and a semantic type with
+    /// the same Rust representation, are not compared. For `F64`, this uses
+    /// mathematical numeric comparison, so signed zero compares as
+    /// [`Ordering::Equal`]. This does not imply [`Eq`]: `FiniteF64` preserves
+    /// its bit pattern, so positive and negative zero remain distinct Model
+    /// values.
+    pub fn numeric_cmp(&self, other: &Self) -> Option<Ordering> {
+        match (self, other) {
+            (Self::I32(left), Self::I32(right)) => Some(left.cmp(right)),
+            (Self::U32(left), Self::U32(right)) => Some(left.cmp(right)),
+            (Self::I64(left), Self::I64(right)) => Some(left.cmp(right)),
+            (Self::U64(left), Self::U64(right)) => Some(left.cmp(right)),
+            (Self::F64(left), Self::F64(right)) => Some(left.numeric_cmp(*right)),
+            (Self::Rational(left), Self::Rational(right)) => Some(left.cmp(right)),
+            (Self::FrameCount(left), Self::FrameCount(right)) => Some(left.cmp(right)),
+            (Self::FramePosition(left), Self::FramePosition(right)) => Some(left.cmp(right)),
+            (Self::SampleRate(left), Self::SampleRate(right)) => Some(left.cmp(right)),
+            (Self::Sample(left), Self::Sample(right)) => Some(left.cmp(right)),
+            _ => None,
+        }
+    }
+
     /// Returns whether this value has the structure declared by `expected`.
     ///
     /// This checks type compatibility only. It does not validate value ranges,

@@ -1848,3 +1848,543 @@ fn signal_binding_clone_keeps_references_and_constant_payloads_independent() {
     assert_eq!(parameter_binding.kind_name(), "constant");
     assert_eq!(graph_input.kind_name(), "graph_input");
 }
+
+fn parameter_type_literal_representatives() -> Vec<(&'static str, ParameterType, TypedLiteral, bool)>
+{
+    vec![
+        ("Bool", ParameterType::Bool, TypedLiteral::Bool(true), false),
+        ("I32", ParameterType::I32, TypedLiteral::I32(1), true),
+        ("U32", ParameterType::U32, TypedLiteral::U32(1), true),
+        ("I64", ParameterType::I64, TypedLiteral::I64(1), true),
+        ("U64", ParameterType::U64, TypedLiteral::U64(1), true),
+        (
+            "F64",
+            ParameterType::F64,
+            TypedLiteral::F64(FiniteF64::ONE),
+            true,
+        ),
+        (
+            "Rational",
+            ParameterType::Rational,
+            TypedLiteral::Rational(Rational::one()),
+            true,
+        ),
+        (
+            "String",
+            ParameterType::String,
+            TypedLiteral::String("value".to_owned()),
+            false,
+        ),
+        (
+            "Array<I32>",
+            ParameterType::Array(Box::new(ParameterType::I32)),
+            TypedLiteral::Array(vec![TypedLiteral::I32(1)]),
+            false,
+        ),
+        (
+            "Enum",
+            ParameterType::Enum(EnumChoices::new(vec!["one".to_owned()]).unwrap()),
+            TypedLiteral::Enum("one".to_owned()),
+            false,
+        ),
+        (
+            "Builtin",
+            ParameterType::Builtin(BuiltinType::SamplerRange),
+            TypedLiteral::Builtin(BuiltinValue::SamplerRange(SamplerRange {
+                start: 0,
+                end: 1,
+            })),
+            false,
+        ),
+        (
+            "FrameCount",
+            ParameterType::FrameCount,
+            TypedLiteral::FrameCount(1),
+            true,
+        ),
+        (
+            "FramePosition",
+            ParameterType::FramePosition,
+            TypedLiteral::FramePosition(1),
+            true,
+        ),
+        (
+            "SampleRate",
+            ParameterType::SampleRate,
+            TypedLiteral::SampleRate(1),
+            true,
+        ),
+        (
+            "Sample",
+            ParameterType::Sample,
+            TypedLiteral::Sample(1),
+            true,
+        ),
+        (
+            "AssetRef",
+            ParameterType::AssetRef,
+            TypedLiteral::AssetRef(AssetId::from_str("asset").unwrap()),
+            false,
+        ),
+        (
+            "TuningRef",
+            ParameterType::TuningRef,
+            TypedLiteral::TuningRef(TuningId::from_str("tuning").unwrap()),
+            false,
+        ),
+        (
+            "TempoMapRef",
+            ParameterType::TempoMapRef,
+            TypedLiteral::TempoMapRef(TempoMapId::from_str("tempo").unwrap()),
+            false,
+        ),
+        (
+            "SequenceRef",
+            ParameterType::SequenceRef,
+            TypedLiteral::SequenceRef(SequenceId::from_str("sequence").unwrap()),
+            false,
+        ),
+        (
+            "TimePosition",
+            ParameterType::TimePosition,
+            TypedLiteral::TimePosition(TimePosition::Frame(1)),
+            false,
+        ),
+    ]
+}
+
+#[test]
+fn parameter_type_numeric_classification_covers_all_twenty_variants() {
+    let representatives = parameter_type_literal_representatives();
+    assert_eq!(representatives.len(), 20);
+
+    for (name, parameter_type, literal, expected_numeric) in &representatives {
+        assert_eq!(
+            parameter_type.is_numeric(),
+            *expected_numeric,
+            "unexpected numeric classification for {name}"
+        );
+        assert_eq!(
+            literal.numeric_cmp(literal).is_some(),
+            *expected_numeric,
+            "numeric comparison availability disagrees for {name}"
+        );
+    }
+    assert_eq!(
+        representatives
+            .iter()
+            .filter(|(_, _, _, numeric)| *numeric)
+            .count(),
+        10
+    );
+    assert_eq!(
+        representatives
+            .iter()
+            .filter(|(_, _, _, numeric)| !*numeric)
+            .count(),
+        10
+    );
+
+    let nested_numeric_array = ParameterType::Array(Box::new(ParameterType::F64));
+    assert!(!nested_numeric_array.is_numeric());
+}
+
+#[test]
+fn typed_literal_numeric_comparison_matrix_allows_only_same_numeric_variant() {
+    let representatives = parameter_type_literal_representatives();
+    let mut compared = 0;
+    let mut comparable = 0;
+
+    for (left_name, _, left, left_numeric) in &representatives {
+        for (right_name, _, right, right_numeric) in &representatives {
+            let expected_comparable = left_name == right_name && *left_numeric && *right_numeric;
+            let actual = left.numeric_cmp(right);
+            assert_eq!(
+                actual.is_some(),
+                expected_comparable,
+                "unexpected numeric comparison for {left_name} × {right_name}"
+            );
+            if expected_comparable {
+                assert_eq!(actual, Some(core::cmp::Ordering::Equal));
+                comparable += 1;
+            }
+            compared += 1;
+        }
+    }
+
+    assert_eq!(compared, 400);
+    assert_eq!(comparable, 10);
+    assert_eq!(compared - comparable, 390);
+}
+
+#[test]
+fn typed_literal_numeric_comparison_orders_integer_boundaries_without_casts() {
+    macro_rules! check_integer_order {
+        ($min:expr, $zero:expr, $one:expr, $max:expr) => {{
+            assert_ne!($min.numeric_cmp(&$zero), Some(core::cmp::Ordering::Greater));
+            assert_eq!($zero.numeric_cmp(&$one), Some(core::cmp::Ordering::Less));
+            assert_eq!($one.numeric_cmp(&$max), Some(core::cmp::Ordering::Less));
+            assert_eq!($max.numeric_cmp(&$max), Some(core::cmp::Ordering::Equal));
+        }};
+    }
+
+    check_integer_order!(
+        TypedLiteral::I32(i32::MIN),
+        TypedLiteral::I32(0),
+        TypedLiteral::I32(1),
+        TypedLiteral::I32(i32::MAX)
+    );
+    check_integer_order!(
+        TypedLiteral::U32(0),
+        TypedLiteral::U32(0),
+        TypedLiteral::U32(1),
+        TypedLiteral::U32(u32::MAX)
+    );
+    check_integer_order!(
+        TypedLiteral::I64(i64::MIN),
+        TypedLiteral::I64(0),
+        TypedLiteral::I64(1),
+        TypedLiteral::I64(i64::MAX)
+    );
+    check_integer_order!(
+        TypedLiteral::U64(0),
+        TypedLiteral::U64(0),
+        TypedLiteral::U64(1),
+        TypedLiteral::U64(u64::MAX)
+    );
+    check_integer_order!(
+        TypedLiteral::FrameCount(0),
+        TypedLiteral::FrameCount(0),
+        TypedLiteral::FrameCount(1),
+        TypedLiteral::FrameCount(u64::MAX)
+    );
+    check_integer_order!(
+        TypedLiteral::FramePosition(i64::MIN),
+        TypedLiteral::FramePosition(0),
+        TypedLiteral::FramePosition(1),
+        TypedLiteral::FramePosition(i64::MAX)
+    );
+    check_integer_order!(
+        TypedLiteral::SampleRate(0),
+        TypedLiteral::SampleRate(0),
+        TypedLiteral::SampleRate(1),
+        TypedLiteral::SampleRate(u32::MAX)
+    );
+    check_integer_order!(
+        TypedLiteral::Sample(i32::MIN),
+        TypedLiteral::Sample(0),
+        TypedLiteral::Sample(1),
+        TypedLiteral::Sample(i32::MAX)
+    );
+
+    assert_eq!(
+        TypedLiteral::SampleRate(0).numeric_cmp(&TypedLiteral::SampleRate(48_000)),
+        Some(core::cmp::Ordering::Less)
+    );
+    assert_eq!(
+        TypedLiteral::FrameCount(12).numeric_cmp(&TypedLiteral::FrameCount(12)),
+        Some(core::cmp::Ordering::Equal)
+    );
+    assert_eq!(
+        TypedLiteral::I64(100).numeric_cmp(&TypedLiteral::FramePosition(100)),
+        None
+    );
+}
+
+#[test]
+fn typed_literal_numeric_comparison_uses_finite_f64_numeric_order() {
+    let positive_zero = TypedLiteral::F64(FiniteF64::ZERO);
+    let negative_zero = TypedLiteral::F64(FiniteF64::NEG_ZERO);
+    assert_ne!(positive_zero, negative_zero);
+    assert_eq!(
+        positive_zero.numeric_cmp(&negative_zero),
+        Some(core::cmp::Ordering::Equal)
+    );
+
+    let positive_subnormal = TypedLiteral::F64(FiniteF64::from_bits(1).unwrap());
+    let negative_subnormal = TypedLiteral::F64(FiniteF64::from_bits((1_u64 << 63) | 1).unwrap());
+    assert_eq!(
+        negative_subnormal.numeric_cmp(&negative_zero),
+        Some(core::cmp::Ordering::Less)
+    );
+    assert_eq!(
+        positive_zero.numeric_cmp(&positive_subnormal),
+        Some(core::cmp::Ordering::Less)
+    );
+
+    let smallest = TypedLiteral::F64(FiniteF64::new(-f64::MAX).unwrap());
+    let largest = TypedLiteral::F64(FiniteF64::new(f64::MAX).unwrap());
+    assert_eq!(
+        smallest.numeric_cmp(&largest),
+        Some(core::cmp::Ordering::Less)
+    );
+
+    let one = TypedLiteral::F64(FiniteF64::ONE);
+    let next = TypedLiteral::F64(FiniteF64::from_bits(1.0_f64.to_bits() + 1).unwrap());
+    assert_eq!(one.numeric_cmp(&next), Some(core::cmp::Ordering::Less));
+    assert_eq!(next.numeric_cmp(&one), Some(core::cmp::Ordering::Greater));
+}
+
+#[test]
+fn typed_literal_numeric_comparison_uses_exact_rational_ordering() {
+    let negative = TypedLiteral::Rational(Rational::new(-1, 3).unwrap());
+    let zero = TypedLiteral::Rational(Rational::zero());
+    let positive = TypedLiteral::Rational(Rational::new(1, 3).unwrap());
+    assert_eq!(negative.numeric_cmp(&zero), Some(core::cmp::Ordering::Less));
+    assert_eq!(zero.numeric_cmp(&positive), Some(core::cmp::Ordering::Less));
+    assert_eq!(
+        TypedLiteral::Rational(Rational::new(1, 2).unwrap())
+            .numeric_cmp(&TypedLiteral::Rational(Rational::new(2, 4).unwrap())),
+        Some(core::cmp::Ordering::Equal)
+    );
+
+    let exact_lower = TypedLiteral::Rational(Rational::new(9_007_199_254_740_992, 1).unwrap());
+    let exact_higher = TypedLiteral::Rational(Rational::new(9_007_199_254_740_993, 1).unwrap());
+    assert_eq!(
+        exact_lower.numeric_cmp(&exact_higher),
+        Some(core::cmp::Ordering::Less)
+    );
+    assert_eq!(
+        FiniteF64::new(9_007_199_254_740_992.0)
+            .unwrap()
+            .numeric_cmp(FiniteF64::new(9_007_199_254_740_993.0).unwrap()),
+        core::cmp::Ordering::Equal
+    );
+    assert_eq!(
+        TypedLiteral::Rational(Rational::new(i64::MIN, 1).unwrap())
+            .numeric_cmp(&TypedLiteral::Rational(Rational::new(i64::MAX, 1).unwrap())),
+        Some(core::cmp::Ordering::Less)
+    );
+
+    let denominator = u64::MAX;
+    let signed_min_edge = TypedLiteral::Rational(Rational::new(i64::MIN, denominator).unwrap());
+    let signed_min_next = TypedLiteral::Rational(Rational::new(i64::MIN + 1, denominator).unwrap());
+    assert_eq!(
+        signed_min_edge.numeric_cmp(&signed_min_next),
+        Some(core::cmp::Ordering::Less)
+    );
+
+    let closest_below_one_a =
+        TypedLiteral::Rational(Rational::new(i64::MAX - 1, denominator).unwrap());
+    let closest_below_one_b =
+        TypedLiteral::Rational(Rational::new(i64::MAX - 2, denominator - 1).unwrap());
+    assert_eq!(
+        closest_below_one_a.numeric_cmp(&closest_below_one_b),
+        Some(core::cmp::Ordering::Greater)
+    );
+
+    let small_denominator = TypedLiteral::Rational(Rational::new(1, denominator - 1).unwrap());
+    let large_denominator = TypedLiteral::Rational(Rational::new(1, denominator).unwrap());
+    assert_eq!(
+        large_denominator.numeric_cmp(&small_denominator),
+        Some(core::cmp::Ordering::Less)
+    );
+}
+
+#[test]
+fn numeric_comparison_obeys_ordering_laws_within_each_numeric_variant() {
+    let integer_sets = [
+        vec![
+            TypedLiteral::I32(i32::MIN),
+            TypedLiteral::I32(0),
+            TypedLiteral::I32(i32::MAX),
+        ],
+        vec![
+            TypedLiteral::U32(0),
+            TypedLiteral::U32(1),
+            TypedLiteral::U32(u32::MAX),
+        ],
+        vec![
+            TypedLiteral::I64(i64::MIN),
+            TypedLiteral::I64(0),
+            TypedLiteral::I64(i64::MAX),
+        ],
+        vec![
+            TypedLiteral::U64(0),
+            TypedLiteral::U64(1),
+            TypedLiteral::U64(u64::MAX),
+        ],
+        vec![
+            TypedLiteral::FrameCount(0),
+            TypedLiteral::FrameCount(1),
+            TypedLiteral::FrameCount(u64::MAX),
+        ],
+        vec![
+            TypedLiteral::FramePosition(i64::MIN),
+            TypedLiteral::FramePosition(0),
+            TypedLiteral::FramePosition(i64::MAX),
+        ],
+        vec![
+            TypedLiteral::SampleRate(0),
+            TypedLiteral::SampleRate(1),
+            TypedLiteral::SampleRate(u32::MAX),
+        ],
+        vec![
+            TypedLiteral::Sample(i32::MIN),
+            TypedLiteral::Sample(0),
+            TypedLiteral::Sample(i32::MAX),
+        ],
+        vec![
+            TypedLiteral::F64(FiniteF64::new(-1.0).unwrap()),
+            TypedLiteral::F64(FiniteF64::ZERO),
+            TypedLiteral::F64(FiniteF64::ONE),
+        ],
+        vec![
+            TypedLiteral::Rational(Rational::new(-1, 1).unwrap()),
+            TypedLiteral::Rational(Rational::zero()),
+            TypedLiteral::Rational(Rational::one()),
+        ],
+    ];
+
+    for values in integer_sets {
+        for a in &values {
+            assert_eq!(a.numeric_cmp(a), Some(core::cmp::Ordering::Equal));
+            for b in &values {
+                let ab = a.numeric_cmp(b).unwrap();
+                let ba = b.numeric_cmp(a).unwrap();
+                assert_eq!(ab, ba.reverse());
+            }
+        }
+        for triple in values.windows(3) {
+            let a_le_b = triple[0].numeric_cmp(&triple[1]).unwrap() != core::cmp::Ordering::Greater;
+            let b_le_c = triple[1].numeric_cmp(&triple[2]).unwrap() != core::cmp::Ordering::Greater;
+            if a_le_b && b_le_c {
+                assert_ne!(
+                    triple[0].numeric_cmp(&triple[2]),
+                    Some(core::cmp::Ordering::Greater)
+                );
+            }
+        }
+    }
+
+    assert_eq!(
+        TypedLiteral::I32(1).numeric_cmp(&TypedLiteral::Sample(1)),
+        None
+    );
+    assert_eq!(
+        TypedLiteral::U32(48_000).numeric_cmp(&TypedLiteral::SampleRate(48_000)),
+        None
+    );
+    assert_eq!(
+        TypedLiteral::U64(100).numeric_cmp(&TypedLiteral::FrameCount(100)),
+        None
+    );
+}
+
+#[test]
+fn parameter_constraints_default_and_empty_state_depend_only_on_bounds() {
+    let defaulted = ParameterConstraints::default();
+    assert_eq!(defaulted.min, None);
+    assert_eq!(defaulted.max, None);
+    assert!(defaulted.is_empty());
+
+    let min_only = ParameterConstraints {
+        min: Some(TypedLiteral::I32(1)),
+        max: None,
+    };
+    let max_only = ParameterConstraints {
+        min: None,
+        max: Some(TypedLiteral::I32(5)),
+    };
+    let both = ParameterConstraints {
+        min: Some(TypedLiteral::I32(1)),
+        max: Some(TypedLiteral::I32(5)),
+    };
+    let fixed = ParameterConstraints {
+        min: Some(TypedLiteral::I32(7)),
+        max: Some(TypedLiteral::I32(7)),
+    };
+    assert!(!min_only.is_empty());
+    assert!(!max_only.is_empty());
+    assert!(!both.is_empty());
+    assert!(!fixed.is_empty());
+}
+
+#[test]
+fn parameter_constraints_preserve_inconsistent_bounds_and_model_equality() {
+    let reversed = ParameterConstraints {
+        min: Some(TypedLiteral::I32(10)),
+        max: Some(TypedLiteral::I32(2)),
+    };
+    assert!(!reversed.is_empty());
+    assert_eq!(reversed.min, Some(TypedLiteral::I32(10)));
+    assert_eq!(reversed.max, Some(TypedLiteral::I32(2)));
+
+    let mismatched_types = ParameterConstraints {
+        min: Some(TypedLiteral::I32(1)),
+        max: Some(TypedLiteral::U32(2)),
+    };
+    let non_numeric_min = ParameterConstraints {
+        min: Some(TypedLiteral::String("lower".to_owned())),
+        max: None,
+    };
+    let non_numeric_max = ParameterConstraints {
+        min: None,
+        max: Some(TypedLiteral::Bool(true)),
+    };
+    assert!(!mismatched_types.is_empty());
+    assert!(!non_numeric_min.is_empty());
+    assert!(!non_numeric_max.is_empty());
+
+    let signed_zero = ParameterConstraints {
+        min: Some(TypedLiteral::F64(FiniteF64::ZERO)),
+        max: Some(TypedLiteral::F64(FiniteF64::NEG_ZERO)),
+    };
+    assert_eq!(
+        signed_zero
+            .min
+            .as_ref()
+            .unwrap()
+            .numeric_cmp(signed_zero.max.as_ref().unwrap()),
+        Some(core::cmp::Ordering::Equal)
+    );
+    assert_ne!(signed_zero.min, signed_zero.max);
+
+    assert_eq!(
+        ParameterConstraints {
+            min: Some(TypedLiteral::Rational(Rational::new(1, 2).unwrap())),
+            max: None,
+        },
+        ParameterConstraints {
+            min: Some(TypedLiteral::Rational(Rational::new(2, 4).unwrap())),
+            max: None,
+        }
+    );
+    assert_ne!(ParameterConstraints::default(), min_zero_constraint());
+    assert_ne!(
+        ParameterConstraints {
+            min: Some(TypedLiteral::I32(1)),
+            max: Some(TypedLiteral::I32(3)),
+        },
+        ParameterConstraints {
+            min: Some(TypedLiteral::I32(3)),
+            max: Some(TypedLiteral::I32(1)),
+        }
+    );
+}
+
+fn min_zero_constraint() -> ParameterConstraints {
+    ParameterConstraints {
+        min: Some(TypedLiteral::I32(0)),
+        max: None,
+    }
+}
+
+#[test]
+fn parameter_constraints_clone_keeps_owned_bounds_independent() {
+    let original = ParameterConstraints {
+        min: Some(TypedLiteral::String("lower".to_owned())),
+        max: Some(TypedLiteral::Array(vec![TypedLiteral::I32(9)])),
+    };
+    let mut cloned = original.clone();
+    assert_eq!(original, cloned);
+
+    cloned.min = Some(TypedLiteral::String("edited".to_owned()));
+    cloned.max = None;
+    assert_ne!(original, cloned);
+    assert_eq!(original.min, Some(TypedLiteral::String("lower".to_owned())));
+    assert_eq!(
+        original.max,
+        Some(TypedLiteral::Array(vec![TypedLiteral::I32(9)]))
+    );
+}

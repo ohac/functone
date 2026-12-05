@@ -72,6 +72,12 @@ Constant Control, and current-Note Gate sources. It reuses the existing
 reference and Static Binding types without storing Runtime signals or expected
 Port types. Context checks, signal resolution, and Runtime lowering remain
 later responsibilities.
+H.3c.5a adds typed inclusive numeric bounds through `ParameterConstraints`,
+plus `ParameterType::is_numeric()` and same-variant
+`TypedLiteral::numeric_cmp()`. These APIs distinguish numeric ordering from
+Model Equality and do not validate constraints. Empty constraints normalize
+to an all-None Model value and are planned to be omitted by canonical output.
+ParameterDefinition, validation, and serialization remain later work.
 
 Asset Definitions identify external Project inputs by logical ID and
 Project-relative path; optional SHA-256 File Hash pins raw file bytes. File

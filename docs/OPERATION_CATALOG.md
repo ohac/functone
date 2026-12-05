@@ -63,6 +63,10 @@ reproducibility, Render Keys, caching, or runtime port ordering.
   `constant`, and `note_gate`. Constant and Note Gate supply Control signals;
   expected Port types and context admissibility remain resolved from Catalog
   and use-site data, not stored in the binding value.
+- H.3c.5a implements Graph Parameter inclusive numeric `min`/`max` support
+  and exact same-variant Model numeric comparison. Operation-specific ranges,
+  defaults and shape constraints remain Catalog responsibilities; the Model
+  does not make Operation Parameter Definitions share Graph constraints.
 - The initial Project catalog contains exactly the twenty operations in the
   summary table. `sequence_renderer` is a separate Node kind; `asset_sampler`
   is included as a Project operation that lowers through existing runtime
