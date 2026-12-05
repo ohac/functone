@@ -21,6 +21,7 @@ pub mod glottal_pulse;
 pub mod glottal_pulse_lf;
 pub mod granular;
 pub mod harmonic_stack;
+pub mod impulse_atom;
 pub mod inharmonic_additive;
 pub mod karplus_strong;
 pub mod modulated_delay;
@@ -61,6 +62,7 @@ pub use glottal_pulse_lf::{
 };
 pub use granular::{GranularError, GranularSpec, granular};
 pub use harmonic_stack::{HarmonicStackError, HarmonicStackSpec, harmonic_stack};
+pub use impulse_atom::{ImpulseAtomError, ImpulseAtomSpec, impulse_atom};
 pub use inharmonic_additive::{
     InharmonicAdditiveError, InharmonicAdditiveSpec, inharmonic_additive,
 };
@@ -479,6 +481,8 @@ pub enum AudioOp {
     DampedSine(DampedSineSpec),
     /// Gaussian-windowed mono sine wave (Gabor) atom.
     GaborAtom(GaborAtomSpec),
+    /// Carrierless Gaussian pulse (impulse / click) mono atom.
+    ImpulseAtom(ImpulseAtomSpec),
     /// Exponentially damped mono sine wave atom with linear frequency sweep.
     Chirplet(ChirpletSpec),
     /// Exponentially damped mono sine wave atom with sinusoidal vibrato (periodic FM).
@@ -656,6 +660,14 @@ fn op_key(op: &AudioOp, rate: SampleRate) -> (&'static str, Vec<u8>) {
             p.extend_from_slice(&s.frames.get().to_le_bytes());
             p.extend_from_slice(&s.sample_rate.get().to_le_bytes());
             "dsp.gabor-atom.v1"
+        }
+        AudioOp::ImpulseAtom(s) => {
+            p.extend_from_slice(&s.center_seconds.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.sigma_seconds.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.amplitude.raw().to_le_bytes());
+            p.extend_from_slice(&s.frames.get().to_le_bytes());
+            p.extend_from_slice(&s.sample_rate.get().to_le_bytes());
+            "dsp.impulse-atom.v1"
         }
         AudioOp::Chirplet(s) => {
             p.extend_from_slice(&s.start_frequency_hz.to_bits().to_le_bytes());
@@ -1095,6 +1107,7 @@ impl AudioGraph {
             | AudioOp::Sine(_)
             | AudioOp::DampedSine(_)
             | AudioOp::GaborAtom(_)
+            | AudioOp::ImpulseAtom(_)
             | AudioOp::Chirplet(_)
             | AudioOp::VibratoAtom(_)
             | AudioOp::KarplusStrong(_)
@@ -1240,6 +1253,7 @@ impl AudioGraph {
             AudioOp::Sine(_)
             | AudioOp::DampedSine(_)
             | AudioOp::GaborAtom(_)
+            | AudioOp::ImpulseAtom(_)
             | AudioOp::Chirplet(_)
             | AudioOp::VibratoAtom(_)
             | AudioOp::KarplusStrong(_)
@@ -1511,6 +1525,7 @@ impl AudioGraph {
                     AudioOp::Sine(spec) => spec.sample_rate,
                     AudioOp::DampedSine(spec) => spec.sample_rate,
                     AudioOp::GaborAtom(spec) => spec.sample_rate,
+                    AudioOp::ImpulseAtom(spec) => spec.sample_rate,
                     AudioOp::Chirplet(spec) => spec.sample_rate,
                     AudioOp::VibratoAtom(spec) => spec.sample_rate,
                     AudioOp::KarplusStrong(spec) => spec.sample_rate,
@@ -1692,6 +1707,10 @@ fn render_audio_node(op: &AudioOp, args: &[SignalValue]) -> Result<PositionedAud
         ),
         AudioOp::GaborAtom(spec) => positioned(
             gabor_atom(*spec).map_err(|_| GraphError::RenderFailure)?,
+            FramePosition::new(0),
+        ),
+        AudioOp::ImpulseAtom(spec) => positioned(
+            impulse_atom(*spec).map_err(|_| GraphError::RenderFailure)?,
             FramePosition::new(0),
         ),
         AudioOp::Chirplet(spec) => positioned(
