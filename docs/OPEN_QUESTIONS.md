@@ -45,6 +45,11 @@ Before project milestones:
   confinement across symlinks and check/use races, Windows-specific component
   handling, acquisition/cache lifecycle, and ensuring the bytes checked by a
   File Hash are the bytes decoded. Resolver work remains M5.2+.
+- H.3f.2 settles File Hash text syntax and Model representation: exact lowercase
+  `sha256:` prefix, 64 hexadecimal bytes accepted in either case, canonical
+  lowercase output, and a fixed 32-byte Project value. Computing and comparing
+  the digest against resolved file bytes remains Resolver work; the text
+  grammar and Model representation are no longer open questions.
 - Multi-output Runtime session API for a Target, including same-session
   Impure output sharing and failure propagation.
 - Safe artifact path resolution/publication, overwrite policy plumbing,

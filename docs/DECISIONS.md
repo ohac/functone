@@ -1388,8 +1388,16 @@
   content hashing. Host-side resolver safety remains a distinct M5.2+
   responsibility, including root confinement, symlink/check-use concerns,
   Windows path rules, no expansion or URL decoding, and verification of the
-  same bytes that are decoded. H.3f.2–.6 remain future work, with their
-  detailed scopes to be confirmed in their design tasks.
+  same bytes that are decoded. H.3f.2 adds Project-owned `FileHash`, storing
+  exactly 32 digest bytes with strict `sha256:` parsing (case-sensitive
+  lowercase prefix, either-case hex input, lowercase canonical output). Its
+  parser classifies errors in prefix, byte length, then first invalid-hex-byte
+  order. Its Rust equality/order/hash operate on bytes; Rust `Hash` is not
+  persistent content identity. It does not compute SHA-256 or inspect files.
+  Resolver verification and pin/update workflows remain later
+  responsibilities.
+  H.3f.3–.6 remain future work, with their detailed scopes to be confirmed in
+  their design tasks.
 
 ## M5.1 — Render Target and Render Artifact Export
 

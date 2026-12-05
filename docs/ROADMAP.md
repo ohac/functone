@@ -238,7 +238,9 @@ new formal roadmap milestones:
    - H.3f — Asset and Control Definitions:
      - H.3f.1 — Asset Path (complete): implements the checked,
        platform-independent logical Project path and structural errors.
-     - H.3f.2–H.3f.6 — Remaining Asset/Control milestones (not started;
+     - H.3f.2 — File Hash (complete): implements the fixed-size expected
+       SHA-256 value and strict text parsing without file hashing or I/O.
+     - H.3f.3–H.3f.6 — Remaining Asset/Control milestones (not started;
        each scope and title will be confirmed in its detailed design).
    - H.3g — Graph, Node, Parameter and Port Definitions.
    - H.3h — Target and Export Definitions.

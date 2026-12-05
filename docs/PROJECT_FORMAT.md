@@ -2645,18 +2645,21 @@ and buffer ownership remain undecided.
 
 ### File Hash and decoded audio identity
 
-`file_hash`, when present, uses `sha256:<hex>`: lowercase `sha256`, a colon,
-and exactly 64 lowercase hexadecimal digits in canonical output. SHA-256 is
-computed over the complete raw file byte sequence, with no Functone-specific
-prefix. It is compatible with ordinary `sha256sum` of the same bytes and is
-not a signature or proof of authorship. The field is optional; omission means
-use the content resolved for this render and does not mean “unknown forever”.
-The resolver may calculate the actual hash, but canonical save never inserts
-or updates it implicitly. If an expected hash is present and does not match,
-every dependent render fails. The resolver must not ignore/update the hash,
-substitute silence, or let a prior render cache bypass this check. Explicit
-Asset-management operations to inspect, pin, update or clear a hash are M5.3
-work.
+`file_hash`, when present, is the expected SHA-256 digest of the complete raw
+file byte sequence, with no Functone-specific prefix in the bytes being
+hashed. Its text input is exactly `sha256:` (case-sensitive lowercase prefix)
+followed by 64 ASCII hexadecimal digits; hex digits may be upper- or
+lowercase. Canonical output is always `sha256:` plus 64 lowercase digits,
+exactly 71 ASCII bytes. The Project Model stores the 32 digest bytes and does
+not calculate SHA-256 or inspect a file. The value is compatible with an
+ordinary `sha256sum` of the same bytes and is not a signature or proof of
+authorship. The field is optional; omission means use the content resolved for
+this render and does not mean “unknown forever”. The resolver may calculate
+the actual hash, but canonical save never inserts or updates it implicitly.
+If an expected hash is present and does not match, every dependent render
+fails. The resolver must not ignore/update the hash, substitute silence, or
+let a prior render cache bypass this check. Explicit Asset-management
+operations to inspect, pin, update or clear a hash are M5.3 work.
 
 File Hash (source bytes), decoded `AudioHash`, `PositionedAudio`, and DSP
 Render Key are distinct. The existing `AudioHash` is a versioned SHA-256 over

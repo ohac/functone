@@ -263,7 +263,9 @@ H.3e is complete as a Project-owned value model; resolution, validation,
 serialization, hierarchy expansion, and Runtime conversion remain future
 work.
 H.3f.1 adds the checked, platform-independent Project `AssetPath` value and
-structural error types; host resolution and file access remain future work.
+structural error types. H.3f.2 adds the fixed-size Project `FileHash` value
+and strict SHA-256 text conversion; digest calculation, file verification,
+host resolution, and file access remain future work.
 Recorded H.3c layouts are indexed in
 [H3C_MODEL_LAYOUT.md](docs/H3C_MODEL_LAYOUT.md); H.3d.1 and H.3d.3 layout
 measurements are recorded in [H3D1_MODEL_LAYOUT.md](docs/H3D1_MODEL_LAYOUT.md)
