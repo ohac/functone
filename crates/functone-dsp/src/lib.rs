@@ -12,6 +12,7 @@ pub mod chirplet;
 pub mod convolution;
 pub mod damped_sine;
 pub mod delay;
+pub mod distortion;
 pub mod fdn_reverb;
 pub mod formant_shift;
 pub mod formant_synth;
@@ -41,6 +42,7 @@ pub use chirplet::{ChirpletError, ChirpletSpec, chirplet};
 pub use convolution::{ConvolutionError, ConvolutionSpec, convolution};
 pub use damped_sine::{DampedSineError, DampedSineSpec, damped_sine};
 pub use delay::{DelayError, DelaySpec, delay};
+pub use distortion::{DistortionError, DistortionSpec, distortion};
 pub use fdn_reverb::{FdnReverbError, FdnReverbSpec, fdn_reverb};
 pub use formant_shift::{FormantShiftError, FormantShiftSpec, formant_shift};
 pub use formant_synth::{
@@ -516,6 +518,7 @@ pub enum AudioOp {
     /// Inputs: modulator Audio, then carrier Audio.
     Vocoder(VocoderSpec),
     Waveshaper(WaveshaperSpec),
+    Distortion(DistortionSpec),
     Analyze(AnalysisNodeSpec),
     AnalysisToControl {
         source: AnalysisKind,
@@ -903,6 +906,15 @@ fn op_key(op: &AudioOp, rate: SampleRate) -> (&'static str, Vec<u8>) {
             p.extend_from_slice(&spec.mix.to_bits().to_le_bytes());
             "dsp.waveshaper.v1"
         }
+        AudioOp::Distortion(spec) => {
+            p.push(spec.kind as u8);
+            p.extend_from_slice(&spec.drive.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.tone.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.mix.to_bits().to_le_bytes());
+            p.extend_from_slice(&(spec.oversample_factor as u64).to_le_bytes());
+            p.extend_from_slice(&spec.sample_rate.get().to_le_bytes());
+            "dsp.distortion.sinc-os.v1"
+        }
         AudioOp::Sampler(spec) => {
             p.extend_from_slice(&spec.source_range.start().to_le_bytes());
             p.extend_from_slice(&spec.source_range.end().to_le_bytes());
@@ -1028,7 +1040,8 @@ impl AudioGraph {
             | AudioOp::PaulStretch(_)
             | AudioOp::FormantShift(_)
             | AudioOp::RotarySpeaker(_)
-            | AudioOp::Waveshaper(_) => Some(1),
+            | AudioOp::Waveshaper(_)
+            | AudioOp::Distortion(_) => Some(1),
             AudioOp::Convolution(_) | AudioOp::Vocoder(_) => Some(2),
             AudioOp::Gain(_) | AudioOp::Reverse => Some(1),
             AudioOp::ControlGain => Some(2),
@@ -1091,7 +1104,8 @@ impl AudioGraph {
             | AudioOp::PaulStretch(_)
             | AudioOp::FormantShift(_)
             | AudioOp::RotarySpeaker(_)
-            | AudioOp::Waveshaper(_) => {
+            | AudioOp::Waveshaper(_)
+            | AudioOp::Distortion(_) => {
                 vec![PortType::Audio]
             }
             AudioOp::Convolution(_) | AudioOp::Vocoder(_) => vec![PortType::Audio, PortType::Audio],
@@ -1164,7 +1178,8 @@ impl AudioGraph {
             | AudioOp::RotarySpeaker(_)
             | AudioOp::Convolution(_)
             | AudioOp::Vocoder(_)
-            | AudioOp::Waveshaper(_) => Reproducibility::Pure,
+            | AudioOp::Waveshaper(_)
+            | AudioOp::Distortion(_) => Reproducibility::Pure,
             AudioOp::Analyze(spec) => spec.reproducibility(),
             AudioOp::AnalysisToControl { .. } => Reproducibility::Pure,
             AudioOp::PeakNormalize { .. } => Reproducibility::Exact,
@@ -1422,6 +1437,7 @@ impl AudioGraph {
                     AudioOp::SpectralFreeze(spec) => spec.sample_rate,
                     AudioOp::PaulStretch(spec) => spec.sample_rate,
                     AudioOp::FormantShift(spec) => spec.sample_rate,
+                    AudioOp::Distortion(spec) => spec.sample_rate,
                     AudioOp::Vocoder(spec) => spec.sample_rate,
                     _ => SampleRate::new(1).expect("positive sample rate"),
                 });
@@ -1788,6 +1804,13 @@ fn render_audio_node(op: &AudioOp, args: &[SignalValue]) -> Result<PositionedAud
             let input = audio_arg(args, 0)?;
             positioned(
                 waveshaper(input.buffer(), *spec).map_err(|_| GraphError::RenderFailure)?,
+                input.start(),
+            )
+        }
+        AudioOp::Distortion(spec) => {
+            let input = audio_arg(args, 0)?;
+            positioned(
+                distortion(input.buffer(), *spec).map_err(|_| GraphError::RenderFailure)?,
                 input.start(),
             )
         }
