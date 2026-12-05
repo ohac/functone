@@ -1,239 +1,16 @@
-//! General MIDI (GM) Level 1 preset synthesis functions.
-//!
-//! Unlike [`crate::presets::sources`] and [`crate::presets::effects`] (which
-//! return single-operation `*Spec` structs), GM timbres often require layering
-//! or chaining multiple existing `functone-dsp` operations. Each GM preset is
-//! therefore defined as a deterministic rendering function:
-//!
-//! ```ignore
-//! fn gm_NNN_english_name(
-//!     frequency_hz: f64,
-//!     velocity: f64,
-//!     frames: FrameCount,
-//!     sample_rate: SampleRate,
-//! ) -> Result<AudioBuffer, GmPresetError>
-//! ```
-//!
-//! # Shared conventions
-//!
-//! - `frequency_hz`: fundamental pitch in Hz, finite and strictly within
-//!   `(0, sample_rate / 2)`.
-//! - `velocity`: normalized strike intensity in `[0.0, 1.0]`. Output amplitude
-//!   scales monotonically with `velocity`, with `0.0` producing exact silence.
-//! - `frames` / `sample_rate`: integer sample frame count and explicit sample
-//!   rate.
-//! - All timbres are built strictly by composing existing `functone-dsp`
-//!   operations with explicit deterministic seeds and no OS/host dependencies.
-//!
-//! # Series 1: Piano family (Programs 1–8)
-//!
-//! 1. [`gm_001_acoustic_grand_piano`]
-//! 2. [`gm_002_bright_acoustic_piano`]
-//! 3. [`gm_003_electric_grand_piano`]
-//! 4. [`gm_004_honky_tonk_piano`]
-//! 5. [`gm_005_electric_piano_1`]
-//! 6. [`gm_006_electric_piano_2`]
-//! 7. [`gm_007_harpsichord`]
-//! 8. [`gm_008_clavinet`]
+//! General MIDI Series 1: Piano family (Programs 1–8).
 
-use crate::{
-    ControlSignal, DampedSineSpec, FmSpec, ImpulseAtomSpec, InharmonicAdditiveSpec,
-    KarplusStrongSpec, ModulatedDelaySpec, NoiseBandSpec, WaveshaperKind, WaveshaperSpec,
-    damped_sine, fm_with_amplitude, impulse_atom, inharmonic_additive, karplus_strong, mix,
-    modulated_delay, noise_band, waveshaper,
+use super::{
+    GmPresetError, buffer_to_control, exp_attack_decay_envelope, mix_mono, sample_from_f64,
+    silence_if_empty_or_zero, validate_note,
 };
-use functone_core::{AudioBuffer, FrameCount, FramePosition, PositionedAudio, Sample, SampleRate};
-
-/// Error returned when rendering a General MIDI preset function.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum GmPresetError {
-    /// Fundamental frequency must be finite and strictly within `(0, sample_rate / 2)`.
-    InvalidFrequency,
-    /// Velocity must be finite and within `[0.0, 1.0]`.
-    InvalidVelocity,
-    /// Output buffer allocation or frame-count conversion failed.
-    Allocation,
-    /// An underlying `functone-dsp` operation failed for the given parameters.
-    DspFailure,
-}
-
-impl core::fmt::Display for GmPresetError {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        write!(f, "{self:?}")
-    }
-}
-
-impl std::error::Error for GmPresetError {}
-
-/// Enumerates every built-in General MIDI preset currently implemented.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
-pub enum GmPresetId {
-    /// GM Program 1: Acoustic Grand Piano.
-    AcousticGrandPiano,
-    /// GM Program 2: Bright Acoustic Piano.
-    BrightAcousticPiano,
-    /// GM Program 3: Electric Grand Piano.
-    ElectricGrandPiano,
-    /// GM Program 4: Honky-tonk Piano.
-    HonkyTonkPiano,
-    /// GM Program 5: Electric Piano 1 (Rhodes-style).
-    ElectricPiano1,
-    /// GM Program 6: Electric Piano 2 (DX-style).
-    ElectricPiano2,
-    /// GM Program 7: Harpsichord.
-    Harpsichord,
-    /// GM Program 8: Clavinet.
-    Clavinet,
-}
-
-/// Complete catalog of all implemented General MIDI presets.
-pub const ALL_GM_PRESETS: [GmPresetId; 8] = [
-    GmPresetId::AcousticGrandPiano,
-    GmPresetId::BrightAcousticPiano,
-    GmPresetId::ElectricGrandPiano,
-    GmPresetId::HonkyTonkPiano,
-    GmPresetId::ElectricPiano1,
-    GmPresetId::ElectricPiano2,
-    GmPresetId::Harpsichord,
-    GmPresetId::Clavinet,
-];
-
-impl GmPresetId {
-    /// 1-based General MIDI program number (`1..=128`).
-    pub const fn program_number(self) -> u8 {
-        match self {
-            Self::AcousticGrandPiano => 1,
-            Self::BrightAcousticPiano => 2,
-            Self::ElectricGrandPiano => 3,
-            Self::HonkyTonkPiano => 4,
-            Self::ElectricPiano1 => 5,
-            Self::ElectricPiano2 => 6,
-            Self::Harpsichord => 7,
-            Self::Clavinet => 8,
-        }
-    }
-
-    /// Stable snake_case identifier matching the corresponding function in [`self`].
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::AcousticGrandPiano => "gm_001_acoustic_grand_piano",
-            Self::BrightAcousticPiano => "gm_002_bright_acoustic_piano",
-            Self::ElectricGrandPiano => "gm_003_electric_grand_piano",
-            Self::HonkyTonkPiano => "gm_004_honky_tonk_piano",
-            Self::ElectricPiano1 => "gm_005_electric_piano_1",
-            Self::ElectricPiano2 => "gm_006_electric_piano_2",
-            Self::Harpsichord => "gm_007_harpsichord",
-            Self::Clavinet => "gm_008_clavinet",
-        }
-    }
-
-    /// Renders this GM preset into a mono [`AudioBuffer`].
-    pub fn render(
-        self,
-        frequency_hz: f64,
-        velocity: f64,
-        frames: FrameCount,
-        sample_rate: SampleRate,
-    ) -> Result<AudioBuffer, GmPresetError> {
-        match self {
-            Self::AcousticGrandPiano => {
-                gm_001_acoustic_grand_piano(frequency_hz, velocity, frames, sample_rate)
-            }
-            Self::BrightAcousticPiano => {
-                gm_002_bright_acoustic_piano(frequency_hz, velocity, frames, sample_rate)
-            }
-            Self::ElectricGrandPiano => {
-                gm_003_electric_grand_piano(frequency_hz, velocity, frames, sample_rate)
-            }
-            Self::HonkyTonkPiano => {
-                gm_004_honky_tonk_piano(frequency_hz, velocity, frames, sample_rate)
-            }
-            Self::ElectricPiano1 => {
-                gm_005_electric_piano_1(frequency_hz, velocity, frames, sample_rate)
-            }
-            Self::ElectricPiano2 => {
-                gm_006_electric_piano_2(frequency_hz, velocity, frames, sample_rate)
-            }
-            Self::Harpsichord => gm_007_harpsichord(frequency_hz, velocity, frames, sample_rate),
-            Self::Clavinet => gm_008_clavinet(frequency_hz, velocity, frames, sample_rate),
-        }
-    }
-}
-
-fn validate_note(
-    frequency_hz: f64,
-    velocity: f64,
-    sample_rate: SampleRate,
-) -> Result<(), GmPresetError> {
-    let nyquist = sample_rate.get() as f64 / 2.0;
-    if !frequency_hz.is_finite() || frequency_hz <= 0.0 || frequency_hz >= nyquist {
-        return Err(GmPresetError::InvalidFrequency);
-    }
-    if !velocity.is_finite() || !(0.0..=1.0).contains(&velocity) {
-        return Err(GmPresetError::InvalidVelocity);
-    }
-    Ok(())
-}
-
-fn silence_if_empty_or_zero(
-    velocity: f64,
-    frames: FrameCount,
-) -> Result<Option<AudioBuffer>, GmPresetError> {
-    let len = usize::try_from(frames.get()).map_err(|_| GmPresetError::Allocation)?;
-    if len == 0 || velocity == 0.0 {
-        return AudioBuffer::silence(1, len)
-            .map(Some)
-            .map_err(|_| GmPresetError::Allocation);
-    }
-    Ok(None)
-}
-
-fn sample_from_f64(value: f64) -> Result<Sample, GmPresetError> {
-    Sample::from_f64(value).ok_or(GmPresetError::DspFailure)
-}
-
-fn mix_mono(layers: &[(AudioBuffer, f64)]) -> Result<AudioBuffer, GmPresetError> {
-    let mut positioned = Vec::with_capacity(layers.len());
-    let mut weights = Vec::with_capacity(layers.len());
-    for (buffer, weight) in layers {
-        positioned.push(
-            PositionedAudio::new(FramePosition::new(0), buffer.clone())
-                .ok_or(GmPresetError::Allocation)?,
-        );
-        weights.push(sample_from_f64(*weight)?);
-    }
-    let mixed = mix(&positioned, &[weights]).map_err(|_| GmPresetError::DspFailure)?;
-    Ok(mixed.buffer().clone())
-}
-
-fn buffer_to_control(buffer: &AudioBuffer) -> Result<ControlSignal, GmPresetError> {
-    let channel = buffer.channel(0).ok_or(GmPresetError::Allocation)?;
-    let values: Vec<f64> = channel.iter().map(|s| s.to_f64()).collect();
-    ControlSignal::samples(FramePosition::new(0), values).map_err(|_| GmPresetError::DspFailure)
-}
-
-fn exp_attack_decay_envelope(
-    frames: FrameCount,
-    sample_rate: SampleRate,
-    attack_seconds: f64,
-    decay_rate_per_second: f64,
-) -> Result<ControlSignal, GmPresetError> {
-    let len = usize::try_from(frames.get()).map_err(|_| GmPresetError::Allocation)?;
-    let rate = sample_rate.get() as f64;
-    let attack_frames = (attack_seconds * rate).max(1.0);
-    let mut values = Vec::with_capacity(len);
-    for n in 0..len {
-        let nf = n as f64;
-        let t = nf / rate;
-        let attack = if nf < attack_frames {
-            nf / attack_frames
-        } else {
-            1.0
-        };
-        values.push(attack * (-decay_rate_per_second * t).exp());
-    }
-    ControlSignal::samples(FramePosition::new(0), values).map_err(|_| GmPresetError::DspFailure)
-}
+use crate::{
+    DampedSineSpec, FmSpec, ImpulseAtomSpec, InharmonicAdditiveSpec, KarplusStrongSpec,
+    ModulatedDelaySpec, NoiseBandSpec, WaveshaperKind, WaveshaperSpec, damped_sine,
+    fm_with_amplitude, impulse_atom, inharmonic_additive, karplus_strong, modulated_delay,
+    noise_band, waveshaper,
+};
+use functone_core::{AudioBuffer, FrameCount, Sample, SampleRate};
 
 #[derive(Clone, Copy)]
 struct PianoLayerParams {
@@ -328,7 +105,7 @@ const ACOUSTIC_GRAND_PARAMS: PianoLayerParams = PianoLayerParams {
 ///   decays at `0.9 * n s^-1`).
 /// - **Hammer attack** ([`noise_band`]): short exponentially decaying bandpass
 ///   noise (`2.2 kHz`, `Q = 1.2`, `damping = 70 s^-1`, `seed = 1001`) layered
-///   lightly (`0.06 * velocity`) onto the attack via [`mix`].
+///   lightly (`0.06 * velocity`) onto the attack via [`crate::mix`].
 pub fn gm_001_acoustic_grand_piano(
     frequency_hz: f64,
     velocity: f64,
@@ -518,10 +295,11 @@ pub fn gm_004_honky_tonk_piano(
 /// # Synthesis rationale (using existing FM)
 /// Uses [`fm_with_amplitude`] with a `1:1` carrier-to-modulator ratio:
 /// - **Modulator**: [`damped_sine`] at `1.0 * f0` with fast exponential decay
-///   (`6.5 s^-1`, time constant `≈ 154 ms`) converted to a [`ControlSignal`],
-///   so the effective modulation index `I(t) = (deviation_hz / f0) * exp(-6.5 t)`
-///   starts high at the attack (generating warm 2nd/3rd harmonic bark) and
-///   decays smoothly to `0` (pure round carrier sine) during sustain.
+///   (`6.5 s^-1`, time constant `≈ 154 ms`) converted to a
+///   [`crate::ControlSignal`], so the effective modulation index
+///   `I(t) = (deviation_hz / f0) * exp(-6.5 t)` starts high at the attack
+///   (generating warm 2nd/3rd harmonic bark) and decays smoothly to `0` (pure
+///   round carrier sine) during sustain.
 /// - **Carrier amplitude**: `3 ms` click-free linear attack followed by gentle
 ///   exponential sustain decay (`1.1 s^-1`, `T60 ≈ 6.3 s`).
 ///
@@ -823,167 +601,10 @@ pub fn gm_008_clavinet(
 
 #[cfg(test)]
 mod tests {
+    use super::super::test_helpers::{sample_rate, spectral_centroid_hz};
     use super::*;
     use crate::analysis::{AnalysisWindow, spectrum};
-    use std::collections::BTreeSet;
-
-    fn sample_rate() -> SampleRate {
-        SampleRate::new(48_000).unwrap()
-    }
-
-    fn rms(buffer: &AudioBuffer) -> f64 {
-        let ch = buffer.channel(0).unwrap();
-        if ch.is_empty() {
-            return 0.0;
-        }
-        let sum_sq: f64 = ch
-            .iter()
-            .map(|s| {
-                let v = s.to_f64();
-                v * v
-            })
-            .sum();
-        (sum_sq / ch.len() as f64).sqrt()
-    }
-
-    fn peak(buffer: &AudioBuffer) -> f64 {
-        buffer
-            .channel(0)
-            .unwrap()
-            .iter()
-            .map(|s| s.to_f64().abs())
-            .fold(0.0_f64, f64::max)
-    }
-
-    fn spectral_centroid_hz(buffer: &AudioBuffer, rate: SampleRate, fft_size: usize) -> f64 {
-        let positioned = PositionedAudio::new(FramePosition::new(0), buffer.clone()).unwrap();
-        let spec = spectrum(
-            &positioned,
-            rate,
-            0,
-            None,
-            fft_size,
-            AnalysisWindow::PeriodicHann,
-        )
-        .unwrap();
-        let bin_hz = rate.get() as f64 / fft_size as f64;
-        let mut weighted_sum = 0.0_f64;
-        let mut total_mag = 0.0_f64;
-        for (bin, &mag) in spec.magnitudes.iter().enumerate() {
-            weighted_sum += (bin as f64 * bin_hz) * mag;
-            total_mag += mag;
-        }
-        assert!(total_mag > 0.0, "spectrum must have non-zero energy");
-        weighted_sum / total_mag
-    }
-
-    #[test]
-    fn all_eight_gm_piano_presets_render_non_silent_finite_audio_and_validate_inputs() {
-        let rate = sample_rate();
-        let frames = FrameCount::new(12_000); // 250 ms
-        let pitch_hz = 261.625_565_300_598_6; // C4
-
-        let mut seen_programs = BTreeSet::new();
-        let mut seen_names = BTreeSet::new();
-        let mut tested = 0_usize;
-
-        for &preset in &ALL_GM_PRESETS {
-            assert!(
-                seen_programs.insert(preset.program_number()),
-                "duplicate GM program number: {}",
-                preset.program_number()
-            );
-            assert!(
-                seen_names.insert(preset.name()),
-                "duplicate GM preset name: {}",
-                preset.name()
-            );
-
-            // Call direct named function to verify every public entry point.
-            let direct = match preset {
-                GmPresetId::AcousticGrandPiano => {
-                    gm_001_acoustic_grand_piano(pitch_hz, 0.8, frames, rate).unwrap()
-                }
-                GmPresetId::BrightAcousticPiano => {
-                    gm_002_bright_acoustic_piano(pitch_hz, 0.8, frames, rate).unwrap()
-                }
-                GmPresetId::ElectricGrandPiano => {
-                    gm_003_electric_grand_piano(pitch_hz, 0.8, frames, rate).unwrap()
-                }
-                GmPresetId::HonkyTonkPiano => {
-                    gm_004_honky_tonk_piano(pitch_hz, 0.8, frames, rate).unwrap()
-                }
-                GmPresetId::ElectricPiano1 => {
-                    gm_005_electric_piano_1(pitch_hz, 0.8, frames, rate).unwrap()
-                }
-                GmPresetId::ElectricPiano2 => {
-                    gm_006_electric_piano_2(pitch_hz, 0.8, frames, rate).unwrap()
-                }
-                GmPresetId::Harpsichord => gm_007_harpsichord(pitch_hz, 0.8, frames, rate).unwrap(),
-                GmPresetId::Clavinet => gm_008_clavinet(pitch_hz, 0.8, frames, rate).unwrap(),
-            };
-
-            let via_id = preset.render(pitch_hz, 0.8, frames, rate).unwrap();
-            assert_eq!(direct, via_id, "preset {}", preset.name());
-            assert_eq!(direct.channel_count(), 1, "preset {}", preset.name());
-            assert_eq!(direct.frame_count(), 12_000, "preset {}", preset.name());
-
-            let ch = direct.channel(0).unwrap();
-            assert!(
-                ch.iter().all(|s| s.to_f64().is_finite()),
-                "non-finite sample in {}",
-                preset.name()
-            );
-            assert!(
-                ch.iter().any(|&s| s != Sample::SILENCE),
-                "preset {} produced pure silence",
-                preset.name()
-            );
-
-            // Zero velocity and zero frames produce clean silence without error.
-            let zero_vel = preset.render(pitch_hz, 0.0, frames, rate).unwrap();
-            assert!(
-                zero_vel
-                    .channel(0)
-                    .unwrap()
-                    .iter()
-                    .all(|&s| s == Sample::SILENCE),
-                "velocity 0.0 must be silent for {}",
-                preset.name()
-            );
-            let empty = preset
-                .render(pitch_hz, 0.8, FrameCount::new(0), rate)
-                .unwrap();
-            assert_eq!(empty.frame_count(), 0);
-
-            // Invalid inputs are rejected cleanly.
-            assert_eq!(
-                preset.render(0.0, 0.8, frames, rate),
-                Err(GmPresetError::InvalidFrequency)
-            );
-            assert_eq!(
-                preset.render(24_000.0, 0.8, frames, rate),
-                Err(GmPresetError::InvalidFrequency)
-            );
-            assert_eq!(
-                preset.render(pitch_hz, -0.1, frames, rate),
-                Err(GmPresetError::InvalidVelocity)
-            );
-            assert_eq!(
-                preset.render(pitch_hz, 1.1, frames, rate),
-                Err(GmPresetError::InvalidVelocity)
-            );
-            assert_eq!(
-                preset.render(pitch_hz, f64::NAN, frames, rate),
-                Err(GmPresetError::InvalidVelocity)
-            );
-
-            tested += 1;
-        }
-
-        assert_eq!(tested, ALL_GM_PRESETS.len());
-        assert_eq!(tested, 8);
-    }
+    use functone_core::{FramePosition, PositionedAudio};
 
     #[test]
     fn spectral_centroid_orders_bright_piano_above_acoustic_grand_and_dx_above_rhodes() {
@@ -1110,42 +731,5 @@ mod tests {
             .unwrap();
         assert_eq!(loud_left, soft_left);
         assert_eq!(loud_right, soft_right);
-    }
-
-    #[test]
-    fn all_gm_piano_presets_scale_amplitude_monotonically_with_velocity() {
-        let rate = sample_rate();
-        let frames = FrameCount::new(9_600); // 200 ms
-        let pitch_hz = 329.627_556_912_869_9; // E4
-        let velocities = [0.0, 0.25, 0.5, 0.75, 1.0];
-
-        for &preset in &ALL_GM_PRESETS {
-            let mut prev_rms = -1.0_f64;
-            let mut prev_peak = -1.0_f64;
-
-            for &vel in &velocities {
-                let buf = preset.render(pitch_hz, vel, frames, rate).unwrap();
-                let cur_rms = rms(&buf);
-                let cur_peak = peak(&buf);
-
-                if vel == 0.0 {
-                    assert_eq!(cur_rms, 0.0, "{} velocity 0 RMS", preset.name());
-                    assert_eq!(cur_peak, 0.0, "{} velocity 0 peak", preset.name());
-                } else {
-                    assert!(
-                        cur_rms > prev_rms,
-                        "{}: expected RMS to increase with velocity ({vel}): prev={prev_rms}, cur={cur_rms}",
-                        preset.name()
-                    );
-                    assert!(
-                        cur_peak > prev_peak,
-                        "{}: expected peak to increase with velocity ({vel}): prev={prev_peak}, cur={cur_peak}",
-                        preset.name()
-                    );
-                }
-                prev_rms = cur_rms;
-                prev_peak = cur_peak;
-            }
-        }
     }
 }
