@@ -79,6 +79,11 @@
 //!   [`gm_083_lead_3_calliope`], [`gm_084_lead_4_chiff`],
 //!   [`gm_085_lead_5_charang`], [`gm_086_lead_6_voice`],
 //!   [`gm_087_lead_7_fifths`], [`gm_088_lead_8_bass_lead`]
+//! - **Series 12 — Synth Pad family (Programs 89–96)**:
+//!   [`gm_089_pad_1_new_age`], [`gm_090_pad_2_warm`],
+//!   [`gm_091_pad_3_polysynth`], [`gm_092_pad_4_choir`],
+//!   [`gm_093_pad_5_bowed`], [`gm_094_pad_6_metallic`],
+//!   [`gm_095_pad_7_halo`], [`gm_096_pad_8_sweep`]
 
 mod bass;
 mod brass;
@@ -91,6 +96,7 @@ mod pipe;
 mod reed;
 mod strings;
 mod synth_lead;
+mod synth_pad;
 
 pub use bass::{
     gm_033_acoustic_bass, gm_034_electric_bass_finger, gm_035_electric_bass_pick,
@@ -139,6 +145,10 @@ pub use strings::{
 pub use synth_lead::{
     gm_081_lead_1_square, gm_082_lead_2_sawtooth, gm_083_lead_3_calliope, gm_084_lead_4_chiff,
     gm_085_lead_5_charang, gm_086_lead_6_voice, gm_087_lead_7_fifths, gm_088_lead_8_bass_lead,
+};
+pub use synth_pad::{
+    gm_089_pad_1_new_age, gm_090_pad_2_warm, gm_091_pad_3_polysynth, gm_092_pad_4_choir,
+    gm_093_pad_5_bowed, gm_094_pad_6_metallic, gm_095_pad_7_halo, gm_096_pad_8_sweep,
 };
 
 use crate::{
@@ -347,10 +357,26 @@ pub enum GmPresetId {
     Lead7Fifths,
     /// GM Program 88: Lead 8 (bass + lead).
     Lead8BassLead,
+    /// GM Program 89: Pad 1 (new age).
+    Pad1NewAge,
+    /// GM Program 90: Pad 2 (warm).
+    Pad2Warm,
+    /// GM Program 91: Pad 3 (polysynth).
+    Pad3Polysynth,
+    /// GM Program 92: Pad 4 (choir).
+    Pad4Choir,
+    /// GM Program 93: Pad 5 (bowed).
+    Pad5Bowed,
+    /// GM Program 94: Pad 6 (metallic).
+    Pad6Metallic,
+    /// GM Program 95: Pad 7 (halo).
+    Pad7Halo,
+    /// GM Program 96: Pad 8 (sweep).
+    Pad8Sweep,
 }
 
 /// Complete catalog of all implemented General MIDI presets.
-pub const ALL_GM_PRESETS: [GmPresetId; 88] = [
+pub const ALL_GM_PRESETS: [GmPresetId; 96] = [
     GmPresetId::AcousticGrandPiano,
     GmPresetId::BrightAcousticPiano,
     GmPresetId::ElectricGrandPiano,
@@ -439,6 +465,14 @@ pub const ALL_GM_PRESETS: [GmPresetId; 88] = [
     GmPresetId::Lead6Voice,
     GmPresetId::Lead7Fifths,
     GmPresetId::Lead8BassLead,
+    GmPresetId::Pad1NewAge,
+    GmPresetId::Pad2Warm,
+    GmPresetId::Pad3Polysynth,
+    GmPresetId::Pad4Choir,
+    GmPresetId::Pad5Bowed,
+    GmPresetId::Pad6Metallic,
+    GmPresetId::Pad7Halo,
+    GmPresetId::Pad8Sweep,
 ];
 
 impl GmPresetId {
@@ -533,6 +567,14 @@ impl GmPresetId {
             Self::Lead6Voice => 86,
             Self::Lead7Fifths => 87,
             Self::Lead8BassLead => 88,
+            Self::Pad1NewAge => 89,
+            Self::Pad2Warm => 90,
+            Self::Pad3Polysynth => 91,
+            Self::Pad4Choir => 92,
+            Self::Pad5Bowed => 93,
+            Self::Pad6Metallic => 94,
+            Self::Pad7Halo => 95,
+            Self::Pad8Sweep => 96,
         }
     }
 
@@ -627,6 +669,14 @@ impl GmPresetId {
             Self::Lead6Voice => "gm_086_lead_6_voice",
             Self::Lead7Fifths => "gm_087_lead_7_fifths",
             Self::Lead8BassLead => "gm_088_lead_8_bass_lead",
+            Self::Pad1NewAge => "gm_089_pad_1_new_age",
+            Self::Pad2Warm => "gm_090_pad_2_warm",
+            Self::Pad3Polysynth => "gm_091_pad_3_polysynth",
+            Self::Pad4Choir => "gm_092_pad_4_choir",
+            Self::Pad5Bowed => "gm_093_pad_5_bowed",
+            Self::Pad6Metallic => "gm_094_pad_6_metallic",
+            Self::Pad7Halo => "gm_095_pad_7_halo",
+            Self::Pad8Sweep => "gm_096_pad_8_sweep",
         }
     }
 
@@ -785,6 +835,18 @@ impl GmPresetId {
             Self::Lead8BassLead => {
                 gm_088_lead_8_bass_lead(frequency_hz, velocity, frames, sample_rate)
             }
+            Self::Pad1NewAge => gm_089_pad_1_new_age(frequency_hz, velocity, frames, sample_rate),
+            Self::Pad2Warm => gm_090_pad_2_warm(frequency_hz, velocity, frames, sample_rate),
+            Self::Pad3Polysynth => {
+                gm_091_pad_3_polysynth(frequency_hz, velocity, frames, sample_rate)
+            }
+            Self::Pad4Choir => gm_092_pad_4_choir(frequency_hz, velocity, frames, sample_rate),
+            Self::Pad5Bowed => gm_093_pad_5_bowed(frequency_hz, velocity, frames, sample_rate),
+            Self::Pad6Metallic => {
+                gm_094_pad_6_metallic(frequency_hz, velocity, frames, sample_rate)
+            }
+            Self::Pad7Halo => gm_095_pad_7_halo(frequency_hz, velocity, frames, sample_rate),
+            Self::Pad8Sweep => gm_096_pad_8_sweep(frequency_hz, velocity, frames, sample_rate),
         }
     }
 }
@@ -1262,6 +1324,20 @@ mod tests {
                 GmPresetId::Lead8BassLead => {
                     gm_088_lead_8_bass_lead(pitch_hz, 0.8, frames, rate).unwrap()
                 }
+                GmPresetId::Pad1NewAge => {
+                    gm_089_pad_1_new_age(pitch_hz, 0.8, frames, rate).unwrap()
+                }
+                GmPresetId::Pad2Warm => gm_090_pad_2_warm(pitch_hz, 0.8, frames, rate).unwrap(),
+                GmPresetId::Pad3Polysynth => {
+                    gm_091_pad_3_polysynth(pitch_hz, 0.8, frames, rate).unwrap()
+                }
+                GmPresetId::Pad4Choir => gm_092_pad_4_choir(pitch_hz, 0.8, frames, rate).unwrap(),
+                GmPresetId::Pad5Bowed => gm_093_pad_5_bowed(pitch_hz, 0.8, frames, rate).unwrap(),
+                GmPresetId::Pad6Metallic => {
+                    gm_094_pad_6_metallic(pitch_hz, 0.8, frames, rate).unwrap()
+                }
+                GmPresetId::Pad7Halo => gm_095_pad_7_halo(pitch_hz, 0.8, frames, rate).unwrap(),
+                GmPresetId::Pad8Sweep => gm_096_pad_8_sweep(pitch_hz, 0.8, frames, rate).unwrap(),
             };
 
             let via_id = preset.render(pitch_hz, 0.8, frames, rate).unwrap();
@@ -1323,7 +1399,7 @@ mod tests {
         }
 
         assert_eq!(tested, ALL_GM_PRESETS.len());
-        assert_eq!(tested, 88);
+        assert_eq!(tested, 96);
     }
 
     #[test]
