@@ -39,12 +39,16 @@ Before project milestones:
   review without changing Model types; H.3d.6 completes the Musical
   Foundations integration review. H.3e and H.3f are complete as
   Project-owned value-model milestones; H.3g–H.3i Project Model work remains.
-  H.3g.1–H.3g.4 are complete; see `H3G_MODEL_DESIGN.md`. H.3g.5–H.3g.9
+  H.3g.1–H.3g.5 are complete; see `H3G_MODEL_DESIGN.md`. H.3g.6–H.3g.9
   remain unstarted. The design record resolves the Graph Output `source`
   omission rule, confirms Parameter Definition reuse and the resolved Graph
   Input Default type, and records the Primitive Input Single/Multiple shape
   classification. The remaining bounded H.3g.6 detail stays with its owning
   stage rather than becoming a Project-wide question.
+  H.3g.5 review notes that the diagnostic classification for a Graph Instance
+  Argument/Input key absent from its referenced child interface is not
+  explicit; settle that in Reader/validation design without conflating it with
+  unknown Operation Catalog names or unresolved Binding references.
   H.3f's scope and deferred work are summarized in `H3F_COMPLETION.md`.
   Structural and semantic validation remain H.5–H.7.
 - H.3f.1 settles the portable AssetPath syntax and deterministic structural

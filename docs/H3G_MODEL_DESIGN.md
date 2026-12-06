@@ -8,11 +8,12 @@ specification. `PROJECT_FORMAT.md`, `DECISIONS.md`, and the Operation Catalog
 remain authoritative for their respective contracts.
 
 H.3g.1 — Specification and Boundary Review, H.3g.2 — Parameter Definition
-Reuse and Contract Review, and H.3g.3 — Graph Input and Output Port
-Definitions are complete. H.3g.5 through H.3g.9 remain unstarted. H.3g,
+Reuse and Contract Review, H.3g.3 — Graph Input and Output Port Definitions,
+H.3g.4 — Primitive Input Binding and Multiplicity, and H.3g.5 — Primitive
+and Graph Instance Nodes are complete. H.3g.6 through H.3g.9 remain unstarted. H.3g,
 H.3h, H.3i, H.3 as a whole, and M5.1 remain incomplete. The next planned
-task is H.3g.5, Primitive and Graph Instance Nodes. The Graph aggregate,
-Node, and Project-root Definition types remain unimplemented.
+task is H.3g.6, Sequence Renderer and Voice Model. The Node Definition enum,
+Graph aggregate, and Project-root Definition types remain unimplemented.
 
 ## Existing Project Model foundation
 
@@ -123,7 +124,7 @@ unless stated otherwise.
 | H.3g.2 | Parameter Definition Reuse and Contract Review | Reuse H.3c.5a/b types; verify existing contract and add only necessary test coverage. No temporary Graph aggregate or wrapper. | Contract reviewed; required test evidence present. Can complete without Production change. |
 | H.3g.3 | Graph Input and Output Port Definitions | Reuse `PortType`/`AnalysisKind`; define public Graph Input and Output values. Operation Ports remain H.4 Catalog-owned. Complete: public types, contract tests and review are recorded below. | Input/Output fields, optionality, source behavior and tests match this document and Project Format. |
 | H.3g.4 | Primitive Input Binding and Multiplicity | Define and implement the Primitive-only Single/Multiple input value; resolve U03's classification. | Missing, Single, Multiple (including empty and one item), order and duplicates preserved; wrong known JSON shape is Structural, semantic cardinality remains Semantic. Complete: type, tests, U03 contract and review recorded below. |
-| H.3g.5 | Primitive and Graph Instance Nodes | Define both Node payloads using `OperationId`, Graph ID and existing binding types. No Catalog or resolution. | All fields and scopes represented without embedded target Definitions; semantic references retained. |
+| H.3g.5 | Primitive and Graph Instance Nodes | Define both Node payloads using `OperationId`, Graph ID and existing binding types. No Catalog or resolution. Complete: public values, scope docs, tests and review recorded below. | All fields and scopes represented without embedded target Definitions; semantic references retained. |
 | H.3g.6 | Sequence Renderer and Voice Model | Define current `per_note` mode, renderer fields and Voice bindings. May split into 6a Voice, 6b Renderer, 6c Node enum/common API. | Field optionality/default rules, NoteField/Gate restrictions and node integration confirmed. |
 | H.3g.7 | Graph Definition | Aggregate Graph metadata, Parameter/Input/Node/Output maps. No Project-wide Graph map. | Empty Graph, field order, map ownership and model behavior tested. |
 | H.3g.8 | Boundary and Model Layout Review | Review Model/Runtime boundary and measure layouts/ownership; only measured evidence may justify structural change. | Native/WASM layout and ownership findings recorded; no unsupported ABI claims. |
@@ -153,12 +154,12 @@ Candidate names are not yet public API commitments.
 | Node common | `kind` | Required | Tagged union | Existing tag APIs only | Primitive / Graph Instance / Sequence Renderer variants | Structural |
 | Node common | `name`, `description` | Optional / omit None | String | None | Optional strings on variants or common representation | Model retention |
 | Primitive | `op` | Required | Operation ID string | `OperationId` | None | Structural membership; Catalog |
-| Primitive | `parameters` | May omit as empty / emit map | Parameter ID → Static Binding | `ParameterId`, `StaticBinding` | Primitive Node field | Structural plus Catalog/Semantic |
-| Primitive | `inputs` | May omit as empty / emit map | Input ID → Binding or Catalog-declared ordered array | `InputPortId`, `SignalBinding` | Single/Multiple candidate, Primitive-only | Structural form; Catalog/Semantic constraints |
+| Primitive | `parameters` | May omit as empty / emit map | Parameter ID → Static Binding | `ParameterId`, `StaticBinding` | `BTreeMap<ParameterId, StaticBinding>` on `PrimitiveNodeDefinition` | Structural plus Catalog/Semantic |
+| Primitive | `inputs` | May omit as empty / emit map | Input ID → Binding or Catalog-declared ordered array | `InputPortId`, `SignalBinding`, `PrimitiveInputBinding` | `BTreeMap<InputPortId, PrimitiveInputBinding>` on `PrimitiveNodeDefinition` | Structural form; Catalog/Semantic constraints |
 | Primitive | Outputs | Not repeated in Node | Catalog-defined named Ports | `OutputPortId`, `PortType` | No Node-owned output copy | Operation Catalog / Lowering |
-| Graph Instance | `graph` | Required | GraphId string | `GraphId` | Graph Instance Node field | Structural syntax; Semantic resolution |
-| Graph Instance | `arguments` | May omit as empty / emit map | Child Parameter ID → Static Binding | `ParameterId`, `StaticBinding` | Graph Instance field | Structural plus Semantic |
-| Graph Instance | `inputs` | May omit as empty / emit map | Child InputPortId → Signal Binding | `InputPortId`, `SignalBinding` | Graph Instance field | Structural plus Semantic |
+| Graph Instance | `graph` | Required | GraphId string | `GraphId` | `graph: GraphId` on `GraphInstanceDefinition` | Structural syntax; Semantic resolution |
+| Graph Instance | `arguments` | May omit as empty / emit map | Child Parameter ID → Static Binding | `ParameterId`, `StaticBinding` | `BTreeMap<ParameterId, StaticBinding>` on `GraphInstanceDefinition` | Structural plus Semantic |
+| Graph Instance | `inputs` | May omit as empty / emit map | Child InputPortId → Signal Binding | `InputPortId`, `SignalBinding` | `BTreeMap<InputPortId, SignalBinding>` on `GraphInstanceDefinition` | Structural plus Semantic |
 | Graph Instance | Outputs | Not repeated | Referenced Graph interface | `OutputPortId`, `PortType` | Derived during resolution | Semantic / Lowering |
 | Sequence Renderer | `mode` | Required | `per_note` tag | None | `SequenceRendererMode::PerNote` candidate | Structural |
 | Sequence Renderer | `sequence`, placement and transforms | Some required to render; omissions/defaults per field below | Static Binding | `StaticBinding`, `TypedLiteral` and existing value IDs | Sequence Renderer fields | Structural plus Semantic / Lowering |
@@ -255,15 +256,33 @@ matrix width. H.3g does not validate dimensions or add channel counts to
 
 ## Primitive and Graph Instance Node design
 
-The Primitive Node holds the stable `OperationId`, optional metadata, a
-Parameter ID to `StaticBinding` map, and a Primitive-only Input ID to
-Single/Multiple value map. Operation-specific Outputs are not duplicated in
-the Node. There is no per-Operation Rust Node variant, copied Catalog, or
-dynamic general-purpose port-expression evaluator.
+`PrimitiveNodeDefinition` is implemented in `model::node` and re-exported from
+`functone_project::model`. Its fields are `operation: OperationId`, optional
+`name` and `description`,
+`parameters: BTreeMap<ParameterId, StaticBinding>`, and
+`inputs: BTreeMap<InputPortId, PrimitiveInputBinding>`. `new(operation)` keeps
+the supplied ID, clears metadata, and creates empty maps. The `NodeId` is the
+external key in the containing Graph's `nodes` map; `kind: "primitive"` is
+represented by the later Node enum. Operation-specific Outputs are not
+duplicated in the Node. There is no per-Operation Rust Node variant, copied
+Catalog, or dynamic general-purpose port-expression evaluator.
 
-The Graph Instance Node holds a `GraphId`, optional metadata, an Arguments map
-and an Inputs map. It references a Graph Definition by ID and never owns or
-copies that Definition. Its Output Ports come from the referenced Graph.
+The Primitive `parameters` keys name Operation Catalog Parameters; a
+`StaticBinding::Parameter` value inside one resolves against the containing
+Graph's Parameter map. `inputs` keys name Operation Catalog Input Ports; a
+`SignalBinding::GraphInput` or `NodeOutput` reference inside the value resolves
+against the containing Graph. The struct does not search or validate these
+scopes. A valid but unregistered `OperationId` remains constructible, while
+unknown Operation membership remains a Project Format Structural Error.
+
+`GraphInstanceDefinition` is implemented alongside it. Its fields are
+`graph: GraphId`, optional `name` and `description`,
+`arguments: BTreeMap<ParameterId, StaticBinding>`, and
+`inputs: BTreeMap<InputPortId, SignalBinding>`. `new(graph)` retains the ID and
+initializes metadata/maps empty. The `NodeId` remains the external key and
+`kind: "graph"` is represented by the later Node enum. It references a Graph
+Definition by ID and never owns or copies that Definition. Its Output Ports
+come from the referenced Graph.
 
 | Reference or Map role | Scope |
 |---|---|
@@ -274,9 +293,11 @@ copies that Definition. Its Output Ports come from the referenced Graph.
 | Graph Input or Node Output reference inside an Input Binding | Parent/containing Graph |
 | Instance Output Port | Referenced child Graph public Output |
 
-The Binding does not duplicate a parent Graph ID. Valid dangling references
-and Graph cycles remain ID values in the Model. Resolution, cycle detection,
-Graph expansion and lowering are later responsibilities.
+Argument Map values use `StaticBinding`; Input Map values use one
+`SignalBinding` each, never the Primitive-only Multiple type. The Binding does
+not duplicate a parent Graph ID. Valid dangling references and Graph cycles
+remain ID values in the Model. Resolution, cycle detection, Graph expansion
+and lowering are later responsibilities.
 
 ## Sequence Renderer and Voice design
 
@@ -400,6 +421,7 @@ validation, expansion or rendering algorithm.
 | T01 — Parameter Definition overlap | H.3g.2 is reuse and contract review; Graph Map integration is H.3g.7. |
 | S02 — no generated Schema file | Expected: Schema generation is H.8; not a format inconsistency. |
 | R01 — `Envelope::value_at` linear overflow | Remains an open Runtime issue in `OPEN_QUESTIONS.md`; H.3g.1 does not alter it. |
+| F-H3G5-01 — Graph Instance destination-name classification | `PROJECT_FORMAT.md` says Arguments naming an unknown child Parameter are diagnosed but does not assign Structural versus Semantic classification. This model-only stage preserves typed keys without deciding the validator rule; follow up in H.5/H.7. Non-blocking for H.3g.5. |
 
 ## Detailed design questions
 
@@ -690,18 +712,147 @@ No item is deferred or inapplicable. These are public-Model construction,
 retention, Equality, and ownership tests; none executes Structural or Semantic
 validation.
 
-H.3g.4 is complete with no blocking finding. `PrimitiveInputBinding` is ready
-for the Primitive Node Input Map in H.3g.5; H.3g.5 owns the Node Definition
-integration. H.3g.5–H.3g.9 remain unstarted. H.3g as a whole, H.3h, H.3i,
-H.3, and M5.1 remain incomplete. H.3g.6 still owns U02. The known
-`Envelope::value_at` interpolation issue remains open and unchanged.
+At H.3g.4 completion, `PrimitiveInputBinding` was ready for use by the
+Primitive Node Input Map. The H.3g.5 integration is recorded in the following
+section. H.3g.6–H.3g.9, H.3g as a whole, H.3h, H.3i, H.3, and M5.1 remain
+incomplete. H.3g.6 still owns U02. The known `Envelope::value_at`
+interpolation issue remains open and unchanged.
+
+## H.3g.5 Primitive and Graph Instance Node Definitions
+
+The public Node value types are implemented together in
+`crates/functone-project/src/model/node.rs` and re-exported from
+`functone_project::model`:
+
+```rust
+pub struct PrimitiveNodeDefinition {
+    pub operation: OperationId,
+    pub name: Option<String>,
+    pub description: Option<String>,
+    pub parameters: BTreeMap<ParameterId, StaticBinding>,
+    pub inputs: BTreeMap<InputPortId, PrimitiveInputBinding>,
+}
+
+pub struct GraphInstanceDefinition {
+    pub graph: GraphId,
+    pub name: Option<String>,
+    pub description: Option<String>,
+    pub arguments: BTreeMap<ParameterId, StaticBinding>,
+    pub inputs: BTreeMap<InputPortId, SignalBinding>,
+}
+```
+
+Both derive `Debug`, `Clone`, `PartialEq`, and `Eq`; each has a `new` taking
+its required Operation/Graph ID and initializing optional metadata to `None`
+and maps to empty. Neither has `Default`, validation, resolution, Builder, or
+dedicated edit methods. Their `NodeId` and JSON `kind` are external: the ID is
+the containing Graph's `nodes` Map key and the kind belongs to the future
+`NodeDefinition` enum. Neither struct copies an Output Interface. Primitive
+Outputs come from the Operation Catalog; Graph Instance Outputs come from the
+referenced Graph Definition.
+
+| ND decision | Implemented contract |
+|---|---|
+| ND-D01–D04: type and reference identity | `PrimitiveNodeDefinition` stores `OperationId`; `GraphInstanceDefinition` stores `GraphId`. JSON kinds are `primitive` and `graph`; neither `kind` nor `NodeId` is duplicated. |
+| ND-D05–D08: maps | Primitive uses `BTreeMap<ParameterId, StaticBinding>` and `BTreeMap<InputPortId, PrimitiveInputBinding>`; Instance uses `BTreeMap<ParameterId, StaticBinding>` and `BTreeMap<InputPortId, SignalBinding>`. |
+| ND-D09–D12: metadata and outputs | Optional Name/Description are owned; outputs are derived from Catalog or child Graph, not repeated. |
+| ND-D13–D14: constructors | Required target ID is retained; maps start empty and metadata is `None`. No lookup, defaults, or interface completion. |
+| ND-D15–D17: API and traits | Public fields, `new`, derives `Debug`/`Clone`/`PartialEq`/`Eq`; no `Default` or wrapper API. |
+| ND-D18–D19: edits and scopes | Changing Operation/Graph ID leaves existing maps and metadata untouched; rustdoc describes parent versus child scopes using existing IDs. |
+| ND-D20–D21: ownership and module | Independent ownership and existing `BTreeMap`/Binding types; both structs live in `model::node`. |
+| ND-D22–D23: later Node enum and validation | `NodeDefinition` enum is deferred to H.3g.6; resolution/validation remain later work. |
+
+### Model retention and reference scopes
+
+Primitive Parameters supply static Operation values. A key such as
+`amount: ParameterId` names an Operation Parameter; `StaticBinding::Parameter`
+in its value resolves in the containing Graph. Primitive Input keys name
+Operation Input Ports. Signal references in those values (including
+`GraphInput` and `NodeOutput`) also resolve in the containing Graph. The model
+does not verify Catalog membership or evaluate the bindings.
+
+Graph Instance Arguments are static values supplied to child Graph Parameter
+destinations. An Argument's Parameter reference uses the parent Graph. Instance
+Input keys name child Graph public Input destinations, but a `GraphInput` or
+`NodeOutput` inside the corresponding `SignalBinding` refers to the parent
+Graph. The `graph` field resolves against the Project-wide Graph map. No parent
+Graph ID is added to bindings, and no child Definition/interface is owned by
+the Instance.
+
+Existing context restrictions are unchanged: Primitive and ordinary Graph
+Instance arguments do not allow a direct `NoteField`; Primitive and Graph
+Instance inputs do not allow `NoteGate` or a Constant containing `NoteField`.
+The common value types can retain such forms, but that is not Project Format
+validity. A valid but unknown Operation ID can be stored; unknown Operation
+membership is still Structural Error. Unresolved Graph/Node/Parameter/Port IDs
+remain non-destructive references. Editing `operation` or `graph` does not
+rewrite, delete, add, or convert associated maps. BTreeMap ordering does not
+affect Definition Equality; `PrimitiveInputBinding::Multiple` Vec order does.
+
+### PN01–PN12, GI01–GI12 and NC01–NC06 coverage
+
+All new evidence is in `crates/functone-project/tests/node_definitions.rs`.
+No test invokes a Catalog lookup, Resolver, Validator, or Runtime lowering.
+
+| ID | Evidence and result |
+|---|---|
+| PN01 | `primitive_node_construction_and_all_fields_are_retained_and_compared`: retains a lexically valid unregistered Operation ID candidate; no Catalog lookup is claimed. |
+| PN02 | Same test checks `None` metadata and empty maps from `new`. |
+| PN03 | Same test checks authored metadata; Clone test edits metadata independently. |
+| PN04 | Same test checks two Parameter keys and literal/Parameter Binding values. |
+| PN05 | Same test checks a Single input; the base also keeps the distinct input key. |
+| PN06 | Same test checks ordered Multiple values and a duplicate reference. |
+| PN07 | Primitive map construction checks absent key separately from Multiple([]) through H.3g.4; integrated map assertions retain the state in the struct. |
+| PN08 | Same test constructs an unregistered-candidate ID and confirms exact retention; no registry diagnosis is performed. |
+| PN09 | `primitive_and_graph_instance_retain_contextually_forbidden_bindings`: retains unresolved references, direct Primitive Parameter NoteField, Input NoteGate, and Constant NoteField. |
+| PN10 | `primitive_node_clone_edits_are_independent_and_operation_changes_do_not_rewrite_maps`: changes only operation first and explicitly checks retained/edited maps and metadata. |
+| PN11 | Same test checks edits to operation, both metadata fields, Parameter add/replace/remove, Input add/replace/remove and Multiple reorder without changing the original. |
+| PN12 | Construction test changes operation, name, description, Parameter map and Input map one at a time and asserts inequality. |
+| GI01 | `graph_instance_construction_scopes_bindings_and_equality_are_preserved`: preserves a child Graph ID, including a deliberately unresolved ID in the constructor case. |
+| GI02 | Same test checks empty maps and absent metadata from `new`. |
+| GI03 | Same test checks metadata values; Clone test edits both fields independently. |
+| GI04 | Same test checks multiple Argument entries containing a parent Parameter reference and a literal. |
+| GI05 | Same test checks GraphInput and NodeOutput values in the single-Binding Input map. |
+| GI06 | Same test constructs `missing_graph` and checks it is retained without a Definition map. |
+| GI07 | Same test asserts child destination IDs differ from parent Binding reference IDs and checks both sides independently. |
+| GI08 | Forbidden direct NoteField Argument, NoteGate Input, and Constant(NoteField) Input are retained by the shared context test. |
+| GI09 | `graph_instance_clone_edits_are_independent_and_keep_parent_child_ids_separate`: changes only Graph ID and checks all maps/metadata remain; then checks independent add/replace/remove edits. |
+| GI10 | Same test checks each edited field and each original field/value independently. |
+| GI11 | Construction test changes Graph ID, name, description, arguments, and inputs one field at a time and asserts inequality. |
+| GI12 | Public struct field type is compiled with explicit `BTreeMap<InputPortId, SignalBinding>` annotation. |
+| NC01 | `node_maps_use_external_ids_and_model_equality_preserves_map_and_input_order_rules` uses local maps keyed by NodeId for both Node value types. |
+| NC02 | Same test stores equal Primitive and Graph Instance Definitions under different Node IDs; editing one Primitive value leaves the other unchanged. |
+| NC03 | Same test constructs Primitive Parameter/Input maps and Graph Instance Argument/Input maps in opposite insertion orders and checks Definition equality; outer Node maps are also insertion-order independent. |
+| NC04 | Same test changes only the order of a Primitive Multiple Vec and asserts inequality. |
+| NC05 | Same test removes a producer Definition and checks its returned value plus the consumer's separately owned NodeOutput reference remain unchanged. |
+| NC06 | Existing typed-ID compile-fail doctests in `model/mod.rs`, `reference.rs`, and `binding.rs` continue to cover Graph/Node/Port namespace separation; no duplicate doctest added. |
+
+No PN/GI/NC coverage item is deferred or inapplicable. The tests cover Model
+construction and value behavior only.
+
+### Finding and completion
+
+`PROJECT_FORMAT.md` states that Graph Instance Arguments naming an unknown
+Parameter are diagnosed, but does not explicitly classify an absent child
+Parameter/Input destination as Structural versus Semantic. This is
+F-H3G5-01. The Model keeps the valid typed Map keys without classifying them;
+H.3g.5 is not blocked because validation is out of scope. Set the diagnostic
+classification in the Reader/validation design (H.5/H.7) before implementing
+that check; do not conflate Operation Catalog unknown names, child-Graph
+destination lookup, and unresolved Binding references.
+
+H.3g.5 is complete with no blocking Model defect. H.3g.6 owns the
+`NodeDefinition` enum integration with Sequence Renderer and Voice. U02 remains
+with H.3g.6. H.3g.6–H.3g.9, H.3g as a whole, H.3h, H.3i, H.3, and M5.1 remain
+incomplete. The known `Envelope::value_at` interpolation issue remains open
+and unchanged.
 
 ## Verification boundaries
 
-H.3g.1–H.3g.4 establish specification, existing Parameter contract, public
-Graph port values, and Primitive Input binding retention only. They do not
-claim that a Graph aggregate,
-Nodes, Reader, Serializer, Schema, Semantic Validation, Runtime Lowering,
-Resolver, or Graph execution exists. The H.3g.9 completion criteria in the
-roadmap remain future acceptance criteria; they are not achieved by these
-stages.
+H.3g.1–H.3g.5 establish specification, existing Parameter contract, public
+Graph port values, Primitive Input binding retention, and Primitive/Graph
+Instance Node payload retention. They do not claim that a `NodeDefinition`
+enum, Graph aggregate, Reader, Serializer, Schema, Semantic Validation,
+Runtime Lowering, Resolver, or Graph execution exists. The H.3g.9 completion
+criteria in the roadmap remain future acceptance criteria; they are not
+achieved by these stages.

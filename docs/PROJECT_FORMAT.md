@@ -4374,7 +4374,9 @@ reusing the existing Port Types and Bindings without changing their format
 rules. H.3g.4 implements the Primitive-only Single/Multiple binding Model and
 clarifies the Structural classification of a known input's wrong required
 JSON shape versus Semantic arity constraints; it does not change the JSON
-representation. H.3g.5–H.3g.9 and H.3h–H.3i remain unimplemented. Reader, Serializer,
+representation. H.3g.5 implements Project Model values for `primitive` and
+`graph` Nodes, reusing existing IDs and bindings without resolution. H.3g.6–
+H.3g.9 and H.3h–H.3i remain unimplemented. Reader, Serializer,
 validation, Asset resolution, Control lowering, and Runtime expansion remain
 later work.
 The existing core, DSP and sequence crates currently expose component-local

@@ -1677,6 +1677,15 @@
 - Existing `PortType`/`AnalysisKind`, Typed IDs, Literal and Binding types are
   reused. The Model remains independent of the Operation Catalog and Runtime.
   Operation shape validation remains a future Reader/Catalog responsibility.
+- H.3g.5 implements `PrimitiveNodeDefinition` and
+  `GraphInstanceDefinition` as independently owned value structs. `NodeId`
+  remains an external Graph `nodes` Map key; kind and Output Interfaces are
+  not duplicated. Primitive Parameters/Inputs use Operation-context map keys
+  and the existing Static/Primitive Input binding types. Graph Instance
+  Argument/Input keys identify child-interface destinations while references
+  inside their Bindings remain in parent Graph scope. Editing an Operation or
+  Graph reference does not rewrite its existing maps. The exact fields and
+  scope matrix are recorded in `H3G_MODEL_DESIGN.md`.
 - Graph Output `type` is required; `name`, `description`, and `source` are
   optional. Omitted `source` represents a known unconnected Output and is a
   saveable Semantic Error. A present `null`, malformed/unknown Binding, or

@@ -82,6 +82,7 @@ mod control;
 mod file_hash;
 mod id;
 mod literal;
+mod node;
 mod parameter;
 mod parameter_type;
 mod pitch;
@@ -105,6 +106,7 @@ pub use id::{
     SequenceId, SequenceInstanceId, TargetId, TargetOutputId, TempoMapId, TuningId,
 };
 pub use literal::{LiteralValue, TypedLiteral};
+pub use node::{GraphInstanceDefinition, PrimitiveNodeDefinition};
 pub use parameter::{ParameterConstraints, ParameterDefinition};
 pub use parameter_type::{
     BuiltinType, BuiltinTypeError, EnumChoices, EnumChoicesError, ParameterType,
