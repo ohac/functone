@@ -63,13 +63,22 @@ pub struct ModalPlateSpec {
     /// band. Must be finite and `> 0.0`.
     pub decay_seconds: f64,
     /// Non-monotonic frequency-dependent damping amount in `[0.0, 1.0]`:
-    /// - `0.0`: uniform decay (`T60 = decay_seconds`) across all frequencies.
+    /// - `0.0`: uniform decay (`T60 = decay_seconds`) across upper modes.
     /// - Toward `1.0`: **`2–5 kHz` remains the slowest-decaying sweet spot**,
     ///   while upper bands (`5–10 kHz` and especially `10–20 kHz`) and sub-`2 kHz`
     ///   fundamental sway attenuate progressively faster (matching empirical
     ///   cymbal `T20` curves around `2.0 s` @ `2–5 kHz`, `1.5 s` @ `5–10 kHz`,
     ///   and `1.0 s` @ `10–20 kHz`).
     pub damping: f64,
+    /// Additional low-band decay acceleration in `[0.0, 1.0]` for modes below
+    /// `peak_frequency_hz`.
+    /// - `0.0`: disabled — preserves the exact `non_monotonic_damping_multiplier`
+    ///   decay curve bit-for-bit.
+    /// - Toward `1.0`: modes progressively below `peak_frequency_hz` receive
+    ///   increasingly shorter `T60` decay times so low/mid partials clear out
+    ///   earlier after attack without dragging down upper bronze shimmer in
+    ///   mid sustain (`0.25–0.45 s`).
+    pub low_damping: f64,
     /// Stick / mallet contact hardness in `[0.0, 1.0]`, controlling both the
     /// exciter burst brightness and high-frequency mode excitation coupling.
     pub hardness: f64,
@@ -101,6 +110,7 @@ pub enum ModalPlateError {
     InvalidClusterWidth,
     InvalidDecay,
     InvalidDamping,
+    InvalidLowDamping,
     InvalidHardness,
     InvalidBloom,
     InvalidBloomTime,
@@ -173,6 +183,17 @@ fn non_monotonic_damping_multiplier(freq_hz: f64, damping: f64) -> f64 {
     } else {
         1.0
     }
+}
+
+/// Low-band decay acceleration below `peak_frequency_hz`:
+/// returns `1.0` when `low_damping == 0.0` or `freq_hz >= peak_hz` so
+/// `low_damping = 0.0` reproduces prior damping behavior identically.
+fn low_band_damping_multiplier(freq_hz: f64, peak_hz: f64, low_damping: f64) -> f64 {
+    if low_damping == 0.0 || freq_hz >= peak_hz {
+        return 1.0;
+    }
+    let oct_below = (peak_hz / freq_hz.max(1.0)).log2().max(0.0);
+    1.0 + low_damping * 2.20 * oct_below.powf(2.4)
 }
 
 fn build_exciter_burst(spec: ModalPlateSpec, frames: usize) -> Result<Vec<f64>, ModalPlateError> {
@@ -292,6 +313,9 @@ pub fn modal_plate(spec: ModalPlateSpec) -> Result<AudioBuffer, ModalPlateError>
     if !spec.damping.is_finite() || !(0.0..=1.0).contains(&spec.damping) {
         return Err(ModalPlateError::InvalidDamping);
     }
+    if !spec.low_damping.is_finite() || !(0.0..=1.0).contains(&spec.low_damping) {
+        return Err(ModalPlateError::InvalidLowDamping);
+    }
     if !spec.hardness.is_finite() || !(0.0..=1.0).contains(&spec.hardness) {
         return Err(ModalPlateError::InvalidHardness);
     }
@@ -337,8 +361,10 @@ pub fn modal_plate(spec: ModalPlateSpec) -> Result<AudioBuffer, ModalPlateError>
             continue;
         }
 
-        // Non-monotonic frequency-dependent damping: slowest in 2–5 kHz, fastest at upper edge.
-        let alpha_m = alpha_sweet * non_monotonic_damping_multiplier(freq_hz, spec.damping);
+        // Non-monotonic frequency-dependent damping plus optional low-band decay acceleration.
+        let alpha_m = alpha_sweet
+            * non_monotonic_damping_multiplier(freq_hz, spec.damping)
+            * low_band_damping_multiplier(freq_hz, spec.peak_frequency_hz, spec.low_damping);
         let decay_step = (-alpha_m / rate).exp();
 
         // Band-shaping gain curve peaking at `peak_frequency_hz` + hardness excitation tilt.
@@ -452,6 +478,7 @@ mod tests {
             cluster_width_hz: 160.0,
             decay_seconds: 5.5,
             damping: 0.72,
+            low_damping: 0.0,
             hardness: 0.75,
             bloom: 0.75,
             bloom_seconds: 0.30,
@@ -750,6 +777,53 @@ mod tests {
     }
 
     #[test]
+    fn low_damping_zero_matches_baseline_and_positive_clears_low_modes() {
+        let rate = sample_rate();
+        let fs = rate.get() as f64;
+        for f in [120.0, 500.0, 1_500.0, 3_200.0, 5_000.0, 12_000.0] {
+            assert_eq!(low_band_damping_multiplier(f, 5_000.0, 0.0), 1.0);
+        }
+
+        let spec_zero = ModalPlateSpec {
+            mode_count: 96,
+            low_cut_db: 6.0,
+            decay_seconds: 3.5,
+            bloom: 0.0,
+            low_damping: 0.0,
+            ..base_spec()
+        };
+        let baseline_a = modal_plate(spec_zero).unwrap();
+        let baseline_b = modal_plate(ModalPlateSpec {
+            low_damping: 0.0,
+            ..spec_zero
+        })
+        .unwrap();
+        assert_eq!(baseline_a, baseline_b);
+
+        let accelerated = modal_plate(ModalPlateSpec {
+            low_damping: 0.85,
+            ..spec_zero
+        })
+        .unwrap();
+
+        let mid_start = (0.25 * fs) as usize;
+        let low_ratio_base = band_energy_ratio(&baseline_a, rate, mid_start, 8_192, 20.0, 2_000.0);
+        let low_ratio_accel =
+            band_energy_ratio(&accelerated, rate, mid_start, 8_192, 20.0, 2_000.0);
+        assert!(
+            low_ratio_accel < low_ratio_base * 0.45,
+            "expected low_damping=0.85 mid <=2kHz ratio ({low_ratio_accel:.4}) << baseline ({low_ratio_base:.4})"
+        );
+
+        let c_base = spectral_centroid_window_hz(&baseline_a, rate, mid_start, 8_192);
+        let c_accel = spectral_centroid_window_hz(&accelerated, rate, mid_start, 8_192);
+        assert!(
+            c_accel > c_base * 1.15,
+            "expected low_damping=0.85 mid centroid ({c_accel:.1} Hz) > baseline ({c_base:.1} Hz)"
+        );
+    }
+
+    #[test]
     fn supports_max_128_modes_and_rejects_invalid_parameters() {
         let spec = base_spec();
         assert!(
@@ -828,6 +902,13 @@ mod tests {
                     ..spec
                 }),
                 Err(ModalPlateError::InvalidDamping)
+            );
+            assert_eq!(
+                modal_plate(ModalPlateSpec {
+                    low_damping: bad_damping,
+                    ..spec
+                }),
+                Err(ModalPlateError::InvalidLowDamping)
             );
         }
         for bad_hardness in [-0.1, 1.1, f64::NAN] {
@@ -918,6 +999,10 @@ mod tests {
             },
             ModalPlateSpec {
                 damping: 0.2,
+                ..spec
+            },
+            ModalPlateSpec {
+                low_damping: 0.75,
                 ..spec
             },
             ModalPlateSpec {

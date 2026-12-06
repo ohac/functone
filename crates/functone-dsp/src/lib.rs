@@ -739,6 +739,7 @@ fn op_key(op: &AudioOp, rate: SampleRate) -> (&'static str, Vec<u8>) {
             p.extend_from_slice(&s.cluster_width_hz.to_bits().to_le_bytes());
             p.extend_from_slice(&s.decay_seconds.to_bits().to_le_bytes());
             p.extend_from_slice(&s.damping.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.low_damping.to_bits().to_le_bytes());
             p.extend_from_slice(&s.hardness.to_bits().to_le_bytes());
             p.extend_from_slice(&s.bloom.to_bits().to_le_bytes());
             p.extend_from_slice(&s.bloom_seconds.to_bits().to_le_bytes());
@@ -746,7 +747,7 @@ fn op_key(op: &AudioOp, rate: SampleRate) -> (&'static str, Vec<u8>) {
             p.extend_from_slice(&s.amplitude.raw().to_le_bytes());
             p.extend_from_slice(&s.frames.get().to_le_bytes());
             p.extend_from_slice(&s.sample_rate.get().to_le_bytes());
-            "dsp.modal-plate.v2"
+            "dsp.modal-plate.v3"
         }
         AudioOp::NoiseBand(s) => {
             p.extend_from_slice(&s.center_frequency_hz.to_bits().to_le_bytes());
