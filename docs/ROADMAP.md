@@ -270,8 +270,11 @@ new formal roadmap milestones:
        `PortType`, `AnalysisKind`, and `SignalBinding`; implements public
        Input/Output Definition values and resolves U01 as documented in
        `H3G_MODEL_DESIGN.md`.
-     - H.3g.4 — Primitive Input Binding and Multiplicity: represents
-       Primitive-only Single and ordered Multiple bindings.
+     - H.3g.4 — Primitive Input Binding and Multiplicity (complete): adds
+       Primitive-only Single and ordered Multiple bindings, preserving empty
+       arrays, order, duplicates and absent Map keys. Resolves U03: a known
+       input's wrong required JSON shape is Structural; semantic arity remains
+       Semantic. See `H3G_MODEL_DESIGN.md`.
      - H.3g.5 — Primitive and Graph Instance Nodes: adds these Node values
        using existing IDs and Binding types; Catalog validation and lowering
        remain later work.
@@ -298,8 +301,8 @@ new formal roadmap milestones:
    fixture and confirm supported native/portable behavior.
 
 H.1, H.2, H.3a, H.3b, and all of H.3c (H.3c.1–H.3c.5c) are complete.
-H.3d.1–H.3d.6, H.3e.1–H.3e.6, H.3f.1–H.3f.6, and H.3g.1–H.3g.3 are
-complete. H.3g.4–H.3g.9 and H.3h–H.3i remain unstarted and out of scope until
+H.3d.1–H.3d.6, H.3e.1–H.3e.6, H.3f.1–H.3f.6, and H.3g.1–H.3g.4 are
+complete. H.3g.5–H.3g.9 and H.3h–H.3i remain unstarted and out of scope until
 separately started. H.3f completion
 does not complete H.3 or M5.1; see `H3F_COMPLETION.md`.
 H completion does not by itself freeze Project Format v1 or complete M5.1

@@ -9,9 +9,9 @@ remain authoritative for their respective contracts.
 
 H.3g.1 — Specification and Boundary Review, H.3g.2 — Parameter Definition
 Reuse and Contract Review, and H.3g.3 — Graph Input and Output Port
-Definitions are complete. H.3g.4 through H.3g.9 remain unstarted. H.3g,
+Definitions are complete. H.3g.5 through H.3g.9 remain unstarted. H.3g,
 H.3h, H.3i, H.3 as a whole, and M5.1 remain incomplete. The next planned
-task is H.3g.4, Primitive Input Binding and Multiplicity. The Graph aggregate,
+task is H.3g.5, Primitive and Graph Instance Nodes. The Graph aggregate,
 Node, and Project-root Definition types remain unimplemented.
 
 ## Existing Project Model foundation
@@ -122,7 +122,7 @@ unless stated otherwise.
 | H.3g.1 | Specification and Boundary Review | Investigate Project Format, existing Model and Runtime; settle model-level contracts and report residual decisions. | Design and boundary record complete; no implementation. Complete in this documentation step. |
 | H.3g.2 | Parameter Definition Reuse and Contract Review | Reuse H.3c.5a/b types; verify existing contract and add only necessary test coverage. No temporary Graph aggregate or wrapper. | Contract reviewed; required test evidence present. Can complete without Production change. |
 | H.3g.3 | Graph Input and Output Port Definitions | Reuse `PortType`/`AnalysisKind`; define public Graph Input and Output values. Operation Ports remain H.4 Catalog-owned. Complete: public types, contract tests and review are recorded below. | Input/Output fields, optionality, source behavior and tests match this document and Project Format. |
-| H.3g.4 | Primitive Input Binding and Multiplicity | Define and implement the Primitive-only Single/Multiple input value. | Missing, Single, Multiple (including empty and one item), order and duplicates preserved; diagnostic classification only where specified. |
+| H.3g.4 | Primitive Input Binding and Multiplicity | Define and implement the Primitive-only Single/Multiple input value; resolve U03's classification. | Missing, Single, Multiple (including empty and one item), order and duplicates preserved; wrong known JSON shape is Structural, semantic cardinality remains Semantic. Complete: type, tests, U03 contract and review recorded below. |
 | H.3g.5 | Primitive and Graph Instance Nodes | Define both Node payloads using `OperationId`, Graph ID and existing binding types. No Catalog or resolution. | All fields and scopes represented without embedded target Definitions; semantic references retained. |
 | H.3g.6 | Sequence Renderer and Voice Model | Define current `per_note` mode, renderer fields and Voice bindings. May split into 6a Voice, 6b Renderer, 6c Node enum/common API. | Field optionality/default rules, NoteField/Gate restrictions and node integration confirmed. |
 | H.3g.7 | Graph Definition | Aggregate Graph metadata, Parameter/Input/Node/Output maps. No Project-wide Graph map. | Empty Graph, field order, map ownership and model behavior tested. |
@@ -232,17 +232,20 @@ enum PrimitiveInputBinding {
 }
 ```
 
-This is a design candidate, not a public type commitment. It applies only to
-Primitive Node Input values. Graph Instance Inputs, Voice Inputs and Graph
-Output Sources retain one `SignalBinding` per destination/source.
+This is implemented as public `PrimitiveInputBinding` in
+`crates/functone-project/src/model/binding.rs` and re-exported from
+`functone_project::model`. It applies only to Primitive Node Input values.
+Graph Instance Inputs, Voice Inputs and Graph Output Sources retain one
+`SignalBinding` per destination/source.
 
 Absent Map key, `Single(binding)`, one-element `Multiple`, multi-element
 `Multiple`, and empty `Multiple` remain distinct. Multiple order and duplicate
 bindings are retained. The Model never sorts, deduplicates, or converts between
 Single and Multiple. Operation Catalog declarations determine which shape,
-count, names and types are valid. The exact Structural/Semantic classification
-for a known input assigned the wrong multiplicity shape remains U03 for H.3g.4
-unless the format/Catalog review there establishes it from existing text.
+count, names and types are valid. U03 is resolved below: for a known Catalog
+input, using the wrong JSON value shape (single Binding object versus array) is
+a Structural Error; a semantic cardinality/arity violation within the expected
+shape remains a Semantic Error.
 
 For `mix_matrix`, matrix columns follow the flattened order of bindings, then
 the Channel order of each bound Audio input. Binding count and matrix column
@@ -392,7 +395,7 @@ validation, expansion or rendering algorithm.
 | Finding | Disposition |
 |---|---|
 | S01 — Output `source` presence conflict | Resolved by the Output Source contract above and the matching clarification in `PROJECT_FORMAT.md`. |
-| D01 — Single/Multiple Primitive Input | Conceptual Primitive-only union fixed; exact API and multiplicity diagnostic classification remain H.3g.4. |
+| D01 — Single/Multiple Primitive Input | Resolved in H.3g.4: public `PrimitiveInputBinding::{Single(SignalBinding), Multiple(Vec<SignalBinding>)}`; U03 classification recorded below. |
 | D02 — Graph Instance scopes | Parent/child destination and Binding reference scopes recorded above. |
 | T01 — Parameter Definition overlap | H.3g.2 is reuse and contract review; Graph Map integration is H.3g.7. |
 | S02 — no generated Schema file | Expected: Schema generation is H.8; not a format inconsistency. |
@@ -404,11 +407,12 @@ validation, expansion or rendering algorithm.
 |---|---|---|---|
 | U01 | Final Graph Input Default storage type | H.3g.3 | **Resolved:** `Option<SignalBinding>`; only a Control input with a Constant containing a literal F64 remains Project Format-valid. |
 | U02 | Renderer field Optionality and default materialization | H.3g.6 | For each field distinguish JSON omission, Model absence, canonical output, explicit fixed default and render-time requirement. |
-| U03 | Diagnostic classification for Single/Multiple shape mismatch | H.3g.4 | Check the existing Format/Catalog contract; leave unresolved only if those sources do not decide it. |
+| U03 | Diagnostic classification for Single/Multiple shape mismatch | H.3g.4 | **Resolved:** wrong expected JSON value shape for a known input is Structural; semantic arity/cardinality after the shape is satisfied is Semantic. |
 
-U01 is resolved by H.3g.3 below. U02 and U03 are bounded implementation-design
-questions and do not block completed stages. Keep them in this document unless
-the repository's general OPEN_QUESTIONS policy requires broader tracking.
+U01 is resolved by H.3g.3 and U03 by H.3g.4 below. U02 remains assigned to
+H.3g.6. These bounded details do not block other completed stages. Keep them
+in this document unless the repository's general OPEN_QUESTIONS policy
+requires broader tracking.
 
 ## H.3g.2 Parameter Definition reuse and contract review
 
@@ -484,10 +488,10 @@ Graph-scoped binding behavior and final cross-model composition remain for
 H.3g.7/H.3g.9.
 
 The review found no H.3g.2-blocking Model defect or Project Format conflict.
-No Production code, value specification, Cargo manifest or dependency changed.
-H.3g.2 is complete. U01 was assigned to H.3g.3 and is resolved below; U02
-remains with H.3g.6 and U03 with H.3g.4. The known `Envelope::value_at`
-Runtime interpolation issue remains unresolved.
+No Production code, value specification, Cargo manifest or dependency changed
+in H.3g.2. U01 was then assigned to H.3g.3 and is resolved below; U03 was
+resolved in H.3g.4, and U02 remains with H.3g.6. The known
+`Envelope::value_at` Runtime interpolation issue remains unresolved.
 
 ## H.3g.3 Graph Input and Output Port Definitions
 
@@ -589,10 +593,114 @@ Runtime, DSP, dependency, or resource limit changed. H.3g.4 owns Primitive
 Input multiplicity and U03; H.3g.6 still owns U02. The known
 `Envelope::value_at` interpolation issue remains open and unchanged.
 
+## H.3g.4 Primitive Input Binding and multiplicity
+
+H.3g.4 implements the public, catalog-independent storage enum:
+
+```rust
+pub enum PrimitiveInputBinding {
+    Single(SignalBinding),
+    Multiple(Vec<SignalBinding>),
+}
+```
+
+It derives `Debug`, `Clone`, `PartialEq`, and `Eq`; it has no `Default`,
+conversion, validation, resolution, or convenience methods. The enum is
+re-exported from `functone_project::model`. `Single` and `Multiple` remain
+different values, including `Single(a)` versus `Multiple([a])`. Multiple
+preserves order, repeated values, and an empty vector. Missing is represented
+only by the absence of an `InputPortId` key in the containing map. The
+Primitive-only type is not used for Graph Instance Inputs, Voice Inputs, Graph
+Input Defaults, or Graph Output Sources. It stores no channel-count meaning.
+
+| Decision | Result |
+|---|---|
+| PI-D01–D04: type, variants and payloads | `PrimitiveInputBinding::{Single(SignalBinding), Multiple(Vec<SignalBinding>)}`. |
+| PI-D05: use site | Primitive Node Inputs only; other use sites retain `SignalBinding`. |
+| PI-D06–D08: empty, one item, order, duplicates | All retained as authored; no normalization. |
+| PI-D09–D10: shape and arity errors | Wrong known JSON outer shape is Structural; semantic arity/cardinality after the shape matches is Semantic. |
+| PI-D11: Binding use rules | Existing context restrictions unchanged; common enum can retain forbidden forms. |
+| PI-D12–D14: traits and API | Derives `Debug`, `Clone`, `PartialEq`, `Eq`; no `Default` or helper API. |
+| PI-D15–D16: conversion and ownership | No automatic conversion; `SignalBinding` or `Vec<SignalBinding>` is independently owned, without new Box. |
+| PI-D17–D18: placement and visibility | `binding.rs`; re-exported through `functone_project::model`. |
+| PI-D19: validation | Catalog-dependent checks remain Reader/validation work; no validation implementation here. |
+
+### U03: required JSON shape and semantic arity
+
+The Format and Catalog now distinguish the input's outer JSON shape from
+operation semantics. For a known Catalog input, a fixed input encoded as an
+array, or a variable-input group encoded as one Binding object, is a
+Structural Error. A correctly shaped array that violates an operation-specific
+cardinality/arity constraint is a Semantic Error; preserve its elements and
+order and block dependent lowering/rendering. Missing required inputs are
+known, savable incomplete states and are diagnosed semantically. Unknown input
+names, malformed Binding objects, and use-site-forbidden Binding forms remain
+Structural Errors. Conditional Port presence/type checks retain their existing
+Catalog rules and are not recategorized by U03.
+
+The broad Catalog phrase “shape constraints” is clarified to mean semantic
+constraints after the required JSON value shape is satisfied, such as
+operation arity or Matrix dimensions. This preserves the separate, explicit
+structural rule for object-versus-array shape. An empty Multiple array is not
+globally invalid: a Catalog may permit it or impose a semantic constraint. In
+particular, `mix_matrix` permits no Audio inputs; Runtime `mix` returns
+zero-frame Audio at frame zero for no inputs when the matrix is nonempty and
+has rows matching zero flattened input channels. A `mix_matrix` empty Matrix
+is still rejected, and the Model does not validate Matrix dimensions.
+
+For Matrix columns, flatten in binding-array order and then Channel order
+within each bound Audio input. Stereo + Mono + Stereo therefore corresponds to
+five columns (`A.L`, `A.R`, `B`, `C.L`, `C.R`), not three. No channel expansion
+or Matrix validation is part of this Model.
+
+The Model retains all `SignalBinding` variants, including contextually
+forbidden `NoteGate` and Constant forms; it does not make them valid for a
+Primitive Input. Existing binding-context restrictions remain unchanged.
+There is no JSON Reader, Serializer, Catalog shape declaration, diagnostic
+generator, or Runtime lowering in this stage.
+
+### PI01–PI20 coverage
+
+All new evidence is in `crates/functone-project/tests/primitive_input_binding.rs`:
+
+| ID | Evidence and result |
+|---|---|
+| PI01 | `primitive_input_binding_preserves_variant_order_duplicates_and_equality`: pattern-matches and checks `Single` payload. |
+| PI02 | Same test constructs and inspects nonempty `Multiple`. |
+| PI03 | Same test inspects empty `Multiple` and compares equal empty values. |
+| PI04 | Same test asserts `Single(a) != Multiple([a])`. |
+| PI05 | Same test inspects every element and asserts reversed orders differ. |
+| PI06 | Same test confirms repeated `a` values remain and multiplicity changes Equality. |
+| PI07 | Same test compares independently constructed equal Single, Multiple, and empty Multiple values. |
+| PI08 | Same test compares permutations with equal element counts. |
+| PI09 | Same test compares different element counts. |
+| PI10 | `primitive_input_binding_inherits_signal_binding_equality_and_retains_invalid_contexts`: checks NodeOutput versus GraphInput, differing IDs, Constant values, and signed zero. |
+| PI11 | Same test pattern-matches unresolved Node and Output Port IDs in Single. |
+| PI12 | Same test inspects two unresolved references retained in Multiple. |
+| PI13 | Same test retains NoteGate and Constant(NoteField) in both variants; no validator is claimed. |
+| PI14 | `primitive_input_binding_clone_edits_are_independent`: replaces a cloned Single binding and checks the original. |
+| PI15 | Same test edits a cloned Multiple by reordering and replacing an element. |
+| PI16 | Same test separately checks append and removal results and unchanged original ordering/duplicates. |
+| PI17 | `primitive_input_binding_maps_distinguish_missing_and_empty_and_own_values`: uses `BTreeMap<InputPortId, PrimitiveInputBinding>`. |
+| PI18 | Same test asserts missing key differs from a present empty Multiple. |
+| PI19 | Same test places equal values under two keys, edits one, and checks the other remains unchanged. |
+| PI20 | Same test removes/replaces a Map value and verifies a separately owned reference retains its original Node/Port IDs. |
+
+No item is deferred or inapplicable. These are public-Model construction,
+retention, Equality, and ownership tests; none executes Structural or Semantic
+validation.
+
+H.3g.4 is complete with no blocking finding. `PrimitiveInputBinding` is ready
+for the Primitive Node Input Map in H.3g.5; H.3g.5 owns the Node Definition
+integration. H.3g.5–H.3g.9 remain unstarted. H.3g as a whole, H.3h, H.3i,
+H.3, and M5.1 remain incomplete. H.3g.6 still owns U02. The known
+`Envelope::value_at` interpolation issue remains open and unchanged.
+
 ## Verification boundaries
 
-H.3g.1–H.3g.3 establish specification, existing Parameter contract, and
-public Graph port value types only. They do not claim that a Graph aggregate,
+H.3g.1–H.3g.4 establish specification, existing Parameter contract, public
+Graph port values, and Primitive Input binding retention only. They do not
+claim that a Graph aggregate,
 Nodes, Reader, Serializer, Schema, Semantic Validation, Runtime Lowering,
 Resolver, or Graph execution exists. The H.3g.9 completion criteria in the
 roadmap remain future acceptance criteria; they are not achieved by these

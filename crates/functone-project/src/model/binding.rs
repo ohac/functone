@@ -147,6 +147,28 @@ pub enum SignalBinding {
     NoteGate,
 }
 
+/// One or more signal sources assigned to a Primitive Node input.
+///
+/// `Single` and `Multiple` are distinct Project structures. A `Multiple`
+/// retains its order, duplicate bindings, and empty or one-element forms.
+/// An unspecified input is represented by an absent key in the enclosing
+/// `BTreeMap<InputPortId, PrimitiveInputBinding>`, not by a variant here.
+///
+/// This is a storage type only: it does not check an Operation Catalog's
+/// expected shape, arity, type, or conditional-port rules. It is specific to
+/// Primitive Node inputs; Graph Instance and Voice inputs and Graph Output
+/// sources continue to use [`SignalBinding`] directly. The number of bindings
+/// is not the number of Audio channels they may produce. Being representable
+/// by this Rust type does not imply that a value is valid in every Project
+/// Format use site.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PrimitiveInputBinding {
+    /// A single source binding.
+    Single(SignalBinding),
+    /// An ordered group of source bindings, possibly empty or containing duplicates.
+    Multiple(Vec<SignalBinding>),
+}
+
 impl SignalBinding {
     /// Returns the Project Format `kind` tag for this signal source.
     pub const fn kind_name(&self) -> &'static str {

@@ -733,5 +733,6 @@ This field-specific rule preserves the existing distinction between Project
 Model retention, Savability, and selected Output dependency Renderability.
 The detailed model boundary and staged implementation plan are in
 [`H3G_MODEL_DESIGN.md`](H3G_MODEL_DESIGN.md). H.3g.1–.3 are complete;
-H.3g.4–.9, H.3h, H.3i, Reader/Serializer/validation and Runtime lowering
-remain future work.
+H.3g.4 adds the Primitive-only `PrimitiveInputBinding` value and resolves the
+Single/Multiple JSON-shape versus semantic-arity boundary. H.3g.5–.9, H.3h,
+H.3i, Reader/Serializer/validation and Runtime lowering remain future work.

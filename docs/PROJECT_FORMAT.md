@@ -696,6 +696,31 @@ columns following port input order and channel order within each Audio input,
 consistent with the existing Mix Matrix contract. No variable-length public
 Graph input is introduced initially.
 
+For a Catalog-known Primitive Input, the required JSON value shape is part of
+the structural format: a fixed input is one Signal Binding object, while a
+variable-input group is an array of Signal Binding objects. Supplying an array
+where a fixed input requires an object, or one object where a variable group
+requires an array, is a Structural Error. The Rust Model may retain either
+shape without Catalog context; this does not make the mismatched Project
+normally loadable or savable. Once the required outer shape is correct, a
+Catalog-specific cardinality/arity violation is a Semantic Error and the
+ordered values are retained for editing. Malformed Binding objects or a
+Binding form forbidden at this use site remain Structural Errors; unresolved
+references and resolved signal-type mismatches remain Semantic Errors. A
+missing required input is a known, savable incomplete state and is diagnosed
+semantically. Unknown input names remain Structural Errors.
+
+An empty array is a valid representation of a variable-input group; it is not
+globally rejected by the Model or by the outer-shape rule. Whether an empty
+group satisfies an operation-specific semantic constraint is determined by
+the Catalog contract. For `mix_matrix`, the Catalog permits no input buffers:
+the Runtime returns zero-frame Audio at frame zero when there are no inputs,
+provided the matrix itself is nonempty and its rows match the total resolved
+input-channel count (zero in this case). Binding count is distinct from
+channel count. For example, Stereo, Mono, Stereo inputs yield five matrix
+columns in binding order: A.L, A.R, B, C.L, C.R. The Model performs no channel
+expansion or matrix validation.
+
 Operation-specific static parameters may determine effective primitive port
 shape or type (for example Compressor sidechain presence or Analyze result
 kind). Such finite rules belong to the catalog, not a general dynamic-port
@@ -4346,7 +4371,10 @@ incompleteness. H.3g.2 reviewed and confirmed reuse of the existing Graph
 Parameter Definition and Constraints Model without Production changes. H.3g.3
 implements Project-owned Graph Input and Output Port Definition values,
 reusing the existing Port Types and Bindings without changing their format
-rules. H.3g.4–H.3g.9 and H.3h–H.3i remain unimplemented. Reader, Serializer,
+rules. H.3g.4 implements the Primitive-only Single/Multiple binding Model and
+clarifies the Structural classification of a known input's wrong required
+JSON shape versus Semantic arity constraints; it does not change the JSON
+representation. H.3g.5–H.3g.9 and H.3h–H.3i remain unimplemented. Reader, Serializer,
 validation, Asset resolution, Control lowering, and Runtime expansion remain
 later work.
 The existing core, DSP and sequence crates currently expose component-local

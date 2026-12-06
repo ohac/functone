@@ -103,12 +103,15 @@ reproducibility, Render Keys, caching, or runtime port ordering.
   Structural checks, sample-rate/range checks, parameter combinations, signal
   content, arithmetic failures and resource limits are separate validation
   stages; JSON Schema alone cannot implement all of them.
-- Catalog-required Parameters/Ports, operation value ranges, shape constraints
-  and condition-dependent interface mismatches are semantic validation. If
-  their Project representation is structurally known, retain and save them;
-  reject only the dependent Runtime lowering/render. Unknown Parameter or
-  Port names remain structural errors. See the validation and savability
-  contract in PROJECT_FORMAT.md.
+- Catalog-required Parameters/Ports, operation value ranges, semantic shape
+  constraints (including cardinality/arity after the required JSON value shape
+  is satisfied), Matrix dimensions and condition-dependent interface
+  mismatches are semantic validation. If their Project representation is
+  structurally known, retain and save them; reject only the dependent Runtime
+  lowering/render. A known Primitive Input encoded with the wrong required
+  JSON shape (single Binding object versus Binding array) is structural, as
+  are unknown Parameter or Port names and malformed/forbidden Binding forms.
+  See the validation and savability contract in PROJECT_FORMAT.md.
 
 ## Initial operations
 

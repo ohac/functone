@@ -1667,11 +1667,16 @@
   the existing Project Format restriction (Control plus literal F64 Constant)
   remains unchanged. Output source remains optional under the H.3g.1 contract.
   Constructors retain values without contextual validation or resolution.
+- H.3g.4 adds `PrimitiveInputBinding::{Single, Multiple}` for Primitive Node
+  Inputs only. Missing Map keys, empty and one-element arrays, order, and
+  duplicates remain distinct and non-destructive. For a Catalog-known input,
+  a mismatch between its required JSON outer shape (Binding object versus
+  Binding array) is Structural; semantic cardinality/arity constraints after
+  the required shape is met remain Semantic. This narrows the Catalog's former
+  broad “shape constraints” wording without changing operation semantics.
 - Existing `PortType`/`AnalysisKind`, Typed IDs, Literal and Binding types are
   reused. The Model remains independent of the Operation Catalog and Runtime.
-  Primitive Input multiplicity is a Primitive-only Single/ordered-Multiple
-  value; order and duplicates are retained. Exact public type names and
-  constructors remain for the implementation stages.
+  Operation shape validation remains a future Reader/Catalog responsibility.
 - Graph Output `type` is required; `name`, `description`, and `source` are
   optional. Omitted `source` represents a known unconnected Output and is a
   saveable Semantic Error. A present `null`, malformed/unknown Binding, or
