@@ -1,4 +1,4 @@
-//! General MIDI Level 1 Drum Kit (Channel 10) presets (Notes 35–66).
+//! General MIDI Level 1 Drum Kit (Channel 10) presets (Notes 35–74).
 //!
 //! Unlike melodic GM programs (`1–128`), GM percussion voices are assigned to
 //! fixed MIDI drum-map note numbers and therefore accept `(velocity, frames,
@@ -10,7 +10,7 @@
 
 use super::{
     GmPresetError, attack_sustain_release_envelope, exp_attack_decay_envelope, mix_mono,
-    sample_from_f64, silence_if_empty_or_zero,
+    modal_bar_strike, sample_from_f64, silence_if_empty_or_zero,
 };
 use crate::{
     BiquadKind, BiquadSpec, ChirpletSpec, ControlSignal, DampedSineSpec, ImpulseAtomSpec,
@@ -2528,6 +2528,537 @@ pub fn gm_perc_066_low_timbale(
     )
 }
 
+fn render_agogo_bell(
+    base_hz: f64,
+    sigma_seconds: f64,
+    velocity: f64,
+    frames: FrameCount,
+    sample_rate: SampleRate,
+) -> Result<AudioBuffer, GmPresetError> {
+    // Matches gm_114_agogo conical metal bell partial ratios [1.00, 1.56, 2.76, 4.18].
+    const BELL_MODES: [(f64, f64, f64); 4] = [
+        (1.000, 16.0, 0.44),
+        (1.560, 20.0, 0.28),
+        (2.760, 25.0, 0.24),
+        (4.180, 32.0, 0.14),
+    ];
+
+    modal_bar_strike(
+        base_hz,
+        velocity,
+        sigma_seconds,
+        &BELL_MODES,
+        frames,
+        sample_rate,
+    )
+}
+
+struct WhistleSpec {
+    carrier_hz: f64,
+    duration_seconds: f64,
+    attack_seconds: f64,
+    release_seconds: f64,
+    pea_trill_hz: f64,
+    pea_depth: f64,
+    noise_seed: u64,
+}
+
+fn render_whistle(
+    spec: WhistleSpec,
+    velocity: f64,
+    frames: FrameCount,
+    sample_rate: SampleRate,
+) -> Result<AudioBuffer, GmPresetError> {
+    let total = usize::try_from(frames.get()).map_err(|_| GmPresetError::Allocation)?;
+    let rate = sample_rate.get() as f64;
+    let nyquist = rate / 2.0;
+
+    let active_frames = ((spec.duration_seconds * rate).round() as usize)
+        .min(total)
+        .max(1);
+    let active_sec = active_frames as f64 / rate;
+    let attack_frames = (spec.attack_seconds * rate).round().max(1.0);
+    let release_frames = (spec.release_seconds.min(0.45 * active_sec) * rate)
+        .round()
+        .max(1.0) as usize;
+    let release_start = active_frames.saturating_sub(release_frames);
+
+    let mut pea_env_values = Vec::with_capacity(total);
+    let mut breath_env_values = Vec::with_capacity(total);
+    for n in 0..total {
+        if n >= active_frames {
+            pea_env_values.push(0.0);
+            breath_env_values.push(0.0);
+            continue;
+        }
+        let mut amp = 1.0_f64;
+        if (n as f64) < attack_frames {
+            amp *= n as f64 / attack_frames;
+        }
+        if n >= release_start {
+            let rem = (active_frames - 1 - n) as f64;
+            amp *= rem / release_frames as f64;
+        }
+        let t = n as f64 / rate;
+        let pea = 1.0
+            - spec.pea_depth * 0.5 * (1.0 - (core::f64::consts::TAU * spec.pea_trill_hz * t).cos());
+        pea_env_values.push(amp * pea);
+        breath_env_values.push(amp * (0.85 + 0.15 * pea));
+    }
+
+    let pea_env = ControlSignal::samples(FramePosition::new(0), pea_env_values)
+        .map_err(|_| GmPresetError::DspFailure)?;
+    let breath_env = ControlSignal::samples(FramePosition::new(0), breath_env_values)
+        .map_err(|_| GmPresetError::DspFailure)?;
+
+    let f0 = spec.carrier_hz.min(nyquist * 0.72);
+    let tone1_raw = damped_sine(DampedSineSpec {
+        frequency_hz: f0,
+        damping_rate_per_second: 0.0,
+        amplitude: sample_from_f64(0.58 * velocity)?,
+        phase_cycles: 0.0,
+        frames,
+        sample_rate,
+    })
+    .map_err(|_| GmPresetError::DspFailure)?;
+    let tone1 = control_gain(&tone1_raw, FramePosition::new(0), &pea_env)
+        .map_err(|_| GmPresetError::DspFailure)?;
+
+    let mut layers = vec![(tone1, 1.0)];
+    let f2 = f0 * 2.0;
+    if f2 < nyquist * 0.90 {
+        let tone2_raw = damped_sine(DampedSineSpec {
+            frequency_hz: f2,
+            damping_rate_per_second: 0.0,
+            amplitude: sample_from_f64(0.08 * velocity)?,
+            phase_cycles: 0.0,
+            frames,
+            sample_rate,
+        })
+        .map_err(|_| GmPresetError::DspFailure)?;
+        let tone2 = control_gain(&tone2_raw, FramePosition::new(0), &pea_env)
+            .map_err(|_| GmPresetError::DspFailure)?;
+        layers.push((tone2, 1.0));
+    }
+
+    let white = seeded_unit_white_noise(spec.noise_seed, frames)?;
+    let air_bp = apply_biquad(
+        &white,
+        BiquadKind::BandPass,
+        (f0 * 1.15).min(nyquist * 0.72),
+        1.4,
+        0.0,
+        sample_rate,
+    )?;
+    let air_hp = apply_biquad(
+        &air_bp,
+        BiquadKind::HighPass,
+        1_400.0_f64.min(nyquist * 0.65),
+        core::f64::consts::FRAC_1_SQRT_2,
+        0.0,
+        sample_rate,
+    )?;
+    let air = control_gain(&air_hp, FramePosition::new(0), &breath_env)
+        .map_err(|_| GmPresetError::DspFailure)?;
+    layers.push((air, 0.22 * velocity));
+
+    mix_mono(&layers)
+}
+
+struct GuiroSpec {
+    seed_state: u64,
+    noise_seed_base: u64,
+    duration_seconds: f64,
+    base_spacing_sec: f64,
+    end_slowdown_sec: f64,
+    max_teeth: u64,
+    amp_end_scale: f64,
+}
+
+fn render_guiro(
+    spec: GuiroSpec,
+    velocity: f64,
+    frames: FrameCount,
+    sample_rate: SampleRate,
+) -> Result<AudioBuffer, GmPresetError> {
+    let rate = sample_rate.get() as f64;
+    let nyquist = rate / 2.0;
+    let total = frames.get();
+
+    let mut rng = spec.seed_state;
+    let mut events = Vec::with_capacity(spec.max_teeth as usize);
+    let mut t_sec = 0.0_f64;
+    let mut idx = 0_u64;
+
+    while t_sec <= spec.duration_seconds && idx < spec.max_teeth {
+        let start = (t_sec * rate).round() as u64;
+        if start >= total {
+            break;
+        }
+        let progress = (t_sec / spec.duration_seconds).clamp(0.0, 1.0);
+        let available = total - start;
+        let tooth_frames =
+            FrameCount::new(((0.014 * rate).round().max(16.0) as u64).min(available));
+        let amp_curve = 1.0 - (1.0 - spec.amp_end_scale) * progress;
+        let amp = 0.64 * amp_curve * (0.84 + 0.30 * next_unit_f64(&mut rng)) * velocity;
+        let center_hz = (1_850.0 + 750.0 * next_unit_f64(&mut rng)).min(nyquist * 0.72);
+
+        let wood_noise = noise_band(NoiseBandSpec {
+            center_frequency_hz: center_hz,
+            q: 2.5,
+            damping_rate_per_second: 195.0,
+            seed: spec.noise_seed_base + idx,
+            amplitude: sample_from_f64(amp)?,
+            frames: tooth_frames,
+            sample_rate,
+        })
+        .map_err(|_| GmPresetError::DspFailure)?;
+        let tooth_click = impulse_atom(ImpulseAtomSpec {
+            center_seconds: 0.000_4,
+            sigma_seconds: 0.000_11,
+            amplitude: sample_from_f64(0.32 * amp)?,
+            frames: tooth_frames,
+            sample_rate,
+        })
+        .map_err(|_| GmPresetError::DspFailure)?;
+        let raw_tooth = mix_mono(&[(wood_noise, 1.0), (tooth_click, 1.0)])?;
+        let env = attack_sustain_release_envelope(tooth_frames, sample_rate, 0.000_4, 0.7, 0.002)?;
+        let tooth = control_gain(&raw_tooth, FramePosition::new(0), &env)
+            .map_err(|_| GmPresetError::DspFailure)?;
+        events.push((start as i64, tooth, 1.0));
+
+        // Subtle mid-scrape acceleration then pronounced slowdown toward the end.
+        let mid_accel = -0.004 * (core::f64::consts::PI * progress).sin();
+        let tail_slow = spec.end_slowdown_sec * progress * progress;
+        let jitter = 0.86 + 0.28 * next_unit_f64(&mut rng);
+        let gap = (spec.base_spacing_sec + mid_accel + tail_slow).max(0.012) * jitter;
+        t_sec += gap;
+        idx += 1;
+    }
+
+    mix_positioned_to_len(&events, frames)
+}
+
+/// GM Drum Note 67: **High Agogo**.
+///
+/// # Reference pitch & acoustic target
+/// Higher bell of the Afro-Brazilian double agogo pair, tuned to **`950 Hz`
+/// (`~A#5`)**—forming a paired ~fourth above [`gm_perc_068_low_agogo`]
+/// (`700 Hz`)—using the conical metal bell mode set (`1.00, 1.56, 2.76, 4.18`)
+/// matching melodic [`crate::presets::gm::gm_114_agogo`].
+///
+/// # Synthesis rationale
+/// Strikes a [`modal_bar_strike`] bank at `950 Hz` (`sigma = 55 µs`) with
+/// hollow metallic modes `(1.00, 1.56, 2.76, 4.18) * 950 Hz` and brisk decay
+/// (`16–32 s^-1`).
+pub fn gm_perc_067_high_agogo(
+    velocity: f64,
+    frames: FrameCount,
+    sample_rate: SampleRate,
+) -> Result<AudioBuffer, GmPresetError> {
+    validate_percussion(velocity)?;
+    if let Some(silent) = silence_if_empty_or_zero(velocity, frames)? {
+        return Ok(silent);
+    }
+
+    render_agogo_bell(950.0, 0.000_055, velocity, frames, sample_rate)
+}
+
+/// GM Drum Note 68: **Low Agogo**.
+///
+/// # Reference pitch & acoustic target
+/// Larger, lower bell paired with [`gm_perc_067_high_agogo`] (`950 Hz`), tuned
+/// cleanly to **`700 Hz` (`~F5`)** using the exact same [`modal_bar_strike`]
+/// conical bell partial ratios (`1.00, 1.56, 2.76, 4.18`) as
+/// [`crate::presets::gm::gm_114_agogo`].
+pub fn gm_perc_068_low_agogo(
+    velocity: f64,
+    frames: FrameCount,
+    sample_rate: SampleRate,
+) -> Result<AudioBuffer, GmPresetError> {
+    validate_percussion(velocity)?;
+    if let Some(silent) = silence_if_empty_or_zero(velocity, frames)? {
+        return Ok(silent);
+    }
+
+    render_agogo_bell(700.0, 0.000_065, velocity, frames, sample_rate)
+}
+
+/// GM Drum Note 69: **Cabasa**.
+///
+/// # Reference frequency & acoustic target
+/// Hand-twisted *afuchê* / cabasa: steel-bead chains scraping across a
+/// grooved stainless steel cylinder over **`~0.38 s` (`0.3–0.5 s`)**. Opens
+/// immediately with a crisp bead-chain bite (`< 10 ms` to peak, faster attack
+/// than [`gm_perc_070_maracas`]) followed by a deterministically spaced
+/// dense-to-sparse bead-scrape train centered around **`4.8–7.2 kHz`**.
+///
+/// # Synthesis rationale
+/// Generates a sequence of `8–11 ms` band-passed [`noise_band`] bead scrapes
+/// (`seed = 0x69_CA_BA_5A` via [`next_unit_f64`], noise seeds `6069 + idx`)
+/// starting densely at `t = 0` (`6–11 ms` spacing) and thinning out (`18–26 ms`
+/// spacing) across `0.38 s`, joined via [`mix_positioned_to_len`].
+pub fn gm_perc_069_cabasa(
+    velocity: f64,
+    frames: FrameCount,
+    sample_rate: SampleRate,
+) -> Result<AudioBuffer, GmPresetError> {
+    validate_percussion(velocity)?;
+    if let Some(silent) = silence_if_empty_or_zero(velocity, frames)? {
+        return Ok(silent);
+    }
+
+    let rate = sample_rate.get() as f64;
+    let nyquist = rate / 2.0;
+    let total = frames.get();
+
+    let mut rng = 0x69_CA_BA_5A_u64;
+    let mut events = Vec::with_capacity(32);
+    let mut t_sec = 0.0_f64;
+    let mut idx = 0_u64;
+
+    while t_sec <= 0.38 && idx < 32 {
+        let start = (t_sec * rate).round() as u64;
+        if start >= total {
+            break;
+        }
+        let progress = (t_sec / 0.38).clamp(0.0, 1.0);
+        let available = total - start;
+        let burst_frames =
+            FrameCount::new(((0.010 * rate).round().max(16.0) as u64).min(available));
+        // Strong immediate initial bead bite at t = 0 so peak arrives early before decaying and thinning out.
+        let initial_accent = if idx == 0 { 1.85 } else { 0.85 };
+        let amp = 0.36
+            * initial_accent
+            * (1.0 - 0.55 * progress)
+            * (0.80 + 0.32 * next_unit_f64(&mut rng))
+            * velocity;
+        let center_hz = (4_800.0 + 2_400.0 * next_unit_f64(&mut rng)).min(nyquist * 0.72);
+        let bead_raw = noise_band(NoiseBandSpec {
+            center_frequency_hz: center_hz,
+            q: 1.8,
+            damping_rate_per_second: if idx == 0 { 260.0 } else { 210.0 },
+            seed: 6_069 + idx,
+            amplitude: sample_from_f64(amp)?,
+            frames: burst_frames,
+            sample_rate,
+        })
+        .map_err(|_| GmPresetError::DspFailure)?;
+        let env = attack_sustain_release_envelope(burst_frames, sample_rate, 0.000_5, 0.7, 0.002)?;
+        let bead = control_gain(&bead_raw, FramePosition::new(0), &env)
+            .map_err(|_| GmPresetError::DspFailure)?;
+        events.push((start as i64, bead, 1.0));
+
+        // Leave a clear 10 ms initial separation, then dense bead cluster early -> sparser toward the end.
+        let spacing = if idx == 0 {
+            0.011
+        } else {
+            (0.008 + 0.016 * progress * progress) * (0.75 + 0.50 * next_unit_f64(&mut rng))
+        };
+        t_sec += spacing.max(0.006);
+        idx += 1;
+    }
+
+    mix_positioned_to_len(&events, frames)
+}
+
+/// GM Drum Note 70: **Maracas**.
+///
+/// # Reference frequency & acoustic target
+/// Single gourd maraca forward shake ("shhk!"): dried seeds sweeping inside a
+/// hollow shell produce a cohesive, **soft-attack (`~24 ms` ramp)** high-band
+/// burst (`4.2–12.5 kHz`, `+4.5 dB @ 7.4 kHz`) decaying briskly (`42 s^-1`)
+/// as one unified gesture—peaking distinctly later than [`gm_perc_069_cabasa`].
+pub fn gm_perc_070_maracas(
+    velocity: f64,
+    frames: FrameCount,
+    sample_rate: SampleRate,
+) -> Result<AudioBuffer, GmPresetError> {
+    validate_percussion(velocity)?;
+    if let Some(silent) = silence_if_empty_or_zero(velocity, frames)? {
+        return Ok(silent);
+    }
+
+    let total = usize::try_from(frames.get()).map_err(|_| GmPresetError::Allocation)?;
+    let rate = sample_rate.get() as f64;
+    let nyquist = rate / 2.0;
+
+    let white = seeded_unit_white_noise(2_070, frames)?;
+    let hp = apply_biquad(
+        &white,
+        BiquadKind::HighPass,
+        4_200.0_f64.min(nyquist * 0.70),
+        core::f64::consts::FRAC_1_SQRT_2,
+        0.0,
+        sample_rate,
+    )?;
+    let gourd = apply_biquad(
+        &hp,
+        BiquadKind::Peaking,
+        7_400.0_f64.min(nyquist * 0.74),
+        1.3,
+        4.5,
+        sample_rate,
+    )?;
+    let lp = apply_biquad(
+        &gourd,
+        BiquadKind::LowPass,
+        12_500.0_f64.min(nyquist * 0.78),
+        core::f64::consts::FRAC_1_SQRT_2,
+        0.0,
+        sample_rate,
+    )?;
+
+    // Soft 24 ms seed-rush swell peaking well after Cabasa's initial bite, then brisk decay.
+    let attack_sec = 0.024_f64;
+    let mut env_values = Vec::with_capacity(total);
+    for n in 0..total {
+        let t = n as f64 / rate;
+        let gain = if t < attack_sec {
+            (t / attack_sec).powf(1.35)
+        } else {
+            (-42.0 * (t - attack_sec)).exp()
+        };
+        env_values.push(gain);
+    }
+    let env = ControlSignal::samples(FramePosition::new(0), env_values)
+        .map_err(|_| GmPresetError::DspFailure)?;
+    let burst =
+        control_gain(&lp, FramePosition::new(0), &env).map_err(|_| GmPresetError::DspFailure)?;
+
+    mix_mono(&[(burst, 0.72 * velocity)])
+}
+
+/// GM Drum Note 71: **Short Whistle**.
+///
+/// # Reference pitch & acoustic target
+/// Short referee/samba pea-whistle tweet (~`0.19 s`): piercing **`2.24 kHz`**
+/// sine core amplitude-modulated at **`35 Hz`** (`30–40 Hz` cork-pea rattle)
+/// paired with subtle `2.58 kHz` breath air turbulence (`seed = 2071`).
+pub fn gm_perc_071_short_whistle(
+    velocity: f64,
+    frames: FrameCount,
+    sample_rate: SampleRate,
+) -> Result<AudioBuffer, GmPresetError> {
+    validate_percussion(velocity)?;
+    if let Some(silent) = silence_if_empty_or_zero(velocity, frames)? {
+        return Ok(silent);
+    }
+
+    render_whistle(
+        WhistleSpec {
+            carrier_hz: 2_240.0,
+            duration_seconds: 0.19,
+            attack_seconds: 0.012,
+            release_seconds: 0.045,
+            pea_trill_hz: 35.0,
+            pea_depth: 0.36,
+            noise_seed: 2_071,
+        },
+        velocity,
+        frames,
+        sample_rate,
+    )
+}
+
+/// GM Drum Note 72: **Long Whistle**.
+///
+/// # Reference pitch & acoustic target
+/// Sustained referee/samba pea-whistle blow built identically to
+/// [`gm_perc_071_short_whistle`] (`2.24 kHz` sine + `35 Hz` pea trill +
+/// breath air `seed = 2072`), sustained cleanly out to **`~0.96 s`**.
+pub fn gm_perc_072_long_whistle(
+    velocity: f64,
+    frames: FrameCount,
+    sample_rate: SampleRate,
+) -> Result<AudioBuffer, GmPresetError> {
+    validate_percussion(velocity)?;
+    if let Some(silent) = silence_if_empty_or_zero(velocity, frames)? {
+        return Ok(silent);
+    }
+
+    render_whistle(
+        WhistleSpec {
+            carrier_hz: 2_240.0,
+            duration_seconds: 0.96,
+            attack_seconds: 0.018,
+            release_seconds: 0.100,
+            pea_trill_hz: 35.0,
+            pea_depth: 0.38,
+            noise_seed: 2_072,
+        },
+        velocity,
+        frames,
+        sample_rate,
+    )
+}
+
+/// GM Drum Note 73: **Short Guiro**.
+///
+/// # Reference frequency & acoustic target
+/// Quick forward gourd-ridge scrape over **`~0.30 s`**: deterministic train of
+/// crisp wooden tooth clicks (`1.85–2.60 kHz` [`noise_band`] + `impulse_atom`)
+/// accelerating through the middle of the stroke and easing slightly at finish
+/// (`seed = 0x73_67_55_01`).
+pub fn gm_perc_073_short_guiro(
+    velocity: f64,
+    frames: FrameCount,
+    sample_rate: SampleRate,
+) -> Result<AudioBuffer, GmPresetError> {
+    validate_percussion(velocity)?;
+    if let Some(silent) = silence_if_empty_or_zero(velocity, frames)? {
+        return Ok(silent);
+    }
+
+    render_guiro(
+        GuiroSpec {
+            seed_state: 0x73_67_55_01,
+            noise_seed_base: 7_073,
+            duration_seconds: 0.30,
+            base_spacing_sec: 0.019,
+            end_slowdown_sec: 0.008,
+            max_teeth: 18,
+            amp_end_scale: 0.68,
+        },
+        velocity,
+        frames,
+        sample_rate,
+    )
+}
+
+/// GM Drum Note 74: **Long Guiro**.
+///
+/// # Reference frequency & acoustic target
+/// Extended slow gourd-ridge draw built from the same wooden tooth model as
+/// [`gm_perc_073_short_guiro`] (`1.85–2.60 kHz`), spanning **`~0.88 s`** with
+/// the scrape rate gradually loosening (`18–22 ms -> 42–52 ms`) toward the tail
+/// (`seed = 0x74_67_55_02`).
+pub fn gm_perc_074_long_guiro(
+    velocity: f64,
+    frames: FrameCount,
+    sample_rate: SampleRate,
+) -> Result<AudioBuffer, GmPresetError> {
+    validate_percussion(velocity)?;
+    if let Some(silent) = silence_if_empty_or_zero(velocity, frames)? {
+        return Ok(silent);
+    }
+
+    render_guiro(
+        GuiroSpec {
+            seed_state: 0x74_67_55_02,
+            noise_seed_base: 7_074,
+            duration_seconds: 0.88,
+            base_spacing_sec: 0.021,
+            end_slowdown_sec: 0.032,
+            max_teeth: 34,
+            amp_end_scale: 0.70,
+        },
+        velocity,
+        frames,
+        sample_rate,
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::test_helpers::{rms_slice, sample_rate, spectral_centroid_hz};
@@ -3177,6 +3708,179 @@ mod tests {
         assert!(
             ratio2 > ratio1 * 1.4,
             "expected Ride Cymbal 2 noise ratio ({ratio2:.4}) >> Ride Cymbal 1 ({ratio1:.4})"
+        );
+    }
+
+    #[test]
+    fn all_percussion_series_5_presets_are_bit_deterministic() {
+        let rate = sample_rate();
+        let frames = FrameCount::new(16_384);
+        type PercFn = fn(f64, FrameCount, SampleRate) -> Result<AudioBuffer, GmPresetError>;
+        let fns: [PercFn; 8] = [
+            gm_perc_067_high_agogo,
+            gm_perc_068_low_agogo,
+            gm_perc_069_cabasa,
+            gm_perc_070_maracas,
+            gm_perc_071_short_whistle,
+            gm_perc_072_long_whistle,
+            gm_perc_073_short_guiro,
+            gm_perc_074_long_guiro,
+        ];
+
+        for (idx, preset_fn) in fns.into_iter().enumerate() {
+            let a = preset_fn(0.8, frames, rate).unwrap();
+            let b = preset_fn(0.8, frames, rate).unwrap();
+            assert_eq!(
+                a, b,
+                "Percussion Series 5 index {idx} must be bit-deterministic"
+            );
+        }
+    }
+
+    #[test]
+    fn high_agogo_has_higher_pitch_than_low_agogo() {
+        let rate = sample_rate();
+        let fft_size = 16_384_usize;
+        let frames = FrameCount::new(16_384);
+
+        let high = gm_perc_067_high_agogo(0.8, frames, rate).unwrap();
+        let low = gm_perc_068_low_agogo(0.8, frames, rate).unwrap();
+
+        let dominant_peak_hz = |buf: &AudioBuffer| -> f64 {
+            let spec = spectrum(
+                &PositionedAudio::new(FramePosition::new(0), buf.clone()).unwrap(),
+                rate,
+                0,
+                None,
+                fft_size,
+                AnalysisWindow::PeriodicHann,
+            )
+            .unwrap();
+            let bin_hz = rate.get() as f64 / fft_size as f64;
+            let (peak_bin, _) = spec
+                .magnitudes
+                .iter()
+                .enumerate()
+                .skip(1)
+                .filter(|&(b, _)| (b as f64 * bin_hz) < 1_300.0)
+                .max_by(|a, b| a.1.total_cmp(b.1))
+                .unwrap();
+            peak_bin as f64 * bin_hz
+        };
+
+        let high_f0 = dominant_peak_hz(&high);
+        let low_f0 = dominant_peak_hz(&low);
+        let high_centroid = spectral_centroid_hz(&high, rate, fft_size);
+        let low_centroid = spectral_centroid_hz(&low, rate, fft_size);
+
+        assert!(
+            high_f0 > low_f0 * 1.2 && high_centroid > low_centroid * 1.2,
+            "expected High Agogo (f0={high_f0:.1} Hz, centroid={high_centroid:.1} Hz) > Low Agogo (f0={low_f0:.1} Hz, centroid={low_centroid:.1} Hz)"
+        );
+    }
+
+    #[test]
+    fn long_whistle_sustains_much_longer_than_short_whistle() {
+        let rate = sample_rate();
+        let fs = rate.get() as f64;
+        let frames = FrameCount::new(52_800); // 1.1 s
+
+        let short_w = gm_perc_071_short_whistle(0.8, frames, rate).unwrap();
+        let long_w = gm_perc_072_long_whistle(0.8, frames, rate).unwrap();
+
+        let measure_late_ratio = |buf: &AudioBuffer| -> (f64, f64) {
+            let ch = buf.channel(0).unwrap();
+            let early = rms_slice(&ch[(0.02 * fs) as usize..(0.14 * fs) as usize]);
+            let late = rms_slice(&ch[(0.35 * fs) as usize..(0.85 * fs) as usize]);
+            assert!(early > 0.05);
+            (late, late / early)
+        };
+
+        let (short_late, short_ratio) = measure_late_ratio(&short_w);
+        let (long_late, long_ratio) = measure_late_ratio(&long_w);
+
+        assert!(
+            short_late < 1e-4 && long_late > 0.10 && long_ratio > 0.65,
+            "expected Short Whistle silent past 0.35 s ({short_late:.6}, ratio={short_ratio:.6}) and Long Whistle sustained ({long_late:.4}, ratio={long_ratio:.4})"
+        );
+    }
+
+    #[test]
+    fn guiros_exhibit_many_scrape_onsets_and_long_lasts_longer_than_short() {
+        let rate = sample_rate();
+        let fs = rate.get() as f64;
+        let frames = FrameCount::new(48_000); // 1.0 s
+
+        let short_g = gm_perc_073_short_guiro(0.8, frames, rate).unwrap();
+        let long_g = gm_perc_074_long_guiro(0.8, frames, rate).unwrap();
+
+        let count_onsets = |buf: &AudioBuffer, end_sec: f64| -> usize {
+            let ch = buf.channel(0).unwrap();
+            let hop = (0.005 * fs).round() as usize;
+            let limit = ((end_sec * fs) as usize).min(ch.len());
+            let env: Vec<f64> = ch[..limit].chunks_exact(hop).map(rms_slice).collect();
+            let max_env = env.iter().copied().fold(0.0_f64, f64::max);
+            assert!(max_env > 0.02);
+            let mut onsets = 0_usize;
+            for i in 0..env.len().saturating_sub(1) {
+                let cur = env[i];
+                let prev = if i == 0 { 0.0 } else { env[i - 1] };
+                let next = env[i + 1];
+                if cur > prev * 1.15 && cur >= next && cur > 0.15 * max_env {
+                    onsets += 1;
+                }
+            }
+            onsets
+        };
+
+        let short_onsets = count_onsets(&short_g, 0.34);
+        let long_onsets = count_onsets(&long_g, 0.94);
+
+        let short_tail =
+            rms_slice(&short_g.channel(0).unwrap()[(0.45 * fs) as usize..(0.85 * fs) as usize]);
+        let long_tail =
+            rms_slice(&long_g.channel(0).unwrap()[(0.45 * fs) as usize..(0.85 * fs) as usize]);
+
+        assert!(
+            short_onsets >= 7 && long_onsets >= 15 && long_onsets > short_onsets,
+            "expected many Guiro scrape onsets: short={short_onsets}, long={long_onsets}"
+        );
+        assert!(
+            short_tail < 1e-4 && long_tail > 0.015,
+            "expected Long Guiro to sustain past 0.45 s ({long_tail:.4}) while Short Guiro ends ({short_tail:.6})"
+        );
+    }
+
+    #[test]
+    fn maracas_peaks_later_than_cabasa() {
+        let rate = sample_rate();
+        let fs = rate.get() as f64;
+        let frames = FrameCount::new(24_000); // 0.5 s
+
+        let cabasa = gm_perc_069_cabasa(0.8, frames, rate).unwrap();
+        let maracas = gm_perc_070_maracas(0.8, frames, rate).unwrap();
+
+        let rms_peak_time_ms = |buf: &AudioBuffer| -> f64 {
+            let ch = buf.channel(0).unwrap();
+            let hop = (0.002 * fs).round() as usize; // 2 ms resolution
+            let limit = (0.10 * fs) as usize;
+            let (best_idx, _) = ch[..limit]
+                .chunks_exact(hop)
+                .enumerate()
+                .map(|(idx, slice)| (idx, rms_slice(slice)))
+                .max_by(|a, b| a.1.total_cmp(&b.1))
+                .unwrap();
+            (best_idx as f64 + 0.5) * 2.0
+        };
+
+        let cabasa_peak_ms = rms_peak_time_ms(&cabasa);
+        let maracas_peak_ms = rms_peak_time_ms(&maracas);
+
+        assert!(
+            cabasa_peak_ms <= 8.0
+                && maracas_peak_ms >= 18.0
+                && maracas_peak_ms > cabasa_peak_ms + 12.0,
+            "expected Maracas peak time ({maracas_peak_ms:.1} ms) >> Cabasa ({cabasa_peak_ms:.1} ms)"
         );
     }
 }

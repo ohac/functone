@@ -122,6 +122,11 @@
 //!   [`gm_perc_061_low_bongo`], [`gm_perc_062_mute_hi_conga`],
 //!   [`gm_perc_063_open_hi_conga`], [`gm_perc_064_low_conga`],
 //!   [`gm_perc_065_high_timbale`], [`gm_perc_066_low_timbale`]
+//! - **Drum Kit (Channel 10) — Series 5 (Notes 67–74)**:
+//!   [`gm_perc_067_high_agogo`], [`gm_perc_068_low_agogo`],
+//!   [`gm_perc_069_cabasa`], [`gm_perc_070_maracas`],
+//!   [`gm_perc_071_short_whistle`], [`gm_perc_072_long_whistle`],
+//!   [`gm_perc_073_short_guiro`], [`gm_perc_074_long_guiro`]
 
 mod bass;
 mod brass;
@@ -183,7 +188,9 @@ pub use percussion::{
     gm_perc_057_crash_cymbal_2, gm_perc_058_vibraslap, gm_perc_059_ride_cymbal_2,
     gm_perc_060_hi_bongo, gm_perc_061_low_bongo, gm_perc_062_mute_hi_conga,
     gm_perc_063_open_hi_conga, gm_perc_064_low_conga, gm_perc_065_high_timbale,
-    gm_perc_066_low_timbale,
+    gm_perc_066_low_timbale, gm_perc_067_high_agogo, gm_perc_068_low_agogo, gm_perc_069_cabasa,
+    gm_perc_070_maracas, gm_perc_071_short_whistle, gm_perc_072_long_whistle,
+    gm_perc_073_short_guiro, gm_perc_074_long_guiro,
 };
 pub use percussive::{
     gm_113_tinkle_bell, gm_114_agogo, gm_115_steel_drums, gm_116_woodblock, gm_117_taiko_drum,
@@ -1195,10 +1202,26 @@ pub enum GmPercussionId {
     HighTimbale,
     /// GM Drum Note 66: Low Timbale.
     LowTimbale,
+    /// GM Drum Note 67: High Agogo.
+    HighAgogo,
+    /// GM Drum Note 68: Low Agogo.
+    LowAgogo,
+    /// GM Drum Note 69: Cabasa.
+    Cabasa,
+    /// GM Drum Note 70: Maracas.
+    Maracas,
+    /// GM Drum Note 71: Short Whistle.
+    ShortWhistle,
+    /// GM Drum Note 72: Long Whistle.
+    LongWhistle,
+    /// GM Drum Note 73: Short Guiro.
+    ShortGuiro,
+    /// GM Drum Note 74: Long Guiro.
+    LongGuiro,
 }
 
 /// Complete catalog of all implemented General MIDI Drum Kit percussion presets.
-pub const ALL_GM_PERCUSSION_PRESETS: [GmPercussionId; 32] = [
+pub const ALL_GM_PERCUSSION_PRESETS: [GmPercussionId; 40] = [
     GmPercussionId::AcousticBassDrum,
     GmPercussionId::BassDrum1,
     GmPercussionId::SideStick,
@@ -1231,6 +1254,14 @@ pub const ALL_GM_PERCUSSION_PRESETS: [GmPercussionId; 32] = [
     GmPercussionId::LowConga,
     GmPercussionId::HighTimbale,
     GmPercussionId::LowTimbale,
+    GmPercussionId::HighAgogo,
+    GmPercussionId::LowAgogo,
+    GmPercussionId::Cabasa,
+    GmPercussionId::Maracas,
+    GmPercussionId::ShortWhistle,
+    GmPercussionId::LongWhistle,
+    GmPercussionId::ShortGuiro,
+    GmPercussionId::LongGuiro,
 ];
 
 impl GmPercussionId {
@@ -1269,6 +1300,14 @@ impl GmPercussionId {
             Self::LowConga => 64,
             Self::HighTimbale => 65,
             Self::LowTimbale => 66,
+            Self::HighAgogo => 67,
+            Self::LowAgogo => 68,
+            Self::Cabasa => 69,
+            Self::Maracas => 70,
+            Self::ShortWhistle => 71,
+            Self::LongWhistle => 72,
+            Self::ShortGuiro => 73,
+            Self::LongGuiro => 74,
         }
     }
 
@@ -1307,6 +1346,14 @@ impl GmPercussionId {
             Self::LowConga => "gm_perc_064_low_conga",
             Self::HighTimbale => "gm_perc_065_high_timbale",
             Self::LowTimbale => "gm_perc_066_low_timbale",
+            Self::HighAgogo => "gm_perc_067_high_agogo",
+            Self::LowAgogo => "gm_perc_068_low_agogo",
+            Self::Cabasa => "gm_perc_069_cabasa",
+            Self::Maracas => "gm_perc_070_maracas",
+            Self::ShortWhistle => "gm_perc_071_short_whistle",
+            Self::LongWhistle => "gm_perc_072_long_whistle",
+            Self::ShortGuiro => "gm_perc_073_short_guiro",
+            Self::LongGuiro => "gm_perc_074_long_guiro",
         }
     }
 
@@ -1350,6 +1397,14 @@ impl GmPercussionId {
             Self::LowConga => gm_perc_064_low_conga(velocity, frames, sample_rate),
             Self::HighTimbale => gm_perc_065_high_timbale(velocity, frames, sample_rate),
             Self::LowTimbale => gm_perc_066_low_timbale(velocity, frames, sample_rate),
+            Self::HighAgogo => gm_perc_067_high_agogo(velocity, frames, sample_rate),
+            Self::LowAgogo => gm_perc_068_low_agogo(velocity, frames, sample_rate),
+            Self::Cabasa => gm_perc_069_cabasa(velocity, frames, sample_rate),
+            Self::Maracas => gm_perc_070_maracas(velocity, frames, sample_rate),
+            Self::ShortWhistle => gm_perc_071_short_whistle(velocity, frames, sample_rate),
+            Self::LongWhistle => gm_perc_072_long_whistle(velocity, frames, sample_rate),
+            Self::ShortGuiro => gm_perc_073_short_guiro(velocity, frames, sample_rate),
+            Self::LongGuiro => gm_perc_074_long_guiro(velocity, frames, sample_rate),
         }
     }
 }
@@ -2070,6 +2125,16 @@ mod tests {
                 GmPercussionId::LowConga => gm_perc_064_low_conga(0.8, frames, rate).unwrap(),
                 GmPercussionId::HighTimbale => gm_perc_065_high_timbale(0.8, frames, rate).unwrap(),
                 GmPercussionId::LowTimbale => gm_perc_066_low_timbale(0.8, frames, rate).unwrap(),
+                GmPercussionId::HighAgogo => gm_perc_067_high_agogo(0.8, frames, rate).unwrap(),
+                GmPercussionId::LowAgogo => gm_perc_068_low_agogo(0.8, frames, rate).unwrap(),
+                GmPercussionId::Cabasa => gm_perc_069_cabasa(0.8, frames, rate).unwrap(),
+                GmPercussionId::Maracas => gm_perc_070_maracas(0.8, frames, rate).unwrap(),
+                GmPercussionId::ShortWhistle => {
+                    gm_perc_071_short_whistle(0.8, frames, rate).unwrap()
+                }
+                GmPercussionId::LongWhistle => gm_perc_072_long_whistle(0.8, frames, rate).unwrap(),
+                GmPercussionId::ShortGuiro => gm_perc_073_short_guiro(0.8, frames, rate).unwrap(),
+                GmPercussionId::LongGuiro => gm_perc_074_long_guiro(0.8, frames, rate).unwrap(),
             };
 
             let via_id = preset.render(0.8, frames, rate).unwrap();
@@ -2119,7 +2184,7 @@ mod tests {
         }
 
         assert_eq!(tested, ALL_GM_PERCUSSION_PRESETS.len());
-        assert_eq!(tested, 32);
+        assert_eq!(tested, 40);
     }
 
     #[test]
