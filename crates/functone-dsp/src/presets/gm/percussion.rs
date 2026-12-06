@@ -1,4 +1,4 @@
-//! General MIDI Level 1 Drum Kit (Channel 10) presets (Notes 35–74).
+//! General MIDI Level 1 Drum Kit (Channel 10) presets (Notes 35–81).
 //!
 //! Unlike melodic GM programs (`1–128`), GM percussion voices are assigned to
 //! fixed MIDI drum-map note numbers and therefore accept `(velocity, frames,
@@ -3059,6 +3059,479 @@ pub fn gm_perc_074_long_guiro(
     )
 }
 
+fn render_wood_block_resonance(
+    wood_hz: f64,
+    seed: u64,
+    velocity: f64,
+    frames: FrameCount,
+    sample_rate: SampleRate,
+) -> Result<AudioBuffer, GmPresetError> {
+    let nyquist = sample_rate.get() as f64 / 2.0;
+    let clamped_hz = wood_hz.min(nyquist * 0.75);
+
+    // Matches melodic gm_116_woodblock: band-passed impulse + single cavity ResonatorBank + click noise.
+    let mallet_raw = impulse_atom(ImpulseAtomSpec {
+        center_seconds: 0.000_8,
+        sigma_seconds: 0.000_22,
+        amplitude: sample_from_f64(0.90 * velocity)?,
+        frames,
+        sample_rate,
+    })
+    .map_err(|_| GmPresetError::DspFailure)?;
+    let mallet_bp = apply_biquad(
+        &mallet_raw,
+        BiquadKind::BandPass,
+        clamped_hz,
+        1.4,
+        0.0,
+        sample_rate,
+    )?;
+
+    let cavity = resonator_bank(
+        &mallet_bp,
+        &ResonatorBankSpec {
+            modes: vec![ResonatorMode {
+                frequency_hz: clamped_hz,
+                damping_rate_per_second: 58.0,
+                amplitude: 0.85,
+            }],
+            sample_rate,
+        },
+    )
+    .map_err(|_| GmPresetError::DspFailure)?;
+
+    let stick_click = noise_band(NoiseBandSpec {
+        center_frequency_hz: (2.0 * clamped_hz).min(nyquist * 0.78),
+        q: 2.0,
+        damping_rate_per_second: 140.0,
+        seed,
+        amplitude: sample_from_f64(0.16 * velocity)?,
+        frames,
+        sample_rate,
+    })
+    .map_err(|_| GmPresetError::DspFailure)?;
+
+    mix_mono(&[(cavity, 1.0), (stick_click, 1.0)])
+}
+
+/// Ideal free-free cylindrical bar bending mode ratios `(k_m / k_1)^2`:
+/// `(1.000, 2.7565, 5.4039, 8.933)`.
+const FREE_BAR_TRIANGLE_MODES: [(f64, f64, f64); 4] = [
+    (1.000_0, 1.00, 0.24),
+    (2.756_5, 1.28, 0.28),
+    (5.403_9, 1.62, 0.22),
+    (8.933_0, 2.04, 0.14),
+];
+
+fn render_triangle(
+    fundamental_hz: f64,
+    base_damping: f64,
+    beater_amp: f64,
+    velocity: f64,
+    frames: FrameCount,
+    sample_rate: SampleRate,
+) -> Result<AudioBuffer, GmPresetError> {
+    let nyquist = sample_rate.get() as f64 / 2.0;
+    let mut layers = Vec::with_capacity(FREE_BAR_TRIANGLE_MODES.len() + 1);
+
+    for (ratio, damp_mul, amp) in FREE_BAR_TRIANGLE_MODES {
+        let hz = ratio * fundamental_hz;
+        if hz < nyquist * 0.92 {
+            let partial = damped_sine(DampedSineSpec {
+                frequency_hz: hz,
+                damping_rate_per_second: base_damping * damp_mul,
+                amplitude: sample_from_f64(amp * velocity)?,
+                phase_cycles: 0.0,
+                frames,
+                sample_rate,
+            })
+            .map_err(|_| GmPresetError::DspFailure)?;
+            layers.push((partial, 1.0));
+        }
+    }
+
+    let beater_raw = impulse_atom(ImpulseAtomSpec {
+        center_seconds: 0.000_3,
+        sigma_seconds: 0.000_06,
+        amplitude: sample_from_f64(beater_amp * velocity)?,
+        frames,
+        sample_rate,
+    })
+    .map_err(|_| GmPresetError::DspFailure)?;
+    let beater = apply_biquad(
+        &beater_raw,
+        BiquadKind::HighPass,
+        2_400.0_f64.min(nyquist * 0.70),
+        core::f64::consts::FRAC_1_SQRT_2,
+        0.0,
+        sample_rate,
+    )?;
+    layers.push((beater, 1.0));
+
+    mix_mono(&layers)
+}
+
+/// GM Drum Note 75: **Claves**.
+///
+/// # Reference frequency & acoustic target
+/// Two cylindrical rosewood claves struck cleanly against each other over a
+/// cupped palm cavity: a single tight hardwood resonance at **`2.50 kHz`**
+/// decaying in ~`50 ms` (`damping = 105.0 s^-1`, concentrating `> 99.9%` of
+/// total energy well inside `0.10 s`) plus a crisp dry wood click.
+pub fn gm_perc_075_claves(
+    velocity: f64,
+    frames: FrameCount,
+    sample_rate: SampleRate,
+) -> Result<AudioBuffer, GmPresetError> {
+    validate_percussion(velocity)?;
+    if let Some(silent) = silence_if_empty_or_zero(velocity, frames)? {
+        return Ok(silent);
+    }
+
+    let nyquist = sample_rate.get() as f64 / 2.0;
+    let clave_hz = 2_500.0_f64.min(nyquist * 0.78);
+
+    let strike_raw = impulse_atom(ImpulseAtomSpec {
+        center_seconds: 0.000_4,
+        sigma_seconds: 0.000_10,
+        amplitude: sample_from_f64(0.95 * velocity)?,
+        frames,
+        sample_rate,
+    })
+    .map_err(|_| GmPresetError::DspFailure)?;
+    let strike_bp = apply_biquad(
+        &strike_raw,
+        BiquadKind::BandPass,
+        clave_hz,
+        1.6,
+        0.0,
+        sample_rate,
+    )?;
+
+    // Single crisp 2.5 kHz rosewood bar mode decaying inside ~50 ms (105 s^-1).
+    let wood_ring = resonator_bank(
+        &strike_bp,
+        &ResonatorBankSpec {
+            modes: vec![ResonatorMode {
+                frequency_hz: clave_hz,
+                damping_rate_per_second: 105.0,
+                amplitude: 0.90,
+            }],
+            sample_rate,
+        },
+    )
+    .map_err(|_| GmPresetError::DspFailure)?;
+
+    let click = noise_band(NoiseBandSpec {
+        center_frequency_hz: (2_500.0_f64).min(nyquist * 0.75),
+        q: 2.2,
+        damping_rate_per_second: 180.0,
+        seed: 2_075,
+        amplitude: sample_from_f64(0.18 * velocity)?,
+        frames,
+        sample_rate,
+    })
+    .map_err(|_| GmPresetError::DspFailure)?;
+
+    mix_mono(&[(wood_ring, 1.0), (click, 1.0)])
+}
+
+/// GM Drum Note 76: **Hi Wood Block**.
+///
+/// # Reference frequency & acoustic target
+/// Small hollowed hardwood block resonant at **`1.20 kHz` (`~D6`)**—higher
+/// than [`gm_perc_077_low_wood_block`] (`800 Hz`)—constructed identically to
+/// melodic [`crate::presets::gm::gm_116_woodblock`] via a band-passed mallet
+/// [`impulse_atom`] into a `58 s^-1` single-cavity [`resonator_bank`] plus
+/// trace stick noise (`seed = 2076`).
+pub fn gm_perc_076_hi_wood_block(
+    velocity: f64,
+    frames: FrameCount,
+    sample_rate: SampleRate,
+) -> Result<AudioBuffer, GmPresetError> {
+    validate_percussion(velocity)?;
+    if let Some(silent) = silence_if_empty_or_zero(velocity, frames)? {
+        return Ok(silent);
+    }
+
+    render_wood_block_resonance(1_200.0, 2_076, velocity, frames, sample_rate)
+}
+
+/// GM Drum Note 77: **Low Wood Block**.
+///
+/// # Reference frequency & acoustic target
+/// Larger hollowed hardwood block built identically to
+/// [`gm_perc_076_hi_wood_block`] and [`crate::presets::gm::gm_116_woodblock`],
+/// tuned down cleanly to **`800 Hz` (`~G5`)** (`58 s^-1` cavity decay, `seed
+/// = 2077`).
+pub fn gm_perc_077_low_wood_block(
+    velocity: f64,
+    frames: FrameCount,
+    sample_rate: SampleRate,
+) -> Result<AudioBuffer, GmPresetError> {
+    validate_percussion(velocity)?;
+    if let Some(silent) = silence_if_empty_or_zero(velocity, frames)? {
+        return Ok(silent);
+    }
+
+    render_wood_block_resonance(800.0, 2_077, velocity, frames, sample_rate)
+}
+
+/// GM Drum Note 78: **Mute Cuica**.
+///
+/// # Reference pitch & acoustic target
+/// Samba friction drum damped by hand thumb pressure: short compressed **"kyu!"**
+/// downward pitch glide from **`315 Hz` down to `235 Hz`** over `85 ms` (`24
+/// s^-1` damping), giving a compact ~`80 Hz` frequency drop and brief
+/// dampened stick friction tail (`seed = 2078`).
+pub fn gm_perc_078_mute_cuica(
+    velocity: f64,
+    frames: FrameCount,
+    sample_rate: SampleRate,
+) -> Result<AudioBuffer, GmPresetError> {
+    validate_percussion(velocity)?;
+    if let Some(silent) = silence_if_empty_or_zero(velocity, frames)? {
+        return Ok(silent);
+    }
+
+    let rate = sample_rate.get() as f64;
+    let nyquist = rate / 2.0;
+    let chirp_frames = FrameCount::new(((0.090 * rate).round().max(16.0) as u64).min(frames.get()));
+
+    let squeak_raw = chirplet(ChirpletSpec {
+        start_frequency_hz: 315.0_f64.min(nyquist * 0.85),
+        end_frequency_hz: 235.0_f64.min(nyquist * 0.85),
+        damping_rate_per_second: 24.0,
+        amplitude: sample_from_f64(0.66 * velocity)?,
+        phase_cycles: 0.0,
+        frames: chirp_frames,
+        sample_rate,
+    })
+    .map_err(|_| GmPresetError::DspFailure)?;
+    let env = attack_sustain_release_envelope(chirp_frames, sample_rate, 0.005, 1.0, 0.025)?;
+    let squeak = control_gain(&squeak_raw, FramePosition::new(0), &env)
+        .map_err(|_| GmPresetError::DspFailure)?;
+
+    let rub_noise = noise_band(NoiseBandSpec {
+        center_frequency_hz: 620.0_f64.min(nyquist * 0.70),
+        q: 1.6,
+        damping_rate_per_second: 85.0,
+        seed: 2_078,
+        amplitude: sample_from_f64(0.06 * velocity)?,
+        frames: chirp_frames,
+        sample_rate,
+    })
+    .map_err(|_| GmPresetError::DspFailure)?;
+
+    mix_positioned_to_len(&[(0, squeak, 1.0), (0, rub_noise, 1.0)], frames)
+}
+
+/// GM Drum Note 79: **Open Cuica**.
+///
+/// # Reference pitch & acoustic target
+/// Expressive open-headed cuíca friction cry (**`~0.38 s`**): a smooth,
+/// phase-continuous [`chirplet`] pitch contour bending **upward (`280 ->
+/// 560 Hz`), swooping down (`560 -> 250 Hz`), and Inflecting gently up (`250
+/// -> 340 Hz`)** paired with subtle bamboo-stick friction air (`seed = 2079`)—
+/// yielding a `> 3x` wider frequency excursion and much longer ring than
+/// [`gm_perc_078_mute_cuica`].
+pub fn gm_perc_079_open_cuica(
+    velocity: f64,
+    frames: FrameCount,
+    sample_rate: SampleRate,
+) -> Result<AudioBuffer, GmPresetError> {
+    validate_percussion(velocity)?;
+    if let Some(silent) = silence_if_empty_or_zero(velocity, frames)? {
+        return Ok(silent);
+    }
+
+    let rate = sample_rate.get() as f64;
+    let nyquist = rate / 2.0;
+    let total = frames.get();
+
+    // Three phase-continuous chirplet segments: rise (110 ms), deep drop (150 ms), inflection (120 ms).
+    const SEGMENTS: [(f64, f64, f64, f64); 3] = [
+        (0.110, 280.0, 560.0, 1.2),
+        (0.150, 560.0, 250.0, 2.2),
+        (0.120, 250.0, 340.0, 7.5),
+    ];
+
+    let mut events = Vec::with_capacity(4);
+    let mut cursor = 0_u64;
+    let mut phase = 0.0_f64;
+    let mut amp = 0.64 * velocity;
+
+    for (idx, &(dur_sec, f_start, f_end, damp)) in SEGMENTS.iter().enumerate() {
+        if cursor >= total {
+            break;
+        }
+        let seg_frames_u64 = ((dur_sec * rate).round().max(8.0) as u64).min(total - cursor);
+        let seg_dur = seg_frames_u64 as f64 / rate;
+        let seg_raw = chirplet(ChirpletSpec {
+            start_frequency_hz: f_start.min(nyquist * 0.85),
+            end_frequency_hz: f_end.min(nyquist * 0.85),
+            damping_rate_per_second: damp,
+            amplitude: sample_from_f64(amp)?,
+            phase_cycles: phase,
+            frames: FrameCount::new(seg_frames_u64),
+            sample_rate,
+        })
+        .map_err(|_| GmPresetError::DspFailure)?;
+
+        let seg_buf = if idx == 0 {
+            let env = attack_sustain_release_envelope(
+                FrameCount::new(seg_frames_u64),
+                sample_rate,
+                0.010,
+                1.0,
+                0.0,
+            )?;
+            control_gain(&seg_raw, FramePosition::new(0), &env)
+                .map_err(|_| GmPresetError::DspFailure)?
+        } else if idx + 1 == SEGMENTS.len() || cursor + seg_frames_u64 >= total {
+            let env = attack_sustain_release_envelope(
+                FrameCount::new(seg_frames_u64),
+                sample_rate,
+                0.0,
+                1.0,
+                0.035_f64.min(0.45 * seg_dur),
+            )?;
+            control_gain(&seg_raw, FramePosition::new(0), &env)
+                .map_err(|_| GmPresetError::DspFailure)?
+        } else {
+            seg_raw
+        };
+        events.push((cursor as i64, seg_buf, 1.0));
+
+        phase = (phase + 0.5 * (f_start + f_end) * seg_dur).rem_euclid(1.0);
+        amp *= (-damp * seg_dur).exp();
+        cursor += seg_frames_u64;
+    }
+
+    let friction_frames = FrameCount::new(cursor.max(1));
+    let friction_raw = noise_band(NoiseBandSpec {
+        center_frequency_hz: 680.0_f64.min(nyquist * 0.70),
+        q: 1.5,
+        damping_rate_per_second: 14.0,
+        seed: 2_079,
+        amplitude: sample_from_f64(0.05 * velocity)?,
+        frames: friction_frames,
+        sample_rate,
+    })
+    .map_err(|_| GmPresetError::DspFailure)?;
+    let friction_env =
+        attack_sustain_release_envelope(friction_frames, sample_rate, 0.010, 1.0, 0.040)?;
+    let friction = control_gain(&friction_raw, FramePosition::new(0), &friction_env)
+        .map_err(|_| GmPresetError::DspFailure)?;
+    events.push((0, friction, 1.0));
+
+    mix_positioned_to_len(&events, frames)
+}
+
+/// GM Drum Note 80: **Mute Triangle**.
+///
+/// # Reference frequency & acoustic target
+/// Orchestral bent steel bar held damped in the player's hand: emits free-free
+/// Euler–Bernoulli flexural bar modes in **`1 : 2.7565 : 5.4039 (: 8.933)`**
+/// ratio (`k_m L ≈ 4.730, 7.853, 10.996, 14.137`, frequency scaling as
+/// `(k_m L)^2`), anchored at **`1.18 kHz`** (`1180, 3253, 6377, 10541 Hz`)
+/// with steep hand damping (**`42 s^-1`** base rate, vanishing within ~`0.1 s`).
+pub fn gm_perc_080_mute_triangle(
+    velocity: f64,
+    frames: FrameCount,
+    sample_rate: SampleRate,
+) -> Result<AudioBuffer, GmPresetError> {
+    validate_percussion(velocity)?;
+    if let Some(silent) = silence_if_empty_or_zero(velocity, frames)? {
+        return Ok(silent);
+    }
+
+    render_triangle(1_180.0, 42.0, 0.14, velocity, frames, sample_rate)
+}
+
+/// GM Drum Note 81: **Open Triangle**.
+///
+/// # Reference frequency & acoustic target
+/// Suspended un-damped steel triangle sharing the exact same free-free bar
+/// flexural mode spectrum (`1 : 2.7565 : 5.4039 : 8.933` from `1.18 kHz`) as
+/// [`gm_perc_080_mute_triangle`], sustained with crisp crystalline decay
+/// (**`1.45 s^-1`** base rate -> clear shimmering ring beyond `1.5 s`).
+pub fn gm_perc_081_open_triangle(
+    velocity: f64,
+    frames: FrameCount,
+    sample_rate: SampleRate,
+) -> Result<AudioBuffer, GmPresetError> {
+    validate_percussion(velocity)?;
+    if let Some(silent) = silence_if_empty_or_zero(velocity, frames)? {
+        return Ok(silent);
+    }
+
+    render_triangle(1_180.0, 1.45, 0.16, velocity, frames, sample_rate)
+}
+
+/// Dispatches any standard General MIDI Level 1 Drum Kit note number (`35..=81`)
+/// to its corresponding `gm_perc_0XX_*` renderer.
+///
+/// Returns [`GmPresetError::InvalidPercussionNote`] for note numbers outside
+/// `35..=81`.
+pub fn gm_percussion_note(
+    note: u8,
+    velocity: f64,
+    frames: FrameCount,
+    sample_rate: SampleRate,
+) -> Result<AudioBuffer, GmPresetError> {
+    match note {
+        35 => gm_perc_035_acoustic_bass_drum(velocity, frames, sample_rate),
+        36 => gm_perc_036_bass_drum_1(velocity, frames, sample_rate),
+        37 => gm_perc_037_side_stick(velocity, frames, sample_rate),
+        38 => gm_perc_038_acoustic_snare(velocity, frames, sample_rate),
+        39 => gm_perc_039_hand_clap(velocity, frames, sample_rate),
+        40 => gm_perc_040_electric_snare(velocity, frames, sample_rate),
+        41 => gm_perc_041_low_floor_tom(velocity, frames, sample_rate),
+        42 => gm_perc_042_closed_hi_hat(velocity, frames, sample_rate),
+        43 => gm_perc_043_high_floor_tom(velocity, frames, sample_rate),
+        44 => gm_perc_044_pedal_hi_hat(velocity, frames, sample_rate),
+        45 => gm_perc_045_low_tom(velocity, frames, sample_rate),
+        46 => gm_perc_046_open_hi_hat(velocity, frames, sample_rate),
+        47 => gm_perc_047_low_mid_tom(velocity, frames, sample_rate),
+        48 => gm_perc_048_hi_mid_tom(velocity, frames, sample_rate),
+        49 => gm_perc_049_crash_cymbal_1(velocity, frames, sample_rate),
+        50 => gm_perc_050_high_tom(velocity, frames, sample_rate),
+        51 => gm_perc_051_ride_cymbal_1(velocity, frames, sample_rate),
+        52 => gm_perc_052_chinese_cymbal(velocity, frames, sample_rate),
+        53 => gm_perc_053_ride_bell(velocity, frames, sample_rate),
+        54 => gm_perc_054_tambourine(velocity, frames, sample_rate),
+        55 => gm_perc_055_splash_cymbal(velocity, frames, sample_rate),
+        56 => gm_perc_056_cowbell(velocity, frames, sample_rate),
+        57 => gm_perc_057_crash_cymbal_2(velocity, frames, sample_rate),
+        58 => gm_perc_058_vibraslap(velocity, frames, sample_rate),
+        59 => gm_perc_059_ride_cymbal_2(velocity, frames, sample_rate),
+        60 => gm_perc_060_hi_bongo(velocity, frames, sample_rate),
+        61 => gm_perc_061_low_bongo(velocity, frames, sample_rate),
+        62 => gm_perc_062_mute_hi_conga(velocity, frames, sample_rate),
+        63 => gm_perc_063_open_hi_conga(velocity, frames, sample_rate),
+        64 => gm_perc_064_low_conga(velocity, frames, sample_rate),
+        65 => gm_perc_065_high_timbale(velocity, frames, sample_rate),
+        66 => gm_perc_066_low_timbale(velocity, frames, sample_rate),
+        67 => gm_perc_067_high_agogo(velocity, frames, sample_rate),
+        68 => gm_perc_068_low_agogo(velocity, frames, sample_rate),
+        69 => gm_perc_069_cabasa(velocity, frames, sample_rate),
+        70 => gm_perc_070_maracas(velocity, frames, sample_rate),
+        71 => gm_perc_071_short_whistle(velocity, frames, sample_rate),
+        72 => gm_perc_072_long_whistle(velocity, frames, sample_rate),
+        73 => gm_perc_073_short_guiro(velocity, frames, sample_rate),
+        74 => gm_perc_074_long_guiro(velocity, frames, sample_rate),
+        75 => gm_perc_075_claves(velocity, frames, sample_rate),
+        76 => gm_perc_076_hi_wood_block(velocity, frames, sample_rate),
+        77 => gm_perc_077_low_wood_block(velocity, frames, sample_rate),
+        78 => gm_perc_078_mute_cuica(velocity, frames, sample_rate),
+        79 => gm_perc_079_open_cuica(velocity, frames, sample_rate),
+        80 => gm_perc_080_mute_triangle(velocity, frames, sample_rate),
+        81 => gm_perc_081_open_triangle(velocity, frames, sample_rate),
+        _ => Err(GmPresetError::InvalidPercussionNote),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::test_helpers::{rms_slice, sample_rate, spectral_centroid_hz};
@@ -3881,6 +4354,222 @@ mod tests {
                 && maracas_peak_ms >= 18.0
                 && maracas_peak_ms > cabasa_peak_ms + 12.0,
             "expected Maracas peak time ({maracas_peak_ms:.1} ms) >> Cabasa ({cabasa_peak_ms:.1} ms)"
+        );
+    }
+
+    #[test]
+    fn all_percussion_series_6_presets_are_bit_deterministic() {
+        let rate = sample_rate();
+        let frames = FrameCount::new(16_384);
+        type PercFn = fn(f64, FrameCount, SampleRate) -> Result<AudioBuffer, GmPresetError>;
+        let fns: [PercFn; 7] = [
+            gm_perc_075_claves,
+            gm_perc_076_hi_wood_block,
+            gm_perc_077_low_wood_block,
+            gm_perc_078_mute_cuica,
+            gm_perc_079_open_cuica,
+            gm_perc_080_mute_triangle,
+            gm_perc_081_open_triangle,
+        ];
+
+        for (idx, preset_fn) in fns.into_iter().enumerate() {
+            let a = preset_fn(0.8, frames, rate).unwrap();
+            let b = preset_fn(0.8, frames, rate).unwrap();
+            assert_eq!(
+                a, b,
+                "Percussion Series 6 index {idx} must be bit-deterministic"
+            );
+        }
+    }
+
+    #[test]
+    fn open_triangle_decays_much_slower_than_mute_triangle() {
+        let rate = sample_rate();
+        let fs = rate.get() as f64;
+        let frames = FrameCount::new(48_000); // 1.0 s
+
+        let muted = gm_perc_080_mute_triangle(0.8, frames, rate).unwrap();
+        let open = gm_perc_081_open_triangle(0.8, frames, rate).unwrap();
+
+        let late_to_early = |buf: &AudioBuffer| -> f64 {
+            let ch = buf.channel(0).unwrap();
+            let early = rms_slice(&ch[..(0.03 * fs) as usize]);
+            let late = rms_slice(&ch[(0.20 * fs) as usize..(0.80 * fs) as usize]);
+            assert!(early > 0.0);
+            late / early
+        };
+
+        let mute_ratio = late_to_early(&muted);
+        let open_ratio = late_to_early(&open);
+
+        assert!(
+            mute_ratio < 1e-3 && open_ratio > 0.35 && open_ratio > mute_ratio * 200.0,
+            "expected Open Triangle decay ratio ({open_ratio:.4}) >> Mute Triangle ({mute_ratio:.6})"
+        );
+    }
+
+    #[test]
+    fn claves_concentrates_nearly_all_energy_within_100ms() {
+        let rate = sample_rate();
+        let fs = rate.get() as f64;
+        let frames = FrameCount::new(19_200); // 0.4 s
+
+        let claves = gm_perc_075_claves(0.8, frames, rate).unwrap();
+        let ch = claves.channel(0).unwrap();
+
+        let split_100ms = (0.100 * fs).round() as usize;
+        let energy = |slice: &[Sample]| -> f64 {
+            slice
+                .iter()
+                .map(|s| {
+                    let v = s.to_f64();
+                    v * v
+                })
+                .sum()
+        };
+
+        let early = energy(&ch[..split_100ms]);
+        let total = energy(ch);
+        assert!(total > 0.0);
+        let frac = early / total;
+
+        assert!(
+            frac > 0.999,
+            "expected Claves energy within first 0.1 s ({frac:.6}) > 99.9%"
+        );
+    }
+
+    #[test]
+    fn open_cuica_has_wider_pitch_excursion_than_mute_cuica() {
+        let rate = sample_rate();
+        let fs = rate.get() as f64;
+        let frames = FrameCount::new(24_000); // 0.5 s
+
+        let mute = gm_perc_078_mute_cuica(0.8, frames, rate).unwrap();
+        let open = gm_perc_079_open_cuica(0.8, frames, rate).unwrap();
+
+        // Measure instantaneous pitch span across active frames via zero-crossings in 12 ms hops.
+        let measure_inst_freq_span = |buf: &AudioBuffer| -> f64 {
+            let lp = apply_biquad(
+                buf,
+                BiquadKind::LowPass,
+                750.0,
+                core::f64::consts::FRAC_1_SQRT_2,
+                0.0,
+                rate,
+            )
+            .unwrap();
+            let ch = lp.channel(0).unwrap();
+            let peak_rms = ch
+                .chunks_exact((0.012 * fs) as usize)
+                .map(rms_slice)
+                .fold(0.0_f64, f64::max);
+            assert!(peak_rms > 0.01);
+
+            let win = (0.016 * fs) as usize;
+            let step = (0.008 * fs) as usize;
+            let mut min_hz = f64::INFINITY;
+            let mut max_hz = 0.0_f64;
+
+            for start in (0..ch.len().saturating_sub(win)).step_by(step) {
+                let slice = &ch[start..start + win];
+                if rms_slice(slice) < peak_rms * 0.20 {
+                    continue;
+                }
+                let mut crossings = Vec::new();
+                for i in 0..slice.len() - 1 {
+                    let a = slice[i].to_f64();
+                    let b = slice[i + 1].to_f64();
+                    if a <= 0.0 && b > 0.0 {
+                        let frac = -a / (b - a);
+                        crossings.push((i as f64 + frac) / fs);
+                    }
+                }
+                if crossings.len() >= 3 {
+                    let avg_period = (crossings.last().unwrap() - crossings.first().unwrap())
+                        / (crossings.len() - 1) as f64;
+                    let hz = 1.0 / avg_period;
+                    min_hz = min_hz.min(hz);
+                    max_hz = max_hz.max(hz);
+                }
+            }
+            assert!(max_hz > min_hz);
+            max_hz - min_hz
+        };
+
+        let mute_span = measure_inst_freq_span(&mute);
+        let open_span = measure_inst_freq_span(&open);
+
+        assert!(
+            open_span > mute_span * 2.0 && open_span > 180.0,
+            "expected Open Cuica instantaneous pitch excursion ({open_span:.1} Hz) >> Mute Cuica ({mute_span:.1} Hz)"
+        );
+    }
+
+    #[test]
+    fn hi_wood_block_resonates_higher_than_low_wood_block() {
+        let rate = sample_rate();
+        let fft_size = 16_384_usize;
+        let frames = FrameCount::new(16_384);
+
+        let hi = gm_perc_076_hi_wood_block(0.8, frames, rate).unwrap();
+        let lo = gm_perc_077_low_wood_block(0.8, frames, rate).unwrap();
+
+        let peak_hz = |buf: &AudioBuffer| -> f64 {
+            let spec = spectrum(
+                &PositionedAudio::new(FramePosition::new(0), buf.clone()).unwrap(),
+                rate,
+                0,
+                None,
+                fft_size,
+                AnalysisWindow::PeriodicHann,
+            )
+            .unwrap();
+            let bin_hz = rate.get() as f64 / fft_size as f64;
+            let (bin, _) = spec
+                .magnitudes
+                .iter()
+                .enumerate()
+                .skip(1)
+                .max_by(|a, b| a.1.total_cmp(b.1))
+                .unwrap();
+            bin as f64 * bin_hz
+        };
+
+        let hi_hz = peak_hz(&hi);
+        let lo_hz = peak_hz(&lo);
+
+        assert!(
+            hi_hz > 1_100.0 && lo_hz > 720.0 && lo_hz < 880.0 && hi_hz > lo_hz * 1.35,
+            "expected Hi Wood Block resonance ({hi_hz:.1} Hz) >> Low Wood Block ({lo_hz:.1} Hz)"
+        );
+    }
+
+    #[test]
+    fn percussion_dispatcher_matches_direct_voices_and_rejects_out_of_range_notes() {
+        let rate = sample_rate();
+        let frames = FrameCount::new(12_000);
+
+        assert_eq!(
+            gm_percussion_note(35, 0.8, frames, rate).unwrap(),
+            gm_perc_035_acoustic_bass_drum(0.8, frames, rate).unwrap()
+        );
+        assert_eq!(
+            gm_percussion_note(49, 0.8, frames, rate).unwrap(),
+            gm_perc_049_crash_cymbal_1(0.8, frames, rate).unwrap()
+        );
+        assert_eq!(
+            gm_percussion_note(81, 0.8, frames, rate).unwrap(),
+            gm_perc_081_open_triangle(0.8, frames, rate).unwrap()
+        );
+
+        assert_eq!(
+            gm_percussion_note(34, 0.8, frames, rate),
+            Err(GmPresetError::InvalidPercussionNote)
+        );
+        assert_eq!(
+            gm_percussion_note(82, 0.8, frames, rate),
+            Err(GmPresetError::InvalidPercussionNote)
         );
     }
 }

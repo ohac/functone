@@ -127,6 +127,11 @@
 //!   [`gm_perc_069_cabasa`], [`gm_perc_070_maracas`],
 //!   [`gm_perc_071_short_whistle`], [`gm_perc_072_long_whistle`],
 //!   [`gm_perc_073_short_guiro`], [`gm_perc_074_long_guiro`]
+//! - **Drum Kit (Channel 10) — Series 6 (Notes 75–81) & Dispatcher**:
+//!   [`gm_perc_075_claves`], [`gm_perc_076_hi_wood_block`],
+//!   [`gm_perc_077_low_wood_block`], [`gm_perc_078_mute_cuica`],
+//!   [`gm_perc_079_open_cuica`], [`gm_perc_080_mute_triangle`],
+//!   [`gm_perc_081_open_triangle`], [`gm_percussion_note`]
 
 mod bass;
 mod brass;
@@ -190,7 +195,9 @@ pub use percussion::{
     gm_perc_063_open_hi_conga, gm_perc_064_low_conga, gm_perc_065_high_timbale,
     gm_perc_066_low_timbale, gm_perc_067_high_agogo, gm_perc_068_low_agogo, gm_perc_069_cabasa,
     gm_perc_070_maracas, gm_perc_071_short_whistle, gm_perc_072_long_whistle,
-    gm_perc_073_short_guiro, gm_perc_074_long_guiro,
+    gm_perc_073_short_guiro, gm_perc_074_long_guiro, gm_perc_075_claves, gm_perc_076_hi_wood_block,
+    gm_perc_077_low_wood_block, gm_perc_078_mute_cuica, gm_perc_079_open_cuica,
+    gm_perc_080_mute_triangle, gm_perc_081_open_triangle, gm_percussion_note,
 };
 pub use percussive::{
     gm_113_tinkle_bell, gm_114_agogo, gm_115_steel_drums, gm_116_woodblock, gm_117_taiko_drum,
@@ -243,6 +250,8 @@ pub enum GmPresetError {
     InvalidFrequency,
     /// Velocity must be finite and within `[0.0, 1.0]`.
     InvalidVelocity,
+    /// Percussion MIDI note number must fall within the GM Level 1 Drum Kit map (`35..=81`).
+    InvalidPercussionNote,
     /// Output buffer allocation or frame-count conversion failed.
     Allocation,
     /// An underlying `functone-dsp` operation failed for the given parameters.
@@ -1218,10 +1227,24 @@ pub enum GmPercussionId {
     ShortGuiro,
     /// GM Drum Note 74: Long Guiro.
     LongGuiro,
+    /// GM Drum Note 75: Claves.
+    Claves,
+    /// GM Drum Note 76: Hi Wood Block.
+    HiWoodBlock,
+    /// GM Drum Note 77: Low Wood Block.
+    LowWoodBlock,
+    /// GM Drum Note 78: Mute Cuica.
+    MuteCuica,
+    /// GM Drum Note 79: Open Cuica.
+    OpenCuica,
+    /// GM Drum Note 80: Mute Triangle.
+    MuteTriangle,
+    /// GM Drum Note 81: Open Triangle.
+    OpenTriangle,
 }
 
-/// Complete catalog of all implemented General MIDI Drum Kit percussion presets.
-pub const ALL_GM_PERCUSSION_PRESETS: [GmPercussionId; 40] = [
+/// Complete catalog of all 47 General MIDI Level 1 Drum Kit percussion presets (`35..=81`).
+pub const ALL_GM_PERCUSSION_PRESETS: [GmPercussionId; 47] = [
     GmPercussionId::AcousticBassDrum,
     GmPercussionId::BassDrum1,
     GmPercussionId::SideStick,
@@ -1262,9 +1285,70 @@ pub const ALL_GM_PERCUSSION_PRESETS: [GmPercussionId; 40] = [
     GmPercussionId::LongWhistle,
     GmPercussionId::ShortGuiro,
     GmPercussionId::LongGuiro,
+    GmPercussionId::Claves,
+    GmPercussionId::HiWoodBlock,
+    GmPercussionId::LowWoodBlock,
+    GmPercussionId::MuteCuica,
+    GmPercussionId::OpenCuica,
+    GmPercussionId::MuteTriangle,
+    GmPercussionId::OpenTriangle,
 ];
 
 impl GmPercussionId {
+    /// Converts a MIDI Channel 10 note number (`35..=81`) to its [`GmPercussionId`].
+    pub const fn from_note_number(note: u8) -> Option<Self> {
+        match note {
+            35 => Some(Self::AcousticBassDrum),
+            36 => Some(Self::BassDrum1),
+            37 => Some(Self::SideStick),
+            38 => Some(Self::AcousticSnare),
+            39 => Some(Self::HandClap),
+            40 => Some(Self::ElectricSnare),
+            41 => Some(Self::LowFloorTom),
+            42 => Some(Self::ClosedHiHat),
+            43 => Some(Self::HighFloorTom),
+            44 => Some(Self::PedalHiHat),
+            45 => Some(Self::LowTom),
+            46 => Some(Self::OpenHiHat),
+            47 => Some(Self::LowMidTom),
+            48 => Some(Self::HiMidTom),
+            49 => Some(Self::CrashCymbal1),
+            50 => Some(Self::HighTom),
+            51 => Some(Self::RideCymbal1),
+            52 => Some(Self::ChineseCymbal),
+            53 => Some(Self::RideBell),
+            54 => Some(Self::Tambourine),
+            55 => Some(Self::SplashCymbal),
+            56 => Some(Self::Cowbell),
+            57 => Some(Self::CrashCymbal2),
+            58 => Some(Self::Vibraslap),
+            59 => Some(Self::RideCymbal2),
+            60 => Some(Self::HiBongo),
+            61 => Some(Self::LowBongo),
+            62 => Some(Self::MuteHiConga),
+            63 => Some(Self::OpenHiConga),
+            64 => Some(Self::LowConga),
+            65 => Some(Self::HighTimbale),
+            66 => Some(Self::LowTimbale),
+            67 => Some(Self::HighAgogo),
+            68 => Some(Self::LowAgogo),
+            69 => Some(Self::Cabasa),
+            70 => Some(Self::Maracas),
+            71 => Some(Self::ShortWhistle),
+            72 => Some(Self::LongWhistle),
+            73 => Some(Self::ShortGuiro),
+            74 => Some(Self::LongGuiro),
+            75 => Some(Self::Claves),
+            76 => Some(Self::HiWoodBlock),
+            77 => Some(Self::LowWoodBlock),
+            78 => Some(Self::MuteCuica),
+            79 => Some(Self::OpenCuica),
+            80 => Some(Self::MuteTriangle),
+            81 => Some(Self::OpenTriangle),
+            _ => None,
+        }
+    }
+
     /// Standard MIDI Channel 10 note number (`35..=81`).
     pub const fn note_number(self) -> u8 {
         match self {
@@ -1308,6 +1392,13 @@ impl GmPercussionId {
             Self::LongWhistle => 72,
             Self::ShortGuiro => 73,
             Self::LongGuiro => 74,
+            Self::Claves => 75,
+            Self::HiWoodBlock => 76,
+            Self::LowWoodBlock => 77,
+            Self::MuteCuica => 78,
+            Self::OpenCuica => 79,
+            Self::MuteTriangle => 80,
+            Self::OpenTriangle => 81,
         }
     }
 
@@ -1354,6 +1445,13 @@ impl GmPercussionId {
             Self::LongWhistle => "gm_perc_072_long_whistle",
             Self::ShortGuiro => "gm_perc_073_short_guiro",
             Self::LongGuiro => "gm_perc_074_long_guiro",
+            Self::Claves => "gm_perc_075_claves",
+            Self::HiWoodBlock => "gm_perc_076_hi_wood_block",
+            Self::LowWoodBlock => "gm_perc_077_low_wood_block",
+            Self::MuteCuica => "gm_perc_078_mute_cuica",
+            Self::OpenCuica => "gm_perc_079_open_cuica",
+            Self::MuteTriangle => "gm_perc_080_mute_triangle",
+            Self::OpenTriangle => "gm_perc_081_open_triangle",
         }
     }
 
@@ -1364,48 +1462,7 @@ impl GmPercussionId {
         frames: FrameCount,
         sample_rate: SampleRate,
     ) -> Result<AudioBuffer, GmPresetError> {
-        match self {
-            Self::AcousticBassDrum => gm_perc_035_acoustic_bass_drum(velocity, frames, sample_rate),
-            Self::BassDrum1 => gm_perc_036_bass_drum_1(velocity, frames, sample_rate),
-            Self::SideStick => gm_perc_037_side_stick(velocity, frames, sample_rate),
-            Self::AcousticSnare => gm_perc_038_acoustic_snare(velocity, frames, sample_rate),
-            Self::HandClap => gm_perc_039_hand_clap(velocity, frames, sample_rate),
-            Self::ElectricSnare => gm_perc_040_electric_snare(velocity, frames, sample_rate),
-            Self::LowFloorTom => gm_perc_041_low_floor_tom(velocity, frames, sample_rate),
-            Self::ClosedHiHat => gm_perc_042_closed_hi_hat(velocity, frames, sample_rate),
-            Self::HighFloorTom => gm_perc_043_high_floor_tom(velocity, frames, sample_rate),
-            Self::PedalHiHat => gm_perc_044_pedal_hi_hat(velocity, frames, sample_rate),
-            Self::LowTom => gm_perc_045_low_tom(velocity, frames, sample_rate),
-            Self::OpenHiHat => gm_perc_046_open_hi_hat(velocity, frames, sample_rate),
-            Self::LowMidTom => gm_perc_047_low_mid_tom(velocity, frames, sample_rate),
-            Self::HiMidTom => gm_perc_048_hi_mid_tom(velocity, frames, sample_rate),
-            Self::CrashCymbal1 => gm_perc_049_crash_cymbal_1(velocity, frames, sample_rate),
-            Self::HighTom => gm_perc_050_high_tom(velocity, frames, sample_rate),
-            Self::RideCymbal1 => gm_perc_051_ride_cymbal_1(velocity, frames, sample_rate),
-            Self::ChineseCymbal => gm_perc_052_chinese_cymbal(velocity, frames, sample_rate),
-            Self::RideBell => gm_perc_053_ride_bell(velocity, frames, sample_rate),
-            Self::Tambourine => gm_perc_054_tambourine(velocity, frames, sample_rate),
-            Self::SplashCymbal => gm_perc_055_splash_cymbal(velocity, frames, sample_rate),
-            Self::Cowbell => gm_perc_056_cowbell(velocity, frames, sample_rate),
-            Self::CrashCymbal2 => gm_perc_057_crash_cymbal_2(velocity, frames, sample_rate),
-            Self::Vibraslap => gm_perc_058_vibraslap(velocity, frames, sample_rate),
-            Self::RideCymbal2 => gm_perc_059_ride_cymbal_2(velocity, frames, sample_rate),
-            Self::HiBongo => gm_perc_060_hi_bongo(velocity, frames, sample_rate),
-            Self::LowBongo => gm_perc_061_low_bongo(velocity, frames, sample_rate),
-            Self::MuteHiConga => gm_perc_062_mute_hi_conga(velocity, frames, sample_rate),
-            Self::OpenHiConga => gm_perc_063_open_hi_conga(velocity, frames, sample_rate),
-            Self::LowConga => gm_perc_064_low_conga(velocity, frames, sample_rate),
-            Self::HighTimbale => gm_perc_065_high_timbale(velocity, frames, sample_rate),
-            Self::LowTimbale => gm_perc_066_low_timbale(velocity, frames, sample_rate),
-            Self::HighAgogo => gm_perc_067_high_agogo(velocity, frames, sample_rate),
-            Self::LowAgogo => gm_perc_068_low_agogo(velocity, frames, sample_rate),
-            Self::Cabasa => gm_perc_069_cabasa(velocity, frames, sample_rate),
-            Self::Maracas => gm_perc_070_maracas(velocity, frames, sample_rate),
-            Self::ShortWhistle => gm_perc_071_short_whistle(velocity, frames, sample_rate),
-            Self::LongWhistle => gm_perc_072_long_whistle(velocity, frames, sample_rate),
-            Self::ShortGuiro => gm_perc_073_short_guiro(velocity, frames, sample_rate),
-            Self::LongGuiro => gm_perc_074_long_guiro(velocity, frames, sample_rate),
-        }
+        gm_percussion_note(self.note_number(), velocity, frames, sample_rate)
     }
 }
 
@@ -2135,10 +2192,29 @@ mod tests {
                 GmPercussionId::LongWhistle => gm_perc_072_long_whistle(0.8, frames, rate).unwrap(),
                 GmPercussionId::ShortGuiro => gm_perc_073_short_guiro(0.8, frames, rate).unwrap(),
                 GmPercussionId::LongGuiro => gm_perc_074_long_guiro(0.8, frames, rate).unwrap(),
+                GmPercussionId::Claves => gm_perc_075_claves(0.8, frames, rate).unwrap(),
+                GmPercussionId::HiWoodBlock => {
+                    gm_perc_076_hi_wood_block(0.8, frames, rate).unwrap()
+                }
+                GmPercussionId::LowWoodBlock => {
+                    gm_perc_077_low_wood_block(0.8, frames, rate).unwrap()
+                }
+                GmPercussionId::MuteCuica => gm_perc_078_mute_cuica(0.8, frames, rate).unwrap(),
+                GmPercussionId::OpenCuica => gm_perc_079_open_cuica(0.8, frames, rate).unwrap(),
+                GmPercussionId::MuteTriangle => {
+                    gm_perc_080_mute_triangle(0.8, frames, rate).unwrap()
+                }
+                GmPercussionId::OpenTriangle => {
+                    gm_perc_081_open_triangle(0.8, frames, rate).unwrap()
+                }
             };
 
             let via_id = preset.render(0.8, frames, rate).unwrap();
             assert_eq!(direct, via_id, "percussion {}", preset.name());
+            assert_eq!(
+                GmPercussionId::from_note_number(preset.note_number()),
+                Some(preset)
+            );
             assert_eq!(direct.channel_count(), 1, "percussion {}", preset.name());
             assert_eq!(direct.frame_count(), 12_000, "percussion {}", preset.name());
 
@@ -2184,7 +2260,7 @@ mod tests {
         }
 
         assert_eq!(tested, ALL_GM_PERCUSSION_PRESETS.len());
-        assert_eq!(tested, 40);
+        assert_eq!(tested, 47);
     }
 
     #[test]
