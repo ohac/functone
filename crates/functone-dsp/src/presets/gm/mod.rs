@@ -46,12 +46,23 @@
 //!   [`gm_027_electric_guitar_jazz`], [`gm_028_electric_guitar_clean`],
 //!   [`gm_029_electric_guitar_muted`], [`gm_030_overdriven_guitar`],
 //!   [`gm_031_distortion_guitar`], [`gm_032_guitar_harmonics`]
+//! - **Series 5 — Bass family (Programs 33–40)**:
+//!   [`gm_033_acoustic_bass`], [`gm_034_electric_bass_finger`],
+//!   [`gm_035_electric_bass_pick`], [`gm_036_fretless_bass`],
+//!   [`gm_037_slap_bass_1`], [`gm_038_slap_bass_2`],
+//!   [`gm_039_synth_bass_1`], [`gm_040_synth_bass_2`]
 
+mod bass;
 mod chromatic_percussion;
 mod guitar;
 mod organ;
 mod piano;
 
+pub use bass::{
+    gm_033_acoustic_bass, gm_034_electric_bass_finger, gm_035_electric_bass_pick,
+    gm_036_fretless_bass, gm_037_slap_bass_1, gm_038_slap_bass_2, gm_039_synth_bass_1,
+    gm_040_synth_bass_2,
+};
 pub use chromatic_percussion::{
     gm_009_celesta, gm_010_glockenspiel, gm_011_music_box, gm_012_vibraphone, gm_013_marimba,
     gm_014_xylophone, gm_015_tubular_bells, gm_016_dulcimer,
@@ -165,10 +176,26 @@ pub enum GmPresetId {
     DistortionGuitar,
     /// GM Program 32: Guitar Harmonics.
     GuitarHarmonics,
+    /// GM Program 33: Acoustic Bass.
+    AcousticBass,
+    /// GM Program 34: Electric Bass (finger).
+    ElectricBassFinger,
+    /// GM Program 35: Electric Bass (pick).
+    ElectricBassPick,
+    /// GM Program 36: Fretless Bass.
+    FretlessBass,
+    /// GM Program 37: Slap Bass 1.
+    SlapBass1,
+    /// GM Program 38: Slap Bass 2.
+    SlapBass2,
+    /// GM Program 39: Synth Bass 1.
+    SynthBass1,
+    /// GM Program 40: Synth Bass 2.
+    SynthBass2,
 }
 
 /// Complete catalog of all implemented General MIDI presets.
-pub const ALL_GM_PRESETS: [GmPresetId; 32] = [
+pub const ALL_GM_PRESETS: [GmPresetId; 40] = [
     GmPresetId::AcousticGrandPiano,
     GmPresetId::BrightAcousticPiano,
     GmPresetId::ElectricGrandPiano,
@@ -201,6 +228,14 @@ pub const ALL_GM_PRESETS: [GmPresetId; 32] = [
     GmPresetId::OverdrivenGuitar,
     GmPresetId::DistortionGuitar,
     GmPresetId::GuitarHarmonics,
+    GmPresetId::AcousticBass,
+    GmPresetId::ElectricBassFinger,
+    GmPresetId::ElectricBassPick,
+    GmPresetId::FretlessBass,
+    GmPresetId::SlapBass1,
+    GmPresetId::SlapBass2,
+    GmPresetId::SynthBass1,
+    GmPresetId::SynthBass2,
 ];
 
 impl GmPresetId {
@@ -239,6 +274,14 @@ impl GmPresetId {
             Self::OverdrivenGuitar => 30,
             Self::DistortionGuitar => 31,
             Self::GuitarHarmonics => 32,
+            Self::AcousticBass => 33,
+            Self::ElectricBassFinger => 34,
+            Self::ElectricBassPick => 35,
+            Self::FretlessBass => 36,
+            Self::SlapBass1 => 37,
+            Self::SlapBass2 => 38,
+            Self::SynthBass1 => 39,
+            Self::SynthBass2 => 40,
         }
     }
 
@@ -277,6 +320,14 @@ impl GmPresetId {
             Self::OverdrivenGuitar => "gm_030_overdriven_guitar",
             Self::DistortionGuitar => "gm_031_distortion_guitar",
             Self::GuitarHarmonics => "gm_032_guitar_harmonics",
+            Self::AcousticBass => "gm_033_acoustic_bass",
+            Self::ElectricBassFinger => "gm_034_electric_bass_finger",
+            Self::ElectricBassPick => "gm_035_electric_bass_pick",
+            Self::FretlessBass => "gm_036_fretless_bass",
+            Self::SlapBass1 => "gm_037_slap_bass_1",
+            Self::SlapBass2 => "gm_038_slap_bass_2",
+            Self::SynthBass1 => "gm_039_synth_bass_1",
+            Self::SynthBass2 => "gm_040_synth_bass_2",
         }
     }
 
@@ -353,6 +404,18 @@ impl GmPresetId {
             Self::GuitarHarmonics => {
                 gm_032_guitar_harmonics(frequency_hz, velocity, frames, sample_rate)
             }
+            Self::AcousticBass => gm_033_acoustic_bass(frequency_hz, velocity, frames, sample_rate),
+            Self::ElectricBassFinger => {
+                gm_034_electric_bass_finger(frequency_hz, velocity, frames, sample_rate)
+            }
+            Self::ElectricBassPick => {
+                gm_035_electric_bass_pick(frequency_hz, velocity, frames, sample_rate)
+            }
+            Self::FretlessBass => gm_036_fretless_bass(frequency_hz, velocity, frames, sample_rate),
+            Self::SlapBass1 => gm_037_slap_bass_1(frequency_hz, velocity, frames, sample_rate),
+            Self::SlapBass2 => gm_038_slap_bass_2(frequency_hz, velocity, frames, sample_rate),
+            Self::SynthBass1 => gm_039_synth_bass_1(frequency_hz, velocity, frames, sample_rate),
+            Self::SynthBass2 => gm_040_synth_bass_2(frequency_hz, velocity, frames, sample_rate),
         }
     }
 }
@@ -724,6 +787,22 @@ mod tests {
                 GmPresetId::GuitarHarmonics => {
                     gm_032_guitar_harmonics(pitch_hz, 0.8, frames, rate).unwrap()
                 }
+                GmPresetId::AcousticBass => {
+                    gm_033_acoustic_bass(pitch_hz, 0.8, frames, rate).unwrap()
+                }
+                GmPresetId::ElectricBassFinger => {
+                    gm_034_electric_bass_finger(pitch_hz, 0.8, frames, rate).unwrap()
+                }
+                GmPresetId::ElectricBassPick => {
+                    gm_035_electric_bass_pick(pitch_hz, 0.8, frames, rate).unwrap()
+                }
+                GmPresetId::FretlessBass => {
+                    gm_036_fretless_bass(pitch_hz, 0.8, frames, rate).unwrap()
+                }
+                GmPresetId::SlapBass1 => gm_037_slap_bass_1(pitch_hz, 0.8, frames, rate).unwrap(),
+                GmPresetId::SlapBass2 => gm_038_slap_bass_2(pitch_hz, 0.8, frames, rate).unwrap(),
+                GmPresetId::SynthBass1 => gm_039_synth_bass_1(pitch_hz, 0.8, frames, rate).unwrap(),
+                GmPresetId::SynthBass2 => gm_040_synth_bass_2(pitch_hz, 0.8, frames, rate).unwrap(),
             };
 
             let via_id = preset.render(pitch_hz, 0.8, frames, rate).unwrap();
@@ -785,7 +864,7 @@ mod tests {
         }
 
         assert_eq!(tested, ALL_GM_PRESETS.len());
-        assert_eq!(tested, 32);
+        assert_eq!(tested, 40);
     }
 
     #[test]
