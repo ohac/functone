@@ -81,6 +81,13 @@ name = "functone-math"
 version = "0.1.0"
 
 [[package]]
+name = "functone-model-layout-measure"
+version = "0.1.0"
+dependencies = [
+ "functone-project",
+]
+
+[[package]]
 name = "functone-project"
 version = "0.1.0"
 dependencies = [

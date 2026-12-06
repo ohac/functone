@@ -8,6 +8,16 @@ members = [
     "crates/functone-seq",
     "crates/functone-math",
     "crates/functone-project",
+    "tools/model-layout-measure",
+]
+default-members = [
+    "crates/functone-core",
+    "crates/functone-dsp",
+    "crates/functone-cli",
+    "crates/functone-wasm",
+    "crates/functone-seq",
+    "crates/functone-math",
+    "crates/functone-project",
 ]
 
 [workspace.package]

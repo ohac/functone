@@ -1,0 +1,14 @@
+[package]
+name = "functone-model-layout-measure"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+functone-project = { path = "../../crates/functone-project" }
+
+[lints.rust]
+unsafe_code = "deny"
+unsafe_op_in_unsafe_fn = "deny"

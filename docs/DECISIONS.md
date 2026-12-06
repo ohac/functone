@@ -1737,12 +1737,18 @@
 - Preserve Project Model ownership, logical-reference, Clone, Equality,
   Optional, Binding and Project Format contracts BC01–BC20. Runtime/shared
   cache ownership does not set the Project Model ownership policy.
-- Keep workspace and Production unsafe prohibitions. A measurement-only crate
-  is the first option to investigate for Counting Allocator; placement,
-  limited unsafe boundary, target support and alternatives remain undecided.
-  F-H3G8A-01 is open for H.3g.8b; this does not approve an unsafe exception.
+- Keep workspace and Production unsafe prohibitions. H.3g.8b.1 establishes
+  `functone-model-layout-measure` as a Workspace member excluded from the
+  existing seven `default-members`, depending on `functone-project` only. It
+  has separate time and memory binaries. Its common library and time binary
+  forbid unsafe code; the memory binary denies unsafe code and forbids unsafe
+  operations in unsafe functions. No unsafe exception or allocator is in
+  source. A narrowly scoped allocator-module exception remains a design option
+  for 8b.2, not an approval or implementation. F-H3G8A-01 remains open until
+  Native/WASI accounting is implemented and verified.
 - Morning Sketch is one static sample. Morning Sketch-like W6 and Multi-Graph
   W7 are optional workload candidates, not usage statistics or selected
   workloads. Candidate D and the final workload matrix remain undecided.
-- H.3g.8a is complete. H.3g.8b–8e, H.3g.8 overall and H.3g.9 remain
-  incomplete. The next task is H.3g.8b.
+- H.3g.8a and H.3g.8b.1 are complete. H.3g.8b.2–8b.6, 8c–8e, H.3g.8 overall
+  and H.3g.9 remain incomplete. The next task is H.3g.8b.2, Counting
+  Allocator. The architecture record is `H3G_MODEL_LAYOUT.md`.

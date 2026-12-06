@@ -280,10 +280,15 @@ test and completes the H.3f model review; see
 lowering, Project I/O, validation, and Runtime integration remain future work.
 H.3g.1 has completed the Graph Model specification and boundary investigation;
 its design record is in [H3G_MODEL_DESIGN.md](docs/H3G_MODEL_DESIGN.md).
-H.3g.1–H.3g.7 are complete; H.3g.8a is complete and H.3g.8b is next;
-H.3g.8c–H.3g.8e and H.3g.9 remain unstarted. The H.3g.8a boundary and
-ownership review is recorded in
-[H3G_BOUNDARY_REVIEW.md](docs/H3G_BOUNDARY_REVIEW.md). H.3g.1 clarifies
+H.3g.1–H.3g.7 and H.3g.8a are complete; H.3g.8b.1 Measurement Architecture
+is complete and H.3g.8b.2 Counting Allocator is next. H.3g.8b.3–8b.6,
+H.3g.8c–H.3g.8e and H.3g.9 remain unstarted. The measurement-only package
+under `tools/model-layout-measure` is a Workspace member excluded from normal
+default-members; its two binaries currently run architecture smoke checks
+only. The H.3g.8a boundary and ownership review is recorded in
+[H3G_BOUNDARY_REVIEW.md](docs/H3G_BOUNDARY_REVIEW.md), and measurement
+architecture and handoff are recorded in
+[H3G_MODEL_LAYOUT.md](docs/H3G_MODEL_LAYOUT.md). H.3g.1 clarifies
 that an omitted Graph Output `source` is a saveable semantic incompleteness;
 malformed or null sources are structural errors. H.3g.2 confirms reuse of the
 existing Graph Parameter Definition Model and its Default/Constraint

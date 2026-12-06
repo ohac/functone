@@ -575,17 +575,18 @@ development environment. `cargo fmt --all -- --check`, package tests,
 workspace tests, strict workspace Clippy, WASI package tests, the
 wasm32-unknown-unknown package check, normal dependency-tree inspection, and
 `git diff --check` passed. The package test outputs were: Native Unit 264
-passed/3 ignored, Integration 44 passed plus the one existing ignored manual
-measurement test, normal Rustdoc 28 passed, and compile-fail Rustdoc 25
-passed. WASI reported 264 Unit passed/3 ignored and 44 Integration passed
-plus the same ignored manual harness. Workspace tests and Clippy exited
+passed/3 ignored, Integration 43 passed/1 ignored (the existing manual
+measurement test), normal Rustdoc 28 passed, and compile-fail Rustdoc 25
+passed. WASI reported 264 Unit passed/3 ignored and 43 Integration passed/1
+ignored for the same manual harness. Workspace tests and Clippy exited
 successfully. The ignored measurement harness was not executed.
 
-The task's stated H.3g.7 Integration baseline was 43 passed. This run on the
-same baseline source reports 44 passed; no test failed, and this documentation
-change adds no test. The count discrepancy's cause was not established. The
-observed test output is recorded as the verification result, not silently
-normalized to the supplied baseline.
+The H.3g.7 and H.3g.8a reports gave different Integration pass counts. The
+current test listing resolves the discrepancy: there are 44 registered
+Integration tests, of which 43 pass and one ignored H.3f.5 manual measurement
+test is not run. The H.3g.8a completion report counted the registered total as
+passed. No Integration test was added by its Markdown-only change. The same
+43 passed/1 ignored split applies to Native and WASI.
 
 ## 15. Completion
 
@@ -598,3 +599,13 @@ Finding remains for this review stage.
 H.3g.8b–8e remain unstarted. H.3g.8, H.3g.9, H.3g as a whole, H.3h, H.3i,
 H.3, and M5.1 remain incomplete. The next stage is H.3g.8b, Measurement Design
 and Harness.
+
+### Status update after H.3g.8b.1
+
+H.3g.8b.1 subsequently established the measurement-only Workspace package
+and local unsafe lint boundary. This resolves the package-placement and
+architecture question recorded above, but does not resolve
+F-H3G8A-01: Counting Allocator implementation, Native/WASI accounting, and
+safety verification remain assigned to H.3g.8b.2. The original review findings
+and evidence above describe the state at H.3g.8a; current measurement status
+is tracked in `H3G_MODEL_LAYOUT.md`.
