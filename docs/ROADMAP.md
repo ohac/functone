@@ -247,7 +247,9 @@ new formal roadmap milestones:
        reviews Control/Asset conformance, bindings, Runtime correspondence,
        identity/hash boundaries, and deferred lowering/resolver duties;
        findings are recorded in `H3F4_BOUNDARY_REVIEW.md`.
-     - H.3f.5 — Asset/Control Model Layout Review (not started).
+     - H.3f.5 — Asset/Control Model Layout Review (complete): records native,
+       WASI, and unknown-unknown layouts; measures ownership and deterministic
+       Control/Asset workloads; retains the existing Vec/Box/String design.
      - H.3f.6 — Asset/Control Integration and Completion (not started).
    - H.3g — Graph, Node, Parameter and Port Definitions.
    - H.3h — Target and Export Definitions.

@@ -83,3 +83,9 @@ H.3c.2c workload notes estimate the storage of vectors of Control Points and
 Samples for illustrative workloads; those estimates are not a standalone
 cross-target size/alignment table. No new Box, arena, interning, or layout
 optimization is implied by this consolidated record.
+
+# H.3f.5 follow-up
+
+The Asset and Control ownership/layout review extends these historical H.3c
+measurements without replacing them. See [H3F5_MODEL_LAYOUT.md](H3F5_MODEL_LAYOUT.md)
+for current Rust 1.85.1 Native/WASI measurements and the H.3c comparison.

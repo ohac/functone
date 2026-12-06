@@ -1407,8 +1407,11 @@
   H.3f.4 reviews the Control/Asset Model against Project Format and Runtime
   boundaries without changing production behavior; its evidence and one
   Runtime numerical finding are recorded in `H3F4_BOUNDARY_REVIEW.md`.
-  Control lowering, secure Asset resolution, layout review, and final
-  integration remain future work.
+  H.3f.5 measures default layouts, owned capacities, construction/Clone/
+  equality/Drop behavior, and representative Native RSS without changing the
+  existing Vec/Box/String ownership. The measurements do not justify a model
+  redesign; details are recorded in `H3F5_MODEL_LAYOUT.md`. Control lowering,
+  secure Asset resolution, and H.3f.6 integration remain future work.
 
 ## M5.1 — Render Target and Render Artifact Export
 

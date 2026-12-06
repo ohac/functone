@@ -271,7 +271,10 @@ resolution and Runtime loading remain future work. H.3f.4 reviews the Control
 and Asset Model boundaries against the existing Runtime and Project Format;
 the review record is in [H3F4_BOUNDARY_REVIEW.md](docs/H3F4_BOUNDARY_REVIEW.md).
 Control lowering, secure Asset resolution, and Runtime loading remain future
-work.
+work. H.3f.5 records Asset/Control inline layout, owned-capacity estimates,
+Native/WASI workload timings, and selected Native RSS measurements in
+[H3F5_MODEL_LAYOUT.md](docs/H3F5_MODEL_LAYOUT.md); the existing ownership
+structure is retained. H.3f.6 integration and completion remain future work.
 Recorded H.3c layouts are indexed in
 [H3C_MODEL_LAYOUT.md](docs/H3C_MODEL_LAYOUT.md); H.3d.1 and H.3d.3 layout
 measurements are recorded in [H3D1_MODEL_LAYOUT.md](docs/H3D1_MODEL_LAYOUT.md)
