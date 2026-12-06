@@ -568,7 +568,26 @@ H.3g.8b must decide and document before implementation:
 No harness, measurement crate, workload generator, candidate type, or
 measurement was added in H.3g.8a.
 
-## 14. Completion
+## 14. Step 2 verification
+
+The documentation-only change was checked with the repository's Nix
+development environment. `cargo fmt --all -- --check`, package tests,
+workspace tests, strict workspace Clippy, WASI package tests, the
+wasm32-unknown-unknown package check, normal dependency-tree inspection, and
+`git diff --check` passed. The package test outputs were: Native Unit 264
+passed/3 ignored, Integration 44 passed plus the one existing ignored manual
+measurement test, normal Rustdoc 28 passed, and compile-fail Rustdoc 25
+passed. WASI reported 264 Unit passed/3 ignored and 44 Integration passed
+plus the same ignored manual harness. Workspace tests and Clippy exited
+successfully. The ignored measurement harness was not executed.
+
+The task's stated H.3g.7 Integration baseline was 43 passed. This run on the
+same baseline source reports 44 passed; no test failed, and this documentation
+change adds no test. The count discrepancy's cause was not established. The
+observed test output is recorded as the verification result, not silently
+normalized to the supplied baseline.
+
+## 15. Completion
 
 H.3g.8a Step 1 investigation and Step 2 documentation are complete. The
 review records the Project/Runtime/Catalog boundaries, Ownership Inventory,
