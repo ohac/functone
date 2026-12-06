@@ -620,6 +620,71 @@ pub fn gm_perc_040_electric_snare(
     mix_mono(&[(tone, 1.0), (snap, 0.42 * velocity)])
 }
 
+#[derive(Clone, Copy)]
+struct TomSpec {
+    start_hz: f64,
+    end_hz: f64,
+    drop_seconds: f64,
+    body_damping: f64,
+    mode_2_hz: f64,
+    mode_2_damping: f64,
+    mode_3_hz: f64,
+    mode_3_damping: f64,
+    stick_center_hz: f64,
+    stick_seed: u64,
+}
+
+fn render_tom_drum(
+    spec: TomSpec,
+    velocity: f64,
+    frames: FrameCount,
+    sample_rate: SampleRate,
+) -> Result<AudioBuffer, GmPresetError> {
+    let nyquist = sample_rate.get() as f64 / 2.0;
+    let body = render_pitch_drop_body(
+        spec.start_hz,
+        spec.end_hz,
+        spec.drop_seconds,
+        spec.body_damping,
+        0.62 * velocity,
+        frames,
+        sample_rate,
+    )?;
+
+    let mut layers = vec![(body, 1.0)];
+    for (hz, damping, amp) in [
+        (spec.mode_2_hz, spec.mode_2_damping, 0.18),
+        (spec.mode_3_hz, spec.mode_3_damping, 0.10),
+    ] {
+        if hz < nyquist {
+            let mode = damped_sine(DampedSineSpec {
+                frequency_hz: hz,
+                damping_rate_per_second: damping,
+                amplitude: sample_from_f64(amp * velocity)?,
+                phase_cycles: 0.0,
+                frames,
+                sample_rate,
+            })
+            .map_err(|_| GmPresetError::DspFailure)?;
+            layers.push((mode, 1.0));
+        }
+    }
+
+    let stick = noise_band(NoiseBandSpec {
+        center_frequency_hz: spec.stick_center_hz.min(nyquist * 0.72),
+        q: 1.2,
+        damping_rate_per_second: 80.0,
+        seed: spec.stick_seed,
+        amplitude: sample_from_f64(0.14 * velocity)?,
+        frames,
+        sample_rate,
+    })
+    .map_err(|_| GmPresetError::DspFailure)?;
+    layers.push((stick, 1.0));
+
+    mix_mono(&layers)
+}
+
 /// GM Drum Note 41: **Low Floor Tom**.
 ///
 /// # Reference pitch & acoustic target
@@ -644,48 +709,23 @@ pub fn gm_perc_041_low_floor_tom(
         return Ok(silent);
     }
 
-    let body = render_pitch_drop_body(
-        158.0,
-        110.0,
-        0.060,
-        5.4,
-        0.62 * velocity,
+    render_tom_drum(
+        TomSpec {
+            start_hz: 158.0,
+            end_hz: 110.0,
+            drop_seconds: 0.060,
+            body_damping: 5.4,
+            mode_2_hz: 174.0,
+            mode_2_damping: 11.0,
+            mode_3_hz: 235.0,
+            mode_3_damping: 17.0,
+            stick_center_hz: 420.0,
+            stick_seed: 2_041,
+        },
+        velocity,
         frames,
         sample_rate,
-    )?;
-
-    let mode_2 = damped_sine(DampedSineSpec {
-        frequency_hz: 174.0,
-        damping_rate_per_second: 11.0,
-        amplitude: sample_from_f64(0.18 * velocity)?,
-        phase_cycles: 0.0,
-        frames,
-        sample_rate,
-    })
-    .map_err(|_| GmPresetError::DspFailure)?;
-
-    let mode_3 = damped_sine(DampedSineSpec {
-        frequency_hz: 235.0,
-        damping_rate_per_second: 17.0,
-        amplitude: sample_from_f64(0.10 * velocity)?,
-        phase_cycles: 0.0,
-        frames,
-        sample_rate,
-    })
-    .map_err(|_| GmPresetError::DspFailure)?;
-
-    let stick = noise_band(NoiseBandSpec {
-        center_frequency_hz: 420.0,
-        q: 1.2,
-        damping_rate_per_second: 80.0,
-        seed: 2_041,
-        amplitude: sample_from_f64(0.14 * velocity)?,
-        frames,
-        sample_rate,
-    })
-    .map_err(|_| GmPresetError::DspFailure)?;
-
-    mix_mono(&[(body, 1.0), (mode_2, 1.0), (mode_3, 1.0), (stick, 1.0)])
+    )
 }
 
 /// GM Drum Note 42: **Closed Hi-Hat**.
@@ -759,6 +799,435 @@ pub fn gm_perc_042_closed_hi_hat(
     }
 
     mix_mono(&layers)
+}
+
+/// GM Drum Note 43: **High Floor Tom**.
+///
+/// # Reference pitch & acoustic target
+/// 14"x14" floor tom tuned cleanly above [`gm_perc_041_low_floor_tom`] (`110 Hz`),
+/// settling to **`130 Hz` (`C3`)** after a `55 ms` `185 Hz -> 130 Hz` impact
+/// pitch drop with medium decay (`5.8 s^-1`).
+pub fn gm_perc_043_high_floor_tom(
+    velocity: f64,
+    frames: FrameCount,
+    sample_rate: SampleRate,
+) -> Result<AudioBuffer, GmPresetError> {
+    validate_percussion(velocity)?;
+    if let Some(silent) = silence_if_empty_or_zero(velocity, frames)? {
+        return Ok(silent);
+    }
+
+    render_tom_drum(
+        TomSpec {
+            start_hz: 185.0,
+            end_hz: 130.0,
+            drop_seconds: 0.055,
+            body_damping: 5.8,
+            mode_2_hz: 205.0,
+            mode_2_damping: 12.0,
+            mode_3_hz: 278.0,
+            mode_3_damping: 18.0,
+            stick_center_hz: 490.0,
+            stick_seed: 2_043,
+        },
+        velocity,
+        frames,
+        sample_rate,
+    )
+}
+
+/// GM Drum Note 44: **Pedal Hi-Hat**.
+///
+/// # Reference frequency & acoustic target
+/// Foot-pedal hi-hat "chick": shorter, darker, and more metallic-click focused
+/// than [`gm_perc_042_closed_hi_hat`] (`5.2 kHz` center with `6.5 kHz` low-pass
+/// ceiling and steep `125.0 s^-1` exponential decay).
+///
+/// # Synthesis rationale
+/// Combines a tightly damped deterministic [`white_noise`] chick (`seed = 2044`,
+/// `4.4 kHz` high-pass + `6.8 kHz` low-pass, `125 s^-1`), `3` crisp rapid-decay
+/// metal clash partials (`1950, 2980, 4120 Hz`, `125 s^-1`), and a tiny pedal
+/// contact [`impulse_atom`] click (`sigma = 80 µs`).
+pub fn gm_perc_044_pedal_hi_hat(
+    velocity: f64,
+    frames: FrameCount,
+    sample_rate: SampleRate,
+) -> Result<AudioBuffer, GmPresetError> {
+    validate_percussion(velocity)?;
+    if let Some(silent) = silence_if_empty_or_zero(velocity, frames)? {
+        return Ok(silent);
+    }
+
+    let nyquist = sample_rate.get() as f64 / 2.0;
+
+    let white = seeded_unit_white_noise(2_044, frames)?;
+    let hp = apply_biquad(
+        &white,
+        BiquadKind::HighPass,
+        4_400.0_f64.min(nyquist * 0.65),
+        core::f64::consts::FRAC_1_SQRT_2,
+        0.0,
+        sample_rate,
+    )?;
+    // Darker cymbal-edge rolloff than Closed Hi-Hat (42).
+    let dark_chick = apply_biquad(
+        &hp,
+        BiquadKind::LowPass,
+        6_800.0_f64.min(nyquist * 0.72),
+        core::f64::consts::FRAC_1_SQRT_2,
+        0.0,
+        sample_rate,
+    )?;
+    let chick_env = exp_attack_decay_envelope(frames, sample_rate, 0.000_4, 125.0)?;
+    let chick_noise = control_gain(&dark_chick, FramePosition::new(0), &chick_env)
+        .map_err(|_| GmPresetError::DspFailure)?;
+
+    let mut layers = vec![(chick_noise, 0.68 * velocity)];
+    for (hz, damping, amp) in [
+        (1_950.0, 120.0, 0.14),
+        (2_980.0, 130.0, 0.12),
+        (4_120.0, 140.0, 0.10),
+    ] {
+        if hz < nyquist * 0.90 {
+            let metal = damped_sine(DampedSineSpec {
+                frequency_hz: hz,
+                damping_rate_per_second: damping,
+                amplitude: sample_from_f64(amp * velocity)?,
+                phase_cycles: 0.0,
+                frames,
+                sample_rate,
+            })
+            .map_err(|_| GmPresetError::DspFailure)?;
+            layers.push((metal, 1.0));
+        }
+    }
+
+    let click_raw = impulse_atom(ImpulseAtomSpec {
+        center_seconds: 0.000_4,
+        sigma_seconds: 0.000_08,
+        amplitude: sample_from_f64(0.18 * velocity)?,
+        frames,
+        sample_rate,
+    })
+    .map_err(|_| GmPresetError::DspFailure)?;
+    let click = apply_biquad(
+        &click_raw,
+        BiquadKind::BandPass,
+        3_200.0,
+        1.5,
+        0.0,
+        sample_rate,
+    )?;
+    layers.push((click, 1.0));
+
+    mix_mono(&layers)
+}
+
+/// GM Drum Note 45: **Low Tom**.
+///
+/// # Reference pitch & acoustic target
+/// 13" rack tom tuned cleanly above [`gm_perc_043_high_floor_tom`] (`130 Hz`),
+/// settling to **`155 Hz` (`D#3`)** after a `50 ms` `218 Hz -> 155 Hz` pitch
+/// drop with sparse drumhead modes (`245 Hz`, `332 Hz`).
+pub fn gm_perc_045_low_tom(
+    velocity: f64,
+    frames: FrameCount,
+    sample_rate: SampleRate,
+) -> Result<AudioBuffer, GmPresetError> {
+    validate_percussion(velocity)?;
+    if let Some(silent) = silence_if_empty_or_zero(velocity, frames)? {
+        return Ok(silent);
+    }
+
+    render_tom_drum(
+        TomSpec {
+            start_hz: 218.0,
+            end_hz: 155.0,
+            drop_seconds: 0.050,
+            body_damping: 6.4,
+            mode_2_hz: 245.0,
+            mode_2_damping: 13.0,
+            mode_3_hz: 332.0,
+            mode_3_damping: 19.0,
+            stick_center_hz: 580.0,
+            stick_seed: 2_045,
+        },
+        velocity,
+        frames,
+        sample_rate,
+    )
+}
+
+/// GM Drum Note 46: **Open Hi-Hat**.
+///
+/// # Reference frequency & acoustic target
+/// Un-damped open bronze hi-hat ringing cleanly for **`0.5–1.0 s`**: bright
+/// `7.4 kHz` high-passed sizzle (`+4.0 dB @ 9.6 kHz`) paired with shimmering
+/// inharmonic bronze partials (`2496–8340 Hz`) decaying gently at `3.2–5.2
+/// s^-1` (much slower than [`gm_perc_042_closed_hi_hat`]'s `78 s^-1`).
+pub fn gm_perc_046_open_hi_hat(
+    velocity: f64,
+    frames: FrameCount,
+    sample_rate: SampleRate,
+) -> Result<AudioBuffer, GmPresetError> {
+    validate_percussion(velocity)?;
+    if let Some(silent) = silence_if_empty_or_zero(velocity, frames)? {
+        return Ok(silent);
+    }
+
+    let nyquist = sample_rate.get() as f64 / 2.0;
+
+    let white = seeded_unit_white_noise(2_046, frames)?;
+    let hp = apply_biquad(
+        &white,
+        BiquadKind::HighPass,
+        7_400.0_f64.min(nyquist * 0.72),
+        core::f64::consts::FRAC_1_SQRT_2,
+        0.0,
+        sample_rate,
+    )?;
+    let shimmer_eq = apply_biquad(
+        &hp,
+        BiquadKind::Peaking,
+        9_600.0_f64.min(nyquist * 0.76),
+        1.2,
+        4.0,
+        sample_rate,
+    )?;
+    // Slow 3.2 s^-1 decay -> ~0.72 s T20 shimmering open hi-hat ring.
+    let open_env = exp_attack_decay_envelope(frames, sample_rate, 0.002, 3.2)?;
+    let sizzle = control_gain(&shimmer_eq, FramePosition::new(0), &open_env)
+        .map_err(|_| GmPresetError::DspFailure)?;
+
+    let mut layers = vec![(sizzle, 0.62 * velocity)];
+    const METAL_PARTIALS: [(f64, f64, f64); 5] = [
+        (2_496.0, 3.4, 0.085),
+        (3_672.0, 3.8, 0.075),
+        (5_002.0, 4.2, 0.065),
+        (6_624.0, 4.7, 0.050),
+        (8_340.0, 5.2, 0.040),
+    ];
+    for (hz, damping, amp) in METAL_PARTIALS {
+        if hz < nyquist * 0.92 {
+            let partial = damped_sine(DampedSineSpec {
+                frequency_hz: hz,
+                damping_rate_per_second: damping,
+                amplitude: sample_from_f64(amp * velocity)?,
+                phase_cycles: 0.0,
+                frames,
+                sample_rate,
+            })
+            .map_err(|_| GmPresetError::DspFailure)?;
+            layers.push((partial, 1.0));
+        }
+    }
+
+    let stick_ping = noise_band(NoiseBandSpec {
+        center_frequency_hz: 6_200.0_f64.min(nyquist * 0.72),
+        q: 1.5,
+        damping_rate_per_second: 55.0,
+        seed: 3_046,
+        amplitude: sample_from_f64(0.16 * velocity)?,
+        frames,
+        sample_rate,
+    })
+    .map_err(|_| GmPresetError::DspFailure)?;
+    layers.push((stick_ping, 1.0));
+
+    mix_mono(&layers)
+}
+
+/// GM Drum Note 47: **Low-Mid Tom**.
+///
+/// # Reference pitch & acoustic target
+/// 12" rack tom tuned cleanly above [`gm_perc_045_low_tom`] (`155 Hz`),
+/// settling to **`185 Hz` (`F#3`)** after a `45 ms` `255 Hz -> 185 Hz` pitch
+/// drop with sparse drumhead modes (`292 Hz`, `396 Hz`).
+pub fn gm_perc_047_low_mid_tom(
+    velocity: f64,
+    frames: FrameCount,
+    sample_rate: SampleRate,
+) -> Result<AudioBuffer, GmPresetError> {
+    validate_percussion(velocity)?;
+    if let Some(silent) = silence_if_empty_or_zero(velocity, frames)? {
+        return Ok(silent);
+    }
+
+    render_tom_drum(
+        TomSpec {
+            start_hz: 255.0,
+            end_hz: 185.0,
+            drop_seconds: 0.045,
+            body_damping: 7.0,
+            mode_2_hz: 292.0,
+            mode_2_damping: 14.0,
+            mode_3_hz: 396.0,
+            mode_3_damping: 20.0,
+            stick_center_hz: 680.0,
+            stick_seed: 2_047,
+        },
+        velocity,
+        frames,
+        sample_rate,
+    )
+}
+
+/// GM Drum Note 48: **Hi-Mid Tom**.
+///
+/// # Reference pitch & acoustic target
+/// 10" rack tom tuned cleanly above [`gm_perc_047_low_mid_tom`] (`185 Hz`),
+/// settling to **`210 Hz` (`G#3`)** after a `42 ms` `288 Hz -> 210 Hz` pitch
+/// drop with sparse drumhead modes (`332 Hz`, `449 Hz`).
+pub fn gm_perc_048_hi_mid_tom(
+    velocity: f64,
+    frames: FrameCount,
+    sample_rate: SampleRate,
+) -> Result<AudioBuffer, GmPresetError> {
+    validate_percussion(velocity)?;
+    if let Some(silent) = silence_if_empty_or_zero(velocity, frames)? {
+        return Ok(silent);
+    }
+
+    render_tom_drum(
+        TomSpec {
+            start_hz: 288.0,
+            end_hz: 210.0,
+            drop_seconds: 0.042,
+            body_damping: 7.5,
+            mode_2_hz: 332.0,
+            mode_2_damping: 15.0,
+            mode_3_hz: 449.0,
+            mode_3_damping: 22.0,
+            stick_center_hz: 760.0,
+            stick_seed: 2_048,
+        },
+        velocity,
+        frames,
+        sample_rate,
+    )
+}
+
+/// GM Drum Note 49: **Crash Cymbal 1**.
+///
+/// # Reference frequency & acoustic target
+/// Large 18" hammered bronze crash cymbal: explosive broadband metallic wash
+/// coupled to a dense swarm of **inharmonic cymbal partials** (`980–7740 Hz`)
+/// ringing with a long `2–3 s` shimmer tail (`damping = 1.45–2.6 s^-1`).
+///
+/// # Synthesis rationale
+/// - **Broadband bronze wash**: deterministic [`white_noise`] (`seed = 2049`)
+///   passed through a `2.8 kHz` `HighPass` filter and `+3.5 dB @ 6.2 kHz`
+///   shimmer peak (`1.65 s^-1` exponential decay -> `T60 ≈ 4.2 s`).
+/// - **Inharmonic partial swarm**: `8` dense bronze plate modes (`980, 1490,
+///   2115, 2940, 3810, 4920, 6180, 7740 Hz`, `1.45..2.6 s^-1`) plus a brisk
+///   wooden stick attack (`5.4 kHz` [`noise_band`], `seed = 3049`).
+pub fn gm_perc_049_crash_cymbal_1(
+    velocity: f64,
+    frames: FrameCount,
+    sample_rate: SampleRate,
+) -> Result<AudioBuffer, GmPresetError> {
+    validate_percussion(velocity)?;
+    if let Some(silent) = silence_if_empty_or_zero(velocity, frames)? {
+        return Ok(silent);
+    }
+
+    let nyquist = sample_rate.get() as f64 / 2.0;
+
+    let white = seeded_unit_white_noise(2_049, frames)?;
+    let hp = apply_biquad(
+        &white,
+        BiquadKind::HighPass,
+        2_800.0_f64.min(nyquist * 0.68),
+        core::f64::consts::FRAC_1_SQRT_2,
+        0.0,
+        sample_rate,
+    )?;
+    let eq = apply_biquad(
+        &hp,
+        BiquadKind::Peaking,
+        6_200.0_f64.min(nyquist * 0.74),
+        1.1,
+        3.5,
+        sample_rate,
+    )?;
+    let crash_env = exp_attack_decay_envelope(frames, sample_rate, 0.004, 1.65)?;
+    let wash = control_gain(&eq, FramePosition::new(0), &crash_env)
+        .map_err(|_| GmPresetError::DspFailure)?;
+
+    let mut layers = vec![(wash, 0.52 * velocity)];
+    const CRASH_MODES: [(f64, f64, f64); 8] = [
+        (980.0, 1.45, 0.065),
+        (1_490.0, 1.60, 0.060),
+        (2_115.0, 1.75, 0.055),
+        (2_940.0, 1.90, 0.055),
+        (3_810.0, 2.05, 0.050),
+        (4_920.0, 2.20, 0.045),
+        (6_180.0, 2.40, 0.040),
+        (7_740.0, 2.60, 0.035),
+    ];
+    for (hz, damping, amp) in CRASH_MODES {
+        if hz < nyquist * 0.92 {
+            let mode = damped_sine(DampedSineSpec {
+                frequency_hz: hz,
+                damping_rate_per_second: damping,
+                amplitude: sample_from_f64(amp * velocity)?,
+                phase_cycles: 0.0,
+                frames,
+                sample_rate,
+            })
+            .map_err(|_| GmPresetError::DspFailure)?;
+            layers.push((mode, 1.0));
+        }
+    }
+
+    let bow_hit = noise_band(NoiseBandSpec {
+        center_frequency_hz: 5_400.0_f64.min(nyquist * 0.72),
+        q: 1.2,
+        damping_rate_per_second: 32.0,
+        seed: 3_049,
+        amplitude: sample_from_f64(0.18 * velocity)?,
+        frames,
+        sample_rate,
+    })
+    .map_err(|_| GmPresetError::DspFailure)?;
+    layers.push((bow_hit, 1.0));
+
+    mix_mono(&layers)
+}
+
+/// GM Drum Note 50: **High Tom**.
+///
+/// # Reference pitch & acoustic target
+/// Tight 8" high tom—the highest-pitched tom in the GM kit (`41 < 43 < 45 <
+/// 47 < 48 < 50`)—settling to **`235 Hz` (`A#3`)** after a `38 ms` `320 Hz ->
+/// 235 Hz` pitch drop with crisp `8.2 s^-1` damping.
+pub fn gm_perc_050_high_tom(
+    velocity: f64,
+    frames: FrameCount,
+    sample_rate: SampleRate,
+) -> Result<AudioBuffer, GmPresetError> {
+    validate_percussion(velocity)?;
+    if let Some(silent) = silence_if_empty_or_zero(velocity, frames)? {
+        return Ok(silent);
+    }
+
+    render_tom_drum(
+        TomSpec {
+            start_hz: 320.0,
+            end_hz: 235.0,
+            drop_seconds: 0.038,
+            body_damping: 8.2,
+            mode_2_hz: 371.0,
+            mode_2_damping: 16.0,
+            mode_3_hz: 503.0,
+            mode_3_damping: 24.0,
+            stick_center_hz: 850.0,
+            stick_seed: 2_050,
+        },
+        velocity,
+        frames,
+        sample_rate,
+    )
 }
 
 #[cfg(test)]
@@ -948,6 +1417,128 @@ mod tests {
         assert!(
             tom_hz > kick_hz * 1.8 && tom_centroid > kick_centroid * 1.3,
             "expected Low Floor Tom (f0={tom_hz:.1} Hz, centroid={tom_centroid:.1} Hz) > Acoustic Bass Drum (f0={kick_hz:.1} Hz, centroid={kick_centroid:.1} Hz)"
+        );
+    }
+
+    #[test]
+    fn all_percussion_series_2_presets_are_bit_deterministic() {
+        let rate = sample_rate();
+        let frames = FrameCount::new(16_384);
+        type PercFn = fn(f64, FrameCount, SampleRate) -> Result<AudioBuffer, GmPresetError>;
+        let fns: [PercFn; 8] = [
+            gm_perc_043_high_floor_tom,
+            gm_perc_044_pedal_hi_hat,
+            gm_perc_045_low_tom,
+            gm_perc_046_open_hi_hat,
+            gm_perc_047_low_mid_tom,
+            gm_perc_048_hi_mid_tom,
+            gm_perc_049_crash_cymbal_1,
+            gm_perc_050_high_tom,
+        ];
+
+        for (idx, preset_fn) in fns.into_iter().enumerate() {
+            let a = preset_fn(0.8, frames, rate).unwrap();
+            let b = preset_fn(0.8, frames, rate).unwrap();
+            assert_eq!(
+                a, b,
+                "Percussion Series 2 index {idx} must be bit-deterministic"
+            );
+        }
+    }
+
+    #[test]
+    fn gm_toms_ascend_strictly_in_pitch_across_41_to_50() {
+        let rate = sample_rate();
+        let fs = rate.get() as f64;
+        let frames = FrameCount::new(16_384);
+
+        let measure_settled_hz =
+            |render_fn: fn(f64, FrameCount, SampleRate) -> Result<AudioBuffer, GmPresetError>,
+             lp_hz: f64|
+             -> f64 {
+                let buf = render_fn(0.8, frames, rate).unwrap();
+                let lp = apply_biquad(
+                    &buf,
+                    BiquadKind::LowPass,
+                    lp_hz,
+                    core::f64::consts::FRAC_1_SQRT_2,
+                    0.0,
+                    rate,
+                )
+                .unwrap();
+                let ch = lp.channel(0).unwrap();
+                let lo = (0.065 * fs) as usize;
+                let hi = (0.200 * fs) as usize;
+                let mut crossings = Vec::new();
+                for i in lo..hi.saturating_sub(1) {
+                    let a = ch[i].to_f64();
+                    let b = ch[i + 1].to_f64();
+                    if a <= 0.0 && b > 0.0 {
+                        let frac = -a / (b - a);
+                        crossings.push((i as f64 + frac) / fs);
+                    }
+                }
+                assert!(crossings.len() >= 6);
+                let avg_period = (crossings.last().unwrap() - crossings.first().unwrap())
+                    / (crossings.len() - 1) as f64;
+                1.0 / avg_period
+            };
+
+        let f41 = measure_settled_hz(gm_perc_041_low_floor_tom, 145.0);
+        let f43 = measure_settled_hz(gm_perc_043_high_floor_tom, 175.0);
+        let f45 = measure_settled_hz(gm_perc_045_low_tom, 205.0);
+        let f47 = measure_settled_hz(gm_perc_047_low_mid_tom, 245.0);
+        let f48 = measure_settled_hz(gm_perc_048_hi_mid_tom, 280.0);
+        let f50 = measure_settled_hz(gm_perc_050_high_tom, 315.0);
+
+        assert!(
+            f41 < f43 && f43 < f45 && f45 < f47 && f47 < f48 && f48 < f50,
+            "expected strict tom pitch ascending order 41 ({f41:.1}) < 43 ({f43:.1}) < 45 ({f45:.1}) < 47 ({f47:.1}) < 48 ({f48:.1}) < 50 ({f50:.1})"
+        );
+    }
+
+    #[test]
+    fn open_hi_hat_decays_much_slower_than_closed_hi_hat() {
+        let rate = sample_rate();
+        let fs = rate.get() as f64;
+        let frames = FrameCount::new(38_400); // 0.8 s
+
+        let open = gm_perc_046_open_hi_hat(0.8, frames, rate).unwrap();
+        let closed = gm_perc_042_closed_hi_hat(0.8, frames, rate).unwrap();
+
+        let late_ratio = |buf: &AudioBuffer| -> f64 {
+            let ch = buf.channel(0).unwrap();
+            let early = rms_slice(&ch[..(0.04 * fs) as usize]);
+            let late = rms_slice(&ch[(0.20 * fs) as usize..(0.50 * fs) as usize]);
+            assert!(early > 0.0);
+            late / early
+        };
+
+        let open_ratio = late_ratio(&open);
+        let closed_ratio = late_ratio(&closed);
+
+        assert!(
+            open_ratio > 0.25 && open_ratio > closed_ratio * 20.0,
+            "expected Open Hi-Hat late/early RMS ({open_ratio:.4}) >> Closed Hi-Hat ({closed_ratio:.6})"
+        );
+    }
+
+    #[test]
+    fn crash_cymbal_1_retains_significant_energy_after_one_second() {
+        let rate = sample_rate();
+        let fs = rate.get() as f64;
+        let frames = FrameCount::new(96_000); // 2.0 s
+
+        let crash = gm_perc_049_crash_cymbal_1(0.8, frames, rate).unwrap();
+        let ch = crash.channel(0).unwrap();
+
+        let one_sec = (1.0 * fs) as usize;
+        let early_rms = rms_slice(&ch[..(0.15 * fs) as usize]);
+        let late_rms = rms_slice(&ch[one_sec..]);
+
+        assert!(
+            late_rms > 0.005 && late_rms > early_rms * 0.08,
+            "expected Crash Cymbal 1 significant RMS past 1.0 s: early={early_rms:.5}, late={late_rms:.5}"
         );
     }
 }

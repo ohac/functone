@@ -107,6 +107,11 @@
 //!   [`gm_perc_037_side_stick`], [`gm_perc_038_acoustic_snare`],
 //!   [`gm_perc_039_hand_clap`], [`gm_perc_040_electric_snare`],
 //!   [`gm_perc_041_low_floor_tom`], [`gm_perc_042_closed_hi_hat`]
+//! - **Drum Kit (Channel 10) — Series 2 (Notes 43–50)**:
+//!   [`gm_perc_043_high_floor_tom`], [`gm_perc_044_pedal_hi_hat`],
+//!   [`gm_perc_045_low_tom`], [`gm_perc_046_open_hi_hat`],
+//!   [`gm_perc_047_low_mid_tom`], [`gm_perc_048_hi_mid_tom`],
+//!   [`gm_perc_049_crash_cymbal_1`], [`gm_perc_050_high_tom`]
 
 mod bass;
 mod brass;
@@ -160,7 +165,10 @@ pub use organ::{
 pub use percussion::{
     gm_perc_035_acoustic_bass_drum, gm_perc_036_bass_drum_1, gm_perc_037_side_stick,
     gm_perc_038_acoustic_snare, gm_perc_039_hand_clap, gm_perc_040_electric_snare,
-    gm_perc_041_low_floor_tom, gm_perc_042_closed_hi_hat,
+    gm_perc_041_low_floor_tom, gm_perc_042_closed_hi_hat, gm_perc_043_high_floor_tom,
+    gm_perc_044_pedal_hi_hat, gm_perc_045_low_tom, gm_perc_046_open_hi_hat,
+    gm_perc_047_low_mid_tom, gm_perc_048_hi_mid_tom, gm_perc_049_crash_cymbal_1,
+    gm_perc_050_high_tom,
 };
 pub use percussive::{
     gm_113_tinkle_bell, gm_114_agogo, gm_115_steel_drums, gm_116_woodblock, gm_117_taiko_drum,
@@ -1124,10 +1132,26 @@ pub enum GmPercussionId {
     LowFloorTom,
     /// GM Drum Note 42: Closed Hi-Hat.
     ClosedHiHat,
+    /// GM Drum Note 43: High Floor Tom.
+    HighFloorTom,
+    /// GM Drum Note 44: Pedal Hi-Hat.
+    PedalHiHat,
+    /// GM Drum Note 45: Low Tom.
+    LowTom,
+    /// GM Drum Note 46: Open Hi-Hat.
+    OpenHiHat,
+    /// GM Drum Note 47: Low-Mid Tom.
+    LowMidTom,
+    /// GM Drum Note 48: Hi-Mid Tom.
+    HiMidTom,
+    /// GM Drum Note 49: Crash Cymbal 1.
+    CrashCymbal1,
+    /// GM Drum Note 50: High Tom.
+    HighTom,
 }
 
 /// Complete catalog of all implemented General MIDI Drum Kit percussion presets.
-pub const ALL_GM_PERCUSSION_PRESETS: [GmPercussionId; 8] = [
+pub const ALL_GM_PERCUSSION_PRESETS: [GmPercussionId; 16] = [
     GmPercussionId::AcousticBassDrum,
     GmPercussionId::BassDrum1,
     GmPercussionId::SideStick,
@@ -1136,6 +1160,14 @@ pub const ALL_GM_PERCUSSION_PRESETS: [GmPercussionId; 8] = [
     GmPercussionId::ElectricSnare,
     GmPercussionId::LowFloorTom,
     GmPercussionId::ClosedHiHat,
+    GmPercussionId::HighFloorTom,
+    GmPercussionId::PedalHiHat,
+    GmPercussionId::LowTom,
+    GmPercussionId::OpenHiHat,
+    GmPercussionId::LowMidTom,
+    GmPercussionId::HiMidTom,
+    GmPercussionId::CrashCymbal1,
+    GmPercussionId::HighTom,
 ];
 
 impl GmPercussionId {
@@ -1150,6 +1182,14 @@ impl GmPercussionId {
             Self::ElectricSnare => 40,
             Self::LowFloorTom => 41,
             Self::ClosedHiHat => 42,
+            Self::HighFloorTom => 43,
+            Self::PedalHiHat => 44,
+            Self::LowTom => 45,
+            Self::OpenHiHat => 46,
+            Self::LowMidTom => 47,
+            Self::HiMidTom => 48,
+            Self::CrashCymbal1 => 49,
+            Self::HighTom => 50,
         }
     }
 
@@ -1164,6 +1204,14 @@ impl GmPercussionId {
             Self::ElectricSnare => "gm_perc_040_electric_snare",
             Self::LowFloorTom => "gm_perc_041_low_floor_tom",
             Self::ClosedHiHat => "gm_perc_042_closed_hi_hat",
+            Self::HighFloorTom => "gm_perc_043_high_floor_tom",
+            Self::PedalHiHat => "gm_perc_044_pedal_hi_hat",
+            Self::LowTom => "gm_perc_045_low_tom",
+            Self::OpenHiHat => "gm_perc_046_open_hi_hat",
+            Self::LowMidTom => "gm_perc_047_low_mid_tom",
+            Self::HiMidTom => "gm_perc_048_hi_mid_tom",
+            Self::CrashCymbal1 => "gm_perc_049_crash_cymbal_1",
+            Self::HighTom => "gm_perc_050_high_tom",
         }
     }
 
@@ -1183,6 +1231,14 @@ impl GmPercussionId {
             Self::ElectricSnare => gm_perc_040_electric_snare(velocity, frames, sample_rate),
             Self::LowFloorTom => gm_perc_041_low_floor_tom(velocity, frames, sample_rate),
             Self::ClosedHiHat => gm_perc_042_closed_hi_hat(velocity, frames, sample_rate),
+            Self::HighFloorTom => gm_perc_043_high_floor_tom(velocity, frames, sample_rate),
+            Self::PedalHiHat => gm_perc_044_pedal_hi_hat(velocity, frames, sample_rate),
+            Self::LowTom => gm_perc_045_low_tom(velocity, frames, sample_rate),
+            Self::OpenHiHat => gm_perc_046_open_hi_hat(velocity, frames, sample_rate),
+            Self::LowMidTom => gm_perc_047_low_mid_tom(velocity, frames, sample_rate),
+            Self::HiMidTom => gm_perc_048_hi_mid_tom(velocity, frames, sample_rate),
+            Self::CrashCymbal1 => gm_perc_049_crash_cymbal_1(velocity, frames, sample_rate),
+            Self::HighTom => gm_perc_050_high_tom(velocity, frames, sample_rate),
         }
     }
 }
@@ -1861,6 +1917,18 @@ mod tests {
                 GmPercussionId::ClosedHiHat => {
                     gm_perc_042_closed_hi_hat(0.8, frames, rate).unwrap()
                 }
+                GmPercussionId::HighFloorTom => {
+                    gm_perc_043_high_floor_tom(0.8, frames, rate).unwrap()
+                }
+                GmPercussionId::PedalHiHat => gm_perc_044_pedal_hi_hat(0.8, frames, rate).unwrap(),
+                GmPercussionId::LowTom => gm_perc_045_low_tom(0.8, frames, rate).unwrap(),
+                GmPercussionId::OpenHiHat => gm_perc_046_open_hi_hat(0.8, frames, rate).unwrap(),
+                GmPercussionId::LowMidTom => gm_perc_047_low_mid_tom(0.8, frames, rate).unwrap(),
+                GmPercussionId::HiMidTom => gm_perc_048_hi_mid_tom(0.8, frames, rate).unwrap(),
+                GmPercussionId::CrashCymbal1 => {
+                    gm_perc_049_crash_cymbal_1(0.8, frames, rate).unwrap()
+                }
+                GmPercussionId::HighTom => gm_perc_050_high_tom(0.8, frames, rate).unwrap(),
             };
 
             let via_id = preset.render(0.8, frames, rate).unwrap();
@@ -1910,7 +1978,7 @@ mod tests {
         }
 
         assert_eq!(tested, ALL_GM_PERCUSSION_PRESETS.len());
-        assert_eq!(tested, 8);
+        assert_eq!(tested, 16);
     }
 
     #[test]
