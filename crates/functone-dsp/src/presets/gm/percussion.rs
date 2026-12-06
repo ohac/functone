@@ -13,10 +13,10 @@ use super::{
     modal_bar_strike, sample_from_f64, silence_if_empty_or_zero,
 };
 use crate::{
-    BiquadKind, BiquadSpec, ChirpletSpec, ControlSignal, DampedSineSpec, ImpulseAtomSpec,
-    ModalPlateSpec, NoiseBandSpec, ResonatorBankSpec, ResonatorMode, WaveshaperKind,
-    WaveshaperSpec, biquad, chirplet, control_gain, damped_sine, impulse_atom, mix, modal_plate,
-    noise_band, resonator_bank, waveshaper, white_noise,
+    BiquadKind, BiquadSpec, ChirpletSpec, ControlSignal, DampedSineSpec, DistortionSpec,
+    ImpulseAtomSpec, ModalPlateSpec, NoiseBandSpec, ResonatorBankSpec, ResonatorMode,
+    WaveshaperKind, WaveshaperSpec, biquad, chirplet, control_gain, damped_sine, distortion,
+    impulse_atom, mix, modal_plate, noise_band, resonator_bank, waveshaper, white_noise,
 };
 use functone_core::{AudioBuffer, FrameCount, FramePosition, PositionedAudio, Sample, SampleRate};
 
@@ -1133,6 +1133,21 @@ struct StickTransientSpec {
     ping_spec: Option<(f64, f64, f64, f64)>,
 }
 
+const RIDE_CYMBAL_BASE_HZ: f64 = 420.0;
+
+#[derive(Clone, Copy)]
+struct PlateIntermodSpec {
+    /// Tanh input drive controlling intermodulation sidebands (`f_i ± f_j`).
+    drive: f64,
+    /// Post-shaping low-pass tone control in `[0.0, 1.0]` (`1 kHz..18 kHz`).
+    tone: f64,
+    /// Wet mix of the 4x-oversampled distortion path in `[0.0, 1.0]`.
+    mix: f64,
+    /// Fraction of the shaped wash fused into the nonlinear distortion stage
+    /// before mixing (`0.0` = plate intermodulation only; `>0` fuses tone+noise).
+    wash_couple: f64,
+}
+
 #[derive(Clone, Copy)]
 struct ModalCymbalSpec {
     base_frequency_hz: f64,
@@ -1149,6 +1164,10 @@ struct ModalCymbalSpec {
     seed: u64,
     plate_amp: f64,
     wash: Option<WashNoiseSpec>,
+    intermod: Option<PlateIntermodSpec>,
+    /// Optional pitched cup partials `(ratio_to_base, damping_per_sec, amp)` anchored
+    /// to `base_frequency_hz` for shared-plate bell articulations (e.g. Ride Bell).
+    cup_modes: &'static [(f64, f64, f64)],
     stick: Option<StickTransientSpec>,
 }
 
@@ -1224,6 +1243,8 @@ fn render_modal_cymbal(
 ) -> Result<AudioBuffer, GmPresetError> {
     let nyquist = sample_rate.get() as f64 / 2.0;
 
+    // Synthesize plate (and wash) at unit velocity first so optional 4x-oversampled
+    // nonlinear intermodulation operates identically across velocities and scales cleanly.
     let plate = modal_plate(ModalPlateSpec {
         base_frequency_hz: spec.base_frequency_hz.min(nyquist * 0.45),
         mode_count: spec.mode_count,
@@ -1237,14 +1258,13 @@ fn render_modal_cymbal(
         bloom: spec.bloom,
         bloom_seconds: spec.bloom_seconds,
         seed: spec.seed,
-        amplitude: sample_from_f64(spec.plate_amp * velocity)?,
+        amplitude: sample_from_f64(spec.plate_amp)?,
         frames,
         sample_rate,
     })
     .map_err(|_| GmPresetError::DspFailure)?;
-    let mut layers = vec![(plate, 1.0)];
 
-    if let Some(wash_spec) = spec.wash {
+    let wash_unit = if let Some(wash_spec) = spec.wash {
         let white = seeded_unit_white_noise(wash_spec.seed, frames)?;
         let mut cur = apply_biquad(
             &white,
@@ -1273,7 +1293,6 @@ fn render_modal_cymbal(
             sample_rate,
         )?;
         if let Some(drive) = wash_spec.waveshaper_drive {
-            // Apply soft saturation prior to velocity gain so output scales monotonically with velocity.
             cur = waveshaper(
                 &cur,
                 WaveshaperSpec {
@@ -1292,7 +1311,65 @@ fn render_modal_cymbal(
         )?;
         let wash = control_gain(&cur, FramePosition::new(0), &wash_env)
             .map_err(|_| GmPresetError::DspFailure)?;
-        layers.push((wash, wash_spec.amp * velocity));
+        Some((wash, wash_spec.amp))
+    } else {
+        None
+    };
+
+    let mut layers = Vec::with_capacity(4 + spec.cup_modes.len());
+    if let Some(intermod) = spec.intermod {
+        let wash_couple = if wash_unit.is_some() {
+            intermod.wash_couple.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let nonlinear_input =
+            if let (Some((wash, wash_amp)), true) = (&wash_unit, wash_couple > 0.0) {
+                mix_mono(&[(plate, 1.0), (wash.clone(), *wash_amp * wash_couple)])?
+            } else {
+                plate
+            };
+        let fused = distortion(
+            &nonlinear_input,
+            DistortionSpec {
+                kind: WaveshaperKind::Tanh,
+                drive: intermod.drive,
+                tone: intermod.tone,
+                mix: intermod.mix,
+                oversample_factor: 4,
+                sample_rate,
+            },
+        )
+        .map_err(|_| GmPresetError::DspFailure)?;
+        layers.push((fused, velocity));
+
+        if let Some((wash, wash_amp)) = wash_unit {
+            let rem = (1.0 - wash_couple).max(0.0);
+            if rem > 0.0 {
+                layers.push((wash, wash_amp * rem * velocity));
+            }
+        }
+    } else {
+        layers.push((plate, velocity));
+        if let Some((wash, wash_amp)) = wash_unit {
+            layers.push((wash, wash_amp * velocity));
+        }
+    }
+
+    for &(ratio, damping, amp) in spec.cup_modes {
+        let hz = spec.base_frequency_hz * ratio;
+        if hz > 0.0 && hz < nyquist * 0.92 {
+            let partial = damped_sine(DampedSineSpec {
+                frequency_hz: hz,
+                damping_rate_per_second: damping,
+                amplitude: sample_from_f64(amp * velocity)?,
+                phase_cycles: 0.0,
+                frames,
+                sample_rate,
+            })
+            .map_err(|_| GmPresetError::DspFailure)?;
+            layers.push((partial, 1.0));
+        }
     }
 
     if let Some(stick_spec) = spec.stick {
@@ -1305,7 +1382,7 @@ fn render_modal_cymbal(
 
 fn modal_cymbal_spec(note: u8) -> ModalCymbalSpec {
     match note {
-        // 49: Crash Cymbal 1 — empirical FluidR3 (~6.8 kHz mid centroid) + moderate un-bloomed stick attack.
+        // 49: Crash Cymbal 1 — empirical FluidR3 (~6.8 kHz mid centroid), thin oversampled intermodulation.
         49 => ModalCymbalSpec {
             base_frequency_hz: 320.0,
             mode_count: 96,
@@ -1331,6 +1408,13 @@ fn modal_cymbal_spec(note: u8) -> ModalCymbalSpec {
                 damping: 2.00,
                 amp: 0.12,
             }),
+            intermod: Some(PlateIntermodSpec {
+                drive: 1.25,
+                tone: 0.88,
+                mix: 0.24,
+                wash_couple: 0.0,
+            }),
+            cup_modes: &[],
             stick: Some(StickTransientSpec {
                 seed: 4_049,
                 impulse_center_sec: 0.000_25,
@@ -1342,9 +1426,9 @@ fn modal_cymbal_spec(note: u8) -> ModalCymbalSpec {
                 ping_spec: None,
             }),
         },
-        // 51: Ride Cymbal 1 — strong bow-ping stick transient, focused mid plate core, thin wash (~5.8 kHz sustain).
+        // 51: Ride Cymbal 1 — shared 420 Hz ride foundation, strong bow-ping stick transient, thin wash.
         51 => ModalCymbalSpec {
-            base_frequency_hz: 420.0,
+            base_frequency_hz: RIDE_CYMBAL_BASE_HZ,
             mode_count: 64,
             peak_frequency_hz: 4_200.0,
             low_cut_db: 12.0,
@@ -1368,6 +1452,13 @@ fn modal_cymbal_spec(note: u8) -> ModalCymbalSpec {
                 damping: 2.6,
                 amp: 0.10,
             }),
+            intermod: Some(PlateIntermodSpec {
+                drive: 1.20,
+                tone: 0.85,
+                mix: 0.20,
+                wash_couple: 0.0,
+            }),
+            cup_modes: &[],
             stick: Some(StickTransientSpec {
                 seed: 4_051,
                 impulse_center_sec: 0.000_22,
@@ -1379,11 +1470,11 @@ fn modal_cymbal_spec(note: u8) -> ModalCymbalSpec {
                 ping_spec: Some((3_600.0, 2.5, 48.0, 0.18)),
             }),
         },
-        // 52: Chinese Cymbal — dark raw gong-leaning clusters, heavy trashy wash, weak low_damping (~5.5->5.7 kHz).
+        // 52: Chinese Cymbal — dark gong clusters fused with trash wash via 4x-oversampled nonlinear intermod.
         52 => ModalCymbalSpec {
             base_frequency_hz: 175.0,
             mode_count: 80,
-            peak_frequency_hz: 3_500.0,
+            peak_frequency_hz: 3_750.0,
             low_cut_db: 7.5,
             cluster_width_hz: 210.0,
             decay_seconds: 1.9,
@@ -1393,7 +1484,7 @@ fn modal_cymbal_spec(note: u8) -> ModalCymbalSpec {
             bloom: 0.18,
             bloom_seconds: 0.18,
             seed: 2_052,
-            plate_amp: 0.52,
+            plate_amp: 0.54,
             wash: Some(WashNoiseSpec {
                 seed: 3_052,
                 hp_hz: 1_050.0,
@@ -1403,8 +1494,15 @@ fn modal_cymbal_spec(note: u8) -> ModalCymbalSpec {
                 waveshaper_drive: Some(1.6),
                 attack_sec: 0.001,
                 damping: 4.5,
-                amp: 0.68,
+                amp: 0.64,
             }),
+            intermod: Some(PlateIntermodSpec {
+                drive: 1.80,
+                tone: 0.80,
+                mix: 0.50,
+                wash_couple: 0.35,
+            }),
+            cup_modes: &[],
             stick: Some(StickTransientSpec {
                 seed: 4_052,
                 impulse_center_sec: 0.000_20,
@@ -1416,34 +1514,61 @@ fn modal_cymbal_spec(note: u8) -> ModalCymbalSpec {
                 ping_spec: None,
             }),
         },
-        // 53: Ride Bell — narrow low-mid bell clusters via ModalPlate, long 1.5 s T20 in 2–5 kHz, no wash noise.
-        53 => ModalCymbalSpec {
-            base_frequency_hz: 520.0,
-            mode_count: 20,
-            peak_frequency_hz: 2_900.0,
-            low_cut_db: 7.0,
-            cluster_width_hz: 14.0,
-            decay_seconds: 4.5,
-            damping: 0.85,
-            low_damping: 0.15,
-            hardness: 0.78,
-            bloom: 0.0,
-            bloom_seconds: 0.10,
-            seed: 2_053,
-            plate_amp: 0.90,
-            wash: None,
-            stick: Some(StickTransientSpec {
-                seed: 4_053,
-                impulse_center_sec: 0.000_22,
-                impulse_sigma_sec: 0.000_024,
-                impulse_amp: 0.16,
-                burst_hp_hz: 7_500.0,
-                burst_damping: 120.0,
-                burst_amp: 0.0,
-                ping_spec: None,
-            }),
-        },
-        // 55: Splash Cymbal — bright punchy attack, compact peak (~6.9 kHz sustain), fast <1 s decay.
+        // 53: Ride Bell — shares Ride 1's 420 Hz plate & thin wash, adding thick pitched 2–4 kHz cup modes.
+        53 => {
+            const RIDE_CUP_MODES: &[(f64, f64, f64)] = &[
+                (3.22, 1.35, 0.16),  // ~1352 Hz
+                (4.35, 1.45, 0.20),  // ~1827 Hz
+                (5.65, 1.50, 0.34),  // ~2373 Hz (2–4 kHz cup core, ~1.5 s T20)
+                (7.15, 1.55, 0.32),  // ~3003 Hz (2–4 kHz cup core, ~1.5 s T20)
+                (8.95, 1.65, 0.22),  // ~3759 Hz (2–4 kHz upper bell edge)
+                (11.55, 2.30, 0.09), // ~4851 Hz (fades earlier -> centroid settles ~4 kHz)
+            ];
+            ModalCymbalSpec {
+                base_frequency_hz: RIDE_CYMBAL_BASE_HZ,
+                mode_count: 64,
+                peak_frequency_hz: 3_100.0,
+                low_cut_db: 9.0,
+                cluster_width_hz: 85.0,
+                decay_seconds: 4.5,
+                damping: 0.85,
+                low_damping: 0.20,
+                hardness: 0.76,
+                bloom: 0.0,
+                bloom_seconds: 0.10,
+                seed: 2_053,
+                plate_amp: 0.24,
+                wash: Some(WashNoiseSpec {
+                    seed: 3_053,
+                    hp_hz: 4_200.0,
+                    lp_hz: Some(11_000.0),
+                    peak_hz: 6_500.0,
+                    peak_gain_db: 2.0,
+                    waveshaper_drive: None,
+                    attack_sec: 0.002,
+                    damping: 3.0,
+                    amp: 0.030,
+                }),
+                intermod: Some(PlateIntermodSpec {
+                    drive: 1.12,
+                    tone: 0.80,
+                    mix: 0.16,
+                    wash_couple: 0.0,
+                }),
+                cup_modes: RIDE_CUP_MODES,
+                stick: Some(StickTransientSpec {
+                    seed: 4_053,
+                    impulse_center_sec: 0.000_22,
+                    impulse_sigma_sec: 0.000_022,
+                    impulse_amp: 0.20,
+                    burst_hp_hz: 7_400.0,
+                    burst_damping: 95.0,
+                    burst_amp: 0.025,
+                    ping_spec: None,
+                }),
+            }
+        }
+        // 55: Splash Cymbal — bright punchy attack, tone+noise fused via 4x-oversampled intermod, <1 s decay.
         55 => ModalCymbalSpec {
             base_frequency_hz: 540.0,
             mode_count: 42,
@@ -1469,6 +1594,13 @@ fn modal_cymbal_spec(note: u8) -> ModalCymbalSpec {
                 damping: 6.5,
                 amp: 0.18,
             }),
+            intermod: Some(PlateIntermodSpec {
+                drive: 1.65,
+                tone: 0.84,
+                mix: 0.42,
+                wash_couple: 0.35,
+            }),
+            cup_modes: &[],
             stick: Some(StickTransientSpec {
                 seed: 4_055,
                 impulse_center_sec: 0.000_22,
@@ -1480,17 +1612,17 @@ fn modal_cymbal_spec(note: u8) -> ModalCymbalSpec {
                 ping_spec: None,
             }),
         },
-        // 57: Crash Cymbal 2 — darker attack than 49 rising via low_damping to ~6.6 kHz mid shimmer.
+        // 57: Crash Cymbal 2 — darker attack than 49 rising via low_damping to mid shimmer, thin intermod.
         57 => ModalCymbalSpec {
             base_frequency_hz: 260.0,
             mode_count: 96,
-            peak_frequency_hz: 4_350.0,
+            peak_frequency_hz: 4_800.0,
             low_cut_db: 10.0,
             cluster_width_hz: 155.0,
             decay_seconds: 5.4,
             damping: 0.85,
             low_damping: 0.92,
-            hardness: 0.56,
+            hardness: 0.64,
             bloom: 0.78,
             bloom_seconds: 0.30,
             seed: 2_057,
@@ -1506,6 +1638,13 @@ fn modal_cymbal_spec(note: u8) -> ModalCymbalSpec {
                 damping: 1.80,
                 amp: 0.12,
             }),
+            intermod: Some(PlateIntermodSpec {
+                drive: 1.35,
+                tone: 0.94,
+                mix: 0.28,
+                wash_couple: 0.0,
+            }),
+            cup_modes: &[],
             stick: Some(StickTransientSpec {
                 seed: 4_057,
                 impulse_center_sec: 0.000_25,
@@ -1517,7 +1656,7 @@ fn modal_cymbal_spec(note: u8) -> ModalCymbalSpec {
                 ping_spec: None,
             }),
         },
-        // 59: Ride Cymbal 2 — softer stick attack than 51, stronger dark bronze wash (~5.4 kHz sustain).
+        // 59: Ride Cymbal 2 — softer stick attack than 51, stronger dark bronze wash, subtle coupled intermod.
         _ => ModalCymbalSpec {
             base_frequency_hz: 380.0,
             mode_count: 72,
@@ -1543,6 +1682,13 @@ fn modal_cymbal_spec(note: u8) -> ModalCymbalSpec {
                 damping: 2.0,
                 amp: 0.48,
             }),
+            intermod: Some(PlateIntermodSpec {
+                drive: 1.25,
+                tone: 0.78,
+                mix: 0.24,
+                wash_couple: 0.15,
+            }),
+            cup_modes: &[],
             stick: Some(StickTransientSpec {
                 seed: 4_059,
                 impulse_center_sec: 0.000_30,
@@ -1671,12 +1817,13 @@ pub fn gm_perc_051_ride_cymbal_1(
 /// # Reference frequency & acoustic target
 /// Upturned-flange 18" China cymbal via [`modal_plate`]: lower gong-leaning
 /// clusters (`base = 175 Hz`, `80` clustered modes, `peak_frequency_hz =
-/// 3.5 kHz`, `low_cut_db = 7.5 dB`, `low_damping = 0.12`, `bloom = 0.18`,
+/// 3.75 kHz`, `low_cut_db = 7.5 dB`, `low_damping = 0.12`, `bloom = 0.18`,
 /// `decay_seconds = 1.9 s`), strong dark trashy saturated noise roar
-/// (`1.05–6.5 kHz`, `+5.0 dB @ 3.0 kHz`, `0.68 * velocity`, [`waveshaper`]
-/// `Tanh`, `seed = 3052`), and a sharp, fast-decaying stick attack
-/// ([`impulse_atom`] + `7.2 kHz` high-passed burst with `90.0 s^-1` / ~`26 ms`
-/// decay, `seed = 4052`).
+/// (`1.05–6.5 kHz`, `+5.0 dB @ 3.0 kHz`, `0.64 * velocity`, [`waveshaper`]
+/// `Tanh`, `seed = 3052`) nonlinearly coupled (`wash_couple = 0.35`) with the
+/// plate through 4x-oversampled [`distortion`] (`Tanh`, `drive = 1.80`, `mix =
+/// 0.50`) so modes and noise fuse organically, plus a sharp stick attack
+/// ([`impulse_atom`] + `7.2 kHz` high-passed burst, `seed = 4052`).
 pub fn gm_perc_052_chinese_cymbal(
     velocity: f64,
     frames: FrameCount,
@@ -1693,14 +1840,13 @@ pub fn gm_perc_052_chinese_cymbal(
 /// GM Drum Note 53: **Ride Bell**.
 ///
 /// # Reference frequency & acoustic target
-/// Thick bronze ride cupola struck cleanly with the stick shoulder via
-/// [`modal_plate`]: tight bell clusters anchored lower around **`520 Hz`**
-/// (`20` modes, `cluster_width_hz = 14 Hz`, `peak_frequency_hz = 2.9 kHz`,
-/// `low_cut_db = 7 dB`) concentrating thick bronze energy in **`2–4 kHz`**,
-/// long **`4.5 s`** decay (`~1.5 s` `-20 dB` arrival in `2–5 kHz`), bright
-/// initial contact fading smoothly toward the `~4 kHz` bell body (`damping =
-/// 0.85`, `low_damping = 0.15`, `bloom = 0.0`), zero broadband noise wash, and
-/// a pure clean stick shoulder [`impulse_atom`] (`sigma = 24 µs`, `seed = 4053`).
+/// Same 20" Ride Cymbal 1 plate foundation (`base = 420 Hz`, `64` irregular
+/// modes, `cluster_width_hz = 85 Hz`, minimal shared `4.2–11.0 kHz` bronze
+/// wash `0.03 * velocity`) struck on the thick cupola: emphasizes pitched
+/// inharmonic cup partials anchored to `420 Hz` (`3.22, 4.35, 5.65, 7.15, 8.95,
+/// 11.55x` -> `~1.35–4.85 kHz`) concentrating thick `~1.5 s` `-20 dB` cup energy
+/// in **`2–4 kHz`**, plus subtle 4x-oversampled [`distortion`] intermodulation
+/// and a clean shoulder [`impulse_atom`] (`sigma = 22 µs`, `seed = 4053`).
 pub fn gm_perc_053_ride_bell(
     velocity: f64,
     frames: FrameCount,
@@ -1937,8 +2083,8 @@ pub fn gm_perc_056_cowbell(
 /// # Reference frequency & acoustic target
 /// Heavy 20" secondary crash cymbal built with [`modal_plate`]: lower, darker
 /// attack than [`gm_perc_049_crash_cymbal_1`] (**`base = 260 Hz`**,
-/// `peak_frequency_hz = 4.35 kHz`, `low_cut_db = 10 dB`, `low_damping = 0.92`,
-/// `96` clustered modes, `hardness = 0.56`, `damping = 0.85`) with comparable
+/// `peak_frequency_hz = 4.8 kHz`, `low_cut_db = 10 dB`, `low_damping = 0.92`,
+/// `96` clustered modes, `hardness = 0.64`, `damping = 0.85`) with comparable
 /// **`5.4 s`** sustain and lush `bloom = 0.78` over `0.30 s` so low modes clear
 /// early into upper mid shimmer, paired with a dark bronze wash (`1.8–9.2 kHz`,
 /// `seed = 3057`) and moderate un-bloomed stick attack matching Crash 1's
@@ -4602,6 +4748,43 @@ mod tests {
             bell_ratio > 0.20 && bell_ratio > crash_ratio * 1.4,
             "expected Ride Bell mid 2-4 kHz energy ratio ({bell_ratio:.4}) >> Crash 1 ({crash_ratio:.4})"
         );
+    }
+
+    #[test]
+    fn ride_bell_shares_ride_cymbal_1_base_frequency_and_cluster_foundation() {
+        let ride1_spec = modal_cymbal_spec(51);
+        let bell_spec = modal_cymbal_spec(53);
+
+        assert_eq!(bell_spec.base_frequency_hz, ride1_spec.base_frequency_hz);
+        assert_eq!(bell_spec.mode_count, ride1_spec.mode_count);
+        assert_eq!(bell_spec.cluster_width_hz, ride1_spec.cluster_width_hz);
+        assert!(
+            !bell_spec.cup_modes.is_empty(),
+            "Ride Bell must layer pitched cup partials anchored to shared base frequency"
+        );
+    }
+
+    #[test]
+    fn cymbal_intermodulation_fuses_modes_for_chinese_and_splash() {
+        let rate = sample_rate();
+        let frames = FrameCount::new(16_384);
+
+        for note in [52_u8, 55] {
+            let spec = modal_cymbal_spec(note);
+            assert!(
+                spec.intermod.is_some(),
+                "note {note} must enable oversampled intermodulation"
+            );
+            let mut linear_spec = spec;
+            linear_spec.intermod = None;
+
+            let fused = render_modal_cymbal(spec, 0.8, frames, rate).unwrap();
+            let linear = render_modal_cymbal(linear_spec, 0.8, frames, rate).unwrap();
+            assert_ne!(
+                fused, linear,
+                "note {note} nonlinear intermodulation must enrich output waveform"
+            );
+        }
     }
 
     #[test]

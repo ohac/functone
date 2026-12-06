@@ -747,7 +747,7 @@ fn op_key(op: &AudioOp, rate: SampleRate) -> (&'static str, Vec<u8>) {
             p.extend_from_slice(&s.amplitude.raw().to_le_bytes());
             p.extend_from_slice(&s.frames.get().to_le_bytes());
             p.extend_from_slice(&s.sample_rate.get().to_le_bytes());
-            "dsp.modal-plate.v3"
+            "dsp.modal-plate.v4"
         }
         AudioOp::NoiseBand(s) => {
             p.extend_from_slice(&s.center_frequency_hz.to_bits().to_le_bytes());

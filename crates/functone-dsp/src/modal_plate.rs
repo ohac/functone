@@ -176,7 +176,7 @@ fn non_monotonic_damping_multiplier(freq_hz: f64, damping: f64) -> f64 {
     }
     if freq_hz > 5_000.0 {
         let oct_above = (freq_hz / 5_000.0).log2();
-        1.0 + damping * (0.60 * oct_above + 0.55 * oct_above * oct_above)
+        1.0 + damping * (0.70 * oct_above + 0.65 * oct_above * oct_above)
     } else if freq_hz < 2_000.0 {
         let oct_below = (2_000.0 / freq_hz.max(1.0)).log2();
         1.0 + damping * 0.28 * oct_below
@@ -277,6 +277,50 @@ fn build_exciter_burst(spec: ModalPlateSpec, frames: usize) -> Result<Vec<f64>, 
     Ok(exciter)
 }
 
+/// Generates clustered mode frequencies up to `0.96 * nyquist`.
+///
+/// When `spec.cluster_width_hz > 0.0`, widens and skews intra-cluster scatter
+/// asymmetrically around [`PLATE_CLUSTER_CENTER_RATIOS`], randomizes extra-mode
+/// cluster selection past the initial pass, and guards against near-duplicate
+/// spacings so beating intervals never settle into periodic repetition.
+fn generate_mode_frequencies(spec: ModalPlateSpec, nyquist: f64, rng: &mut u64) -> Vec<f64> {
+    let max_freq = nyquist * 0.96;
+    let mut freqs = Vec::with_capacity(spec.mode_count);
+
+    for m in 0..spec.mode_count {
+        let cluster_idx = CLUSTER_WEIGHT_SCHEDULE[m % CLUSTER_WEIGHT_SCHEDULE.len()];
+        let center_ratio = PLATE_CLUSTER_CENTER_RATIOS[cluster_idx];
+        let center_hz = spec.base_frequency_hz * center_ratio;
+
+        let mut freq_hz = if spec.cluster_width_hz == 0.0 {
+            center_hz
+        } else {
+            let u1 = next_unit_f64(rng);
+            let u2 = next_unit_f64(rng);
+            let u3 = next_unit_f64(rng);
+            let intra_jitter = (u1 - 0.5) * 1.45 * spec.cluster_width_hz
+                + (u2 * u2 - u3 * u3) * 0.75 * spec.cluster_width_hz;
+            (center_hz + intra_jitter).max(20.0)
+        };
+
+        if spec.cluster_width_hz > 0.0 {
+            let mut attempts = 0_usize;
+            while attempts < 4 && freqs.iter().any(|&f: &f64| (f - freq_hz).abs() < 1.5) {
+                let nudge = (next_unit_f64(rng) - 0.5) * 0.8 * spec.cluster_width_hz.max(8.0);
+                freq_hz = (freq_hz + nudge).max(20.0);
+                attempts += 1;
+            }
+        }
+
+        if freq_hz >= max_freq || !freq_hz.is_finite() {
+            continue;
+        }
+        freqs.push(freq_hz);
+    }
+
+    freqs
+}
+
 /// Generates one mono clustered circular-plate physical-modeling buffer.
 ///
 /// The exciter (impulse + deterministic noise shaped by `hardness`) and all
@@ -345,22 +389,13 @@ pub fn modal_plate(spec: ModalPlateSpec) -> Result<AudioBuffer, ModalPlateError>
     let alpha_sweet = 1000.0_f64.ln() / spec.decay_seconds;
     let hardness_cutoff = 650.0 * 26.0_f64.powf(spec.hardness);
     let mut rng = spec.seed ^ 0x517C_C1B7_2722_0A95;
+    let mut freq_rng = spec.seed ^ 0xA2F1_9B33_447D_11C9;
+    let mode_freqs = generate_mode_frequencies(spec, nyquist, &mut freq_rng);
 
-    let mut modes = Vec::with_capacity(spec.mode_count);
+    let mut modes = Vec::with_capacity(mode_freqs.len());
     let mut energy_sum = 0.0_f64;
 
-    for m in 0..spec.mode_count {
-        let cluster_idx = CLUSTER_WEIGHT_SCHEDULE[m % CLUSTER_WEIGHT_SCHEDULE.len()];
-        let center_ratio = PLATE_CLUSTER_CENTER_RATIOS[cluster_idx];
-        let center_hz = spec.base_frequency_hz * center_ratio;
-
-        // Deterministic scatter around each cluster center within [-0.5 * width, +0.5 * width].
-        let jitter_offset_hz = (next_unit_f64(&mut rng) - 0.5) * spec.cluster_width_hz;
-        let freq_hz = (center_hz + jitter_offset_hz).max(20.0);
-        if freq_hz >= nyquist * 0.96 || !freq_hz.is_finite() {
-            continue;
-        }
-
+    for freq_hz in mode_freqs {
         // Non-monotonic frequency-dependent damping plus optional low-band decay acceleration.
         let alpha_m = alpha_sweet
             * non_monotonic_damping_multiplier(freq_hz, spec.damping)
@@ -715,7 +750,7 @@ mod tests {
             let g = ControlSignal::constant(0.0).unwrap();
             let s = ControlSignal::constant(1.0).unwrap();
             let f_hp = ControlSignal::constant(low_hz).unwrap();
-            let hp = biquad(
+            let hp1 = biquad(
                 &pos,
                 &f_hp,
                 &q,
@@ -727,9 +762,33 @@ mod tests {
                 },
             )
             .unwrap();
+            let hp = biquad(
+                &hp1,
+                &f_hp,
+                &q,
+                &g,
+                &s,
+                BiquadSpec {
+                    kind: BiquadKind::HighPass,
+                    sample_rate: rate,
+                },
+            )
+            .unwrap();
             let f_lp = ControlSignal::constant(high_hz).unwrap();
-            let bp = biquad(
+            let bp1 = biquad(
                 &hp,
+                &f_lp,
+                &q,
+                &g,
+                &s,
+                BiquadSpec {
+                    kind: BiquadKind::LowPass,
+                    sample_rate: rate,
+                },
+            )
+            .unwrap();
+            let bp = biquad(
+                &bp1,
                 &f_lp,
                 &q,
                 &g,
@@ -774,6 +833,42 @@ mod tests {
             low_frac < 0.06 && mid_hi_frac > 0.25 && mid_hi_frac > low_frac * 5.0,
             "expected <=1 kHz energy ({low_frac:.4}) << 4-8 kHz energy ({mid_hi_frac:.4})"
         );
+    }
+
+    #[test]
+    fn mode_spacing_distribution_is_irregular_and_non_equidistant() {
+        let nyquist = sample_rate().get() as f64 / 2.0;
+
+        for (width_hz, mode_count) in [(160.0_f64, 96_usize), (18.0_f64, 32_usize)] {
+            let spec = ModalPlateSpec {
+                mode_count,
+                cluster_width_hz: width_hz,
+                ..base_spec()
+            };
+            let mut rng = spec.seed ^ 0x517C_C1B7_2722_0A95;
+            let mut freqs = generate_mode_frequencies(spec, nyquist, &mut rng);
+            freqs.sort_by(f64::total_cmp);
+            assert!(freqs.len() >= 16);
+
+            let diffs: Vec<f64> = freqs.windows(2).map(|w| w[1] - w[0]).collect();
+            let mean = diffs.iter().sum::<f64>() / diffs.len() as f64;
+            let var = diffs
+                .iter()
+                .map(|&d| {
+                    let delta = d - mean;
+                    delta * delta
+                })
+                .sum::<f64>()
+                / diffs.len() as f64;
+            let cv = var.sqrt() / mean;
+            let min_gap = diffs.iter().copied().fold(f64::INFINITY, f64::min);
+            let max_gap = diffs.iter().copied().fold(0.0_f64, f64::max);
+
+            assert!(
+                cv > 0.65 && max_gap / min_gap.max(1e-6) > 8.0,
+                "expected irregular mode spacing for width={width_hz}: cv={cv:.3}, min={min_gap:.2}, max={max_gap:.2}"
+            );
+        }
     }
 
     #[test]
