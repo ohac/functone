@@ -1743,12 +1743,15 @@
   has separate time and memory binaries. Its common library and time binary
   forbid unsafe code; the memory binary denies unsafe code and forbids unsafe
   operations in unsafe functions. No unsafe exception or allocator is in
-  source. A narrowly scoped allocator-module exception remains a design option
-  for 8b.2, not an approval or implementation. F-H3G8A-01 remains open until
-  Native/WASI accounting is implemented and verified.
+  source. A narrowly scoped allocator-module exception remains a design option,
+  not an approval or implementation. Safe Rust accounting is implemented in
+  H.3g.8b.2 Step 1; Global Allocator adaptation and real Native/WASI allocation
+  verification remain pending. F-H3G8A-01 remains open until those checks are
+  complete.
 - Morning Sketch is one static sample. Morning Sketch-like W6 and Multi-Graph
   W7 are optional workload candidates, not usage statistics or selected
   workloads. Candidate D and the final workload matrix remain undecided.
-- H.3g.8a and H.3g.8b.1 are complete. H.3g.8b.2–8b.6, 8c–8e, H.3g.8 overall
-  and H.3g.9 remain incomplete. The next task is H.3g.8b.2, Counting
-  Allocator. The architecture record is `H3G_MODEL_LAYOUT.md`.
+- H.3g.8a, H.3g.8b.1 and H.3g.8b.2 Step 1 are complete. H.3g.8b.2 Steps 2–3,
+  H.3g.8b.3–8b.6, 8c–8e, H.3g.8 overall and H.3g.9 remain incomplete. The
+  next task is H.3g.8b.2 Step 2, Global Allocator Adapter. The design record is
+  `H3G_MODEL_LAYOUT.md`.

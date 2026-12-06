@@ -13,10 +13,11 @@ H.3g.4 — Primitive Input Binding and Multiplicity, and H.3g.5 — Primitive
 and Graph Instance Nodes are complete. H.3g.6a — Voice Definition,
 H.3g.6b — Sequence Renderer Definition, and H.3g.6c — Node Definition and
 Common API are complete; together H.3g.6 is complete. H.3g.7 — Graph
-Definition is complete. H.3g.8a and H.3g.8b.1 are complete; H.3g.8b.2–8b.6,
-H.3g.8c–8e and H.3g.9 remain unstarted. H.3g, H.3h, H.3i, H.3 as a whole,
-and M5.1 remain incomplete. The next planned task is H.3g.8b.2, Counting
-Allocator. The Project-root
+Definition is complete. H.3g.8a and H.3g.8b.1 are complete; H.3g.8b.2 Step 1
+is complete, while Steps 2–3 and H.3g.8b.3–8b.6, H.3g.8c–8e and H.3g.9
+remain unstarted. H.3g, H.3h, H.3i, H.3 as a whole, and M5.1 remain
+incomplete. The next planned task is H.3g.8b.2 Step 2, Global Allocator
+Adapter. The Project-root
 Definition types remain unimplemented.
 
 ## Existing Project Model foundation
@@ -1443,9 +1444,10 @@ H.3g.9, H.3g as a whole, H.3h, H.3i, H.3, and M5.1 remain incomplete.
 H.3g.1–H.3g.7 establish the specification, individual Project Graph values,
 and Graph aggregate. They do not claim that a Project Root, Reader, Serializer,
 Schema, Semantic Validation, Runtime Lowering, Resolver, Note Context, or Graph
-execution exists. H.3g.8a's boundary review and H.3g.8b.1 measurement
-architecture are complete; allocator implementation and subsequent H.3g.8
-stages and H.3g.9 remain future work.
+execution exists. H.3g.8a's boundary review, H.3g.8b.1 architecture, and
+H.3g.8b.2 Step 1 safe accounting are complete; the allocator adapter,
+Native/WASI allocation verification and subsequent H.3g.8 stages and H.3g.9
+remain future work.
 
 ## H.3g.8 plan and H.3g.8a review
 
@@ -1477,17 +1479,19 @@ static single-sample reference; Morning Sketch-like W6 and Multi-Graph W7 are
 additional workload candidates, not selected workloads. Candidate D remains
 on hold until evidence supports comparison.
 
-F-H3G8A-01 remains open for H.3g.8b.1/8b.2. The measurement-only Workspace
-member, dependency direction, default-member exclusion, and package lint
-boundary are now implemented. Production unsafe policy remains unchanged. A
-future allocator-only exception is a reviewed design option, not an exception
-already present in source. Native/WASI Counting Allocator support and accurate
-accounting remain unproven. The architecture and current status are recorded
-in [`H3G_MODEL_LAYOUT.md`](H3G_MODEL_LAYOUT.md).
+F-H3G8A-01 remains open for H.3g.8b.2 Steps 2–3. The measurement-only
+Workspace member, dependency direction, default-member exclusion, package lint
+boundary, and Safe Rust allocation accounting are implemented. Production
+unsafe policy remains unchanged. A future allocator-only exception is a
+reviewed design option, not an exception already present in source. Native/WASI
+Counting Allocator support and actual allocation counting remain unproven.
+The architecture and current status are recorded in
+[`H3G_MODEL_LAYOUT.md`](H3G_MODEL_LAYOUT.md).
 
-H.3g.8a Step 1 and Step 2 are complete. H.3g.8b.1 is complete; H.3g.8b.2–8b.6
-and H.3g.8c–8e are unstarted. H.3g.8, H.3g.9, H.3g, H.3h, H.3i, H.3 and
-M5.1 remain incomplete. The next task is H.3g.8b.2.
+H.3g.8a Step 1 and Step 2 are complete. H.3g.8b.1 and H.3g.8b.2 Step 1 are
+complete. H.3g.8b.2 Steps 2–3, H.3g.8b.3–8b.6 and H.3g.8c–8e remain
+unstarted. H.3g.8, H.3g.9, H.3g, H.3h, H.3i, H.3 and M5.1 remain incomplete.
+The next task is H.3g.8b.2 Step 2.
 
 ### H.3g.8b architecture status
 
@@ -1495,16 +1499,19 @@ H.3g.8b uses six separately scoped stages: Measurement Architecture (8b.1),
 Counting Allocator (8b.2), Candidate Models (8b.3), Workload Generator
 (8b.4), Measurement Runner (8b.5), and Harness Verification (8b.6). The full
 measurement decisions MH-D01–MH-D32, architecture decisions MA-D01–MA-D28,
-package layout, smoke verification, MA01–MA24 evidence, and 8b.2 handoff are
-maintained in [`H3G_MODEL_LAYOUT.md`](H3G_MODEL_LAYOUT.md). The supplied
-MH-D decision table defines D01–D30; D31–D32 were not specified and remain
-unassigned.
+package layout, smoke verification, MA01–MA24 evidence, and accounting design
+and coverage are maintained in [`H3G_MODEL_LAYOUT.md`](H3G_MODEL_LAYOUT.md).
+MH-D31 names that detailed document; MH-D32 defers main measurements until
+H.3g.8c.
 
 The measurement package is `functone-model-layout-measure` under
 `tools/model-layout-measure`, registered as a Workspace member but excluded
 from the seven existing `default-members`. It depends on `functone-project`
 only. Its common library and time binary forbid unsafe code; the memory binary
 denies it and forbids unsafe operations in unsafe functions. No allocator or
-unsafe exception is implemented. The package is not published. This records
-only the measurement architecture; it does not settle allocator behavior,
-candidate layouts, workloads, or final Production ownership.
+unsafe exception is implemented. The package is not published. H.3g.8b.2
+Step 1 now provides Safe Rust accounting with checked event counters,
+continuous Live Bytes, interval Peak, snapshots/deltas and sticky errors. The
+Global Allocator adapter, real Native/WASI event verification, candidate
+layouts, workloads, and final Production ownership remain future work.
+F-H3G8A-01 remains Open until the adapter and integrated checks complete.

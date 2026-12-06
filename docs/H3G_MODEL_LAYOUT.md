@@ -25,7 +25,7 @@ H.3g.8b is split into six substages:
 | Stage | Name | Responsibility | Status after this change |
 |---|---|---|---|
 | 8b.1 | Measurement Architecture | Package, lint boundary and execution structure | Complete |
-| 8b.2 | Counting Allocator | Counting rules, allocator implementation and checks | Not started |
+| 8b.2 | Counting Allocator | Counting rules, allocator implementation and checks | Step 1 complete; Steps 2–3 pending |
 | 8b.3 | Candidate Models | Candidate A–C and layouts | Not started |
 | 8b.4 | Workload Generator | Shared deterministic workloads and equivalence | Not started |
 | 8b.5 | Measurement Runner | Intervals, statistics and output | Not started |
@@ -65,12 +65,12 @@ H.3g.8b is split into six substages:
 | MH-D28 | Verify and commit each substage | Adopted. |
 | MH-D29 | Complete H.3g.8 only after 8e review | Adopted. |
 | MH-D30 | Do not start H.3g.9 early | Adopted. |
-| MH-D31 | N/A | No additional MH-D31 was approved; the plan has MH-D01–MH-D30. |
-| MH-D32 | N/A | No additional MH-D32 was approved; the plan has MH-D01–MH-D30. |
+| MH-D31 | Detailed measurement document | `H3G_MODEL_LAYOUT.md`. |
+| MH-D32 | Comparative measurement boundary | Do not perform the main measurements before H.3g.8c. |
 
-The task named MH-D01–MH-D32 but supplied decisions only through MH-D30. The
-two absent IDs are explicitly recorded as unprovided, not silently assigned
-new design content.
+Correction: the preceding 8b.1 record incorrectly said D31 and D32 were
+unspecified. They are supplied decisions and are recorded above; no other
+decision content changed.
 
 ## 3. H.3g.8b.1 Measurement Architecture
 
@@ -316,31 +316,33 @@ allow a narrowly scoped future module-level exception while retaining
 lint-level composition. No unsafe exception has been added to repository
 source.
 
-Counting Allocator, GlobalAlloc registration, System delegation, Native/WASI
-counting, allocation accounting and safety verification remain unimplemented.
-Therefore F-H3G8A-01 remains **Open — architecture decided; allocator
-implementation and verification pending**, assigned to H.3g.8b.2. Do not
-claim that the Finding is resolved by smoke runs or compile probes.
+Safe synthetic Allocation Accounting has since been implemented in H.3g.8b.2
+Step 1. The Counting Allocator adapter, GlobalAlloc registration, System
+delegation, Native/WASI real-allocation counting and allocator safety
+verification remain unimplemented. Therefore F-H3G8A-01 remains **Open —
+architecture decided; adapter implementation and verification pending**,
+assigned to H.3g.8b.2 Steps 2–3. Do not claim that the Finding is resolved by
+synthetic accounting, smoke runs or compile probes.
 
 No new blocking Finding was found. The previous Integration count discrepancy
 is reconciled in Section 8, not left as an open count question.
 
-## 12. H.3g.8b.2 Handoff
+## 12. H.3g.8b.2 Step 2 Handoff
 
-The next stage must decide and verify:
+Safe accounting is implemented in Step 1. The remaining Adapter step must
+decide and verify:
 
-* exact allocator module and registration location;
-* delegation allocator (including System support) on Native and WASI;
-* alloc/alloc_zeroed/realloc/dealloc event and failure rules;
-* cumulative requested bytes, continuously tracked Live Bytes, interval Peak,
-  snapshots, Baseline/Retained/Residual definitions;
-* overflow/underflow and atomic operations;
+* allocator-hook placement and registration in `measure-memory` only;
+* System delegation and ordering relative to accounting updates;
+* conversion from `Layout` sizes to `u64`, including zero-size preconditions;
+* real allocation events observed by the accounting API;
 * avoiding allocator-internal recursive allocation;
-* realloc failure preserving the old allocation/accounting;
 * safety justification for each explicit unsafe block;
-* how pre-measurement allocations and Clone source liveness are accounted;
-* a real allocation that proves the counters observe events;
-* keeping the allocator out of `measure-time`.
+* Native/WASI behavior and interaction with the harness.
+
+The allocator-independent accounting rules and interval implementation are
+recorded in Section 15. The later runner must still define how its snapshots
+map to Baseline, Retained, Residual and cumulative requested bytes.
 
 Resolve F-H3G8A-01 only after the allocator implementation and Native/WASI
 counting checks are complete. Candidate models and measurement protocol remain
@@ -348,7 +350,8 @@ for 8b.3–8b.5.
 
 ## 13. Later H.3g.8 Sections
 
-* Allocation Accounting: H.3g.8b.2.
+* Allocation Accounting: implemented in H.3g.8b.2 Step 1; Adapter and
+  Native/WASI event verification remain in Steps 2–3.
 * Candidate Models: H.3g.8b.3.
 * Workload Specification: H.3g.8b.4.
 * Measurement Protocol: H.3g.8b.5.
@@ -367,5 +370,215 @@ preservation, Safe Rust common library, separate time/memory executables,
 smoke API, lint composition probes, Native/WASI execution, and
 unknown-unknown library check are recorded. No Production Model, Runtime,
 existing test, external dependency, unsafe implementation, allocator,
-candidate model, workload generator, or measurement was added. H.3g.8b.2 is
-the next stage; H.3g.8b as a whole and H.3g.8 remain incomplete.
+candidate model, workload generator, or measurement was added at that stage.
+H.3g.8b.1 remains complete; current H.3g.8b.2 Step 1 status is recorded in
+Section 15.
+
+## 15. H.3g.8b.2 Step 1 — Safe Allocation Accounting
+
+### CA-D01–CA-D34 decisions
+
+| ID | Decision | Step 1 status |
+|---|---|---|
+| CA-D01 | Split Accounting, Adapter and Native/WASI Verification | Adopted; Step 1 only is complete. |
+| CA-D02 | Keep accounting independent and Safe Rust | Implemented in `allocation_accounting.rs`. |
+| CA-D03 | Put allocator implementation in the memory-measurement path | Adapter remains Step 2. |
+| CA-D04 | Prefer delegation to System | Unverified; Step 2. |
+| CA-D05 | Use `u64` counters and byte sizes | Implemented. |
+| CA-D06 | Prefer `AtomicU64` shared counters | Implemented and compiled on requested targets. |
+| CA-D07 | Measure on one thread | Exact interval/snapshot contract documented; synthetic counter concurrency tested on Native. |
+| CA-D08 | Relaxed numeric atomics unless stronger ordering is needed | Relaxed counters; active/error flags use Acquire/Release. |
+| CA-D09 | Do not promise coherent concurrent snapshots | Documented in API. |
+| CA-D10 | Distinguish four successful operations | Implemented. |
+| CA-D11 | Count failures by operation | Implemented for alloc, alloc_zeroed and realloc. |
+| CA-D12 | Sum successful requested sizes | Implemented, including realloc new sizes. |
+| CA-D13 | Sum logical released sizes | Implemented, including realloc old sizes. |
+| CA-D14 | Successful realloc requests new and releases old | Implemented with checked counters and one checked Live update. |
+| CA-D15 | Failed realloc leaves Live unchanged | Implemented. |
+| CA-D16 | Maintain Live from accounting initialization | Implemented; interval boundaries do not reset it. |
+| CA-D17 | Track Peak for each active interval | Implemented. |
+| CA-D18 | Return heap-free Snapshot values | Implemented. |
+| CA-D19 | Derive interval values by cumulative differences | Implemented with checked subtraction. |
+| CA-D20 | Represent Live delta exactly as signed | Implemented with `i128`. |
+| CA-D21 | Forbid overlapping or nested intervals | Implemented with an atomic active claim and single-thread boundary contract. |
+| CA-D22 | Detect overflow and invalidate accounting | Implemented with checked atomic updates. |
+| CA-D23 | Detect underflow and invalidate accounting | Implemented for dealloc and realloc grow/shrink/same-size. |
+| CA-D24 | Keep a sticky error flag | Implemented; no public clear/reset API. |
+| CA-D25 | Do not panic in event accounting | Event paths contain no panic, unwrap or expect. |
+| CA-D26 | Do not allocate in event accounting | Fixed-size atomics/closures only; no heap-owning values. |
+| CA-D27 | Register Global Allocator only for measure-memory | Not implemented; Step 2. |
+| CA-D28 | Verify state transitions without actual allocation | Implemented in unit tests. |
+| CA-D29 | Verify real operations using fixed Layout and standard containers | Not implemented; Step 3. |
+| CA-D30 | Do not require an actual OOM test | Adopted. |
+| CA-D31 | Keep allocator self-test out of normal Test Harness | No allocator self-test or global registration was added. |
+| CA-D32 | Check Native/WASI Debug and Release | Accounting tests passed in all four configurations. |
+| CA-D33 | Resolve F-H3G8A-01 only after integration confirmation | Still Open pending Steps 2–3. |
+| CA-D34 | Do not perform main measurements before H.3g.8c | No measurement was run. |
+
+Step 2/3 design remains distinct: the System adapter, registration, Layout
+conversion, actual allocations and Native/WASI counting are not implemented
+or verified by synthetic accounting tests.
+
+### API and state
+
+The new [`allocation_accounting.rs`](../tools/model-layout-measure/src/allocation_accounting.rs)
+module is exposed by the measurement library. Public types are
+`AllocationAccounting`, `AllocationSnapshot`, `AllocationInterval`,
+`AllocationIntervalToken<'a>`, and `AccountingError`.
+
+`AllocationAccounting::new()` is `const` and initializes seven event counters,
+two cumulative byte counters, Live Bytes, interval Peak, interval-active state
+and sticky-error state to zero/false. `Default` delegates to `new()`. The
+accounting state itself is not Clone or Copy. Its fields are private; there is
+no reset, arbitrary counter mutation, or sticky-error clear API.
+
+`AllocationSnapshot` is a Copy value with all counters and status fields.
+`snapshot()` only reads state and does not mutate it. Its
+`interval_peak_live_bytes` is the last interval Peak (initially zero), not a
+lifetime Peak.
+
+`AllocationInterval` uses private fields and read-only getters to preserve the
+invariant `peak_live_bytes >= baseline_live_bytes`. It reports event/failure
+deltas, requested/released bytes, baseline/final Live and Peak.
+`net_live_change()` converts both endpoints to `i128` before subtraction;
+`peak_increase()` subtracts only after validated construction.
+`AccountingError` is a Copy, heap-free enum with `IntervalAlreadyActive`,
+`AccountingInvalid` and `InconsistentSnapshot`.
+
+### Event accounting rules
+
+| Event | Counter | Requested bytes | Released bytes | Live update |
+|---|---|---:|---:|---:|
+| alloc success | alloc +1 | +size | 0 | checked +size |
+| alloc_zeroed success | zeroed +1 only | +size | 0 | checked +size |
+| realloc success | realloc +1 only | +new size | +old size | checked `live - old + new` |
+| dealloc | dealloc +1 | 0 | +size | checked -size |
+| failed alloc/zeroed/realloc | matching failure +1 | 0 | 0 | unchanged |
+
+Requested bytes count successful requested sizes. Released bytes are logical
+release accounting, not physical allocator traffic. A synthetic size of zero
+counts its event but adds zero bytes; this does not authorize passing a
+zero-sized Layout to a future GlobalAlloc adapter. Failed requests do not
+contribute byte totals. The public event API is
+`record_alloc_success`/`record_alloc_failure`,
+`record_alloc_zeroed_success`/`record_alloc_zeroed_failure`,
+`record_realloc_success`/`record_realloc_failure`, and `record_dealloc`.
+
+Successful allocation and realloc events use checked atomic updates. Realloc
+validates old-size subtraction even when it grows or retains the same size.
+Each successful Live `fetch_update` captures the resulting Live value and
+feeds it to `fetch_max`; it does not reload a potentially later concurrent
+Live value for Peak accounting. Peak starts at interval baseline, never
+decreases during an interval, and is untouched by inactive events. Starting a
+new interval replaces only Peak; cumulative counters and Live are continuous.
+
+### Atomic ordering and interval lifecycle
+
+Numeric counters and Live use `fetch_update` with `Ordering::Relaxed`. Peak
+uses Relaxed `fetch_max`. `interval_active` uses AcqRel/Acquire for the
+false-to-true claim and Release when cleared; readers use Acquire. The sticky
+error flag uses Release stores and Acquire loads. These orderings make
+individual operations race-free and publish control flags; they do not make
+separate numeric fields a transaction. Concurrent event increments are not
+lost, but exact snapshots and interval boundaries require events to be idle.
+Concurrent snapshot coherence and concurrent interval Peak semantics are not
+guaranteed.
+
+`begin_interval()` rejects sticky-invalid state, atomically claims the single
+active slot, reads a baseline Snapshot, checks
+`cumulative_requested - cumulative_released == live`, and initializes Peak
+to baseline Live. A failed start releases only its own claim. An already-active
+error does not set the sticky flag or alter the existing interval.
+
+The non-Clone, non-Copy token borrows its originating Accounting instance and
+stores the baseline Snapshot. `finish(self)` validates the end snapshot,
+checked cumulative deltas, Peak against both endpoints, and equality between
+requested-minus-released bytes and signed Live change. It consumes the token
+and clears active state on success or error. Dropping an unfinished token
+cancels the interval by clearing only the active marker; counters, Live, Peak
+and sticky error are not reset. Token ownership prevents double finish and
+cross-instance finish. `mem::forget` is outside the active-release guarantee.
+
+Every counter increment and Live arithmetic operation uses checked arithmetic.
+Overflow or underflow leaves the affected Atomic unchanged, sets the sticky
+error, and stops subsequent event accounting. Earlier field updates in that
+event may remain; rollback is not attempted. Later snapshots are diagnostic
+values only, new intervals are rejected, and an already active token returns
+`AccountingInvalid` while releasing its active claim. A future adapter must
+continue delegating allocator operations regardless of accounting error.
+
+Event methods use no heap-owning value, formatting, logging, panic path,
+`unwrap`/`expect`, unsafe, lock, or dynamic error message. This is a source
+review of synthetic accounting, not a runtime proof about a future allocator
+hook.
+
+### CA01–CA24 coverage
+
+Coverage refers to assertions in `allocation_accounting.rs` unit tests. These
+tests invoke synthetic events and do not allocate through a Global Allocator.
+
+| ID | Coverage and evidence |
+|---|---|
+| CA01 | Tested: `initial_state_and_default_are_zeroed` checks every initial field and Default. |
+| CA02 | Tested: `requested_event_sequence_has_exact_counts_live_and_peak` checks alloc count, bytes and Live/Peak after each event. |
+| CA03 | Tested: event-sequence and `realloc_shrink_same_size_and_zero_sized_synthetic_events_are_counted` assertions check separate zeroed count. |
+| CA04 | Tested: `allocation_failures_only_increment_their_own_counters` checks alloc failure and unchanged byte/live totals. |
+| CA05 | Tested: same failure test checks zeroed failure. |
+| CA06 | Tested: event sequence checks realloc growth; `realloc_new_size_overflow_after_old_size_check_invalidates_state` checks overflow handling. |
+| CA07 | Tested: event sequence and realloc-shape test check shrink and Live decrease. |
+| CA08 | Tested: realloc-shape test checks same-size count and unchanged Live/Peak. |
+| CA09 | Tested: event sequence and failure test check failed realloc leaves Live unchanged. |
+| CA10 | Tested: event sequence checks dealloc and final balance. |
+| CA11 | Tested: event sequence checks multiple live events after each transition. |
+| CA12 | Tested: event sequence and baseline test assert requested/released totals. |
+| CA13 | Tested: baseline and `cumulative_and_snapshot_inconsistency_is_rejected_and_sticky` check consistency and rejection. |
+| CA14 | Tested: event sequence asserts Peak after each increase. |
+| CA15 | Tested: sequence and negative-delta test verify release does not lower interval Peak. |
+| CA16 | Tested: `interval_can_report_negative_live_delta_and_peak_resets_per_interval` checks next baseline and Peak initialization. |
+| CA17 | Tested: `interval_uses_continuous_live_baseline_and_reports_positive_delta` confirms pre-interval Live remains. |
+| CA18 | Tested: interval tests assert cumulative counter and byte differences. |
+| CA19 | Tested: negative-delta and clone-like tests assert -1000; `signed_difference_handles_u64_values_without_overflow` covers the u64 boundary. |
+| CA20 | Tested: overlap/restart, cancellation, empty interval and independent instances are asserted by `interval_rejects_overlap_and_can_restart_after_finish`, `dropping_token_cancels_without_resetting_counters_or_live`, and `empty_interval_and_independent_accounting_instances_work`. |
+| CA21 | Tested: `overflow_in_each_counter_family_is_sticky_and_never_wraps` injects maximum counter, cumulative-byte and Live values. |
+| CA22 | Tested: `dealloc_and_realloc_underflow_are_sticky_for_all_old_size_shapes` covers dealloc and realloc grow/shrink/same-size old-size underflow. |
+| CA23 | Tested: overflow/underflow and sticky-error assertions verify the error remains set and later events stop. |
+| CA24 | Tested: `sticky_error_stops_later_events_and_rejects_new_or_active_intervals`, snapshot inconsistency and peak inconsistency tests verify rejection and Active release. |
+
+The Native-only `concurrent_event_updates_do_not_lose_atomic_counter_increments`
+test checks event counters after all workers finish. It does not test
+concurrent snapshots or exact concurrent Peak behavior. This is not an
+allocator self-test and does not invoke the Global Allocator.
+
+### MH-D31/32 correction and target verification
+
+MH-D31 specifies this detailed report; MH-D32 defers main comparative
+measurements until H.3g.8c. The previous 8b.1 text incorrectly said D31/D32
+were unprovided; that statement is corrected in Section 2.
+
+Rust/Cargo 1.85.1 and Wasmtime 51.0.0 were used. Accounting tests passed on
+Native `x86_64-unknown-linux-gnu` in Debug and Release, and WASI
+`wasm32-wasip1` in Debug and Release. The library check passed for
+`wasm32-unknown-unknown`. These checks confirm AtomicU64 compilation and
+synthetic accounting test execution, not a registered allocator or real
+allocation counting. No size, allocation, timing, RSS or Graph measurement
+was performed.
+
+Commands were `cargo test -p functone-model-layout-measure --locked` and the
+same with `--release`; for WASI, both Debug and Release used
+`cargo --config 'target.wasm32-wasip1.runner=["wasmtime","run"]' test -p
+functone-model-layout-measure --target wasm32-wasip1 --locked` with `--release`
+for the latter. Native ran 23 library tests in each profile, including the
+Native-only concurrent counter test. WASI ran 22 library tests in each profile;
+the Native-only thread test is cfg-excluded. Each profile had zero binary,
+integration or doc tests. The unknown-unknown check was
+`cargo check -p functone-model-layout-measure --lib --target
+wasm32-unknown-unknown --locked`.
+
+### Status and handoff
+
+H.3g.8b.2 Step 1 is complete. Steps 2 (Global Allocator adapter) and 3
+(Native/WASI allocation verification) remain unstarted. F-H3G8A-01 remains
+Open until Step 3 confirms the integrated adapter, counting and safety. The
+next task is Step 2. Existing Smoke Check binaries were not modified; no
+allocator is registered, and `measure-time` remains isolated from allocation
+accounting.

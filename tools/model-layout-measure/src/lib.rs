@@ -8,6 +8,13 @@
 //! the public empty [`functone_project::model::GraphDefinition`] API. It does
 //! not measure layout, time, or allocations.
 
+pub mod allocation_accounting;
+
+pub use allocation_accounting::{
+    AccountingError, AllocationAccounting, AllocationInterval, AllocationIntervalToken,
+    AllocationSnapshot,
+};
+
 /// Selects which standalone measurement executable is being smoke-checked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MeasurementMode {
