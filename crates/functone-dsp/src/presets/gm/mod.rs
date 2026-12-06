@@ -70,6 +70,10 @@
 //!   [`gm_065_soprano_sax`], [`gm_066_alto_sax`], [`gm_067_tenor_sax`],
 //!   [`gm_068_baritone_sax`], [`gm_069_oboe`], [`gm_070_english_horn`],
 //!   [`gm_071_bassoon`], [`gm_072_clarinet`]
+//! - **Series 10 — Pipe family (Programs 73–80)**:
+//!   [`gm_073_piccolo`], [`gm_074_flute`], [`gm_075_recorder`],
+//!   [`gm_076_pan_flute`], [`gm_077_blown_bottle`], [`gm_078_shakuhachi`],
+//!   [`gm_079_whistle`], [`gm_080_ocarina`]
 
 mod bass;
 mod brass;
@@ -78,6 +82,7 @@ mod ensemble;
 mod guitar;
 mod organ;
 mod piano;
+mod pipe;
 mod reed;
 mod strings;
 
@@ -112,6 +117,10 @@ pub use piano::{
     gm_001_acoustic_grand_piano, gm_002_bright_acoustic_piano, gm_003_electric_grand_piano,
     gm_004_honky_tonk_piano, gm_005_electric_piano_1, gm_006_electric_piano_2, gm_007_harpsichord,
     gm_008_clavinet,
+};
+pub use pipe::{
+    gm_073_piccolo, gm_074_flute, gm_075_recorder, gm_076_pan_flute, gm_077_blown_bottle,
+    gm_078_shakuhachi, gm_079_whistle, gm_080_ocarina,
 };
 pub use reed::{
     gm_065_soprano_sax, gm_066_alto_sax, gm_067_tenor_sax, gm_068_baritone_sax, gm_069_oboe,
@@ -296,10 +305,26 @@ pub enum GmPresetId {
     Bassoon,
     /// GM Program 72: Clarinet.
     Clarinet,
+    /// GM Program 73: Piccolo.
+    Piccolo,
+    /// GM Program 74: Flute.
+    Flute,
+    /// GM Program 75: Recorder.
+    Recorder,
+    /// GM Program 76: Pan Flute.
+    PanFlute,
+    /// GM Program 77: Blown Bottle.
+    BlownBottle,
+    /// GM Program 78: Shakuhachi.
+    Shakuhachi,
+    /// GM Program 79: Whistle.
+    Whistle,
+    /// GM Program 80: Ocarina.
+    Ocarina,
 }
 
 /// Complete catalog of all implemented General MIDI presets.
-pub const ALL_GM_PRESETS: [GmPresetId; 72] = [
+pub const ALL_GM_PRESETS: [GmPresetId; 80] = [
     GmPresetId::AcousticGrandPiano,
     GmPresetId::BrightAcousticPiano,
     GmPresetId::ElectricGrandPiano,
@@ -372,6 +397,14 @@ pub const ALL_GM_PRESETS: [GmPresetId; 72] = [
     GmPresetId::EnglishHorn,
     GmPresetId::Bassoon,
     GmPresetId::Clarinet,
+    GmPresetId::Piccolo,
+    GmPresetId::Flute,
+    GmPresetId::Recorder,
+    GmPresetId::PanFlute,
+    GmPresetId::BlownBottle,
+    GmPresetId::Shakuhachi,
+    GmPresetId::Whistle,
+    GmPresetId::Ocarina,
 ];
 
 impl GmPresetId {
@@ -450,6 +483,14 @@ impl GmPresetId {
             Self::EnglishHorn => 70,
             Self::Bassoon => 71,
             Self::Clarinet => 72,
+            Self::Piccolo => 73,
+            Self::Flute => 74,
+            Self::Recorder => 75,
+            Self::PanFlute => 76,
+            Self::BlownBottle => 77,
+            Self::Shakuhachi => 78,
+            Self::Whistle => 79,
+            Self::Ocarina => 80,
         }
     }
 
@@ -528,6 +569,14 @@ impl GmPresetId {
             Self::EnglishHorn => "gm_070_english_horn",
             Self::Bassoon => "gm_071_bassoon",
             Self::Clarinet => "gm_072_clarinet",
+            Self::Piccolo => "gm_073_piccolo",
+            Self::Flute => "gm_074_flute",
+            Self::Recorder => "gm_075_recorder",
+            Self::PanFlute => "gm_076_pan_flute",
+            Self::BlownBottle => "gm_077_blown_bottle",
+            Self::Shakuhachi => "gm_078_shakuhachi",
+            Self::Whistle => "gm_079_whistle",
+            Self::Ocarina => "gm_080_ocarina",
         }
     }
 
@@ -662,6 +711,14 @@ impl GmPresetId {
             Self::EnglishHorn => gm_070_english_horn(frequency_hz, velocity, frames, sample_rate),
             Self::Bassoon => gm_071_bassoon(frequency_hz, velocity, frames, sample_rate),
             Self::Clarinet => gm_072_clarinet(frequency_hz, velocity, frames, sample_rate),
+            Self::Piccolo => gm_073_piccolo(frequency_hz, velocity, frames, sample_rate),
+            Self::Flute => gm_074_flute(frequency_hz, velocity, frames, sample_rate),
+            Self::Recorder => gm_075_recorder(frequency_hz, velocity, frames, sample_rate),
+            Self::PanFlute => gm_076_pan_flute(frequency_hz, velocity, frames, sample_rate),
+            Self::BlownBottle => gm_077_blown_bottle(frequency_hz, velocity, frames, sample_rate),
+            Self::Shakuhachi => gm_078_shakuhachi(frequency_hz, velocity, frames, sample_rate),
+            Self::Whistle => gm_079_whistle(frequency_hz, velocity, frames, sample_rate),
+            Self::Ocarina => gm_080_ocarina(frequency_hz, velocity, frames, sample_rate),
         }
     }
 }
@@ -1109,6 +1166,16 @@ mod tests {
                 }
                 GmPresetId::Bassoon => gm_071_bassoon(pitch_hz, 0.8, frames, rate).unwrap(),
                 GmPresetId::Clarinet => gm_072_clarinet(pitch_hz, 0.8, frames, rate).unwrap(),
+                GmPresetId::Piccolo => gm_073_piccolo(pitch_hz, 0.8, frames, rate).unwrap(),
+                GmPresetId::Flute => gm_074_flute(pitch_hz, 0.8, frames, rate).unwrap(),
+                GmPresetId::Recorder => gm_075_recorder(pitch_hz, 0.8, frames, rate).unwrap(),
+                GmPresetId::PanFlute => gm_076_pan_flute(pitch_hz, 0.8, frames, rate).unwrap(),
+                GmPresetId::BlownBottle => {
+                    gm_077_blown_bottle(pitch_hz, 0.8, frames, rate).unwrap()
+                }
+                GmPresetId::Shakuhachi => gm_078_shakuhachi(pitch_hz, 0.8, frames, rate).unwrap(),
+                GmPresetId::Whistle => gm_079_whistle(pitch_hz, 0.8, frames, rate).unwrap(),
+                GmPresetId::Ocarina => gm_080_ocarina(pitch_hz, 0.8, frames, rate).unwrap(),
             };
 
             let via_id = preset.render(pitch_hz, 0.8, frames, rate).unwrap();
@@ -1170,7 +1237,7 @@ mod tests {
         }
 
         assert_eq!(tested, ALL_GM_PRESETS.len());
-        assert_eq!(tested, 72);
+        assert_eq!(tested, 80);
     }
 
     #[test]
