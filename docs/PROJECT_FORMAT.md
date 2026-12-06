@@ -4327,9 +4327,11 @@ Foundations cross-model review and layout record; its result is documented in
 `H3D_COMPLETION.md`. H.3e.1–.5 implement and review the Sequence Model
 values; H.3e.6 adds its public-API integration test and final compatibility
 review, recorded in `H3E_COMPLETION.md`. H.3e is complete as a Project-owned
-value model. H.3f–H.3i add the remaining domain model structures and Project
-integration; Reader, Serializer, validation, and Runtime expansion remain
-later work.
+value model. H.3f.1–H.3f.6 implement and review the Project-owned Asset and
+Control value models; the completion record is in
+[`H3F_COMPLETION.md`](H3F_COMPLETION.md). H.3g–H.3i add the remaining domain
+model structures and Project integration; Reader, Serializer, validation,
+Asset resolution, Control lowering, and Runtime expansion remain later work.
 The existing core, DSP and sequence crates currently expose component-local
 error enums and `Result` failures (for example `GraphError`, `AnalysisError`,
 `WavError`, `TempoError` and `SequenceError`); they do not provide this shared

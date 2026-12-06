@@ -250,7 +250,10 @@ new formal roadmap milestones:
      - H.3f.5 — Asset/Control Model Layout Review (complete): records native,
        WASI, and unknown-unknown layouts; measures ownership and deterministic
        Control/Asset workloads; retains the existing Vec/Box/String design.
-     - H.3f.6 — Asset/Control Integration and Completion (not started).
+     - H.3f.6 — Asset/Control Integration and Completion (complete): composes
+       Asset, Control, Binding, Musical Foundations, and Sequence public APIs
+       in one integration test and records the final review in
+       `H3F_COMPLETION.md`.
    - H.3g — Graph, Node, Parameter and Port Definitions.
    - H.3h — Target and Export Definitions.
    - H.3i — Model integration.
@@ -266,8 +269,9 @@ new formal roadmap milestones:
    fixture and confirm supported native/portable behavior.
 
 H.1, H.2, H.3a, H.3b, and all of H.3c (H.3c.1–H.3c.5c) are complete.
-H.3d.1–H.3d.6 and H.3e.1–H.3e.6 are complete. H.3f–H.3i and later steps
-remain out of scope until separately started.
+H.3d.1–H.3d.6, H.3e.1–H.3e.6, and H.3f.1–H.3f.6 are complete. H.3g–H.3i
+and later steps remain out of scope until separately started. H.3f completion
+does not complete H.3 or M5.1; see `H3F_COMPLETION.md`.
 H completion does not by itself freeze Project Format v1 or complete M5.1
 Runtime/host integration.
 - M6: WebUI, playback of rendered outputs, browser WASM subset.

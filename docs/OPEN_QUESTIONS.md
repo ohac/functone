@@ -37,8 +37,9 @@ Before project milestones:
   Project Tempo Map definition and ordered-change types without validation
   or time conversion. H.3d.5 completed the time/duration representation
   review without changing Model types; H.3d.6 completes the Musical
-  Foundations integration review. H.3e is complete; H.3f–H.3i Project Model
-  work remains.
+  Foundations integration review. H.3e and H.3f are complete as
+  Project-owned value-model milestones; H.3g–H.3i Project Model work remains.
+  H.3f's scope and deferred work are summarized in `H3F_COMPLETION.md`.
   Structural and semantic validation remain H.5–H.7.
 - H.3f.1 settles the portable AssetPath syntax and deterministic structural
   error precedence. Host Resolver design remains open: secure Project-root

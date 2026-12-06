@@ -173,6 +173,16 @@ No Runtime code changed. That review also records a separate numerical finding
 in Runtime Linear interpolation for finite extreme endpoints; it does not
 change the Project `FiniteF64` range.
 
+H.3f.5 retains the measured Vec/Box/String Model ownership and records its
+Native/WASI layout and workload observations in
+[H3F5_MODEL_LAYOUT.md](H3F5_MODEL_LAYOUT.md). H.3f.6 verifies that Asset,
+Control, Binding, Musical Foundations, and Sequence values compose through
+the public `functone-project` API; the final scope and deferred responsibilities
+are recorded in [H3F_COMPLETION.md](H3F_COMPLETION.md). This completes the
+Project-owned Asset/Control value-model milestone only. Project-root maps,
+Reader/Serializer, validation, resolution, lowering, and Runtime integration
+remain later work.
+
 Render Targets separate instantiation from output conversion. A Target creates
 one independent top-level Graph Instance; selected Audio, Control or Analysis
 outputs share its render session and can optionally export to WAV, Control

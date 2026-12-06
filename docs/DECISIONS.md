@@ -1410,8 +1410,10 @@
   H.3f.5 measures default layouts, owned capacities, construction/Clone/
   equality/Drop behavior, and representative Native RSS without changing the
   existing Vec/Box/String ownership. The measurements do not justify a model
-  redesign; details are recorded in `H3F5_MODEL_LAYOUT.md`. Control lowering,
-  secure Asset resolution, and H.3f.6 integration remain future work.
+  redesign; details are recorded in `H3F5_MODEL_LAYOUT.md`. H.3f.6 verifies
+  composition through the public Project Model API and records completion in
+  `H3F_COMPLETION.md`. Control lowering, secure Asset resolution, Project
+  integration, and Runtime use remain future work.
 
 ## M5.1 — Render Target and Render Artifact Export
 
