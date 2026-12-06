@@ -1,4 +1,4 @@
-//! General MIDI Level 1 Drum Kit (Channel 10) presets (Notes 35–58).
+//! General MIDI Level 1 Drum Kit (Channel 10) presets (Notes 35–66).
 //!
 //! Unlike melodic GM programs (`1–128`), GM percussion voices are assigned to
 //! fixed MIDI drum-map note numbers and therefore accept `(velocity, frames,
@@ -1286,6 +1286,92 @@ pub fn gm_perc_050_high_tom(
     )
 }
 
+struct RideCymbalSpec<'a> {
+    noise_seed: u64,
+    stick_seed: u64,
+    hp_hz: f64,
+    peak_hz: f64,
+    peak_gain_db: f64,
+    wash_damping: f64,
+    wash_amp: f64,
+    modes: &'a [(f64, f64, f64)],
+    stick_hz: f64,
+    stick_q: f64,
+    stick_damping: f64,
+    stick_amp: f64,
+    tip_click_amp: f64,
+}
+
+fn render_ride_cymbal(
+    spec: RideCymbalSpec<'_>,
+    velocity: f64,
+    frames: FrameCount,
+    sample_rate: SampleRate,
+) -> Result<AudioBuffer, GmPresetError> {
+    let nyquist = sample_rate.get() as f64 / 2.0;
+
+    let white = seeded_unit_white_noise(spec.noise_seed, frames)?;
+    let hp = apply_biquad(
+        &white,
+        BiquadKind::HighPass,
+        spec.hp_hz.min(nyquist * 0.72),
+        core::f64::consts::FRAC_1_SQRT_2,
+        0.0,
+        sample_rate,
+    )?;
+    let sheen = apply_biquad(
+        &hp,
+        BiquadKind::Peaking,
+        spec.peak_hz.min(nyquist * 0.76),
+        1.1,
+        spec.peak_gain_db,
+        sample_rate,
+    )?;
+    let wash_env = exp_attack_decay_envelope(frames, sample_rate, 0.002, spec.wash_damping)?;
+    let wash = control_gain(&sheen, FramePosition::new(0), &wash_env)
+        .map_err(|_| GmPresetError::DspFailure)?;
+
+    let mut layers = vec![(wash, spec.wash_amp * velocity)];
+    for &(hz, damping, amp) in spec.modes {
+        if hz < nyquist * 0.92 {
+            let mode = damped_sine(DampedSineSpec {
+                frequency_hz: hz,
+                damping_rate_per_second: damping,
+                amplitude: sample_from_f64(amp * velocity)?,
+                phase_cycles: 0.0,
+                frames,
+                sample_rate,
+            })
+            .map_err(|_| GmPresetError::DspFailure)?;
+            layers.push((mode, 1.0));
+        }
+    }
+
+    let stick_ping = noise_band(NoiseBandSpec {
+        center_frequency_hz: spec.stick_hz.min(nyquist * 0.72),
+        q: spec.stick_q,
+        damping_rate_per_second: spec.stick_damping,
+        seed: spec.stick_seed,
+        amplitude: sample_from_f64(spec.stick_amp * velocity)?,
+        frames,
+        sample_rate,
+    })
+    .map_err(|_| GmPresetError::DspFailure)?;
+    layers.push((stick_ping, 1.0));
+
+    let tip_click = impulse_atom(ImpulseAtomSpec {
+        center_seconds: 0.000_4,
+        sigma_seconds: 0.000_11,
+        amplitude: sample_from_f64(spec.tip_click_amp * velocity)?,
+        frames,
+        sample_rate,
+    })
+    .map_err(|_| GmPresetError::DspFailure)?;
+    layers.push((tip_click, 1.0));
+
+    mix_mono(&layers)
+}
+
 /// GM Drum Note 51: **Ride Cymbal 1**.
 ///
 /// # Reference frequency & acoustic target
@@ -1315,31 +1401,7 @@ pub fn gm_perc_051_ride_cymbal_1(
         return Ok(silent);
     }
 
-    let nyquist = sample_rate.get() as f64 / 2.0;
-
-    let white = seeded_unit_white_noise(2_051, frames)?;
-    let hp = apply_biquad(
-        &white,
-        BiquadKind::HighPass,
-        4_200.0_f64.min(nyquist * 0.72),
-        core::f64::consts::FRAC_1_SQRT_2,
-        0.0,
-        sample_rate,
-    )?;
-    let sheen = apply_biquad(
-        &hp,
-        BiquadKind::Peaking,
-        7_500.0_f64.min(nyquist * 0.76),
-        1.1,
-        2.5,
-        sample_rate,
-    )?;
-    let wash_env = exp_attack_decay_envelope(frames, sample_rate, 0.002, 2.2)?;
-    let wash = control_gain(&sheen, FramePosition::new(0), &wash_env)
-        .map_err(|_| GmPresetError::DspFailure)?;
-
-    let mut layers = vec![(wash, 0.22 * velocity)];
-    const RIDE_MODES: [(f64, f64, f64); 9] = [
+    const RIDE_1_MODES: [(f64, f64, f64); 9] = [
         (540.0, 1.65, 0.075),
         (815.0, 1.75, 0.070),
         (1_340.0, 1.85, 0.095),
@@ -1350,44 +1412,27 @@ pub fn gm_perc_051_ride_cymbal_1(
         (6_320.0, 2.90, 0.055),
         (7_950.0, 3.20, 0.040),
     ];
-    for (hz, damping, amp) in RIDE_MODES {
-        if hz < nyquist * 0.92 {
-            let mode = damped_sine(DampedSineSpec {
-                frequency_hz: hz,
-                damping_rate_per_second: damping,
-                amplitude: sample_from_f64(amp * velocity)?,
-                phase_cycles: 0.0,
-                frames,
-                sample_rate,
-            })
-            .map_err(|_| GmPresetError::DspFailure)?;
-            layers.push((mode, 1.0));
-        }
-    }
 
-    let stick_ping = noise_band(NoiseBandSpec {
-        center_frequency_hz: 3_600.0_f64.min(nyquist * 0.72),
-        q: 2.4,
-        damping_rate_per_second: 65.0,
-        seed: 3_051,
-        amplitude: sample_from_f64(0.20 * velocity)?,
+    render_ride_cymbal(
+        RideCymbalSpec {
+            noise_seed: 2_051,
+            stick_seed: 3_051,
+            hp_hz: 4_200.0,
+            peak_hz: 7_500.0,
+            peak_gain_db: 2.5,
+            wash_damping: 2.2,
+            wash_amp: 0.22,
+            modes: &RIDE_1_MODES,
+            stick_hz: 3_600.0,
+            stick_q: 2.4,
+            stick_damping: 65.0,
+            stick_amp: 0.20,
+            tip_click_amp: 0.14,
+        },
+        velocity,
         frames,
         sample_rate,
-    })
-    .map_err(|_| GmPresetError::DspFailure)?;
-    layers.push((stick_ping, 1.0));
-
-    let tip_click = impulse_atom(ImpulseAtomSpec {
-        center_seconds: 0.000_4,
-        sigma_seconds: 0.000_11,
-        amplitude: sample_from_f64(0.14 * velocity)?,
-        frames,
-        sample_rate,
-    })
-    .map_err(|_| GmPresetError::DspFailure)?;
-    layers.push((tip_click, 1.0));
-
-    mix_mono(&layers)
+    )
 }
 
 /// GM Drum Note 52: **Chinese Cymbal**.
@@ -1986,6 +2031,503 @@ pub fn gm_perc_058_vibraslap(
     mix_positioned_to_len(&events, frames)
 }
 
+/// Ideal clamped circular-membrane Bessel ratios `(1,1) ≈ 1.593`, `(2,1) ≈ 2.135`.
+const CIRCULAR_MEMBRANE_RATIO_11: f64 = 1.59;
+const CIRCULAR_MEMBRANE_RATIO_21: f64 = 2.14;
+
+#[derive(Clone, Copy)]
+struct MembraneDrumSpec {
+    start_hz: f64,
+    end_hz: f64,
+    drop_seconds: f64,
+    body_damping: f64,
+    body_amp: f64,
+    mode_11_damping: f64,
+    mode_11_amp: f64,
+    mode_21_damping: f64,
+    mode_21_amp: f64,
+    slap_hz: f64,
+    slap_q: f64,
+    slap_damping: f64,
+    slap_seed: u64,
+    slap_amp: f64,
+    pad_sigma_seconds: f64,
+    pad_amp: f64,
+}
+
+fn render_circular_membrane_drum(
+    spec: MembraneDrumSpec,
+    velocity: f64,
+    frames: FrameCount,
+    sample_rate: SampleRate,
+) -> Result<AudioBuffer, GmPresetError> {
+    let nyquist = sample_rate.get() as f64 / 2.0;
+
+    let body = render_pitch_drop_body(
+        spec.start_hz,
+        spec.end_hz,
+        spec.drop_seconds,
+        spec.body_damping,
+        spec.body_amp * velocity,
+        frames,
+        sample_rate,
+    )?;
+
+    let mut layers = vec![(body, 1.0)];
+    for (hz, damping, amp) in [
+        (
+            spec.end_hz * CIRCULAR_MEMBRANE_RATIO_11,
+            spec.mode_11_damping,
+            spec.mode_11_amp,
+        ),
+        (
+            spec.end_hz * CIRCULAR_MEMBRANE_RATIO_21,
+            spec.mode_21_damping,
+            spec.mode_21_amp,
+        ),
+    ] {
+        if hz < nyquist * 0.90 {
+            let mode = damped_sine(DampedSineSpec {
+                frequency_hz: hz,
+                damping_rate_per_second: damping,
+                amplitude: sample_from_f64(amp * velocity)?,
+                phase_cycles: 0.0,
+                frames,
+                sample_rate,
+            })
+            .map_err(|_| GmPresetError::DspFailure)?;
+            layers.push((mode, 1.0));
+        }
+    }
+
+    let slap = noise_band(NoiseBandSpec {
+        center_frequency_hz: spec.slap_hz.min(nyquist * 0.72),
+        q: spec.slap_q,
+        damping_rate_per_second: spec.slap_damping,
+        seed: spec.slap_seed,
+        amplitude: sample_from_f64(spec.slap_amp * velocity)?,
+        frames,
+        sample_rate,
+    })
+    .map_err(|_| GmPresetError::DspFailure)?;
+    layers.push((slap, 1.0));
+
+    let pad = impulse_atom(ImpulseAtomSpec {
+        center_seconds: 0.000_7,
+        sigma_seconds: spec.pad_sigma_seconds,
+        amplitude: sample_from_f64(spec.pad_amp * velocity)?,
+        frames,
+        sample_rate,
+    })
+    .map_err(|_| GmPresetError::DspFailure)?;
+    layers.push((pad, 1.0));
+
+    mix_mono(&layers)
+}
+
+#[derive(Clone, Copy)]
+struct TimbaleSpec<'a> {
+    membrane: MembraneDrumSpec,
+    shell_modes: &'a [(f64, f64, f64)],
+}
+
+fn render_timbale(
+    spec: TimbaleSpec<'_>,
+    velocity: f64,
+    frames: FrameCount,
+    sample_rate: SampleRate,
+) -> Result<AudioBuffer, GmPresetError> {
+    let nyquist = sample_rate.get() as f64 / 2.0;
+    let head = render_circular_membrane_drum(spec.membrane, velocity, frames, sample_rate)?;
+    let mut layers = vec![(head, 1.0)];
+
+    for &(hz, damping, amp) in spec.shell_modes {
+        if hz < nyquist * 0.92 {
+            let partial = damped_sine(DampedSineSpec {
+                frequency_hz: hz,
+                damping_rate_per_second: damping,
+                amplitude: sample_from_f64(amp * velocity)?,
+                phase_cycles: 0.0,
+                frames,
+                sample_rate,
+            })
+            .map_err(|_| GmPresetError::DspFailure)?;
+            layers.push((partial, 1.0));
+        }
+    }
+
+    mix_mono(&layers)
+}
+
+/// GM Drum Note 59: **Ride Cymbal 2**.
+///
+/// # Reference frequency & acoustic target
+/// Alternate darker 20" ride cymbal contrasted against
+/// [`gm_perc_051_ride_cymbal_1`]: **softer metallic stick "ping"** (weaker,
+/// lower-shifted bronze modes `460–6760 Hz`) immersed in a **stronger, darker
+/// bronze wash** (`2.4 kHz` `HighPass`, `+3.0 dB @ 5.2 kHz`, `0.44 * velocity` vs
+/// Ride 1's `0.22 * velocity`) for a broader, smokier ride cushion.
+pub fn gm_perc_059_ride_cymbal_2(
+    velocity: f64,
+    frames: FrameCount,
+    sample_rate: SampleRate,
+) -> Result<AudioBuffer, GmPresetError> {
+    validate_percussion(velocity)?;
+    if let Some(silent) = silence_if_empty_or_zero(velocity, frames)? {
+        return Ok(silent);
+    }
+
+    const RIDE_2_MODES: [(f64, f64, f64); 9] = [
+        (460.0, 1.75, 0.055),
+        (695.0, 1.85, 0.052),
+        (1_140.0, 2.00, 0.062),
+        (1_850.0, 2.15, 0.068),
+        (2_540.0, 2.35, 0.064),
+        (3_310.0, 2.55, 0.056),
+        (4_220.0, 2.80, 0.046),
+        (5_380.0, 3.10, 0.036),
+        (6_760.0, 3.40, 0.028),
+    ];
+
+    render_ride_cymbal(
+        RideCymbalSpec {
+            noise_seed: 2_059,
+            stick_seed: 3_059,
+            hp_hz: 2_400.0,
+            peak_hz: 5_200.0,
+            peak_gain_db: 3.0,
+            wash_damping: 1.95,
+            wash_amp: 0.44,
+            modes: &RIDE_2_MODES,
+            stick_hz: 2_750.0,
+            stick_q: 1.6,
+            stick_damping: 52.0,
+            stick_amp: 0.14,
+            tip_click_amp: 0.08,
+        },
+        velocity,
+        frames,
+        sample_rate,
+    )
+}
+
+/// GM Drum Note 60: **Hi Bongo**.
+///
+/// # Reference pitch & acoustic target
+/// Small 7" *macho* bongo head tuned cleanly to **`310 Hz` (`D#4`)**—higher than
+/// [`gm_perc_061_low_bongo`] (`240 Hz`)—with circular membrane Bessel eigenmodes
+/// in **`1 : 1.59 : 2.14`** ratio (`310, 492.9, 663.4 Hz`), a quick finger-tap
+/// tension drop (`395 -> 310 Hz` over `26 ms`), and a short natural ring
+/// (`13.5 s^-1`).
+pub fn gm_perc_060_hi_bongo(
+    velocity: f64,
+    frames: FrameCount,
+    sample_rate: SampleRate,
+) -> Result<AudioBuffer, GmPresetError> {
+    validate_percussion(velocity)?;
+    if let Some(silent) = silence_if_empty_or_zero(velocity, frames)? {
+        return Ok(silent);
+    }
+
+    render_circular_membrane_drum(
+        MembraneDrumSpec {
+            start_hz: 395.0,
+            end_hz: 310.0,
+            drop_seconds: 0.026,
+            body_damping: 13.5,
+            body_amp: 0.62,
+            mode_11_damping: 21.0,
+            mode_11_amp: 0.22,
+            mode_21_damping: 30.0,
+            mode_21_amp: 0.12,
+            slap_hz: 880.0,
+            slap_q: 1.1,
+            slap_damping: 95.0,
+            slap_seed: 2_060,
+            slap_amp: 0.14,
+            pad_sigma_seconds: 0.000_28,
+            pad_amp: 0.10,
+        },
+        velocity,
+        frames,
+        sample_rate,
+    )
+}
+
+/// GM Drum Note 61: **Low Bongo**.
+///
+/// # Reference pitch & acoustic target
+/// Larger 8.5" *hembra* bongo head built on the same circular membrane recipe
+/// as [`gm_perc_060_hi_bongo`] (`1 : 1.59 : 2.14`), pitched down cleanly to
+/// **`240 Hz` (`~B3`)** (`308 -> 240 Hz` over `30 ms`, `(1,1) = 381.6 Hz`,
+/// `(2,1) = 513.6 Hz`) with a soft finger-pad attack.
+pub fn gm_perc_061_low_bongo(
+    velocity: f64,
+    frames: FrameCount,
+    sample_rate: SampleRate,
+) -> Result<AudioBuffer, GmPresetError> {
+    validate_percussion(velocity)?;
+    if let Some(silent) = silence_if_empty_or_zero(velocity, frames)? {
+        return Ok(silent);
+    }
+
+    render_circular_membrane_drum(
+        MembraneDrumSpec {
+            start_hz: 308.0,
+            end_hz: 240.0,
+            drop_seconds: 0.030,
+            body_damping: 11.5,
+            body_amp: 0.64,
+            mode_11_damping: 18.0,
+            mode_11_amp: 0.22,
+            mode_21_damping: 26.0,
+            mode_21_amp: 0.12,
+            slap_hz: 690.0,
+            slap_q: 1.1,
+            slap_damping: 85.0,
+            slap_seed: 2_061,
+            slap_amp: 0.14,
+            pad_sigma_seconds: 0.000_32,
+            pad_amp: 0.10,
+        },
+        velocity,
+        frames,
+        sample_rate,
+    )
+}
+
+/// GM Drum Note 62: **Mute Hi Conga**.
+///
+/// # Reference pitch & acoustic target
+/// Closed-hand damped *quinto* / high conga slap (`250 Hz`): hand pressure
+/// raises the tension slightly above [`gm_perc_063_open_hi_conga`] (`230 Hz`)
+/// while heavily choking the circular membrane modes (`1 : 1.59 : 2.14` ->
+/// `250, 397.5, 535 Hz`, steep `38–78 s^-1` damping) for a short, tight
+/// stopped pop.
+pub fn gm_perc_062_mute_hi_conga(
+    velocity: f64,
+    frames: FrameCount,
+    sample_rate: SampleRate,
+) -> Result<AudioBuffer, GmPresetError> {
+    validate_percussion(velocity)?;
+    if let Some(silent) = silence_if_empty_or_zero(velocity, frames)? {
+        return Ok(silent);
+    }
+
+    render_circular_membrane_drum(
+        MembraneDrumSpec {
+            start_hz: 305.0,
+            end_hz: 250.0,
+            drop_seconds: 0.018,
+            body_damping: 38.0,
+            body_amp: 0.50,
+            mode_11_damping: 58.0,
+            mode_11_amp: 0.14,
+            mode_21_damping: 78.0,
+            mode_21_amp: 0.08,
+            slap_hz: 920.0,
+            slap_q: 1.5,
+            slap_damping: 90.0,
+            slap_seed: 2_062,
+            slap_amp: 0.26,
+            pad_sigma_seconds: 0.000_24,
+            pad_amp: 0.16,
+        },
+        velocity,
+        frames,
+        sample_rate,
+    )
+}
+
+/// GM Drum Note 63: **Open Hi Conga**.
+///
+/// # Reference pitch & acoustic target
+/// Open-tone 11" high conga settling cleanly to **`230 Hz` (`A#3`)** after a
+/// `36 ms` `295 -> 230 Hz` tension drop, with resonant circular-membrane modes
+/// in **`1 : 1.59 : 2.14`** ratio (`230, 365.7, 492.2 Hz`) and warm medium
+/// decay (`6.8 s^-1`).
+pub fn gm_perc_063_open_hi_conga(
+    velocity: f64,
+    frames: FrameCount,
+    sample_rate: SampleRate,
+) -> Result<AudioBuffer, GmPresetError> {
+    validate_percussion(velocity)?;
+    if let Some(silent) = silence_if_empty_or_zero(velocity, frames)? {
+        return Ok(silent);
+    }
+
+    render_circular_membrane_drum(
+        MembraneDrumSpec {
+            start_hz: 295.0,
+            end_hz: 230.0,
+            drop_seconds: 0.036,
+            body_damping: 6.8,
+            body_amp: 0.64,
+            mode_11_damping: 11.5,
+            mode_11_amp: 0.24,
+            mode_21_damping: 16.5,
+            mode_21_amp: 0.14,
+            slap_hz: 740.0,
+            slap_q: 1.2,
+            slap_damping: 75.0,
+            slap_seed: 2_063,
+            slap_amp: 0.16,
+            pad_sigma_seconds: 0.000_34,
+            pad_amp: 0.12,
+        },
+        velocity,
+        frames,
+        sample_rate,
+    )
+}
+
+/// GM Drum Note 64: **Low Conga**.
+///
+/// # Reference pitch & acoustic target
+/// Deep open *tumba* / low conga built from the same circular-membrane model
+/// as [`gm_perc_063_open_hi_conga`] (`1 : 1.59 : 2.14`), tuned lower to
+/// **`180 Hz` (`F#3`)** (`236 -> 180 Hz`, `(1,1) = 286.2 Hz`, `(2,1) =
+/// 385.2 Hz`) with a slightly longer body sustain (`5.4 s^-1`).
+pub fn gm_perc_064_low_conga(
+    velocity: f64,
+    frames: FrameCount,
+    sample_rate: SampleRate,
+) -> Result<AudioBuffer, GmPresetError> {
+    validate_percussion(velocity)?;
+    if let Some(silent) = silence_if_empty_or_zero(velocity, frames)? {
+        return Ok(silent);
+    }
+
+    render_circular_membrane_drum(
+        MembraneDrumSpec {
+            start_hz: 236.0,
+            end_hz: 180.0,
+            drop_seconds: 0.042,
+            body_damping: 5.4,
+            body_amp: 0.66,
+            mode_11_damping: 9.2,
+            mode_11_amp: 0.24,
+            mode_21_damping: 14.0,
+            mode_21_amp: 0.14,
+            slap_hz: 580.0,
+            slap_q: 1.2,
+            slap_damping: 68.0,
+            slap_seed: 2_064,
+            slap_amp: 0.16,
+            pad_sigma_seconds: 0.000_38,
+            pad_amp: 0.12,
+        },
+        velocity,
+        frames,
+        sample_rate,
+    )
+}
+
+/// GM Drum Note 65: **High Timbale**.
+///
+/// # Reference pitch & acoustic target
+/// Bright shallow metal-shell 13" *macho* timbale tuned to **`340 Hz` (`F4`)**:
+/// crisp taut circular-membrane modes (`1 : 1.59 : 2.14` -> `340, 540.6,
+/// 727.6 Hz`, `435 -> 340 Hz` drop) combined with ringing steel shell / rim
+/// metallic overtones (`1190, 1920, 2840, 4120 Hz`, medium `11–23 s^-1`
+/// damping) and a hard wooden stick attack (`1.9 kHz`).
+pub fn gm_perc_065_high_timbale(
+    velocity: f64,
+    frames: FrameCount,
+    sample_rate: SampleRate,
+) -> Result<AudioBuffer, GmPresetError> {
+    validate_percussion(velocity)?;
+    if let Some(silent) = silence_if_empty_or_zero(velocity, frames)? {
+        return Ok(silent);
+    }
+
+    const HIGH_SHELL_MODES: [(f64, f64, f64); 4] = [
+        (1_190.0, 11.0, 0.10),
+        (1_920.0, 14.5, 0.085),
+        (2_840.0, 18.5, 0.065),
+        (4_120.0, 23.0, 0.045),
+    ];
+
+    render_timbale(
+        TimbaleSpec {
+            membrane: MembraneDrumSpec {
+                start_hz: 435.0,
+                end_hz: 340.0,
+                drop_seconds: 0.028,
+                body_damping: 7.4,
+                body_amp: 0.54,
+                mode_11_damping: 11.5,
+                mode_11_amp: 0.21,
+                mode_21_damping: 16.0,
+                mode_21_amp: 0.13,
+                slap_hz: 1_900.0,
+                slap_q: 1.6,
+                slap_damping: 85.0,
+                slap_seed: 2_065,
+                slap_amp: 0.16,
+                pad_sigma_seconds: 0.000_14,
+                pad_amp: 0.15,
+            },
+            shell_modes: &HIGH_SHELL_MODES,
+        },
+        velocity,
+        frames,
+        sample_rate,
+    )
+}
+
+/// GM Drum Note 66: **Low Timbale**.
+///
+/// # Reference pitch & acoustic target
+/// Deeper 14" *hembra* metal-shell timbale built with the same membrane +
+/// steel rim model as [`gm_perc_065_high_timbale`], tuned down to **`260 Hz`
+/// (`C4`)** (`336 -> 260 Hz` drop, `1 : 1.59 : 2.14` membrane modes `260,
+/// 413.4, 556.4 Hz`, metal shell/rim overtones `910, 1470, 2175, 3150 Hz`).
+pub fn gm_perc_066_low_timbale(
+    velocity: f64,
+    frames: FrameCount,
+    sample_rate: SampleRate,
+) -> Result<AudioBuffer, GmPresetError> {
+    validate_percussion(velocity)?;
+    if let Some(silent) = silence_if_empty_or_zero(velocity, frames)? {
+        return Ok(silent);
+    }
+
+    const LOW_SHELL_MODES: [(f64, f64, f64); 4] = [
+        (910.0, 10.0, 0.10),
+        (1_470.0, 13.5, 0.085),
+        (2_175.0, 17.5, 0.065),
+        (3_150.0, 21.5, 0.045),
+    ];
+
+    render_timbale(
+        TimbaleSpec {
+            membrane: MembraneDrumSpec {
+                start_hz: 336.0,
+                end_hz: 260.0,
+                drop_seconds: 0.032,
+                body_damping: 6.4,
+                body_amp: 0.56,
+                mode_11_damping: 10.0,
+                mode_11_amp: 0.21,
+                mode_21_damping: 14.5,
+                mode_21_amp: 0.13,
+                slap_hz: 1_500.0,
+                slap_q: 1.6,
+                slap_damping: 80.0,
+                slap_seed: 2_066,
+                slap_amp: 0.16,
+                pad_sigma_seconds: 0.000_16,
+                pad_amp: 0.15,
+            },
+            shell_modes: &LOW_SHELL_MODES,
+        },
+        velocity,
+        frames,
+        sample_rate,
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::test_helpers::{rms_slice, sample_rate, spectral_centroid_hz};
@@ -2472,6 +3014,169 @@ mod tests {
         assert!(
             onsets >= 12,
             "expected Vibraslap tail to exhibit >= 12 distinct rattle onsets, found {onsets}"
+        );
+    }
+
+    #[test]
+    fn all_percussion_series_4_presets_are_bit_deterministic() {
+        let rate = sample_rate();
+        let frames = FrameCount::new(16_384);
+        type PercFn = fn(f64, FrameCount, SampleRate) -> Result<AudioBuffer, GmPresetError>;
+        let fns: [PercFn; 8] = [
+            gm_perc_059_ride_cymbal_2,
+            gm_perc_060_hi_bongo,
+            gm_perc_061_low_bongo,
+            gm_perc_062_mute_hi_conga,
+            gm_perc_063_open_hi_conga,
+            gm_perc_064_low_conga,
+            gm_perc_065_high_timbale,
+            gm_perc_066_low_timbale,
+        ];
+
+        for (idx, preset_fn) in fns.into_iter().enumerate() {
+            let a = preset_fn(0.8, frames, rate).unwrap();
+            let b = preset_fn(0.8, frames, rate).unwrap();
+            assert_eq!(
+                a, b,
+                "Percussion Series 4 index {idx} must be bit-deterministic"
+            );
+        }
+    }
+
+    #[test]
+    fn series_4_drums_maintain_expected_pitch_ordering() {
+        let rate = sample_rate();
+        let fs = rate.get() as f64;
+        let frames = FrameCount::new(16_384);
+
+        let measure_fundamental_hz =
+            |render_fn: fn(f64, FrameCount, SampleRate) -> Result<AudioBuffer, GmPresetError>,
+             lp_hz: f64|
+             -> f64 {
+                let buf = render_fn(0.8, frames, rate).unwrap();
+                let lp = apply_biquad(
+                    &buf,
+                    BiquadKind::LowPass,
+                    lp_hz,
+                    core::f64::consts::FRAC_1_SQRT_2,
+                    0.0,
+                    rate,
+                )
+                .unwrap();
+                let ch = lp.channel(0).unwrap();
+                let lo = (0.040 * fs) as usize;
+                let hi = (0.150 * fs) as usize;
+                let mut crossings = Vec::new();
+                for i in lo..hi.saturating_sub(1) {
+                    let a = ch[i].to_f64();
+                    let b = ch[i + 1].to_f64();
+                    if a <= 0.0 && b > 0.0 {
+                        let frac = -a / (b - a);
+                        crossings.push((i as f64 + frac) / fs);
+                    }
+                }
+                assert!(crossings.len() >= 6);
+                let avg_period = (crossings.last().unwrap() - crossings.first().unwrap())
+                    / (crossings.len() - 1) as f64;
+                1.0 / avg_period
+            };
+
+        let hi_bongo = measure_fundamental_hz(gm_perc_060_hi_bongo, 410.0);
+        let low_bongo = measure_fundamental_hz(gm_perc_061_low_bongo, 320.0);
+        assert!(
+            hi_bongo > low_bongo * 1.15,
+            "expected Hi Bongo ({hi_bongo:.1} Hz) > Low Bongo ({low_bongo:.1} Hz)"
+        );
+
+        let open_hi_conga = measure_fundamental_hz(gm_perc_063_open_hi_conga, 310.0);
+        let low_conga = measure_fundamental_hz(gm_perc_064_low_conga, 245.0);
+        assert!(
+            open_hi_conga > low_conga * 1.15,
+            "expected Open Hi Conga ({open_hi_conga:.1} Hz) > Low Conga ({low_conga:.1} Hz)"
+        );
+
+        let high_timbale = measure_fundamental_hz(gm_perc_065_high_timbale, 450.0);
+        let low_timbale = measure_fundamental_hz(gm_perc_066_low_timbale, 345.0);
+        assert!(
+            high_timbale > low_timbale * 1.15,
+            "expected High Timbale ({high_timbale:.1} Hz) > Low Timbale ({low_timbale:.1} Hz)"
+        );
+    }
+
+    #[test]
+    fn mute_hi_conga_decays_much_faster_than_open_hi_conga() {
+        let rate = sample_rate();
+        let fs = rate.get() as f64;
+        let frames = FrameCount::new(24_000); // 0.5 s
+
+        let muted = gm_perc_062_mute_hi_conga(0.8, frames, rate).unwrap();
+        let open = gm_perc_063_open_hi_conga(0.8, frames, rate).unwrap();
+
+        let tail_to_attack = |buf: &AudioBuffer| -> f64 {
+            let ch = buf.channel(0).unwrap();
+            let early = rms_slice(&ch[..(0.03 * fs) as usize]);
+            let tail = rms_slice(&ch[(0.09 * fs) as usize..(0.30 * fs) as usize]);
+            assert!(early > 0.0);
+            tail / early
+        };
+
+        let mute_ratio = tail_to_attack(&muted);
+        let open_ratio = tail_to_attack(&open);
+
+        assert!(
+            mute_ratio < 0.04 && open_ratio > mute_ratio * 8.0,
+            "expected Mute Hi Conga tail ratio ({mute_ratio:.4}) << Open Hi Conga ({open_ratio:.4})"
+        );
+    }
+
+    #[test]
+    fn ride_cymbal_2_has_higher_noise_ratio_than_ride_cymbal_1() {
+        let rate = sample_rate();
+        let fft_size = 16_384_usize;
+        let frames = FrameCount::new(16_384);
+
+        let ride1 = gm_perc_051_ride_cymbal_1(0.8, frames, rate).unwrap();
+        let ride2 = gm_perc_059_ride_cymbal_2(0.8, frames, rate).unwrap();
+
+        let ride1_modes: &[f64] = &[
+            540.0, 815.0, 1_340.0, 2_180.0, 2_990.0, 3_890.0, 4_960.0, 6_320.0, 7_950.0,
+        ];
+        let ride2_modes: &[f64] = &[
+            460.0, 695.0, 1_140.0, 1_850.0, 2_540.0, 3_310.0, 4_220.0, 5_380.0, 6_760.0,
+        ];
+
+        let non_modal_noise_ratio = |buf: &AudioBuffer, modes: &[f64]| -> f64 {
+            let spec = spectrum(
+                &PositionedAudio::new(FramePosition::new(0), buf.clone()).unwrap(),
+                rate,
+                0,
+                None,
+                fft_size,
+                AnalysisWindow::PeriodicHann,
+            )
+            .unwrap();
+            let bin_hz = rate.get() as f64 / fft_size as f64;
+            let mut total = 0.0_f64;
+            let mut noise = 0.0_f64;
+            for (bin, &mag) in spec.magnitudes.iter().enumerate().skip(1) {
+                let hz = bin as f64 * bin_hz;
+                let e = mag * mag;
+                total += e;
+                let near_mode = modes.iter().any(|&m| (hz - m).abs() <= 30.0);
+                if !near_mode {
+                    noise += e;
+                }
+            }
+            assert!(total > 0.0);
+            noise / total
+        };
+
+        let ratio1 = non_modal_noise_ratio(&ride1, ride1_modes);
+        let ratio2 = non_modal_noise_ratio(&ride2, ride2_modes);
+
+        assert!(
+            ratio2 > ratio1 * 1.4,
+            "expected Ride Cymbal 2 noise ratio ({ratio2:.4}) >> Ride Cymbal 1 ({ratio1:.4})"
         );
     }
 }
