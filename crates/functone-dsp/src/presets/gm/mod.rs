@@ -36,13 +36,23 @@
 //!   [`gm_009_celesta`], [`gm_010_glockenspiel`], [`gm_011_music_box`],
 //!   [`gm_012_vibraphone`], [`gm_013_marimba`], [`gm_014_xylophone`],
 //!   [`gm_015_tubular_bells`], [`gm_016_dulcimer`]
+//! - **Series 3 — Organ family (Programs 17–24)**:
+//!   [`gm_017_drawbar_organ`], [`gm_018_percussive_organ`],
+//!   [`gm_019_rock_organ`], [`gm_020_church_organ`],
+//!   [`gm_021_reed_organ`], [`gm_022_accordion`],
+//!   [`gm_023_harmonica`], [`gm_024_tango_accordion`]
 
 mod chromatic_percussion;
+mod organ;
 mod piano;
 
 pub use chromatic_percussion::{
     gm_009_celesta, gm_010_glockenspiel, gm_011_music_box, gm_012_vibraphone, gm_013_marimba,
     gm_014_xylophone, gm_015_tubular_bells, gm_016_dulcimer,
+};
+pub use organ::{
+    gm_017_drawbar_organ, gm_018_percussive_organ, gm_019_rock_organ, gm_020_church_organ,
+    gm_021_reed_organ, gm_022_accordion, gm_023_harmonica, gm_024_tango_accordion,
 };
 pub use piano::{
     gm_001_acoustic_grand_piano, gm_002_bright_acoustic_piano, gm_003_electric_grand_piano,
@@ -112,10 +122,26 @@ pub enum GmPresetId {
     TubularBells,
     /// GM Program 16: Dulcimer.
     Dulcimer,
+    /// GM Program 17: Drawbar Organ.
+    DrawbarOrgan,
+    /// GM Program 18: Percussive Organ.
+    PercussiveOrgan,
+    /// GM Program 19: Rock Organ.
+    RockOrgan,
+    /// GM Program 20: Church Organ.
+    ChurchOrgan,
+    /// GM Program 21: Reed Organ.
+    ReedOrgan,
+    /// GM Program 22: Accordion.
+    Accordion,
+    /// GM Program 23: Harmonica.
+    Harmonica,
+    /// GM Program 24: Tango Accordion.
+    TangoAccordion,
 }
 
 /// Complete catalog of all implemented General MIDI presets.
-pub const ALL_GM_PRESETS: [GmPresetId; 16] = [
+pub const ALL_GM_PRESETS: [GmPresetId; 24] = [
     GmPresetId::AcousticGrandPiano,
     GmPresetId::BrightAcousticPiano,
     GmPresetId::ElectricGrandPiano,
@@ -132,6 +158,14 @@ pub const ALL_GM_PRESETS: [GmPresetId; 16] = [
     GmPresetId::Xylophone,
     GmPresetId::TubularBells,
     GmPresetId::Dulcimer,
+    GmPresetId::DrawbarOrgan,
+    GmPresetId::PercussiveOrgan,
+    GmPresetId::RockOrgan,
+    GmPresetId::ChurchOrgan,
+    GmPresetId::ReedOrgan,
+    GmPresetId::Accordion,
+    GmPresetId::Harmonica,
+    GmPresetId::TangoAccordion,
 ];
 
 impl GmPresetId {
@@ -154,6 +188,14 @@ impl GmPresetId {
             Self::Xylophone => 14,
             Self::TubularBells => 15,
             Self::Dulcimer => 16,
+            Self::DrawbarOrgan => 17,
+            Self::PercussiveOrgan => 18,
+            Self::RockOrgan => 19,
+            Self::ChurchOrgan => 20,
+            Self::ReedOrgan => 21,
+            Self::Accordion => 22,
+            Self::Harmonica => 23,
+            Self::TangoAccordion => 24,
         }
     }
 
@@ -176,6 +218,14 @@ impl GmPresetId {
             Self::Xylophone => "gm_014_xylophone",
             Self::TubularBells => "gm_015_tubular_bells",
             Self::Dulcimer => "gm_016_dulcimer",
+            Self::DrawbarOrgan => "gm_017_drawbar_organ",
+            Self::PercussiveOrgan => "gm_018_percussive_organ",
+            Self::RockOrgan => "gm_019_rock_organ",
+            Self::ChurchOrgan => "gm_020_church_organ",
+            Self::ReedOrgan => "gm_021_reed_organ",
+            Self::Accordion => "gm_022_accordion",
+            Self::Harmonica => "gm_023_harmonica",
+            Self::TangoAccordion => "gm_024_tango_accordion",
         }
     }
 
@@ -216,6 +266,18 @@ impl GmPresetId {
             Self::Xylophone => gm_014_xylophone(frequency_hz, velocity, frames, sample_rate),
             Self::TubularBells => gm_015_tubular_bells(frequency_hz, velocity, frames, sample_rate),
             Self::Dulcimer => gm_016_dulcimer(frequency_hz, velocity, frames, sample_rate),
+            Self::DrawbarOrgan => gm_017_drawbar_organ(frequency_hz, velocity, frames, sample_rate),
+            Self::PercussiveOrgan => {
+                gm_018_percussive_organ(frequency_hz, velocity, frames, sample_rate)
+            }
+            Self::RockOrgan => gm_019_rock_organ(frequency_hz, velocity, frames, sample_rate),
+            Self::ChurchOrgan => gm_020_church_organ(frequency_hz, velocity, frames, sample_rate),
+            Self::ReedOrgan => gm_021_reed_organ(frequency_hz, velocity, frames, sample_rate),
+            Self::Accordion => gm_022_accordion(frequency_hz, velocity, frames, sample_rate),
+            Self::Harmonica => gm_023_harmonica(frequency_hz, velocity, frames, sample_rate),
+            Self::TangoAccordion => {
+                gm_024_tango_accordion(frequency_hz, velocity, frames, sample_rate)
+            }
         }
     }
 }
@@ -306,6 +368,55 @@ pub(super) fn linear_attack_envelope(
     let mut values = Vec::with_capacity(len);
     for n in 0..len {
         values.push((n as f64 / attack_frames).min(1.0));
+    }
+    ControlSignal::samples(FramePosition::new(0), values).map_err(|_| GmPresetError::DspFailure)
+}
+
+/// Builds a click-free Attack-Sustain-Release envelope for sustained timbres.
+///
+/// Starts at `0.0` (when `attack_seconds > 0`), rises with power curve
+/// `u^attack_curve` to `1.0`, holds `1.0`, and fades linearly to `0.0` at the
+/// final frame over `release_seconds`. On very short buffers where
+/// `attack + release > frames`, the two fades are scaled proportionally so the
+/// envelope still starts and ends cleanly at zero.
+pub(super) fn attack_sustain_release_envelope(
+    frames: FrameCount,
+    sample_rate: SampleRate,
+    attack_seconds: f64,
+    attack_curve: f64,
+    release_seconds: f64,
+) -> Result<ControlSignal, GmPresetError> {
+    let len = usize::try_from(frames.get()).map_err(|_| GmPresetError::Allocation)?;
+    let rate = sample_rate.get() as f64;
+    let mut attack_frames = if attack_seconds > 0.0 {
+        (attack_seconds * rate).round().max(1.0) as usize
+    } else {
+        0
+    };
+    let mut release_frames = if release_seconds > 0.0 {
+        (release_seconds * rate).round().max(1.0) as usize
+    } else {
+        0
+    };
+
+    if attack_frames + release_frames > len && len > 0 {
+        let total = attack_frames + release_frames;
+        attack_frames = (len * attack_frames) / total;
+        release_frames = len - attack_frames;
+    }
+
+    let release_start = len.saturating_sub(release_frames);
+    let mut values = Vec::with_capacity(len);
+    for n in 0..len {
+        let mut gain = 1.0_f64;
+        if attack_frames > 0 && n < attack_frames {
+            gain *= (n as f64 / attack_frames as f64).powf(attack_curve);
+        }
+        if release_frames > 0 && n >= release_start {
+            let remaining = (len - 1 - n) as f64;
+            gain *= remaining / release_frames as f64;
+        }
+        values.push(gain);
     }
     ControlSignal::samples(FramePosition::new(0), values).map_err(|_| GmPresetError::DspFailure)
 }
@@ -498,6 +609,22 @@ mod tests {
                     gm_015_tubular_bells(pitch_hz, 0.8, frames, rate).unwrap()
                 }
                 GmPresetId::Dulcimer => gm_016_dulcimer(pitch_hz, 0.8, frames, rate).unwrap(),
+                GmPresetId::DrawbarOrgan => {
+                    gm_017_drawbar_organ(pitch_hz, 0.8, frames, rate).unwrap()
+                }
+                GmPresetId::PercussiveOrgan => {
+                    gm_018_percussive_organ(pitch_hz, 0.8, frames, rate).unwrap()
+                }
+                GmPresetId::RockOrgan => gm_019_rock_organ(pitch_hz, 0.8, frames, rate).unwrap(),
+                GmPresetId::ChurchOrgan => {
+                    gm_020_church_organ(pitch_hz, 0.8, frames, rate).unwrap()
+                }
+                GmPresetId::ReedOrgan => gm_021_reed_organ(pitch_hz, 0.8, frames, rate).unwrap(),
+                GmPresetId::Accordion => gm_022_accordion(pitch_hz, 0.8, frames, rate).unwrap(),
+                GmPresetId::Harmonica => gm_023_harmonica(pitch_hz, 0.8, frames, rate).unwrap(),
+                GmPresetId::TangoAccordion => {
+                    gm_024_tango_accordion(pitch_hz, 0.8, frames, rate).unwrap()
+                }
             };
 
             let via_id = preset.render(pitch_hz, 0.8, frames, rate).unwrap();
@@ -559,7 +686,7 @@ mod tests {
         }
 
         assert_eq!(tested, ALL_GM_PRESETS.len());
-        assert_eq!(tested, 16);
+        assert_eq!(tested, 24);
     }
 
     #[test]
