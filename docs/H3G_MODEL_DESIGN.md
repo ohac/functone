@@ -10,10 +10,12 @@ remain authoritative for their respective contracts.
 H.3g.1 — Specification and Boundary Review, H.3g.2 — Parameter Definition
 Reuse and Contract Review, H.3g.3 — Graph Input and Output Port Definitions,
 H.3g.4 — Primitive Input Binding and Multiplicity, and H.3g.5 — Primitive
-and Graph Instance Nodes are complete. H.3g.6 through H.3g.9 remain unstarted. H.3g,
+and Graph Instance Nodes are complete. H.3g.6a — Voice Definition is complete;
+H.3g.6b, H.3g.6c, and H.3g.7 through H.3g.9 remain unstarted. H.3g,
 H.3h, H.3i, H.3 as a whole, and M5.1 remain incomplete. The next planned
-task is H.3g.6, Sequence Renderer and Voice Model. The Node Definition enum,
-Graph aggregate, and Project-root Definition types remain unimplemented.
+task is H.3g.6b, Sequence Renderer Definition. The Node Definition enum,
+Sequence Renderer settings, Graph aggregate, and Project-root Definition types
+remain unimplemented.
 
 ## Existing Project Model foundation
 
@@ -125,7 +127,7 @@ unless stated otherwise.
 | H.3g.3 | Graph Input and Output Port Definitions | Reuse `PortType`/`AnalysisKind`; define public Graph Input and Output values. Operation Ports remain H.4 Catalog-owned. Complete: public types, contract tests and review are recorded below. | Input/Output fields, optionality, source behavior and tests match this document and Project Format. |
 | H.3g.4 | Primitive Input Binding and Multiplicity | Define and implement the Primitive-only Single/Multiple input value; resolve U03's classification. | Missing, Single, Multiple (including empty and one item), order and duplicates preserved; wrong known JSON shape is Structural, semantic cardinality remains Semantic. Complete: type, tests, U03 contract and review recorded below. |
 | H.3g.5 | Primitive and Graph Instance Nodes | Define both Node payloads using `OperationId`, Graph ID and existing binding types. No Catalog or resolution. Complete: public values, scope docs, tests and review recorded below. | All fields and scopes represented without embedded target Definitions; semantic references retained. |
-| H.3g.6 | Sequence Renderer and Voice Model | Define current `per_note` mode, renderer fields and Voice bindings. May split into 6a Voice, 6b Renderer, 6c Node enum/common API. | Field optionality/default rules, NoteField/Gate restrictions and node integration confirmed. |
+| H.3g.6 | Sequence Renderer and Voice Model | Split into 6a Voice Definition, 6b Sequence Renderer Definition, 6c Node enum/common API. Each substage is designed, implemented, verified and committed separately; only 6c closes H.3g.6. | 6a Voice values, 6b renderer fields/U02, and 6c Node integration all reviewed and verified. |
 | H.3g.7 | Graph Definition | Aggregate Graph metadata, Parameter/Input/Node/Output maps. No Project-wide Graph map. | Empty Graph, field order, map ownership and model behavior tested. |
 | H.3g.8 | Boundary and Model Layout Review | Review Model/Runtime boundary and measure layouts/ownership; only measured evidence may justify structural change. | Native/WASM layout and ownership findings recorded; no unsupported ABI claims. |
 | H.3g.9 | Integration and Completion | Public API integration, final format review, required platform checks and completion record. | Integration and checks pass; only then mark H.3g complete. |
@@ -194,7 +196,7 @@ containing-Graph `parameter` forms. Existing Parameter Type contracts are:
 Mode and Voice are required structural configuration. The listed required
 render settings may be missing in a known incomplete Graph and remain
 saveable; they are not silently supplied at execution unless a fixed default
-is explicitly specified above. H.3g.6 will settle precise Rust Optionality,
+is explicitly specified above. H.3g.6b will settle precise Rust Optionality,
 construction defaults and how the fixed defaults are materialized. It must not
 conflate JSON input omission, Model field presence, canonical output, and
 render-time requirement.
@@ -421,18 +423,18 @@ validation, expansion or rendering algorithm.
 | T01 — Parameter Definition overlap | H.3g.2 is reuse and contract review; Graph Map integration is H.3g.7. |
 | S02 — no generated Schema file | Expected: Schema generation is H.8; not a format inconsistency. |
 | R01 — `Envelope::value_at` linear overflow | Remains an open Runtime issue in `OPEN_QUESTIONS.md`; H.3g.1 does not alter it. |
-| F-H3G5-01 — Graph Instance destination-name classification | `PROJECT_FORMAT.md` says Arguments naming an unknown child Parameter are diagnosed but does not assign Structural versus Semantic classification. This model-only stage preserves typed keys without deciding the validator rule; follow up in H.5/H.7. Non-blocking for H.3g.5. |
+| F-H3G5-01 — Graph/Voice destination-name classification | `PROJECT_FORMAT.md` says Graph Instance Arguments naming an unknown child Parameter are diagnosed but does not assign Structural versus Semantic classification; Voice `arguments`/`inputs` must match the Voice Graph interface but their absent-destination classification is likewise unspecified. These value-only stages preserve typed keys without deciding the validator rule; follow up in H.5/H.7. Non-blocking for H.3g.5 and H.3g.6a. |
 
 ## Detailed design questions
 
 | ID | Question | Owner | Current boundary |
 |---|---|---|---|
 | U01 | Final Graph Input Default storage type | H.3g.3 | **Resolved:** `Option<SignalBinding>`; only a Control input with a Constant containing a literal F64 remains Project Format-valid. |
-| U02 | Renderer field Optionality and default materialization | H.3g.6 | For each field distinguish JSON omission, Model absence, canonical output, explicit fixed default and render-time requirement. |
+| U02 | Renderer field Optionality and default materialization | H.3g.6b | For each field distinguish JSON omission, Model absence, canonical output, explicit fixed default and render-time requirement. |
 | U03 | Diagnostic classification for Single/Multiple shape mismatch | H.3g.4 | **Resolved:** wrong expected JSON value shape for a known input is Structural; semantic arity/cardinality after the shape is satisfied is Semantic. |
 
 U01 is resolved by H.3g.3 and U03 by H.3g.4 below. U02 remains assigned to
-H.3g.6. These bounded details do not block other completed stages. Keep them
+H.3g.6b. These bounded details do not block other completed stages. Keep them
 in this document unless the repository's general OPEN_QUESTIONS policy
 requires broader tracking.
 
@@ -512,7 +514,7 @@ H.3g.7/H.3g.9.
 The review found no H.3g.2-blocking Model defect or Project Format conflict.
 No Production code, value specification, Cargo manifest or dependency changed
 in H.3g.2. U01 was then assigned to H.3g.3 and is resolved below; U03 was
-resolved in H.3g.4, and U02 remains with H.3g.6. The known
+resolved in H.3g.4, and U02 remains with H.3g.6b. The known
 `Envelope::value_at` Runtime interpolation issue remains unresolved.
 
 ## H.3g.3 Graph Input and Output Port Definitions
@@ -612,7 +614,7 @@ remain with later H.3g stages.
 
 H.3g.3 is complete with no blocking finding. No Project Format value rule,
 Runtime, DSP, dependency, or resource limit changed. H.3g.4 owns Primitive
-Input multiplicity and U03; H.3g.6 still owns U02. The known
+Input multiplicity and U03; H.3g.6b owns U02. The known
 `Envelope::value_at` interpolation issue remains open and unchanged.
 
 ## H.3g.4 Primitive Input Binding and multiplicity
@@ -714,8 +716,8 @@ validation.
 
 At H.3g.4 completion, `PrimitiveInputBinding` was ready for use by the
 Primitive Node Input Map. The H.3g.5 integration is recorded in the following
-section. H.3g.6–H.3g.9, H.3g as a whole, H.3h, H.3i, H.3, and M5.1 remain
-incomplete. H.3g.6 still owns U02. The known `Envelope::value_at`
+section. H.3g.6b–H.3g.6c and H.3g.7–H.3g.9, H.3g as a whole, H.3h, H.3i,
+H.3, and M5.1 remain incomplete. H.3g.6b owns U02. The known `Envelope::value_at`
 interpolation issue remains open and unchanged.
 
 ## H.3g.5 Primitive and Graph Instance Node Definitions
@@ -841,18 +843,193 @@ classification in the Reader/validation design (H.5/H.7) before implementing
 that check; do not conflate Operation Catalog unknown names, child-Graph
 destination lookup, and unresolved Binding references.
 
-H.3g.5 is complete with no blocking Model defect. H.3g.6 owns the
+H.3g.5 is complete with no blocking Model defect. H.3g.6c owns the
 `NodeDefinition` enum integration with Sequence Renderer and Voice. U02 remains
-with H.3g.6. H.3g.6–H.3g.9, H.3g as a whole, H.3h, H.3i, H.3, and M5.1 remain
-incomplete. The known `Envelope::value_at` interpolation issue remains open
-and unchanged.
+with H.3g.6b. H.3g.6a is recorded below; H.3g.6b, H.3g.6c, H.3g.7–H.3g.9,
+H.3g as a whole, H.3h, H.3i, H.3, and M5.1 remain incomplete. The known
+`Envelope::value_at` interpolation issue remains open and unchanged.
+
+## H.3g.6 — Sequence Renderer and Voice Model plan
+
+H.3g.6 is performed as three separately designed, implemented, verified, and
+committed substages. Completion of 6a and 6b does not complete H.3g.6; the
+6c integration review is the closure point.
+
+| Stage | Name | Responsibility and dependency | Completion evidence |
+|---|---|---|---|
+| H.3g.6a | Voice Definition | Store an ordinary Voice Graph reference, selected Output, Arguments and Inputs using existing IDs and Binding types. | Public value, scope and Binding contracts documented; coverage and platform checks pass. Complete below. |
+| H.3g.6b | Sequence Renderer Definition | Add the current `per_note` Mode and Renderer fields; resolve U02 by separating JSON omission, Model presence, canonical output, fixed defaults, and render-time requirements. | Fields and defaults match existing Project Format; tests and review pass. Not started. |
+| H.3g.6c | Node Definition and Common API | Integrate Primitive, Graph Instance, and Sequence Renderer in a closed Node enum; add only justified common API. | Variants and common behavior reviewed; only this substage completes H.3g.6. Not started. |
+
+The complete H.3g.6 design decisions are:
+
+| ID | Contract or owner | Status in H.3g.6a |
+|---|---|---|
+| SR-D01 | 6a/6b/6c split, separately verified and committed; only 6c closes the stage. | Recorded; 6a complete. |
+| SR-D02 | Voice is an independent `VoiceDefinition`. | Implemented. |
+| SR-D03 | Voice uses an ordinary Graph referenced by `GraphId`. | Implemented. |
+| SR-D04 | Voice explicitly selects an `OutputPortId`. | Implemented; Audio checking is deferred. |
+| SR-D05 | Reuse existing Binding types. | Implemented. |
+| SR-D06 | Preserve NoteField and NoteGate use-site restrictions. | Documented and tested for retention; validation deferred. |
+| SR-D07 | Current Renderer Mode is `per_note` only. | Deferred to 6b. |
+| SR-D08 | Renderer settings reuse `StaticBinding`. | Deferred to 6b. |
+| SR-D09 | Renderer field optionality/defaults are U02. | Assigned to 6b; unresolved. |
+| SR-D10 | Tuning, Tempo and other inherited resolution remains Resolver work. | Deferred; no resolution implemented. |
+| SR-D11 | Node enum has Primitive, Graph Instance and Sequence Renderer variants. | Deferred to 6c. |
+| SR-D12 | Common Node API is minimal and justified by use. | Deferred to 6c. |
+| SR-D13 | Independent ownership is the default. | Implemented for Voice fields and maps. |
+| SR-D14 | Layout changes use H.3g.8 measurements. | Deferred; no Box/layout optimization. |
+| SR-D15 | No execution or rendering is implemented in H.3g.6. | Maintained. |
+| SR-D16 | `sequence_renderer.rs` is the first module choice. | Used for Voice; 6b may extend it if appropriate. |
+| SR-D17 | Each substage is checked and committed separately. | Maintained. |
+| SR-D18 | H.3g.6 closes only after 6c integration review. | Maintained; H.3g.6 remains incomplete. |
+
+## H.3g.6a Voice Definition
+
+`VoiceDefinition` is implemented in
+`crates/functone-project/src/model/sequence_renderer.rs` and re-exported from
+`functone_project::model`. It is an internal value owned by a future Sequence
+Renderer, not a Node kind or a special Graph type.
+
+```rust
+pub struct VoiceDefinition {
+    pub graph: GraphId,
+    pub output: OutputPortId,
+    pub arguments: BTreeMap<ParameterId, StaticBinding>,
+    pub inputs: BTreeMap<InputPortId, SignalBinding>,
+}
+```
+
+`new(graph, output)` retains both required IDs and initializes both maps
+empty. It has public fields and derives `Debug`, `Clone`, `PartialEq`, and
+`Eq`; it has no `Default`, wrapper, validation, resolution, evaluation, or
+rendering API. The Voice Graph is an ordinary Project Graph. The required
+selected Output must resolve to Audio; this Model does not own its Output
+Definition or check existence, type, source, or renderability. In Project
+JSON, the Voice object, `graph`, and `output` are required; `arguments` and
+`inputs` may be omitted as empty maps, while canonical output emits both maps.
+
+The Graph Instance and Voice structs remain separate. Both reference an
+ordinary Graph and use Arguments/Inputs, but Voice also selects one output and
+its values may depend on the current Note Context. No Graph Instance wrapper,
+Voice-specific Binding type, Voice ID, Node ID, metadata, Graph Definition,
+Output Definition, or Note Context value is embedded.
+
+| Voice field | Exact type | Destination / value scope |
+|---|---|---|
+| `graph` | `GraphId` | Project-wide Graph map |
+| `output` | `OutputPortId` | Selected public Output in the Voice Graph; required to be Audio after resolution |
+| `arguments` | `BTreeMap<ParameterId, StaticBinding>` | Key: Voice Graph Parameter; `Parameter` value: Renderer-containing parent Graph; `NoteField`: current Note Context |
+| `inputs` | `BTreeMap<InputPortId, SignalBinding>` | Key: Voice Graph Input; `GraphInput`/`NodeOutput`: parent Graph; allowed nested NoteField and NoteGate: current Note Context |
+
+The H.3g.6a design decisions are:
+
+| ID | Contract | Result |
+|---|---|---|
+| VD-D01–D04 | `VoiceDefinition`; required `GraphId` and `OutputPortId`. | Implemented; no target lookup or Audio check. |
+| VD-D05–D06 | Arguments are `BTreeMap<ParameterId, StaticBinding>`; Inputs are `BTreeMap<InputPortId, SignalBinding>`. | Implemented with existing values. |
+| VD-D07–D09 | No VoiceId or metadata; separate from Graph Instance. | Implemented. |
+| VD-D10–D11 | `new(graph, output)`; maps start empty. | Implemented. |
+| VD-D12–D14 | Reuse all NoteFields and `SignalBinding::NoteGate`; retain existing use-site restrictions. | Documented and tested for value retention; no validation. |
+| VD-D15–D16 | Distinguish parent Graph, Voice Graph, and Note Context; ID edits do not rewrite bindings. | Documented and tested for independent retained IDs. |
+| VD-D17–D19 | Public fields; derive Debug/Clone/PartialEq/Eq; no Default. | Implemented. |
+| VD-D20–D21 | Independent ownership; use `sequence_renderer.rs`. | Implemented, no new Box/shared ownership. |
+| VD-D22–D23 | Validation/evaluation later; F-H3G5-01 stays with H.5/H.7. | Deferred and recorded. |
+
+The Voice Graph's own internal bindings remain in that Graph's scope. It
+cannot directly access the Renderer parent Graph or Note Context from inside;
+the Renderer supplies values through the public interface. No parent Graph ID,
+Voice Graph ID, or Note Context ID is copied into a Binding.
+
+Existing NoteFields and their declared types are reused without evaluation:
+
+| NoteField | `ParameterType` |
+|---|---|
+| `FrequencyHz` (`frequency_hz`) | `F64` |
+| `Amplitude` (`amplitude`) | `F64` |
+| `DurationFrames` (`duration_frames`) | `FrameCount` |
+| `GateFrames` (`gate_frames`) | `FrameCount` |
+| `StartFrame` (`start_frame`) | `FramePosition` |
+
+Direct NoteField StaticBindings are permitted in Voice Arguments and must
+match their destination Parameter type. A Constant inside a Voice Input may
+use only `frequency_hz` or `amplitude`, both F64. `NoteGate` is a separate
+SignalBinding permitted only in Voice Inputs. The other three NoteFields are
+not valid in that Constant context; the common Model type may still retain
+them. These rules do not widen NoteField/NoteGate availability to ordinary
+Graph, Primitive, Graph Instance, Graph Input Default, or Output Source uses.
+No diagnostics, Note Context evaluation, Gate generation, or type checking is
+implemented here.
+
+Editing `graph` does not rewrite `output`, `arguments`, or `inputs`; editing
+`output` does not rewrite `graph` or either map. Map edits are independent.
+The derived Model Equality compares all four fields structurally; map insertion
+order is irrelevant. Clone owns independent maps and Binding values. An
+unresolved Graph/Output or contextual mismatch can be retained when its typed
+ID/value is constructible, but that does not establish validity or
+renderability.
+
+### VD01–VD24 coverage
+
+All new evidence is in `crates/functone-project/tests/voice_definition.rs`.
+These tests construct and inspect Model values only; they do not resolve a
+Graph, validate a selected Output, evaluate a NoteField, create a Note Context
+or Gate, expand a Voice, or lower to Runtime.
+
+| ID | Evidence and result |
+|---|---|
+| VD01 | `voice_constructor_keeps_required_unresolved_ids_and_exact_public_map_types`: independently asserts required Graph and Output IDs. |
+| VD02 | Same test asserts both maps initialize empty. |
+| VD03 | Same test retains an unresolved Graph ID without a Graph map or lookup. |
+| VD04 | Same test retains an unresolved Output ID without an Output Definition or lookup. |
+| VD05 | `voice_arguments_retain_note_fields_and_parent_scope_bindings`: checks multiple destinations, all five NoteFields, literal and Parameter value. |
+| VD06 | `voice_inputs_retain_allowed_and_contextually_disallowed_signal_forms`: checks Constant, NoteGate, NodeOutput and GraphInput Binding values. |
+| VD07 | Constructor test compiles exact references to `BTreeMap<ParameterId, StaticBinding>` and `BTreeMap<InputPortId, SignalBinding>`. |
+| VD08 | Argument test individually checks all five NoteField variants and their `ParameterType` values. |
+| VD09 | Input test asserts Constant(`FrequencyHz`) is retained. |
+| VD10 | Input test asserts Constant(`Amplitude`) is retained. |
+| VD11 | Input test asserts `SignalBinding::NoteGate` remains its own variant. |
+| VD12 | Input test retains Constant(`DurationFrames`), Constant(`GateFrames`), and Constant(`StartFrame`); it does not claim these are valid there. |
+| VD13 | Argument test checks Literal and parent Parameter reference; Input test checks a Constant containing a parent Parameter reference. |
+| VD14 | Input test checks NodeOutput Node/Output IDs and GraphInput ID. |
+| VD15 | Argument test checks distinct Voice destination and parent Parameter reference IDs. |
+| VD16 | Input test checks Voice destination keys separately from parent GraphInput/NodeOutput references. |
+| VD17 | Clone/edit test changes only `graph` first and checks output and both maps remain unchanged. |
+| VD18 | Same test then changes only `output` and rechecks graph and both maps. |
+| VD19 | Input test inspects unresolved NodeId, OutputPortId, GraphInput, and Constant Parameter references. |
+| VD20 | Clone/edit test individually checks Graph/Output replacement and Argument/Input add, replace, remove, alongside unchanged original bindings. |
+| VD21 | Equality test changes graph, output, arguments, and inputs one field at a time; also checks keys, values, and lengths. |
+| VD22 | Equality test builds equal Argument maps in opposite insertion order and asserts Voice equality. |
+| VD23 | Equality test builds equal Input maps in opposite insertion order and asserts Voice equality. |
+| VD24 | Equality test distinguishes NoteField variants, Literal versus NoteField, NoteGate versus GraphInput, and Constant NoteFields. |
+
+No VD item is deferred or inapplicable. Clone independence includes each
+field and map operation; the tests do not assert any Resolver or validator
+behavior.
+
+### Findings and completion
+
+F-H3G5-01 also applies to Voice destinations. `PROJECT_FORMAT.md` requires
+Voice Argument/Input names to match the Voice Graph interface, but does not
+clearly classify absent child destination names as Structural versus Semantic
+errors. Preserve this as a non-blocking Reader/validation design question for
+H.5/H.7; H.3g.6a does not choose a classification. It is distinct from the
+Voice Graph reference, selected Output type check, and unresolved parent-scope
+Binding references.
+
+H.3g.6a is complete: the public Voice value, scope/Binding contract, 24
+coverage checks, and native/portable verification are recorded. H.3g.6b owns
+the Sequence Renderer Mode/Definition and U02; H.3g.6c owns Node enum
+integration and only it can complete H.3g.6. H.3g.6 as a whole, H.3g.7–.9,
+H.3g, H.3h, H.3i, H.3, and M5.1 remain incomplete.
 
 ## Verification boundaries
 
-H.3g.1–H.3g.5 establish specification, existing Parameter contract, public
-Graph port values, Primitive Input binding retention, and Primitive/Graph
-Instance Node payload retention. They do not claim that a `NodeDefinition`
-enum, Graph aggregate, Reader, Serializer, Schema, Semantic Validation,
-Runtime Lowering, Resolver, or Graph execution exists. The H.3g.9 completion
-criteria in the roadmap remain future acceptance criteria; they are not
-achieved by these stages.
+H.3g.1–H.3g.6a establish specification, existing Parameter contract, public
+Graph port values, Primitive Input binding retention, Primitive/Graph Instance
+Node payloads, and the Sequence Renderer-owned Voice value. They do not claim
+that a Sequence Renderer Definition, `NodeDefinition` enum, Graph aggregate,
+Reader, Serializer, Schema, Semantic Validation, Runtime Lowering, Resolver,
+Note Context, or Graph execution exists. The H.3g.9 completion criteria in
+the roadmap remain future acceptance criteria; they are not achieved by these
+stages.

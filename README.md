@@ -280,7 +280,8 @@ test and completes the H.3f model review; see
 lowering, Project I/O, validation, and Runtime integration remain future work.
 H.3g.1 has completed the Graph Model specification and boundary investigation;
 its design record is in [H3G_MODEL_DESIGN.md](docs/H3G_MODEL_DESIGN.md).
-H.3g.1–H.3g.5 are complete; H.3g.6–H.3g.9 remain unstarted. H.3g.1 clarifies
+H.3g.1–H.3g.5 and H.3g.6a are complete; H.3g.6b–H.3g.6c and H.3g.7–H.3g.9
+remain unstarted. H.3g.1 clarifies
 that an omitted Graph Output `source` is a saveable semantic incompleteness;
 malformed or null sources are structural errors. H.3g.2 confirms reuse of the
 existing Graph Parameter Definition Model and its Default/Constraint
@@ -292,7 +293,9 @@ resolves the wrong known JSON shape as Structural while semantic arity remains
 Semantic. Graph, Node and Project-root Definition aggregates remain future
 work. H.3g.5 adds public Primitive and Graph Instance Node Definition values
 with external NodeId keys, existing typed references and context-specific
-binding maps. The Node enum, Graph aggregate, and Project-root Definition
+binding maps. H.3g.6a adds the Sequence Renderer-owned Voice reference,
+selected Output, Arguments and Inputs; it does not add Renderer settings or a
+Node enum. The Node enum, Graph aggregate, and Project-root Definition
 aggregates remain future work. H.3g completion, Project Root integration,
 Reader, Serializer, validation, Schema generation and Runtime lowering remain
 future work.

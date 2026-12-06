@@ -1686,6 +1686,14 @@
   inside their Bindings remain in parent Graph scope. Editing an Operation or
   Graph reference does not rewrite its existing maps. The exact fields and
   scope matrix are recorded in `H3G_MODEL_DESIGN.md`.
+- H.3g.6 is split into separately verified and committed 6a Voice Definition,
+  6b Sequence Renderer Definition, and 6c Node Definition/common API stages;
+  only 6c completes H.3g.6. H.3g.6a implements an independently owned
+  `VoiceDefinition` referencing an ordinary Graph by `GraphId`, selecting a
+  required `OutputPortId`, and reusing `StaticBinding`/`SignalBinding` maps.
+  Parent Graph, Voice Graph, and Note Context scopes remain distinct. NoteField
+  and NoteGate use-site restrictions are unchanged; no resolution, type check,
+  or execution is performed. Renderer fields and U02 remain for 6b.
 - Graph Output `type` is required; `name`, `description`, and `source` are
   optional. Omitted `source` represents a known unconnected Output and is a
   saveable Semantic Error. A present `null`, malformed/unknown Binding, or
