@@ -1305,17 +1305,17 @@ fn render_modal_cymbal(
 
 fn modal_cymbal_spec(note: u8) -> ModalCymbalSpec {
     match note {
-        // 49: Crash Cymbal 1 — empirical FluidR3 curve + low-band decay acceleration + moderate stick attack.
+        // 49: Crash Cymbal 1 — empirical FluidR3 (~6.8 kHz mid centroid) + moderate un-bloomed stick attack.
         49 => ModalCymbalSpec {
             base_frequency_hz: 320.0,
             mode_count: 96,
-            peak_frequency_hz: 5_000.0,
+            peak_frequency_hz: 5_100.0,
             low_cut_db: 18.0,
             cluster_width_hz: 160.0,
             decay_seconds: 5.7,
-            damping: 0.96,
-            low_damping: 0.22,
-            hardness: 0.84,
+            damping: 0.86,
+            low_damping: 0.14,
+            hardness: 0.82,
             bloom: 0.80,
             bloom_seconds: 0.30,
             seed: 2_049,
@@ -1323,12 +1323,12 @@ fn modal_cymbal_spec(note: u8) -> ModalCymbalSpec {
             wash: Some(WashNoiseSpec {
                 seed: 3_049,
                 hp_hz: 3_200.0,
-                lp_hz: None,
-                peak_hz: 6_000.0,
+                lp_hz: Some(16_500.0),
+                peak_hz: 6_200.0,
                 peak_gain_db: 2.5,
                 waveshaper_drive: None,
                 attack_sec: 0.068,
-                damping: 1.60,
+                damping: 2.00,
                 amp: 0.12,
             }),
             stick: Some(StickTransientSpec {
@@ -1379,68 +1379,95 @@ fn modal_cymbal_spec(note: u8) -> ModalCymbalSpec {
                 ping_spec: Some((3_600.0, 2.5, 48.0, 0.18)),
             }),
         },
-        // 52: Chinese Cymbal — sharp short attack, low gong-leaning attack clusters clearing to ~5.7 kHz roar.
+        // 52: Chinese Cymbal — dark raw gong-leaning clusters, heavy trashy wash, weak low_damping (~5.5->5.7 kHz).
         52 => ModalCymbalSpec {
-            base_frequency_hz: 215.0,
-            mode_count: 72,
-            peak_frequency_hz: 3_700.0,
-            low_cut_db: 10.0,
-            cluster_width_hz: 190.0,
-            decay_seconds: 2.0,
-            damping: 0.75,
-            low_damping: 0.85,
-            hardness: 0.72,
-            bloom: 0.46,
-            bloom_seconds: 0.22,
+            base_frequency_hz: 175.0,
+            mode_count: 80,
+            peak_frequency_hz: 3_500.0,
+            low_cut_db: 7.5,
+            cluster_width_hz: 210.0,
+            decay_seconds: 1.9,
+            damping: 0.96,
+            low_damping: 0.12,
+            hardness: 0.50,
+            bloom: 0.18,
+            bloom_seconds: 0.18,
             seed: 2_052,
-            plate_amp: 0.68,
+            plate_amp: 0.52,
             wash: Some(WashNoiseSpec {
                 seed: 3_052,
-                hp_hz: 1_500.0,
-                lp_hz: Some(8_500.0),
-                peak_hz: 3_600.0,
-                peak_gain_db: 4.5,
-                waveshaper_drive: Some(1.7),
+                hp_hz: 1_050.0,
+                lp_hz: Some(6_500.0),
+                peak_hz: 3_000.0,
+                peak_gain_db: 5.0,
+                waveshaper_drive: Some(1.6),
                 attack_sec: 0.001,
-                damping: 5.8,
-                amp: 0.58,
+                damping: 4.5,
+                amp: 0.68,
             }),
             stick: Some(StickTransientSpec {
                 seed: 4_052,
                 impulse_center_sec: 0.000_20,
-                impulse_sigma_sec: 0.000_018,
-                impulse_amp: 0.24,
-                burst_hp_hz: 7_400.0,
-                burst_damping: 74.0,
-                burst_amp: 0.34,
+                impulse_sigma_sec: 0.000_020,
+                impulse_amp: 0.22,
+                burst_hp_hz: 7_200.0,
+                burst_damping: 90.0,
+                burst_amp: 0.20,
                 ping_spec: None,
             }),
         },
-        // 55: Splash Cymbal — bright punchy attack, high pitch (~6.9 kHz sustain), fast <1 s decay.
+        // 53: Ride Bell — narrow low-mid bell clusters via ModalPlate, long 1.5 s T20 in 2–5 kHz, no wash noise.
+        53 => ModalCymbalSpec {
+            base_frequency_hz: 520.0,
+            mode_count: 20,
+            peak_frequency_hz: 2_900.0,
+            low_cut_db: 7.0,
+            cluster_width_hz: 14.0,
+            decay_seconds: 4.5,
+            damping: 0.85,
+            low_damping: 0.15,
+            hardness: 0.78,
+            bloom: 0.0,
+            bloom_seconds: 0.10,
+            seed: 2_053,
+            plate_amp: 0.90,
+            wash: None,
+            stick: Some(StickTransientSpec {
+                seed: 4_053,
+                impulse_center_sec: 0.000_22,
+                impulse_sigma_sec: 0.000_024,
+                impulse_amp: 0.16,
+                burst_hp_hz: 7_500.0,
+                burst_damping: 120.0,
+                burst_amp: 0.0,
+                ping_spec: None,
+            }),
+        },
+        // 55: Splash Cymbal — bright punchy attack, compact peak (~6.9 kHz sustain), fast <1 s decay.
         55 => ModalCymbalSpec {
-            base_frequency_hz: 620.0,
+            base_frequency_hz: 540.0,
             mode_count: 42,
-            peak_frequency_hz: 6_200.0,
-            low_cut_db: 18.0,
+            peak_frequency_hz: 4_150.0,
+            low_cut_db: 17.0,
             cluster_width_hz: 130.0,
             decay_seconds: 0.72,
-            damping: 0.82,
-            low_damping: 0.85,
-            hardness: 0.82,
+            damping: 0.92,
+            low_damping: 0.68,
+            hardness: 0.66,
             bloom: 0.22,
             bloom_seconds: 0.14,
             seed: 2_055,
             plate_amp: 0.88,
             wash: Some(WashNoiseSpec {
                 seed: 3_055,
-                hp_hz: 4_600.0,
-                lp_hz: Some(13_500.0),
-                peak_hz: 7_800.0,
-                peak_gain_db: 3.0,
+                hp_hz: 4_200.0,
+                lp_hz: Some(9_200.0),
+                peak_hz: 6_000.0,
+                peak_gain_db: 2.5,
                 waveshaper_drive: None,
                 attack_sec: 0.002,
                 damping: 6.5,
-                amp: 0.20,
+                amp: 0.18,
             }),
             stick: Some(StickTransientSpec {
                 seed: 4_055,
@@ -1560,14 +1587,14 @@ fn crash_cymbal_1_with_bloom(
 /// Large 18" hammered bronze crash cymbal built with [`modal_plate`] tuned to
 /// the empirical SoundFont crash profile: clustered plate modes starting from
 /// **`320 Hz`** across **`96` clustered modes** (`cluster_width_hz = 160 Hz`),
-/// broadband **`5 kHz`** band peak with **`18 dB`** sub-`1 kHz` suppression
+/// broadband **`5.1 kHz`** band peak with **`18 dB`** sub-`1 kHz` suppression
 /// (`4–8 kHz` holds ~`30–42%` of energy), non-monotonic damping centered on a
-/// **`2–5 kHz` sustain window** (`decay_seconds = 5.7 s`, `damping = 0.96`,
-/// `low_damping = 0.22`), bright stick strike (`hardness = 0.84`), and high
+/// **`2–5 kHz` sustain window** (`decay_seconds = 5.7 s`, `damping = 0.86`,
+/// `low_damping = 0.14`), bright stick strike (`hardness = 0.82`), and high
 /// nonlinear cascade **`bloom = 0.80`** over **`0.30 s`**, layered with an
 /// un-bloomed moderate stick transient ([`impulse_atom`] + `7.4 kHz`
 /// high-passed noise burst with `82.0 s^-1` / ~`28 ms` decay, `seed = 4049`)
-/// and subtle air wash (`seed = 3049`).
+/// and subtle air wash (`3.2–16.5 kHz`, `seed = 3049`).
 pub fn gm_perc_049_crash_cymbal_1(
     velocity: f64,
     frames: FrameCount,
@@ -1643,11 +1670,12 @@ pub fn gm_perc_051_ride_cymbal_1(
 ///
 /// # Reference frequency & acoustic target
 /// Upturned-flange 18" China cymbal via [`modal_plate`]: lower gong-leaning
-/// clusters (`base = 215 Hz`, `72` clustered modes, `peak_frequency_hz =
-/// 3.7 kHz`, `low_damping = 0.85`, `decay_seconds = 2.0 s`), raw trashy
-/// saturated noise roar (`1.5–8.5 kHz`, `+4.5 dB @ 3.6 kHz`, [`waveshaper`]
+/// clusters (`base = 175 Hz`, `80` clustered modes, `peak_frequency_hz =
+/// 3.5 kHz`, `low_cut_db = 7.5 dB`, `low_damping = 0.12`, `bloom = 0.18`,
+/// `decay_seconds = 1.9 s`), strong dark trashy saturated noise roar
+/// (`1.05–6.5 kHz`, `+5.0 dB @ 3.0 kHz`, `0.68 * velocity`, [`waveshaper`]
 /// `Tanh`, `seed = 3052`), and a sharp, fast-decaying stick attack
-/// ([`impulse_atom`] + `7.4 kHz` high-passed burst with `74.0 s^-1` / ~`31 ms`
+/// ([`impulse_atom`] + `7.2 kHz` high-passed burst with `90.0 s^-1` / ~`26 ms`
 /// decay, `seed = 4052`).
 pub fn gm_perc_052_chinese_cymbal(
     velocity: f64,
@@ -1665,17 +1693,14 @@ pub fn gm_perc_052_chinese_cymbal(
 /// GM Drum Note 53: **Ride Bell**.
 ///
 /// # Reference frequency & acoustic target
-/// Thick bronze ride cupola struck cleanly with the stick shoulder: clear,
-/// long-ringing **lowered bell partial cluster** anchored at **`880 Hz` (`A5`)**
-/// (`880, 1320, 1760, 2425, 3186, 4277, 5676 Hz`, analogous to a lower
-/// [`crate::presets::gm::gm_113_tinkle_bell`]) with almost **zero broadband
-/// noise** (`damping = 1.15–2.40 s^-1`).
-///
-/// # Synthesis rationale
-/// Layers `7` pure inharmonic bell [`damped_sine`] modes with a tiny clean
-/// bronze contact [`impulse_atom`] (`sigma = 90 µs`, `0.12 * velocity`) and
-/// omits any noise wash so non-harmonic energy stays minimal compared to
-/// [`gm_perc_052_chinese_cymbal`].
+/// Thick bronze ride cupola struck cleanly with the stick shoulder via
+/// [`modal_plate`]: tight bell clusters anchored lower around **`520 Hz`**
+/// (`20` modes, `cluster_width_hz = 14 Hz`, `peak_frequency_hz = 2.9 kHz`,
+/// `low_cut_db = 7 dB`) concentrating thick bronze energy in **`2–4 kHz`**,
+/// long **`4.5 s`** decay (`~1.5 s` `-20 dB` arrival in `2–5 kHz`), bright
+/// initial contact fading smoothly toward the `~4 kHz` bell body (`damping =
+/// 0.85`, `low_damping = 0.15`, `bloom = 0.0`), zero broadband noise wash, and
+/// a pure clean stick shoulder [`impulse_atom`] (`sigma = 24 µs`, `seed = 4053`).
 pub fn gm_perc_053_ride_bell(
     velocity: f64,
     frames: FrameCount,
@@ -1686,46 +1711,7 @@ pub fn gm_perc_053_ride_bell(
         return Ok(silent);
     }
 
-    let nyquist = sample_rate.get() as f64 / 2.0;
-
-    // Thick cup bell modes modeled like a lower-register Tinkle Bell (ratio [1, 1.5, 2, 2.756, 3.62, 4.86, 6.45] * 880 Hz).
-    const BELL_MODES: [(f64, f64, f64); 7] = [
-        (880.0, 1.15, 0.24),
-        (1_320.0, 1.30, 0.17),
-        (1_760.0, 1.45, 0.19),
-        (2_425.0, 1.65, 0.15),
-        (3_186.0, 1.90, 0.11),
-        (4_277.0, 2.15, 0.075),
-        (5_676.0, 2.40, 0.045),
-    ];
-
-    let mut layers = Vec::with_capacity(BELL_MODES.len() + 1);
-    for (hz, damping, amp) in BELL_MODES {
-        if hz < nyquist * 0.92 {
-            let partial = damped_sine(DampedSineSpec {
-                frequency_hz: hz,
-                damping_rate_per_second: damping,
-                amplitude: sample_from_f64(amp * velocity)?,
-                phase_cycles: 0.0,
-                frames,
-                sample_rate,
-            })
-            .map_err(|_| GmPresetError::DspFailure)?;
-            layers.push((partial, 1.0));
-        }
-    }
-
-    let strike = impulse_atom(ImpulseAtomSpec {
-        center_seconds: 0.000_3,
-        sigma_seconds: 0.000_09,
-        amplitude: sample_from_f64(0.12 * velocity)?,
-        frames,
-        sample_rate,
-    })
-    .map_err(|_| GmPresetError::DspFailure)?;
-    layers.push((strike, 1.0));
-
-    mix_mono(&layers)
+    render_modal_cymbal(modal_cymbal_spec(53), velocity, frames, sample_rate)
 }
 
 /// GM Drum Note 54: **Tambourine**.
@@ -1841,10 +1827,10 @@ pub fn gm_perc_054_tambourine(
 ///
 /// # Reference frequency & acoustic target
 /// Small 8"–10" accent splash cymbal via [`modal_plate`]: elevated fundamental
-/// (`620 Hz`), smaller plate mode density (`42` clustered modes, `peak =
-/// 6.2 kHz`, `low_damping = 0.85`), fast natural choke-like **`0.72 s`** decay
-/// (`< 1.0 s`, `damping = 0.82`, `hardness = 0.82`, quick `bloom = 0.22` over
-/// `0.14 s`), bright air splash (`4.6–13.5 kHz`, `seed = 3055`), and a punchy
+/// (`540 Hz`), smaller plate mode density (`42` clustered modes, `peak =
+/// 4.15 kHz`, `low_damping = 0.68`), fast natural choke-like **`0.72 s`** decay
+/// (`< 1.0 s`, `damping = 0.92`, `hardness = 0.66`, quick `bloom = 0.22` over
+/// `0.14 s`), bright air splash (`4.2–9.2 kHz`, `seed = 3055`), and a punchy
 /// un-bloomed high stick transient ([`impulse_atom`] + `8.2 kHz` high-passed
 /// noise burst with `60.0 s^-1` / ~`38 ms` decay, `seed = 4055`).
 pub fn gm_perc_055_splash_cymbal(
@@ -4471,8 +4457,11 @@ mod tests {
 
         let sp_c = spectral_centroid_hz(&splash_fft, rate, 16_384);
         let ch_c = spectral_centroid_hz(&china, rate, 16_384);
+        // With Splash (~6.9 kHz) and dark gong-leaning Chinese (~5.5–5.7 kHz) both
+        // matched to empirical FluidR3 centroids (~1.21x ratio), preserve clear
+        // >1.25x separation without requiring an exaggerated 1.4x brightness gap.
         assert!(
-            sp_c > ch_c * 1.4,
+            sp_c > ch_c * 1.25,
             "expected Splash ({sp_c:.1} Hz) brighter than gong-leaning Chinese ({ch_c:.1} Hz)"
         );
     }
@@ -4562,6 +4551,57 @@ mod tests {
                 "note {note}: expected [0.25, 0.45) centroid ({mid_c:.1} Hz) >= {min_centroid:.1} Hz (sub2k={sub2k:.4})"
             );
         }
+    }
+
+    #[test]
+    fn ride_bell_mid_2_to_4khz_ratio_exceeds_crash_cymbal_1() {
+        let rate = sample_rate();
+        let fs = rate.get() as f64;
+        let frames = FrameCount::new(48_000); // 1.0 s
+
+        let bell = gm_perc_053_ride_bell(0.8, frames, rate).unwrap();
+        let crash1 = gm_perc_049_crash_cymbal_1(0.8, frames, rate).unwrap();
+
+        let band_2_4k_ratio = |buf: &AudioBuffer| -> f64 {
+            let pos = PositionedAudio::new(FramePosition::new(0), buf.clone()).unwrap();
+            let start = (0.28 * fs) as i64;
+            let fft_size = 8_192_usize;
+            let spec = spectrum(
+                &pos,
+                rate,
+                0,
+                Some(
+                    functone_core::FrameRange::new(
+                        FramePosition::new(start),
+                        FramePosition::new(start + fft_size as i64),
+                    )
+                    .unwrap(),
+                ),
+                fft_size,
+                AnalysisWindow::PeriodicHann,
+            )
+            .unwrap();
+            let bin_hz = fs / fft_size as f64;
+            let mut band = 0.0_f64;
+            let mut total = 0.0_f64;
+            for (bin, &mag) in spec.magnitudes.iter().enumerate().skip(1) {
+                let hz = bin as f64 * bin_hz;
+                let e = mag * mag;
+                total += e;
+                if (2_000.0..=4_000.0).contains(&hz) {
+                    band += e;
+                }
+            }
+            assert!(total > 0.0);
+            band / total
+        };
+
+        let bell_ratio = band_2_4k_ratio(&bell);
+        let crash_ratio = band_2_4k_ratio(&crash1);
+        assert!(
+            bell_ratio > 0.20 && bell_ratio > crash_ratio * 1.4,
+            "expected Ride Bell mid 2-4 kHz energy ratio ({bell_ratio:.4}) >> Crash 1 ({crash_ratio:.4})"
+        );
     }
 
     #[test]
