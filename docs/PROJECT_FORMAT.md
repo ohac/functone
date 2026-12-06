@@ -4389,8 +4389,10 @@ representation. H.3g.5 implements Project Model values for `primitive` and
 implements the Sequence Renderer-owned Voice reference and its explicit Graph
 Output, Arguments, and Inputs. H.3g.6b adds the `per_note` Renderer Model,
 fixed typed defaults, and the U02 optionality contract. H.3g.6c integrates the
-three Node Definition variants and common Metadata/Kind API. H.3g.7–H.3g.9
-and H.3h–H.3i remain unimplemented. Reader, Serializer,
+three Node Definition variants and common Metadata/Kind API. H.3g.7 implements
+the public `GraphDefinition` with its four typed local maps; the Project-wide
+GraphId map remains H.3i. H.3g.8–H.3g.9 and H.3h–H.3i remain unimplemented.
+Reader, Serializer,
 validation, Asset resolution, Control lowering, and Runtime expansion remain
 later work.
 The existing core, DSP and sequence crates currently expose component-local

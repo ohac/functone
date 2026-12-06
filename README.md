@@ -280,25 +280,25 @@ test and completes the H.3f model review; see
 lowering, Project I/O, validation, and Runtime integration remain future work.
 H.3g.1 has completed the Graph Model specification and boundary investigation;
 its design record is in [H3G_MODEL_DESIGN.md](docs/H3G_MODEL_DESIGN.md).
-H.3g.1–H.3g.6 are complete; H.3g.7–H.3g.9 remain unstarted. H.3g.1 clarifies
+H.3g.1–H.3g.7 are complete; H.3g.8–H.3g.9 remain unstarted. H.3g.1 clarifies
 that an omitted Graph Output `source` is a saveable semantic incompleteness;
 malformed or null sources are structural errors. H.3g.2 confirms reuse of the
 existing Graph Parameter Definition Model and its Default/Constraint
 contract. H.3g.3 adds public Graph Input/Output port definition values using
-the existing `PortType` and `SignalBinding`; Graph, Node and Project-root
-Definition aggregates remain future work. H.3g.4 adds Primitive-only
+the existing `PortType` and `SignalBinding`. At that stage, Graph, Node, and
+Project-root Definition aggregates remained future work. H.3g.4 adds Primitive-only
 `PrimitiveInputBinding` with distinct Single/ordered Multiple forms and
 resolves the wrong known JSON shape as Structural while semantic arity remains
-Semantic. Graph, Node and Project-root Definition aggregates remain future
-work. H.3g.5 adds public Primitive and Graph Instance Node Definition values
+Semantic. H.3g.5 adds public Primitive and Graph Instance Node Definition values
 with external NodeId keys, existing typed references and context-specific
 binding maps. H.3g.6a adds the Sequence Renderer-owned Voice reference,
 selected Output, Arguments and Inputs. H.3g.6b adds the current `per_note`
 Renderer Model and resolves U02: fixed-default settings are materialized,
 sequence/output channel omissions remain semantic incompleteness, and tuning,
 Tempo Map and Tempo Origin remain contextual. H.3g.6c integrates the three
-Node kinds with shared Kind/Metadata APIs and consuming conversions; Graph
-aggregate and Project-root Definition aggregates remain future work. H.3g completion, Project Root integration,
+Node kinds with shared Kind/Metadata APIs and consuming conversions. H.3g.7
+adds `GraphDefinition`, aggregating the four typed maps without a Project Root;
+layout evaluation and H.3g integration remain future work. Project Root integration,
 Reader, Serializer, validation, Schema generation and Runtime lowering remain
 future work.
 Recorded H.3c layouts are indexed in

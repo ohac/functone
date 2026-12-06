@@ -12,10 +12,11 @@ Reuse and Contract Review, H.3g.3 — Graph Input and Output Port Definitions,
 H.3g.4 — Primitive Input Binding and Multiplicity, and H.3g.5 — Primitive
 and Graph Instance Nodes are complete. H.3g.6a — Voice Definition,
 H.3g.6b — Sequence Renderer Definition, and H.3g.6c — Node Definition and
-Common API are complete; together H.3g.6 is complete. H.3g.7–H.3g.9 remain
-unstarted. H.3g, H.3h, H.3i, H.3 as a whole, and M5.1 remain incomplete. The
-next planned task is H.3g.7, Graph Definition. The Graph aggregate and
-Project-root Definition types remain unimplemented.
+Common API are complete; together H.3g.6 is complete. H.3g.7 — Graph
+Definition is complete. H.3g.8 and H.3g.9 remain unstarted. H.3g, H.3h,
+H.3i, H.3 as a whole, and M5.1 remain incomplete. The next planned task is
+H.3g.8, Boundary and Model Layout Review. The Project-root Definition types
+remain unimplemented.
 
 ## Existing Project Model foundation
 
@@ -127,8 +128,8 @@ unless stated otherwise.
 | H.3g.3 | Graph Input and Output Port Definitions | Reuse `PortType`/`AnalysisKind`; define public Graph Input and Output values. Operation Ports remain H.4 Catalog-owned. Complete: public types, contract tests and review are recorded below. | Input/Output fields, optionality, source behavior and tests match this document and Project Format. |
 | H.3g.4 | Primitive Input Binding and Multiplicity | Define and implement the Primitive-only Single/Multiple input value; resolve U03's classification. | Missing, Single, Multiple (including empty and one item), order and duplicates preserved; wrong known JSON shape is Structural, semantic cardinality remains Semantic. Complete: type, tests, U03 contract and review recorded below. |
 | H.3g.5 | Primitive and Graph Instance Nodes | Define both Node payloads using `OperationId`, Graph ID and existing binding types. No Catalog or resolution. Complete: public values, scope docs, tests and review recorded below. | All fields and scopes represented without embedded target Definitions; semantic references retained. |
-| H.3g.6 | Sequence Renderer and Voice Model | Split into 6a Voice Definition, 6b Sequence Renderer Definition, 6c Node enum/common API. Each substage is designed, implemented, verified and committed separately; only 6c closes H.3g.6. | 6a–6c integration review and checks complete. H.3g.6 complete; GraphDefinition remains H.3g.7. |
-| H.3g.7 | Graph Definition | Aggregate Graph metadata, Parameter/Input/Node/Output maps. No Project-wide Graph map. | Empty Graph, field order, map ownership and model behavior tested. |
+| H.3g.6 | Sequence Renderer and Voice Model | Split into 6a Voice Definition, 6b Sequence Renderer Definition, 6c Node enum/common API. Each substage is designed, implemented, verified and committed separately; only 6c closes H.3g.6. | 6a–6c integration review and checks complete. H.3g.6 complete. |
+| H.3g.7 | Graph Definition | Aggregate Graph metadata, Parameter/Input/Node/Output maps. No Project-wide Graph map. | Empty Graph, field order, map ownership and model behavior tested. Complete below. |
 | H.3g.8 | Boundary and Model Layout Review | Review Model/Runtime boundary and measure layouts/ownership; only measured evidence may justify structural change. | Native/WASM layout and ownership findings recorded; no unsupported ABI claims. |
 | H.3g.9 | Integration and Completion | Public API integration, final format review, required platform checks and completion record. | Integration and checks pass; only then mark H.3g complete. |
 
@@ -345,19 +346,21 @@ struct GraphDefinition {
 }
 ```
 
-This is a conceptual layout, not a committed public declaration. GraphId
-remains the outer Project Map key and H.3i owns the Project root and Graph Map.
-ParameterId, InputPortId, NodeId and OutputPortId are keys in their named
-local namespaces. No independent Graph-wide Edge List, reverse index,
-topological order or Runtime Graph is stored; connections remain on Node
-Inputs and Graph Output Sources.
+This is implemented as the public `model::GraphDefinition` in
+`crates/functone-project/src/model/graph.rs`. GraphId remains the outer
+Project Map key and H.3i owns the Project root and Graph Map. ParameterId,
+InputPortId, NodeId and OutputPortId are keys in their named local namespaces.
+No independent Graph-wide Edge List, reverse index, topological order or
+Runtime Graph is stored; connections remain on Node Inputs and Graph Output
+Sources.
 
-Use direct ownership, public fields and only necessary constructors following
-existing Model precedent. Clone produces independent owned data and retains
-persistent IDs. Definition deletion does not delete referring values; changing
-an ID does not rewrite references. Do not introduce a common Metadata wrapper,
-Graph Builder, Map wrapper, shared ownership or interior mutability without
-separate evidence and design approval.
+It derives `Debug`, `Clone`, `PartialEq`, `Eq`, and `Default`; `new()` returns
+the same empty value as `default()`. The six public fields follow Project
+object order: metadata, then Parameter, Input, Node and Output maps. Clone
+produces independent owned data and retains persistent IDs. Definition
+deletion does not delete referring values; changing a map key does not rewrite
+references. No common Metadata wrapper, Graph Builder, Map wrapper, shared
+ownership, or interior mutability was introduced.
 
 ## Runtime boundary
 
@@ -1331,18 +1334,19 @@ The integrated surface preserves the completed 6a/6b contracts:
   structural, and separate NodeOutput references are unchanged by Map removal
   or explicit Variant replacement.
 - S01, U01, U02, and U03 remain resolved. F-H3G5-01 remains an H.5/H.7
-  diagnostic-design question. No GraphDefinition, Project Root, Catalog,
-  Reader, Serializer, Schema, Validator, Resolver, or Runtime lowering was
-  introduced.
+  diagnostic-design question. H.3g.6 introduced no GraphDefinition, Project
+  Root, Catalog, Reader, Serializer, Schema, Validator, Resolver, or Runtime
+  lowering.
 
-H.3g.6c and H.3g.6 as a whole are complete. The 6c tests add four Native and
+H.3g.6c and H.3g.6 as a whole are complete. The 6c tests added four Native and
 WASI Integration Tests. Final verification reports 264 Unit Tests passed/3
 ignored, 35 Integration Tests passed, 27 normal doctests passed, and 25
 compile-fail doctests passed; WASI reports 264 Unit Tests passed/3 ignored
 and 35 Integration Tests passed. Workspace tests, strict Clippy, formatting,
 and `wasm32-unknown-unknown` check passed. The normal dependency tree remains
-only `functone-math`. H.3g.7 Graph Definition is next; H.3g.7–H.3g.9, H.3g as
-a whole, H.3h, H.3i, H.3, and M5.1 remain incomplete.
+only `functone-math`. At that point H.3g.7 was next; its completion is
+recorded below. H.3g.8–H.3g.9, H.3g as a whole, H.3h, H.3i, H.3, and M5.1
+remain incomplete.
 
 ### H.3g.8 ownership evaluation handoff
 
@@ -1353,12 +1357,89 @@ and representative Graph workloads. It should evaluate Map element and heap
 payload costs, allocation, construction, Clone, Drop, and memory consumption.
 Passing Clippy is not proof that the selected inline layout is optimal.
 
+## H.3g.7 Graph Definition
+
+`GraphDefinition` is implemented in `crates/functone-project/src/model/graph.rs`
+and re-exported from `functone_project::model`. Its exact public fields, in
+Project object order, are:
+
+```rust
+pub struct GraphDefinition {
+    pub name: Option<String>,
+    pub description: Option<String>,
+    pub parameters: BTreeMap<ParameterId, ParameterDefinition>,
+    pub inputs: BTreeMap<InputPortId, InputPortDefinition>,
+    pub nodes: BTreeMap<NodeId, NodeDefinition>,
+    pub outputs: BTreeMap<OutputPortId, OutputPortDefinition>,
+}
+```
+
+It derives `Debug`, `Clone`, `PartialEq`, `Eq`, and `Default`. `new()` delegates
+to `default()`. Both create `None` metadata and four empty maps; neither creates
+IDs, ports, Parameters, Nodes, Defaults, or Runtime state. `GraphId` is not a
+field: the future Project Root owns `BTreeMap<GraphId, GraphDefinition>`.
+Parameter, Input, Node, and Output IDs remain four independent typed key
+namespaces. All Node kinds share `nodes`; there is no independent connection
+collection because bindings remain on Node Inputs and Output sources.
+
+Project Format already permits omission of each Graph map and treats omission
+as empty; canonical serialization emits all four maps in the established
+`name`, `description`, `parameters`, `inputs`, `nodes`, `outputs` order. Those
+are Reader/Serializer contracts, not behavior implemented or tested by this
+Model type. Empty Graphs, incomplete values, unresolved references, and
+self/mutual cycles are retained as ordinary owned values. Removing or
+replacing a Definition does not rewrite any reference. This is representability
+evidence, not validation, cycle detection, savability, or renderability.
+
+### GD-D01–GD-D27 implementation record
+
+| Decisions | Result |
+|---|---|
+| GD-D01–D06 | Implemented the six-field Graph value with the agreed existing Definition and typed-ID maps. |
+| GD-D07–D10 | GraphId remains external; `new()` and derived `Default` create the same metadata-free empty Graph. |
+| GD-D11–D13 | Four typed key namespaces remain independent; all three Node kinds share one map; connections remain in existing Bindings. |
+| GD-D14–D18 | Public fields, no high-level editing API; removal/replacement is non-destructive; incomplete and cyclic reference values are retained. |
+| GD-D19–D21 | Independent ownership and derived structural equality cover all six fields; BTreeMap insertion order does not affect equality. |
+| GD-D22–D27 | Implemented in `graph.rs`; no Project Root; retained H.3g.6 inline NodeDefinition layout; no layout measurement, resolution, validation, or JSON specification changes. |
+
+### GD01–GD40 coverage
+
+All items were checked by the public-API Integration Tests in
+`crates/functone-project/tests/graph_definition.rs`. The tests construct and
+inspect Rust Model values; they do not run a Reader, Serializer, validator,
+resolver, or Runtime.
+
+| IDs | Evidence and assertions |
+|---|---|
+| GD01–GD07 | `constructor_default_metadata_and_public_map_types_are_exact`: separately asserts all six fields for both `new()` and `default()`, their equality, Metadata states, and exact public map types. |
+| GD08–GD16 | `four_maps_use_independent_typed_namespaces_and_share_node_kinds`: fills all maps using the same text under different typed IDs, verifies all Node variants, per-map replacement returns, and moving/editing a Node under a different key. |
+| GD17–GD23 | `passthrough_incomplete_and_unresolved_graph_values_are_retained` plus the map aggregation test: asserts a node-free GraphInput-to-Output path, Parameter/GraphInput/NodeOutput bindings, Single/ordered duplicate Multiple, missing Output source, unresolved typed IDs and incomplete Renderer settings. |
+| GD24–GD25 | `node_self_and_mutual_cycles_are_stored_as_logical_references`: asserts self-reference and both Node-to-Node references including OutputPortIds, Clone equality, and independent clone editing. |
+| GD26–GD27 | `graph_self_and_mutual_cycles_use_external_graph_id_map`: uses local `BTreeMap<GraphId, GraphDefinition>` values to assert self-reference and both directions of Graph references, then clones/compares without recursive expansion. |
+| GD28–GD34 | `deleting_definitions_keeps_parameter_input_node_output_and_graph_references` and `passthrough_incomplete_and_unresolved_graph_values_are_retained`: assert retained Parameter/GraphInput/NodeOutput/Graph/Voice Output IDs after removals and preserve representative mismatched defaults and contextually forbidden Bindings. |
+| GD35–GD36 | `clone_edits_all_maps_independently_and_preserves_original_values`: edits metadata and every map (adding, replacing, and removing entries), changes Node/Voice Bindings, then checks specific clone values and original equality/content. |
+| GD37–GD39 | `equality_covers_every_field_and_all_map_order_and_value_contracts`: changes each of six fields independently, checks each map's key/value/count differences and insertion-order independence, plus Node Variant, Single/Multiple, ordered duplicate, and Output-source differences. |
+| GD40 | Same equality test: equal Graph values under distinct GraphIds compare equal; the outer Graph map includes its keys in equality. |
+
+No GD item is deferred or inapplicable. H.3g.9's integrated Graph Sketch,
+Sequence/Asset/Control cross-model fixture, and whole-H.3g review remain
+separate. No root Graph registry or fixture of that broader scope was added.
+
+### H.3g.7 completion and handoff
+
+H.3g.7 is complete: the public Graph Definition and `new()`/`Default`,
+four-map integration, 40 coverage contracts, cycle/reference retention,
+documentation review, and required verification are recorded. S01, U01, U02,
+and U03 are unchanged and remain resolved. F-H3G5-01 remains for H.5/H.7;
+the known `Envelope::value_at` interpolation issue remains open. H.3g.8 owns
+the first GraphDefinition-based layout and ownership evaluation, reusing the
+H.3g.6c inline measurements without treating them as new H.3g.7 results.
+H.3g.9 owns the integrated Graph Sketch and whole-stage review. H.3g.8 and
+H.3g.9, H.3g as a whole, H.3h, H.3i, H.3, and M5.1 remain incomplete.
+
 ## Verification boundaries
 
-H.3g.1–H.3g.6 establish specification, existing Parameter contract, public
-Graph port values, Primitive Input binding retention, concrete Node payloads,
-and their `NodeDefinition` integration. They do not claim that a Graph
-aggregate, Reader, Serializer, Schema, Semantic Validation, Runtime Lowering,
-Resolver, Note Context, or Graph execution exists. The H.3g.9 completion
-criteria in the roadmap remain future acceptance criteria; they are not
-achieved by these stages.
+H.3g.1–H.3g.7 establish the specification, individual Project Graph values,
+and Graph aggregate. They do not claim that a Project Root, Reader, Serializer,
+Schema, Semantic Validation, Runtime Lowering, Resolver, Note Context, or Graph
+execution exists. H.3g.8 and H.3g.9 remain future work.

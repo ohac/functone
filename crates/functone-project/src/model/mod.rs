@@ -80,6 +80,7 @@ mod binding;
 mod builtin;
 mod control;
 mod file_hash;
+mod graph;
 mod id;
 mod literal;
 mod node;
@@ -102,6 +103,7 @@ pub use binding::{NoteField, NoteFieldError, PrimitiveInputBinding, SignalBindin
 pub use builtin::{BuiltinValue, CompressorKnee, SamplerLoop, SamplerRange, SinePartial};
 pub use control::{ControlCurve, ControlDefinition, ControlInterpolation, ControlPoint};
 pub use file_hash::{FileHash, FileHashError};
+pub use graph::GraphDefinition;
 pub use id::{
     AssetId, GraphId, InputPortId, NodeId, NoteEventId, OperationId, OutputPortId, ParameterId,
     SequenceId, SequenceInstanceId, TargetId, TargetOutputId, TempoMapId, TuningId,

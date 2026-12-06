@@ -1701,8 +1701,12 @@
   canonical output always emits their retained Binding. No Reader, Serializer,
   Resolver, or runtime renderer is implemented. H.3g.6c has now integrated the
   exact three Node kinds, common Kind/Metadata methods, and consuming `From`
-  conversions; its integration review closes H.3g.6. GraphDefinition remains
-  H.3g.7 work.
+  conversions; its integration review closes H.3g.6. H.3g.7 implements the
+  public six-field
+  `GraphDefinition` with four typed local maps, derived `Default`, and no
+  stored GraphId or independent connection list. GraphId remains external;
+  Project Root ownership remains H.3i. The value retains incomplete and
+  cyclic references without resolving or repairing them.
 - Graph Output `type` is required; `name`, `description`, and `source` are
   optional. Omitted `source` represents a known unconnected Output and is a
   saveable Semantic Error. A present `null`, malformed/unknown Binding, or

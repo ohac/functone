@@ -740,5 +740,7 @@ the existing binding/reference scopes. H.3g.6a adds the Renderer-owned Voice
 reference and its selected Output/Arguments/Inputs. H.3g.6b adds the Mode and
 Renderer Definition with fixed typed defaults and resolves U02. H.3g.6c
 integrates all three Node kinds, Kind/Metadata APIs, and consuming `From`
-conversions, completing H.3g.6. GraphDefinition, H.3g.8/.9, H.3h, H.3i,
+conversions, completing H.3g.6. H.3g.7 adds the Project-owned
+`GraphDefinition`, aggregating the four typed maps with `GraphId` external to
+the value; the Project Root remains H.3i. H.3g.8/.9, H.3h, H.3i,
 Reader/Serializer/validation and Runtime lowering remain future work.

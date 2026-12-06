@@ -287,8 +287,9 @@ new formal roadmap milestones:
        (complete): adds current `per_note` settings and resolves U02. H.3g.6c — Node
        Definition and Common API (complete): integrates all three Node kinds,
        adds common Kind/Metadata APIs, and closes H.3g.6. See `H3G_MODEL_DESIGN.md`.
-     - H.3g.7 — Graph Definition: aggregates Parameter, Input, Node and
-       Output maps. The Project-wide GraphId map remains H.3i.
+     - H.3g.7 — Graph Definition (complete): aggregates Parameter, Input,
+       Node and Output maps with external GraphId ownership. The Project-wide
+       GraphId map remains H.3i.
      - H.3g.8 — Boundary and Model Layout Review: reviews Runtime separation
        and measures ownership/layout before considering structural changes.
      - H.3g.9 — Integration and Completion: exercises the public API, performs
@@ -307,8 +308,8 @@ new formal roadmap milestones:
    fixture and confirm supported native/portable behavior.
 
 H.1, H.2, H.3a, H.3b, and all of H.3c (H.3c.1–H.3c.5c) are complete.
-H.3d.1–H.3d.6, H.3e.1–H.3e.6, H.3f.1–H.3f.6, H.3g.1–H.3g.5, and
-H.3g.6 is complete. H.3g.7–H.3g.9 and H.3h–H.3i remain
+H.3d.1–H.3d.6, H.3e.1–H.3e.6, H.3f.1–H.3f.6, and H.3g.1–H.3g.7 are
+complete. H.3g.8–H.3g.9 and H.3h–H.3i remain
 unstarted and out of scope until
 separately started. H.3f completion
 does not complete H.3 or M5.1; see `H3F_COMPLETION.md`.
