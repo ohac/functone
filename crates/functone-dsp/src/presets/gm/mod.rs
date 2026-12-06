@@ -74,6 +74,11 @@
 //!   [`gm_073_piccolo`], [`gm_074_flute`], [`gm_075_recorder`],
 //!   [`gm_076_pan_flute`], [`gm_077_blown_bottle`], [`gm_078_shakuhachi`],
 //!   [`gm_079_whistle`], [`gm_080_ocarina`]
+//! - **Series 11 — Synth Lead family (Programs 81–88)**:
+//!   [`gm_081_lead_1_square`], [`gm_082_lead_2_sawtooth`],
+//!   [`gm_083_lead_3_calliope`], [`gm_084_lead_4_chiff`],
+//!   [`gm_085_lead_5_charang`], [`gm_086_lead_6_voice`],
+//!   [`gm_087_lead_7_fifths`], [`gm_088_lead_8_bass_lead`]
 
 mod bass;
 mod brass;
@@ -85,6 +90,7 @@ mod piano;
 mod pipe;
 mod reed;
 mod strings;
+mod synth_lead;
 
 pub use bass::{
     gm_033_acoustic_bass, gm_034_electric_bass_finger, gm_035_electric_bass_pick,
@@ -129,6 +135,10 @@ pub use reed::{
 pub use strings::{
     gm_041_violin, gm_042_viola, gm_043_cello, gm_044_contrabass, gm_045_tremolo_strings,
     gm_046_pizzicato_strings, gm_047_orchestral_harp, gm_048_timpani,
+};
+pub use synth_lead::{
+    gm_081_lead_1_square, gm_082_lead_2_sawtooth, gm_083_lead_3_calliope, gm_084_lead_4_chiff,
+    gm_085_lead_5_charang, gm_086_lead_6_voice, gm_087_lead_7_fifths, gm_088_lead_8_bass_lead,
 };
 
 use crate::{
@@ -321,10 +331,26 @@ pub enum GmPresetId {
     Whistle,
     /// GM Program 80: Ocarina.
     Ocarina,
+    /// GM Program 81: Lead 1 (square).
+    Lead1Square,
+    /// GM Program 82: Lead 2 (sawtooth).
+    Lead2Sawtooth,
+    /// GM Program 83: Lead 3 (calliope).
+    Lead3Calliope,
+    /// GM Program 84: Lead 4 (chiff).
+    Lead4Chiff,
+    /// GM Program 85: Lead 5 (charang).
+    Lead5Charang,
+    /// GM Program 86: Lead 6 (voice).
+    Lead6Voice,
+    /// GM Program 87: Lead 7 (fifths).
+    Lead7Fifths,
+    /// GM Program 88: Lead 8 (bass + lead).
+    Lead8BassLead,
 }
 
 /// Complete catalog of all implemented General MIDI presets.
-pub const ALL_GM_PRESETS: [GmPresetId; 80] = [
+pub const ALL_GM_PRESETS: [GmPresetId; 88] = [
     GmPresetId::AcousticGrandPiano,
     GmPresetId::BrightAcousticPiano,
     GmPresetId::ElectricGrandPiano,
@@ -405,6 +431,14 @@ pub const ALL_GM_PRESETS: [GmPresetId; 80] = [
     GmPresetId::Shakuhachi,
     GmPresetId::Whistle,
     GmPresetId::Ocarina,
+    GmPresetId::Lead1Square,
+    GmPresetId::Lead2Sawtooth,
+    GmPresetId::Lead3Calliope,
+    GmPresetId::Lead4Chiff,
+    GmPresetId::Lead5Charang,
+    GmPresetId::Lead6Voice,
+    GmPresetId::Lead7Fifths,
+    GmPresetId::Lead8BassLead,
 ];
 
 impl GmPresetId {
@@ -491,6 +525,14 @@ impl GmPresetId {
             Self::Shakuhachi => 78,
             Self::Whistle => 79,
             Self::Ocarina => 80,
+            Self::Lead1Square => 81,
+            Self::Lead2Sawtooth => 82,
+            Self::Lead3Calliope => 83,
+            Self::Lead4Chiff => 84,
+            Self::Lead5Charang => 85,
+            Self::Lead6Voice => 86,
+            Self::Lead7Fifths => 87,
+            Self::Lead8BassLead => 88,
         }
     }
 
@@ -577,6 +619,14 @@ impl GmPresetId {
             Self::Shakuhachi => "gm_078_shakuhachi",
             Self::Whistle => "gm_079_whistle",
             Self::Ocarina => "gm_080_ocarina",
+            Self::Lead1Square => "gm_081_lead_1_square",
+            Self::Lead2Sawtooth => "gm_082_lead_2_sawtooth",
+            Self::Lead3Calliope => "gm_083_lead_3_calliope",
+            Self::Lead4Chiff => "gm_084_lead_4_chiff",
+            Self::Lead5Charang => "gm_085_lead_5_charang",
+            Self::Lead6Voice => "gm_086_lead_6_voice",
+            Self::Lead7Fifths => "gm_087_lead_7_fifths",
+            Self::Lead8BassLead => "gm_088_lead_8_bass_lead",
         }
     }
 
@@ -719,6 +769,22 @@ impl GmPresetId {
             Self::Shakuhachi => gm_078_shakuhachi(frequency_hz, velocity, frames, sample_rate),
             Self::Whistle => gm_079_whistle(frequency_hz, velocity, frames, sample_rate),
             Self::Ocarina => gm_080_ocarina(frequency_hz, velocity, frames, sample_rate),
+            Self::Lead1Square => gm_081_lead_1_square(frequency_hz, velocity, frames, sample_rate),
+            Self::Lead2Sawtooth => {
+                gm_082_lead_2_sawtooth(frequency_hz, velocity, frames, sample_rate)
+            }
+            Self::Lead3Calliope => {
+                gm_083_lead_3_calliope(frequency_hz, velocity, frames, sample_rate)
+            }
+            Self::Lead4Chiff => gm_084_lead_4_chiff(frequency_hz, velocity, frames, sample_rate),
+            Self::Lead5Charang => {
+                gm_085_lead_5_charang(frequency_hz, velocity, frames, sample_rate)
+            }
+            Self::Lead6Voice => gm_086_lead_6_voice(frequency_hz, velocity, frames, sample_rate),
+            Self::Lead7Fifths => gm_087_lead_7_fifths(frequency_hz, velocity, frames, sample_rate),
+            Self::Lead8BassLead => {
+                gm_088_lead_8_bass_lead(frequency_hz, velocity, frames, sample_rate)
+            }
         }
     }
 }
@@ -1176,6 +1242,26 @@ mod tests {
                 GmPresetId::Shakuhachi => gm_078_shakuhachi(pitch_hz, 0.8, frames, rate).unwrap(),
                 GmPresetId::Whistle => gm_079_whistle(pitch_hz, 0.8, frames, rate).unwrap(),
                 GmPresetId::Ocarina => gm_080_ocarina(pitch_hz, 0.8, frames, rate).unwrap(),
+                GmPresetId::Lead1Square => {
+                    gm_081_lead_1_square(pitch_hz, 0.8, frames, rate).unwrap()
+                }
+                GmPresetId::Lead2Sawtooth => {
+                    gm_082_lead_2_sawtooth(pitch_hz, 0.8, frames, rate).unwrap()
+                }
+                GmPresetId::Lead3Calliope => {
+                    gm_083_lead_3_calliope(pitch_hz, 0.8, frames, rate).unwrap()
+                }
+                GmPresetId::Lead4Chiff => gm_084_lead_4_chiff(pitch_hz, 0.8, frames, rate).unwrap(),
+                GmPresetId::Lead5Charang => {
+                    gm_085_lead_5_charang(pitch_hz, 0.8, frames, rate).unwrap()
+                }
+                GmPresetId::Lead6Voice => gm_086_lead_6_voice(pitch_hz, 0.8, frames, rate).unwrap(),
+                GmPresetId::Lead7Fifths => {
+                    gm_087_lead_7_fifths(pitch_hz, 0.8, frames, rate).unwrap()
+                }
+                GmPresetId::Lead8BassLead => {
+                    gm_088_lead_8_bass_lead(pitch_hz, 0.8, frames, rate).unwrap()
+                }
             };
 
             let via_id = preset.render(pitch_hz, 0.8, frames, rate).unwrap();
@@ -1237,7 +1323,7 @@ mod tests {
         }
 
         assert_eq!(tested, ALL_GM_PRESETS.len());
-        assert_eq!(tested, 80);
+        assert_eq!(tested, 88);
     }
 
     #[test]
