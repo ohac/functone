@@ -89,11 +89,16 @@
 //!   [`gm_099_fx_3_crystal`], [`gm_100_fx_4_atmosphere`],
 //!   [`gm_101_fx_5_brightness`], [`gm_102_fx_6_goblins`],
 //!   [`gm_103_fx_7_echoes`], [`gm_104_fx_8_sci_fi`]
+//! - **Series 14 — Ethnic family (Programs 105–112)**:
+//!   [`gm_105_sitar`], [`gm_106_banjo`], [`gm_107_shamisen`],
+//!   [`gm_108_koto`], [`gm_109_kalimba`], [`gm_110_bagpipe`],
+//!   [`gm_111_fiddle`], [`gm_112_shanai`]
 
 mod bass;
 mod brass;
 mod chromatic_percussion;
 mod ensemble;
+mod ethnic;
 mod guitar;
 mod organ;
 mod piano;
@@ -121,6 +126,10 @@ pub use ensemble::{
     gm_049_string_ensemble_1, gm_050_string_ensemble_2, gm_051_synth_strings_1,
     gm_052_synth_strings_2, gm_053_choir_aahs, gm_054_voice_oohs, gm_055_synth_voice,
     gm_056_orchestra_hit,
+};
+pub use ethnic::{
+    gm_105_sitar, gm_106_banjo, gm_107_shamisen, gm_108_koto, gm_109_kalimba, gm_110_bagpipe,
+    gm_111_fiddle, gm_112_shanai,
 };
 pub use guitar::{
     gm_025_acoustic_guitar_nylon, gm_026_acoustic_guitar_steel, gm_027_electric_guitar_jazz,
@@ -399,10 +408,26 @@ pub enum GmPresetId {
     Fx7Echoes,
     /// GM Program 104: FX 8 (sci-fi).
     Fx8SciFi,
+    /// GM Program 105: Sitar.
+    Sitar,
+    /// GM Program 106: Banjo.
+    Banjo,
+    /// GM Program 107: Shamisen.
+    Shamisen,
+    /// GM Program 108: Koto.
+    Koto,
+    /// GM Program 109: Kalimba.
+    Kalimba,
+    /// GM Program 110: Bagpipe.
+    Bagpipe,
+    /// GM Program 111: Fiddle.
+    Fiddle,
+    /// GM Program 112: Shanai.
+    Shanai,
 }
 
 /// Complete catalog of all implemented General MIDI presets.
-pub const ALL_GM_PRESETS: [GmPresetId; 104] = [
+pub const ALL_GM_PRESETS: [GmPresetId; 112] = [
     GmPresetId::AcousticGrandPiano,
     GmPresetId::BrightAcousticPiano,
     GmPresetId::ElectricGrandPiano,
@@ -507,6 +532,14 @@ pub const ALL_GM_PRESETS: [GmPresetId; 104] = [
     GmPresetId::Fx6Goblins,
     GmPresetId::Fx7Echoes,
     GmPresetId::Fx8SciFi,
+    GmPresetId::Sitar,
+    GmPresetId::Banjo,
+    GmPresetId::Shamisen,
+    GmPresetId::Koto,
+    GmPresetId::Kalimba,
+    GmPresetId::Bagpipe,
+    GmPresetId::Fiddle,
+    GmPresetId::Shanai,
 ];
 
 impl GmPresetId {
@@ -617,6 +650,14 @@ impl GmPresetId {
             Self::Fx6Goblins => 102,
             Self::Fx7Echoes => 103,
             Self::Fx8SciFi => 104,
+            Self::Sitar => 105,
+            Self::Banjo => 106,
+            Self::Shamisen => 107,
+            Self::Koto => 108,
+            Self::Kalimba => 109,
+            Self::Bagpipe => 110,
+            Self::Fiddle => 111,
+            Self::Shanai => 112,
         }
     }
 
@@ -727,6 +768,14 @@ impl GmPresetId {
             Self::Fx6Goblins => "gm_102_fx_6_goblins",
             Self::Fx7Echoes => "gm_103_fx_7_echoes",
             Self::Fx8SciFi => "gm_104_fx_8_sci_fi",
+            Self::Sitar => "gm_105_sitar",
+            Self::Banjo => "gm_106_banjo",
+            Self::Shamisen => "gm_107_shamisen",
+            Self::Koto => "gm_108_koto",
+            Self::Kalimba => "gm_109_kalimba",
+            Self::Bagpipe => "gm_110_bagpipe",
+            Self::Fiddle => "gm_111_fiddle",
+            Self::Shanai => "gm_112_shanai",
         }
     }
 
@@ -911,6 +960,14 @@ impl GmPresetId {
             Self::Fx6Goblins => gm_102_fx_6_goblins(frequency_hz, velocity, frames, sample_rate),
             Self::Fx7Echoes => gm_103_fx_7_echoes(frequency_hz, velocity, frames, sample_rate),
             Self::Fx8SciFi => gm_104_fx_8_sci_fi(frequency_hz, velocity, frames, sample_rate),
+            Self::Sitar => gm_105_sitar(frequency_hz, velocity, frames, sample_rate),
+            Self::Banjo => gm_106_banjo(frequency_hz, velocity, frames, sample_rate),
+            Self::Shamisen => gm_107_shamisen(frequency_hz, velocity, frames, sample_rate),
+            Self::Koto => gm_108_koto(frequency_hz, velocity, frames, sample_rate),
+            Self::Kalimba => gm_109_kalimba(frequency_hz, velocity, frames, sample_rate),
+            Self::Bagpipe => gm_110_bagpipe(frequency_hz, velocity, frames, sample_rate),
+            Self::Fiddle => gm_111_fiddle(frequency_hz, velocity, frames, sample_rate),
+            Self::Shanai => gm_112_shanai(frequency_hz, velocity, frames, sample_rate),
         }
     }
 }
@@ -1416,6 +1473,14 @@ mod tests {
                 GmPresetId::Fx6Goblins => gm_102_fx_6_goblins(pitch_hz, 0.8, frames, rate).unwrap(),
                 GmPresetId::Fx7Echoes => gm_103_fx_7_echoes(pitch_hz, 0.8, frames, rate).unwrap(),
                 GmPresetId::Fx8SciFi => gm_104_fx_8_sci_fi(pitch_hz, 0.8, frames, rate).unwrap(),
+                GmPresetId::Sitar => gm_105_sitar(pitch_hz, 0.8, frames, rate).unwrap(),
+                GmPresetId::Banjo => gm_106_banjo(pitch_hz, 0.8, frames, rate).unwrap(),
+                GmPresetId::Shamisen => gm_107_shamisen(pitch_hz, 0.8, frames, rate).unwrap(),
+                GmPresetId::Koto => gm_108_koto(pitch_hz, 0.8, frames, rate).unwrap(),
+                GmPresetId::Kalimba => gm_109_kalimba(pitch_hz, 0.8, frames, rate).unwrap(),
+                GmPresetId::Bagpipe => gm_110_bagpipe(pitch_hz, 0.8, frames, rate).unwrap(),
+                GmPresetId::Fiddle => gm_111_fiddle(pitch_hz, 0.8, frames, rate).unwrap(),
+                GmPresetId::Shanai => gm_112_shanai(pitch_hz, 0.8, frames, rate).unwrap(),
             };
 
             let via_id = preset.render(pitch_hz, 0.8, frames, rate).unwrap();
@@ -1477,7 +1542,7 @@ mod tests {
         }
 
         assert_eq!(tested, ALL_GM_PRESETS.len());
-        assert_eq!(tested, 104);
+        assert_eq!(tested, 112);
     }
 
     #[test]
