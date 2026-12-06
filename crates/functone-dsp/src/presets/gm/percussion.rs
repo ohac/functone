@@ -1,4 +1,4 @@
-//! General MIDI Level 1 Drum Kit (Channel 10) presets: Series 1 (Notes 35–42).
+//! General MIDI Level 1 Drum Kit (Channel 10) presets (Notes 35–58).
 //!
 //! Unlike melodic GM programs (`1–128`), GM percussion voices are assigned to
 //! fixed MIDI drum-map note numbers and therefore accept `(velocity, frames,
@@ -1107,6 +1107,93 @@ pub fn gm_perc_048_hi_mid_tom(
     )
 }
 
+struct CymbalSpec<'a> {
+    noise_seed: u64,
+    stick_seed: u64,
+    hp_hz: f64,
+    peak_hz: f64,
+    peak_gain_db: f64,
+    wash_attack_sec: f64,
+    wash_damping: f64,
+    wash_amp: f64,
+    modes: &'a [(f64, f64, f64)],
+    stick_hz: f64,
+    stick_q: f64,
+    stick_damping: f64,
+    stick_amp: f64,
+}
+
+fn render_cymbal(
+    spec: CymbalSpec<'_>,
+    velocity: f64,
+    frames: FrameCount,
+    sample_rate: SampleRate,
+) -> Result<AudioBuffer, GmPresetError> {
+    let nyquist = sample_rate.get() as f64 / 2.0;
+
+    let white = seeded_unit_white_noise(spec.noise_seed, frames)?;
+    let hp = apply_biquad(
+        &white,
+        BiquadKind::HighPass,
+        spec.hp_hz.min(nyquist * 0.72),
+        core::f64::consts::FRAC_1_SQRT_2,
+        0.0,
+        sample_rate,
+    )?;
+    let eq = apply_biquad(
+        &hp,
+        BiquadKind::Peaking,
+        spec.peak_hz.min(nyquist * 0.76),
+        1.1,
+        spec.peak_gain_db,
+        sample_rate,
+    )?;
+    let wash_env =
+        exp_attack_decay_envelope(frames, sample_rate, spec.wash_attack_sec, spec.wash_damping)?;
+    let wash = control_gain(&eq, FramePosition::new(0), &wash_env)
+        .map_err(|_| GmPresetError::DspFailure)?;
+
+    let mut layers = vec![(wash, spec.wash_amp * velocity)];
+    for &(hz, damping, amp) in spec.modes {
+        if hz < nyquist * 0.92 {
+            let mode = damped_sine(DampedSineSpec {
+                frequency_hz: hz,
+                damping_rate_per_second: damping,
+                amplitude: sample_from_f64(amp * velocity)?,
+                phase_cycles: 0.0,
+                frames,
+                sample_rate,
+            })
+            .map_err(|_| GmPresetError::DspFailure)?;
+            layers.push((mode, 1.0));
+        }
+    }
+
+    let bow_hit = noise_band(NoiseBandSpec {
+        center_frequency_hz: spec.stick_hz.min(nyquist * 0.74),
+        q: spec.stick_q,
+        damping_rate_per_second: spec.stick_damping,
+        seed: spec.stick_seed,
+        amplitude: sample_from_f64(spec.stick_amp * velocity)?,
+        frames,
+        sample_rate,
+    })
+    .map_err(|_| GmPresetError::DspFailure)?;
+    layers.push((bow_hit, 1.0));
+
+    mix_mono(&layers)
+}
+
+/// Deterministic SplitMix64 generator returning uniform values in `[0.0, 1.0)`.
+fn next_unit_f64(state: &mut u64) -> f64 {
+    *state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
+    let mut z = *state;
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^= z >> 31;
+    (z >> 11) as f64 / ((1_u64 << 53) as f64)
+}
+
 /// GM Drum Note 49: **Crash Cymbal 1**.
 ///
 /// # Reference frequency & acoustic target
@@ -1131,30 +1218,6 @@ pub fn gm_perc_049_crash_cymbal_1(
         return Ok(silent);
     }
 
-    let nyquist = sample_rate.get() as f64 / 2.0;
-
-    let white = seeded_unit_white_noise(2_049, frames)?;
-    let hp = apply_biquad(
-        &white,
-        BiquadKind::HighPass,
-        2_800.0_f64.min(nyquist * 0.68),
-        core::f64::consts::FRAC_1_SQRT_2,
-        0.0,
-        sample_rate,
-    )?;
-    let eq = apply_biquad(
-        &hp,
-        BiquadKind::Peaking,
-        6_200.0_f64.min(nyquist * 0.74),
-        1.1,
-        3.5,
-        sample_rate,
-    )?;
-    let crash_env = exp_attack_decay_envelope(frames, sample_rate, 0.004, 1.65)?;
-    let wash = control_gain(&eq, FramePosition::new(0), &crash_env)
-        .map_err(|_| GmPresetError::DspFailure)?;
-
-    let mut layers = vec![(wash, 0.52 * velocity)];
     const CRASH_MODES: [(f64, f64, f64); 8] = [
         (980.0, 1.45, 0.065),
         (1_490.0, 1.60, 0.060),
@@ -1165,34 +1228,27 @@ pub fn gm_perc_049_crash_cymbal_1(
         (6_180.0, 2.40, 0.040),
         (7_740.0, 2.60, 0.035),
     ];
-    for (hz, damping, amp) in CRASH_MODES {
-        if hz < nyquist * 0.92 {
-            let mode = damped_sine(DampedSineSpec {
-                frequency_hz: hz,
-                damping_rate_per_second: damping,
-                amplitude: sample_from_f64(amp * velocity)?,
-                phase_cycles: 0.0,
-                frames,
-                sample_rate,
-            })
-            .map_err(|_| GmPresetError::DspFailure)?;
-            layers.push((mode, 1.0));
-        }
-    }
 
-    let bow_hit = noise_band(NoiseBandSpec {
-        center_frequency_hz: 5_400.0_f64.min(nyquist * 0.72),
-        q: 1.2,
-        damping_rate_per_second: 32.0,
-        seed: 3_049,
-        amplitude: sample_from_f64(0.18 * velocity)?,
+    render_cymbal(
+        CymbalSpec {
+            noise_seed: 2_049,
+            stick_seed: 3_049,
+            hp_hz: 2_800.0,
+            peak_hz: 6_200.0,
+            peak_gain_db: 3.5,
+            wash_attack_sec: 0.004,
+            wash_damping: 1.65,
+            wash_amp: 0.52,
+            modes: &CRASH_MODES,
+            stick_hz: 5_400.0,
+            stick_q: 1.2,
+            stick_damping: 32.0,
+            stick_amp: 0.18,
+        },
+        velocity,
         frames,
         sample_rate,
-    })
-    .map_err(|_| GmPresetError::DspFailure)?;
-    layers.push((bow_hit, 1.0));
-
-    mix_mono(&layers)
+    )
 }
 
 /// GM Drum Note 50: **High Tom**.
@@ -1228,6 +1284,706 @@ pub fn gm_perc_050_high_tom(
         frames,
         sample_rate,
     )
+}
+
+/// GM Drum Note 51: **Ride Cymbal 1**.
+///
+/// # Reference frequency & acoustic target
+/// 20" medium bronze ride cymbal played on the bow: defined wooden/nylon-tip
+/// **"ping"** core driven by shimmering inharmonic metallic partials
+/// (`540–7950 Hz`, concentrated across `1.3–4.0 kHz`) gliding over a thin,
+/// restrained high-passed bronze wash (`4.2 kHz`, noticeably less noisy than
+/// [`gm_perc_049_crash_cymbal_1`]) with medium-long sustain (`damping =
+/// 1.65–3.2 s^-1`).
+///
+/// # Synthesis rationale
+/// - **Clear metallic ping modes**: `9` dense bronze plate [`damped_sine`]
+///   partials (`540, 815, 1340, 2180, 2990, 3890, 4960, 6320, 7950 Hz`,
+///   `1.65..3.2 s^-1`) carrying the primary tonal shimmer.
+/// - **Restrained bronze wash & stick tip**: subtle `4.2 kHz` high-passed
+///   deterministic [`white_noise`] wash (`seed = 2051`, `0.22 * velocity`,
+///   much quieter than [`gm_perc_049_crash_cymbal_1`]'s `0.52 * velocity`),
+///   focused `3.6 kHz` [`noise_band`] bow ping (`Q = 2.4`, `seed = 3051`), and
+///   crisp stick contact [`impulse_atom`] (`sigma = 110 µs`).
+pub fn gm_perc_051_ride_cymbal_1(
+    velocity: f64,
+    frames: FrameCount,
+    sample_rate: SampleRate,
+) -> Result<AudioBuffer, GmPresetError> {
+    validate_percussion(velocity)?;
+    if let Some(silent) = silence_if_empty_or_zero(velocity, frames)? {
+        return Ok(silent);
+    }
+
+    let nyquist = sample_rate.get() as f64 / 2.0;
+
+    let white = seeded_unit_white_noise(2_051, frames)?;
+    let hp = apply_biquad(
+        &white,
+        BiquadKind::HighPass,
+        4_200.0_f64.min(nyquist * 0.72),
+        core::f64::consts::FRAC_1_SQRT_2,
+        0.0,
+        sample_rate,
+    )?;
+    let sheen = apply_biquad(
+        &hp,
+        BiquadKind::Peaking,
+        7_500.0_f64.min(nyquist * 0.76),
+        1.1,
+        2.5,
+        sample_rate,
+    )?;
+    let wash_env = exp_attack_decay_envelope(frames, sample_rate, 0.002, 2.2)?;
+    let wash = control_gain(&sheen, FramePosition::new(0), &wash_env)
+        .map_err(|_| GmPresetError::DspFailure)?;
+
+    let mut layers = vec![(wash, 0.22 * velocity)];
+    const RIDE_MODES: [(f64, f64, f64); 9] = [
+        (540.0, 1.65, 0.075),
+        (815.0, 1.75, 0.070),
+        (1_340.0, 1.85, 0.095),
+        (2_180.0, 2.00, 0.115),
+        (2_990.0, 2.15, 0.110),
+        (3_890.0, 2.35, 0.095),
+        (4_960.0, 2.60, 0.075),
+        (6_320.0, 2.90, 0.055),
+        (7_950.0, 3.20, 0.040),
+    ];
+    for (hz, damping, amp) in RIDE_MODES {
+        if hz < nyquist * 0.92 {
+            let mode = damped_sine(DampedSineSpec {
+                frequency_hz: hz,
+                damping_rate_per_second: damping,
+                amplitude: sample_from_f64(amp * velocity)?,
+                phase_cycles: 0.0,
+                frames,
+                sample_rate,
+            })
+            .map_err(|_| GmPresetError::DspFailure)?;
+            layers.push((mode, 1.0));
+        }
+    }
+
+    let stick_ping = noise_band(NoiseBandSpec {
+        center_frequency_hz: 3_600.0_f64.min(nyquist * 0.72),
+        q: 2.4,
+        damping_rate_per_second: 65.0,
+        seed: 3_051,
+        amplitude: sample_from_f64(0.20 * velocity)?,
+        frames,
+        sample_rate,
+    })
+    .map_err(|_| GmPresetError::DspFailure)?;
+    layers.push((stick_ping, 1.0));
+
+    let tip_click = impulse_atom(ImpulseAtomSpec {
+        center_seconds: 0.000_4,
+        sigma_seconds: 0.000_11,
+        amplitude: sample_from_f64(0.14 * velocity)?,
+        frames,
+        sample_rate,
+    })
+    .map_err(|_| GmPresetError::DspFailure)?;
+    layers.push((tip_click, 1.0));
+
+    mix_mono(&layers)
+}
+
+/// GM Drum Note 52: **Chinese Cymbal**.
+///
+/// # Reference frequency & acoustic target
+/// Upturned-flange 18" China cymbal: explosive, trashy broadband burst
+/// (`1.1–7.2 kHz`, accented around `2.2 kHz` so it sits darker and rougher than
+/// [`gm_perc_049_crash_cymbal_1`]) coupled to lower gong-like partials
+/// (`340–3380 Hz`) with a noticeably **faster decay** (`damping = 3.6–5.8 s^-1`).
+///
+/// # Synthesis rationale
+/// - **Explosive trashy wash**: deterministic [`white_noise`] (`seed = 2052`)
+///   shaped through `1.1 kHz` `HighPass`, `7.2 kHz` `LowPass`, and `+5.5 dB @
+///   2.2 kHz` trashy midrange peak, lightly saturated before velocity scaling
+///   via [`waveshaper`] (`Tanh`, `drive = 1.6`, `mix = 0.85`) and decaying cleanly
+///   at `4.6 s^-1`.
+/// - **Dark gong partials & heavy attack**: `7` gong-leaning [`damped_sine`]
+///   modes (`340, 515, 780, 1140, 1690, 2410, 3380 Hz`, `3.6..5.8 s^-1`) +
+///   coarse `1.8 kHz` [`noise_band`] impact (`seed = 3052`).
+pub fn gm_perc_052_chinese_cymbal(
+    velocity: f64,
+    frames: FrameCount,
+    sample_rate: SampleRate,
+) -> Result<AudioBuffer, GmPresetError> {
+    validate_percussion(velocity)?;
+    if let Some(silent) = silence_if_empty_or_zero(velocity, frames)? {
+        return Ok(silent);
+    }
+
+    let nyquist = sample_rate.get() as f64 / 2.0;
+
+    let white = seeded_unit_white_noise(2_052, frames)?;
+    let hp = apply_biquad(
+        &white,
+        BiquadKind::HighPass,
+        1_100.0_f64.min(nyquist * 0.60),
+        core::f64::consts::FRAC_1_SQRT_2,
+        0.0,
+        sample_rate,
+    )?;
+    let lp = apply_biquad(
+        &hp,
+        BiquadKind::LowPass,
+        7_200.0_f64.min(nyquist * 0.74),
+        core::f64::consts::FRAC_1_SQRT_2,
+        0.0,
+        sample_rate,
+    )?;
+    let trash_eq = apply_biquad(
+        &lp,
+        BiquadKind::Peaking,
+        2_200.0_f64.min(nyquist * 0.68),
+        1.0,
+        5.5,
+        sample_rate,
+    )?;
+    // Apply soft saturation prior to velocity gain so output remains strictly monotonic in velocity.
+    let shaped = waveshaper(
+        &trash_eq,
+        WaveshaperSpec {
+            kind: WaveshaperKind::Tanh,
+            drive: 1.6,
+            mix: 0.85,
+        },
+    )
+    .map_err(|_| GmPresetError::DspFailure)?;
+    let china_env = exp_attack_decay_envelope(frames, sample_rate, 0.001, 4.6)?;
+    let roar = control_gain(&shaped, FramePosition::new(0), &china_env)
+        .map_err(|_| GmPresetError::DspFailure)?;
+
+    let mut layers = vec![(roar, 0.62 * velocity)];
+    const GONG_MODES: [(f64, f64, f64); 7] = [
+        (340.0, 3.6, 0.115),
+        (515.0, 3.9, 0.105),
+        (780.0, 4.2, 0.095),
+        (1_140.0, 4.6, 0.090),
+        (1_690.0, 5.0, 0.080),
+        (2_410.0, 5.4, 0.065),
+        (3_380.0, 5.8, 0.055),
+    ];
+    for (hz, damping, amp) in GONG_MODES {
+        if hz < nyquist * 0.90 {
+            let mode = damped_sine(DampedSineSpec {
+                frequency_hz: hz,
+                damping_rate_per_second: damping,
+                amplitude: sample_from_f64(amp * velocity)?,
+                phase_cycles: 0.0,
+                frames,
+                sample_rate,
+            })
+            .map_err(|_| GmPresetError::DspFailure)?;
+            layers.push((mode, 1.0));
+        }
+    }
+
+    let smack = noise_band(NoiseBandSpec {
+        center_frequency_hz: 1_800.0_f64.min(nyquist * 0.68),
+        q: 1.0,
+        damping_rate_per_second: 45.0,
+        seed: 3_052,
+        amplitude: sample_from_f64(0.22 * velocity)?,
+        frames,
+        sample_rate,
+    })
+    .map_err(|_| GmPresetError::DspFailure)?;
+    layers.push((smack, 1.0));
+
+    mix_mono(&layers)
+}
+
+/// GM Drum Note 53: **Ride Bell**.
+///
+/// # Reference frequency & acoustic target
+/// Thick bronze ride cupola struck cleanly with the stick shoulder: clear,
+/// long-ringing **lowered bell partial cluster** anchored at **`880 Hz` (`A5`)**
+/// (`880, 1320, 1760, 2425, 3186, 4277, 5676 Hz`, analogous to a lower
+/// [`crate::presets::gm::gm_113_tinkle_bell`]) with almost **zero broadband
+/// noise** (`damping = 1.15–2.40 s^-1`).
+///
+/// # Synthesis rationale
+/// Layers `7` pure inharmonic bell [`damped_sine`] modes with a tiny clean
+/// bronze contact [`impulse_atom`] (`sigma = 90 µs`, `0.12 * velocity`) and
+/// omits any noise wash so non-harmonic energy stays minimal compared to
+/// [`gm_perc_052_chinese_cymbal`].
+pub fn gm_perc_053_ride_bell(
+    velocity: f64,
+    frames: FrameCount,
+    sample_rate: SampleRate,
+) -> Result<AudioBuffer, GmPresetError> {
+    validate_percussion(velocity)?;
+    if let Some(silent) = silence_if_empty_or_zero(velocity, frames)? {
+        return Ok(silent);
+    }
+
+    let nyquist = sample_rate.get() as f64 / 2.0;
+
+    // Thick cup bell modes modeled like a lower-register Tinkle Bell (ratio [1, 1.5, 2, 2.756, 3.62, 4.86, 6.45] * 880 Hz).
+    const BELL_MODES: [(f64, f64, f64); 7] = [
+        (880.0, 1.15, 0.24),
+        (1_320.0, 1.30, 0.17),
+        (1_760.0, 1.45, 0.19),
+        (2_425.0, 1.65, 0.15),
+        (3_186.0, 1.90, 0.11),
+        (4_277.0, 2.15, 0.075),
+        (5_676.0, 2.40, 0.045),
+    ];
+
+    let mut layers = Vec::with_capacity(BELL_MODES.len() + 1);
+    for (hz, damping, amp) in BELL_MODES {
+        if hz < nyquist * 0.92 {
+            let partial = damped_sine(DampedSineSpec {
+                frequency_hz: hz,
+                damping_rate_per_second: damping,
+                amplitude: sample_from_f64(amp * velocity)?,
+                phase_cycles: 0.0,
+                frames,
+                sample_rate,
+            })
+            .map_err(|_| GmPresetError::DspFailure)?;
+            layers.push((partial, 1.0));
+        }
+    }
+
+    let strike = impulse_atom(ImpulseAtomSpec {
+        center_seconds: 0.000_3,
+        sigma_seconds: 0.000_09,
+        amplitude: sample_from_f64(0.12 * velocity)?,
+        frames,
+        sample_rate,
+    })
+    .map_err(|_| GmPresetError::DspFailure)?;
+    layers.push((strike, 1.0));
+
+    mix_mono(&layers)
+}
+
+/// GM Drum Note 54: **Tambourine**.
+///
+/// # Reference frequency & acoustic target
+/// Hand-struck frame tambourine: a subtle low skin/rim thump (`165 -> 118 Hz`)
+/// followed by a crisp staggered train of **`7` metallic zill jingle bursts**
+/// (`6.15–10.85 kHz` + bright `7.6 kHz` zill sizzle) generated deterministically
+/// over the first `~130 ms`.
+///
+/// # Synthesis rationale
+/// Combines a restrained onset [`render_pitch_drop_body`] (`165 -> 118 Hz`,
+/// `28 ms`, `damping = 24 s^-1`) and soft palm [`noise_band`] (`480 Hz`,
+/// `seed = 2054`) with `7` deterministically staggered [`next_unit_f64`] zill
+/// bursts (`seed = 0x54_A1_B0_01`), each uniting high metallic [`damped_sine`]
+/// clinks and bright narrow `noise_band` shimmer positioned via
+/// [`mix_positioned_to_len`].
+pub fn gm_perc_054_tambourine(
+    velocity: f64,
+    frames: FrameCount,
+    sample_rate: SampleRate,
+) -> Result<AudioBuffer, GmPresetError> {
+    validate_percussion(velocity)?;
+    if let Some(silent) = silence_if_empty_or_zero(velocity, frames)? {
+        return Ok(silent);
+    }
+
+    let rate = sample_rate.get() as f64;
+    let nyquist = rate / 2.0;
+    let total = frames.get();
+
+    let head = render_pitch_drop_body(
+        165.0,
+        118.0,
+        0.028,
+        24.0,
+        0.22 * velocity,
+        frames,
+        sample_rate,
+    )?;
+    let palm = noise_band(NoiseBandSpec {
+        center_frequency_hz: 480.0_f64.min(nyquist * 0.65),
+        q: 1.4,
+        damping_rate_per_second: 70.0,
+        seed: 2_054,
+        amplitude: sample_from_f64(0.14 * velocity)?,
+        frames,
+        sample_rate,
+    })
+    .map_err(|_| GmPresetError::DspFailure)?;
+    let skin_layer = mix_mono(&[(head, 1.0), (palm, 1.0)])?;
+
+    let mut events = Vec::with_capacity(8);
+    events.push((0_i64, skin_layer, 1.0));
+
+    let mut rng = 0x54_A1_B0_01_u64;
+    let mut cursor_sec = 0.0_f64;
+    for idx in 0..7_u64 {
+        let gap_sec = if idx == 0 {
+            0.0
+        } else {
+            0.011 + 0.014 * next_unit_f64(&mut rng)
+        };
+        cursor_sec += gap_sec;
+        let start = (cursor_sec * rate).round() as u64;
+        if start >= total {
+            break;
+        }
+        let decay_scale = 1.0 - 0.10 * idx as f64;
+        let burst_len_sec = 0.055;
+        let burst_frames =
+            FrameCount::new(((burst_len_sec * rate).round().max(16.0) as u64).min(total - start));
+        let jingle_center = (7_200.0 + 1_300.0 * next_unit_f64(&mut rng)).min(nyquist * 0.72);
+        let jingle_noise = noise_band(NoiseBandSpec {
+            center_frequency_hz: jingle_center,
+            q: 1.7,
+            damping_rate_per_second: 52.0,
+            seed: 4_054 + idx,
+            amplitude: sample_from_f64(0.32 * decay_scale * velocity)?,
+            frames: burst_frames,
+            sample_rate,
+        })
+        .map_err(|_| GmPresetError::DspFailure)?;
+
+        let mut jingle_parts = vec![(jingle_noise, 1.0)];
+        let detune = 0.96 + 0.08 * next_unit_f64(&mut rng);
+        for (hz, amp) in [(6_150.0, 0.11), (8_420.0, 0.09), (10_850.0, 0.07)] {
+            let f = hz * detune;
+            if f < nyquist * 0.90 {
+                let metal = damped_sine(DampedSineSpec {
+                    frequency_hz: f,
+                    damping_rate_per_second: 48.0 + 4.0 * idx as f64,
+                    amplitude: sample_from_f64(amp * decay_scale * velocity)?,
+                    phase_cycles: 0.0,
+                    frames: burst_frames,
+                    sample_rate,
+                })
+                .map_err(|_| GmPresetError::DspFailure)?;
+                jingle_parts.push((metal, 1.0));
+            }
+        }
+        let burst_raw = mix_mono(&jingle_parts)?;
+        let env = exp_attack_decay_envelope(burst_frames, sample_rate, 0.001, 24.0)?;
+        let burst = control_gain(&burst_raw, FramePosition::new(0), &env)
+            .map_err(|_| GmPresetError::DspFailure)?;
+        events.push((start as i64, burst, 1.0));
+    }
+
+    mix_positioned_to_len(&events, frames)
+}
+
+/// GM Drum Note 55: **Splash Cymbal**.
+///
+/// # Reference frequency & acoustic target
+/// Small 8"–10" accent splash cymbal: bright, high-shifted sibling to
+/// [`gm_perc_049_crash_cymbal_1`] with elevated bronze plate modes
+/// (`1680–11100 Hz`), higher wash cutoff (`4.6 kHz` HP, `+3.5 dB @ 8.6 kHz`),
+/// and a much faster choke-like natural decay (**under `1.0 s`**, `damping =
+/// 5.4–8.4 s^-1`).
+pub fn gm_perc_055_splash_cymbal(
+    velocity: f64,
+    frames: FrameCount,
+    sample_rate: SampleRate,
+) -> Result<AudioBuffer, GmPresetError> {
+    validate_percussion(velocity)?;
+    if let Some(silent) = silence_if_empty_or_zero(velocity, frames)? {
+        return Ok(silent);
+    }
+
+    const SPLASH_MODES: [(f64, f64, f64); 8] = [
+        (1_680.0, 5.4, 0.065),
+        (2_490.0, 5.8, 0.060),
+        (3_420.0, 6.2, 0.060),
+        (4_610.0, 6.6, 0.055),
+        (5_890.0, 7.0, 0.050),
+        (7_380.0, 7.5, 0.045),
+        (9_120.0, 8.0, 0.038),
+        (11_100.0, 8.4, 0.030),
+    ];
+
+    render_cymbal(
+        CymbalSpec {
+            noise_seed: 2_055,
+            stick_seed: 3_055,
+            hp_hz: 4_600.0,
+            peak_hz: 8_600.0,
+            peak_gain_db: 3.5,
+            wash_attack_sec: 0.002,
+            wash_damping: 6.2,
+            wash_amp: 0.50,
+            modes: &SPLASH_MODES,
+            stick_hz: 7_200.0,
+            stick_q: 1.3,
+            stick_damping: 55.0,
+            stick_amp: 0.18,
+        },
+        velocity,
+        frames,
+        sample_rate,
+    )
+}
+
+/// GM Drum Note 56: **Cowbell**.
+///
+/// # Reference frequency & acoustic target
+/// Welded trapezoidal steel cowbell: iconic hollow **"tonk"** dominated almost
+/// entirely by **two strongly decoupled cross-seam wall modes** near
+/// **`540 Hz` and `805 Hz`** (**mode ratio `805 / 540 ≈ 1.491`**), echoing the
+/// classic wide-face / narrow-face steel shell bending pair popularized across
+/// both acoustic Latin percussion and vintage drum-machine cowbells, with a
+/// medium `~0.35–0.5 s` ring.
+///
+/// # Synthesis rationale
+/// - **Two dominant steel shell modes**: `540 Hz` (`damping = 7.8 s^-1`,
+///   `0.48 * velocity`) + `805 Hz` (`damping = 10.2 s^-1`, `0.40 * velocity`),
+///   deliberately holding the vast majority of total energy (`> 85%`), with
+///   only faint upper plate shimmer (`1395 Hz`, `2160 Hz`).
+/// - **Drumstick attack click**: `2.6 kHz` band-passed [`impulse_atom`]
+///   (`sigma = 110 µs`) and tiny `1.8 kHz` [`noise_band`] stick transient
+///   (`seed = 2056`).
+pub fn gm_perc_056_cowbell(
+    velocity: f64,
+    frames: FrameCount,
+    sample_rate: SampleRate,
+) -> Result<AudioBuffer, GmPresetError> {
+    validate_percussion(velocity)?;
+    if let Some(silent) = silence_if_empty_or_zero(velocity, frames)? {
+        return Ok(silent);
+    }
+
+    let nyquist = sample_rate.get() as f64 / 2.0;
+
+    // Two dominant cowbell modes (805 / 540 = 1.4907) + very subtle upper shell modes.
+    const COWBELL_MODES: [(f64, f64, f64); 4] = [
+        (540.0, 7.8, 0.48),
+        (805.0, 10.2, 0.40),
+        (1_395.0, 26.0, 0.045),
+        (2_160.0, 38.0, 0.025),
+    ];
+    let mut layers = Vec::with_capacity(COWBELL_MODES.len() + 2);
+    for (hz, damping, amp) in COWBELL_MODES {
+        if hz < nyquist * 0.90 {
+            let mode = damped_sine(DampedSineSpec {
+                frequency_hz: hz,
+                damping_rate_per_second: damping,
+                amplitude: sample_from_f64(amp * velocity)?,
+                phase_cycles: 0.0,
+                frames,
+                sample_rate,
+            })
+            .map_err(|_| GmPresetError::DspFailure)?;
+            layers.push((mode, 1.0));
+        }
+    }
+
+    let click_raw = impulse_atom(ImpulseAtomSpec {
+        center_seconds: 0.000_4,
+        sigma_seconds: 0.000_11,
+        amplitude: sample_from_f64(0.16 * velocity)?,
+        frames,
+        sample_rate,
+    })
+    .map_err(|_| GmPresetError::DspFailure)?;
+    let click = apply_biquad(
+        &click_raw,
+        BiquadKind::BandPass,
+        2_600.0,
+        1.4,
+        0.0,
+        sample_rate,
+    )?;
+    layers.push((click, 1.0));
+
+    let stick_noise = noise_band(NoiseBandSpec {
+        center_frequency_hz: 1_800.0_f64.min(nyquist * 0.70),
+        q: 1.5,
+        damping_rate_per_second: 140.0,
+        seed: 2_056,
+        amplitude: sample_from_f64(0.05 * velocity)?,
+        frames,
+        sample_rate,
+    })
+    .map_err(|_| GmPresetError::DspFailure)?;
+    layers.push((stick_noise, 1.0));
+
+    mix_mono(&layers)
+}
+
+/// GM Drum Note 57: **Crash Cymbal 2**.
+///
+/// # Reference frequency & acoustic target
+/// Heavy 20" secondary crash cymbal paired against
+/// [`gm_perc_049_crash_cymbal_1`]: slightly **lower and darker** (`2.15 kHz`
+/// wash HP, `+3.0 dB @ 4.8 kHz`, inharmonic bronze plate modes `820–6720 Hz`)
+/// with an equally long **`2–3 s` shimmer decay** (`1.38–2.45 s^-1`).
+pub fn gm_perc_057_crash_cymbal_2(
+    velocity: f64,
+    frames: FrameCount,
+    sample_rate: SampleRate,
+) -> Result<AudioBuffer, GmPresetError> {
+    validate_percussion(velocity)?;
+    if let Some(silent) = silence_if_empty_or_zero(velocity, frames)? {
+        return Ok(silent);
+    }
+
+    const CRASH2_MODES: [(f64, f64, f64); 8] = [
+        (820.0, 1.38, 0.068),
+        (1_240.0, 1.50, 0.062),
+        (1_780.0, 1.65, 0.058),
+        (2_460.0, 1.80, 0.055),
+        (3_290.0, 1.95, 0.048),
+        (4_240.0, 2.10, 0.042),
+        (5_380.0, 2.28, 0.036),
+        (6_720.0, 2.45, 0.030),
+    ];
+
+    render_cymbal(
+        CymbalSpec {
+            noise_seed: 2_057,
+            stick_seed: 3_057,
+            hp_hz: 2_150.0,
+            peak_hz: 4_800.0,
+            peak_gain_db: 3.0,
+            wash_attack_sec: 0.005,
+            wash_damping: 1.55,
+            wash_amp: 0.50,
+            modes: &CRASH2_MODES,
+            stick_hz: 4_300.0,
+            stick_q: 1.15,
+            stick_damping: 30.0,
+            stick_amp: 0.17,
+        },
+        velocity,
+        frames,
+        sample_rate,
+    )
+}
+
+/// GM Drum Note 58: **Vibraslap**.
+///
+/// # Reference frequency & acoustic target
+/// Modern jawbone replacement: a crisp initial **"ka!" wooden cavity strike**
+/// followed by a **1.0–1.5 s decaying train of discrete pin-rattle bursts**
+/// against the hollow wooden resonator box (`~1.6–2.7 kHz`), placed at
+/// deterministic seeded intervals via [`next_unit_f64`].
+///
+/// # Synthesis rationale
+/// - **Initial "ka!" impact (`t = 0`)**: `1.45 kHz` hollow-box [`noise_band`]
+///   (`seed = 2058`, `95 s^-1`), wooden slap [`impulse_atom`] (`sigma = 140 µs`),
+///   and two short wooden resonator box modes (`410 Hz`, `680 Hz`).
+/// - **Decaying rattle tail (`~34` discrete bursts across `0.03–1.35 s`)**:
+///   deterministically spaced every `24–42 ms` using `seed = 0x58_A7_71_E0`,
+///   each burst built from a crisp `10 ms` woody [`noise_band`] click (`1.65–
+///   2.75 kHz`, `Q = 2.2`, `damping = 260 s^-1`) + short wood-pin transient
+///   scaled by `exp(-1.45 * t)` and placed via [`mix_positioned_to_len`].
+pub fn gm_perc_058_vibraslap(
+    velocity: f64,
+    frames: FrameCount,
+    sample_rate: SampleRate,
+) -> Result<AudioBuffer, GmPresetError> {
+    validate_percussion(velocity)?;
+    if let Some(silent) = silence_if_empty_or_zero(velocity, frames)? {
+        return Ok(silent);
+    }
+
+    let rate = sample_rate.get() as f64;
+    let nyquist = rate / 2.0;
+    let total = frames.get();
+
+    // Initial wooden ball/box "ka!" strike at t = 0.
+    let ka_noise = noise_band(NoiseBandSpec {
+        center_frequency_hz: 1_450.0_f64.min(nyquist * 0.68),
+        q: 2.0,
+        damping_rate_per_second: 95.0,
+        seed: 2_058,
+        amplitude: sample_from_f64(0.48 * velocity)?,
+        frames,
+        sample_rate,
+    })
+    .map_err(|_| GmPresetError::DspFailure)?;
+    let ka_click = impulse_atom(ImpulseAtomSpec {
+        center_seconds: 0.000_5,
+        sigma_seconds: 0.000_14,
+        amplitude: sample_from_f64(0.24 * velocity)?,
+        frames,
+        sample_rate,
+    })
+    .map_err(|_| GmPresetError::DspFailure)?;
+    let box_low = damped_sine(DampedSineSpec {
+        frequency_hz: 410.0,
+        damping_rate_per_second: 42.0,
+        amplitude: sample_from_f64(0.16 * velocity)?,
+        phase_cycles: 0.0,
+        frames,
+        sample_rate,
+    })
+    .map_err(|_| GmPresetError::DspFailure)?;
+    let box_mid = damped_sine(DampedSineSpec {
+        frequency_hz: 680.0,
+        damping_rate_per_second: 55.0,
+        amplitude: sample_from_f64(0.14 * velocity)?,
+        phase_cycles: 0.0,
+        frames,
+        sample_rate,
+    })
+    .map_err(|_| GmPresetError::DspFailure)?;
+    let initial_hit = mix_mono(&[
+        (ka_noise, 1.0),
+        (ka_click, 1.0),
+        (box_low, 1.0),
+        (box_mid, 1.0),
+    ])?;
+
+    let mut events = Vec::with_capacity(40);
+    events.push((0_i64, initial_hit, 1.0));
+
+    // Decaying rattle bursts from ~30 ms out to ~1.35 s, spaced so individual rattles resolve cleanly.
+    let mut rng = 0x58_A7_71_E0_u64;
+    let mut t_sec = 0.032_f64;
+    let mut idx = 0_u64;
+    while t_sec <= 1.35 && idx < 42 {
+        let start = (t_sec * rate).round() as u64;
+        if start >= total {
+            break;
+        }
+        let available = total - start;
+        let burst_frames =
+            FrameCount::new(((0.012 * rate).round().max(16.0) as u64).min(available));
+        let amp =
+            (0.36 * (-1.45 * t_sec).exp() * (0.78 + 0.35 * next_unit_f64(&mut rng))) * velocity;
+        let center_hz = (1_650.0 + 1_100.0 * next_unit_f64(&mut rng)).min(nyquist * 0.72);
+        let rattle_raw = noise_band(NoiseBandSpec {
+            center_frequency_hz: center_hz,
+            q: 2.2,
+            damping_rate_per_second: 280.0,
+            seed: 5_058 + idx,
+            amplitude: sample_from_f64(amp)?,
+            frames: burst_frames,
+            sample_rate,
+        })
+        .map_err(|_| GmPresetError::DspFailure)?;
+        let pin_click = impulse_atom(ImpulseAtomSpec {
+            center_seconds: 0.000_4,
+            sigma_seconds: 0.000_12,
+            amplitude: sample_from_f64(0.32 * amp)?,
+            frames: burst_frames,
+            sample_rate,
+        })
+        .map_err(|_| GmPresetError::DspFailure)?;
+        let combined = mix_mono(&[(rattle_raw, 1.0), (pin_click, 1.0)])?;
+        let env = attack_sustain_release_envelope(burst_frames, sample_rate, 0.000_4, 0.7, 0.002)?;
+        let burst = control_gain(&combined, FramePosition::new(0), &env)
+            .map_err(|_| GmPresetError::DspFailure)?;
+        events.push((start as i64, burst, 1.0));
+
+        // Gradually slow down slightly as the wire spring vibration subsides.
+        let spacing = 0.024 + 0.010 * (t_sec / 1.35) + 0.012 * next_unit_f64(&mut rng);
+        t_sec += spacing;
+        idx += 1;
+    }
+
+    mix_positioned_to_len(&events, frames)
 }
 
 #[cfg(test)]
@@ -1539,6 +2295,183 @@ mod tests {
         assert!(
             late_rms > 0.005 && late_rms > early_rms * 0.08,
             "expected Crash Cymbal 1 significant RMS past 1.0 s: early={early_rms:.5}, late={late_rms:.5}"
+        );
+    }
+
+    #[test]
+    fn all_percussion_series_3_presets_are_bit_deterministic() {
+        let rate = sample_rate();
+        let frames = FrameCount::new(16_384);
+        type PercFn = fn(f64, FrameCount, SampleRate) -> Result<AudioBuffer, GmPresetError>;
+        let fns: [PercFn; 8] = [
+            gm_perc_051_ride_cymbal_1,
+            gm_perc_052_chinese_cymbal,
+            gm_perc_053_ride_bell,
+            gm_perc_054_tambourine,
+            gm_perc_055_splash_cymbal,
+            gm_perc_056_cowbell,
+            gm_perc_057_crash_cymbal_2,
+            gm_perc_058_vibraslap,
+        ];
+
+        for (idx, preset_fn) in fns.into_iter().enumerate() {
+            let a = preset_fn(0.8, frames, rate).unwrap();
+            let b = preset_fn(0.8, frames, rate).unwrap();
+            assert_eq!(
+                a, b,
+                "Percussion Series 3 index {idx} must be bit-deterministic"
+            );
+        }
+    }
+
+    #[test]
+    fn ride_bell_has_much_lower_noise_ratio_than_chinese_cymbal() {
+        let rate = sample_rate();
+        let fft_size = 16_384_usize;
+        let frames = FrameCount::new(16_384);
+
+        let bell = gm_perc_053_ride_bell(0.8, frames, rate).unwrap();
+        let china = gm_perc_052_chinese_cymbal(0.8, frames, rate).unwrap();
+
+        let bell_modes: &[f64] = &[880.0, 1_320.0, 1_760.0, 2_425.0, 3_186.0, 4_277.0, 5_676.0];
+        let china_modes: &[f64] = &[340.0, 515.0, 780.0, 1_140.0, 1_690.0, 2_410.0, 3_380.0];
+
+        let non_modal_noise_ratio = |buf: &AudioBuffer, modes: &[f64]| -> f64 {
+            let spec = spectrum(
+                &PositionedAudio::new(FramePosition::new(0), buf.clone()).unwrap(),
+                rate,
+                0,
+                None,
+                fft_size,
+                AnalysisWindow::PeriodicHann,
+            )
+            .unwrap();
+            let bin_hz = rate.get() as f64 / fft_size as f64;
+            let mut total = 0.0_f64;
+            let mut noise = 0.0_f64;
+            for (bin, &mag) in spec.magnitudes.iter().enumerate().skip(1) {
+                let hz = bin as f64 * bin_hz;
+                let e = mag * mag;
+                total += e;
+                let near_mode = modes.iter().any(|&m| (hz - m).abs() <= 35.0);
+                if !near_mode {
+                    noise += e;
+                }
+            }
+            assert!(total > 0.0);
+            noise / total
+        };
+
+        let bell_noise = non_modal_noise_ratio(&bell, bell_modes);
+        let china_noise = non_modal_noise_ratio(&china, china_modes);
+
+        assert!(
+            bell_noise < 0.05 && china_noise > 0.65 && china_noise > bell_noise * 12.0,
+            "expected Ride Bell noise ratio ({bell_noise:.4}) << Chinese Cymbal ({china_noise:.4})"
+        );
+    }
+
+    #[test]
+    fn splash_cymbal_decays_much_faster_than_crash_cymbal_1() {
+        let rate = sample_rate();
+        let fs = rate.get() as f64;
+        let frames = FrameCount::new(96_000); // 2.0 s
+
+        let splash = gm_perc_055_splash_cymbal(0.8, frames, rate).unwrap();
+        let crash = gm_perc_049_crash_cymbal_1(0.8, frames, rate).unwrap();
+
+        let late_to_early = |buf: &AudioBuffer| -> f64 {
+            let ch = buf.channel(0).unwrap();
+            let early = rms_slice(&ch[..(0.10 * fs) as usize]);
+            let late = rms_slice(&ch[(0.50 * fs) as usize..(1.00 * fs) as usize]);
+            assert!(early > 0.0);
+            late / early
+        };
+
+        let splash_ratio = late_to_early(&splash);
+        let crash_ratio = late_to_early(&crash);
+
+        assert!(
+            splash_ratio < 0.05 && crash_ratio > splash_ratio * 5.0,
+            "expected Splash Cymbal decay ratio ({splash_ratio:.4}) << Crash Cymbal 1 ({crash_ratio:.4})"
+        );
+    }
+
+    #[test]
+    fn cowbell_concentrates_energy_in_two_dominant_modes() {
+        let rate = sample_rate();
+        let fft_size = 16_384_usize;
+        let frames = FrameCount::new(16_384);
+
+        let cowbell = gm_perc_056_cowbell(0.8, frames, rate).unwrap();
+        let spec = spectrum(
+            &PositionedAudio::new(FramePosition::new(0), cowbell).unwrap(),
+            rate,
+            0,
+            None,
+            fft_size,
+            AnalysisWindow::PeriodicHann,
+        )
+        .unwrap();
+        let bin_hz = rate.get() as f64 / fft_size as f64;
+
+        let mut total = 0.0_f64;
+        let mut mode_low = 0.0_f64;
+        let mut mode_high = 0.0_f64;
+        for (bin, &mag) in spec.magnitudes.iter().enumerate().skip(1) {
+            let hz = bin as f64 * bin_hz;
+            let e = mag * mag;
+            total += e;
+            if (hz - 540.0).abs() <= 25.0 {
+                mode_low += e;
+            } else if (hz - 805.0).abs() <= 25.0 {
+                mode_high += e;
+            }
+        }
+        assert!(total > 0.0);
+        let dual_fraction = (mode_low + mode_high) / total;
+
+        assert!(
+            dual_fraction > 0.85 && mode_low > total * 0.25 && mode_high > total * 0.15,
+            "expected Cowbell two dominant modes near 540/805 Hz ({dual_fraction:.4}) > 0.85 (low={:.4}, high={:.4})",
+            mode_low / total,
+            mode_high / total
+        );
+    }
+
+    #[test]
+    fn vibraslap_exhibits_many_rattle_onsets_in_tail() {
+        let rate = sample_rate();
+        let fs = rate.get() as f64;
+        let frames = FrameCount::new(72_000); // 1.5 s
+
+        let vibraslap = gm_perc_058_vibraslap(0.8, frames, rate).unwrap();
+        let ch = vibraslap.channel(0).unwrap();
+
+        // Measure 5 ms short-window RMS across [0.10 s, 1.25 s) to resolve discrete rattle bursts.
+        let hop = (0.005 * fs).round() as usize;
+        let tail_start = (0.10 * fs) as usize;
+        let tail_end = (1.25 * fs) as usize;
+        let env: Vec<f64> = ch[tail_start..tail_end]
+            .chunks_exact(hop)
+            .map(rms_slice)
+            .collect();
+        let max_tail = env.iter().copied().fold(0.0_f64, f64::max);
+        assert!(max_tail > 0.01);
+
+        let mut onsets = 0_usize;
+        for i in 1..env.len().saturating_sub(1) {
+            let cur = env[i];
+            let prev = env[i - 1];
+            let next = env[i + 1];
+            if cur > prev * 1.15 && cur >= next && cur > 0.12 * max_tail {
+                onsets += 1;
+            }
+        }
+
+        assert!(
+            onsets >= 12,
+            "expected Vibraslap tail to exhibit >= 12 distinct rattle onsets, found {onsets}"
         );
     }
 }

@@ -112,6 +112,11 @@
 //!   [`gm_perc_045_low_tom`], [`gm_perc_046_open_hi_hat`],
 //!   [`gm_perc_047_low_mid_tom`], [`gm_perc_048_hi_mid_tom`],
 //!   [`gm_perc_049_crash_cymbal_1`], [`gm_perc_050_high_tom`]
+//! - **Drum Kit (Channel 10) — Series 3 (Notes 51–58)**:
+//!   [`gm_perc_051_ride_cymbal_1`], [`gm_perc_052_chinese_cymbal`],
+//!   [`gm_perc_053_ride_bell`], [`gm_perc_054_tambourine`],
+//!   [`gm_perc_055_splash_cymbal`], [`gm_perc_056_cowbell`],
+//!   [`gm_perc_057_crash_cymbal_2`], [`gm_perc_058_vibraslap`]
 
 mod bass;
 mod brass;
@@ -168,7 +173,9 @@ pub use percussion::{
     gm_perc_041_low_floor_tom, gm_perc_042_closed_hi_hat, gm_perc_043_high_floor_tom,
     gm_perc_044_pedal_hi_hat, gm_perc_045_low_tom, gm_perc_046_open_hi_hat,
     gm_perc_047_low_mid_tom, gm_perc_048_hi_mid_tom, gm_perc_049_crash_cymbal_1,
-    gm_perc_050_high_tom,
+    gm_perc_050_high_tom, gm_perc_051_ride_cymbal_1, gm_perc_052_chinese_cymbal,
+    gm_perc_053_ride_bell, gm_perc_054_tambourine, gm_perc_055_splash_cymbal, gm_perc_056_cowbell,
+    gm_perc_057_crash_cymbal_2, gm_perc_058_vibraslap,
 };
 pub use percussive::{
     gm_113_tinkle_bell, gm_114_agogo, gm_115_steel_drums, gm_116_woodblock, gm_117_taiko_drum,
@@ -1148,10 +1155,26 @@ pub enum GmPercussionId {
     CrashCymbal1,
     /// GM Drum Note 50: High Tom.
     HighTom,
+    /// GM Drum Note 51: Ride Cymbal 1.
+    RideCymbal1,
+    /// GM Drum Note 52: Chinese Cymbal.
+    ChineseCymbal,
+    /// GM Drum Note 53: Ride Bell.
+    RideBell,
+    /// GM Drum Note 54: Tambourine.
+    Tambourine,
+    /// GM Drum Note 55: Splash Cymbal.
+    SplashCymbal,
+    /// GM Drum Note 56: Cowbell.
+    Cowbell,
+    /// GM Drum Note 57: Crash Cymbal 2.
+    CrashCymbal2,
+    /// GM Drum Note 58: Vibraslap.
+    Vibraslap,
 }
 
 /// Complete catalog of all implemented General MIDI Drum Kit percussion presets.
-pub const ALL_GM_PERCUSSION_PRESETS: [GmPercussionId; 16] = [
+pub const ALL_GM_PERCUSSION_PRESETS: [GmPercussionId; 24] = [
     GmPercussionId::AcousticBassDrum,
     GmPercussionId::BassDrum1,
     GmPercussionId::SideStick,
@@ -1168,6 +1191,14 @@ pub const ALL_GM_PERCUSSION_PRESETS: [GmPercussionId; 16] = [
     GmPercussionId::HiMidTom,
     GmPercussionId::CrashCymbal1,
     GmPercussionId::HighTom,
+    GmPercussionId::RideCymbal1,
+    GmPercussionId::ChineseCymbal,
+    GmPercussionId::RideBell,
+    GmPercussionId::Tambourine,
+    GmPercussionId::SplashCymbal,
+    GmPercussionId::Cowbell,
+    GmPercussionId::CrashCymbal2,
+    GmPercussionId::Vibraslap,
 ];
 
 impl GmPercussionId {
@@ -1190,6 +1221,14 @@ impl GmPercussionId {
             Self::HiMidTom => 48,
             Self::CrashCymbal1 => 49,
             Self::HighTom => 50,
+            Self::RideCymbal1 => 51,
+            Self::ChineseCymbal => 52,
+            Self::RideBell => 53,
+            Self::Tambourine => 54,
+            Self::SplashCymbal => 55,
+            Self::Cowbell => 56,
+            Self::CrashCymbal2 => 57,
+            Self::Vibraslap => 58,
         }
     }
 
@@ -1212,6 +1251,14 @@ impl GmPercussionId {
             Self::HiMidTom => "gm_perc_048_hi_mid_tom",
             Self::CrashCymbal1 => "gm_perc_049_crash_cymbal_1",
             Self::HighTom => "gm_perc_050_high_tom",
+            Self::RideCymbal1 => "gm_perc_051_ride_cymbal_1",
+            Self::ChineseCymbal => "gm_perc_052_chinese_cymbal",
+            Self::RideBell => "gm_perc_053_ride_bell",
+            Self::Tambourine => "gm_perc_054_tambourine",
+            Self::SplashCymbal => "gm_perc_055_splash_cymbal",
+            Self::Cowbell => "gm_perc_056_cowbell",
+            Self::CrashCymbal2 => "gm_perc_057_crash_cymbal_2",
+            Self::Vibraslap => "gm_perc_058_vibraslap",
         }
     }
 
@@ -1239,6 +1286,14 @@ impl GmPercussionId {
             Self::HiMidTom => gm_perc_048_hi_mid_tom(velocity, frames, sample_rate),
             Self::CrashCymbal1 => gm_perc_049_crash_cymbal_1(velocity, frames, sample_rate),
             Self::HighTom => gm_perc_050_high_tom(velocity, frames, sample_rate),
+            Self::RideCymbal1 => gm_perc_051_ride_cymbal_1(velocity, frames, sample_rate),
+            Self::ChineseCymbal => gm_perc_052_chinese_cymbal(velocity, frames, sample_rate),
+            Self::RideBell => gm_perc_053_ride_bell(velocity, frames, sample_rate),
+            Self::Tambourine => gm_perc_054_tambourine(velocity, frames, sample_rate),
+            Self::SplashCymbal => gm_perc_055_splash_cymbal(velocity, frames, sample_rate),
+            Self::Cowbell => gm_perc_056_cowbell(velocity, frames, sample_rate),
+            Self::CrashCymbal2 => gm_perc_057_crash_cymbal_2(velocity, frames, sample_rate),
+            Self::Vibraslap => gm_perc_058_vibraslap(velocity, frames, sample_rate),
         }
     }
 }
@@ -1929,6 +1984,22 @@ mod tests {
                     gm_perc_049_crash_cymbal_1(0.8, frames, rate).unwrap()
                 }
                 GmPercussionId::HighTom => gm_perc_050_high_tom(0.8, frames, rate).unwrap(),
+                GmPercussionId::RideCymbal1 => {
+                    gm_perc_051_ride_cymbal_1(0.8, frames, rate).unwrap()
+                }
+                GmPercussionId::ChineseCymbal => {
+                    gm_perc_052_chinese_cymbal(0.8, frames, rate).unwrap()
+                }
+                GmPercussionId::RideBell => gm_perc_053_ride_bell(0.8, frames, rate).unwrap(),
+                GmPercussionId::Tambourine => gm_perc_054_tambourine(0.8, frames, rate).unwrap(),
+                GmPercussionId::SplashCymbal => {
+                    gm_perc_055_splash_cymbal(0.8, frames, rate).unwrap()
+                }
+                GmPercussionId::Cowbell => gm_perc_056_cowbell(0.8, frames, rate).unwrap(),
+                GmPercussionId::CrashCymbal2 => {
+                    gm_perc_057_crash_cymbal_2(0.8, frames, rate).unwrap()
+                }
+                GmPercussionId::Vibraslap => gm_perc_058_vibraslap(0.8, frames, rate).unwrap(),
             };
 
             let via_id = preset.render(0.8, frames, rate).unwrap();
@@ -1978,7 +2049,7 @@ mod tests {
         }
 
         assert_eq!(tested, ALL_GM_PERCUSSION_PRESETS.len());
-        assert_eq!(tested, 16);
+        assert_eq!(tested, 24);
     }
 
     #[test]
