@@ -93,6 +93,10 @@
 //!   [`gm_105_sitar`], [`gm_106_banjo`], [`gm_107_shamisen`],
 //!   [`gm_108_koto`], [`gm_109_kalimba`], [`gm_110_bagpipe`],
 //!   [`gm_111_fiddle`], [`gm_112_shanai`]
+//! - **Series 15 — Percussive family (Programs 113–120)**:
+//!   [`gm_113_tinkle_bell`], [`gm_114_agogo`], [`gm_115_steel_drums`],
+//!   [`gm_116_woodblock`], [`gm_117_taiko_drum`], [`gm_118_melodic_tom`],
+//!   [`gm_119_synth_drum`], [`gm_120_reverse_cymbal`]
 
 mod bass;
 mod brass;
@@ -101,6 +105,7 @@ mod ensemble;
 mod ethnic;
 mod guitar;
 mod organ;
+mod percussive;
 mod piano;
 mod pipe;
 mod reed;
@@ -139,6 +144,10 @@ pub use guitar::{
 pub use organ::{
     gm_017_drawbar_organ, gm_018_percussive_organ, gm_019_rock_organ, gm_020_church_organ,
     gm_021_reed_organ, gm_022_accordion, gm_023_harmonica, gm_024_tango_accordion,
+};
+pub use percussive::{
+    gm_113_tinkle_bell, gm_114_agogo, gm_115_steel_drums, gm_116_woodblock, gm_117_taiko_drum,
+    gm_118_melodic_tom, gm_119_synth_drum, gm_120_reverse_cymbal,
 };
 pub use piano::{
     gm_001_acoustic_grand_piano, gm_002_bright_acoustic_piano, gm_003_electric_grand_piano,
@@ -424,10 +433,26 @@ pub enum GmPresetId {
     Fiddle,
     /// GM Program 112: Shanai.
     Shanai,
+    /// GM Program 113: Tinkle Bell.
+    TinkleBell,
+    /// GM Program 114: Agogo.
+    Agogo,
+    /// GM Program 115: Steel Drums.
+    SteelDrums,
+    /// GM Program 116: Woodblock.
+    Woodblock,
+    /// GM Program 117: Taiko Drum.
+    TaikoDrum,
+    /// GM Program 118: Melodic Tom.
+    MelodicTom,
+    /// GM Program 119: Synth Drum.
+    SynthDrum,
+    /// GM Program 120: Reverse Cymbal.
+    ReverseCymbal,
 }
 
 /// Complete catalog of all implemented General MIDI presets.
-pub const ALL_GM_PRESETS: [GmPresetId; 112] = [
+pub const ALL_GM_PRESETS: [GmPresetId; 120] = [
     GmPresetId::AcousticGrandPiano,
     GmPresetId::BrightAcousticPiano,
     GmPresetId::ElectricGrandPiano,
@@ -540,6 +565,14 @@ pub const ALL_GM_PRESETS: [GmPresetId; 112] = [
     GmPresetId::Bagpipe,
     GmPresetId::Fiddle,
     GmPresetId::Shanai,
+    GmPresetId::TinkleBell,
+    GmPresetId::Agogo,
+    GmPresetId::SteelDrums,
+    GmPresetId::Woodblock,
+    GmPresetId::TaikoDrum,
+    GmPresetId::MelodicTom,
+    GmPresetId::SynthDrum,
+    GmPresetId::ReverseCymbal,
 ];
 
 impl GmPresetId {
@@ -658,6 +691,14 @@ impl GmPresetId {
             Self::Bagpipe => 110,
             Self::Fiddle => 111,
             Self::Shanai => 112,
+            Self::TinkleBell => 113,
+            Self::Agogo => 114,
+            Self::SteelDrums => 115,
+            Self::Woodblock => 116,
+            Self::TaikoDrum => 117,
+            Self::MelodicTom => 118,
+            Self::SynthDrum => 119,
+            Self::ReverseCymbal => 120,
         }
     }
 
@@ -776,6 +817,14 @@ impl GmPresetId {
             Self::Bagpipe => "gm_110_bagpipe",
             Self::Fiddle => "gm_111_fiddle",
             Self::Shanai => "gm_112_shanai",
+            Self::TinkleBell => "gm_113_tinkle_bell",
+            Self::Agogo => "gm_114_agogo",
+            Self::SteelDrums => "gm_115_steel_drums",
+            Self::Woodblock => "gm_116_woodblock",
+            Self::TaikoDrum => "gm_117_taiko_drum",
+            Self::MelodicTom => "gm_118_melodic_tom",
+            Self::SynthDrum => "gm_119_synth_drum",
+            Self::ReverseCymbal => "gm_120_reverse_cymbal",
         }
     }
 
@@ -968,6 +1017,16 @@ impl GmPresetId {
             Self::Bagpipe => gm_110_bagpipe(frequency_hz, velocity, frames, sample_rate),
             Self::Fiddle => gm_111_fiddle(frequency_hz, velocity, frames, sample_rate),
             Self::Shanai => gm_112_shanai(frequency_hz, velocity, frames, sample_rate),
+            Self::TinkleBell => gm_113_tinkle_bell(frequency_hz, velocity, frames, sample_rate),
+            Self::Agogo => gm_114_agogo(frequency_hz, velocity, frames, sample_rate),
+            Self::SteelDrums => gm_115_steel_drums(frequency_hz, velocity, frames, sample_rate),
+            Self::Woodblock => gm_116_woodblock(frequency_hz, velocity, frames, sample_rate),
+            Self::TaikoDrum => gm_117_taiko_drum(frequency_hz, velocity, frames, sample_rate),
+            Self::MelodicTom => gm_118_melodic_tom(frequency_hz, velocity, frames, sample_rate),
+            Self::SynthDrum => gm_119_synth_drum(frequency_hz, velocity, frames, sample_rate),
+            Self::ReverseCymbal => {
+                gm_120_reverse_cymbal(frequency_hz, velocity, frames, sample_rate)
+            }
         }
     }
 }
@@ -1481,6 +1540,16 @@ mod tests {
                 GmPresetId::Bagpipe => gm_110_bagpipe(pitch_hz, 0.8, frames, rate).unwrap(),
                 GmPresetId::Fiddle => gm_111_fiddle(pitch_hz, 0.8, frames, rate).unwrap(),
                 GmPresetId::Shanai => gm_112_shanai(pitch_hz, 0.8, frames, rate).unwrap(),
+                GmPresetId::TinkleBell => gm_113_tinkle_bell(pitch_hz, 0.8, frames, rate).unwrap(),
+                GmPresetId::Agogo => gm_114_agogo(pitch_hz, 0.8, frames, rate).unwrap(),
+                GmPresetId::SteelDrums => gm_115_steel_drums(pitch_hz, 0.8, frames, rate).unwrap(),
+                GmPresetId::Woodblock => gm_116_woodblock(pitch_hz, 0.8, frames, rate).unwrap(),
+                GmPresetId::TaikoDrum => gm_117_taiko_drum(pitch_hz, 0.8, frames, rate).unwrap(),
+                GmPresetId::MelodicTom => gm_118_melodic_tom(pitch_hz, 0.8, frames, rate).unwrap(),
+                GmPresetId::SynthDrum => gm_119_synth_drum(pitch_hz, 0.8, frames, rate).unwrap(),
+                GmPresetId::ReverseCymbal => {
+                    gm_120_reverse_cymbal(pitch_hz, 0.8, frames, rate).unwrap()
+                }
             };
 
             let via_id = preset.render(pitch_hz, 0.8, frames, rate).unwrap();
@@ -1542,7 +1611,7 @@ mod tests {
         }
 
         assert_eq!(tested, ALL_GM_PRESETS.len());
-        assert_eq!(tested, 112);
+        assert_eq!(tested, 120);
     }
 
     #[test]
