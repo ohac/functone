@@ -4343,8 +4343,10 @@ Control value models; the completion record is in
 design and boundary plan in [`H3G_MODEL_DESIGN.md`](H3G_MODEL_DESIGN.md), and
 clarifies that Graph Output `source` may be omitted as a saveable semantic
 incompleteness. H.3g.2 reviewed and confirmed reuse of the existing Graph
-Parameter Definition and Constraints Model without Production changes.
-H.3g.3–H.3g.9 and H.3h–H.3i remain unimplemented. Reader, Serializer,
+Parameter Definition and Constraints Model without Production changes. H.3g.3
+implements Project-owned Graph Input and Output Port Definition values,
+reusing the existing Port Types and Bindings without changing their format
+rules. H.3g.4–H.3g.9 and H.3h–H.3i remain unimplemented. Reader, Serializer,
 validation, Asset resolution, Control lowering, and Runtime expansion remain
 later work.
 The existing core, DSP and sequence crates currently expose component-local

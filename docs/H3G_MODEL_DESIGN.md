@@ -7,12 +7,12 @@ investigation. It is a design reference, not a second Project Format
 specification. `PROJECT_FORMAT.md`, `DECISIONS.md`, and the Operation Catalog
 remain authoritative for their respective contracts.
 
-H.3g.1 — Specification and Boundary Review and H.3g.2 — Parameter Definition
-Reuse and Contract Review are complete. H.3g.3 through H.3g.9 remain
-unstarted. H.3g, H.3h, H.3i, H.3 as a whole, and M5.1 remain incomplete.
-The next planned task is H.3g.3, Graph Input and Output Port Definitions. No
-Production Graph, Node, or Port Definition types are implemented by these
-review steps.
+H.3g.1 — Specification and Boundary Review, H.3g.2 — Parameter Definition
+Reuse and Contract Review, and H.3g.3 — Graph Input and Output Port
+Definitions are complete. H.3g.4 through H.3g.9 remain unstarted. H.3g,
+H.3h, H.3i, H.3 as a whole, and M5.1 remain incomplete. The next planned
+task is H.3g.4, Primitive Input Binding and Multiplicity. The Graph aggregate,
+Node, and Project-root Definition types remain unimplemented.
 
 ## Existing Project Model foundation
 
@@ -102,7 +102,7 @@ unless stated otherwise.
 | G-D05 | Multiplicity type | **Fixed:** Single/Multiple Input value is only for Primitive Node Inputs. |
 | G-D06 | Single vs Multiple | **Fixed:** retain distinct structures; do not normalize one into the other. |
 | G-D07 | Multiple order and duplicates | **Fixed:** preserve order and repeated Bindings; no sorting/deduplication. |
-| G-D08 | Graph Input default | **Preferred candidate:** `Option<SignalBinding>`; final representation is H.3g.3. Allowed values remain literal Constant Control only. |
+| G-D08 | Graph Input default | **Fixed in H.3g.3:** `Option<SignalBinding>`; Project Format-valid values remain literal Constant Control only. |
 | G-D09 | Unknown Operation | **Fixed:** a lexically valid `OperationId` can be held by the Model, but an unknown Operation is Structural Error and not normally saveable. |
 | G-D10 | Retention vs Savability | **Fixed:** Rust value retention is not a Project validity or saveability claim. |
 | G-D11 | Graph Instance scopes | **Fixed:** distinguish parent references from child destination Map keys; do not duplicate parent Graph ID in Binding. |
@@ -121,7 +121,7 @@ unless stated otherwise.
 |---|---|---|---|
 | H.3g.1 | Specification and Boundary Review | Investigate Project Format, existing Model and Runtime; settle model-level contracts and report residual decisions. | Design and boundary record complete; no implementation. Complete in this documentation step. |
 | H.3g.2 | Parameter Definition Reuse and Contract Review | Reuse H.3c.5a/b types; verify existing contract and add only necessary test coverage. No temporary Graph aggregate or wrapper. | Contract reviewed; required test evidence present. Can complete without Production change. |
-| H.3g.3 | Graph Input and Output Port Definitions | Reuse `PortType`/`AnalysisKind`; define public Graph Input and Output values. Operation Ports remain H.4 Catalog-owned. | Input/Output fields, optionality, source behavior and tests match this document and Project Format. |
+| H.3g.3 | Graph Input and Output Port Definitions | Reuse `PortType`/`AnalysisKind`; define public Graph Input and Output values. Operation Ports remain H.4 Catalog-owned. Complete: public types, contract tests and review are recorded below. | Input/Output fields, optionality, source behavior and tests match this document and Project Format. |
 | H.3g.4 | Primitive Input Binding and Multiplicity | Define and implement the Primitive-only Single/Multiple input value. | Missing, Single, Multiple (including empty and one item), order and duplicates preserved; diagnostic classification only where specified. |
 | H.3g.5 | Primitive and Graph Instance Nodes | Define both Node payloads using `OperationId`, Graph ID and existing binding types. No Catalog or resolution. | All fields and scopes represented without embedded target Definitions; semantic references retained. |
 | H.3g.6 | Sequence Renderer and Voice Model | Define current `per_note` mode, renderer fields and Voice bindings. May split into 6a Voice, 6b Renderer, 6c Node enum/common API. | Field optionality/default rules, NoteField/Gate restrictions and node integration confirmed. |
@@ -402,13 +402,13 @@ validation, expansion or rendering algorithm.
 
 | ID | Question | Owner | Current boundary |
 |---|---|---|---|
-| U01 | Final Graph Input Default storage type | H.3g.3 | Prefer `Option<SignalBinding>`; compare with narrower representations and existing Binding contracts. Only literal Constant Control remains valid. |
+| U01 | Final Graph Input Default storage type | H.3g.3 | **Resolved:** `Option<SignalBinding>`; only a Control input with a Constant containing a literal F64 remains Project Format-valid. |
 | U02 | Renderer field Optionality and default materialization | H.3g.6 | For each field distinguish JSON omission, Model absence, canonical output, explicit fixed default and render-time requirement. |
 | U03 | Diagnostic classification for Single/Multiple shape mismatch | H.3g.4 | Check the existing Format/Catalog contract; leave unresolved only if those sources do not decide it. |
 
-These are bounded implementation-design questions and do not block completion
-of H.3g.1. Keep them in this document unless the repository's general
-OPEN_QUESTIONS policy requires broader tracking.
+U01 is resolved by H.3g.3 below. U02 and U03 are bounded implementation-design
+questions and do not block completed stages. Keep them in this document unless
+the repository's general OPEN_QUESTIONS policy requires broader tracking.
 
 ## H.3g.2 Parameter Definition reuse and contract review
 
@@ -485,15 +485,115 @@ H.3g.7/H.3g.9.
 
 The review found no H.3g.2-blocking Model defect or Project Format conflict.
 No Production code, value specification, Cargo manifest or dependency changed.
-H.3g.2 is complete; H.3g.3 owns the still-open U01 Graph Input Default
-storage decision. U02 remains with H.3g.6 and U03 with H.3g.4. The known
-`Envelope::value_at` Runtime interpolation issue remains unresolved.
+H.3g.2 is complete. U01 was assigned to H.3g.3 and is resolved below; U02
+remains with H.3g.6 and U03 with H.3g.4. The known `Envelope::value_at`
+Runtime interpolation issue remains unresolved.
+
+## H.3g.3 Graph Input and Output Port Definitions
+
+The public `functone_project::model` module now exports
+`InputPortDefinition` and `OutputPortDefinition` from the private
+`model::port` module. Both are standalone Graph-interface values, not
+Operation Catalog declarations. Each has public fields `port_type: PortType`,
+`name: Option<String>`, and `description: Option<String>`. Inputs additionally
+hold `default: Option<SignalBinding>`; Outputs hold `source:
+Option<SignalBinding>`. Both provide `new(port_type)`, derive `Debug`, `Clone`,
+`PartialEq`, `Eq`, and intentionally do not implement `Default`. Their IDs are
+external `InputPortId`/`OutputPortId` Map keys. The constructors initialize
+all optional fields to `None` and perform no validation, resolution,
+evaluation, or type conversion.
+
+This resolves U01: Graph Input defaults use `Option<SignalBinding>`. That
+choice reuses the common binding vocabulary and preserves modelable edits
+without making every stored form Project Format-valid. Under the current
+format, only a Control input with a Constant whose nested Static Binding is a
+literal F64 is an allowed default. The Model can also retain absent defaults,
+zero-valued Constants, wrong-typed Constants, Parameter and NoteField
+Constants, Graph Input, Node Output, and Note Gate bindings; forbidden forms
+remain invalid at that use site. Audio and Analysis defaults can be retained
+in the Rust value but are not made valid Project data. No validator was added.
+
+Output `source: None` retains the H.3g.1 contract: it is an unconnected,
+saveable but semantically incomplete Output, serialized canonically by
+omitting `source`. A present `Some` retains the authored binding without
+proving that its reference resolves or that its resolved signal matches the
+declared `PortType`. Port type edits do not remove or convert a stored
+Default/Source. No resolver, validator, Reader, Serializer, or Schema was
+added. The existing exact Project `PortType` equality—including all nine
+`AnalysisKind` variants—remains unchanged; channel count and Control units are
+not added to type identity.
+
+### GP-D01–GP-D15 implementation record
+
+| ID | Outcome |
+|---|---|
+| GP-D01 | Implemented separate Input and Output structs. |
+| GP-D02 | Reuses existing `PortType`; no new signal vocabulary. |
+| GP-D03 | Resolved U01 as `Option<SignalBinding>` for Input defaults. |
+| GP-D04 | Output source is `Option<SignalBinding>`. |
+| GP-D05 | Optional owned Name and Description are retained. |
+| GP-D06 | IDs are external Map keys, not struct fields. |
+| GP-D07 | Both expose `new(port_type)`. |
+| GP-D08 | Constructors initialize every optional field to `None`. |
+| GP-D09 | Public fields are the editing API. |
+| GP-D10 | Both derive `Debug`, `Clone`, `PartialEq`, `Eq`. |
+| GP-D11 | Neither implements `Default`. |
+| GP-D12 | Changing `port_type` does not alter its Default or Source. |
+| GP-D13 | Bindings and metadata remain independently owned; no Box/Arc. |
+| GP-D14 | Constructors do not validate, resolve, or evaluate. |
+| GP-D15 | Both types are in private `model::port`, re-exported from `model`. |
+
+### I01–I10, O01–O11, C01–C06 coverage
+
+| ID | Result | Evidence |
+|---|---|---|
+| I01 | New test | `graph_port_constructors_metadata_and_equality_preserve_values` iterates all `PortType::ALL` values, including Audio, Control and nine Analysis subtypes. |
+| I02 | New test | The same test asserts all optional Input fields start as `None` for each type. |
+| I03 | New test | It compares `None` with `Some("")` independently for Name and Description and checks Unicode/whitespace retention. |
+| I04 | New test | `graph_input_defaults_retain_binding_forms_and_edits` retains a typed F64 Constant. |
+| I05 | New test | It distinguishes absent default, explicit positive zero and negative zero under existing bitwise Model Equality. |
+| I06 | New test | It retains Constant Parameter, NoteField, wrong-typed literal, Graph Input, Node Output and Note Gate forms without validating them. |
+| I07 | New test | It retains an F64 Constant on Audio and Analysis inputs; no default is synthesized. |
+| I08 | New test | Changing the input type from Audio to Analysis leaves the authored default unchanged. |
+| I09 | New test | It edits cloned port type, metadata and binding and verifies the original Input remains unchanged. |
+| I10 | New test | Constructor and metadata/default variations differ independently; all fields participate in derived equality. |
+| O01 | New test | `graph_port_constructors_metadata_and_equality_preserve_values` constructs Outputs for all eleven port types. |
+| O02 | New test | It asserts all optional Output fields start as `None`. |
+| O03 | New test | It distinguishes omitted Name/Description from explicit empty strings. |
+| O04 | New test | `graph_output_sources_clone_equality_and_external_ids_are_independent` checks `None` stays absent and differs from a present unresolved source. |
+| O05 | New test | It retains a Node Output with unresolved Node and Output Port IDs. |
+| O06 | New test | It retains an unresolved Graph Input Port reference. |
+| O07 | New test | The Node Output and Graph Input fixtures preserve their missing IDs exactly. |
+| O08 | New test | It retains Note Gate as a representable binding without claiming it is permitted at this use site. |
+| O09 | New test | It edits a cloned Output's type while preserving its stored source. |
+| O10 | New test | It edits nested Node/Port IDs, type and metadata on an Output Clone, then removes its source; the original stays unchanged. |
+| O11 | New test | It varies Output type, each metadata field and Source separately and checks inequality. |
+| C01 | New test | A local `BTreeMap<InputPortId, InputPortDefinition>` stores and looks up the input by its external key. |
+| C02 | New test | A local `BTreeMap<OutputPortId, OutputPortDefinition>` stores and looks up the output by its external key. |
+| C03 | Existing compile-fail doctest | `model/mod.rs` verifies an `OutputPortId` cannot be passed where an `InputPortId` is required. |
+| C04 | New test | Output definitions with Analysis `Peaks` and `Levels` are unequal. |
+| C05 | New test | Editing Definitions leaves their Map keys present and unchanged. |
+| C06 | New test | After removing Input/Output definitions from local Maps, separately owned `GraphInput`/`NodeOutput` bindings still retain the port IDs. |
+
+The new public-API coverage is in
+`crates/functone-project/tests/graph_port_definitions.rs`. It tests value
+construction and retention only; it does not claim to diagnose Structural or
+Semantic errors. Typed-ID compile-time separation relies on the existing
+compile-fail doctest, so no duplicate compile-fail example was added. No
+coverage item is deferred for the two port value types. Context validation,
+reference resolution, Graph aggregation, and final cross-model integration
+remain with later H.3g stages.
+
+H.3g.3 is complete with no blocking finding. No Project Format value rule,
+Runtime, DSP, dependency, or resource limit changed. H.3g.4 owns Primitive
+Input multiplicity and U03; H.3g.6 still owns U02. The known
+`Envelope::value_at` interpolation issue remains open and unchanged.
 
 ## Verification boundaries
 
-H.3g.1 and H.3g.2 verify specification, existing Model contracts and
-Parameter ID/Binding composition only. They do not claim that Graph Model
-code, Reader, Serializer, Schema, Semantic Validation, Runtime Lowering,
+H.3g.1–H.3g.3 establish specification, existing Parameter contract, and
+public Graph port value types only. They do not claim that a Graph aggregate,
+Nodes, Reader, Serializer, Schema, Semantic Validation, Runtime Lowering,
 Resolver, or Graph execution exists. The H.3g.9 completion criteria in the
 roadmap remain future acceptance criteria; they are not achieved by these
-review records.
+stages.

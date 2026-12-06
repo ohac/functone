@@ -85,6 +85,7 @@ mod literal;
 mod parameter;
 mod parameter_type;
 mod pitch;
+mod port;
 mod port_type;
 mod project;
 mod reference;
@@ -109,6 +110,7 @@ pub use parameter_type::{
     BuiltinType, BuiltinTypeError, EnumChoices, EnumChoicesError, ParameterType,
 };
 pub use pitch::{Pitch, Ratio};
+pub use port::{InputPortDefinition, OutputPortDefinition};
 pub use port_type::{AnalysisKind, AnalysisKindError, PortType};
 pub use project::{PROJECT_FORMAT_VERSION, ProjectDefaults, ProjectMetadata, ProjectSettings};
 pub use reference::NodeOutputRef;
