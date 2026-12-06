@@ -742,5 +742,9 @@ Renderer Definition with fixed typed defaults and resolves U02. H.3g.6c
 integrates all three Node kinds, Kind/Metadata APIs, and consuming `From`
 conversions, completing H.3g.6. H.3g.7 adds the Project-owned
 `GraphDefinition`, aggregating the four typed maps with `GraphId` external to
-the value; the Project Root remains H.3i. H.3g.8/.9, H.3h, H.3i,
-Reader/Serializer/validation and Runtime lowering remain future work.
+the value; the Project Root remains H.3i. H.3g.8a has completed its boundary
+and ownership investigation and documentation, recorded in
+[`H3G_BOUNDARY_REVIEW.md`](H3G_BOUNDARY_REVIEW.md). H.3g.8b–8e and H.3g.9,
+H.3h, H.3i, Reader/Serializer/validation and Runtime lowering remain future
+work. H.3g.8a's record preserves the current Project/Runtime separation and
+does not select a new NodeDefinition ownership layout.

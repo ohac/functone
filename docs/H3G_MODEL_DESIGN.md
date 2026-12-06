@@ -13,10 +13,10 @@ H.3g.4 — Primitive Input Binding and Multiplicity, and H.3g.5 — Primitive
 and Graph Instance Nodes are complete. H.3g.6a — Voice Definition,
 H.3g.6b — Sequence Renderer Definition, and H.3g.6c — Node Definition and
 Common API are complete; together H.3g.6 is complete. H.3g.7 — Graph
-Definition is complete. H.3g.8 and H.3g.9 remain unstarted. H.3g, H.3h,
-H.3i, H.3 as a whole, and M5.1 remain incomplete. The next planned task is
-H.3g.8, Boundary and Model Layout Review. The Project-root Definition types
-remain unimplemented.
+Definition is complete. H.3g.8a is complete; H.3g.8b–8e and H.3g.9 remain
+unstarted. H.3g, H.3h, H.3i, H.3 as a whole, and M5.1 remain incomplete. The
+next planned task is H.3g.8b, Measurement Design and Harness. The Project-root
+Definition types remain unimplemented.
 
 ## Existing Project Model foundation
 
@@ -1442,4 +1442,47 @@ H.3g.9, H.3g as a whole, H.3h, H.3i, H.3, and M5.1 remain incomplete.
 H.3g.1–H.3g.7 establish the specification, individual Project Graph values,
 and Graph aggregate. They do not claim that a Project Root, Reader, Serializer,
 Schema, Semantic Validation, Runtime Lowering, Resolver, Note Context, or Graph
-execution exists. H.3g.8 and H.3g.9 remain future work.
+execution exists. H.3g.8a's boundary review is complete; H.3g.8b–8e and H.3g.9
+remain future work.
+
+## H.3g.8 plan and H.3g.8a review
+
+H.3g.8 has five separately reviewed stages. H.3g.8a performs the boundary and
+ownership review before measurement; 8b designs a reproducible measurement
+harness; 8c performs Native/WASI comparisons; 8d evaluates results and agrees
+the layout decision; 8e applies the agreed Production change, remeasures
+Production types, and completes the review. H.3g.8a has two steps: read-only
+investigation and documentation. Its investigation baseline was
+`55b93d10bbff779d568a8b265e2e885f337d6013` on `main`. Step 1 made no file
+changes, builds, tests, measurements, commits, or pushes. Step 2 is recorded in
+[`H3G_BOUNDARY_REVIEW.md`](H3G_BOUNDARY_REVIEW.md).
+
+The overall decisions ML-D01–ML-D30 and H.3g.8a decisions BR-D01–BR-D38 are
+recorded in that review. The current all-inline Node enum is the baseline;
+Renderer-only Box and all-Variant Box are comparison candidates. A selected
+large-field Box candidate requires evidence. Measurement-only candidate types
+are the first comparison approach. Production changes wait for H.3g.8d
+agreement. Layout, Heap, Allocation, Construct/Clone/Drop, supplementary
+Equality/Traversal, Native/WASI targets, Release timing, repeated statistics,
+workloads and raw data are separate measurement concerns. Counting Allocator
+is a candidate, not a selection. Allocation instrumentation is to be separated
+from elapsed-time measurement. H.3g.9 is not started by this plan.
+
+H.3g.8a documents Project/Runtime/Catalog boundaries, ownership separately
+from logical references, BC01–BC20 and their existing evidence, BR01–BR36,
+historical measurement conditions, and public API effects. Morning Sketch is a
+static single-sample reference; Morning Sketch-like W6 and Multi-Graph W7 are
+additional workload candidates, not selected workloads. Candidate D remains
+on hold until evidence supports comparison.
+
+F-H3G8A-01 remains open for H.3g.8b: a GlobalAlloc Counting Allocator needs an
+unsafe boundary while the workspace and `functone-project` unsafe prohibitions
+remain in force. A measurement-only crate is the first option to investigate,
+not a final selection or approved unsafe exception. Native/WASI feasibility is
+unproven. Production unsafe policy is not weakened. H.3g.8b owns the crate
+boundary, allocator alternative, accounting rules, workloads and measurement
+protocol.
+
+H.3g.8a Step 1 and Step 2 are complete. H.3g.8b–8e are unstarted. H.3g.8,
+H.3g.9, H.3g, H.3h, H.3i, H.3 and M5.1 remain incomplete. The next task is
+H.3g.8b.

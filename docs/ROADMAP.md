@@ -290,8 +290,11 @@ new formal roadmap milestones:
      - H.3g.7 — Graph Definition (complete): aggregates Parameter, Input,
        Node and Output maps with external GraphId ownership. The Project-wide
        GraphId map remains H.3i.
-     - H.3g.8 — Boundary and Model Layout Review: reviews Runtime separation
-       and measures ownership/layout before considering structural changes.
+     - H.3g.8 — Boundary and Model Layout Review (8a–8e): H.3g.8a Boundary
+       and Ownership Review is complete, including read-only investigation
+       and documentation. H.3g.8b designs the harness; 8c measures Native/WASI;
+       8d agrees an evidence-based layout decision; 8e applies and remeasures
+       the Production change. See `H3G_BOUNDARY_REVIEW.md`. H.3g.8b is next.
      - H.3g.9 — Integration and Completion: exercises the public API, performs
        final review and records H.3g completion.
    - H.3h — Target and Export Definitions.
@@ -309,7 +312,7 @@ new formal roadmap milestones:
 
 H.1, H.2, H.3a, H.3b, and all of H.3c (H.3c.1–H.3c.5c) are complete.
 H.3d.1–H.3d.6, H.3e.1–H.3e.6, H.3f.1–H.3f.6, and H.3g.1–H.3g.7 are
-complete. H.3g.8–H.3g.9 and H.3h–H.3i remain
+complete. H.3g.8a is complete; H.3g.8b–H.3g.8e, H.3g.9 and H.3h–H.3i remain
 unstarted and out of scope until
 separately started. H.3f completion
 does not complete H.3 or M5.1; see `H3F_COMPLETION.md`.

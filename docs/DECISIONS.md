@@ -1722,3 +1722,27 @@
   lowering, Graph expansion/resolution, validation and DSP changes are not
   decisions or implementation in H.3g.1. Remaining field-level details are
   listed in `H3G_MODEL_DESIGN.md` for their owning stages.
+
+### H.3g.8 boundary and ownership review
+
+- H.3g.8 has five stages: 8a boundary/ownership review, 8b measurement design
+  and harness, 8c Native/WASI comparison, 8d evidence-based layout decision,
+  and 8e agreed Production change and remeasurement. H.3g.8a uses a read-only
+  investigation step followed by documentation. Its record is
+  `H3G_BOUNDARY_REVIEW.md`.
+- The current all-inline NodeDefinition is the baseline. Renderer-only Box and
+  all-Variant Box are candidates; an additional large-field Box is held until
+  evidence supports comparison. Candidate measurements should use equivalent
+  logical workloads. No Production ownership change is selected before 8d.
+- Preserve Project Model ownership, logical-reference, Clone, Equality,
+  Optional, Binding and Project Format contracts BC01–BC20. Runtime/shared
+  cache ownership does not set the Project Model ownership policy.
+- Keep workspace and Production unsafe prohibitions. A measurement-only crate
+  is the first option to investigate for Counting Allocator; placement,
+  limited unsafe boundary, target support and alternatives remain undecided.
+  F-H3G8A-01 is open for H.3g.8b; this does not approve an unsafe exception.
+- Morning Sketch is one static sample. Morning Sketch-like W6 and Multi-Graph
+  W7 are optional workload candidates, not usage statistics or selected
+  workloads. Candidate D and the final workload matrix remain undecided.
+- H.3g.8a is complete. H.3g.8b–8e, H.3g.8 overall and H.3g.9 remain
+  incomplete. The next task is H.3g.8b.
