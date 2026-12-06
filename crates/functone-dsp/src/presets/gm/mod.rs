@@ -61,8 +61,14 @@
 //!   [`gm_051_synth_strings_1`], [`gm_052_synth_strings_2`],
 //!   [`gm_053_choir_aahs`], [`gm_054_voice_oohs`],
 //!   [`gm_055_synth_voice`], [`gm_056_orchestra_hit`]
+//! - **Series 8 — Brass family (Programs 57–64)**:
+//!   [`gm_057_trumpet`], [`gm_058_trombone`], [`gm_059_tuba`],
+//!   [`gm_060_muted_trumpet`], [`gm_061_french_horn`],
+//!   [`gm_062_brass_section`], [`gm_063_synth_brass_1`],
+//!   [`gm_064_synth_brass_2`]
 
 mod bass;
+mod brass;
 mod chromatic_percussion;
 mod ensemble;
 mod guitar;
@@ -74,6 +80,10 @@ pub use bass::{
     gm_033_acoustic_bass, gm_034_electric_bass_finger, gm_035_electric_bass_pick,
     gm_036_fretless_bass, gm_037_slap_bass_1, gm_038_slap_bass_2, gm_039_synth_bass_1,
     gm_040_synth_bass_2,
+};
+pub use brass::{
+    gm_057_trumpet, gm_058_trombone, gm_059_tuba, gm_060_muted_trumpet, gm_061_french_horn,
+    gm_062_brass_section, gm_063_synth_brass_1, gm_064_synth_brass_2,
 };
 pub use chromatic_percussion::{
     gm_009_celesta, gm_010_glockenspiel, gm_011_music_box, gm_012_vibraphone, gm_013_marimba,
@@ -245,10 +255,26 @@ pub enum GmPresetId {
     SynthVoice,
     /// GM Program 56: Orchestra Hit.
     OrchestraHit,
+    /// GM Program 57: Trumpet.
+    Trumpet,
+    /// GM Program 58: Trombone.
+    Trombone,
+    /// GM Program 59: Tuba.
+    Tuba,
+    /// GM Program 60: Muted Trumpet.
+    MutedTrumpet,
+    /// GM Program 61: French Horn.
+    FrenchHorn,
+    /// GM Program 62: Brass Section.
+    BrassSection,
+    /// GM Program 63: Synth Brass 1.
+    SynthBrass1,
+    /// GM Program 64: Synth Brass 2.
+    SynthBrass2,
 }
 
 /// Complete catalog of all implemented General MIDI presets.
-pub const ALL_GM_PRESETS: [GmPresetId; 56] = [
+pub const ALL_GM_PRESETS: [GmPresetId; 64] = [
     GmPresetId::AcousticGrandPiano,
     GmPresetId::BrightAcousticPiano,
     GmPresetId::ElectricGrandPiano,
@@ -305,6 +331,14 @@ pub const ALL_GM_PRESETS: [GmPresetId; 56] = [
     GmPresetId::VoiceOohs,
     GmPresetId::SynthVoice,
     GmPresetId::OrchestraHit,
+    GmPresetId::Trumpet,
+    GmPresetId::Trombone,
+    GmPresetId::Tuba,
+    GmPresetId::MutedTrumpet,
+    GmPresetId::FrenchHorn,
+    GmPresetId::BrassSection,
+    GmPresetId::SynthBrass1,
+    GmPresetId::SynthBrass2,
 ];
 
 impl GmPresetId {
@@ -367,6 +401,14 @@ impl GmPresetId {
             Self::VoiceOohs => 54,
             Self::SynthVoice => 55,
             Self::OrchestraHit => 56,
+            Self::Trumpet => 57,
+            Self::Trombone => 58,
+            Self::Tuba => 59,
+            Self::MutedTrumpet => 60,
+            Self::FrenchHorn => 61,
+            Self::BrassSection => 62,
+            Self::SynthBrass1 => 63,
+            Self::SynthBrass2 => 64,
         }
     }
 
@@ -429,6 +471,14 @@ impl GmPresetId {
             Self::VoiceOohs => "gm_054_voice_oohs",
             Self::SynthVoice => "gm_055_synth_voice",
             Self::OrchestraHit => "gm_056_orchestra_hit",
+            Self::Trumpet => "gm_057_trumpet",
+            Self::Trombone => "gm_058_trombone",
+            Self::Tuba => "gm_059_tuba",
+            Self::MutedTrumpet => "gm_060_muted_trumpet",
+            Self::FrenchHorn => "gm_061_french_horn",
+            Self::BrassSection => "gm_062_brass_section",
+            Self::SynthBrass1 => "gm_063_synth_brass_1",
+            Self::SynthBrass2 => "gm_064_synth_brass_2",
         }
     }
 
@@ -547,6 +597,14 @@ impl GmPresetId {
             Self::VoiceOohs => gm_054_voice_oohs(frequency_hz, velocity, frames, sample_rate),
             Self::SynthVoice => gm_055_synth_voice(frequency_hz, velocity, frames, sample_rate),
             Self::OrchestraHit => gm_056_orchestra_hit(frequency_hz, velocity, frames, sample_rate),
+            Self::Trumpet => gm_057_trumpet(frequency_hz, velocity, frames, sample_rate),
+            Self::Trombone => gm_058_trombone(frequency_hz, velocity, frames, sample_rate),
+            Self::Tuba => gm_059_tuba(frequency_hz, velocity, frames, sample_rate),
+            Self::MutedTrumpet => gm_060_muted_trumpet(frequency_hz, velocity, frames, sample_rate),
+            Self::FrenchHorn => gm_061_french_horn(frequency_hz, velocity, frames, sample_rate),
+            Self::BrassSection => gm_062_brass_section(frequency_hz, velocity, frames, sample_rate),
+            Self::SynthBrass1 => gm_063_synth_brass_1(frequency_hz, velocity, frames, sample_rate),
+            Self::SynthBrass2 => gm_064_synth_brass_2(frequency_hz, velocity, frames, sample_rate),
         }
     }
 }
@@ -966,6 +1024,22 @@ mod tests {
                 GmPresetId::OrchestraHit => {
                     gm_056_orchestra_hit(pitch_hz, 0.8, frames, rate).unwrap()
                 }
+                GmPresetId::Trumpet => gm_057_trumpet(pitch_hz, 0.8, frames, rate).unwrap(),
+                GmPresetId::Trombone => gm_058_trombone(pitch_hz, 0.8, frames, rate).unwrap(),
+                GmPresetId::Tuba => gm_059_tuba(pitch_hz, 0.8, frames, rate).unwrap(),
+                GmPresetId::MutedTrumpet => {
+                    gm_060_muted_trumpet(pitch_hz, 0.8, frames, rate).unwrap()
+                }
+                GmPresetId::FrenchHorn => gm_061_french_horn(pitch_hz, 0.8, frames, rate).unwrap(),
+                GmPresetId::BrassSection => {
+                    gm_062_brass_section(pitch_hz, 0.8, frames, rate).unwrap()
+                }
+                GmPresetId::SynthBrass1 => {
+                    gm_063_synth_brass_1(pitch_hz, 0.8, frames, rate).unwrap()
+                }
+                GmPresetId::SynthBrass2 => {
+                    gm_064_synth_brass_2(pitch_hz, 0.8, frames, rate).unwrap()
+                }
             };
 
             let via_id = preset.render(pitch_hz, 0.8, frames, rate).unwrap();
@@ -1027,7 +1101,7 @@ mod tests {
         }
 
         assert_eq!(tested, ALL_GM_PRESETS.len());
-        assert_eq!(tested, 56);
+        assert_eq!(tested, 64);
     }
 
     #[test]
