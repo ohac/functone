@@ -56,9 +56,15 @@
 //!   [`gm_044_contrabass`], [`gm_045_tremolo_strings`],
 //!   [`gm_046_pizzicato_strings`], [`gm_047_orchestral_harp`],
 //!   [`gm_048_timpani`]
+//! - **Series 7 — Ensemble family (Programs 49–56)**:
+//!   [`gm_049_string_ensemble_1`], [`gm_050_string_ensemble_2`],
+//!   [`gm_051_synth_strings_1`], [`gm_052_synth_strings_2`],
+//!   [`gm_053_choir_aahs`], [`gm_054_voice_oohs`],
+//!   [`gm_055_synth_voice`], [`gm_056_orchestra_hit`]
 
 mod bass;
 mod chromatic_percussion;
+mod ensemble;
 mod guitar;
 mod organ;
 mod piano;
@@ -72,6 +78,11 @@ pub use bass::{
 pub use chromatic_percussion::{
     gm_009_celesta, gm_010_glockenspiel, gm_011_music_box, gm_012_vibraphone, gm_013_marimba,
     gm_014_xylophone, gm_015_tubular_bells, gm_016_dulcimer,
+};
+pub use ensemble::{
+    gm_049_string_ensemble_1, gm_050_string_ensemble_2, gm_051_synth_strings_1,
+    gm_052_synth_strings_2, gm_053_choir_aahs, gm_054_voice_oohs, gm_055_synth_voice,
+    gm_056_orchestra_hit,
 };
 pub use guitar::{
     gm_025_acoustic_guitar_nylon, gm_026_acoustic_guitar_steel, gm_027_electric_guitar_jazz,
@@ -218,10 +229,26 @@ pub enum GmPresetId {
     OrchestralHarp,
     /// GM Program 48: Timpani.
     Timpani,
+    /// GM Program 49: String Ensemble 1.
+    StringEnsemble1,
+    /// GM Program 50: String Ensemble 2.
+    StringEnsemble2,
+    /// GM Program 51: Synth Strings 1.
+    SynthStrings1,
+    /// GM Program 52: Synth Strings 2.
+    SynthStrings2,
+    /// GM Program 53: Choir Aahs.
+    ChoirAahs,
+    /// GM Program 54: Voice Oohs.
+    VoiceOohs,
+    /// GM Program 55: Synth Voice.
+    SynthVoice,
+    /// GM Program 56: Orchestra Hit.
+    OrchestraHit,
 }
 
 /// Complete catalog of all implemented General MIDI presets.
-pub const ALL_GM_PRESETS: [GmPresetId; 48] = [
+pub const ALL_GM_PRESETS: [GmPresetId; 56] = [
     GmPresetId::AcousticGrandPiano,
     GmPresetId::BrightAcousticPiano,
     GmPresetId::ElectricGrandPiano,
@@ -270,6 +297,14 @@ pub const ALL_GM_PRESETS: [GmPresetId; 48] = [
     GmPresetId::PizzicatoStrings,
     GmPresetId::OrchestralHarp,
     GmPresetId::Timpani,
+    GmPresetId::StringEnsemble1,
+    GmPresetId::StringEnsemble2,
+    GmPresetId::SynthStrings1,
+    GmPresetId::SynthStrings2,
+    GmPresetId::ChoirAahs,
+    GmPresetId::VoiceOohs,
+    GmPresetId::SynthVoice,
+    GmPresetId::OrchestraHit,
 ];
 
 impl GmPresetId {
@@ -324,6 +359,14 @@ impl GmPresetId {
             Self::PizzicatoStrings => 46,
             Self::OrchestralHarp => 47,
             Self::Timpani => 48,
+            Self::StringEnsemble1 => 49,
+            Self::StringEnsemble2 => 50,
+            Self::SynthStrings1 => 51,
+            Self::SynthStrings2 => 52,
+            Self::ChoirAahs => 53,
+            Self::VoiceOohs => 54,
+            Self::SynthVoice => 55,
+            Self::OrchestraHit => 56,
         }
     }
 
@@ -378,6 +421,14 @@ impl GmPresetId {
             Self::PizzicatoStrings => "gm_046_pizzicato_strings",
             Self::OrchestralHarp => "gm_047_orchestral_harp",
             Self::Timpani => "gm_048_timpani",
+            Self::StringEnsemble1 => "gm_049_string_ensemble_1",
+            Self::StringEnsemble2 => "gm_050_string_ensemble_2",
+            Self::SynthStrings1 => "gm_051_synth_strings_1",
+            Self::SynthStrings2 => "gm_052_synth_strings_2",
+            Self::ChoirAahs => "gm_053_choir_aahs",
+            Self::VoiceOohs => "gm_054_voice_oohs",
+            Self::SynthVoice => "gm_055_synth_voice",
+            Self::OrchestraHit => "gm_056_orchestra_hit",
         }
     }
 
@@ -480,6 +531,22 @@ impl GmPresetId {
                 gm_047_orchestral_harp(frequency_hz, velocity, frames, sample_rate)
             }
             Self::Timpani => gm_048_timpani(frequency_hz, velocity, frames, sample_rate),
+            Self::StringEnsemble1 => {
+                gm_049_string_ensemble_1(frequency_hz, velocity, frames, sample_rate)
+            }
+            Self::StringEnsemble2 => {
+                gm_050_string_ensemble_2(frequency_hz, velocity, frames, sample_rate)
+            }
+            Self::SynthStrings1 => {
+                gm_051_synth_strings_1(frequency_hz, velocity, frames, sample_rate)
+            }
+            Self::SynthStrings2 => {
+                gm_052_synth_strings_2(frequency_hz, velocity, frames, sample_rate)
+            }
+            Self::ChoirAahs => gm_053_choir_aahs(frequency_hz, velocity, frames, sample_rate),
+            Self::VoiceOohs => gm_054_voice_oohs(frequency_hz, velocity, frames, sample_rate),
+            Self::SynthVoice => gm_055_synth_voice(frequency_hz, velocity, frames, sample_rate),
+            Self::OrchestraHit => gm_056_orchestra_hit(frequency_hz, velocity, frames, sample_rate),
         }
     }
 }
@@ -881,6 +948,24 @@ mod tests {
                     gm_047_orchestral_harp(pitch_hz, 0.8, frames, rate).unwrap()
                 }
                 GmPresetId::Timpani => gm_048_timpani(pitch_hz, 0.8, frames, rate).unwrap(),
+                GmPresetId::StringEnsemble1 => {
+                    gm_049_string_ensemble_1(pitch_hz, 0.8, frames, rate).unwrap()
+                }
+                GmPresetId::StringEnsemble2 => {
+                    gm_050_string_ensemble_2(pitch_hz, 0.8, frames, rate).unwrap()
+                }
+                GmPresetId::SynthStrings1 => {
+                    gm_051_synth_strings_1(pitch_hz, 0.8, frames, rate).unwrap()
+                }
+                GmPresetId::SynthStrings2 => {
+                    gm_052_synth_strings_2(pitch_hz, 0.8, frames, rate).unwrap()
+                }
+                GmPresetId::ChoirAahs => gm_053_choir_aahs(pitch_hz, 0.8, frames, rate).unwrap(),
+                GmPresetId::VoiceOohs => gm_054_voice_oohs(pitch_hz, 0.8, frames, rate).unwrap(),
+                GmPresetId::SynthVoice => gm_055_synth_voice(pitch_hz, 0.8, frames, rate).unwrap(),
+                GmPresetId::OrchestraHit => {
+                    gm_056_orchestra_hit(pitch_hz, 0.8, frames, rate).unwrap()
+                }
             };
 
             let via_id = preset.render(pitch_hz, 0.8, frames, rate).unwrap();
@@ -942,7 +1027,7 @@ mod tests {
         }
 
         assert_eq!(tested, ALL_GM_PRESETS.len());
-        assert_eq!(tested, 48);
+        assert_eq!(tested, 56);
     }
 
     #[test]
