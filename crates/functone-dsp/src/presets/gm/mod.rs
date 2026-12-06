@@ -51,12 +51,18 @@
 //!   [`gm_035_electric_bass_pick`], [`gm_036_fretless_bass`],
 //!   [`gm_037_slap_bass_1`], [`gm_038_slap_bass_2`],
 //!   [`gm_039_synth_bass_1`], [`gm_040_synth_bass_2`]
+//! - **Series 6 — Strings family (Programs 41–48)**:
+//!   [`gm_041_violin`], [`gm_042_viola`], [`gm_043_cello`],
+//!   [`gm_044_contrabass`], [`gm_045_tremolo_strings`],
+//!   [`gm_046_pizzicato_strings`], [`gm_047_orchestral_harp`],
+//!   [`gm_048_timpani`]
 
 mod bass;
 mod chromatic_percussion;
 mod guitar;
 mod organ;
 mod piano;
+mod strings;
 
 pub use bass::{
     gm_033_acoustic_bass, gm_034_electric_bass_finger, gm_035_electric_bass_pick,
@@ -80,6 +86,10 @@ pub use piano::{
     gm_001_acoustic_grand_piano, gm_002_bright_acoustic_piano, gm_003_electric_grand_piano,
     gm_004_honky_tonk_piano, gm_005_electric_piano_1, gm_006_electric_piano_2, gm_007_harpsichord,
     gm_008_clavinet,
+};
+pub use strings::{
+    gm_041_violin, gm_042_viola, gm_043_cello, gm_044_contrabass, gm_045_tremolo_strings,
+    gm_046_pizzicato_strings, gm_047_orchestral_harp, gm_048_timpani,
 };
 
 use crate::{
@@ -192,10 +202,26 @@ pub enum GmPresetId {
     SynthBass1,
     /// GM Program 40: Synth Bass 2.
     SynthBass2,
+    /// GM Program 41: Violin.
+    Violin,
+    /// GM Program 42: Viola.
+    Viola,
+    /// GM Program 43: Cello.
+    Cello,
+    /// GM Program 44: Contrabass.
+    Contrabass,
+    /// GM Program 45: Tremolo Strings.
+    TremoloStrings,
+    /// GM Program 46: Pizzicato Strings.
+    PizzicatoStrings,
+    /// GM Program 47: Orchestral Harp.
+    OrchestralHarp,
+    /// GM Program 48: Timpani.
+    Timpani,
 }
 
 /// Complete catalog of all implemented General MIDI presets.
-pub const ALL_GM_PRESETS: [GmPresetId; 40] = [
+pub const ALL_GM_PRESETS: [GmPresetId; 48] = [
     GmPresetId::AcousticGrandPiano,
     GmPresetId::BrightAcousticPiano,
     GmPresetId::ElectricGrandPiano,
@@ -236,6 +262,14 @@ pub const ALL_GM_PRESETS: [GmPresetId; 40] = [
     GmPresetId::SlapBass2,
     GmPresetId::SynthBass1,
     GmPresetId::SynthBass2,
+    GmPresetId::Violin,
+    GmPresetId::Viola,
+    GmPresetId::Cello,
+    GmPresetId::Contrabass,
+    GmPresetId::TremoloStrings,
+    GmPresetId::PizzicatoStrings,
+    GmPresetId::OrchestralHarp,
+    GmPresetId::Timpani,
 ];
 
 impl GmPresetId {
@@ -282,6 +316,14 @@ impl GmPresetId {
             Self::SlapBass2 => 38,
             Self::SynthBass1 => 39,
             Self::SynthBass2 => 40,
+            Self::Violin => 41,
+            Self::Viola => 42,
+            Self::Cello => 43,
+            Self::Contrabass => 44,
+            Self::TremoloStrings => 45,
+            Self::PizzicatoStrings => 46,
+            Self::OrchestralHarp => 47,
+            Self::Timpani => 48,
         }
     }
 
@@ -328,6 +370,14 @@ impl GmPresetId {
             Self::SlapBass2 => "gm_038_slap_bass_2",
             Self::SynthBass1 => "gm_039_synth_bass_1",
             Self::SynthBass2 => "gm_040_synth_bass_2",
+            Self::Violin => "gm_041_violin",
+            Self::Viola => "gm_042_viola",
+            Self::Cello => "gm_043_cello",
+            Self::Contrabass => "gm_044_contrabass",
+            Self::TremoloStrings => "gm_045_tremolo_strings",
+            Self::PizzicatoStrings => "gm_046_pizzicato_strings",
+            Self::OrchestralHarp => "gm_047_orchestral_harp",
+            Self::Timpani => "gm_048_timpani",
         }
     }
 
@@ -416,6 +466,20 @@ impl GmPresetId {
             Self::SlapBass2 => gm_038_slap_bass_2(frequency_hz, velocity, frames, sample_rate),
             Self::SynthBass1 => gm_039_synth_bass_1(frequency_hz, velocity, frames, sample_rate),
             Self::SynthBass2 => gm_040_synth_bass_2(frequency_hz, velocity, frames, sample_rate),
+            Self::Violin => gm_041_violin(frequency_hz, velocity, frames, sample_rate),
+            Self::Viola => gm_042_viola(frequency_hz, velocity, frames, sample_rate),
+            Self::Cello => gm_043_cello(frequency_hz, velocity, frames, sample_rate),
+            Self::Contrabass => gm_044_contrabass(frequency_hz, velocity, frames, sample_rate),
+            Self::TremoloStrings => {
+                gm_045_tremolo_strings(frequency_hz, velocity, frames, sample_rate)
+            }
+            Self::PizzicatoStrings => {
+                gm_046_pizzicato_strings(frequency_hz, velocity, frames, sample_rate)
+            }
+            Self::OrchestralHarp => {
+                gm_047_orchestral_harp(frequency_hz, velocity, frames, sample_rate)
+            }
+            Self::Timpani => gm_048_timpani(frequency_hz, velocity, frames, sample_rate),
         }
     }
 }
@@ -803,6 +867,20 @@ mod tests {
                 GmPresetId::SlapBass2 => gm_038_slap_bass_2(pitch_hz, 0.8, frames, rate).unwrap(),
                 GmPresetId::SynthBass1 => gm_039_synth_bass_1(pitch_hz, 0.8, frames, rate).unwrap(),
                 GmPresetId::SynthBass2 => gm_040_synth_bass_2(pitch_hz, 0.8, frames, rate).unwrap(),
+                GmPresetId::Violin => gm_041_violin(pitch_hz, 0.8, frames, rate).unwrap(),
+                GmPresetId::Viola => gm_042_viola(pitch_hz, 0.8, frames, rate).unwrap(),
+                GmPresetId::Cello => gm_043_cello(pitch_hz, 0.8, frames, rate).unwrap(),
+                GmPresetId::Contrabass => gm_044_contrabass(pitch_hz, 0.8, frames, rate).unwrap(),
+                GmPresetId::TremoloStrings => {
+                    gm_045_tremolo_strings(pitch_hz, 0.8, frames, rate).unwrap()
+                }
+                GmPresetId::PizzicatoStrings => {
+                    gm_046_pizzicato_strings(pitch_hz, 0.8, frames, rate).unwrap()
+                }
+                GmPresetId::OrchestralHarp => {
+                    gm_047_orchestral_harp(pitch_hz, 0.8, frames, rate).unwrap()
+                }
+                GmPresetId::Timpani => gm_048_timpani(pitch_hz, 0.8, frames, rate).unwrap(),
             };
 
             let via_id = preset.render(pitch_hz, 0.8, frames, rate).unwrap();
@@ -864,7 +942,7 @@ mod tests {
         }
 
         assert_eq!(tested, ALL_GM_PRESETS.len());
-        assert_eq!(tested, 40);
+        assert_eq!(tested, 48);
     }
 
     #[test]
