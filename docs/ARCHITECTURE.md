@@ -732,6 +732,6 @@ field, while JSON `null` and malformed source bindings are structural errors.
 This field-specific rule preserves the existing distinction between Project
 Model retention, Savability, and selected Output dependency Renderability.
 The detailed model boundary and staged implementation plan are in
-[`H3G_MODEL_DESIGN.md`](H3G_MODEL_DESIGN.md). H.3g.1 is complete; H.3g.2–.9,
-H.3h, H.3i, Reader/Serializer/validation and Runtime lowering remain future
-work.
+[`H3G_MODEL_DESIGN.md`](H3G_MODEL_DESIGN.md). H.3g.1–.2 are complete;
+H.3g.3–.9, H.3h, H.3i, Reader/Serializer/validation and Runtime lowering
+remain future work.

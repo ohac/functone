@@ -1657,10 +1657,10 @@
 ### H.3g.1 — Graph Model design and boundary
 
 - The H.3g design record is `H3G_MODEL_DESIGN.md`. H.3g uses the nine stages
-  listed there; only H.3g.1 is complete. H.3g.2 reuses and reviews the
-  H.3c.5a/b `ParameterDefinition`/`ParameterConstraints` types rather than
-  introducing a duplicate Graph Parameter type. Graph Map integration belongs
-  to H.3g.7; the Project-wide GraphId Map belongs to H.3i.
+  listed there; H.3g.1 and H.3g.2 are complete. H.3g.2 reviewed and confirmed
+  direct reuse of the H.3c.5a/b `ParameterDefinition`/`ParameterConstraints`
+  types rather than introducing a duplicate Graph Parameter type. Graph Map
+  integration belongs to H.3g.7; the Project-wide GraphId Map belongs to H.3i.
 - Existing `PortType`/`AnalysisKind`, Typed IDs, Literal and Binding types are
   reused. The Model remains independent of the Operation Catalog and Runtime.
   Primitive Input multiplicity is a Primitive-only Single/ordered-Multiple

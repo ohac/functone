@@ -7,11 +7,12 @@ investigation. It is a design reference, not a second Project Format
 specification. `PROJECT_FORMAT.md`, `DECISIONS.md`, and the Operation Catalog
 remain authoritative for their respective contracts.
 
-H.3g.1 — Specification and Boundary Review is complete. H.3g.2 through
-H.3g.9 remain unstarted. H.3g, H.3h, H.3i, H.3 as a whole, and M5.1 remain
-incomplete. The next planned task is H.3g.2, Parameter Definition Reuse and
-Contract Review. No Production Graph, Node, or Port Definition types are
-implemented by this documentation step.
+H.3g.1 — Specification and Boundary Review and H.3g.2 — Parameter Definition
+Reuse and Contract Review are complete. H.3g.3 through H.3g.9 remain
+unstarted. H.3g, H.3h, H.3i, H.3 as a whole, and M5.1 remain incomplete.
+The next planned task is H.3g.3, Graph Input and Output Port Definitions. No
+Production Graph, Node, or Port Definition types are implemented by these
+review steps.
 
 ## Existing Project Model foundation
 
@@ -409,10 +410,90 @@ These are bounded implementation-design questions and do not block completion
 of H.3g.1. Keep them in this document unless the repository's general
 OPEN_QUESTIONS policy requires broader tracking.
 
+## H.3g.2 Parameter Definition reuse and contract review
+
+H.3g.2 reviewed the H.3c.5a/b implementation and reuses the existing
+`ParameterDefinition` and `ParameterConstraints` directly. No Graph-specific
+duplicate, wrapper, Map type or Production API is needed. In
+`crates/functone-project/src/model/parameter.rs`, `ParameterDefinition` has
+public fields `parameter_type: ParameterType`, `name: Option<String>`,
+`description: Option<String>`, `unit: Option<String>`,
+`constraints: ParameterConstraints`, and `default: Option<TypedLiteral>`.
+`ParameterDefinition::new(parameter_type)` sets metadata and default to
+`None`, and both bounds to `None`; it does not validate later edits. Both
+types derive `Debug`, `Clone`, `PartialEq`, and `Eq`; constraints additionally
+derive `Default` and expose `is_empty()`.
+
+The existing Project Format correspondence remains authoritative:
+`type` is required; `name`, `description`, `unit`, `constraints`, and `default`
+are optional. The Parameter ID belongs to the containing Map key. Canonical
+serialization omits absent metadata/default and empty constraints, while
+retaining explicitly empty metadata strings. The Model preserves `None`
+separately from typed zero, `false`, empty string and empty array; it supplies
+no implicit type-based default. A Parameter default is a direct
+`TypedLiteral`, not a `StaticBinding`: it cannot refer to another Parameter or
+use a NoteField. Bindings are separately owned values that may retain a
+`ParameterId` without owning or resolving its definition.
+
+`TypedLiteral::matches_type()` checks structural value/type correspondence,
+including exact enum membership and recursive array element compatibility.
+It does not resolve typed references or enforce numeric ranges, constraints,
+runtime bounds, or other semantic rules. A known typed default mismatch can
+remain in this mutable Rust Model and is detectable with `matches_type()`, but
+Project Format classifies that mismatch as Structural Error and does not
+consider it normally savable. This distinction does not change G.2's formal
+Readable/Representable/Savable states. No Reader, Serializer, Validator,
+Default evaluation, or constraint application was added.
+
+`ParameterConstraints` owns optional inclusive `min` and `max` as
+`Option<TypedLiteral>`. The Project Format allows these bounds for ordered
+numeric Parameter Types and requires their literal types to correspond to
+the declared type. Wrong-typed or non-numeric specified bounds are structural
+errors; correctly typed reversed bounds (`min > max`) and Defaults or
+Arguments outside a valid range are semantic errors. The Model retains
+representable mismatched, non-numeric, reversed, or out-of-range data without
+repair. `is_empty()` reports only whether both bound fields are `None`; it
+does not determine whether the constraints are applicable or valid. Metadata,
+bounds and defaults participate in derived Model equality and owned Clone.
+No clamping, reordering, deletion, or type-change conversion occurs.
+
+### P01–P14 coverage review
+
+| ID | Result | Evidence and scope |
+|---|---|---|
+| P01 | Covered | `parameter_definition_new_is_const_and_initializes_all_optional_fields` checks the constructor over all 20 Parameter Types. |
+| P02 | Covered | `parameter_definition_public_fields_retain_metadata_and_authored_values` checks `None` versus empty and retains whitespace, line breaks, Unicode and normalization forms. |
+| P03 | Covered | `parameter_definition_accepts_all_typed_literal_variants_as_authored_defaults` checks omission against typed zero, `false`, empty String, empty Array and signed floating zero. |
+| P04 | Covered | The same test checks a representative matching Default for every Parameter Type; `typed_literal_matches_exactly_one_of_all_twenty_parameter_types` verifies exact typed matching. |
+| P05 | Covered | `parameter_definition_type_edits_preserve_incompatible_authored_data` and `parameter_definition_preserves_structurally_and_semantically_invalid_states` retain mismatches; `matches_type()` reports incompatibility. |
+| P06 | Covered | `parameter_constraints_default_and_empty_state_depend_only_on_bounds` and `parameter_definition_reuses_constraints_in_all_four_bound_states` cover empty, min-only, max-only and both-bound states. |
+| P07 | Covered | `parameter_constraints_preserve_inconsistent_bounds_and_model_equality` and `parameter_definition_preserves_structurally_and_semantically_invalid_states` cover reversed, wrong-typed, non-numeric and out-of-range representable data. |
+| P08 | Covered | `parameter_constraints_clone_keeps_owned_bounds_independent` and `parameter_definition_clone_copies_owned_fields_independently` edit Clone-owned values and check the original. |
+| P09 | Covered | `parameter_definition_equality_includes_each_field_and_authored_order` and the constraints equality test check field identity, authored enum order and signed zero. |
+| P10 | Supplemented | `parameter_definition_ids_and_bindings_remain_independent` in `tests/parameter_definition_contract.rs` places equal Definitions under distinct `ParameterId` keys; no ID is embedded in the value. |
+| P11 | Supplemented | The same public-API integration test holds `StaticBinding::Parameter` separately from the corresponding Definition values and confirms distinct references remain distinct. |
+| P12 | Covered | `static_binding_has_three_explicit_kinds_and_accepts_contextual_values` retains a lexically valid missing Parameter ID; binding equality tests compare its ID payload. |
+| P13 | Supplemented | The integration test removes one Map entry and asserts the existing Binding still carries its ID while the other Definition remains. |
+| P14 | Supplemented | The integration test changes one Definition's declared type, confirms its old Default remains and mismatches via `matches_type()`, and verifies both external Bindings remain unchanged. |
+
+The single added public-API integration test fills the Map/Definition/Binding
+composition gap across P10, P11, P13 and P14; it does not introduce a
+temporary Graph type. Existing Unit Tests were sufficient for P01–P09 and
+P12, so no duplicate boundary tests were added. Full graph-map integration,
+Graph-scoped binding behavior and final cross-model composition remain for
+H.3g.7/H.3g.9.
+
+The review found no H.3g.2-blocking Model defect or Project Format conflict.
+No Production code, value specification, Cargo manifest or dependency changed.
+H.3g.2 is complete; H.3g.3 owns the still-open U01 Graph Input Default
+storage decision. U02 remains with H.3g.6 and U03 with H.3g.4. The known
+`Envelope::value_at` Runtime interpolation issue remains unresolved.
+
 ## Verification boundaries
 
-H.3g.1 verifies the specification and design boundary only. It does not claim
-that Graph Model code, Reader, Serializer, Schema, Semantic Validation,
-Runtime Lowering, Resolver, or Graph execution exists. The H.3g.9 completion
-criteria in the roadmap remain future acceptance criteria; they are not
-achieved by this design record.
+H.3g.1 and H.3g.2 verify specification, existing Model contracts and
+Parameter ID/Binding composition only. They do not claim that Graph Model
+code, Reader, Serializer, Schema, Semantic Validation, Runtime Lowering,
+Resolver, or Graph execution exists. The H.3g.9 completion criteria in the
+roadmap remain future acceptance criteria; they are not achieved by these
+review records.

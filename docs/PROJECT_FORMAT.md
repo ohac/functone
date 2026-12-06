@@ -4342,9 +4342,11 @@ Control value models; the completion record is in
 [`H3F_COMPLETION.md`](H3F_COMPLETION.md). H.3g.1 documents the Graph Model
 design and boundary plan in [`H3G_MODEL_DESIGN.md`](H3G_MODEL_DESIGN.md), and
 clarifies that Graph Output `source` may be omitted as a saveable semantic
-incompleteness. H.3g.2–H.3g.9 and H.3h–H.3i remain unimplemented. Reader,
-Serializer, validation, Asset resolution, Control lowering, and Runtime
-expansion remain later work.
+incompleteness. H.3g.2 reviewed and confirmed reuse of the existing Graph
+Parameter Definition and Constraints Model without Production changes.
+H.3g.3–H.3g.9 and H.3h–H.3i remain unimplemented. Reader, Serializer,
+validation, Asset resolution, Control lowering, and Runtime expansion remain
+later work.
 The existing core, DSP and sequence crates currently expose component-local
 error enums and `Result` failures (for example `GraphError`, `AnalysisError`,
 `WavError`, `TempoError` and `SequenceError`); they do not provide this shared
