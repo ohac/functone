@@ -102,6 +102,11 @@
 //!   [`gm_123_seashore`], [`gm_124_bird_tweet`],
 //!   [`gm_125_telephone_ring`], [`gm_126_helicopter`],
 //!   [`gm_127_applause`], [`gm_128_gunshot`]
+//! - **Drum Kit (Channel 10) — Series 1 (Notes 35–42)**:
+//!   [`gm_perc_035_acoustic_bass_drum`], [`gm_perc_036_bass_drum_1`],
+//!   [`gm_perc_037_side_stick`], [`gm_perc_038_acoustic_snare`],
+//!   [`gm_perc_039_hand_clap`], [`gm_perc_040_electric_snare`],
+//!   [`gm_perc_041_low_floor_tom`], [`gm_perc_042_closed_hi_hat`]
 
 mod bass;
 mod brass;
@@ -110,6 +115,7 @@ mod ensemble;
 mod ethnic;
 mod guitar;
 mod organ;
+mod percussion;
 mod percussive;
 mod piano;
 mod pipe;
@@ -150,6 +156,11 @@ pub use guitar::{
 pub use organ::{
     gm_017_drawbar_organ, gm_018_percussive_organ, gm_019_rock_organ, gm_020_church_organ,
     gm_021_reed_organ, gm_022_accordion, gm_023_harmonica, gm_024_tango_accordion,
+};
+pub use percussion::{
+    gm_perc_035_acoustic_bass_drum, gm_perc_036_bass_drum_1, gm_perc_037_side_stick,
+    gm_perc_038_acoustic_snare, gm_perc_039_hand_clap, gm_perc_040_electric_snare,
+    gm_perc_041_low_floor_tom, gm_perc_042_closed_hi_hat,
 };
 pub use percussive::{
     gm_113_tinkle_bell, gm_114_agogo, gm_115_steel_drums, gm_116_woodblock, gm_117_taiko_drum,
@@ -1093,6 +1104,89 @@ impl GmPresetId {
     }
 }
 
+/// Enumerates every built-in General MIDI Level 1 Drum Kit (Channel 10)
+/// percussion preset currently implemented.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+pub enum GmPercussionId {
+    /// GM Drum Note 35: Acoustic Bass Drum.
+    AcousticBassDrum,
+    /// GM Drum Note 36: Bass Drum 1.
+    BassDrum1,
+    /// GM Drum Note 37: Side Stick.
+    SideStick,
+    /// GM Drum Note 38: Acoustic Snare.
+    AcousticSnare,
+    /// GM Drum Note 39: Hand Clap.
+    HandClap,
+    /// GM Drum Note 40: Electric Snare.
+    ElectricSnare,
+    /// GM Drum Note 41: Low Floor Tom.
+    LowFloorTom,
+    /// GM Drum Note 42: Closed Hi-Hat.
+    ClosedHiHat,
+}
+
+/// Complete catalog of all implemented General MIDI Drum Kit percussion presets.
+pub const ALL_GM_PERCUSSION_PRESETS: [GmPercussionId; 8] = [
+    GmPercussionId::AcousticBassDrum,
+    GmPercussionId::BassDrum1,
+    GmPercussionId::SideStick,
+    GmPercussionId::AcousticSnare,
+    GmPercussionId::HandClap,
+    GmPercussionId::ElectricSnare,
+    GmPercussionId::LowFloorTom,
+    GmPercussionId::ClosedHiHat,
+];
+
+impl GmPercussionId {
+    /// Standard MIDI Channel 10 note number (`35..=81`).
+    pub const fn note_number(self) -> u8 {
+        match self {
+            Self::AcousticBassDrum => 35,
+            Self::BassDrum1 => 36,
+            Self::SideStick => 37,
+            Self::AcousticSnare => 38,
+            Self::HandClap => 39,
+            Self::ElectricSnare => 40,
+            Self::LowFloorTom => 41,
+            Self::ClosedHiHat => 42,
+        }
+    }
+
+    /// Stable snake_case identifier matching the corresponding function in [`self`].
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::AcousticBassDrum => "gm_perc_035_acoustic_bass_drum",
+            Self::BassDrum1 => "gm_perc_036_bass_drum_1",
+            Self::SideStick => "gm_perc_037_side_stick",
+            Self::AcousticSnare => "gm_perc_038_acoustic_snare",
+            Self::HandClap => "gm_perc_039_hand_clap",
+            Self::ElectricSnare => "gm_perc_040_electric_snare",
+            Self::LowFloorTom => "gm_perc_041_low_floor_tom",
+            Self::ClosedHiHat => "gm_perc_042_closed_hi_hat",
+        }
+    }
+
+    /// Renders this GM percussion preset into a mono [`AudioBuffer`].
+    pub fn render(
+        self,
+        velocity: f64,
+        frames: FrameCount,
+        sample_rate: SampleRate,
+    ) -> Result<AudioBuffer, GmPresetError> {
+        match self {
+            Self::AcousticBassDrum => gm_perc_035_acoustic_bass_drum(velocity, frames, sample_rate),
+            Self::BassDrum1 => gm_perc_036_bass_drum_1(velocity, frames, sample_rate),
+            Self::SideStick => gm_perc_037_side_stick(velocity, frames, sample_rate),
+            Self::AcousticSnare => gm_perc_038_acoustic_snare(velocity, frames, sample_rate),
+            Self::HandClap => gm_perc_039_hand_clap(velocity, frames, sample_rate),
+            Self::ElectricSnare => gm_perc_040_electric_snare(velocity, frames, sample_rate),
+            Self::LowFloorTom => gm_perc_041_low_floor_tom(velocity, frames, sample_rate),
+            Self::ClosedHiHat => gm_perc_042_closed_hi_hat(velocity, frames, sample_rate),
+        }
+    }
+}
+
 pub(super) fn validate_note(
     frequency_hz: f64,
     velocity: f64,
@@ -1703,6 +1797,134 @@ mod tests {
 
             for &vel in &velocities {
                 let buf = preset.render(pitch_hz, vel, frames, rate).unwrap();
+                let cur_rms = rms(&buf);
+                let cur_peak = peak(&buf);
+
+                if vel == 0.0 {
+                    assert_eq!(cur_rms, 0.0, "{} velocity 0 RMS", preset.name());
+                    assert_eq!(cur_peak, 0.0, "{} velocity 0 peak", preset.name());
+                } else {
+                    assert!(
+                        cur_rms > prev_rms,
+                        "{}: expected RMS to increase with velocity ({vel}): prev={prev_rms}, cur={cur_rms}",
+                        preset.name()
+                    );
+                    assert!(
+                        cur_peak > prev_peak,
+                        "{}: expected peak to increase with velocity ({vel}): prev={prev_peak}, cur={cur_peak}",
+                        preset.name()
+                    );
+                }
+                prev_rms = cur_rms;
+                prev_peak = cur_peak;
+            }
+        }
+    }
+
+    #[test]
+    fn all_gm_percussion_presets_render_non_silent_finite_audio_and_validate_inputs() {
+        let rate = sample_rate();
+        let frames = FrameCount::new(12_000); // 250 ms
+
+        let mut seen_notes = BTreeSet::new();
+        let mut seen_names = BTreeSet::new();
+        let mut tested = 0_usize;
+
+        for &preset in &ALL_GM_PERCUSSION_PRESETS {
+            assert!(
+                seen_notes.insert(preset.note_number()),
+                "duplicate GM percussion note number: {}",
+                preset.note_number()
+            );
+            assert!(
+                seen_names.insert(preset.name()),
+                "duplicate GM percussion name: {}",
+                preset.name()
+            );
+
+            let direct = match preset {
+                GmPercussionId::AcousticBassDrum => {
+                    gm_perc_035_acoustic_bass_drum(0.8, frames, rate).unwrap()
+                }
+                GmPercussionId::BassDrum1 => gm_perc_036_bass_drum_1(0.8, frames, rate).unwrap(),
+                GmPercussionId::SideStick => gm_perc_037_side_stick(0.8, frames, rate).unwrap(),
+                GmPercussionId::AcousticSnare => {
+                    gm_perc_038_acoustic_snare(0.8, frames, rate).unwrap()
+                }
+                GmPercussionId::HandClap => gm_perc_039_hand_clap(0.8, frames, rate).unwrap(),
+                GmPercussionId::ElectricSnare => {
+                    gm_perc_040_electric_snare(0.8, frames, rate).unwrap()
+                }
+                GmPercussionId::LowFloorTom => {
+                    gm_perc_041_low_floor_tom(0.8, frames, rate).unwrap()
+                }
+                GmPercussionId::ClosedHiHat => {
+                    gm_perc_042_closed_hi_hat(0.8, frames, rate).unwrap()
+                }
+            };
+
+            let via_id = preset.render(0.8, frames, rate).unwrap();
+            assert_eq!(direct, via_id, "percussion {}", preset.name());
+            assert_eq!(direct.channel_count(), 1, "percussion {}", preset.name());
+            assert_eq!(direct.frame_count(), 12_000, "percussion {}", preset.name());
+
+            let ch = direct.channel(0).unwrap();
+            assert!(
+                ch.iter().all(|s| s.to_f64().is_finite()),
+                "non-finite sample in {}",
+                preset.name()
+            );
+            assert!(
+                ch.iter().any(|&s| s != Sample::SILENCE),
+                "percussion {} produced pure silence",
+                preset.name()
+            );
+
+            let zero_vel = preset.render(0.0, frames, rate).unwrap();
+            assert!(
+                zero_vel
+                    .channel(0)
+                    .unwrap()
+                    .iter()
+                    .all(|&s| s == Sample::SILENCE),
+                "velocity 0.0 must be silent for {}",
+                preset.name()
+            );
+            let empty = preset.render(0.8, FrameCount::new(0), rate).unwrap();
+            assert_eq!(empty.frame_count(), 0);
+
+            assert_eq!(
+                preset.render(-0.1, frames, rate),
+                Err(GmPresetError::InvalidVelocity)
+            );
+            assert_eq!(
+                preset.render(1.1, frames, rate),
+                Err(GmPresetError::InvalidVelocity)
+            );
+            assert_eq!(
+                preset.render(f64::NAN, frames, rate),
+                Err(GmPresetError::InvalidVelocity)
+            );
+
+            tested += 1;
+        }
+
+        assert_eq!(tested, ALL_GM_PERCUSSION_PRESETS.len());
+        assert_eq!(tested, 8);
+    }
+
+    #[test]
+    fn all_gm_percussion_presets_scale_amplitude_monotonically_with_velocity() {
+        let rate = sample_rate();
+        let frames = FrameCount::new(9_600); // 200 ms
+        let velocities = [0.0, 0.25, 0.5, 0.75, 1.0];
+
+        for &preset in &ALL_GM_PERCUSSION_PRESETS {
+            let mut prev_rms = -1.0_f64;
+            let mut prev_peak = -1.0_f64;
+
+            for &vel in &velocities {
+                let buf = preset.render(vel, frames, rate).unwrap();
                 let cur_rms = rms(&buf);
                 let cur_peak = peak(&buf);
 
