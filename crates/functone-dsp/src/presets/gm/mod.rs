@@ -66,6 +66,10 @@
 //!   [`gm_060_muted_trumpet`], [`gm_061_french_horn`],
 //!   [`gm_062_brass_section`], [`gm_063_synth_brass_1`],
 //!   [`gm_064_synth_brass_2`]
+//! - **Series 9 — Reed family (Programs 65–72)**:
+//!   [`gm_065_soprano_sax`], [`gm_066_alto_sax`], [`gm_067_tenor_sax`],
+//!   [`gm_068_baritone_sax`], [`gm_069_oboe`], [`gm_070_english_horn`],
+//!   [`gm_071_bassoon`], [`gm_072_clarinet`]
 
 mod bass;
 mod brass;
@@ -74,6 +78,7 @@ mod ensemble;
 mod guitar;
 mod organ;
 mod piano;
+mod reed;
 mod strings;
 
 pub use bass::{
@@ -107,6 +112,10 @@ pub use piano::{
     gm_001_acoustic_grand_piano, gm_002_bright_acoustic_piano, gm_003_electric_grand_piano,
     gm_004_honky_tonk_piano, gm_005_electric_piano_1, gm_006_electric_piano_2, gm_007_harpsichord,
     gm_008_clavinet,
+};
+pub use reed::{
+    gm_065_soprano_sax, gm_066_alto_sax, gm_067_tenor_sax, gm_068_baritone_sax, gm_069_oboe,
+    gm_070_english_horn, gm_071_bassoon, gm_072_clarinet,
 };
 pub use strings::{
     gm_041_violin, gm_042_viola, gm_043_cello, gm_044_contrabass, gm_045_tremolo_strings,
@@ -271,10 +280,26 @@ pub enum GmPresetId {
     SynthBrass1,
     /// GM Program 64: Synth Brass 2.
     SynthBrass2,
+    /// GM Program 65: Soprano Sax.
+    SopranoSax,
+    /// GM Program 66: Alto Sax.
+    AltoSax,
+    /// GM Program 67: Tenor Sax.
+    TenorSax,
+    /// GM Program 68: Baritone Sax.
+    BaritoneSax,
+    /// GM Program 69: Oboe.
+    Oboe,
+    /// GM Program 70: English Horn.
+    EnglishHorn,
+    /// GM Program 71: Bassoon.
+    Bassoon,
+    /// GM Program 72: Clarinet.
+    Clarinet,
 }
 
 /// Complete catalog of all implemented General MIDI presets.
-pub const ALL_GM_PRESETS: [GmPresetId; 64] = [
+pub const ALL_GM_PRESETS: [GmPresetId; 72] = [
     GmPresetId::AcousticGrandPiano,
     GmPresetId::BrightAcousticPiano,
     GmPresetId::ElectricGrandPiano,
@@ -339,6 +364,14 @@ pub const ALL_GM_PRESETS: [GmPresetId; 64] = [
     GmPresetId::BrassSection,
     GmPresetId::SynthBrass1,
     GmPresetId::SynthBrass2,
+    GmPresetId::SopranoSax,
+    GmPresetId::AltoSax,
+    GmPresetId::TenorSax,
+    GmPresetId::BaritoneSax,
+    GmPresetId::Oboe,
+    GmPresetId::EnglishHorn,
+    GmPresetId::Bassoon,
+    GmPresetId::Clarinet,
 ];
 
 impl GmPresetId {
@@ -409,6 +442,14 @@ impl GmPresetId {
             Self::BrassSection => 62,
             Self::SynthBrass1 => 63,
             Self::SynthBrass2 => 64,
+            Self::SopranoSax => 65,
+            Self::AltoSax => 66,
+            Self::TenorSax => 67,
+            Self::BaritoneSax => 68,
+            Self::Oboe => 69,
+            Self::EnglishHorn => 70,
+            Self::Bassoon => 71,
+            Self::Clarinet => 72,
         }
     }
 
@@ -479,6 +520,14 @@ impl GmPresetId {
             Self::BrassSection => "gm_062_brass_section",
             Self::SynthBrass1 => "gm_063_synth_brass_1",
             Self::SynthBrass2 => "gm_064_synth_brass_2",
+            Self::SopranoSax => "gm_065_soprano_sax",
+            Self::AltoSax => "gm_066_alto_sax",
+            Self::TenorSax => "gm_067_tenor_sax",
+            Self::BaritoneSax => "gm_068_baritone_sax",
+            Self::Oboe => "gm_069_oboe",
+            Self::EnglishHorn => "gm_070_english_horn",
+            Self::Bassoon => "gm_071_bassoon",
+            Self::Clarinet => "gm_072_clarinet",
         }
     }
 
@@ -605,6 +654,14 @@ impl GmPresetId {
             Self::BrassSection => gm_062_brass_section(frequency_hz, velocity, frames, sample_rate),
             Self::SynthBrass1 => gm_063_synth_brass_1(frequency_hz, velocity, frames, sample_rate),
             Self::SynthBrass2 => gm_064_synth_brass_2(frequency_hz, velocity, frames, sample_rate),
+            Self::SopranoSax => gm_065_soprano_sax(frequency_hz, velocity, frames, sample_rate),
+            Self::AltoSax => gm_066_alto_sax(frequency_hz, velocity, frames, sample_rate),
+            Self::TenorSax => gm_067_tenor_sax(frequency_hz, velocity, frames, sample_rate),
+            Self::BaritoneSax => gm_068_baritone_sax(frequency_hz, velocity, frames, sample_rate),
+            Self::Oboe => gm_069_oboe(frequency_hz, velocity, frames, sample_rate),
+            Self::EnglishHorn => gm_070_english_horn(frequency_hz, velocity, frames, sample_rate),
+            Self::Bassoon => gm_071_bassoon(frequency_hz, velocity, frames, sample_rate),
+            Self::Clarinet => gm_072_clarinet(frequency_hz, velocity, frames, sample_rate),
         }
     }
 }
@@ -1040,6 +1097,18 @@ mod tests {
                 GmPresetId::SynthBrass2 => {
                     gm_064_synth_brass_2(pitch_hz, 0.8, frames, rate).unwrap()
                 }
+                GmPresetId::SopranoSax => gm_065_soprano_sax(pitch_hz, 0.8, frames, rate).unwrap(),
+                GmPresetId::AltoSax => gm_066_alto_sax(pitch_hz, 0.8, frames, rate).unwrap(),
+                GmPresetId::TenorSax => gm_067_tenor_sax(pitch_hz, 0.8, frames, rate).unwrap(),
+                GmPresetId::BaritoneSax => {
+                    gm_068_baritone_sax(pitch_hz, 0.8, frames, rate).unwrap()
+                }
+                GmPresetId::Oboe => gm_069_oboe(pitch_hz, 0.8, frames, rate).unwrap(),
+                GmPresetId::EnglishHorn => {
+                    gm_070_english_horn(pitch_hz, 0.8, frames, rate).unwrap()
+                }
+                GmPresetId::Bassoon => gm_071_bassoon(pitch_hz, 0.8, frames, rate).unwrap(),
+                GmPresetId::Clarinet => gm_072_clarinet(pitch_hz, 0.8, frames, rate).unwrap(),
             };
 
             let via_id = preset.render(pitch_hz, 0.8, frames, rate).unwrap();
@@ -1101,7 +1170,7 @@ mod tests {
         }
 
         assert_eq!(tested, ALL_GM_PRESETS.len());
-        assert_eq!(tested, 64);
+        assert_eq!(tested, 72);
     }
 
     #[test]
