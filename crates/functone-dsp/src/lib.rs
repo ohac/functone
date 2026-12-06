@@ -25,6 +25,7 @@ pub mod harmonic_stack;
 pub mod impulse_atom;
 pub mod inharmonic_additive;
 pub mod karplus_strong;
+pub mod modal_plate;
 pub mod modulated_delay;
 pub mod noise_band;
 pub mod paul_stretch;
@@ -70,6 +71,7 @@ pub use inharmonic_additive::{
     InharmonicAdditiveError, InharmonicAdditiveSpec, inharmonic_additive,
 };
 pub use karplus_strong::{KarplusStrongError, KarplusStrongSpec, karplus_strong};
+pub use modal_plate::{MAX_MODAL_PLATE_MODES, ModalPlateError, ModalPlateSpec, modal_plate};
 pub use modulated_delay::{ModulatedDelayError, ModulatedDelaySpec, modulated_delay};
 pub use noise_band::{NoiseBandError, NoiseBandSpec, noise_band};
 pub use paul_stretch::{PaulStretchError, PaulStretchSpec, paul_stretch};
@@ -496,6 +498,8 @@ pub enum AudioOp {
     KarplusStrong(KarplusStrongSpec),
     /// Bowed-string waveguide mono synthesizer.
     BowedString(BowedStringSpec),
+    /// Circular metal plate physical-modeling mono synthesizer.
+    ModalPlate(ModalPlateSpec),
     /// Band-limited, exponentially decaying mono noise atom.
     NoiseBand(NoiseBandSpec),
     /// Rosenberg-model glottal flow pulse train mono source.
@@ -726,6 +730,19 @@ fn op_key(op: &AudioOp, rate: SampleRate) -> (&'static str, Vec<u8>) {
             p.extend_from_slice(&s.frames.get().to_le_bytes());
             p.extend_from_slice(&s.sample_rate.get().to_le_bytes());
             "dsp.bowed-string.waveguide.v1"
+        }
+        AudioOp::ModalPlate(s) => {
+            p.extend_from_slice(&s.base_frequency_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&(s.mode_count as u64).to_le_bytes());
+            p.extend_from_slice(&s.decay_seconds.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.damping.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.hardness.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.bloom.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.seed.to_le_bytes());
+            p.extend_from_slice(&s.amplitude.raw().to_le_bytes());
+            p.extend_from_slice(&s.frames.get().to_le_bytes());
+            p.extend_from_slice(&s.sample_rate.get().to_le_bytes());
+            "dsp.modal-plate.v1"
         }
         AudioOp::NoiseBand(s) => {
             p.extend_from_slice(&s.center_frequency_hz.to_bits().to_le_bytes());
@@ -1128,6 +1145,7 @@ impl AudioGraph {
             | AudioOp::VibratoAtom(_)
             | AudioOp::KarplusStrong(_)
             | AudioOp::BowedString(_)
+            | AudioOp::ModalPlate(_)
             | AudioOp::NoiseBand(_)
             | AudioOp::GlottalPulse(_)
             | AudioOp::GlottalPulseLf(_)
@@ -1275,6 +1293,7 @@ impl AudioGraph {
             | AudioOp::VibratoAtom(_)
             | AudioOp::KarplusStrong(_)
             | AudioOp::BowedString(_)
+            | AudioOp::ModalPlate(_)
             | AudioOp::NoiseBand(_)
             | AudioOp::GlottalPulse(_)
             | AudioOp::GlottalPulseLf(_)
@@ -1548,6 +1567,7 @@ impl AudioGraph {
                     AudioOp::VibratoAtom(spec) => spec.sample_rate,
                     AudioOp::KarplusStrong(spec) => spec.sample_rate,
                     AudioOp::BowedString(spec) => spec.sample_rate,
+                    AudioOp::ModalPlate(spec) => spec.sample_rate,
                     AudioOp::NoiseBand(spec) => spec.sample_rate,
                     AudioOp::GlottalPulse(spec) => spec.sample_rate,
                     AudioOp::GlottalPulseLf(spec) => spec.sample_rate,
@@ -1749,6 +1769,10 @@ fn render_audio_node(op: &AudioOp, args: &[SignalValue]) -> Result<PositionedAud
         ),
         AudioOp::BowedString(spec) => positioned(
             bowed_string(*spec).map_err(|_| GraphError::RenderFailure)?,
+            FramePosition::new(0),
+        ),
+        AudioOp::ModalPlate(spec) => positioned(
+            modal_plate(*spec).map_err(|_| GraphError::RenderFailure)?,
             FramePosition::new(0),
         ),
         AudioOp::NoiseBand(spec) => positioned(
