@@ -83,6 +83,12 @@ independence, clone/edit independence, and that changing or removing a
 Definition does not mutate references. No Runtime resolution, semantic
 validation, time conversion, lowering, or rendering is performed.
 
+The final assertion review also checks Control incompatibility with both
+`AssetRef` and `F64`, compares original Control values and Bindings after
+changing a cloned sample rate, asserts each edited Asset/Control field's
+resulting value, and verifies both Definition maps against retained reference
+IDs after deletion.
+
 | Coverage | Result | Evidence |
 |---|---|---|
 | AC01–AC08: public construction, Asset map, identity, references and type fit | Pass | Integration test Asset map and AssetRef assertions |

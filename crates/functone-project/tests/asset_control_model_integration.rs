@@ -89,6 +89,20 @@ fn asset_and_control_models_compose_without_runtime_resolution() {
         assets[&"guitar".parse::<AssetId>().unwrap()],
         assets[&"guitar_take2".parse::<AssetId>().unwrap()]
     );
+    let (
+        AssetDefinition::Audio {
+            path: guitar_path,
+            file_hash: guitar_hash,
+            ..
+        },
+        AssetDefinition::Audio {
+            path: take2_path,
+            file_hash: take2_hash,
+            ..
+        },
+    ) = (&guitar, &guitar_take2);
+    assert_ne!(guitar_path, take2_path);
+    assert_eq!(guitar_hash, take2_hash);
     assert!(matches!(
         &assets[&"kick".parse::<AssetId>().unwrap()],
         AssetDefinition::Audio {
@@ -348,11 +362,7 @@ fn asset_and_control_models_compose_without_runtime_resolution() {
         tempo_map: Some(alternate_tempo.clone()),
     };
     assert_ne!(missing_tempo, project_defaults.tempo_map.clone().unwrap());
-    let settings_clone = ProjectSettings {
-        sample_rate: 96_000,
-    };
     assert_eq!(project_settings.sample_rate, 48_000);
-    assert_eq!(settings_clone.sample_rate, 96_000);
     let tuning_id: TuningId = "equal_like".parse().unwrap();
     let mut tunings = BTreeMap::new();
     tunings.insert(
@@ -418,7 +428,9 @@ fn asset_and_control_models_compose_without_runtime_resolution() {
         overflow_samples.clone(),
         empty_samples.clone(),
     ];
-    let control_bindings: Vec<StaticBinding> = controls.into_iter().map(control_binding).collect();
+    let controls_before_settings_edit = controls.clone();
+    let control_bindings: Vec<StaticBinding> =
+        controls.iter().cloned().map(control_binding).collect();
     let control_type = ParameterType::Builtin(BuiltinType::ControlDefinition);
     for binding in &control_bindings {
         let literal = match binding {
@@ -427,6 +439,7 @@ fn asset_and_control_models_compose_without_runtime_resolution() {
         };
         assert!(literal.matches_type(&control_type));
         assert!(!literal.matches_type(&ParameterType::AssetRef));
+        assert!(!literal.matches_type(&ParameterType::F64));
     }
     for (binding, expected) in control_bindings.iter().zip([
         &gain,
@@ -557,9 +570,13 @@ fn asset_and_control_models_compose_without_runtime_resolution() {
         ..
     } = assets_clone.get_mut("guitar").unwrap();
     name.as_mut().unwrap().push_str(" edited");
+    assert_eq!(name.as_deref(), Some("Guitar edited"));
     *path = AssetPath::new("assets/guitar_edited.wav").unwrap();
+    assert_eq!(path.as_str(), "assets/guitar_edited.wav");
     assert_eq!(*file_hash, Some(h1));
-    *file_hash = Some(FileHash::from_bytes([0x55; 32]));
+    let edited_hash = FileHash::from_bytes([0x55; 32]);
+    *file_hash = Some(edited_hash);
+    assert_eq!(*file_hash, Some(edited_hash));
     assert_eq!(assets[&"guitar".parse::<AssetId>().unwrap()], guitar);
     assert_eq!(assets[&"guitar_alias".parse::<AssetId>().unwrap()], guitar);
     assert_eq!(
@@ -568,8 +585,18 @@ fn asset_and_control_models_compose_without_runtime_resolution() {
     );
     assert_ne!(assets_clone[&"guitar".parse::<AssetId>().unwrap()], guitar);
     assets_clone.remove("guitar");
-    assert!(matches!(ref_a, TypedLiteral::AssetRef(ref id) if id.as_str() == "guitar"));
+    assert!(assets.contains_key("guitar"));
     assert!(!assets_clone.contains_key("guitar"));
+    assert!(matches!(
+        &asset_bindings[0],
+        StaticBinding::Literal(LiteralValue::Typed(TypedLiteral::AssetRef(id)))
+            if id.as_str() == "guitar" && assets.contains_key(id.as_str())
+    ));
+    assert!(matches!(
+        &asset_bindings[3],
+        StaticBinding::Literal(LiteralValue::Typed(TypedLiteral::AssetRef(id)))
+            if id.as_str() == "missing_audio" && !assets_clone.contains_key(id.as_str())
+    ));
 
     let original_bindings = control_bindings.clone();
     let mut edited_bindings = control_bindings.clone();
@@ -602,23 +629,100 @@ fn asset_and_control_models_compose_without_runtime_resolution() {
     assert_eq!(control_bindings, original_bindings);
     assert_ne!(edited_bindings, original_bindings);
     assert_eq!(
-        control_from_binding(&original_bindings[0]),
-        &ControlDefinition::Constant {
-            value: finite(0.75)
+        control_from_binding(&edited_bindings[0]),
+        &ControlDefinition::Constant { value: finite(0.5) }
+    );
+    assert_eq!(
+        control_from_binding(&edited_bindings[1]),
+        &ControlDefinition::Curve(ControlCurve::Frame {
+            points: vec![
+                ControlPoint {
+                    at: 0,
+                    value: finite(0.25),
+                    interpolation: ControlInterpolation::Linear,
+                },
+                ControlPoint {
+                    at: 240,
+                    value: finite(1.0),
+                    interpolation: ControlInterpolation::Linear,
+                },
+                ControlPoint {
+                    at: 960,
+                    value: finite(0.75),
+                    interpolation: ControlInterpolation::Step,
+                },
+            ],
+        })
+    );
+    assert_eq!(
+        control_from_binding(&edited_bindings[2]),
+        &ControlDefinition::Curve(ControlCurve::Seconds {
+            points: vec![
+                ControlPoint {
+                    at: rational(0, 1),
+                    value: finite(1.0),
+                    interpolation: ControlInterpolation::Step,
+                },
+                ControlPoint {
+                    at: rational(1, 2),
+                    value: finite(1.0),
+                    interpolation: ControlInterpolation::Linear,
+                },
+                ControlPoint {
+                    at: rational(1, 1),
+                    value: finite(0.0),
+                    interpolation: ControlInterpolation::Linear,
+                },
+                ControlPoint {
+                    at: rational(2, 1),
+                    value: finite(0.25),
+                    interpolation: ControlInterpolation::Step,
+                },
+            ],
+        })
+    );
+    assert_eq!(
+        control_from_binding(&edited_bindings[3]),
+        &ControlDefinition::Curve(ControlCurve::Beat {
+            tempo_map: alternate_tempo.clone(),
+            points: match &phrase_gain {
+                ControlDefinition::Curve(ControlCurve::Beat { points, .. }) => points.clone(),
+                _ => unreachable!(),
+            },
+        })
+    );
+    assert_eq!(
+        control_from_binding(&edited_bindings[4]),
+        &ControlDefinition::Samples {
+            start: -2,
+            values: vec![
+                finite(0.25),
+                finite(-0.0),
+                finite(0.5),
+                finite(-0.5),
+                finite(1.0),
+            ],
         }
     );
-    assert_ne!(
-        control_from_binding(&edited_bindings[0]),
-        control_from_binding(&edited_bindings[1])
-    );
+    assert_eq!(&edited_bindings[5..], &original_bindings[5..]);
+    assert_eq!(control_from_binding(&original_bindings[0]), &gain);
 
     let mut tempos_clone = tempos.clone();
+    assert!(!tempos.contains_key(&missing_tempo));
+    assert!(tempos_clone.contains_key(&main_tempo));
     tempos_clone.get_mut(&main_tempo).unwrap().base_bpm = rational(100, 1);
     assert_eq!(tempos[&main_tempo].base_bpm, rational(120, 1));
     tempos_clone.remove(&main_tempo);
+    assert!(!tempos_clone.contains_key(&main_tempo));
+    assert!(tempos.contains_key(&main_tempo));
     assert!(
         matches!(&phrase_gain, ControlDefinition::Curve(ControlCurve::Beat { tempo_map, .. }) if tempo_map == &main_tempo)
     );
+    assert!(matches!(
+        control_from_binding(&control_bindings[8]),
+        ControlDefinition::Curve(ControlCurve::Beat { tempo_map, .. })
+            if tempo_map == &missing_tempo && !tempos.contains_key(tempo_map)
+    ));
 
     let mut changed_defaults = project_defaults.clone();
     changed_defaults.tempo_map = Some(main_tempo.clone());
@@ -630,6 +734,8 @@ fn asset_and_control_models_compose_without_runtime_resolution() {
     settings_clone.sample_rate = 96_000;
     assert_eq!(project_settings.sample_rate, 48_000);
     assert_eq!(settings_clone.sample_rate, 96_000);
+    assert_eq!(controls, controls_before_settings_edit);
+    assert_eq!(control_bindings, original_bindings);
     assert_eq!(phrase.notes[0].start, rational(0, 1));
     assert!(
         matches!(&fade, ControlDefinition::Curve(ControlCurve::Seconds { points }) if points[1].at == rational(1, 2))
