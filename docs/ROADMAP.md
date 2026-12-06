@@ -254,7 +254,31 @@ new formal roadmap milestones:
        Asset, Control, Binding, Musical Foundations, and Sequence public APIs
        in one integration test and records the final review in
        `H3F_COMPLETION.md`.
-   - H.3g — Graph, Node, Parameter and Port Definitions.
+   - H.3g — Graph, Node, Parameter and Port Definitions:
+     - H.3g.1 — Specification and Boundary Review (complete): documents the
+       Graph Model contracts, existing type reuse, Runtime boundary and the
+       resolution of Graph Output `source` omission in
+       `H3G_MODEL_DESIGN.md`.
+     - H.3g.2 — Parameter Definition Reuse and Contract Review: reviews and
+       reuses H.3c.5a/b `ParameterDefinition` and `ParameterConstraints`; no
+       duplicate type or temporary Graph aggregate. Graph Map integration is
+       H.3g.7.
+     - H.3g.3 — Graph Input and Output Port Definitions: reuses `PortType` and
+       `AnalysisKind`, and adds the Graph public Port Definition values.
+     - H.3g.4 — Primitive Input Binding and Multiplicity: represents
+       Primitive-only Single and ordered Multiple bindings.
+     - H.3g.5 — Primitive and Graph Instance Nodes: adds these Node values
+       using existing IDs and Binding types; Catalog validation and lowering
+       remain later work.
+     - H.3g.6 — Sequence Renderer and Voice Model: adds the current `per_note`
+       Renderer and Voice values; may be split into Voice, Renderer, and Node
+       enum substeps during detailed design.
+     - H.3g.7 — Graph Definition: aggregates Parameter, Input, Node and
+       Output maps. The Project-wide GraphId map remains H.3i.
+     - H.3g.8 — Boundary and Model Layout Review: reviews Runtime separation
+       and measures ownership/layout before considering structural changes.
+     - H.3g.9 — Integration and Completion: exercises the public API, performs
+       final review and records H.3g completion.
    - H.3h — Target and Export Definitions.
    - H.3i — Model integration.
 4. **H.4 — Operation Catalog.** Implement the Project operation metadata and
@@ -269,8 +293,9 @@ new formal roadmap milestones:
    fixture and confirm supported native/portable behavior.
 
 H.1, H.2, H.3a, H.3b, and all of H.3c (H.3c.1–H.3c.5c) are complete.
-H.3d.1–H.3d.6, H.3e.1–H.3e.6, and H.3f.1–H.3f.6 are complete. H.3g–H.3i
-and later steps remain out of scope until separately started. H.3f completion
+H.3d.1–H.3d.6, H.3e.1–H.3e.6, H.3f.1–H.3f.6, and H.3g.1 are complete.
+H.3g.2–H.3g.9 and H.3h–H.3i remain unstarted and out of scope until separately
+started. H.3f completion
 does not complete H.3 or M5.1; see `H3F_COMPLETION.md`.
 H completion does not by itself freeze Project Format v1 or complete M5.1
 Runtime/host integration.

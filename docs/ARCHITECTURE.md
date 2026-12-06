@@ -715,3 +715,23 @@ checked resource bounds. Loudness requires explicit Mono or Stereo layout;
 True Peak is tagged NotMeasured. No image generation, generic tensors,
 surround guessing, filesystem access, persistent cache or M4.6 MIDI behavior
 is introduced.
+
+## Graph Project Model boundary (H.3g.1)
+
+The H.3g Graph Model design reuses the Project-owned typed IDs, Parameter
+Definitions, Port Types, Analysis Kinds, Literals, Bindings, Asset and
+Sequence references. It does not store Runtime `AudioGraph` values. Project
+Graph/Node/Port names are mapped explicitly to Runtime numeric Node/Port IDs
+during later lowering; Project `OperationId` values map to existing `AudioOp`
+through the H.4 Catalog. Graph Instances and Sequence Renderer/Voice remain
+Project orchestration and are not Runtime DSP variants.
+
+Graph Output `source` is optional for an editable incomplete Graph. Its
+omission is a saveable semantic incompleteness; canonical output omits that
+field, while JSON `null` and malformed source bindings are structural errors.
+This field-specific rule preserves the existing distinction between Project
+Model retention, Savability, and selected Output dependency Renderability.
+The detailed model boundary and staged implementation plan are in
+[`H3G_MODEL_DESIGN.md`](H3G_MODEL_DESIGN.md). H.3g.1 is complete; H.3g.2–.9,
+H.3h, H.3i, Reader/Serializer/validation and Runtime lowering remain future
+work.

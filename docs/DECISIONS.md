@@ -1653,3 +1653,31 @@
   compatibility review, recorded in `H3E_COMPLETION.md`. H.3e.1–.6 and H.3e
   are complete; resolution, validation, expansion, and Runtime conversion
   remain later work.
+
+### H.3g.1 — Graph Model design and boundary
+
+- The H.3g design record is `H3G_MODEL_DESIGN.md`. H.3g uses the nine stages
+  listed there; only H.3g.1 is complete. H.3g.2 reuses and reviews the
+  H.3c.5a/b `ParameterDefinition`/`ParameterConstraints` types rather than
+  introducing a duplicate Graph Parameter type. Graph Map integration belongs
+  to H.3g.7; the Project-wide GraphId Map belongs to H.3i.
+- Existing `PortType`/`AnalysisKind`, Typed IDs, Literal and Binding types are
+  reused. The Model remains independent of the Operation Catalog and Runtime.
+  Primitive Input multiplicity is a Primitive-only Single/ordered-Multiple
+  value; order and duplicates are retained. Exact public type names and
+  constructors remain for the implementation stages.
+- Graph Output `type` is required; `name`, `description`, and `source` are
+  optional. Omitted `source` represents a known unconnected Output and is a
+  saveable Semantic Error. A present `null`, malformed/unknown Binding, or
+  context-forbidden Binding is Structural Error. An allowed but unresolved or
+  wrong-type reference is Semantic Error. Canonical output omits `source` when
+  absent. This resolves the previous wording inconsistency without changing
+  Project Format version or introducing a general null policy.
+- Model retention is not equivalent to Project Representability, Savability,
+  or Renderability. G.2's Structural/Semantic boundary and dependency-scoped
+  Output rendering remain authoritative. Existing Definitions own their data;
+  IDs remain outer Map keys and references remain IDs, not owned targets.
+- H.3g.8 alone evaluates Node/Graph boxing from measured layouts. Runtime
+  lowering, Graph expansion/resolution, validation and DSP changes are not
+  decisions or implementation in H.3g.1. Remaining field-level details are
+  listed in `H3G_MODEL_DESIGN.md` for their owning stages.

@@ -670,10 +670,16 @@ Signal Binding whose value is a literal Static Binding. A required
 un-defaulted input must receive a valid signal when rendered. Audio does not
 silently default to silence and Analysis does not default to an empty result.
 
-An output port has required `type`, optional `name`/`description`, and a
-`source` Signal Binding. The declared type is checked against the source; it
-is not only inferred. A source-less output may exist in an
-editable/incomplete definition but cannot be rendered until resolved.
+An output port has required `type` and optional `name`, `description`, and
+`source`. When present, `source` is a Signal Binding whose resolved type must
+match the declared type; the type is not only inferred. An omitted `source`
+represents an unconnected Output Port. This is a known, structurally valid but
+incomplete definition that remains representable and savable and receives a
+Semantic Error. A present `source: null`, empty object, unknown Binding kind,
+or Binding form forbidden at this use site is a Structural Error. A valid
+Binding whose Node/Port reference does not resolve, or whose resolved type
+does not match, remains a Semantic Error. Canonical output omits `source` when
+it is unspecified; it never writes `null` for this state.
 
 ### Connections and arity
 
@@ -712,10 +718,10 @@ primitive is required.
 ### Incomplete definitions and diagnostics
 
 Known but unfinished Graph Definitions remain representable and savable,
-including missing required node inputs or parameters, unresolved output
-sources and unused nodes. Missing values are not silently replaced with zero,
-silence or arbitrary defaults. The validation contract below distinguishes
-these semantic errors from structural errors. Rendering validates only the
+including missing required node inputs or parameters, omitted Graph Output
+`source` fields, unresolved output references and unused nodes. Missing values
+are not silently replaced with zero, silence or arbitrary defaults. The
+validation contract below distinguishes these semantic errors from structural errors. Rendering validates only the
 dependency slice needed by the selected Output, while Project-wide validation
 can still report unrelated semantic errors. Unknown structure in any
 definition remains a whole-Project structural error.
@@ -1165,8 +1171,11 @@ Runtime values, or perform implicit conversions.
 
 Validation distinguishes incomplete but saveable data from renderability.
 Diagnostics may identify missing required Arguments or Inputs, missing
-references, type/range errors, scope violations, invalid Binding kinds, and
-non-literal structural Parameters. The G.2 contract below specifies which
+references (including an omitted Graph Output `source`), type/range errors,
+scope violations, invalid Binding kinds, and non-literal structural
+Parameters. An omitted Graph Output `source` is a known semantic incompleteness;
+`null` or a malformed/unknown source Binding is structural. Canonical output
+omits the missing `source` field rather than emitting `null`. The G.2 contract below specifies which
 conditions are structural versus semantic and how selected dependencies
 affect rendering. The G.3 diagnostic contract below specifies codes,
 locations, severity, stages, blocked operations, policy and reporting.
@@ -3854,7 +3863,8 @@ base types are representable but whose references, types, values or
 relationships violate Project/Operation meaning. They are retained without
 repair and are savable by default. They block lowering/rendering only when
 they affect the selected Output's effective dependency closure. They include
-missing required Arguments/Inputs/Output sources; dangling or wrong-kind
+missing required Arguments/Inputs and omitted Graph Output `source` fields;
+dangling or wrong-kind
 references; Parameter/Port type mismatch; graph/sequence cycles; operation
 value-range and Parameter constraint violations; invalid Matrix shape;
 condition/Port mismatch; and unresolved required context. Semantic invalidity
@@ -4329,9 +4339,12 @@ values; H.3e.6 adds its public-API integration test and final compatibility
 review, recorded in `H3E_COMPLETION.md`. H.3e is complete as a Project-owned
 value model. H.3f.1–H.3f.6 implement and review the Project-owned Asset and
 Control value models; the completion record is in
-[`H3F_COMPLETION.md`](H3F_COMPLETION.md). H.3g–H.3i add the remaining domain
-model structures and Project integration; Reader, Serializer, validation,
-Asset resolution, Control lowering, and Runtime expansion remain later work.
+[`H3F_COMPLETION.md`](H3F_COMPLETION.md). H.3g.1 documents the Graph Model
+design and boundary plan in [`H3G_MODEL_DESIGN.md`](H3G_MODEL_DESIGN.md), and
+clarifies that Graph Output `source` may be omitted as a saveable semantic
+incompleteness. H.3g.2–H.3g.9 and H.3h–H.3i remain unimplemented. Reader,
+Serializer, validation, Asset resolution, Control lowering, and Runtime
+expansion remain later work.
 The existing core, DSP and sequence crates currently expose component-local
 error enums and `Result` failures (for example `GraphError`, `AnalysisError`,
 `WavError`, `TempoError` and `SequenceError`); they do not provide this shared

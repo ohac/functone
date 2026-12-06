@@ -278,6 +278,15 @@ structure is retained. H.3f.6 adds the public-API Asset/Control integration
 test and completes the H.3f model review; see
 [H3F_COMPLETION.md](docs/H3F_COMPLETION.md). Asset resolution, Control
 lowering, Project I/O, validation, and Runtime integration remain future work.
+H.3g.1 has completed the Graph Model specification and boundary investigation;
+its design record is in [H3G_MODEL_DESIGN.md](docs/H3G_MODEL_DESIGN.md).
+H.3g.2–H.3g.9 remain unstarted, and no Graph, Node, or Port Definition
+Production Model has been added. H.3g.1 clarifies that an omitted Graph Output
+`source` is a saveable semantic incompleteness; malformed or null sources are
+structural errors. H.3g.2 is scoped to reuse and review of the existing Graph
+Parameter Definition Model. H.3g completion, Project Root integration, Reader,
+Serializer, validation, Schema generation and Runtime lowering remain future
+work.
 Recorded H.3c layouts are indexed in
 [H3C_MODEL_LAYOUT.md](docs/H3C_MODEL_LAYOUT.md); H.3d.1 and H.3d.3 layout
 measurements are recorded in [H3D1_MODEL_LAYOUT.md](docs/H3D1_MODEL_LAYOUT.md)
