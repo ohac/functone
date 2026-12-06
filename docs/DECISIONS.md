@@ -1699,7 +1699,10 @@
   incompleteness, and `tuning`, `tempo_map`, and `tempo_origin` remain
   context-resolved. Future Readers normalize omitted fixed-default fields;
   canonical output always emits their retained Binding. No Reader, Serializer,
-  Resolver, or runtime renderer is implemented. Only H.3g.6c closes H.3g.6.
+  Resolver, or runtime renderer is implemented. H.3g.6c has now integrated the
+  exact three Node kinds, common Kind/Metadata methods, and consuming `From`
+  conversions; its integration review closes H.3g.6. GraphDefinition remains
+  H.3g.7 work.
 - Graph Output `type` is required; `name`, `description`, and `source` are
   optional. Omitted `source` represents a known unconnected Output and is a
   saveable Semantic Error. A present `null`, malformed/unknown Binding, or

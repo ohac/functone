@@ -1,10 +1,12 @@
-//! Primitive and Graph Instance Node Definition values.
+//! Primitive, Graph Instance, and unified Node Definition values.
 //!
-//! These structs correspond to Project Node kinds `primitive` and `graph`.
-//! Their `NodeId` and `kind` are supplied by the containing Graph's nodes map
-//! key and the future Node Definition enum, respectively; neither is repeated
-//! here. Constructors preserve authored data and do not consult a Catalog,
-//! resolve references, apply defaults, validate bindings, or create outputs.
+//! The concrete structs correspond to Project Node kinds `primitive` and
+//! `graph`; [`NodeDefinition`] unifies those with the `sequence_renderer`
+//! kind. Their `NodeId` and `kind` are supplied by the containing Graph's
+//! `nodes` map key and this enum, respectively; neither is repeated in a
+//! concrete value. Constructors preserve authored data and do not consult a
+//! Catalog, resolve references, apply defaults, validate bindings, or create
+//! outputs.
 //!
 //! A Primitive's `parameters` keys address Operation Catalog Parameters,
 //! while `StaticBinding::Parameter` values inside them resolve in the
@@ -25,8 +27,8 @@
 //! valid, saveable, or renderable under the Project Format.
 
 use super::{
-    GraphId, InputPortId, OperationId, ParameterId, PrimitiveInputBinding, SignalBinding,
-    StaticBinding,
+    GraphId, InputPortId, OperationId, ParameterId, PrimitiveInputBinding,
+    SequenceRendererDefinition, SignalBinding, StaticBinding,
 };
 use std::collections::BTreeMap;
 
@@ -116,5 +118,116 @@ impl GraphInstanceDefinition {
             arguments: BTreeMap::new(),
             inputs: BTreeMap::new(),
         }
+    }
+}
+
+/// One of the three closed Project Graph Node Definition kinds.
+///
+/// `Primitive` corresponds to JSON kind `primitive`, `GraphInstance` to
+/// `graph`, and `SequenceRenderer` to `sequence_renderer`. A `NodeId` remains
+/// the external key in the containing Graph's `nodes` map. The nested
+/// [`super::VoiceDefinition`] inside a Sequence Renderer is not an independent
+/// Node kind.
+///
+/// Each variant owns its existing concrete Definition without copying its
+/// metadata or payload. [`Clone`] produces independently owned values and
+/// derived equality compares the selected variant and its payload
+/// structurally. `kind_name` returns the stable Project tag. The metadata
+/// accessors borrow or edit the actual concrete Definition and do not
+/// normalize its values.
+///
+/// This enum preserves the concrete types' distinction between Model
+/// retention and Project Format validity. It performs no Catalog lookup,
+/// reference resolution, validation, binding evaluation, or rendering.
+///
+/// ```
+/// use functone_project::model::{NodeDefinition, PrimitiveNodeDefinition};
+///
+/// let mut node = NodeDefinition::from(PrimitiveNodeDefinition::new(
+///     "gain".parse().unwrap(),
+/// ));
+/// assert_eq!(node.kind_name(), "primitive");
+/// *node.name_mut() = Some("Lead Synth".to_owned());
+/// assert_eq!(node.name(), Some("Lead Synth"));
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NodeDefinition {
+    /// Operation Catalog-backed Node (`kind: "primitive"`).
+    Primitive(PrimitiveNodeDefinition),
+    /// Reference to another Graph (`kind: "graph"`).
+    GraphInstance(GraphInstanceDefinition),
+    /// Project-layer Sequence orchestration Node (`kind: "sequence_renderer"`).
+    SequenceRenderer(SequenceRendererDefinition),
+}
+
+impl NodeDefinition {
+    /// Returns the exact Project Format `kind` tag for this variant.
+    pub const fn kind_name(&self) -> &'static str {
+        match self {
+            Self::Primitive(_) => "primitive",
+            Self::GraphInstance(_) => "graph",
+            Self::SequenceRenderer(_) => "sequence_renderer",
+        }
+    }
+
+    /// Borrows the authored Name from the concrete Definition, if present.
+    ///
+    /// This does not synthesize a display name from an Operation, Graph, or
+    /// Node ID and does not normalize whitespace or empty strings.
+    pub fn name(&self) -> Option<&str> {
+        match self {
+            Self::Primitive(node) => node.name.as_deref(),
+            Self::GraphInstance(node) => node.name.as_deref(),
+            Self::SequenceRenderer(node) => node.name.as_deref(),
+        }
+    }
+
+    /// Borrows the authored Description from the concrete Definition, if present.
+    pub fn description(&self) -> Option<&str> {
+        match self {
+            Self::Primitive(node) => node.description.as_deref(),
+            Self::GraphInstance(node) => node.description.as_deref(),
+            Self::SequenceRenderer(node) => node.description.as_deref(),
+        }
+    }
+
+    /// Returns a mutable reference to the concrete Definition's Name field.
+    ///
+    /// Editing this field does not change the Description, kind, or payload.
+    pub fn name_mut(&mut self) -> &mut Option<String> {
+        match self {
+            Self::Primitive(node) => &mut node.name,
+            Self::GraphInstance(node) => &mut node.name,
+            Self::SequenceRenderer(node) => &mut node.name,
+        }
+    }
+
+    /// Returns a mutable reference to the concrete Definition's Description field.
+    ///
+    /// Editing this field does not change the Name, kind, or payload.
+    pub fn description_mut(&mut self) -> &mut Option<String> {
+        match self {
+            Self::Primitive(node) => &mut node.description,
+            Self::GraphInstance(node) => &mut node.description,
+            Self::SequenceRenderer(node) => &mut node.description,
+        }
+    }
+}
+
+impl From<PrimitiveNodeDefinition> for NodeDefinition {
+    fn from(value: PrimitiveNodeDefinition) -> Self {
+        Self::Primitive(value)
+    }
+}
+
+impl From<GraphInstanceDefinition> for NodeDefinition {
+    fn from(value: GraphInstanceDefinition) -> Self {
+        Self::GraphInstance(value)
+    }
+}
+
+impl From<SequenceRendererDefinition> for NodeDefinition {
+    fn from(value: SequenceRendererDefinition) -> Self {
+        Self::SequenceRenderer(value)
     }
 }

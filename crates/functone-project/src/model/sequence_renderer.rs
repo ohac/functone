@@ -124,8 +124,8 @@ impl VoiceDefinition {
 /// can retain contextually invalid values, but that does not make them valid
 /// Project Format input.
 ///
-/// The Node ID and `kind` belong to an enclosing Graph map and a future
-/// `NodeDefinition` enum. The fixed `audio` output and its definition are not
+/// The Node ID belongs to an enclosing Graph map and the `kind` tag is
+/// represented by [`super::NodeDefinition`]. The fixed `audio` output and its definition are not
 /// duplicated in this value. Construction and editing do not validate,
 /// resolve references, apply contextual defaults, evaluate bindings, or
 /// render a Sequence.

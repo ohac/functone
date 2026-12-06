@@ -39,13 +39,13 @@ Before project milestones:
   review without changing Model types; H.3d.6 completes the Musical
   Foundations integration review. H.3e and H.3f are complete as
   Project-owned value-model milestones; H.3g–H.3i Project Model work remains.
-  H.3g.1–H.3g.5 and H.3g.6a–H.3g.6b are complete; see `H3G_MODEL_DESIGN.md`.
-  H.3g.6c and H.3g.7–H.3g.9 remain unstarted. The design record
+  H.3g.1–H.3g.6 are complete; see `H3G_MODEL_DESIGN.md`.
+  H.3g.7–H.3g.9 remain unstarted. The design record
   resolves the Graph Output `source`
   omission rule, confirms Parameter Definition reuse and the resolved Graph
   Input Default type, and records the Primitive Input Single/Multiple shape
   classification. Renderer field omission/default U02 was resolved in
-  H.3g.6b; H.3g.6c will integrate the Node enum and complete H.3g.6. These
+  H.3g.6b; H.3g.6c integrated the Node enum and completed H.3g.6. These
   bounded details stay with their owning stage rather than becoming a
   Project-wide question.
   H.3g.5/H.3g.6a review notes that the diagnostic classification for a Graph

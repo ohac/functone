@@ -10,12 +10,12 @@ remain authoritative for their respective contracts.
 H.3g.1 — Specification and Boundary Review, H.3g.2 — Parameter Definition
 Reuse and Contract Review, H.3g.3 — Graph Input and Output Port Definitions,
 H.3g.4 — Primitive Input Binding and Multiplicity, and H.3g.5 — Primitive
-and Graph Instance Nodes are complete. H.3g.6a — Voice Definition is complete;
-H.3g.6b — Sequence Renderer Definition is complete; H.3g.6c and H.3g.7
-through H.3g.9 remain unstarted. H.3g,
-H.3h, H.3i, H.3 as a whole, and M5.1 remain incomplete. The next planned
-task is H.3g.6c, Node Definition and Common API. The Node Definition enum,
-Graph aggregate, and Project-root Definition types remain unimplemented.
+and Graph Instance Nodes are complete. H.3g.6a — Voice Definition,
+H.3g.6b — Sequence Renderer Definition, and H.3g.6c — Node Definition and
+Common API are complete; together H.3g.6 is complete. H.3g.7–H.3g.9 remain
+unstarted. H.3g, H.3h, H.3i, H.3 as a whole, and M5.1 remain incomplete. The
+next planned task is H.3g.7, Graph Definition. The Graph aggregate and
+Project-root Definition types remain unimplemented.
 
 ## Existing Project Model foundation
 
@@ -127,7 +127,7 @@ unless stated otherwise.
 | H.3g.3 | Graph Input and Output Port Definitions | Reuse `PortType`/`AnalysisKind`; define public Graph Input and Output values. Operation Ports remain H.4 Catalog-owned. Complete: public types, contract tests and review are recorded below. | Input/Output fields, optionality, source behavior and tests match this document and Project Format. |
 | H.3g.4 | Primitive Input Binding and Multiplicity | Define and implement the Primitive-only Single/Multiple input value; resolve U03's classification. | Missing, Single, Multiple (including empty and one item), order and duplicates preserved; wrong known JSON shape is Structural, semantic cardinality remains Semantic. Complete: type, tests, U03 contract and review recorded below. |
 | H.3g.5 | Primitive and Graph Instance Nodes | Define both Node payloads using `OperationId`, Graph ID and existing binding types. No Catalog or resolution. Complete: public values, scope docs, tests and review recorded below. | All fields and scopes represented without embedded target Definitions; semantic references retained. |
-| H.3g.6 | Sequence Renderer and Voice Model | Split into 6a Voice Definition, 6b Sequence Renderer Definition, 6c Node enum/common API. Each substage is designed, implemented, verified and committed separately; only 6c closes H.3g.6. | 6a Voice values and 6b renderer fields/U02 complete; 6c Node integration remains before H.3g.6 can close. |
+| H.3g.6 | Sequence Renderer and Voice Model | Split into 6a Voice Definition, 6b Sequence Renderer Definition, 6c Node enum/common API. Each substage is designed, implemented, verified and committed separately; only 6c closes H.3g.6. | 6a–6c integration review and checks complete. H.3g.6 complete; GraphDefinition remains H.3g.7. |
 | H.3g.7 | Graph Definition | Aggregate Graph metadata, Parameter/Input/Node/Output maps. No Project-wide Graph map. | Empty Graph, field order, map ownership and model behavior tested. |
 | H.3g.8 | Boundary and Model Layout Review | Review Model/Runtime boundary and measure layouts/ownership; only measured evidence may justify structural change. | Native/WASM layout and ownership findings recorded; no unsupported ABI claims. |
 | H.3g.9 | Integration and Completion | Public API integration, final format review, required platform checks and completion record. | Integration and checks pass; only then mark H.3g complete. |
@@ -749,8 +749,8 @@ Both derive `Debug`, `Clone`, `PartialEq`, and `Eq`; each has a `new` taking
 its required Operation/Graph ID and initializing optional metadata to `None`
 and maps to empty. Neither has `Default`, validation, resolution, Builder, or
 dedicated edit methods. Their `NodeId` and JSON `kind` are external: the ID is
-the containing Graph's `nodes` Map key and the kind belongs to the future
-`NodeDefinition` enum. Neither struct copies an Output Interface. Primitive
+the containing Graph's `nodes` Map key and the kind belongs to the
+`NodeDefinition` enum added in H.3g.6c. Neither struct copies an Output Interface. Primitive
 Outputs come from the Operation Catalog; Graph Instance Outputs come from the
 referenced Graph Definition.
 
@@ -763,7 +763,7 @@ referenced Graph Definition.
 | ND-D15–D17: API and traits | Public fields, `new`, derives `Debug`/`Clone`/`PartialEq`/`Eq`; no `Default` or wrapper API. |
 | ND-D18–D19: edits and scopes | Changing Operation/Graph ID leaves existing maps and metadata untouched; rustdoc describes parent versus child scopes using existing IDs. |
 | ND-D20–D21: ownership and module | Independent ownership and existing `BTreeMap`/Binding types; both structs live in `model::node`. |
-| ND-D22–D23: later Node enum and validation | `NodeDefinition` enum is deferred to H.3g.6; resolution/validation remain later work. |
+| ND-D22–D23: later Node enum and validation | At H.3g.5, `NodeDefinition` was deferred to H.3g.6 and is now implemented below; resolution/validation remain later work. |
 
 ### Model retention and reference scopes
 
@@ -844,29 +844,30 @@ classification in the Reader/validation design (H.5/H.7) before implementing
 that check; do not conflate Operation Catalog unknown names, child-Graph
 destination lookup, and unresolved Binding references.
 
-At H.3g.5 completion, there was no blocking Model defect. H.3g.6c owns the
-`NodeDefinition` enum integration with Sequence Renderer and Voice. U02 is
-resolved in H.3g.6b below. H.3g.6a and 6b are recorded below; H.3g.6c,
-H.3g.7–H.3g.9, H.3g as a whole, H.3h, H.3i, H.3, and M5.1 remain incomplete.
-The known `Envelope::value_at` interpolation issue remains open and unchanged.
+At H.3g.5 completion, there was no blocking Model defect; H.3g.6c later
+integrated the `NodeDefinition` enum with Sequence Renderer and Voice as
+recorded below. U02 is resolved in H.3g.6b below. H.3g.6a and 6b are recorded
+below; H.3g.6c and H.3g.6 as a whole are complete. H.3g.7–H.3g.9, H.3h,
+H.3i, H.3, and M5.1 remain incomplete. The known
+`Envelope::value_at` interpolation issue remains open and unchanged.
 
 ## H.3g.6 — Sequence Renderer and Voice Model plan
 
 H.3g.6 is performed as three separately designed, implemented, verified, and
-committed substages. Completion of 6a and 6b does not complete H.3g.6; the
-6c integration review is the closure point.
+committed substages. Completion of 6a and 6b did not complete H.3g.6; the
+6c integration review is its closure point.
 
 | Stage | Name | Responsibility and dependency | Completion evidence |
 |---|---|---|---|
 | H.3g.6a | Voice Definition | Store an ordinary Voice Graph reference, selected Output, Arguments and Inputs using existing IDs and Binding types. | Public value, scope and Binding contracts documented; coverage and platform checks pass. Complete below. |
 | H.3g.6b | Sequence Renderer Definition | Add the current `per_note` Mode and Renderer fields; resolve U02 by separating JSON omission, Model presence, canonical output, fixed defaults, and render-time requirements. | Fields and defaults match existing Project Format; tests and review pass. Complete below. |
-| H.3g.6c | Node Definition and Common API | Integrate Primitive, Graph Instance, and Sequence Renderer in a closed Node enum; add only justified common API. | Variants and common behavior reviewed; only this substage completes H.3g.6. Not started. |
+| H.3g.6c | Node Definition and Common API | Integrate Primitive, Graph Instance, and Sequence Renderer in a closed Node enum; add only justified common API. | Variants and common behavior reviewed; only this substage completes H.3g.6. Complete below. |
 
 The complete H.3g.6 design decisions are:
 
-| ID | Contract or owner | Status after H.3g.6b |
+| ID | Contract or owner | Status after H.3g.6c |
 |---|---|---|
-| SR-D01 | 6a/6b/6c split, separately verified and committed; only 6c closes the stage. | Recorded; 6a and 6b complete, 6c remains. |
+| SR-D01 | 6a/6b/6c split, separately verified and committed; only 6c closes the stage. | Implemented; all three substages complete. |
 | SR-D02 | Voice is an independent `VoiceDefinition`. | Implemented. |
 | SR-D03 | Voice uses an ordinary Graph referenced by `GraphId`. | Implemented. |
 | SR-D04 | Voice explicitly selects an `OutputPortId`. | Implemented; Audio checking is deferred. |
@@ -876,20 +877,20 @@ The complete H.3g.6 design decisions are:
 | SR-D08 | Renderer settings reuse `StaticBinding`. | Implemented for all ten settings. |
 | SR-D09 | Renderer field optionality/defaults are U02. | Resolved below in H.3g.6b. |
 | SR-D10 | Tuning, Tempo and other inherited resolution remains Resolver work. | Deferred; no resolution implemented. |
-| SR-D11 | Node enum has Primitive, Graph Instance and Sequence Renderer variants. | Deferred to 6c. |
-| SR-D12 | Common Node API is minimal and justified by use. | Deferred to 6c. |
-| SR-D13 | Independent ownership is the default. | Implemented for Voice and Renderer fields/maps. |
-| SR-D14 | Layout changes use H.3g.8 measurements. | Deferred; no Box/layout optimization. |
+| SR-D11 | Node enum has Primitive, Graph Instance and Sequence Renderer variants. | Implemented by `NodeDefinition`; Voice is not a variant. |
+| SR-D12 | Common Node API is minimal and justified by use. | Implemented: kind tag and borrowed/mutable metadata only. |
+| SR-D13 | Independent ownership is the default. | Implemented for all concrete payloads and Node variants. |
+| SR-D14 | Layout changes use H.3g.8 measurements. | Inline layout measured for this choice; broader evaluation remains H.3g.8. |
 | SR-D15 | No execution or rendering is implemented in H.3g.6. | Maintained. |
 | SR-D16 | `sequence_renderer.rs` is the first module choice. | Used for Voice and extended for Mode/Definition in 6b. |
-| SR-D17 | Each substage is checked and committed separately. | Maintained; 6a and 6b are separately verified/committed. |
-| SR-D18 | H.3g.6 closes only after 6c integration review. | Maintained; H.3g.6 remains incomplete. |
+| SR-D17 | Each substage is checked and committed separately. | Maintained; 6a, 6b, and 6c are separately verified/committed. |
+| SR-D18 | H.3g.6 closes only after 6c integration review. | Satisfied; H.3g.6 is complete. |
 
 ## H.3g.6a Voice Definition
 
-`VoiceDefinition` is implemented in
+`VoiceDefinition` was implemented in
 `crates/functone-project/src/model/sequence_renderer.rs` and re-exported from
-`functone_project::model`. It is an internal value owned by a future Sequence
+`functone_project::model`. It is an internal value owned by a Sequence
 Renderer, not a Node kind or a special Graph type.
 
 ```rust
@@ -1163,7 +1164,7 @@ versus explicit values and nested Voice maps.
 | RD-D17–D20 | Recorded saveable semantic incompleteness for missing sequence/channels, Structural null, no model write-back for contextual defaults, and no fallback for explicit invalid values. |
 | RD-D21–D24 | Renderer-setting NoteField remains forbidden; existing scope rules are retained; public fields; derived structural Equality. |
 | RD-D25–D28 | No Default trait; no NodeId/kind/outputs; independent ownership without new boxing; extended `sequence_renderer.rs`. |
-| RD-D29–D30 | U02 resolved here; Node enum integration remains for H.3g.6c. |
+| RD-D29–D30 | At H.3g.6b completion, U02 was resolved and Node enum integration remained for H.3g.6c; integration is completed below. |
 
 ### SR01–SR36 coverage
 
@@ -1193,21 +1194,171 @@ open and unchanged.
 
 H.3g.6b is complete: the public Mode and Definition, constructor defaults,
 U02 contract, 36 coverage checks, documentation consistency review, and
-required verification are recorded. Native `functone-project` verification
-reports 264 unit tests passed/3 ignored, 31 integration tests passed, 26
-normal doctests passed, and 25 compile-fail doctests passed; WASI reports 264
-unit tests passed/3 ignored and 31 integration tests passed. Workspace tests,
-strict Clippy, formatting, and `wasm32-unknown-unknown` check passed. The
-normal dependency tree remains only `functone-math`. H.3g.6c is the next stage and the only
-stage that can close H.3g.6. H.3g.6c, H.3g.7–H.3g.9, H.3g as a whole, H.3h,
-H.3i, H.3, and M5.1 remain incomplete.
+required verification were recorded. H.3g.6c and the H.3g.6 integration
+review are recorded below.
+
+## H.3g.6c Node Definition and Common API
+
+`NodeDefinition` is implemented in `crates/functone-project/src/model/node.rs`
+and re-exported from `functone_project::model`. The enum has exactly the three
+Project Node kinds and keeps the concrete payloads inline:
+
+```rust
+pub enum NodeDefinition {
+    Primitive(PrimitiveNodeDefinition),
+    GraphInstance(GraphInstanceDefinition),
+    SequenceRenderer(SequenceRendererDefinition),
+}
+```
+
+There is no Unknown/Raw/Invalid/Voice variant or independent `NodeKind` enum.
+`kind_name()` returns the exact stable tags `primitive`, `graph`, and
+`sequence_renderer`, without allocating or consulting metadata, Catalogs, or
+references. This matches existing Project-facing enum APIs that use
+`kind_name()`.
+
+The common metadata APIs borrow the actual owned fields:
+
+```rust
+node.name() -> Option<&str>
+node.description() -> Option<&str>
+node.name_mut() -> &mut Option<String>
+node.description_mut() -> &mut Option<String>
+```
+
+They do not clone, trim, normalize, or synthesize values. `None`, empty
+strings, whitespace, Unicode, and newlines remain distinct. Editing one field
+does not modify the other metadata field, kind, or payload. GUI display-name
+fallback remains the caller's responsibility.
+
+`From<PrimitiveNodeDefinition>`, `From<GraphInstanceDefinition>`, and
+`From<SequenceRendererDefinition>` move each complete value into its matching
+variant. They do not reconstruct through constructors, clone the payload,
+normalize metadata, or alter bindings. Reverse conversions and payload
+accessor helpers are not added. The enum derives `Debug`, `Clone`,
+`PartialEq`, and `Eq`; it has no `Default` implementation. A kind replacement
+is explicit whole-value replacement and does not migrate old metadata or
+rewrite other Nodes' references.
+
+### NE-D01–NE-D25 implementation record
+
+| Decisions | Result |
+|---|---|
+| NE-D01–D04 | Implemented the closed three-variant enum; no Unknown, Raw, Invalid, Empty, future kind, or standalone Voice variant. |
+| NE-D05–D08 | Started with inline payloads, measured Native/WASI size and alignment, ran strict and explicit `large_enum_variant` Clippy; broader optimization remains H.3g.8. |
+| NE-D09–D14 | Implemented `kind_name`, borrowed/mutable Name and Description; no normalization or common parameter/input/output API. |
+| NE-D15–D16 | Implemented the three consuming `From` conversions; no inverse conversion. |
+| NE-D17–D20 | Derived the four requested traits, no Default; NodeId stays an outer Map key and payloads remain independently owned. |
+| NE-D21–D25 | Extended `node.rs`, re-exported through `model`, deferred validation/resolution and GraphDefinition; H.3g.6 closes after this integration review. |
+
+### Ownership measurement and selection
+
+The initial all-inline candidate was measured with temporary test code using
+`std::mem::size_of` and `align_of` in a small Integration Test. It was run in
+the Debug test profile on Native and `wasm32-wasip1` through Wasmtime. The
+temporary measurement test was removed and is not part of the final suite.
+The test reports type inline storage only; it excludes allocations owned by
+Strings, maps, vectors, and nested payloads.
+
+| Type | Native size | Native align | WASI size | WASI align |
+|---|---:|---:|---:|---:|
+| `PrimitiveNodeDefinition` | 120 | 8 | 60 | 4 |
+| `GraphInstanceDefinition` | 120 | 8 | 60 | 4 |
+| `SequenceRendererDefinition` | 544 | 8 | 472 | 8 |
+| `NodeDefinition` inline candidate A | 544 | 8 | 472 | 8 |
+
+Environment: `x86_64-unknown-linux-gnu` (64-bit Native) and
+`wasm32-wasip1` (32-bit pointer width); Rust/Cargo 1.85.1; Wasmtime 51.0.0.
+The repository's Nix-store toolchain binaries were used. `nix develop` itself
+hit a read-only Nix fetcher-lock error during this stage; this did not prevent
+measurement or verification with those same pinned Nix-store tools. Build
+profile was Cargo Debug. The test printed the actual `size_of`/`align_of`
+results on each target; these are measurements, not estimates.
+
+Strict workspace Clippy passed with `-D warnings`. A separate
+`cargo clippy -p functone-project --all-targets -- -W
+clippy::large_enum_variant` check also completed without a warning. Since
+candidate A produced no large-enum lint, candidate B (Box only the
+SequenceRenderer variant) was not implemented or measured, as specified by
+the selection procedure. Candidate C (Box all variants) was not measured.
+The provisional choice is therefore all-inline candidate A, with no
+Clippy suppression or threshold change. This is not a final memory-layout
+optimization decision: H.3g.8 must revisit inline, Renderer-only Box, all-Box,
+and any justified field-level option using broader ownership and workload
+evidence. No heap-payload, allocation, RSS, Clone, Drop, or performance
+measurements were made here.
+
+### NE01–NE32 coverage
+
+Evidence is in `crates/functone-project/tests/node_definition_enum.rs`.
+These tests use the public Model API and do not parse, resolve, validate, or
+render a Project.
+
+| IDs | Evidence |
+|---|---|
+| NE01–NE03 | `variants_kind_tags_and_from_conversions_preserve_complete_payloads` directly constructs and pattern-matches all three variants. |
+| NE04–NE06 | Same test asserts exact tags `primitive`, `graph`, and `sequence_renderer`. |
+| NE07–NE08 | Same test converts each concrete Definition with `From` and checks complete payload equality, including non-default Renderer values, missing reference, NoteField, and Voice NodeOutput. |
+| NE09–NE12 | `metadata_api_borrows_and_edits_each_concrete_payload_without_normalizing` checks None, empty, whitespace, Unicode, and newline Name/Description on each variant and matches the concrete fields. |
+| NE13–NE16 | Same test uses `name_mut`/`description_mut`, checks independent results and payload preservation, then restores both fields to None. |
+| NE17–NE19 | `variant_equality_clone_and_payload_edits_remain_structural_and_independent` checks equal same-variant values, all three cross-variant inequalities, and a payload-only difference for each variant. |
+| NE20–NE24 | Same test clones and edits Primitive operation/Parameter/Multiple, Graph/Argument/Input, and Renderer settings/Voice, then confirms the original values remain equal to their pre-edit forms. |
+| NE25–NE28 | `heterogeneous_node_map_keeps_external_ids_references_and_replacements_independent` stores all three variants under `NodeId`, edits a second-ID copy independently, and compares maps built with different insertion orders. |
+| NE29 | Same test removes the Primitive producer and checks both the returned Definition and unchanged Graph Instance/Voice NodeOutput IDs. |
+| NE30, NE32 | Same test replaces the Graph Instance at the same NodeId with a Primitive; it checks old/new values and confirms another Node's references remain unchanged and metadata is not migrated. |
+| NE31 | Variant/Map tests retain an unregistered Operation ID candidate, unresolved Graph/Node/Port IDs, forbidden NoteField/NoteGate, Renderer `None` output channels, zero channels, and a mismatched Renderer Binding without validation. |
+
+No NE item is deferred or inapplicable. Existing concrete-definition tests
+remain the detailed evidence for their own fields; these new checks focus on
+the enum, common API, conversions, and mixed-map composition.
+
+### H.3g.6a–6c integration review
+
+The integrated surface preserves the completed 6a/6b contracts:
+
+- `VoiceDefinition` still has required `GraphId` and `OutputPortId`,
+  `BTreeMap<ParameterId, StaticBinding>` arguments, and
+  `BTreeMap<InputPortId, SignalBinding>` inputs. It remains nested in the
+  Sequence Renderer and is not a Node variant. Parent Graph, Voice Graph, and
+  Note Context scopes and all NoteField/NoteGate use-site limits are intact.
+- `SequenceRendererMode` remains PerNote only with tag `per_note`. The
+  Renderer retains all 14 fields, all ten `StaticBinding` settings, five fixed
+  defaults, five optional settings, and the U02 omission/canonicalization
+  contract. Voice remains independently owned.
+- `NodeDefinition` composes the three concrete Node kinds while keeping
+  `NodeId` external. Metadata APIs point at existing fields; `From` consumes
+  and preserves complete payloads. Clone and derived equality remain
+  structural, and separate NodeOutput references are unchanged by Map removal
+  or explicit Variant replacement.
+- S01, U01, U02, and U03 remain resolved. F-H3G5-01 remains an H.5/H.7
+  diagnostic-design question. No GraphDefinition, Project Root, Catalog,
+  Reader, Serializer, Schema, Validator, Resolver, or Runtime lowering was
+  introduced.
+
+H.3g.6c and H.3g.6 as a whole are complete. The 6c tests add four Native and
+WASI Integration Tests. Final verification reports 264 Unit Tests passed/3
+ignored, 35 Integration Tests passed, 27 normal doctests passed, and 25
+compile-fail doctests passed; WASI reports 264 Unit Tests passed/3 ignored
+and 35 Integration Tests passed. Workspace tests, strict Clippy, formatting,
+and `wasm32-unknown-unknown` check passed. The normal dependency tree remains
+only `functone-math`. H.3g.7 Graph Definition is next; H.3g.7–H.3g.9, H.3g as
+a whole, H.3h, H.3i, H.3, and M5.1 remain incomplete.
+
+### H.3g.8 ownership evaluation handoff
+
+The 6c measurements are a minimal inline-layout baseline only. H.3g.8 owns a
+broader comparison of inline payloads, Renderer-only boxing, all-variant
+boxing, and any evidence-based large-field option across Native/WASM targets
+and representative Graph workloads. It should evaluate Map element and heap
+payload costs, allocation, construction, Clone, Drop, and memory consumption.
+Passing Clippy is not proof that the selected inline layout is optimal.
 
 ## Verification boundaries
 
-H.3g.1–H.3g.6b establish specification, existing Parameter contract, public
-Graph port values, Primitive Input binding retention, Primitive/Graph Instance
-Node payloads, and the Sequence Renderer Definition and Voice value. They do
-not claim that a `NodeDefinition` enum, Graph aggregate, Reader, Serializer,
-Schema, Semantic Validation, Runtime Lowering, Resolver, Note Context, or Graph execution exists. The H.3g.9 completion criteria in
-the roadmap remain future acceptance criteria; they are not achieved by these
-stages.
+H.3g.1–H.3g.6 establish specification, existing Parameter contract, public
+Graph port values, Primitive Input binding retention, concrete Node payloads,
+and their `NodeDefinition` integration. They do not claim that a Graph
+aggregate, Reader, Serializer, Schema, Semantic Validation, Runtime Lowering,
+Resolver, Note Context, or Graph execution exists. The H.3g.9 completion
+criteria in the roadmap remain future acceptance criteria; they are not
+achieved by these stages.

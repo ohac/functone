@@ -107,7 +107,7 @@ pub use id::{
     SequenceId, SequenceInstanceId, TargetId, TargetOutputId, TempoMapId, TuningId,
 };
 pub use literal::{LiteralValue, TypedLiteral};
-pub use node::{GraphInstanceDefinition, PrimitiveNodeDefinition};
+pub use node::{GraphInstanceDefinition, NodeDefinition, PrimitiveNodeDefinition};
 pub use parameter::{ParameterConstraints, ParameterDefinition};
 pub use parameter_type::{
     BuiltinType, BuiltinTypeError, EnumChoices, EnumChoicesError, ParameterType,
