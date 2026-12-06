@@ -1,4 +1,4 @@
-//! Sequence Renderer Voice Definition values.
+//! Sequence Renderer Mode, Definition, and Voice values.
 //!
 //! A [`VoiceDefinition`] is an internally owned part of a Sequence Renderer,
 //! not a Node kind. It references an ordinary Graph and one of that Graph's
@@ -21,8 +21,32 @@
 //! references, apply defaults, evaluate bindings, or create Note Context
 //! values.
 
-use super::{GraphId, InputPortId, OutputPortId, ParameterId, SignalBinding, StaticBinding};
+use super::{
+    GraphId, InputPortId, LiteralValue, OutputPortId, ParameterId, SignalBinding, StaticBinding,
+    TimePosition, TypedLiteral,
+};
+use crate::{FiniteF64, Rational};
 use std::collections::BTreeMap;
+
+/// The supported Sequence Renderer execution mode.
+///
+/// `PerNote` is the Project Format tag `per_note`. The mode is explicit and
+/// has no implicit constructor default; unknown future tags are not represented
+/// by an opaque variant.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SequenceRendererMode {
+    /// Render the selected Voice Graph once for each expanded Note.
+    PerNote,
+}
+
+impl SequenceRendererMode {
+    /// Returns the exact Project Format tag for this mode.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::PerNote => "per_note",
+        }
+    }
+}
 
 /// A Sequence Renderer-owned configuration for rendering one ordinary Graph
 /// as a per-note Voice.
@@ -73,6 +97,101 @@ impl VoiceDefinition {
             output,
             arguments: BTreeMap::new(),
             inputs: BTreeMap::new(),
+        }
+    }
+}
+
+/// Authored configuration for the Project-layer `sequence_renderer` Node.
+///
+/// This is an orchestration definition, not a Runtime DSP Primitive. Every
+/// setting is retained as a [`StaticBinding`] with its Project Format expected
+/// type; no setting is evaluated or resolved here. `mode` and `voice` are
+/// required. The five settings with fixed defaults are non-optional bindings
+/// initialized by [`new`](Self::new); a future Reader normalizes an omitted
+/// JSON value to that same literal Binding, and canonical output always emits
+/// the retained Binding. `sequence` and `output_channels` have no default and
+/// remain `None` when omitted, representing saveable semantic incompleteness
+/// until a render requires them. `tuning`, `tempo_map`, and `tempo_origin` are
+/// optional context-dependent selections and remain `None` until a Resolver
+/// applies the sequence/project defaults or Tempo Origin rule.
+///
+/// Renderer-setting `StaticBinding::Parameter` references use the Graph
+/// containing this Node. Sequence, Tuning, and Tempo Map literals refer
+/// project-wide. The nested [`VoiceDefinition`] separately carries Voice
+/// Graph destinations, parent-Graph references, and Note Context bindings.
+/// `NoteField` is not allowed in Renderer settings. Explicit invalid values
+/// are not replaced by fixed or inherited defaults. The common Model types
+/// can retain contextually invalid values, but that does not make them valid
+/// Project Format input.
+///
+/// The Node ID and `kind` belong to an enclosing Graph map and a future
+/// `NodeDefinition` enum. The fixed `audio` output and its definition are not
+/// duplicated in this value. Construction and editing do not validate,
+/// resolve references, apply contextual defaults, evaluate bindings, or
+/// render a Sequence.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SequenceRendererDefinition {
+    /// Required execution mode; currently only `PerNote` is supported.
+    pub mode: SequenceRendererMode,
+    /// Optional human-readable name retained as authored.
+    pub name: Option<String>,
+    /// Optional description retained as authored.
+    pub description: Option<String>,
+    /// Sequence reference (`SequenceRef`); absent means no renderable Sequence is selected.
+    pub sequence: Option<StaticBinding>,
+    /// Placement (`TimePosition`), with fixed default `Frame(0)`.
+    pub placement: StaticBinding,
+    /// Optional Tuning reference (`TuningRef`), resolved from context if absent.
+    pub tuning: Option<StaticBinding>,
+    /// Optional performance Tempo Map reference (`TempoMapRef`), resolved from context if absent.
+    pub tempo_map: Option<StaticBinding>,
+    /// Optional Rational Tempo Origin, resolved contextually if absent.
+    pub tempo_origin: Option<StaticBinding>,
+    /// Transpose (`I64`), with fixed default `0`.
+    pub transpose: StaticBinding,
+    /// Time scale (`Rational`), with fixed default `1/1`.
+    pub time_scale: StaticBinding,
+    /// Amplitude scale (`F64`), with fixed default `1.0`.
+    pub amplitude_scale: StaticBinding,
+    /// Repeat count (`U32`), with fixed default `1`.
+    pub repeat: StaticBinding,
+    /// Optional output channel count (`U32`); it has no inferred default.
+    pub output_channels: Option<StaticBinding>,
+    /// Voice Graph and interface bindings owned by this Renderer.
+    pub voice: VoiceDefinition,
+}
+
+impl SequenceRendererDefinition {
+    /// Creates a Renderer with explicit mode/Voice and the Project Format's
+    /// fixed defaults.
+    ///
+    /// `sequence`, `tuning`, `tempo_map`, `tempo_origin`, and
+    /// `output_channels` begin unspecified. This does not create an empty
+    /// Sequence, choose a channel count, apply Project/Sequence defaults, or
+    /// resolve a context-dependent Tempo Origin. It also does not validate the
+    /// Voice, its selected Output, or any Binding.
+    pub fn new(mode: SequenceRendererMode, voice: VoiceDefinition) -> Self {
+        Self {
+            mode,
+            name: None,
+            description: None,
+            sequence: None,
+            placement: StaticBinding::Literal(LiteralValue::Typed(TypedLiteral::TimePosition(
+                TimePosition::Frame(0),
+            ))),
+            tuning: None,
+            tempo_map: None,
+            tempo_origin: None,
+            transpose: StaticBinding::Literal(LiteralValue::Typed(TypedLiteral::I64(0))),
+            time_scale: StaticBinding::Literal(LiteralValue::Typed(TypedLiteral::Rational(
+                Rational::one(),
+            ))),
+            amplitude_scale: StaticBinding::Literal(LiteralValue::Typed(TypedLiteral::F64(
+                FiniteF64::ONE,
+            ))),
+            repeat: StaticBinding::Literal(LiteralValue::Typed(TypedLiteral::U32(1))),
+            output_channels: None,
+            voice,
         }
     }
 }

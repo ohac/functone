@@ -1693,7 +1693,13 @@
   required `OutputPortId`, and reusing `StaticBinding`/`SignalBinding` maps.
   Parent Graph, Voice Graph, and Note Context scopes remain distinct. NoteField
   and NoteGate use-site restrictions are unchanged; no resolution, type check,
-  or execution is performed. Renderer fields and U02 remain for 6b.
+  or execution is performed. H.3g.6b implements only `per_note` and resolves
+  U02: five fixed defaults are non-optional typed literal bindings,
+  `sequence` and `output_channels` are optional saveable semantic
+  incompleteness, and `tuning`, `tempo_map`, and `tempo_origin` remain
+  context-resolved. Future Readers normalize omitted fixed-default fields;
+  canonical output always emits their retained Binding. No Reader, Serializer,
+  Resolver, or runtime renderer is implemented. Only H.3g.6c closes H.3g.6.
 - Graph Output `type` is required; `name`, `description`, and `source` are
   optional. Omitted `source` represents a known unconnected Output and is a
   saveable Semantic Error. A present `null`, malformed/unknown Binding, or

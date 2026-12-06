@@ -1841,15 +1841,17 @@ Explicit `0/1` remains distinguishable from omission. An explicit origin
 overrides this rule. Resolution results are not written back by normalization.
 This is a relational resolution default, not a fixed serialization default.
 
-The Sequence Renderer JSON structure that carries these values is not yet
-defined. The conceptual examples below show the fields only, not a complete
-Renderer schema:
+The Sequence Renderer JSON structure and its Static Binding forms are defined
+in [Sequence Renderer and Voice Graph Integration](#sequence-renderer-and-voice-graph-integration)
+below. The following shorthand is conceptual notation for coordinate and
+reference relationships, not a JSON encoding or a complete Renderer object;
+the canonical JSON Binding representation is shown in that section:
 
-```json
+```text
 {
-  "placement": {"kind":"beat","tempo_map":"main","value":"16/1"},
-  "tempo_map": "main",
-  "tempo_origin": "16/1"
+  placement: Beat(tempo_map = main, value = 16/1),
+  tempo_map: TempoMapRef(main),
+  tempo_origin: Rational(16/1)
 }
 ```
 
@@ -2099,17 +2101,25 @@ typed-reference semantics. Binding destinations are:
 
 `sequence`, `placement`, `transpose`, `time_scale`, `amplitude_scale`,
 `repeat`, and `output_channels` are required for a renderable Renderer;
-`mode` and `voice` are required structural configuration. Missing required
-settings may be retained in an editable Project under the incomplete-graph
-policy, but are not silently supplied at execution. Fixed input defaults are
-placement at frame 0, transpose 0, time scale 1/1, amplitude scale 1.0,
-repeat 1. Canonical output expresses each as an explicit `literal` Binding.
-`output_channels` is a positive u32 and is explicit; it has no inferred
-default. `tuning`, `tempo_map` and `tempo_origin` may be omitted and resolve
-under the previously specified Sequence/Project defaults and Tempo Origin
-rules. An invalid explicit Binding or reference never falls back to a fixed
-default or inherited value. Resolved values are not written into Project
-data during normalization.
+`mode` and `voice` are required structural configuration. The five settings
+with fixed defaults are `placement` at frame 0, `transpose` 0, `time_scale`
+1/1, `amplitude_scale` 1.0, and `repeat` 1. When one of those five fields is
+omitted from input JSON, a Reader normalizes it to the corresponding typed
+literal Binding in the Model. They are non-optional in the Model and canonical
+output always emits their retained Binding. These defaults are not deferred
+until execution. `sequence` and `output_channels` have no fixed default;
+their omission may be retained as a saveable semantic incompleteness, but a
+dependent render requires them. `output_channels` must be a positive u32;
+zero is a Semantic Error. It is never inferred, including for an empty
+Sequence or from Voice channels.
+`tuning`, `tempo_map`, and `tempo_origin` may be omitted and resolve under the
+previously specified Sequence/Project defaults and Tempo Origin rules. A
+context-dependent result is not written back into Project data. An invalid
+explicit Binding or reference never falls back to a fixed default or
+inherited value, and invalid explicit values are not replaced by normalization.
+JSON `null` is not treated as omission: nullable fields are not introduced for
+this contract, and `null` in an optional or required Renderer field is a
+Structural Error.
 
 The Renderer’s `transpose`, `time_scale`, `amplitude_scale` and `repeat`
 apply to the top-level Sequence as the outermost Sequence Instance transform,
@@ -4377,8 +4387,9 @@ JSON shape versus Semantic arity constraints; it does not change the JSON
 representation. H.3g.5 implements Project Model values for `primitive` and
 `graph` Nodes, reusing existing IDs and bindings without resolution. H.3g.6a
 implements the Sequence Renderer-owned Voice reference and its explicit Graph
-Output, Arguments, and Inputs, without implementing renderer settings or
-evaluation. H.3g.6b–H.3g.9 and H.3h–H.3i remain unimplemented. Reader, Serializer,
+Output, Arguments, and Inputs. H.3g.6b adds the `per_note` Renderer Model,
+fixed typed defaults, and the U02 optionality contract. H.3g.6c–H.3g.9 and
+H.3h–H.3i remain unimplemented. Reader, Serializer,
 validation, Asset resolution, Control lowering, and Runtime expansion remain
 later work.
 The existing core, DSP and sequence crates currently expose component-local

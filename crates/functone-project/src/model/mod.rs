@@ -118,7 +118,7 @@ pub use port_type::{AnalysisKind, AnalysisKindError, PortType};
 pub use project::{PROJECT_FORMAT_VERSION, ProjectDefaults, ProjectMetadata, ProjectSettings};
 pub use reference::NodeOutputRef;
 pub use sequence::{NoteEvent, SequenceDefaults, SequenceDefinition, SequenceInstance};
-pub use sequence_renderer::VoiceDefinition;
+pub use sequence_renderer::{SequenceRendererDefinition, SequenceRendererMode, VoiceDefinition};
 pub use tempo::{TempoChange, TempoMapDefinition};
 pub use time::{TimePosition, TimeRange};
 pub use tuning::{TuningDefinition, TuningScale};

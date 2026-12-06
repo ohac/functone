@@ -11,11 +11,11 @@ H.3g.1 — Specification and Boundary Review, H.3g.2 — Parameter Definition
 Reuse and Contract Review, H.3g.3 — Graph Input and Output Port Definitions,
 H.3g.4 — Primitive Input Binding and Multiplicity, and H.3g.5 — Primitive
 and Graph Instance Nodes are complete. H.3g.6a — Voice Definition is complete;
-H.3g.6b, H.3g.6c, and H.3g.7 through H.3g.9 remain unstarted. H.3g,
+H.3g.6b — Sequence Renderer Definition is complete; H.3g.6c and H.3g.7
+through H.3g.9 remain unstarted. H.3g,
 H.3h, H.3i, H.3 as a whole, and M5.1 remain incomplete. The next planned
-task is H.3g.6b, Sequence Renderer Definition. The Node Definition enum,
-Sequence Renderer settings, Graph aggregate, and Project-root Definition types
-remain unimplemented.
+task is H.3g.6c, Node Definition and Common API. The Node Definition enum,
+Graph aggregate, and Project-root Definition types remain unimplemented.
 
 ## Existing Project Model foundation
 
@@ -127,7 +127,7 @@ unless stated otherwise.
 | H.3g.3 | Graph Input and Output Port Definitions | Reuse `PortType`/`AnalysisKind`; define public Graph Input and Output values. Operation Ports remain H.4 Catalog-owned. Complete: public types, contract tests and review are recorded below. | Input/Output fields, optionality, source behavior and tests match this document and Project Format. |
 | H.3g.4 | Primitive Input Binding and Multiplicity | Define and implement the Primitive-only Single/Multiple input value; resolve U03's classification. | Missing, Single, Multiple (including empty and one item), order and duplicates preserved; wrong known JSON shape is Structural, semantic cardinality remains Semantic. Complete: type, tests, U03 contract and review recorded below. |
 | H.3g.5 | Primitive and Graph Instance Nodes | Define both Node payloads using `OperationId`, Graph ID and existing binding types. No Catalog or resolution. Complete: public values, scope docs, tests and review recorded below. | All fields and scopes represented without embedded target Definitions; semantic references retained. |
-| H.3g.6 | Sequence Renderer and Voice Model | Split into 6a Voice Definition, 6b Sequence Renderer Definition, 6c Node enum/common API. Each substage is designed, implemented, verified and committed separately; only 6c closes H.3g.6. | 6a Voice values, 6b renderer fields/U02, and 6c Node integration all reviewed and verified. |
+| H.3g.6 | Sequence Renderer and Voice Model | Split into 6a Voice Definition, 6b Sequence Renderer Definition, 6c Node enum/common API. Each substage is designed, implemented, verified and committed separately; only 6c closes H.3g.6. | 6a Voice values and 6b renderer fields/U02 complete; 6c Node integration remains before H.3g.6 can close. |
 | H.3g.7 | Graph Definition | Aggregate Graph metadata, Parameter/Input/Node/Output maps. No Project-wide Graph map. | Empty Graph, field order, map ownership and model behavior tested. |
 | H.3g.8 | Boundary and Model Layout Review | Review Model/Runtime boundary and measure layouts/ownership; only measured evidence may justify structural change. | Native/WASM layout and ownership findings recorded; no unsupported ABI claims. |
 | H.3g.9 | Integration and Completion | Public API integration, final format review, required platform checks and completion record. | Integration and checks pass; only then mark H.3g complete. |
@@ -430,11 +430,11 @@ validation, expansion or rendering algorithm.
 | ID | Question | Owner | Current boundary |
 |---|---|---|---|
 | U01 | Final Graph Input Default storage type | H.3g.3 | **Resolved:** `Option<SignalBinding>`; only a Control input with a Constant containing a literal F64 remains Project Format-valid. |
-| U02 | Renderer field Optionality and default materialization | H.3g.6b | For each field distinguish JSON omission, Model absence, canonical output, explicit fixed default and render-time requirement. |
+| U02 | Renderer field Optionality and default materialization | H.3g.6b | **Resolved:** five fixed defaults are normalized into non-optional Model bindings and always emitted canonically; sequence/output_channels remain optional semantic incompleteness; tuning/tempo_map/tempo_origin remain contextual. |
 | U03 | Diagnostic classification for Single/Multiple shape mismatch | H.3g.4 | **Resolved:** wrong expected JSON value shape for a known input is Structural; semantic arity/cardinality after the shape is satisfied is Semantic. |
 
-U01 is resolved by H.3g.3 and U03 by H.3g.4 below. U02 remains assigned to
-H.3g.6b. These bounded details do not block other completed stages. Keep them
+U01 is resolved by H.3g.3, U03 by H.3g.4, and U02 by H.3g.6b below. These
+bounded details do not block other completed stages. Keep them
 in this document unless the repository's general OPEN_QUESTIONS policy
 requires broader tracking.
 
@@ -514,7 +514,7 @@ H.3g.7/H.3g.9.
 The review found no H.3g.2-blocking Model defect or Project Format conflict.
 No Production code, value specification, Cargo manifest or dependency changed
 in H.3g.2. U01 was then assigned to H.3g.3 and is resolved below; U03 was
-resolved in H.3g.4, and U02 remains with H.3g.6b. The known
+resolved in H.3g.4, while U02 was subsequently resolved in H.3g.6b below. The known
 `Envelope::value_at` Runtime interpolation issue remains unresolved.
 
 ## H.3g.3 Graph Input and Output Port Definitions
@@ -716,9 +716,10 @@ validation.
 
 At H.3g.4 completion, `PrimitiveInputBinding` was ready for use by the
 Primitive Node Input Map. The H.3g.5 integration is recorded in the following
-section. H.3g.6b–H.3g.6c and H.3g.7–H.3g.9, H.3g as a whole, H.3h, H.3i,
-H.3, and M5.1 remain incomplete. H.3g.6b owns U02. The known `Envelope::value_at`
-interpolation issue remains open and unchanged.
+section. At that point H.3g.6b–H.3g.6c and H.3g.7–H.3g.9, H.3g as a whole,
+H.3h, H.3i, H.3, and M5.1 remained incomplete; H.3g.6b later resolved U02
+below. The known `Envelope::value_at` interpolation issue remains open and
+unchanged.
 
 ## H.3g.5 Primitive and Graph Instance Node Definitions
 
@@ -843,11 +844,11 @@ classification in the Reader/validation design (H.5/H.7) before implementing
 that check; do not conflate Operation Catalog unknown names, child-Graph
 destination lookup, and unresolved Binding references.
 
-H.3g.5 is complete with no blocking Model defect. H.3g.6c owns the
-`NodeDefinition` enum integration with Sequence Renderer and Voice. U02 remains
-with H.3g.6b. H.3g.6a is recorded below; H.3g.6b, H.3g.6c, H.3g.7–H.3g.9,
-H.3g as a whole, H.3h, H.3i, H.3, and M5.1 remain incomplete. The known
-`Envelope::value_at` interpolation issue remains open and unchanged.
+At H.3g.5 completion, there was no blocking Model defect. H.3g.6c owns the
+`NodeDefinition` enum integration with Sequence Renderer and Voice. U02 is
+resolved in H.3g.6b below. H.3g.6a and 6b are recorded below; H.3g.6c,
+H.3g.7–H.3g.9, H.3g as a whole, H.3h, H.3i, H.3, and M5.1 remain incomplete.
+The known `Envelope::value_at` interpolation issue remains open and unchanged.
 
 ## H.3g.6 — Sequence Renderer and Voice Model plan
 
@@ -858,30 +859,30 @@ committed substages. Completion of 6a and 6b does not complete H.3g.6; the
 | Stage | Name | Responsibility and dependency | Completion evidence |
 |---|---|---|---|
 | H.3g.6a | Voice Definition | Store an ordinary Voice Graph reference, selected Output, Arguments and Inputs using existing IDs and Binding types. | Public value, scope and Binding contracts documented; coverage and platform checks pass. Complete below. |
-| H.3g.6b | Sequence Renderer Definition | Add the current `per_note` Mode and Renderer fields; resolve U02 by separating JSON omission, Model presence, canonical output, fixed defaults, and render-time requirements. | Fields and defaults match existing Project Format; tests and review pass. Not started. |
+| H.3g.6b | Sequence Renderer Definition | Add the current `per_note` Mode and Renderer fields; resolve U02 by separating JSON omission, Model presence, canonical output, fixed defaults, and render-time requirements. | Fields and defaults match existing Project Format; tests and review pass. Complete below. |
 | H.3g.6c | Node Definition and Common API | Integrate Primitive, Graph Instance, and Sequence Renderer in a closed Node enum; add only justified common API. | Variants and common behavior reviewed; only this substage completes H.3g.6. Not started. |
 
 The complete H.3g.6 design decisions are:
 
-| ID | Contract or owner | Status in H.3g.6a |
+| ID | Contract or owner | Status after H.3g.6b |
 |---|---|---|
-| SR-D01 | 6a/6b/6c split, separately verified and committed; only 6c closes the stage. | Recorded; 6a complete. |
+| SR-D01 | 6a/6b/6c split, separately verified and committed; only 6c closes the stage. | Recorded; 6a and 6b complete, 6c remains. |
 | SR-D02 | Voice is an independent `VoiceDefinition`. | Implemented. |
 | SR-D03 | Voice uses an ordinary Graph referenced by `GraphId`. | Implemented. |
 | SR-D04 | Voice explicitly selects an `OutputPortId`. | Implemented; Audio checking is deferred. |
 | SR-D05 | Reuse existing Binding types. | Implemented. |
 | SR-D06 | Preserve NoteField and NoteGate use-site restrictions. | Documented and tested for retention; validation deferred. |
-| SR-D07 | Current Renderer Mode is `per_note` only. | Deferred to 6b. |
-| SR-D08 | Renderer settings reuse `StaticBinding`. | Deferred to 6b. |
-| SR-D09 | Renderer field optionality/defaults are U02. | Assigned to 6b; unresolved. |
+| SR-D07 | Current Renderer Mode is `per_note` only. | Implemented as `SequenceRendererMode::PerNote`. |
+| SR-D08 | Renderer settings reuse `StaticBinding`. | Implemented for all ten settings. |
+| SR-D09 | Renderer field optionality/defaults are U02. | Resolved below in H.3g.6b. |
 | SR-D10 | Tuning, Tempo and other inherited resolution remains Resolver work. | Deferred; no resolution implemented. |
 | SR-D11 | Node enum has Primitive, Graph Instance and Sequence Renderer variants. | Deferred to 6c. |
 | SR-D12 | Common Node API is minimal and justified by use. | Deferred to 6c. |
-| SR-D13 | Independent ownership is the default. | Implemented for Voice fields and maps. |
+| SR-D13 | Independent ownership is the default. | Implemented for Voice and Renderer fields/maps. |
 | SR-D14 | Layout changes use H.3g.8 measurements. | Deferred; no Box/layout optimization. |
 | SR-D15 | No execution or rendering is implemented in H.3g.6. | Maintained. |
-| SR-D16 | `sequence_renderer.rs` is the first module choice. | Used for Voice; 6b may extend it if appropriate. |
-| SR-D17 | Each substage is checked and committed separately. | Maintained. |
+| SR-D16 | `sequence_renderer.rs` is the first module choice. | Used for Voice and extended for Mode/Definition in 6b. |
+| SR-D17 | Each substage is checked and committed separately. | Maintained; 6a and 6b are separately verified/committed. |
 | SR-D18 | H.3g.6 closes only after 6c integration review. | Maintained; H.3g.6 remains incomplete. |
 
 ## H.3g.6a Voice Definition
@@ -1017,19 +1018,196 @@ H.5/H.7; H.3g.6a does not choose a classification. It is distinct from the
 Voice Graph reference, selected Output type check, and unresolved parent-scope
 Binding references.
 
-H.3g.6a is complete: the public Voice value, scope/Binding contract, 24
-coverage checks, and native/portable verification are recorded. H.3g.6b owns
-the Sequence Renderer Mode/Definition and U02; H.3g.6c owns Node enum
-integration and only it can complete H.3g.6. H.3g.6 as a whole, H.3g.7–.9,
+H.3g.6a was completed with the public Voice value, scope/Binding contract, 24
+coverage checks, and native/portable verification. H.3g.6b is recorded below;
+H.3g.6c owns Node enum integration and only it can complete H.3g.6.
+H.3g.6 as a whole, H.3g.7–.9,
 H.3g, H.3h, H.3i, H.3, and M5.1 remain incomplete.
+
+## H.3g.6b Sequence Renderer Definition and U02
+
+`SequenceRendererMode` and `SequenceRendererDefinition` are implemented in
+`crates/functone-project/src/model/sequence_renderer.rs` and re-exported from
+`functone_project::model`. The mode is the closed current enum
+`SequenceRendererMode::PerNote`, with Project Format spelling `per_note`.
+`as_str()` returns that spelling, consistent with existing public enum tag
+helpers. No parser, serializer, unknown-mode variant, or future mode is added.
+
+The public definition has these 14 fields:
+
+```rust
+pub struct SequenceRendererDefinition {
+    pub mode: SequenceRendererMode,
+    pub name: Option<String>,
+    pub description: Option<String>,
+    pub sequence: Option<StaticBinding>,
+    pub placement: StaticBinding,
+    pub tuning: Option<StaticBinding>,
+    pub tempo_map: Option<StaticBinding>,
+    pub tempo_origin: Option<StaticBinding>,
+    pub transpose: StaticBinding,
+    pub time_scale: StaticBinding,
+    pub amplitude_scale: StaticBinding,
+    pub repeat: StaticBinding,
+    pub output_channels: Option<StaticBinding>,
+    pub voice: VoiceDefinition,
+}
+```
+
+All ten settings reuse `StaticBinding`; their expected destination types are
+format contracts, not distinct Rust storage types:
+
+| Setting | Storage | Expected `ParameterType` |
+|---|---|---|
+| `sequence` | `Option<StaticBinding>` | `SequenceRef` |
+| `placement` | `StaticBinding` | `TimePosition` |
+| `tuning` | `Option<StaticBinding>` | `TuningRef` |
+| `tempo_map` | `Option<StaticBinding>` | `TempoMapRef` |
+| `tempo_origin` | `Option<StaticBinding>` | `Rational` |
+| `transpose` | `StaticBinding` | `I64` |
+| `time_scale` | `StaticBinding` | `Rational` |
+| `amplitude_scale` | `StaticBinding` | `F64` |
+| `repeat` | `StaticBinding` | `U32` |
+| `output_channels` | `Option<StaticBinding>` | `U32` |
+
+`new(mode, voice)` retains both arguments, sets `name`, `description`,
+`sequence`, `tuning`, `tempo_map`, `tempo_origin`, and `output_channels` to
+`None`, and initializes the fixed defaults as typed literal bindings:
+
+| Field | Initial binding |
+|---|---|
+| `placement` | `Literal(Typed(TimePosition(Frame(0))))` |
+| `transpose` | `Literal(Typed(I64(0)))` |
+| `time_scale` | `Literal(Typed(Rational(1/1)))` |
+| `amplitude_scale` | `Literal(Typed(F64(1.0)))` |
+| `repeat` | `Literal(Typed(U32(1)))` |
+
+The implementation uses the existing safe `Rational::one()` and
+`FiniteF64::ONE` values. It does not conflate frame zero with seconds zero or
+integer variants with numerically equal values of another type. The public
+fields support ordinary explicit edits; no `Default`, reset helper, validation,
+resolution, or execution API is provided. `VoiceDefinition` remains an
+independently owned value, and neither Node ID, kind, resolved target
+Definition, nor the fixed Audio Output Definition is duplicated here.
+
+U02 is resolved with these field classes:
+
+| Class | Fields | Contract |
+|---|---|---|
+| Structurally required | `mode`, `voice` | Missing or unknown `mode`, or missing `voice`, is Structural. |
+| Fixed default | `placement`, `transpose`, `time_scale`, `amplitude_scale`, `repeat` | These are non-optional Model fields. A future Reader materializes the fixed typed literal if JSON omits the field; canonical output always emits the retained binding. Explicitly writing the same default and omitting it normalize to the same Model. |
+| No default, required to render | `sequence`, `output_channels` | These remain optional in the Model. Omission is a saveable semantic incompleteness; a dependent render requires them. No empty Sequence, channel count, or Voice-derived count is inferred. |
+| Context-resolved | `tuning`, `tempo_map`, `tempo_origin` | Omission remains `None`; a future Resolver computes context-dependent values without writing them back. |
+| Optional metadata | `name`, `description` | Omitted values are `None`; present strings are retained. |
+
+JSON `null` is not an alias for omission; a null in an optional or required
+Renderer field is Structural. A known expected-type mismatch or a Renderer-setting
+`NoteField` remains Structural under the existing format rules. Unresolved
+references and `output_channels: 0` remain Semantic. An explicit invalid
+Binding is never replaced by a fixed default or made to fall through to a
+lower-priority contextual default. In particular, tuning and performance Tempo Map precedence remains
+explicit Renderer value, top-level Sequence defaults, then Project defaults;
+an invalid explicit value does not fall back. Pitch/Tuning requirements remain
+dependent on the Sequence content. No such resolution or validation is
+implemented here.
+
+`tempo_origin` is contextual rather than a fixed `0/1` default. The existing
+rule is preserved: Beat placement with the same resolved logical Tempo Map ID
+uses the placement beat; Beat placement with a different map uses `0/1`; and
+Seconds or Frame placement uses `0/1`. Map identity is resolved logical ID,
+not content equality. `None` therefore remains distinct from an explicit
+Rational zero. Editing placement or Tempo Map never rewrites the origin.
+
+The future canonical form always includes `kind: sequence_renderer`,
+`mode: per_note`, `placement`, `transpose`, `time_scale`, `amplitude_scale`,
+`repeat`, and `voice`. Metadata and the five optional settings are emitted
+only when `Some`; `null` is not emitted. The fixed-default fields serialize
+the value actually held, including explicit Parameter bindings or non-default
+literals. `voice` preserves the H.3g.6a contract: its `graph` and `output` are
+present, while `arguments` and `inputs` have the already documented map
+canonicalization. These are design contracts only; Reader, Serializer, and
+Schema behavior is not implemented in H.3g.6b.
+
+The scope matrix remains:
+
+| Value | Scope |
+|---|---|
+| Renderer setting `Parameter` reference | Graph containing the Renderer |
+| `SequenceRef`, `TuningRef`, `TempoMapRef` | Project-wide maps |
+| Beat `TimePosition` Tempo Map reference | Existing `TimePosition` contract |
+| Voice `graph` / `output` | Project Graph map / selected Output in Voice Graph |
+| Voice Argument/Input destination keys | Voice Graph interface |
+| Parameter, Graph Input, or Node Output references inside Voice bindings | Renderer-containing parent Graph |
+| Allowed Voice NoteField / NoteGate | Current Note Context |
+
+Renderer settings do not gain Note Context access. The Voice Graph's own
+bindings stay within its own Graph. Asset, Sequence, Tuning, and Tempo Map
+reference semantics are unchanged.
+
+The implementation adds no binding validator, default application beyond the
+constructor's fixed values, contextual resolver, channel inference, renderer
+execution, JSON handling, or dependencies. Raw/typed literals, malformed
+context-forbidden values, and unresolved typed references are retained only
+to the extent the existing common Model can represent them; this does not
+make structurally invalid input readable or savable. Clone is independent and
+derived Equality compares all fields structurally, including optional None
+versus explicit values and nested Voice maps.
+
+### RD-D01–RD-D30 implementation record
+
+| Decisions | Result |
+|---|---|
+| RD-D01–D06 | Implemented two types; only `PerNote`; non-optional Mode and independently owned Voice; optional metadata; all settings reuse `StaticBinding`. |
+| RD-D07–D12 | Implemented exact non-optional/optional storage split for five fixed defaults, sequence, output channels, tuning, tempo map, and tempo origin. |
+| RD-D13–D16 | Implemented `new(mode, voice)`, five exact defaults, Reader-side omission normalization contract, and always-present canonical fixed-default fields. |
+| RD-D17–D20 | Recorded saveable semantic incompleteness for missing sequence/channels, Structural null, no model write-back for contextual defaults, and no fallback for explicit invalid values. |
+| RD-D21–D24 | Renderer-setting NoteField remains forbidden; existing scope rules are retained; public fields; derived structural Equality. |
+| RD-D25–D28 | No Default trait; no NodeId/kind/outputs; independent ownership without new boxing; extended `sequence_renderer.rs`. |
+| RD-D29–D30 | U02 resolved here; Node enum integration remains for H.3g.6c. |
+
+### SR01–SR36 coverage
+
+The implementation evidence is in
+`crates/functone-project/tests/sequence_renderer_definition.rs`. The tests
+exercise Model values only; the Reader, Serializer, Schema, validators,
+resolver, and renderer are not present in these checks.
+
+| IDs | Evidence |
+|---|---|
+| SR01–SR03 | `mode_constructor_and_fixed_defaults_have_exact_literal_shapes` checks `PerNote`, its `per_note` spelling, and the exact supplied Voice value. |
+| SR04–SR05 | Same test checks both metadata fields and all five optional settings initialize to `None`. |
+| SR06–SR11 | Same test independently pattern-matches frame-zero, I64 zero, Rational one, F64 one, and U32 one literal variants and checks expected types. |
+| SR12–SR15 | `all_settings_retain_typed_literals_parameter_bindings_mismatches_and_note_fields` checks each of ten fields with matching literal, parent Parameter binding, mismatched literal, and NoteField. |
+| SR16–SR19 | `raw_literals_retain_storage_form_and_references_remain_unresolved_values` checks Raw retention, unresolved project IDs, Beat placement's map reference, and independence of Voice values from Renderer settings. |
+| SR20–SR24 | `optional_settings_transitions_and_zero_values_remain_distinct` checks None/Literal/Parameter/None transitions, channels None/0/1/2, tuning/map optionality and tempo-origin None versus explicit zero. |
+| SR25–SR29 | `edits_do_not_resolve_context_or_replace_explicit_invalid_values` checks non-destructive placement/map/sequence edits, fixed-field replacement, and invalid explicit values not overwritten. |
+| SR30–SR33 | `clone_edits_all_settings_metadata_and_owned_voice_independently` checks Clone equality then independently edits all ten settings, metadata, Voice IDs, and Voice maps while checking the original remains intact. |
+| SR34–SR36 | `equality_compares_each_field_and_existing_binding_and_voice_contracts` changes each distinct field separately, covers None/Some and literal/parameter structures, F64 signed zero, Raw/Typed, and Voice map insertion order/equality. Different Mode inequality is inapplicable because `PerNote` is the sole Mode. |
+
+The only non-blocking carry-forward is H.3g.6c's integration review of these
+types into `NodeDefinition`, including its enum layout. H.3g.8 remains the
+owner of layout measurement and any evidence-based boxing decision. F-H3G5-01
+remains with H.5/H.7 for unknown Voice/Graph destination-name diagnostic
+classification; the known `Envelope::value_at` interpolation issue remains
+open and unchanged.
+
+H.3g.6b is complete: the public Mode and Definition, constructor defaults,
+U02 contract, 36 coverage checks, documentation consistency review, and
+required verification are recorded. Native `functone-project` verification
+reports 264 unit tests passed/3 ignored, 31 integration tests passed, 26
+normal doctests passed, and 25 compile-fail doctests passed; WASI reports 264
+unit tests passed/3 ignored and 31 integration tests passed. Workspace tests,
+strict Clippy, formatting, and `wasm32-unknown-unknown` check passed. The
+normal dependency tree remains only `functone-math`. H.3g.6c is the next stage and the only
+stage that can close H.3g.6. H.3g.6c, H.3g.7–H.3g.9, H.3g as a whole, H.3h,
+H.3i, H.3, and M5.1 remain incomplete.
 
 ## Verification boundaries
 
-H.3g.1–H.3g.6a establish specification, existing Parameter contract, public
+H.3g.1–H.3g.6b establish specification, existing Parameter contract, public
 Graph port values, Primitive Input binding retention, Primitive/Graph Instance
-Node payloads, and the Sequence Renderer-owned Voice value. They do not claim
-that a Sequence Renderer Definition, `NodeDefinition` enum, Graph aggregate,
-Reader, Serializer, Schema, Semantic Validation, Runtime Lowering, Resolver,
-Note Context, or Graph execution exists. The H.3g.9 completion criteria in
+Node payloads, and the Sequence Renderer Definition and Voice value. They do
+not claim that a `NodeDefinition` enum, Graph aggregate, Reader, Serializer,
+Schema, Semantic Validation, Runtime Lowering, Resolver, Note Context, or Graph execution exists. The H.3g.9 completion criteria in
 the roadmap remain future acceptance criteria; they are not achieved by these
 stages.
