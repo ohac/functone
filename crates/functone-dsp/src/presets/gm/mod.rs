@@ -41,14 +41,25 @@
 //!   [`gm_019_rock_organ`], [`gm_020_church_organ`],
 //!   [`gm_021_reed_organ`], [`gm_022_accordion`],
 //!   [`gm_023_harmonica`], [`gm_024_tango_accordion`]
+//! - **Series 4 — Guitar family (Programs 25–32)**:
+//!   [`gm_025_acoustic_guitar_nylon`], [`gm_026_acoustic_guitar_steel`],
+//!   [`gm_027_electric_guitar_jazz`], [`gm_028_electric_guitar_clean`],
+//!   [`gm_029_electric_guitar_muted`], [`gm_030_overdriven_guitar`],
+//!   [`gm_031_distortion_guitar`], [`gm_032_guitar_harmonics`]
 
 mod chromatic_percussion;
+mod guitar;
 mod organ;
 mod piano;
 
 pub use chromatic_percussion::{
     gm_009_celesta, gm_010_glockenspiel, gm_011_music_box, gm_012_vibraphone, gm_013_marimba,
     gm_014_xylophone, gm_015_tubular_bells, gm_016_dulcimer,
+};
+pub use guitar::{
+    gm_025_acoustic_guitar_nylon, gm_026_acoustic_guitar_steel, gm_027_electric_guitar_jazz,
+    gm_028_electric_guitar_clean, gm_029_electric_guitar_muted, gm_030_overdriven_guitar,
+    gm_031_distortion_guitar, gm_032_guitar_harmonics,
 };
 pub use organ::{
     gm_017_drawbar_organ, gm_018_percussive_organ, gm_019_rock_organ, gm_020_church_organ,
@@ -138,10 +149,26 @@ pub enum GmPresetId {
     Harmonica,
     /// GM Program 24: Tango Accordion.
     TangoAccordion,
+    /// GM Program 25: Acoustic Guitar (nylon).
+    AcousticGuitarNylon,
+    /// GM Program 26: Acoustic Guitar (steel).
+    AcousticGuitarSteel,
+    /// GM Program 27: Electric Guitar (jazz).
+    ElectricGuitarJazz,
+    /// GM Program 28: Electric Guitar (clean).
+    ElectricGuitarClean,
+    /// GM Program 29: Electric Guitar (muted).
+    ElectricGuitarMuted,
+    /// GM Program 30: Overdriven Guitar.
+    OverdrivenGuitar,
+    /// GM Program 31: Distortion Guitar.
+    DistortionGuitar,
+    /// GM Program 32: Guitar Harmonics.
+    GuitarHarmonics,
 }
 
 /// Complete catalog of all implemented General MIDI presets.
-pub const ALL_GM_PRESETS: [GmPresetId; 24] = [
+pub const ALL_GM_PRESETS: [GmPresetId; 32] = [
     GmPresetId::AcousticGrandPiano,
     GmPresetId::BrightAcousticPiano,
     GmPresetId::ElectricGrandPiano,
@@ -166,6 +193,14 @@ pub const ALL_GM_PRESETS: [GmPresetId; 24] = [
     GmPresetId::Accordion,
     GmPresetId::Harmonica,
     GmPresetId::TangoAccordion,
+    GmPresetId::AcousticGuitarNylon,
+    GmPresetId::AcousticGuitarSteel,
+    GmPresetId::ElectricGuitarJazz,
+    GmPresetId::ElectricGuitarClean,
+    GmPresetId::ElectricGuitarMuted,
+    GmPresetId::OverdrivenGuitar,
+    GmPresetId::DistortionGuitar,
+    GmPresetId::GuitarHarmonics,
 ];
 
 impl GmPresetId {
@@ -196,6 +231,14 @@ impl GmPresetId {
             Self::Accordion => 22,
             Self::Harmonica => 23,
             Self::TangoAccordion => 24,
+            Self::AcousticGuitarNylon => 25,
+            Self::AcousticGuitarSteel => 26,
+            Self::ElectricGuitarJazz => 27,
+            Self::ElectricGuitarClean => 28,
+            Self::ElectricGuitarMuted => 29,
+            Self::OverdrivenGuitar => 30,
+            Self::DistortionGuitar => 31,
+            Self::GuitarHarmonics => 32,
         }
     }
 
@@ -226,6 +269,14 @@ impl GmPresetId {
             Self::Accordion => "gm_022_accordion",
             Self::Harmonica => "gm_023_harmonica",
             Self::TangoAccordion => "gm_024_tango_accordion",
+            Self::AcousticGuitarNylon => "gm_025_acoustic_guitar_nylon",
+            Self::AcousticGuitarSteel => "gm_026_acoustic_guitar_steel",
+            Self::ElectricGuitarJazz => "gm_027_electric_guitar_jazz",
+            Self::ElectricGuitarClean => "gm_028_electric_guitar_clean",
+            Self::ElectricGuitarMuted => "gm_029_electric_guitar_muted",
+            Self::OverdrivenGuitar => "gm_030_overdriven_guitar",
+            Self::DistortionGuitar => "gm_031_distortion_guitar",
+            Self::GuitarHarmonics => "gm_032_guitar_harmonics",
         }
     }
 
@@ -277,6 +328,30 @@ impl GmPresetId {
             Self::Harmonica => gm_023_harmonica(frequency_hz, velocity, frames, sample_rate),
             Self::TangoAccordion => {
                 gm_024_tango_accordion(frequency_hz, velocity, frames, sample_rate)
+            }
+            Self::AcousticGuitarNylon => {
+                gm_025_acoustic_guitar_nylon(frequency_hz, velocity, frames, sample_rate)
+            }
+            Self::AcousticGuitarSteel => {
+                gm_026_acoustic_guitar_steel(frequency_hz, velocity, frames, sample_rate)
+            }
+            Self::ElectricGuitarJazz => {
+                gm_027_electric_guitar_jazz(frequency_hz, velocity, frames, sample_rate)
+            }
+            Self::ElectricGuitarClean => {
+                gm_028_electric_guitar_clean(frequency_hz, velocity, frames, sample_rate)
+            }
+            Self::ElectricGuitarMuted => {
+                gm_029_electric_guitar_muted(frequency_hz, velocity, frames, sample_rate)
+            }
+            Self::OverdrivenGuitar => {
+                gm_030_overdriven_guitar(frequency_hz, velocity, frames, sample_rate)
+            }
+            Self::DistortionGuitar => {
+                gm_031_distortion_guitar(frequency_hz, velocity, frames, sample_rate)
+            }
+            Self::GuitarHarmonics => {
+                gm_032_guitar_harmonics(frequency_hz, velocity, frames, sample_rate)
             }
         }
     }
@@ -625,6 +700,30 @@ mod tests {
                 GmPresetId::TangoAccordion => {
                     gm_024_tango_accordion(pitch_hz, 0.8, frames, rate).unwrap()
                 }
+                GmPresetId::AcousticGuitarNylon => {
+                    gm_025_acoustic_guitar_nylon(pitch_hz, 0.8, frames, rate).unwrap()
+                }
+                GmPresetId::AcousticGuitarSteel => {
+                    gm_026_acoustic_guitar_steel(pitch_hz, 0.8, frames, rate).unwrap()
+                }
+                GmPresetId::ElectricGuitarJazz => {
+                    gm_027_electric_guitar_jazz(pitch_hz, 0.8, frames, rate).unwrap()
+                }
+                GmPresetId::ElectricGuitarClean => {
+                    gm_028_electric_guitar_clean(pitch_hz, 0.8, frames, rate).unwrap()
+                }
+                GmPresetId::ElectricGuitarMuted => {
+                    gm_029_electric_guitar_muted(pitch_hz, 0.8, frames, rate).unwrap()
+                }
+                GmPresetId::OverdrivenGuitar => {
+                    gm_030_overdriven_guitar(pitch_hz, 0.8, frames, rate).unwrap()
+                }
+                GmPresetId::DistortionGuitar => {
+                    gm_031_distortion_guitar(pitch_hz, 0.8, frames, rate).unwrap()
+                }
+                GmPresetId::GuitarHarmonics => {
+                    gm_032_guitar_harmonics(pitch_hz, 0.8, frames, rate).unwrap()
+                }
             };
 
             let via_id = preset.render(pitch_hz, 0.8, frames, rate).unwrap();
@@ -686,7 +785,7 @@ mod tests {
         }
 
         assert_eq!(tested, ALL_GM_PRESETS.len());
-        assert_eq!(tested, 24);
+        assert_eq!(tested, 32);
     }
 
     #[test]
