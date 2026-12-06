@@ -84,6 +84,11 @@
 //!   [`gm_091_pad_3_polysynth`], [`gm_092_pad_4_choir`],
 //!   [`gm_093_pad_5_bowed`], [`gm_094_pad_6_metallic`],
 //!   [`gm_095_pad_7_halo`], [`gm_096_pad_8_sweep`]
+//! - **Series 13 — Synth Effects family (Programs 97–104)**:
+//!   [`gm_097_fx_1_rain`], [`gm_098_fx_2_soundtrack`],
+//!   [`gm_099_fx_3_crystal`], [`gm_100_fx_4_atmosphere`],
+//!   [`gm_101_fx_5_brightness`], [`gm_102_fx_6_goblins`],
+//!   [`gm_103_fx_7_echoes`], [`gm_104_fx_8_sci_fi`]
 
 mod bass;
 mod brass;
@@ -95,6 +100,7 @@ mod piano;
 mod pipe;
 mod reed;
 mod strings;
+mod synth_effects;
 mod synth_lead;
 mod synth_pad;
 
@@ -141,6 +147,10 @@ pub use reed::{
 pub use strings::{
     gm_041_violin, gm_042_viola, gm_043_cello, gm_044_contrabass, gm_045_tremolo_strings,
     gm_046_pizzicato_strings, gm_047_orchestral_harp, gm_048_timpani,
+};
+pub use synth_effects::{
+    gm_097_fx_1_rain, gm_098_fx_2_soundtrack, gm_099_fx_3_crystal, gm_100_fx_4_atmosphere,
+    gm_101_fx_5_brightness, gm_102_fx_6_goblins, gm_103_fx_7_echoes, gm_104_fx_8_sci_fi,
 };
 pub use synth_lead::{
     gm_081_lead_1_square, gm_082_lead_2_sawtooth, gm_083_lead_3_calliope, gm_084_lead_4_chiff,
@@ -373,10 +383,26 @@ pub enum GmPresetId {
     Pad7Halo,
     /// GM Program 96: Pad 8 (sweep).
     Pad8Sweep,
+    /// GM Program 97: FX 1 (rain).
+    Fx1Rain,
+    /// GM Program 98: FX 2 (soundtrack).
+    Fx2Soundtrack,
+    /// GM Program 99: FX 3 (crystal).
+    Fx3Crystal,
+    /// GM Program 100: FX 4 (atmosphere).
+    Fx4Atmosphere,
+    /// GM Program 101: FX 5 (brightness).
+    Fx5Brightness,
+    /// GM Program 102: FX 6 (goblins).
+    Fx6Goblins,
+    /// GM Program 103: FX 7 (echoes).
+    Fx7Echoes,
+    /// GM Program 104: FX 8 (sci-fi).
+    Fx8SciFi,
 }
 
 /// Complete catalog of all implemented General MIDI presets.
-pub const ALL_GM_PRESETS: [GmPresetId; 96] = [
+pub const ALL_GM_PRESETS: [GmPresetId; 104] = [
     GmPresetId::AcousticGrandPiano,
     GmPresetId::BrightAcousticPiano,
     GmPresetId::ElectricGrandPiano,
@@ -473,6 +499,14 @@ pub const ALL_GM_PRESETS: [GmPresetId; 96] = [
     GmPresetId::Pad6Metallic,
     GmPresetId::Pad7Halo,
     GmPresetId::Pad8Sweep,
+    GmPresetId::Fx1Rain,
+    GmPresetId::Fx2Soundtrack,
+    GmPresetId::Fx3Crystal,
+    GmPresetId::Fx4Atmosphere,
+    GmPresetId::Fx5Brightness,
+    GmPresetId::Fx6Goblins,
+    GmPresetId::Fx7Echoes,
+    GmPresetId::Fx8SciFi,
 ];
 
 impl GmPresetId {
@@ -575,6 +609,14 @@ impl GmPresetId {
             Self::Pad6Metallic => 94,
             Self::Pad7Halo => 95,
             Self::Pad8Sweep => 96,
+            Self::Fx1Rain => 97,
+            Self::Fx2Soundtrack => 98,
+            Self::Fx3Crystal => 99,
+            Self::Fx4Atmosphere => 100,
+            Self::Fx5Brightness => 101,
+            Self::Fx6Goblins => 102,
+            Self::Fx7Echoes => 103,
+            Self::Fx8SciFi => 104,
         }
     }
 
@@ -677,6 +719,14 @@ impl GmPresetId {
             Self::Pad6Metallic => "gm_094_pad_6_metallic",
             Self::Pad7Halo => "gm_095_pad_7_halo",
             Self::Pad8Sweep => "gm_096_pad_8_sweep",
+            Self::Fx1Rain => "gm_097_fx_1_rain",
+            Self::Fx2Soundtrack => "gm_098_fx_2_soundtrack",
+            Self::Fx3Crystal => "gm_099_fx_3_crystal",
+            Self::Fx4Atmosphere => "gm_100_fx_4_atmosphere",
+            Self::Fx5Brightness => "gm_101_fx_5_brightness",
+            Self::Fx6Goblins => "gm_102_fx_6_goblins",
+            Self::Fx7Echoes => "gm_103_fx_7_echoes",
+            Self::Fx8SciFi => "gm_104_fx_8_sci_fi",
         }
     }
 
@@ -847,6 +897,20 @@ impl GmPresetId {
             }
             Self::Pad7Halo => gm_095_pad_7_halo(frequency_hz, velocity, frames, sample_rate),
             Self::Pad8Sweep => gm_096_pad_8_sweep(frequency_hz, velocity, frames, sample_rate),
+            Self::Fx1Rain => gm_097_fx_1_rain(frequency_hz, velocity, frames, sample_rate),
+            Self::Fx2Soundtrack => {
+                gm_098_fx_2_soundtrack(frequency_hz, velocity, frames, sample_rate)
+            }
+            Self::Fx3Crystal => gm_099_fx_3_crystal(frequency_hz, velocity, frames, sample_rate),
+            Self::Fx4Atmosphere => {
+                gm_100_fx_4_atmosphere(frequency_hz, velocity, frames, sample_rate)
+            }
+            Self::Fx5Brightness => {
+                gm_101_fx_5_brightness(frequency_hz, velocity, frames, sample_rate)
+            }
+            Self::Fx6Goblins => gm_102_fx_6_goblins(frequency_hz, velocity, frames, sample_rate),
+            Self::Fx7Echoes => gm_103_fx_7_echoes(frequency_hz, velocity, frames, sample_rate),
+            Self::Fx8SciFi => gm_104_fx_8_sci_fi(frequency_hz, velocity, frames, sample_rate),
         }
     }
 }
@@ -1338,6 +1402,20 @@ mod tests {
                 }
                 GmPresetId::Pad7Halo => gm_095_pad_7_halo(pitch_hz, 0.8, frames, rate).unwrap(),
                 GmPresetId::Pad8Sweep => gm_096_pad_8_sweep(pitch_hz, 0.8, frames, rate).unwrap(),
+                GmPresetId::Fx1Rain => gm_097_fx_1_rain(pitch_hz, 0.8, frames, rate).unwrap(),
+                GmPresetId::Fx2Soundtrack => {
+                    gm_098_fx_2_soundtrack(pitch_hz, 0.8, frames, rate).unwrap()
+                }
+                GmPresetId::Fx3Crystal => gm_099_fx_3_crystal(pitch_hz, 0.8, frames, rate).unwrap(),
+                GmPresetId::Fx4Atmosphere => {
+                    gm_100_fx_4_atmosphere(pitch_hz, 0.8, frames, rate).unwrap()
+                }
+                GmPresetId::Fx5Brightness => {
+                    gm_101_fx_5_brightness(pitch_hz, 0.8, frames, rate).unwrap()
+                }
+                GmPresetId::Fx6Goblins => gm_102_fx_6_goblins(pitch_hz, 0.8, frames, rate).unwrap(),
+                GmPresetId::Fx7Echoes => gm_103_fx_7_echoes(pitch_hz, 0.8, frames, rate).unwrap(),
+                GmPresetId::Fx8SciFi => gm_104_fx_8_sci_fi(pitch_hz, 0.8, frames, rate).unwrap(),
             };
 
             let via_id = preset.render(pitch_hz, 0.8, frames, rate).unwrap();
@@ -1399,7 +1477,7 @@ mod tests {
         }
 
         assert_eq!(tested, ALL_GM_PRESETS.len());
-        assert_eq!(tested, 96);
+        assert_eq!(tested, 104);
     }
 
     #[test]
