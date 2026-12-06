@@ -97,6 +97,11 @@
 //!   [`gm_113_tinkle_bell`], [`gm_114_agogo`], [`gm_115_steel_drums`],
 //!   [`gm_116_woodblock`], [`gm_117_taiko_drum`], [`gm_118_melodic_tom`],
 //!   [`gm_119_synth_drum`], [`gm_120_reverse_cymbal`]
+//! - **Series 16 — Sound Effects family (Programs 121–128)**:
+//!   [`gm_121_guitar_fret_noise`], [`gm_122_breath_noise`],
+//!   [`gm_123_seashore`], [`gm_124_bird_tweet`],
+//!   [`gm_125_telephone_ring`], [`gm_126_helicopter`],
+//!   [`gm_127_applause`], [`gm_128_gunshot`]
 
 mod bass;
 mod brass;
@@ -109,6 +114,7 @@ mod percussive;
 mod piano;
 mod pipe;
 mod reed;
+mod sound_effects;
 mod strings;
 mod synth_effects;
 mod synth_lead;
@@ -161,6 +167,10 @@ pub use pipe::{
 pub use reed::{
     gm_065_soprano_sax, gm_066_alto_sax, gm_067_tenor_sax, gm_068_baritone_sax, gm_069_oboe,
     gm_070_english_horn, gm_071_bassoon, gm_072_clarinet,
+};
+pub use sound_effects::{
+    gm_121_guitar_fret_noise, gm_122_breath_noise, gm_123_seashore, gm_124_bird_tweet,
+    gm_125_telephone_ring, gm_126_helicopter, gm_127_applause, gm_128_gunshot,
 };
 pub use strings::{
     gm_041_violin, gm_042_viola, gm_043_cello, gm_044_contrabass, gm_045_tremolo_strings,
@@ -449,10 +459,26 @@ pub enum GmPresetId {
     SynthDrum,
     /// GM Program 120: Reverse Cymbal.
     ReverseCymbal,
+    /// GM Program 121: Guitar Fret Noise.
+    GuitarFretNoise,
+    /// GM Program 122: Breath Noise.
+    BreathNoise,
+    /// GM Program 123: Seashore.
+    Seashore,
+    /// GM Program 124: Bird Tweet.
+    BirdTweet,
+    /// GM Program 125: Telephone Ring.
+    TelephoneRing,
+    /// GM Program 126: Helicopter.
+    Helicopter,
+    /// GM Program 127: Applause.
+    Applause,
+    /// GM Program 128: Gunshot.
+    Gunshot,
 }
 
-/// Complete catalog of all implemented General MIDI presets.
-pub const ALL_GM_PRESETS: [GmPresetId; 120] = [
+/// Complete catalog of all 128 General MIDI Level 1 presets.
+pub const ALL_GM_PRESETS: [GmPresetId; 128] = [
     GmPresetId::AcousticGrandPiano,
     GmPresetId::BrightAcousticPiano,
     GmPresetId::ElectricGrandPiano,
@@ -573,6 +599,14 @@ pub const ALL_GM_PRESETS: [GmPresetId; 120] = [
     GmPresetId::MelodicTom,
     GmPresetId::SynthDrum,
     GmPresetId::ReverseCymbal,
+    GmPresetId::GuitarFretNoise,
+    GmPresetId::BreathNoise,
+    GmPresetId::Seashore,
+    GmPresetId::BirdTweet,
+    GmPresetId::TelephoneRing,
+    GmPresetId::Helicopter,
+    GmPresetId::Applause,
+    GmPresetId::Gunshot,
 ];
 
 impl GmPresetId {
@@ -699,6 +733,14 @@ impl GmPresetId {
             Self::MelodicTom => 118,
             Self::SynthDrum => 119,
             Self::ReverseCymbal => 120,
+            Self::GuitarFretNoise => 121,
+            Self::BreathNoise => 122,
+            Self::Seashore => 123,
+            Self::BirdTweet => 124,
+            Self::TelephoneRing => 125,
+            Self::Helicopter => 126,
+            Self::Applause => 127,
+            Self::Gunshot => 128,
         }
     }
 
@@ -825,6 +867,14 @@ impl GmPresetId {
             Self::MelodicTom => "gm_118_melodic_tom",
             Self::SynthDrum => "gm_119_synth_drum",
             Self::ReverseCymbal => "gm_120_reverse_cymbal",
+            Self::GuitarFretNoise => "gm_121_guitar_fret_noise",
+            Self::BreathNoise => "gm_122_breath_noise",
+            Self::Seashore => "gm_123_seashore",
+            Self::BirdTweet => "gm_124_bird_tweet",
+            Self::TelephoneRing => "gm_125_telephone_ring",
+            Self::Helicopter => "gm_126_helicopter",
+            Self::Applause => "gm_127_applause",
+            Self::Gunshot => "gm_128_gunshot",
         }
     }
 
@@ -1027,6 +1077,18 @@ impl GmPresetId {
             Self::ReverseCymbal => {
                 gm_120_reverse_cymbal(frequency_hz, velocity, frames, sample_rate)
             }
+            Self::GuitarFretNoise => {
+                gm_121_guitar_fret_noise(frequency_hz, velocity, frames, sample_rate)
+            }
+            Self::BreathNoise => gm_122_breath_noise(frequency_hz, velocity, frames, sample_rate),
+            Self::Seashore => gm_123_seashore(frequency_hz, velocity, frames, sample_rate),
+            Self::BirdTweet => gm_124_bird_tweet(frequency_hz, velocity, frames, sample_rate),
+            Self::TelephoneRing => {
+                gm_125_telephone_ring(frequency_hz, velocity, frames, sample_rate)
+            }
+            Self::Helicopter => gm_126_helicopter(frequency_hz, velocity, frames, sample_rate),
+            Self::Applause => gm_127_applause(frequency_hz, velocity, frames, sample_rate),
+            Self::Gunshot => gm_128_gunshot(frequency_hz, velocity, frames, sample_rate),
         }
     }
 }
@@ -1550,6 +1612,20 @@ mod tests {
                 GmPresetId::ReverseCymbal => {
                     gm_120_reverse_cymbal(pitch_hz, 0.8, frames, rate).unwrap()
                 }
+                GmPresetId::GuitarFretNoise => {
+                    gm_121_guitar_fret_noise(pitch_hz, 0.8, frames, rate).unwrap()
+                }
+                GmPresetId::BreathNoise => {
+                    gm_122_breath_noise(pitch_hz, 0.8, frames, rate).unwrap()
+                }
+                GmPresetId::Seashore => gm_123_seashore(pitch_hz, 0.8, frames, rate).unwrap(),
+                GmPresetId::BirdTweet => gm_124_bird_tweet(pitch_hz, 0.8, frames, rate).unwrap(),
+                GmPresetId::TelephoneRing => {
+                    gm_125_telephone_ring(pitch_hz, 0.8, frames, rate).unwrap()
+                }
+                GmPresetId::Helicopter => gm_126_helicopter(pitch_hz, 0.8, frames, rate).unwrap(),
+                GmPresetId::Applause => gm_127_applause(pitch_hz, 0.8, frames, rate).unwrap(),
+                GmPresetId::Gunshot => gm_128_gunshot(pitch_hz, 0.8, frames, rate).unwrap(),
             };
 
             let via_id = preset.render(pitch_hz, 0.8, frames, rate).unwrap();
@@ -1611,7 +1687,7 @@ mod tests {
         }
 
         assert_eq!(tested, ALL_GM_PRESETS.len());
-        assert_eq!(tested, 120);
+        assert_eq!(tested, 128);
     }
 
     #[test]
