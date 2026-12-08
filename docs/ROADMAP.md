@@ -18,7 +18,17 @@ needed. They are not silently marked complete.
 | E3b — Polyphony and Envelope | Expand simultaneous notes and explicit envelope support as needed | Planned |
 | E3c — Voice Graph Integration | Broaden Project Voice Graph execution where needed | Planned |
 | E3d — Sequence Composition | Add Sequence composition based on user workflows | Planned |
+| DSP Suite Integration | After E3d, integrate the DSP suite developed on [`feat/dsp-suite-on-main`](https://github.com/ohac/functone/tree/feat/dsp-suite-on-main) into `main` for Early CLI and Voice Graph use | Planned |
 | E4 — Early CLI Integration and Stabilization | Improve user-facing errors, validation, compatibility, and packaging based on E1–E3 use | Planned |
+
+DSP Suite Integration is planned after E3d and before E4. Its purpose is to
+bring the separate DSP instruments, related processing, parameter collections,
+and presets into `main` so they can be used by the Early CLI and Voice Graphs.
+At E3d completion, compare the then-current `main` with
+[`feat/dsp-suite-on-main`](https://github.com/ohac/functone/tree/feat/dsp-suite-on-main)
+and decide the integration scope, Git integration method, and connections to
+the Project Reader, lowering, and Operation Catalog. No branch integration or
+code migration is authorized by this roadmap note alone.
 
 E1 deliberately accepts only the documented subset in
 [`EARLY_CLI.md`](EARLY_CLI.md). It uses Project Format v1 and rejects
