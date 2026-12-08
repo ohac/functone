@@ -387,3 +387,84 @@ channel-frames. These guard this early
 renderer and are not Project Format rules. The `sine_project.json` E1 fixture
 and its CLI command remain supported. Allocation Verification remains paused
 and F-H3G8A-01 remains Open.
+
+## Nix CLI package
+
+The flake exposes the native CLI as `packages.<system>.functone` and the
+default package/app. It builds the locked Cargo workspace package in Release
+mode with the same pinned Rust/Cargo 1.85.1 toolchain used by the development
+shell. `functone` is also available as `result/bin/functone` after `nix build`.
+
+Build and run the installed result:
+
+```sh
+nix build .#functone
+./result/bin/functone --version
+nix flake check
+```
+
+Run directly from this checkout, including the E1 Sine and E2 additive and
+chord Projects:
+
+```sh
+nix run . -- --version
+nix run . -- project render \
+  examples/early_cli/sine_project.json \
+  --graph main --output audio -o /tmp/functone-sine.wav
+nix run . -- project render \
+  examples/early_cli/additive_project.json \
+  --graph main --output audio -o /tmp/functone-additive.wav
+nix run . -- project render \
+  examples/early_cli/chord_project.json \
+  --graph main --output audio -o /tmp/functone-chord.wav
+```
+
+Use the published GitHub flake without cloning, or install its default package
+into the current user's Nix profile:
+
+```sh
+nix run github:ohac/functone -- --version
+nix profile install github:ohac/functone
+functone --version
+```
+
+For a NixOS flake, declare Functone in the flake `inputs` set:
+
+```nix
+inputs = {
+  functone.url = "github:ohac/functone";
+  # Other inputs, including nixpkgs, go here.
+};
+```
+
+Pass the input to the NixOS module and add the package:
+
+```nix
+{ inputs, pkgs, ... }:
+{
+  environment.systemPackages = [
+    inputs.functone.packages.${pkgs.system}.default
+  ];
+}
+```
+
+For Home Manager, pass `inputs` through `extraSpecialArgs` and use the package
+in a module:
+
+```nix
+# In the Home Manager configuration:
+home-manager.extraSpecialArgs = { inherit inputs; };
+
+# In a Home Manager module:
+{ inputs, pkgs, ... }:
+{
+  home.packages = [ inputs.functone.packages.${pkgs.system}.functone ];
+}
+```
+
+The package/app/check outputs cover x86_64-linux, aarch64-linux, x86_64-darwin,
+and aarch64-darwin. The existing development shells remain on their original
+Linux systems. macOS outputs are declared but are not built in this Linux
+verification run. `nix flake check` includes the package build and its CLI
+tests. Project rendering remains a native CLI feature; packaging does not add
+WASI/browser execution or run the deferred Allocation Verification.

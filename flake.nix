@@ -9,18 +9,64 @@
 
   outputs = { self, nixpkgs, rust-overlay }:
     let
-      systems = [ "x86_64-linux" "aarch64-linux" ];
-      forAllSystems = nixpkgs.lib.genAttrs systems;
+      devShellSystems = [ "x86_64-linux" "aarch64-linux" ];
+      packageSystems = devShellSystems ++ [ "x86_64-darwin" "aarch64-darwin" ];
+      forSystems = systems: nixpkgs.lib.genAttrs systems;
       toolchain = pkgs: pkgs.rust-bin.stable."1.85.1".default.override {
         extensions = [ "rustfmt" "clippy" ];
         targets = [ "wasm32-unknown-unknown" "wasm32-wasip1" ];
       };
-    in {
-      devShells = forAllSystems (system:
-        let pkgs = import nixpkgs {
-          inherit system;
-          overlays = [ rust-overlay.overlays.default ];
+      pkgsForSystem = forSystems packageSystems (system: import nixpkgs {
+        inherit system;
+        overlays = [ rust-overlay.overlays.default ];
+      });
+      cargoWorkspace = builtins.fromTOML (builtins.readFile ./Cargo.toml);
+      functoneForSystem = system:
+        let
+          pkgs = pkgsForSystem.${system};
+          rust = toolchain pkgs;
+          rustPlatform = pkgs.makeRustPlatform {
+            cargo = rust;
+            rustc = rust;
+          };
+        in rustPlatform.buildRustPackage {
+          pname = "functone";
+          version = cargoWorkspace.workspace.package.version;
+          src = self;
+          cargoLock.lockFile = ./Cargo.lock;
+          cargoBuildType = "release";
+          cargoTestType = "release";
+          cargoBuildFlags = [ "-p" "functone-cli" "--bin" "functone" ];
+          cargoTestFlags = [ "-p" "functone-cli" ];
+          meta = {
+            description = "Offline audio rendering CLI";
+            homepage = "https://github.com/ohac/functone";
+            license = pkgs.lib.licenses.mit;
+            mainProgram = "functone";
+          };
         };
+      functonePackages = forSystems packageSystems (system:
+        functoneForSystem system);
+    in {
+      packages = forSystems packageSystems (system: {
+        functone = functonePackages.${system};
+        default = functonePackages.${system};
+      });
+
+      apps = forSystems packageSystems (system: {
+        default = {
+          type = "app";
+          program = "${functonePackages.${system}}/bin/functone";
+          meta = functonePackages.${system}.meta;
+        };
+      });
+
+      checks = forSystems packageSystems (system: {
+        functone = functonePackages.${system};
+      });
+
+      devShells = forSystems devShellSystems (system:
+        let pkgs = pkgsForSystem.${system};
         in {
           default = pkgs.mkShell {
             packages = [
