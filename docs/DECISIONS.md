@@ -1775,8 +1775,9 @@
   without completing the general Project Root, Reader, Serializer, Catalog,
   Validator, Target, or Lowering architecture. `functone-project` remains
   independent of Runtime types; CLI-side lowering bridges the two.
-- E1's maximum Sine frame count (8,000,000) is a temporary CLI resource bound,
-  not a Project Format rule. Revisit it based on use and resource-limit design.
+- E1's maximum Sine frame count (8,000,000) and E2's aggregate Graph limits
+  are temporary CLI resource bounds, not Project Format rules. Revisit them
+  based on use and resource-limit design.
 - H.3g.8b.2 Step 2 remains intact, but Step 3 Allocation Verification and
   F-H3G8A-01 are paused/Open and do not gate the first WAV. Memory measurement
   and model-layout optimization are deferred unless an E milestone needs them.
@@ -1803,3 +1804,33 @@
 - Validate and render fully before opening/truncating the requested WAV path.
   E1 is complete when the fixture produces a deterministic, listenable mono
   PCM24 WAV and representative unsupported/invalid inputs fail explicitly.
+
+## E2 — Multiple Nodes and additive Graph rendering
+
+- Keep the existing bounded Project Format v1 reader and Model types. The
+  early executable subset is one Graph with `sine`, `gain`, and
+  `mix_matrix` Primitive Nodes, Audio Node Output bindings, and Audio Graph
+  Outputs. Unsupported content remains an explicit error.
+- Lower every Graph Node, not only Nodes reachable from the selected Output.
+  Assign Runtime IDs in sorted Project Node ID order, add all Runtime Nodes,
+  then connect inputs. `AudioGraph::connect` remains responsible for Runtime
+  port/type and cycle checks; Mix input order follows its Project `Multiple`
+  binding, and a source may fan out.
+- Gain's omitted `gain` uses the Catalog's fixed linear default `1.0`.
+  Sine defaults and numeric constraints remain as in E1. Mix requires a
+  literal matrix of finite f64 coefficients checked for Q4.28 representation
+  and an ordered `Multiple` Audio input when inputs are present. The Catalog's
+  zero-input case remains available with zero-column matrix rows. No
+  normalization or channel conversion is introduced.
+- Keep the native CLI as the first execution target. Reuse the existing
+  `AudioGraph`, `AudioOp::{Sine, Gain, Mix}`, and PCM24 encoder. The Project
+  crate stays independent of Runtime types.
+- Apply temporary Early CLI limits of 256 Nodes, 8,000,000 frames per Sine,
+  16 Mix output channels, 256 Mix bindings, 256 coefficients per matrix row,
+  256 Graph connections, and 16,000,000 aggregate rendered channel-frames.
+  These are safety bounds
+  for this subset, not Project Format rules, and should be revisited when a
+  broader workflow requires them.
+- Do not implement full Catalog execution, Graph Instances, Sequence render,
+  Project Serializer, broad Semantic Validator, allocation verification, or
+  layout optimization as part of E2.

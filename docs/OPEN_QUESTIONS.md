@@ -2,22 +2,24 @@
 
 ## Active roadmap status
 
-E0 approved the Early CLI priority and E1's narrow Project v1 Sine render is
-complete; E2 is next. Completion of H.3g/H.3/M5.1 is not a gate. The older
+E0 approved the Early CLI priority; E1's narrow Project v1 Sine render and E2's
+connected Sine/Gain/Mix Graph render are complete; E3 is next. Completion of
+H.3g/H.3/M5.1 is not a gate. The older
 H/M5 questions below are retained as deferred design and implementation work,
 not as prerequisites. E1 is recorded in [`EARLY_CLI.md`](EARLY_CLI.md).
 H.3g.8b.2 Step 3 Allocation Verification remains paused, and F-H3G8A-01
 remains Open.
 
-E1 choices to revisit only when feature use requires them:
+E1/E2 choices to revisit only when feature use requires them:
 - The bounded `EarlyGraphProject` projection versus a complete Project Root
   and general Reader API.
-- The temporary 8,000,000-frame Sine render cap and resource-limit reporting.
-- Which additional Graph operations and bindings users need first in E2.
+- The temporary 8,000,000-frame per-Sine and 16,000,000 aggregate
+  channel-frame bounds, including resource-limit reporting.
+- Which additional Graph operations and bindings users need first in E3/E4.
 - Whether the later CLI should offer `project info` and `project validate`
   commands after their underlying contracts become useful.
 - How and when paused H.3g.8 measurement work provides value; it does not gate
-  native Project rendering.
+  native Project Graph rendering or the first Sequence CLI.
 
 Before/within M1 implementation:
 - For a future WAV import CLI, behavior when an externally requested sample rate differs from the WAV rate. Core decode retains the file rate and does not resample.

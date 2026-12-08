@@ -1,0 +1,56 @@
+{
+  "format_version": 1,
+  "metadata": { "name": "C Major Triad" },
+  "settings": { "sample_rate": 48000 },
+  "graphs": {
+    "main": {
+      "nodes": {
+        "c4": {
+          "kind": "primitive",
+          "op": "sine",
+          "parameters": {
+            "frequency_hz": { "kind": "literal", "value": 261.625565 },
+            "amplitude": { "kind": "literal", "value": 0.2 },
+            "frames": { "kind": "literal", "value": "48000" }
+          }
+        },
+        "e4": {
+          "kind": "primitive",
+          "op": "sine",
+          "parameters": {
+            "frequency_hz": { "kind": "literal", "value": 329.627557 },
+            "amplitude": { "kind": "literal", "value": 0.2 },
+            "frames": { "kind": "literal", "value": "48000" }
+          }
+        },
+        "g4": {
+          "kind": "primitive",
+          "op": "sine",
+          "parameters": {
+            "frequency_hz": { "kind": "literal", "value": 391.995436 },
+            "amplitude": { "kind": "literal", "value": 0.2 },
+            "frames": { "kind": "literal", "value": "48000" }
+          }
+        },
+        "chord": {
+          "kind": "primitive",
+          "op": "mix_matrix",
+          "parameters": { "matrix": { "kind": "literal", "value": [[1.0, 1.0, 1.0]] } },
+          "inputs": {
+            "audio": [
+              { "kind": "node_output", "node": "c4", "port": "audio" },
+              { "kind": "node_output", "node": "e4", "port": "audio" },
+              { "kind": "node_output", "node": "g4", "port": "audio" }
+            ]
+          }
+        }
+      },
+      "outputs": {
+        "audio": {
+          "type": { "kind": "audio" },
+          "source": { "kind": "node_output", "node": "chord", "port": "audio" }
+        }
+      }
+    }
+  }
+}

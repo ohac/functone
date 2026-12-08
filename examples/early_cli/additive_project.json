@@ -1,0 +1,85 @@
+{
+  "format_version": 1,
+  "metadata": {
+    "name": "Additive Harmonics",
+    "description": "Three harmonics mixed into one mono output"
+  },
+  "settings": {
+    "sample_rate": 48000
+  },
+  "graphs": {
+    "main": {
+      "nodes": {
+        "fundamental": {
+          "kind": "primitive",
+          "op": "sine",
+          "parameters": {
+            "frequency_hz": { "kind": "literal", "value": 440.0 },
+            "amplitude": { "kind": "literal", "value": 0.35 },
+            "frames": { "kind": "literal", "value": "48000" }
+          }
+        },
+        "second": {
+          "kind": "primitive",
+          "op": "sine",
+          "parameters": {
+            "frequency_hz": { "kind": "literal", "value": 880.0 },
+            "amplitude": { "kind": "literal", "value": 0.2 },
+            "frames": { "kind": "literal", "value": "48000" }
+          }
+        },
+        "third": {
+          "kind": "primitive",
+          "op": "sine",
+          "parameters": {
+            "frequency_hz": { "kind": "literal", "value": 1320.0 },
+            "amplitude": { "kind": "literal", "value": 0.1 },
+            "frames": { "kind": "literal", "value": "48000" }
+          }
+        },
+        "fundamental_gain": {
+          "kind": "primitive",
+          "op": "gain",
+          "parameters": { "gain": { "kind": "literal", "value": 1.0 } },
+          "inputs": {
+            "audio": { "kind": "node_output", "node": "fundamental", "port": "audio" }
+          }
+        },
+        "second_gain": {
+          "kind": "primitive",
+          "op": "gain",
+          "parameters": { "gain": { "kind": "literal", "value": 1.0 } },
+          "inputs": {
+            "audio": { "kind": "node_output", "node": "second", "port": "audio" }
+          }
+        },
+        "third_gain": {
+          "kind": "primitive",
+          "op": "gain",
+          "parameters": { "gain": { "kind": "literal", "value": 1.0 } },
+          "inputs": {
+            "audio": { "kind": "node_output", "node": "third", "port": "audio" }
+          }
+        },
+        "sum": {
+          "kind": "primitive",
+          "op": "mix_matrix",
+          "parameters": { "matrix": { "kind": "literal", "value": [[1.0, 1.0, 1.0]] } },
+          "inputs": {
+            "audio": [
+              { "kind": "node_output", "node": "fundamental_gain", "port": "audio" },
+              { "kind": "node_output", "node": "second_gain", "port": "audio" },
+              { "kind": "node_output", "node": "third_gain", "port": "audio" }
+            ]
+          }
+        }
+      },
+      "outputs": {
+        "audio": {
+          "type": { "kind": "audio" },
+          "source": { "kind": "node_output", "node": "sum", "port": "audio" }
+        }
+      }
+    }
+  }
+}

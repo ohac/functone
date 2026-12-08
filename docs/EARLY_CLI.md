@@ -11,7 +11,7 @@ and unfinished work is resumed only when a concrete E milestone needs it.
 |---|---|---|
 | E0 | Reorganize roadmap around an early usable CLI | Complete |
 | E1 | Read a minimal Project v1 Sine Graph and render WAV | Complete |
-| E2 | Expand useful Graph operation and binding coverage | Next |
+| E2 | Multiple Nodes, connections, and additive synthesis | Complete |
 | E3 | Render simple Project Sequences | Planned |
 | E4 | Integrate and stabilize the Early CLI | Planned |
 
@@ -126,8 +126,7 @@ introduced.
 
 ## Remaining roadmap
 
-E2 grows Graph support in response to a concrete workflow, beginning with
-operations that can be composed from existing Runtime nodes. E3 adds a small
+E2's connected Sine/Gain/Mix Graph slice is complete. E3 adds a small
 Sequence-to-voice rendering path using existing `functone-seq` planning and
 DSP facilities. E4 addresses integration and stability issues found while
 using E1–E3. Full serialization, general-purpose validation, Schema
@@ -136,4 +135,81 @@ execution are not automatically prerequisites for these milestones; their
 timing is driven by actual feature dependencies.
 
 The H.3g.8b.2 Allocation Verification remains paused after its implemented
-Step 2. F-H3G8A-01 remains Open. Neither is required to render the E1 fixture.
+Step 2. F-H3G8A-01 remains Open. Neither is required for E1/E2 native Graph
+rendering.
+
+## E2 usage and supported subset
+
+The same command now reads the checked-in gain, additive-harmonic, and chord
+Projects:
+
+```sh
+cargo run -p functone-cli -- project render \
+  examples/early_cli/additive_project.json \
+  --graph main --output audio -o additive.wav
+cargo run -p functone-cli -- project render \
+  examples/early_cli/chord_project.json \
+  --graph main --output audio -o chord.wav
+```
+
+The strict v1 projection still accepts one Graph and no Graph Parameters or
+Inputs. Its Primitive operations are `sine`, `gain`, and `mix_matrix`. Sine
+and Gain use one Audio output named `audio`; Gain requires one `Single`
+`audio` Node Output binding. Mix requires a literal `array<array<f64>>`
+`matrix` and an ordered `Multiple` `audio` binding. That binding may be
+absent or empty for the Catalog-defined zero-input case when matrix rows have
+zero columns. Each source must name an existing Node and its `audio` output.
+Graph Outputs are Audio and must refer
+to an existing Node's `audio` output. Unknown fields, operations, parameters,
+bindings, Node kinds, Graph Instance Nodes, and nonempty unrelated Project
+maps fail explicitly.
+
+The CLI assigns Runtime IDs by sorted Project Node ID, registers all Nodes
+before connecting any edge, and uses `AudioGraph::connect` for port/type,
+duplicate-input, and cycle checks. It preserves the Mix input order and allows
+one source to fan out to multiple inputs. All Graph Nodes are checked even if
+the selected Graph Output does not reach them. The Project crate continues to
+depend on no Runtime types; only the CLI lowers into `AudioGraph`, `AudioOp`,
+and the existing PCM24 encoder.
+
+E2 adds temporary execution bounds: at most 256 Nodes per Graph, 8,000,000
+frames per Sine, at most 256 Graph connections, at most 16 Mix output rows,
+at most 256 Mix source bindings, at most 256 coefficients per row, and at
+most 16,000,000 aggregate rendered channel-frames across the Graph. The
+aggregate budget conservatively counts all Nodes and their output channels
+(about 64 MiB for Q4.28 sample storage);
+it is an Early CLI guard, not a Project Format rule. Mix matrix coefficients
+and Gain/Sine values must fit Q4.28. Mix dimensions must match the summed
+input channel count. Runtime render/encoder errors remain explicit. The output
+path is not opened until parsing, subset checks, connection validation,
+resource checks, and rendering finish.
+
+Checked-in examples:
+
+- [`sine_project.json`](../examples/early_cli/sine_project.json): E1 baseline.
+- [`sine_gain_project.json`](../examples/early_cli/sine_gain_project.json):
+  Sine followed by Gain.
+- [`additive_project.json`](../examples/early_cli/additive_project.json):
+  440/880/1320 Hz harmonic sum with per-source Gain and a Mix Matrix.
+- [`chord_project.json`](../examples/early_cli/chord_project.json): static
+  C4/E4/G4 Sine chord mixed as mono audio; this does not add Sequence,
+  Tuning, or pitch resolution.
+
+Integration tests also exercise fan-out, reordered Node object members,
+Runtime-equivalent output, repeatability, cycles, invalid references/ports,
+invalid matrix shape and values, aggregate render limits, and output-file
+preservation on failure. The supported subset remains deliberately narrow;
+this work does not complete Project validation, the Operation Catalog, or
+Project CLI execution on WASI/browser WASM.
+
+## E2 temporary design choices
+
+The early Reader now retains only the specified v1 subset in the existing
+Model types. It requires a literal Mix matrix, a Mix `Multiple` input array,
+and one selected Graph/Output on the CLI, while allowing other Audio Graph
+Outputs in the same Graph. Runtime IDs are assigned in sorted Project-ID order
+to make lowering independent of JSON object order. Resource limits are
+temporary and should be revisited before broader Graph or multichannel use.
+The full Reader, Serializer, generic Validator, Project Root, Render Target,
+Graph Instances, Control, and Sequence paths remain deferred until an E
+workflow needs them.

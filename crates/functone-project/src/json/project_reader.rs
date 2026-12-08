@@ -1,4 +1,4 @@
-//! Strict, intentionally small Project Format v1 reader for the first Graph
+//! Strict, intentionally small Project Format v1 reader for the early Graph
 //! rendering slice. This is not the complete Project Reader.
 
 use std::{collections::BTreeMap, fmt, str::FromStr};
@@ -18,7 +18,11 @@ use crate::{
     types::{FiniteF64, LogicalId},
 };
 
-/// The Project fields retained by the first Graph-rendering reader.
+/// Temporary limit for the early Graph-rendering Project subset.
+pub const MAX_EARLY_GRAPH_NODES: usize = 256;
+const MAX_EARLY_MIX_INPUTS: usize = 256;
+
+/// The Project fields retained by the early Graph-rendering reader.
 ///
 /// This projection preserves root metadata, settings, defaults, and Graph
 /// Definitions. Nonempty maps for other root definition kinds are rejected;
@@ -58,14 +62,16 @@ impl fmt::Display for EarlyProjectReadError {
 
 impl std::error::Error for EarlyProjectReadError {}
 
-/// Reads the supported Project Format v1 subset for one Sine Graph.
+/// Reads the supported Project Format v1 subset for one early-renderable Graph.
 ///
 /// The standard bounded JSON parser is reused, including UTF-8, duplicate-key,
 /// syntax and resource-limit checks. The accepted execution subset contains
-/// one Graph with one `sine` Primitive, no Graph Parameters or Inputs, and one
-/// Audio Output sourced from that Primitive. Other root maps may be omitted or
-/// empty. Metadata and defaults are retained. Unsupported nonempty maps,
-/// fields, Nodes, Bindings, or Parameters return an error.
+/// one Graph containing `sine`, `gain`, and `mix_matrix` Primitive Nodes, no
+/// Graph Parameters or Inputs, and Audio Outputs sourced from those Nodes.
+/// Node inputs may be same-Graph Node Output bindings; `mix_matrix` accepts an
+/// ordered `Multiple` Audio binding. Other root maps may be omitted or empty.
+/// Metadata and defaults are retained. Unsupported nonempty maps, fields,
+/// Nodes, Bindings, or Parameters return an error.
 pub fn read_early_graph_project(
     input: &[u8],
     limits: JsonLimits,
@@ -133,8 +139,9 @@ fn read_project(document: &JsonDocument<'_>) -> Result<EarlyGraphProject, EarlyP
         }
     }
 
-    let graphs_id = optional(document, root, "graphs")
-        .ok_or_else(|| EarlyProjectReadError::new("$.graphs", "a Sine Graph is required"))?;
+    let graphs_id = optional(document, root, "graphs").ok_or_else(|| {
+        EarlyProjectReadError::new("$.graphs", "an early-renderable Graph is required")
+    })?;
     let graph_members = object(document, graphs_id, "$.graphs")?;
     if graph_members.len() != 1 {
         return Err(EarlyProjectReadError::new(
@@ -226,63 +233,76 @@ fn read_graph(
     }
     let nodes_id = required(document, id, "nodes", path)?;
     let nodes = object(document, nodes_id, &format!("{path}.nodes"))?;
-    if nodes.len() != 1 {
+    if nodes.len() > MAX_EARLY_GRAPH_NODES {
         return Err(EarlyProjectReadError::new(
             &format!("{path}.nodes"),
-            "the early renderer requires exactly one Node",
+            format!("early Graph exceeds the {MAX_EARLY_GRAPH_NODES} Node limit"),
         ));
     }
-    let node_member = &nodes[0];
-    let node_id = parse_id::<NodeId>(&node_member.key, &format!("{path}.nodes key"))?;
-    let node = read_sine_node(
-        document,
-        node_member.value,
-        &format!("{path}.nodes.{}", node_member.key),
-    )?;
+    if nodes.is_empty() {
+        return Err(EarlyProjectReadError::new(
+            &format!("{path}.nodes"),
+            "the early renderer requires at least one Node",
+        ));
+    }
+    let mut parsed_nodes = BTreeMap::new();
+    for node_member in nodes {
+        let node_id = parse_id::<NodeId>(&node_member.key, &format!("{path}.nodes key"))?;
+        let node = read_early_node(
+            document,
+            node_member.value,
+            &format!("{path}.nodes.{}", node_member.key),
+        )?;
+        parsed_nodes.insert(node_id, node.into());
+    }
 
     let outputs_id = required(document, id, "outputs", path)?;
     let outputs = object(document, outputs_id, &format!("{path}.outputs"))?;
-    if outputs.len() != 1 {
+    if outputs.is_empty() {
         return Err(EarlyProjectReadError::new(
             &format!("{path}.outputs"),
-            "the early renderer requires exactly one Graph Output",
+            "the early renderer requires at least one Graph Output",
         ));
     }
-    let output_member = &outputs[0];
-    let output_id = parse_id::<OutputPortId>(&output_member.key, &format!("{path}.outputs key"))?;
-    let output = read_audio_output(
-        document,
-        output_member.value,
-        &format!("{path}.outputs.{}", output_member.key),
-    )?;
-    let SignalBinding::NodeOutput(source) = output.source.as_ref().ok_or_else(|| {
-        EarlyProjectReadError::new(
-            &format!("{path}.outputs.{}.source", output_member.key),
-            "source is required for rendering",
-        )
-    })?
-    else {
-        return Err(EarlyProjectReadError::new(
-            &format!("{path}.outputs.{}.source", output_member.key),
-            "only a node_output source is supported",
-        ));
-    };
-    if source.node != node_id || source.port.as_str() != "audio" {
-        return Err(EarlyProjectReadError::new(
-            &format!("{path}.outputs.{}.source", output_member.key),
-            "source must reference the sole Sine Node's `audio` Output",
-        ));
+    let mut parsed_outputs = BTreeMap::new();
+    for output_member in outputs {
+        let output_id =
+            parse_id::<OutputPortId>(&output_member.key, &format!("{path}.outputs key"))?;
+        let output = read_audio_output(
+            document,
+            output_member.value,
+            &format!("{path}.outputs.{}", output_member.key),
+        )?;
+        parsed_outputs.insert(output_id, output);
+    }
+    for (output_id, output) in &parsed_outputs {
+        let source_path = format!("{path}.outputs.{output_id}.source");
+        let Some(SignalBinding::NodeOutput(source)) = output.source.as_ref() else {
+            return Err(EarlyProjectReadError::new(
+                &source_path,
+                "only a node_output source is supported for early rendering",
+            ));
+        };
+        if source.port.as_str() != "audio" || !parsed_nodes.contains_key(&source.node) {
+            return Err(EarlyProjectReadError::new(
+                &source_path,
+                format!(
+                    "source references a missing Node or unsupported Output Port ({}:{})",
+                    source.node, source.port
+                ),
+            ));
+        }
     }
 
     let mut graph = GraphDefinition::new();
     graph.name = name;
     graph.description = description;
-    graph.nodes.insert(node_id, node.into());
-    graph.outputs.insert(output_id, output);
+    graph.nodes = parsed_nodes;
+    graph.outputs = parsed_outputs;
     Ok(graph)
 }
 
-fn read_sine_node(
+fn read_early_node(
     document: &JsonDocument<'_>,
     id: JsonNodeId,
     path: &str,
@@ -309,62 +329,112 @@ fn read_sine_node(
         required(document, id, "op", path)?,
         &format!("{path}.op"),
     )?;
-    if operation != "sine" {
+    if !matches!(operation.as_str(), "sine" | "gain" | "mix_matrix") {
         return Err(EarlyProjectReadError::new(
             &format!("{path}.op"),
             format!("unsupported Operation `{operation}`"),
         ));
     }
-    let operation = parse_id::<OperationId>("sine", &format!("{path}.op"))?;
-    let mut node = PrimitiveNodeDefinition::new(operation);
+    let operation_id = parse_id::<OperationId>(&operation, &format!("{path}.op"))?;
+    let mut node = PrimitiveNodeDefinition::new(operation_id);
     node.name = optional(document, id, "name")
         .map(|v| string(document, v, &format!("{path}.name")))
         .transpose()?;
     node.description = optional(document, id, "description")
         .map(|v| string(document, v, &format!("{path}.description")))
         .transpose()?;
-    let parameters_id = required(document, id, "parameters", path)?;
-    let parameters = object(document, parameters_id, &format!("{path}.parameters"))?;
+    let parameters = optional(document, id, "parameters")
+        .map(|parameters_id| object(document, parameters_id, &format!("{path}.parameters")))
+        .transpose()?
+        .unwrap_or(&[]);
     for parameter in parameters {
         let parameter_id = parse_id::<crate::model::ParameterId>(
             &parameter.key,
             &format!("{path}.parameters key"),
         )?;
         let value_path = format!("{path}.parameters.{}", parameter.key);
-        let literal = read_sine_parameter(document, parameter.value, &value_path, &parameter.key)?;
+        let literal = read_early_parameter(
+            document,
+            parameter.value,
+            &value_path,
+            &operation,
+            &parameter.key,
+        )?;
         node.parameters.insert(parameter_id, literal);
     }
-    if !node.parameters.contains_key("frequency_hz") {
-        return Err(EarlyProjectReadError::new(
-            &format!("{path}.parameters.frequency_hz"),
-            "required Sine Parameter is missing",
-        ));
-    }
-    if !node.parameters.contains_key("frames") {
-        return Err(EarlyProjectReadError::new(
-            &format!("{path}.parameters.frames"),
-            "required Sine Parameter is missing",
-        ));
+    match operation.as_str() {
+        "sine" => {
+            require_parameter(&node, "frequency_hz", path)?;
+            require_parameter(&node, "frames", path)?;
+        }
+        "gain" => {}
+        "mix_matrix" => require_parameter(&node, "matrix", path)?,
+        other => {
+            return Err(EarlyProjectReadError::new(
+                &format!("{path}.op"),
+                format!("unsupported Operation `{other}`"),
+            ));
+        }
     }
     if let Some(inputs_id) = optional(document, id, "inputs") {
-        require_empty_object(document, inputs_id, &format!("{path}.inputs"))?;
+        let inputs = object(document, inputs_id, &format!("{path}.inputs"))?;
+        for input in inputs {
+            if input.key != "audio" || operation == "sine" {
+                return Err(EarlyProjectReadError::new(
+                    &format!("{path}.inputs.{}", input.key),
+                    format!("unsupported `{}` input for `{operation}`", input.key),
+                ));
+            }
+            let input_id =
+                parse_id::<crate::model::InputPortId>(&input.key, &format!("{path}.inputs key"))?;
+            let binding = if operation == "mix_matrix" {
+                let values = array(document, input.value, &format!("{path}.inputs.audio"))?;
+                if values.len() > MAX_EARLY_MIX_INPUTS {
+                    return Err(EarlyProjectReadError::new(
+                        &format!("{path}.inputs.audio"),
+                        format!("Mix input exceeds the {MAX_EARLY_MIX_INPUTS} binding limit"),
+                    ));
+                }
+                let bindings = values
+                    .iter()
+                    .map(|value| {
+                        read_node_output_binding(document, *value, &format!("{path}.inputs.audio"))
+                    })
+                    .collect::<Result<Vec<_>, _>>()?;
+                crate::model::PrimitiveInputBinding::Multiple(bindings)
+            } else {
+                crate::model::PrimitiveInputBinding::Single(read_node_output_binding(
+                    document,
+                    input.value,
+                    &format!("{path}.inputs.audio"),
+                )?)
+            };
+            node.inputs.insert(input_id, binding);
+        }
     }
     Ok(node)
 }
 
-fn read_sine_parameter(
+fn read_early_parameter(
     document: &JsonDocument<'_>,
     id: JsonNodeId,
     path: &str,
+    operation: &str,
     parameter: &str,
 ) -> Result<StaticBinding, EarlyProjectReadError> {
-    if !matches!(
-        parameter,
-        "frequency_hz" | "amplitude" | "frames" | "phase_cycles"
-    ) {
+    let allowed = match operation {
+        "sine" => matches!(
+            parameter,
+            "frequency_hz" | "amplitude" | "frames" | "phase_cycles"
+        ),
+        "gain" => parameter == "gain",
+        "mix_matrix" => parameter == "matrix",
+        _ => false,
+    };
+    if !allowed {
         return Err(EarlyProjectReadError::new(
             path,
-            format!("unsupported Sine Parameter `{parameter}`"),
+            format!("unsupported `{operation}` Parameter `{parameter}`"),
         ));
     }
     fields(document, id, path, &["kind", "value", "parameter"])?;
@@ -376,7 +446,7 @@ fn read_sine_parameter(
     if kind != "literal" {
         return Err(EarlyProjectReadError::new(
             path,
-            "only literal Sine Parameters are supported; Graph Parameter references are not in the E1 subset",
+            "only literal Parameters are supported; Graph Parameter references are outside the early Graph subset",
         ));
     }
     if optional(document, id, "parameter").is_some() {
@@ -386,16 +456,90 @@ fn read_sine_parameter(
         ));
     }
     let value_id = required(document, id, "value", path)?;
-    let value = match parameter {
-        "frames" => {
+    let value = match (operation, parameter) {
+        ("sine", "frames") => {
             let text = string(document, value_id, &format!("{path}.value"))?;
             let frames = parse_u64_decimal(&text)
                 .map_err(|e| EarlyProjectReadError::new(&format!("{path}.value"), e))?;
             TypedLiteral::FrameCount(frames)
         }
+        ("mix_matrix", "matrix") => {
+            let rows = array(document, value_id, &format!("{path}.value"))?;
+            if rows.len() > 16 {
+                return Err(EarlyProjectReadError::new(
+                    &format!("{path}.value"),
+                    "Mix Matrix exceeds the early renderer's 16 output-channel limit",
+                ));
+            }
+            let mut matrix = Vec::with_capacity(rows.len());
+            for (row_index, row_id) in rows.iter().enumerate() {
+                let row_path = format!("{path}.value[{row_index}]");
+                let columns = array(document, *row_id, &row_path)?;
+                if columns.len() > 256 {
+                    return Err(EarlyProjectReadError::new(
+                        &row_path,
+                        "Mix Matrix exceeds the early renderer's 256 coefficient-per-row limit",
+                    ));
+                }
+                let values = columns
+                    .iter()
+                    .map(|column| f64_number(document, *column, &row_path).map(TypedLiteral::F64))
+                    .collect::<Result<Vec<_>, _>>()?;
+                matrix.push(TypedLiteral::Array(values));
+            }
+            TypedLiteral::Array(matrix)
+        }
         _ => TypedLiteral::F64(f64_number(document, value_id, &format!("{path}.value"))?),
     };
     Ok(StaticBinding::Literal(LiteralValue::Typed(value)))
+}
+
+fn require_parameter(
+    node: &PrimitiveNodeDefinition,
+    name: &str,
+    path: &str,
+) -> Result<(), EarlyProjectReadError> {
+    if node.parameters.contains_key(name) {
+        Ok(())
+    } else {
+        Err(EarlyProjectReadError::new(
+            &format!("{path}.parameters.{name}"),
+            format!("required `{name}` Parameter is missing"),
+        ))
+    }
+}
+
+fn read_node_output_binding(
+    document: &JsonDocument<'_>,
+    id: JsonNodeId,
+    path: &str,
+) -> Result<SignalBinding, EarlyProjectReadError> {
+    fields(document, id, path, &["kind", "node", "port"])?;
+    let kind = string(
+        document,
+        required(document, id, "kind", path)?,
+        &format!("{path}.kind"),
+    )?;
+    if kind != "node_output" {
+        return Err(EarlyProjectReadError::new(
+            path,
+            "only `node_output` bindings are supported",
+        ));
+    }
+    let node = string(
+        document,
+        required(document, id, "node", path)?,
+        &format!("{path}.node"),
+    )?;
+    let port = string(
+        document,
+        required(document, id, "port", path)?,
+        &format!("{path}.port"),
+    )?;
+    Ok(SignalBinding::NodeOutput(NodeOutputRef {
+        node: parse_id(&node, &format!("{path}.node"))?,
+        port: parse_id(&port, &format!("{path}.port"))?,
+    }))
 }
 
 fn read_audio_output(
@@ -511,6 +655,21 @@ fn object<'doc, 'source>(
     }
 }
 
+fn array<'doc>(
+    document: &'doc JsonDocument<'_>,
+    id: JsonNodeId,
+    path: &str,
+) -> Result<&'doc [JsonNodeId], EarlyProjectReadError> {
+    match &document
+        .node(id)
+        .ok_or_else(|| EarlyProjectReadError::new(path, "invalid JSON node"))?
+        .value
+    {
+        JsonValue::Array(values) => Ok(values),
+        _ => Err(EarlyProjectReadError::new(path, "expected an array")),
+    }
+}
+
 fn require_empty_object(
     document: &JsonDocument<'_>,
     id: JsonNodeId,
@@ -521,7 +680,7 @@ fn require_empty_object(
     } else {
         Err(EarlyProjectReadError::new(
             path,
-            "nonempty content is outside the early Sine Graph subset",
+            "nonempty content is outside the early Graph subset",
         ))
     }
 }
@@ -645,7 +804,7 @@ mod tests {
             "\"sample_rate\": 48000, \"sample_rate\": 48000",
         );
         assert!(read_early_graph_project(duplicate.as_bytes(), JsonLimits::default()).is_err());
-        let unsupported = FIXTURE.replace("\"op\": \"sine\"", "\"op\": \"gain\"");
+        let unsupported = FIXTURE.replace("\"op\": \"sine\"", "\"op\": \"unsupported\"");
         assert!(
             read_early_graph_project(unsupported.as_bytes(), JsonLimits::default())
                 .unwrap_err()
@@ -675,5 +834,23 @@ mod tests {
             panic!("expected the parsed Sine Primitive");
         };
         assert!(node.inputs.is_empty());
+    }
+
+    #[test]
+    fn rejects_graphs_over_the_early_node_limit_before_model_lowering() {
+        let nodes = (0..=MAX_EARLY_GRAPH_NODES)
+            .map(|index| {
+                format!(
+                    r#""n{index}":{{"kind":"primitive","op":"sine","parameters":{{"frequency_hz":{{"kind":"literal","value":440.0}},"frames":{{"kind":"literal","value":"1"}}}}}}"#
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(",");
+        let project = format!(
+            r#"{{"format_version":1,"settings":{{"sample_rate":48000}},"graphs":{{"main":{{"nodes":{{{nodes}}},"outputs":{{"audio":{{"type":{{"kind":"audio"}},"source":{{"kind":"node_output","node":"n0","port":"audio"}}}}}}}}}}}}"#
+        );
+        let error =
+            read_early_graph_project(project.as_bytes(), JsonLimits::default()).unwrap_err();
+        assert!(error.to_string().contains("256 Node limit"));
     }
 }

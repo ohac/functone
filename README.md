@@ -165,8 +165,10 @@ programs may generate project JSON but are not evaluated by Functone. H.1
 added `functone-project` with the shared Diagnostic foundation; H.2 adds the
 strict parser and validated base types. H.2d uses `functone-math` for the same
 Rational type exposed by `functone-seq`. The Project Model is being
-implemented incrementally; the aggregate Project, Reader, serializer, JSON
-Schema file/generator, and CLI/WASM Project API remain unimplemented. The
+implemented incrementally; the complete aggregate Project, general-purpose
+Reader, Serializer, JSON Schema file/generator, and WASM Project API remain
+unimplemented. The native Early CLI has a deliberately limited Project v1
+Reader and Graph rendering path, documented below. The
 Project Data Model and the Draft 2020-12 Schema generation/validation policy
 are specified; the generated Schema remains future work. The graph policy
 distinguishes reusable definitions, independent instances, typed ports and
@@ -355,9 +357,33 @@ unknown fields are reported as errors rather than discarded. The E1 renderer
 limits a Sine to 8,000,000 frames. This is an implementation resource bound,
 not a Project Format rule.
 
-The Project Reader reuses the existing bounded JSON parser and Project Model;
-the CLI lowers the selected Sine to `AudioGraph`/`AudioOp::Sine` and uses the
+The E2 Project Reader reuses the existing bounded JSON parser and Project
+Model. Its strict v1 subset supports one Graph with multiple `sine`, `gain`,
+and `mix_matrix` Primitive Nodes, Audio Node Output connections (including
+fan-out), and Audio Graph Outputs. Runtime IDs are assigned in sorted Project
+ID order; the existing `AudioGraph` performs connection and cycle checks.
+Mix matrix rows are output channels, columns follow ordered input bindings,
+and coefficients are checked for Q4.28 representation. The CLI uses the
 existing PCM24 WAV encoder. It is not the complete Project Reader, Validator,
-Serializer, or Target implementation. Native CLI is the E1 target; project
-rendering is not yet available through WASI or browser WASM. The former
-H.3g.8b.2 allocation verification remains paused and F-H3G8A-01 remains Open.
+Serializer, or Target implementation; WASI/browser WASM Project rendering is
+not included.
+
+Generate the additive harmonic and C-major examples with:
+
+```sh
+cargo run -p functone-cli -- project render \
+  examples/early_cli/additive_project.json \
+  --graph main --output audio -o additive.wav
+cargo run -p functone-cli -- project render \
+  examples/early_cli/chord_project.json \
+  --graph main --output audio -o chord.wav
+cargo run -p functone-cli -- info chord.wav --json
+```
+
+E2 temporarily limits a Graph to 256 Nodes, each Sine to 8,000,000 frames,
+Mix to 16 output rows/256 input bindings/256 coefficients per row, the Graph
+to 256 connections, and the Graph to 16,000,000 aggregate rendered
+channel-frames. These guard this early
+renderer and are not Project Format rules. The `sine_project.json` E1 fixture
+and its CLI command remain supported. Allocation Verification remains paused
+and F-H3G8A-01 remains Open.

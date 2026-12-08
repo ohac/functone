@@ -13,23 +13,32 @@ needed. They are not silently marked complete.
 |---|---|---|
 | E0 — Early CLI Roadmap Reorganization | Approve the vertical-slice priority and reclassify existing work | Complete |
 | E1 — Minimal Project Read and Early Graph Render | Strictly read a bounded v1 subset and render one Sine Graph to PCM24 WAV with the native CLI | Complete |
-| E2 — Early Graph Coverage | Expand useful Graph operations and bindings based on actual use | Next |
+| E2 — Early Graph Coverage | Render connected Sine, Gain, and Mix Graphs through the native CLI | Complete |
 | E3 — Early Sequence CLI | Render simple note sequences with pitch, tempo, and duration | Planned |
 | E4 — Early CLI Integration and Stabilization | Improve user-facing errors, validation, compatibility, and packaging based on E1–E3 use | Planned |
 
 E1 deliberately accepts only the documented subset in
 [`EARLY_CLI.md`](EARLY_CLI.md). It uses Project Format v1 and rejects
 unsupported content explicitly. The first CLI requires explicit Graph and
-Output IDs. The native CLI is the E1 completion target; portable crates must
-continue to pass their existing WASI/WASM checks. Allocation Verification,
-layout measurement, and memory optimization are not E1 prerequisites.
+Output IDs. The native CLI is the E1/E2 completion target; portable crates
+must continue to pass their existing WASI/WASM checks. Allocation
+Verification, layout measurement, and memory optimization are not Early CLI
+prerequisites unless a supported workflow demonstrates the need.
+
+E2 extends the same strict Project Format v1 subset to multiple Primitive
+Nodes (`sine`, `gain`, and `mix_matrix`), Node Output bindings, fan-out, and
+Graph Output selection. Existing Runtime graph construction, connection/cycle
+checks, audio operations, and the PCM24 encoder are reused. The additive and
+C-major examples, temporary execution limits, and exact subset are recorded
+in [`EARLY_CLI.md`](EARLY_CLI.md). E3 is the next milestone; H.3g.8b.2 Step 3
+and F-H3G8A-01 remain paused/Open.
 
 ### Reclassification of the former H/M5 plan
 
 - Completed H.1, H.2, and completed H.3 model increments remain completed as
   recorded. H.3g.8b.2 Step 2 remains implemented; Step 3 is paused and does
   not block E1. F-H3G8A-01 remains Open pending the detailed allocation
-  verification that belongs to that work.
+  verification that belongs to that work; neither blocks E1/E2.
 - Remaining H.3 model integration, full Reader/Serializer, broad validation,
   Schema generation, complete Catalog execution mappings, Target/Export
   integration, and project-wide runtime lowering are no longer a serial gate

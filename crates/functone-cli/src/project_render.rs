@@ -1,18 +1,23 @@
 use functone_core::{PcmFormat, Sample, SampleRate, encode_wav};
-use functone_dsp::{AudioGraph, AudioOp, SineSpec};
+use functone_dsp::{AudioGraph, AudioOp, GraphError, SineSpec};
 use functone_project::{
     JsonLimits,
     model::{
-        GraphId, LiteralValue, NodeDefinition, OutputPortId, PortType, PrimitiveNodeDefinition,
-        SignalBinding, StaticBinding, TypedLiteral,
+        GraphId, LiteralValue, NodeDefinition, NodeId, NodeOutputRef, OutputPortId, PortType,
+        PrimitiveInputBinding, PrimitiveNodeDefinition, SignalBinding, StaticBinding, TypedLiteral,
     },
-    reader::read_early_graph_project,
+    reader::{MAX_EARLY_GRAPH_NODES, read_early_graph_project},
 };
-use std::{fs, fs::File, io::Read};
+use std::{collections::BTreeMap, fs, fs::File, io::Read};
 
 /// Temporary E1 safety limit. The first slice bounds render allocation to
 /// roughly 56 MiB for its mono Q4.28 buffer plus PCM24 output at 8M frames.
 pub(crate) const MAX_EARLY_SINE_FRAMES: u64 = 8_000_000;
+/// Temporary aggregate bound: at most 16 million rendered channel-frames
+/// across all early Graph Nodes, about 64 MiB of Q4.28 sample storage.
+pub(crate) const MAX_EARLY_GRAPH_SAMPLES: u64 = 16_000_000;
+/// Temporary limit bounding Runtime connection insertion and cycle checks.
+pub(crate) const MAX_EARLY_GRAPH_CONNECTIONS: usize = 256;
 
 pub(crate) fn render_file(
     input_path: &str,
@@ -77,32 +82,325 @@ fn render_project(
     if output.port_type != PortType::Audio {
         return Err("selected Graph Output is not Audio".into());
     }
+    if graph.nodes.len() > MAX_EARLY_GRAPH_NODES {
+        return Err(format!(
+            "Graph exceeds the E2 limit of {MAX_EARLY_GRAPH_NODES} Nodes"
+        ));
+    }
     let Some(SignalBinding::NodeOutput(source)) = output.source.as_ref() else {
         return Err("selected Graph Output has no supported node_output source".into());
     };
-    let node = graph
-        .nodes
-        .get(&source.node)
-        .ok_or_else(|| format!("Graph Output references missing Node `{}`", source.node))?;
     if source.port.as_str() != "audio" {
-        return Err(format!("Sine Output Port `{}` is unsupported", source.port));
+        return Err(format!(
+            "Graph Output Port `{}` is unsupported",
+            source.port
+        ));
     }
-    let NodeDefinition::Primitive(primitive) = node else {
-        return Err("selected Graph Output must reference a Sine Primitive".into());
-    };
-    if primitive.operation.as_str() != "sine" {
-        return Err(format!("unsupported Operation `{}`", primitive.operation));
+    if !graph.nodes.contains_key(&source.node) {
+        return Err(format!(
+            "Graph Output references missing Node `{}`",
+            source.node
+        ));
     }
-    let spec = lower_sine(primitive, rate)?;
+
+    let ids: BTreeMap<NodeId, u32> = graph
+        .nodes
+        .keys()
+        .enumerate()
+        .map(|(index, id)| {
+            u32::try_from(index)
+                .map(|runtime_id| (id.clone(), runtime_id))
+                .map_err(|_| "Graph contains too many Nodes for Runtime IDs".to_owned())
+        })
+        .collect::<Result<_, _>>()?;
+    let mut lowered = Vec::with_capacity(graph.nodes.len());
+    let mut connection_count = 0_usize;
+    for (id, definition) in &graph.nodes {
+        let NodeDefinition::Primitive(primitive) = definition else {
+            return Err(format!("Node `{id}` is not a supported Primitive"));
+        };
+        let (operation, inputs) = lower_primitive(primitive, rate)?;
+        for input in &inputs {
+            validate_node_output(graph.nodes.get(&input.node), input)?;
+        }
+        let input_count = inputs.len();
+        connection_count = connection_count
+            .checked_add(input_count)
+            .ok_or_else(|| "Graph connection count overflows the supported range".to_owned())?;
+        if connection_count > MAX_EARLY_GRAPH_CONNECTIONS {
+            return Err(format!(
+                "Graph exceeds the E2 limit of {MAX_EARLY_GRAPH_CONNECTIONS} Node connections"
+            ));
+        }
+        let runtime_id = ids[id];
+        lowered.push(LoweredNode {
+            project_id: id.clone(),
+            runtime_id,
+            operation,
+            inputs,
+            input_count,
+        });
+    }
+
     let mut runtime = AudioGraph::default();
-    runtime
-        .add_node(0, AudioOp::Sine(spec), 0, 1)
-        .map_err(|error| format!("could not construct Runtime Sine Node: {error:?}"))?;
+    for node in &lowered {
+        runtime
+            .add_node(node.runtime_id, node.operation.clone(), node.input_count, 1)
+            .map_err(|error| {
+                format!(
+                    "could not construct Runtime Node `{}`: {error:?}",
+                    node.project_id
+                )
+            })?;
+    }
+    for node in &lowered {
+        for (input_index, source) in node.inputs.iter().enumerate() {
+            let source_id = ids[&source.node];
+            let input_index = u32::try_from(input_index)
+                .map_err(|_| "Node has too many input bindings".to_owned())?;
+            runtime
+                .connect(source_id, 0, node.runtime_id, input_index)
+                .map_err(|error| match error {
+                    GraphError::Cycle => {
+                        format!("Graph contains a cycle at Node `{}`", node.project_id)
+                    }
+                    GraphError::TypeMismatch => {
+                        format!("Audio Port type mismatch at Node `{}`", node.project_id)
+                    }
+                    GraphError::UnknownNode => {
+                        format!("Node `{}` references a missing Node", node.project_id)
+                    }
+                    other => format!(
+                        "invalid connection to Node `{}`: {other:?}",
+                        node.project_id
+                    ),
+                })?;
+        }
+    }
+    let dimensions = resolve_dimensions(&lowered)?;
+    let mut total_samples = 0_u64;
+    for node in &lowered {
+        let (frames, channels) = dimensions[&node.project_id];
+        let node_samples = frames
+            .checked_mul(channels as u64)
+            .ok_or_else(|| "Graph render size overflows the supported range".to_owned())?;
+        total_samples = total_samples
+            .checked_add(node_samples)
+            .ok_or_else(|| "Graph render size overflows the supported range".to_owned())?;
+        if total_samples > MAX_EARLY_GRAPH_SAMPLES {
+            return Err(format!(
+                "Graph render exceeds the E2 limit of {MAX_EARLY_GRAPH_SAMPLES} channel-frames"
+            ));
+        }
+    }
     let rendered = runtime
-        .render((0, 0))
+        .render((ids[&source.node], 0))
         .map_err(|error| format!("Runtime render failed: {error:?}"))?;
     encode_wav(rendered.buffer(), rate, PcmFormat::Pcm24)
         .map_err(|error| format!("WAV encoding failed: {error:?}"))
+}
+
+struct LoweredNode {
+    project_id: NodeId,
+    runtime_id: u32,
+    operation: AudioOp,
+    inputs: Vec<NodeOutputRef>,
+    input_count: usize,
+}
+
+fn lower_primitive(
+    node: &PrimitiveNodeDefinition,
+    rate: SampleRate,
+) -> Result<(AudioOp, Vec<NodeOutputRef>), String> {
+    match node.operation.as_str() {
+        "sine" => {
+            if !node.inputs.is_empty() {
+                return Err("Sine does not accept input bindings".into());
+            }
+            Ok((AudioOp::Sine(lower_sine(node, rate)?), Vec::new()))
+        }
+        "gain" => {
+            let gain = f64_parameter(node, "gain")?.unwrap_or(1.0);
+            let gain = checked_sample(gain, "gain.gain")?;
+            let inputs = one_audio_input(node, "Gain")?;
+            Ok((AudioOp::Gain(gain), inputs))
+        }
+        "mix_matrix" => {
+            let matrix = matrix_parameter(node)?;
+            let inputs = multiple_audio_input(node, "Mix")?;
+            Ok((AudioOp::Mix { matrix }, inputs))
+        }
+        operation => Err(format!("unsupported Operation `{operation}`")),
+    }
+}
+
+fn one_audio_input(
+    node: &PrimitiveNodeDefinition,
+    operation: &str,
+) -> Result<Vec<NodeOutputRef>, String> {
+    if node.inputs.len() != 1 || !node.inputs.contains_key("audio") {
+        return Err(format!("{operation} requires exactly one `audio` input"));
+    }
+    match &node.inputs["audio"] {
+        PrimitiveInputBinding::Single(SignalBinding::NodeOutput(reference)) => {
+            Ok(vec![reference.clone()])
+        }
+        _ => Err(format!(
+            "{operation} `audio` input must be a single node_output binding"
+        )),
+    }
+}
+
+fn multiple_audio_input(
+    node: &PrimitiveNodeDefinition,
+    operation: &str,
+) -> Result<Vec<NodeOutputRef>, String> {
+    if node.inputs.is_empty() {
+        // The Catalog permits Mix with no input buffers; the empty matrix
+        // columns must then match the zero resolved input channels.
+        return Ok(Vec::new());
+    }
+    if node.inputs.len() != 1 || !node.inputs.contains_key("audio") {
+        return Err(format!("{operation} requires an `audio` Multiple input"));
+    }
+    match &node.inputs["audio"] {
+        PrimitiveInputBinding::Multiple(values) => values
+            .iter()
+            .map(|value| match value {
+                SignalBinding::NodeOutput(reference) => Ok(reference.clone()),
+                _ => Err(format!(
+                    "{operation} `audio` inputs must be node_output bindings"
+                )),
+            })
+            .collect(),
+        _ => Err(format!(
+            "{operation} `audio` input must use Multiple binding form"
+        )),
+    }
+}
+
+fn validate_node_output(
+    definition: Option<&NodeDefinition>,
+    reference: &NodeOutputRef,
+) -> Result<(), String> {
+    let Some(NodeDefinition::Primitive(primitive)) = definition else {
+        return Err(format!(
+            "binding references missing or unsupported Node `{}`",
+            reference.node
+        ));
+    };
+    if reference.port.as_str() != "audio" {
+        return Err(format!(
+            "Node `{}` has no supported Output Port `{}`",
+            reference.node, reference.port
+        ));
+    }
+    if !matches!(primitive.operation.as_str(), "sine" | "gain" | "mix_matrix") {
+        return Err(format!(
+            "unsupported source Operation `{}`",
+            primitive.operation
+        ));
+    }
+    Ok(())
+}
+
+fn matrix_parameter(node: &PrimitiveNodeDefinition) -> Result<Vec<Vec<Sample>>, String> {
+    let binding = node
+        .parameters
+        .get("matrix")
+        .ok_or("required Mix Parameter `matrix` is missing")?;
+    let StaticBinding::Literal(LiteralValue::Typed(TypedLiteral::Array(rows))) = binding else {
+        return Err("Mix Parameter `matrix` must be an array literal".into());
+    };
+    if rows.is_empty() || rows.len() > 16 {
+        return Err("Mix matrix must have between 1 and 16 output rows".into());
+    }
+    rows.iter()
+        .enumerate()
+        .map(|(row_index, row)| {
+            let TypedLiteral::Array(columns) = row else {
+                return Err(format!("Mix matrix row {row_index} must be an array"));
+            };
+            if columns.len() > 256 {
+                return Err(format!(
+                    "Mix matrix row {row_index} exceeds 256 coefficients"
+                ));
+            }
+            columns
+                .iter()
+                .enumerate()
+                .map(|(column_index, value)| match value {
+                    TypedLiteral::F64(value) => {
+                        checked_sample(value.get(), &format!("matrix[{row_index}][{column_index}]"))
+                    }
+                    _ => Err(format!(
+                        "Mix matrix coefficient [{row_index}][{column_index}] must be f64"
+                    )),
+                })
+                .collect()
+        })
+        .collect()
+}
+
+fn checked_sample(value: f64, path: &str) -> Result<Sample, String> {
+    let scaled = value * functone_core::Q28_SCALE as f64;
+    let rounded = scaled.round_ties_even();
+    if !value.is_finite()
+        || !scaled.is_finite()
+        || rounded < i32::MIN as f64
+        || rounded > i32::MAX as f64
+    {
+        return Err(format!("{path} is outside the representable Q4.28 range"));
+    }
+    Sample::from_f64(value).ok_or_else(|| format!("{path} must be finite"))
+}
+
+fn resolve_dimensions(nodes: &[LoweredNode]) -> Result<BTreeMap<NodeId, (u64, usize)>, String> {
+    let mut dimensions = BTreeMap::new();
+    while dimensions.len() < nodes.len() {
+        let before = dimensions.len();
+        for node in nodes {
+            if dimensions.contains_key(&node.project_id)
+                || node
+                    .inputs
+                    .iter()
+                    .any(|input| !dimensions.contains_key(&input.node))
+            {
+                continue;
+            }
+            let (frames, channels) = match &node.operation {
+                AudioOp::Sine(spec) => (spec.frames.get(), 1),
+                AudioOp::Gain(_) => dimensions[&node.inputs[0].node],
+                AudioOp::Mix { matrix } => {
+                    let frames = node
+                        .inputs
+                        .iter()
+                        .map(|input| dimensions[&input.node].0)
+                        .max()
+                        .unwrap_or(0);
+                    let input_channels: usize = node
+                        .inputs
+                        .iter()
+                        .map(|input| dimensions[&input.node].1)
+                        .sum();
+                    if matrix.iter().any(|row| row.len() != input_channels) {
+                        return Err(format!(
+                            "Mix matrix at Node `{}` has {} columns but its bindings provide {input_channels} channel(s)",
+                            node.project_id,
+                            matrix.first().map_or(0, Vec::len)
+                        ));
+                    }
+                    (frames, matrix.len())
+                }
+                _ => return Err("unsupported Runtime operation in early Graph".into()),
+            };
+            dimensions.insert(node.project_id.clone(), (frames, channels));
+        }
+        if dimensions.len() == before {
+            return Err("Graph contains a cycle or unresolved Node reference".into());
+        }
+    }
+    Ok(dimensions)
 }
 
 fn lower_sine(node: &PrimitiveNodeDefinition, rate: SampleRate) -> Result<SineSpec, String> {
