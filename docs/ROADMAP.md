@@ -1,5 +1,48 @@
 # Roadmap
 
+## Early CLI priority (approved)
+
+Development now prioritizes a useful vertical slice that reads the existing
+Project Format v1 and renders audio with the existing engine. Completion of
+H.3g, H.3, M5.1, or the former layer-by-layer plan is not a prerequisite.
+Those plans and their design records remain as history and engineering work;
+unfinished items are paused, deferred, or incorporated into E milestones as
+needed. They are not silently marked complete.
+
+| Milestone | Scope | Status |
+|---|---|---|
+| E0 — Early CLI Roadmap Reorganization | Approve the vertical-slice priority and reclassify existing work | Complete |
+| E1 — Minimal Project Read and Early Graph Render | Strictly read a bounded v1 subset and render one Sine Graph to PCM24 WAV with the native CLI | Complete |
+| E2 — Early Graph Coverage | Expand useful Graph operations and bindings based on actual use | Next |
+| E3 — Early Sequence CLI | Render simple note sequences with pitch, tempo, and duration | Planned |
+| E4 — Early CLI Integration and Stabilization | Improve user-facing errors, validation, compatibility, and packaging based on E1–E3 use | Planned |
+
+E1 deliberately accepts only the documented subset in
+[`EARLY_CLI.md`](EARLY_CLI.md). It uses Project Format v1 and rejects
+unsupported content explicitly. The first CLI requires explicit Graph and
+Output IDs. The native CLI is the E1 completion target; portable crates must
+continue to pass their existing WASI/WASM checks. Allocation Verification,
+layout measurement, and memory optimization are not E1 prerequisites.
+
+### Reclassification of the former H/M5 plan
+
+- Completed H.1, H.2, and completed H.3 model increments remain completed as
+  recorded. H.3g.8b.2 Step 2 remains implemented; Step 3 is paused and does
+  not block E1. F-H3G8A-01 remains Open pending the detailed allocation
+  verification that belongs to that work.
+- Remaining H.3 model integration, full Reader/Serializer, broad validation,
+  Schema generation, complete Catalog execution mappings, Target/Export
+  integration, and project-wide runtime lowering are no longer a serial gate
+  to first sound. E1 implements only the smallest required Project projection,
+  strict subset reader, Sine validation/lowering, and CLI render path.
+- H.4–H.9 and M5.2+ are paused as roadmap workstreams. Their useful parts may
+  be pulled into E2–E4 when required by supported user workflows; unrelated
+  persistence, asset hosting, browser execution, and broad schema work remain
+  deferred rather than automatically moved immediately after E4.
+- The previous “Later milestones” and M5.1/H breakdown below preserve the
+  original technical plan and progress history. Where their old sequencing
+  conflicts with E0, the E-series priority above is authoritative.
+
 ## M0 — bootstrap (authorized scope for initial Codex task)
 
 1. Inspect existing directory/repository; preserve supplied docs and unrelated files.
@@ -65,8 +108,10 @@ smoke vectors; unknown-unknown build; Nix check.
   strict-by-default pitch/time conversion, explicit loss reports and
   deterministic output; no realtime/device MIDI.
 - M5.1: project-format serialization and pre-implementation design contracts
-  are specified; Project Data Model, parser, validation and serialization
-  implementation remain future work.
+  are specified; Project Model increments are recorded below. The strict JSON
+  parser is implemented, while the complete Project Root/Reader, validation,
+  and serialization pipeline remain incomplete and are no longer prerequisites
+  for the E-series.
 - M5.2+: project persistence, Git LFS, change-triggered rendering.
 
 ### M5.1 scope and remaining design work
@@ -300,7 +345,8 @@ new formal roadmap milestones:
        candidates, workloads and runner; 8c measures Native/WASI; 8d agrees an
        evidence-based layout decision; 8e applies and remeasures the Production
        change. See `H3G_BOUNDARY_REVIEW.md` and `H3G_MODEL_LAYOUT.md`.
-       H.3g.8b.2 Step 3 Allocation Verification is next.
+       H.3g.8b.2 Step 3 Allocation Verification is paused under the approved
+       E0 priority; it is not a prerequisite for the Early CLI.
      - H.3g.9 — Integration and Completion: exercises the public API, performs
        final review and records H.3g completion.
    - H.3h — Target and Export Definitions.
@@ -321,8 +367,8 @@ H.3d.1–H.3d.6, H.3e.1–H.3e.6, H.3f.1–H.3f.6, and H.3g.1–H.3g.7 are
 complete. H.3g.8a, H.3g.8b.1 and H.3g.8b.2 Steps 1–2 are complete;
 H.3g.8b.2 Step 3, H.3g.8b.3–H.3g.8b.6,
 H.3g.8c–H.3g.8e, H.3g.9 and H.3h–H.3i remain
-unstarted and out of scope until
-separately started. H.3f completion
+unstarted and paused by the E-series priority; they are not blocking E1.
+H.3f completion
 does not complete H.3 or M5.1; see `H3F_COMPLETION.md`.
 H completion does not by itself freeze Project Format v1 or complete M5.1
 Runtime/host integration.

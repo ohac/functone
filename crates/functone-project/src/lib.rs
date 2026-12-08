@@ -12,10 +12,17 @@ pub mod types;
 
 pub use json::limits::JsonLimits;
 
-// H.2a implements private Lexer, Parser and borrowed JSON document types.
-// The Project Data Model and Reader remain later stages.
+// The JSON arena and lexer remain crate-private. `reader` exposes only the
+// bounded early-render Project projection, not parser implementation types.
 #[allow(dead_code)]
-mod json;
+pub(crate) mod json;
+
+/// Bounded Project Format readers used by early integrations.
+pub mod reader {
+    pub use crate::json::project_reader::{
+        EarlyGraphProject, EarlyProjectReadError, read_early_graph_project,
+    };
+}
 
 pub use diagnostic::{
     AffectedScope, CheckStatus, Code, Context, DefinitionElement, DefinitionKind,

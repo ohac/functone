@@ -1752,5 +1752,54 @@
   workloads. Candidate D and the final workload matrix remain undecided.
 - H.3g.8a, H.3g.8b.1 and H.3g.8b.2 Steps 1–2 are complete. H.3g.8b.2 Step 3,
   H.3g.8b.3–8b.6, 8c–8e, H.3g.8 overall and H.3g.9 remain incomplete. The
-  next task is H.3g.8b.2 Step 3, Allocation Verification. The design record is
+  next task was H.3g.8b.2 Step 3, Allocation Verification before E0
+  reprioritized the roadmap. That verification is now paused and does not gate
+  E-series delivery. The design record is
   `H3G_MODEL_LAYOUT.md`.
+
+## E0 — Early CLI priority and vertical slices
+
+- Prioritize an end-to-end native CLI that produces audible output over
+  completing H.3g, H.3, or M5.1 first. E0 is complete; E1–E4 are the active
+  roadmap. Existing H/M5 design records and completed work remain in place;
+  unfinished items are paused or pulled forward only when an E feature needs
+  them.
+- Use a subset of the existing Project Format v1 rather than defining an
+  Early CLI-only format. Unsupported content in the accepted input must fail
+  explicitly instead of being silently ignored.
+- The first render command selects Graph ID and Output ID explicitly. The
+  first successful vertical slice is a single Sine lowered to the existing
+  Runtime and encoded as PCM24 WAV. Native CLI is the E1 target; existing
+  portable crate WASI/WASM support remains required.
+- E1 may provide a limited Project-root read result and targeted validation
+  without completing the general Project Root, Reader, Serializer, Catalog,
+  Validator, Target, or Lowering architecture. `functone-project` remains
+  independent of Runtime types; CLI-side lowering bridges the two.
+- E1's maximum Sine frame count (8,000,000) is a temporary CLI resource bound,
+  not a Project Format rule. Revisit it based on use and resource-limit design.
+- H.3g.8b.2 Step 2 remains intact, but Step 3 Allocation Verification and
+  F-H3G8A-01 are paused/Open and do not gate the first WAV. Memory measurement
+  and model-layout optimization are deferred unless an E milestone needs them.
+  See `EARLY_CLI.md` and `ROADMAP.md`.
+
+## E1 — Minimal Project Sine render
+
+- Reuse Project Format v1 and the existing bounded JSON Parser. The
+  `EarlyGraphProject` value is a limited read projection, not a new file
+  format or the complete Project root.
+- Accept exactly one Graph, one Sine Primitive, and one Audio Output sourced
+  from that Node's `audio` port. Require explicit Graph and Output IDs in the
+  CLI. Reject unsupported fields/content rather than parsing and discarding
+  them.
+- Keep Project Model and Runtime independent. `functone-project` exposes only
+  the reader facade and existing model values; the native CLI validates and
+  lowers the selected Sine to the existing `AudioGraph`/`AudioOp::Sine`.
+- Use the existing PCM24 encoder. Do not add another oscillator, WAV
+  encoder, full Validator, serializer, Export Target model, or generic
+  lowering framework for this slice.
+- Bound CLI Sine length to 8,000,000 frames and bound file reading by the
+  existing default JSON input limit. These are safe initial implementation
+  limits, not changes to Project Format semantics.
+- Validate and render fully before opening/truncating the requested WAV path.
+  E1 is complete when the fixture produces a deterministic, listenable mono
+  PCM24 WAV and representative unsupported/invalid inputs fail explicitly.

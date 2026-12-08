@@ -1,0 +1,53 @@
+{
+  "format_version": 1,
+  "metadata": {
+    "name": "Early CLI Sine"
+  },
+  "settings": {
+    "sample_rate": 48000
+  },
+  "graphs": {
+    "main": {
+      "name": "Main",
+      "parameters": {},
+      "inputs": {},
+      "nodes": {
+        "tone": {
+          "kind": "primitive",
+          "op": "sine",
+          "parameters": {
+            "frequency_hz": {
+              "kind": "literal",
+              "value": 440.0
+            },
+            "amplitude": {
+              "kind": "literal",
+              "value": 0.8
+            },
+            "frames": {
+              "kind": "literal",
+              "value": "48000"
+            },
+            "phase_cycles": {
+              "kind": "literal",
+              "value": 0.0
+            }
+          },
+          "inputs": {}
+        }
+      },
+      "outputs": {
+        "audio": {
+          "type": {
+            "kind": "audio"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "tone",
+            "port": "audio"
+          }
+        }
+      }
+    }
+  }
+}

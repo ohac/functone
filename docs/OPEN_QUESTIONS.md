@@ -1,5 +1,24 @@
 # Open questions (do not resolve silently)
 
+## Active roadmap status
+
+E0 approved the Early CLI priority and E1's narrow Project v1 Sine render is
+complete; E2 is next. Completion of H.3g/H.3/M5.1 is not a gate. The older
+H/M5 questions below are retained as deferred design and implementation work,
+not as prerequisites. E1 is recorded in [`EARLY_CLI.md`](EARLY_CLI.md).
+H.3g.8b.2 Step 3 Allocation Verification remains paused, and F-H3G8A-01
+remains Open.
+
+E1 choices to revisit only when feature use requires them:
+- The bounded `EarlyGraphProject` projection versus a complete Project Root
+  and general Reader API.
+- The temporary 8,000,000-frame Sine render cap and resource-limit reporting.
+- Which additional Graph operations and bindings users need first in E2.
+- Whether the later CLI should offer `project info` and `project validate`
+  commands after their underlying contracts become useful.
+- How and when paused H.3g.8 measurement work provides value; it does not gate
+  native Project rendering.
+
 Before/within M1 implementation:
 - For a future WAV import CLI, behavior when an externally requested sample rate differs from the WAV rate. Core decode retains the file rate and does not resample.
 - Browser-based WASM execution and browser compatibility testing.
@@ -8,7 +27,7 @@ Resolved by the approved M1 specification: Q4.28 scale, PCM endpoints,
 ties-to-even rounding, saturation, planar buffer invariants, frame coordinate
 types and half-open ranges, PCM16/24 conversion, and sine input validation.
 
-Before project milestones:
+Deferred H/M5 design and implementation questions (not Early CLI gates):
 - H.3f–H.3i Project Data Model domains and remaining Rust type
   boundaries. H.3a establishes the model contracts and typed IDs; H.3b
   implements the fixed version constant and root metadata/settings/defaults;
@@ -42,14 +61,14 @@ Before project milestones:
   H.3g.1–H.3g.7 are complete; see `H3G_MODEL_DESIGN.md`.
   H.3g.8a, 8b.1 and 8b.2 Steps 1–2 are complete; H.3g.8b.2 Step 3,
   8b.3–8b.6, 8c–8e and H.3g.9 remain
-  unstarted. The design record
+  unstarted and paused under the E-series priority. The design record
   resolves the Graph Output `source`
   omission rule, confirms Parameter Definition reuse and the resolved Graph
   Input Default type, and records the Primitive Input Single/Multiple shape
   classification. Renderer field omission/default U02 was resolved in
   H.3g.6b; H.3g.6c integrated the Node enum and completed H.3g.6.
   H.3g.7 implemented the Graph aggregate without the Project-wide root map;
-  H.3g.8b.2 Step 2 implements the adapter and Step 3 verifies real
+  H.3g.8b.2 Step 2 implements the adapter; Step 3 verifies real
   allocations; 8b.3–8b.6 own candidate models, workload
   generation, measurement protocol and harness verification; 8c–8e own
   comparative measurement, layout decision and agreed Production change;

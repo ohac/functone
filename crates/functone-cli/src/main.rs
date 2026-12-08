@@ -2,6 +2,8 @@ use functone_core::{FrameCount, PcmFormat, Sample, SampleRate, encode_wav, inspe
 use functone_dsp::{SineSpec, sine};
 use std::{env, fs, process};
 
+mod project_render;
+
 fn fail(message: impl ToString) -> String {
     message.to_string()
 }
@@ -106,8 +108,39 @@ fn run() -> Result<(), String> {
         Some("info") if args.len()==2=>info(&args[1],false),
         Some("info") if args.len()==3 && args[2]=="--json"=>info(&args[1],true),
         Some("sine")=>sine_command(&args),
-        _=>Err("usage: functone --version | info FILE [--json] | sine HZ AMPLITUDE FRAMES RATE OUTPUT | sine --frequency HZ (--amplitude VALUE | --amplitude-raw I32) --frames N --sample-rate HZ --output FILE".into())
+        Some("project") => project_command(&args),
+        _=>Err("usage: functone --version | info FILE [--json] | sine HZ AMPLITUDE FRAMES RATE OUTPUT | sine --frequency HZ (--amplitude VALUE | --amplitude-raw I32) --frames N --sample-rate HZ --output FILE | project render PROJECT.json --graph GRAPH_ID --output OUTPUT_ID -o OUTPUT.wav".into())
     }
+}
+
+fn project_command(args: &[String]) -> Result<(), String> {
+    if args.get(1).map(String::as_str) != Some("render") {
+        return Err("usage: functone project render PROJECT.json --graph GRAPH_ID --output OUTPUT_ID -o OUTPUT.wav".into());
+    }
+    let input = args.get(2).ok_or("missing Project JSON path")?;
+    let mut graph = None;
+    let mut output = None;
+    let mut wav = None;
+    let mut index = 3;
+    while index < args.len() {
+        let key = args[index].as_str();
+        let value = args
+            .get(index + 1)
+            .ok_or_else(|| format!("missing value for {key}"))?;
+        match key {
+            "--graph" => graph = Some(value.as_str()),
+            "--output" => output = Some(value.as_str()),
+            "-o" | "--output-file" => wav = Some(value.as_str()),
+            _ => return Err(format!("unknown project render option: {key}")),
+        }
+        index += 2;
+    }
+    project_render::render_file(
+        input,
+        graph.ok_or("missing --graph GRAPH_ID")?,
+        output.ok_or("missing --output OUTPUT_ID")?,
+        wav.ok_or("missing -o OUTPUT.wav")?,
+    )
 }
 fn main() {
     if let Err(e) = run() {

@@ -16,9 +16,10 @@ Common API are complete; together H.3g.6 is complete. H.3g.7 — Graph
 Definition is complete. H.3g.8a and H.3g.8b.1 are complete; H.3g.8b.2 Steps
 1–2 are complete and Step 3 remains pending. H.3g.8b.3–8b.6, H.3g.8c–8e and
 H.3g.9 remain unstarted. H.3g, H.3h, H.3i, H.3 as a whole, and M5.1 remain
-incomplete. The next planned task is H.3g.8b.2 Step 3, Allocation
-Verification. The Project-root
-Definition types remain unimplemented.
+incomplete. E0 later reprioritized work to the E-series; H.3g.8b.2 Step 3 is
+paused and is not the next active task. E1 is complete and E2 is next. The
+Project-root Definition types remain unimplemented; E1's bounded reader
+projection does not change this H.3i status.
 
 ## Existing Project Model foundation
 
@@ -1491,7 +1492,8 @@ unverified. The architecture and current status are recorded in
 H.3g.8a Step 1 and Step 2 are complete. H.3g.8b.1 and H.3g.8b.2 Steps 1–2
 are complete. H.3g.8b.2 Step 3, H.3g.8b.3–8b.6 and H.3g.8c–8e remain
 unstarted. H.3g.8, H.3g.9, H.3g, H.3h, H.3i, H.3 and M5.1 remain incomplete.
-The next task is H.3g.8b.2 Step 3.
+Under the approved E0 roadmap priority, this H.3g work is paused and is not a
+gate to Early CLI rendering. E1 is complete; E2 is the next active milestone.
 
 ### H.3g.8b architecture status
 

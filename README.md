@@ -228,7 +228,7 @@ and adds a transactional cumulative RawLiteral budget (1,000,000 Nodes and
 64 MiB logical owned text). These are read-side processing limits, not
 Project-format grammar constraints or heap-use guarantees. H.2 and its
 cross-target/test evidence are complete as the JSON/base-type foundation;
-Project Reader and Writer work remains future scope. H.3a adds the shared
+the complete Project Reader and Writer remain future scope. H.3a adds the shared
 model architecture contract and 14 typed ID newtypes under
 `functone_project::model`; Project definitions, references, validation and
 Reader integration remain future work. H.3b adds the fixed format-version
@@ -241,7 +241,9 @@ version parser or Migration mechanism is implemented.
 The Project Model is being implemented incrementally. H.3c.1–H.3c.5c now
 provide the Parameter/value/port/reference/binding model, Graph Parameter
 constraints and declarations, plus their integration review. Project
-aggregation, Reader, validation and canonical writing remain future work.
+complete Project-root aggregation, general Reader, validation and canonical
+writing remain future work. The E1 bounded reader is described in the Early
+CLI section below and does not complete those general facilities.
 H.3d.1 adds Project-owned Pitch and Ratio value types, H.3d.2 adds exact
 numeric comparison, and H.3d.3 adds Project-owned Tuning definitions while
 preserving the existing flat JSON tagged union. H.3d.4 adds Project-owned
@@ -283,7 +285,7 @@ its design record is in [H3G_MODEL_DESIGN.md](docs/H3G_MODEL_DESIGN.md).
 H.3g.1–H.3g.7 and H.3g.8a are complete; H.3g.8b.1 Measurement Architecture
 is complete; H.3g.8b.2 Steps 1–2 (Safe Allocation Accounting and the
 System-backed Global Allocator Adapter) are complete; Step 3 Allocation
-Verification is next. H.3g.8b.3–8b.6,
+Verification is paused under the E-series priority. H.3g.8b.3–8b.6,
 H.3g.8c–H.3g.8e and H.3g.9 remain unstarted. The measurement-only package
 under `tools/model-layout-measure` is a Workspace member excluded from normal
 default-members; `measure-memory` registers the System-backed counting adapter
@@ -327,4 +329,35 @@ The same document specifies validation and savability separately from
 dependency-scoped rendering, export and publication. Semantic errors in known
 Project structures are retained for editing. H.2a parses JSON documents but
 does not yet read Project structures or validate those semantics, and Runtime
-lowering remains future work.
+lowering remains future work in the complete H.5–H.9 pipeline. The bounded
+E1 reader and Sine lowering described below are an early vertical slice, not
+completion of that pipeline.
+
+## Early CLI: render a Project Sine Graph
+
+The approved E-series roadmap prioritizes an end-to-end native CLI over
+completion of the earlier H.3/M5.1 layer sequence. E0 and E1 are complete. E1
+provides a deliberately narrow Project Format v1 reader and renderer. With the
+included fixture, render a mono PCM24 WAV using:
+
+```sh
+cargo run -p functone-cli -- project render \
+  examples/early_cli/sine_project.json \
+  --graph main --output audio -o song.wav
+```
+
+E1 accepts one Graph containing one `sine` Primitive, one Audio Graph Output
+bound to that Node's `audio` output, and the Catalog-defined Sine Parameters.
+`frequency_hz` and `frames` are required; `amplitude` and `phase_cycles` use
+their existing fixed defaults when omitted. Other definition maps may be
+omitted or empty. Unsupported nonempty maps, Nodes, Bindings, Parameters, and
+unknown fields are reported as errors rather than discarded. The E1 renderer
+limits a Sine to 8,000,000 frames. This is an implementation resource bound,
+not a Project Format rule.
+
+The Project Reader reuses the existing bounded JSON parser and Project Model;
+the CLI lowers the selected Sine to `AudioGraph`/`AudioOp::Sine` and uses the
+existing PCM24 WAV encoder. It is not the complete Project Reader, Validator,
+Serializer, or Target implementation. Native CLI is the E1 target; project
+rendering is not yet available through WASI or browser WASM. The former
+H.3g.8b.2 allocation verification remains paused and F-H3G8A-01 remains Open.

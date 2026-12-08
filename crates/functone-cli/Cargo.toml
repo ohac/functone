@@ -8,6 +8,7 @@ rust-version.workspace = true
 [dependencies]
 functone-core = { path = "../functone-core" }
 functone-dsp = { path = "../functone-dsp" }
+functone-project = { path = "../functone-project" }
 
 [[bin]]
 name = "functone"

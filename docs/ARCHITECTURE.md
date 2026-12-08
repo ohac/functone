@@ -748,3 +748,21 @@ and ownership investigation and documentation, recorded in
 H.3h, H.3i, Reader/Serializer/validation and Runtime lowering remain future
 work. H.3g.8a's record preserves the current Project/Runtime separation and
 does not select a new NodeDefinition ownership layout.
+
+## Early CLI vertical slice (E1)
+
+The approved E-series priority does not wait for the complete H.3/H.5–H.9
+Project pipeline. E1 adds `functone_project::reader::read_early_graph_project`,
+a narrow projection backed by the existing bounded JSON parser and Graph
+Model. It accepts only a v1 Project containing one Sine Graph and rejects
+unsupported nonempty structures rather than dropping them. The API does not
+expose parser Arena details and does not claim to implement the general
+Project Root or Reader.
+
+The native CLI validates the requested Graph/Output and lowers the accepted
+Sine to existing `functone_dsp::AudioGraph`/`AudioOp::Sine`; the existing core
+PCM24 WAV encoder writes the result. Runtime types remain out of
+`functone-project`. This targeted CLI bridge does not change the Project Model
+or Runtime contracts and is not the general Graph Resolver, Validator,
+Lowering layer, Target model, or WASI/WASM Project CLI. See
+[`EARLY_CLI.md`](EARLY_CLI.md) for exact fields, constraints, and command.

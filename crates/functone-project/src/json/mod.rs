@@ -5,6 +5,7 @@ mod lexer;
 pub(crate) mod limits;
 pub(crate) mod number;
 pub(crate) mod parser;
+pub(crate) mod project_reader;
 mod string;
 mod token;
 pub(crate) mod value;
