@@ -29,8 +29,29 @@ pub(crate) fn render_file(
     let input_file = File::open(input_path)
         .map_err(|error| format!("cannot read Project `{input_path}`: {error}"))?;
     let input = read_bounded_project(input_file, limits.max_input_bytes, input_path)?;
-    let project = read_early_graph_project(&input, limits)
-        .map_err(|error| format!("cannot read Project `{input_path}`: {error}"))?;
+    let sequence_error = if input
+        .windows(b"\"sequence_renderer\"".len())
+        .any(|window| window == b"\"sequence_renderer\"")
+    {
+        match crate::sequence_render::render_project(&input, graph_name, output_name) {
+            Ok(wav) => {
+                // Preserve the E1/E2 publication boundary: no output is
+                // touched before Sequence validation and rendering succeed.
+                return fs::write(wav_path, wav)
+                    .map_err(|error| format!("cannot write WAV `{wav_path}`: {error}"));
+            }
+            Err(error) => Some(error),
+        }
+    } else {
+        None
+    };
+    let project = read_early_graph_project(&input, limits).map_err(|error| {
+        let sequence_detail = sequence_error
+            .as_ref()
+            .map(|error| format!("; Sequence subset: {error}"))
+            .unwrap_or_default();
+        format!("cannot read Project `{input_path}`: {error}{sequence_detail}")
+    })?;
     let graph_id: GraphId = graph_name
         .parse()
         .map_err(|error| format!("invalid Graph ID `{graph_name}`: {error}"))?;

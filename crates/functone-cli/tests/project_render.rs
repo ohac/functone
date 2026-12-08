@@ -14,6 +14,9 @@ const FIXTURE: &str = include_str!("../../../examples/early_cli/sine_project.jso
 const GAIN_FIXTURE: &str = include_str!("../../../examples/early_cli/sine_gain_project.json");
 const ADDITIVE_FIXTURE: &str = include_str!("../../../examples/early_cli/additive_project.json");
 const CHORD_FIXTURE: &str = include_str!("../../../examples/early_cli/chord_project.json");
+const SCALE_FIXTURE: &str = include_str!("../../../examples/early_cli/scale_project.json");
+const ODE_TO_JOY_FIXTURE: &str =
+    include_str!("../../../examples/early_cli/ode_to_joy_project.json");
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 
 fn paths() -> (PathBuf, PathBuf) {
@@ -355,6 +358,100 @@ fn rejects_invalid_connections_cycles_and_aggregate_render_limits_without_trunca
         r#"{"format_version":1,"settings":{"sample_rate":48000},"graphs":{"main":{"nodes":{"a":{"kind":"primitive","op":"sine","parameters":{"frequency_hz":{"kind":"literal","value":440.0},"frames":{"kind":"literal","value":"8000000"}}},"b":{"kind":"primitive","op":"sine","parameters":{"frequency_hz":{"kind":"literal","value":880.0},"frames":{"kind":"literal","value":"8000000"}}},"sum":{"kind":"primitive","op":"mix_matrix","parameters":{"matrix":{"kind":"literal","value":[[1.0,1.0]]}},"inputs":{"audio":[{"kind":"node_output","node":"a","port":"audio"},{"kind":"node_output","node":"b","port":"audio"}]}}},"outputs":{"audio":{"type":{"kind":"audio"},"source":{"kind":"node_output","node":"sum","port":"audio"}}}}}}"#.to_owned(),
     ];
     for input in cases {
+        let (result, retained) = run_invalid(&input);
+        assert!(!result.status.success(), "unexpected acceptance: {input}");
+        assert!(!String::from_utf8_lossy(&result.stderr).trim().is_empty());
+        assert_eq!(retained, b"existing-output-must-survive");
+    }
+}
+
+#[test]
+fn sequence_scale_and_ode_to_joy_render_expected_pitch_timing_and_repeatably() {
+    let rate = SampleRate::new(48_000).unwrap();
+    let scale = render_contents(SCALE_FIXTURE);
+    let scale_info = inspect_wav(&scale).unwrap();
+    assert_eq!(scale_info.sample_rate, rate);
+    assert_eq!(scale_info.channels, 1);
+    assert_eq!(scale_info.frames, 192_000);
+    assert_eq!(scale_info.format, PcmFormat::Pcm24);
+    let scale_notes = [
+        (60, 24_000),
+        (62, 24_000),
+        (64, 24_000),
+        (65, 24_000),
+        (67, 24_000),
+        (69, 24_000),
+        (71, 24_000),
+        (72, 24_000),
+    ];
+    assert_eq!(scale, expected_monophonic_sequence(&scale_notes, rate));
+    assert_eq!(scale, render_contents(SCALE_FIXTURE));
+
+    let ode = render_contents(ODE_TO_JOY_FIXTURE);
+    let ode_info = inspect_wav(&ode).unwrap();
+    assert_eq!(ode_info.sample_rate, rate);
+    assert_eq!(ode_info.channels, 1);
+    assert_eq!(ode_info.frames, 384_000);
+    assert_eq!(ode_info.format, PcmFormat::Pcm24);
+    let ode_notes = [
+        (64, 24_000),
+        (64, 24_000),
+        (65, 24_000),
+        (67, 24_000),
+        (67, 24_000),
+        (65, 24_000),
+        (64, 24_000),
+        (62, 24_000),
+        (60, 24_000),
+        (60, 24_000),
+        (62, 24_000),
+        (64, 24_000),
+        (64, 36_000),
+        (62, 12_000),
+        (62, 48_000),
+    ];
+    assert_eq!(ode, expected_monophonic_sequence(&ode_notes, rate));
+    assert_eq!(ode, render_contents(ODE_TO_JOY_FIXTURE));
+}
+
+fn expected_monophonic_sequence(notes: &[(i64, u64)], rate: SampleRate) -> Vec<u8> {
+    let tuning = functone_seq::Tuning::equal_divisions(440.0, 69, 2.0, 12).unwrap();
+    let mut samples = Vec::new();
+    for (degree, frames) in notes {
+        let audio = sine(SineSpec {
+            frequency_hz: tuning.frequency_for_degree(*degree).unwrap(),
+            amplitude: Sample::from_f64(0.18).unwrap(),
+            frames: FrameCount::new(*frames),
+            sample_rate: rate,
+            phase_cycles: 0.0,
+        })
+        .unwrap();
+        samples.extend_from_slice(audio.channel(0).unwrap());
+    }
+    encode_wav(
+        &functone_core::AudioBuffer::from_channels(vec![samples]).unwrap(),
+        rate,
+        PcmFormat::Pcm24,
+    )
+    .unwrap()
+}
+
+#[test]
+fn sequence_reader_rejects_invalid_music_and_preserves_existing_output() {
+    let invalids = [
+        SCALE_FIXTURE.replace("\"format_version\": 1", "\"format_version\": 2"),
+        SCALE_FIXTURE.replace("\"duration\": \"1/1\"", "\"duration\": \"0/1\""),
+        SCALE_FIXTURE.replace("\"kind\": \"degree\"", "\"kind\": \"midi\""),
+        SCALE_FIXTURE.replace("\"base_bpm\": \"120/1\"", "\"base_bpm\": \"0/1\""),
+        SCALE_FIXTURE.replace(
+            "\"tuning\": { \"kind\": \"literal\", \"value\": \"twelve_tet\" }",
+            "\"tuning\": { \"kind\": \"literal\", \"value\": \"missing_tuning\" }",
+        ),
+        SCALE_FIXTURE.replace("\"gate_frames\"", "\"duration_frames\""),
+        SCALE_FIXTURE.replace("\"length\": \"8/1\"", "\"length\": \"1000/1\""),
+        SCALE_FIXTURE.replace("\"start\": \"0/1\"", "\"start\": \"1000/1\""),
+    ];
+    for input in invalids {
         let (result, retained) = run_invalid(&input);
         assert!(!result.status.success(), "unexpected acceptance: {input}");
         assert!(!String::from_utf8_lossy(&result.stderr).trim().is_empty());

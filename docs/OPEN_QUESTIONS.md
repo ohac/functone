@@ -2,8 +2,9 @@
 
 ## Active roadmap status
 
-E0 approved the Early CLI priority; E1's narrow Project v1 Sine render and E2's
-connected Sine/Gain/Mix Graph render are complete; E3 is next. Completion of
+E0 approved the Early CLI priority; E1's narrow Project v1 Sine render, E2's
+connected Sine/Gain/Mix Graph render, and E3a's fixed-tempo Sine Sequence
+render are complete; E3b is next. Completion of
 H.3g/H.3/M5.1 is not a gate. The older
 H/M5 questions below are retained as deferred design and implementation work,
 not as prerequisites. E1 is recorded in [`EARLY_CLI.md`](EARLY_CLI.md).
@@ -16,6 +17,9 @@ E1/E2 choices to revisit only when feature use requires them:
 - The temporary 8,000,000-frame per-Sine and 16,000,000 aggregate
   channel-frame bounds, including resource-limit reporting.
 - Which additional Graph operations and bindings users need first in E3/E4.
+- Whether E3b polyphony/envelopes, E3c broader Voice Graph support, and E3d
+  Sequence composition should remain separate milestones after evaluating
+  real use of the E3a Sine Voice path.
 - Whether the later CLI should offer `project info` and `project validate`
   commands after their underlying contracts become useful.
 - How and when paused H.3g.8 measurement work provides value; it does not gate

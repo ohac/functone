@@ -3,6 +3,7 @@ use functone_dsp::{SineSpec, sine};
 use std::{env, fs, process};
 
 mod project_render;
+mod sequence_render;
 
 fn fail(message: impl ToString) -> String {
     message.to_string()

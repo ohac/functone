@@ -338,8 +338,9 @@ completion of that pipeline.
 ## Early CLI: render a Project Sine Graph
 
 The approved E-series roadmap prioritizes an end-to-end native CLI over
-completion of the earlier H.3/M5.1 layer sequence. E0 and E1 are complete. E1
-provides a deliberately narrow Project Format v1 reader and renderer. With the
+completion of the earlier H.3/M5.1 layer sequence. E0, E1, E2, and E3a are
+complete. E1 provides a deliberately narrow Project Format v1 reader and
+renderer. With the
 included fixture, render a mono PCM24 WAV using:
 
 ```sh
@@ -387,6 +388,33 @@ channel-frames. These guard this early
 renderer and are not Project Format rules. The `sine_project.json` E1 fixture
 and its CLI command remain supported. Allocation Verification remains paused
 and F-H3G8A-01 remains Open.
+
+E3a renders a narrow Project Format v1 Sequence subset through the existing
+`functone-seq` timing and tuning runtime, a Sine Voice on the existing DSP
+AudioGraph, and the PCM24 encoder. It supports one Sequence, fixed tempo,
+12-division equal temperament, degree or direct-Hz pitches, rational beat
+positions/durations/gates, authored amplitude, and one Sine Voice Graph.
+The C-major scale fixture renders 192,000 frames and the opening four bars of
+Beethoven's public-domain “Ode to Joy” melody renders 384,000 frames at 48 kHz
+and 120 BPM. The Ode fixture is transposed to C major and authored from the
+public-domain melody; it does not use a modern recording, MIDI, or arrangement.
+
+```sh
+nix run . -- project render examples/early_cli/scale_project.json \
+  --graph main --output audio -o scale.wav
+nix run . -- project render examples/early_cli/ode_to_joy_project.json \
+  --graph main --output audio -o ode-to-joy.wav
+nix run . -- info ode-to-joy.wav --json
+```
+
+For a locally built development CLI, replace `nix run . --` with
+`cargo run -p functone-cli --`. The E3a CLI limits Projects to 1,024 Notes,
+8,000,000 output frames, 16,000,000 cumulative Voice frames, and 64
+simultaneous Notes. Unsupported Sequence, tuning, tempo, binding, and Voice
+structures are rejected. There is no implicit fade or Release envelope, so
+hard Gate boundaries may click. Full Project reading, Sequence composition,
+polyphonic envelope design, and arbitrary Voice Graph execution remain
+follow-up work; project rendering is native-only.
 
 ## Nix CLI package
 

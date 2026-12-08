@@ -4,17 +4,19 @@
 use std::{collections::BTreeMap, fmt, str::FromStr};
 
 use crate::{
-    JsonLimits,
+    JsonLimits, Rational,
     json::{
         parser::{JsonParseError, parse_json},
         value::{JsonDocument, JsonMember, JsonNodeId, JsonValue},
     },
     model::{
-        GraphDefinition, GraphId, LiteralValue, NodeId, NodeOutputRef, OperationId,
-        OutputPortDefinition, OutputPortId, PortType, PrimitiveNodeDefinition, ProjectDefaults,
-        ProjectMetadata, ProjectSettings, SignalBinding, StaticBinding, TypedLiteral,
+        GraphDefinition, GraphId, LiteralValue, NodeId, NodeOutputRef, NoteEvent, NoteEventId,
+        OperationId, OutputPortDefinition, OutputPortId, Pitch, PortType, PrimitiveNodeDefinition,
+        ProjectDefaults, ProjectMetadata, ProjectSettings, Ratio, SequenceDefinition, SequenceId,
+        SignalBinding, StaticBinding, TempoMapDefinition, TempoMapId, TuningDefinition, TuningId,
+        TuningScale, TypedLiteral,
     },
-    parse_u64_decimal,
+    parse_i64_decimal, parse_rational, parse_u64_decimal,
     types::{FiniteF64, LogicalId},
 };
 
@@ -83,6 +85,1129 @@ pub fn read_early_graph_project(
 fn parse_error(error: JsonParseError) -> EarlyProjectReadError {
     EarlyProjectReadError::new("JSON", format!("parse failed ({:?})", error.kind))
 }
+
+/// A deliberately narrow Project v1 projection for the first Sequence CLI.
+///
+/// It retains the authored musical definitions and the identifiers needed by
+/// the CLI. It is not a complete Project Reader or a general Sequence
+/// Renderer implementation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EarlySequenceProject {
+    /// Optional Project metadata.
+    pub metadata: ProjectMetadata,
+    /// Required authored audio settings.
+    pub settings: ProjectSettings,
+    /// Selected Sequence and its map key.
+    pub sequence_id: SequenceId,
+    pub sequence: SequenceDefinition,
+    /// Explicit twelve-division tuning selected by the Renderer.
+    pub tuning_id: TuningId,
+    pub tuning: TuningDefinition,
+    /// Explicit fixed Tempo Map selected by the Renderer.
+    pub tempo_map_id: TempoMapId,
+    pub tempo_map: TempoMapDefinition,
+    /// Graph containing the Sequence Renderer and its selected Output.
+    pub graph_id: GraphId,
+    pub output_id: OutputPortId,
+    /// Referenced Voice Graph and selected public Output.
+    pub voice_graph_id: GraphId,
+    pub voice_output_id: OutputPortId,
+    /// Renderer amplitude scale.
+    pub amplitude_scale: FiniteF64,
+}
+
+/// Reads the Project v1 subset needed for a single fixed-tempo Sine Voice.
+///
+/// The reader uses the normal bounded JSON parser. It requires one Sequence,
+/// one 12-division Tuning, one fixed Tempo Map, a Graph with one
+/// `sequence_renderer`, and a separate one-node Sine Voice Graph whose three
+/// required Parameters are supplied from the current Note. Unsupported
+/// nonempty maps, instances, bindings, or Graph structure are rejected.
+pub fn read_early_sequence_project(
+    input: &[u8],
+    limits: JsonLimits,
+) -> Result<EarlySequenceProject, EarlyProjectReadError> {
+    let document = parse_json(input, limits).map_err(parse_error)?;
+    let root = document.root();
+    fields(
+        &document,
+        root,
+        "$",
+        &[
+            "format_version",
+            "metadata",
+            "settings",
+            "defaults",
+            "tunings",
+            "tempo_maps",
+            "sequences",
+            "assets",
+            "graphs",
+            "targets",
+        ],
+    )?;
+    let version = u32_number(
+        &document,
+        required(&document, root, "format_version", "$")?,
+        "$.format_version",
+    )?;
+    if version != 1 {
+        return Err(EarlyProjectReadError::new(
+            "$.format_version",
+            format!("unsupported Project Format version {version}; this reader supports version 1"),
+        ));
+    }
+    let metadata = optional(&document, root, "metadata")
+        .map(|id| read_metadata(&document, id, "$.metadata"))
+        .transpose()?
+        .unwrap_or_default();
+    let settings_id = required(&document, root, "settings", "$")?;
+    fields(&document, settings_id, "$.settings", &["sample_rate"])?;
+    let settings = ProjectSettings {
+        sample_rate: u32_number(
+            &document,
+            required(&document, settings_id, "sample_rate", "$.settings")?,
+            "$.settings.sample_rate",
+        )?,
+    };
+    if settings.sample_rate == 0 {
+        return Err(EarlyProjectReadError::new(
+            "$.settings.sample_rate",
+            "sample_rate must be positive for rendering",
+        ));
+    }
+    if let Some(defaults) = optional(&document, root, "defaults") {
+        require_empty_object(&document, defaults, "$.defaults")?;
+    }
+    for key in ["assets", "targets"] {
+        if let Some(map) = optional(&document, root, key) {
+            require_empty_object(&document, map, &format!("$.{key}"))?;
+        }
+    }
+
+    let sequences = single_map_member(&document, root, "sequences")?;
+    let sequence_id = parse_id::<SequenceId>(&sequences.key, "$.sequences key")?;
+    let sequence = read_early_sequence(&document, sequences.value, "$.sequences.<id>")?;
+    let tunings = single_map_member(&document, root, "tunings")?;
+    let tuning_id = parse_id::<TuningId>(&tunings.key, "$.tunings key")?;
+    let tuning = read_early_tuning(&document, tunings.value, "$.tunings.<id>")?;
+    let tempo_maps = single_map_member(&document, root, "tempo_maps")?;
+    let tempo_map_id = parse_id::<TempoMapId>(&tempo_maps.key, "$.tempo_maps key")?;
+    let tempo_map = read_early_tempo_map(&document, tempo_maps.value, "$.tempo_maps.<id>")?;
+
+    let graphs_id = required(&document, root, "graphs", "$")?;
+    let graphs = object(&document, graphs_id, "$.graphs")?;
+    if graphs.len() != 2 {
+        return Err(EarlyProjectReadError::new(
+            "$.graphs",
+            "the early Sequence renderer requires one render Graph and one Voice Graph",
+        ));
+    }
+    let mut render_graph = None;
+    let mut voice_graph = None;
+    for graph in graphs {
+        let graph_id = parse_id::<GraphId>(&graph.key, "$.graphs key")?;
+        let path = format!("$.graphs.{}", graph.key);
+        fields(
+            &document,
+            graph.value,
+            &path,
+            &[
+                "name",
+                "description",
+                "parameters",
+                "inputs",
+                "nodes",
+                "outputs",
+            ],
+        )?;
+        let nodes_id = required(&document, graph.value, "nodes", &path)?;
+        let nodes = object(&document, nodes_id, &format!("{path}.nodes"))?;
+        let is_renderer = nodes.len() == 1
+            && optional(&document, nodes[0].value, "kind")
+                .and_then(|id| string(&document, id, "kind").ok())
+                .as_deref()
+                == Some("sequence_renderer");
+        if is_renderer {
+            if render_graph
+                .replace((
+                    graph_id,
+                    graph.value,
+                    graph.key.to_string(),
+                    nodes[0].value,
+                    nodes[0].key.to_string(),
+                ))
+                .is_some()
+            {
+                return Err(EarlyProjectReadError::new(
+                    &path,
+                    "only one Sequence Renderer Graph is supported",
+                ));
+            }
+        } else if voice_graph
+            .replace((graph_id, graph.value, graph.key.to_string()))
+            .is_some()
+        {
+            return Err(EarlyProjectReadError::new(
+                &path,
+                "only one Sine Voice Graph is supported",
+            ));
+        }
+    }
+    let (graph_id, graph_value, graph_name, renderer_value, renderer_name) = render_graph
+        .ok_or_else(|| {
+            EarlyProjectReadError::new("$.graphs", "no Sequence Renderer Graph found")
+        })?;
+    let (voice_graph_id, voice_graph_value, voice_graph_name) = voice_graph
+        .ok_or_else(|| EarlyProjectReadError::new("$.graphs", "no Voice Graph found"))?;
+    for key in ["parameters", "inputs"] {
+        if let Some(map) = optional(&document, graph_value, key) {
+            require_empty_object(&document, map, &format!("$.graphs.{graph_name}.{key}"))?;
+        }
+    }
+
+    let (
+        selected_sequence,
+        selected_tuning,
+        selected_tempo,
+        selected_voice_graph,
+        voice_output_id,
+        amplitude_scale,
+    ) = read_early_renderer(
+        &document,
+        renderer_value,
+        &format!("$.graphs.{graph_name}.nodes.{renderer_name}"),
+    )?;
+    if selected_sequence != sequence_id {
+        return Err(EarlyProjectReadError::new(
+            "$.graphs.<renderer>.sequence",
+            "Sequence reference does not resolve to the Project's Sequence",
+        ));
+    }
+    if selected_tuning != tuning_id {
+        return Err(EarlyProjectReadError::new(
+            "$.graphs.<renderer>.tuning",
+            "Tuning reference does not resolve to the Project's Tuning",
+        ));
+    }
+    if selected_tempo != tempo_map_id {
+        return Err(EarlyProjectReadError::new(
+            "$.graphs.<renderer>.tempo_map",
+            "Tempo Map reference does not resolve to the Project's Tempo Map",
+        ));
+    }
+    if selected_voice_graph != voice_graph_id {
+        return Err(EarlyProjectReadError::new(
+            "$.graphs.<renderer>.voice.graph",
+            "Voice Graph reference does not resolve to the Project's Voice Graph",
+        ));
+    }
+    read_early_voice_graph(
+        &document,
+        voice_graph_value,
+        &format!("$.graphs.{voice_graph_name}"),
+    )?;
+
+    let outputs_id = required(
+        &document,
+        graph_value,
+        "outputs",
+        &format!("$.graphs.{graph_name}"),
+    )?;
+    let outputs = object(
+        &document,
+        outputs_id,
+        &format!("$.graphs.{graph_name}.outputs"),
+    )?;
+    if outputs.len() != 1 {
+        return Err(EarlyProjectReadError::new(
+            &format!("$.graphs.{graph_name}.outputs"),
+            "the early Sequence renderer requires exactly one Graph Output",
+        ));
+    }
+    let output_member = &outputs[0];
+    let output_id = parse_id::<OutputPortId>(&output_member.key, "Graph Output ID")?;
+    let output = read_audio_output(
+        &document,
+        output_member.value,
+        &format!("$.graphs.{graph_name}.outputs.{}", output_member.key),
+    )?;
+    let Some(SignalBinding::NodeOutput(source)) = output.source else {
+        return Err(EarlyProjectReadError::new(
+            "$.graphs.<render>.outputs.<id>.source",
+            "Graph Output must reference the Sequence Renderer Node",
+        ));
+    };
+    if source.node.as_str() != renderer_name || source.port.as_str() != "audio" {
+        return Err(EarlyProjectReadError::new(
+            "$.graphs.<render>.outputs.<id>.source",
+            "Graph Output must reference the Sequence Renderer audio Port",
+        ));
+    }
+
+    Ok(EarlySequenceProject {
+        metadata,
+        settings,
+        sequence_id,
+        sequence,
+        tuning_id,
+        tuning,
+        tempo_map_id,
+        tempo_map,
+        graph_id,
+        output_id,
+        voice_graph_id,
+        voice_output_id,
+        amplitude_scale,
+    })
+}
+
+fn single_map_member<'a>(
+    document: &'a JsonDocument<'_>,
+    root: JsonNodeId,
+    field: &str,
+) -> Result<&'a JsonMember<'a>, EarlyProjectReadError> {
+    let id = required(document, root, field, "$")?;
+    let members = object(document, id, &format!("$.{field}"))?;
+    if members.len() != 1 {
+        return Err(EarlyProjectReadError::new(
+            &format!("$.{field}"),
+            "the early Sequence renderer requires exactly one definition",
+        ));
+    }
+    Ok(&members[0])
+}
+
+fn read_early_sequence(
+    document: &JsonDocument<'_>,
+    id: JsonNodeId,
+    path: &str,
+) -> Result<SequenceDefinition, EarlyProjectReadError> {
+    fields(
+        document,
+        id,
+        path,
+        &[
+            "name",
+            "description",
+            "defaults",
+            "length",
+            "notes",
+            "instances",
+        ],
+    )?;
+    let length = rational_string(
+        document,
+        required(document, id, "length", path)?,
+        &format!("{path}.length"),
+    )?;
+    if length.numerator() < 0 {
+        return Err(EarlyProjectReadError::new(
+            &format!("{path}.length"),
+            "Sequence length must be nonnegative",
+        ));
+    }
+    if let Some(defaults) = optional(document, id, "defaults") {
+        require_empty_object(document, defaults, &format!("{path}.defaults"))?;
+    }
+    if let Some(instances) = optional(document, id, "instances") {
+        if !array(document, instances, &format!("{path}.instances"))?.is_empty() {
+            return Err(EarlyProjectReadError::new(
+                &format!("{path}.instances"),
+                "nested Sequence Instances are outside the early Sequence subset",
+            ));
+        }
+    }
+    let note_ids = optional(document, id, "notes").ok_or_else(|| {
+        EarlyProjectReadError::new(
+            &format!("{path}.notes"),
+            "required `notes` array is missing",
+        )
+    })?;
+    let authored_notes = array(document, note_ids, &format!("{path}.notes"))?;
+    if authored_notes.is_empty() {
+        return Err(EarlyProjectReadError::new(
+            &format!("{path}.notes"),
+            "at least one Note is required for early rendering",
+        ));
+    }
+    if authored_notes.len() > MAX_EARLY_SEQUENCE_NOTES {
+        return Err(EarlyProjectReadError::new(
+            &format!("{path}.notes"),
+            format!("Sequence exceeds the {MAX_EARLY_SEQUENCE_NOTES} Note limit"),
+        ));
+    }
+    let mut sequence = SequenceDefinition::new(length);
+    sequence.name = optional(document, id, "name")
+        .map(|v| string(document, v, &format!("{path}.name")))
+        .transpose()?;
+    sequence.description = optional(document, id, "description")
+        .map(|v| string(document, v, &format!("{path}.description")))
+        .transpose()?;
+    let mut seen = std::collections::BTreeSet::new();
+    for (index, note_id) in authored_notes.iter().enumerate() {
+        let note_path = format!("{path}.notes[{index}]");
+        fields(
+            document,
+            *note_id,
+            &note_path,
+            &["id", "start", "duration", "gate", "pitch", "amplitude"],
+        )?;
+        let id_text = string(
+            document,
+            required(document, *note_id, "id", &note_path)?,
+            &format!("{note_path}.id"),
+        )?;
+        let id = parse_id::<NoteEventId>(&id_text, &format!("{note_path}.id"))?;
+        if !seen.insert(id.clone()) {
+            return Err(EarlyProjectReadError::new(
+                &format!("{note_path}.id"),
+                "duplicate Note Event ID",
+            ));
+        }
+        let start = rational_string(
+            document,
+            required(document, *note_id, "start", &note_path)?,
+            &format!("{note_path}.start"),
+        )?;
+        if start.numerator() < 0 {
+            return Err(EarlyProjectReadError::new(
+                &format!("{note_path}.start"),
+                "negative Note starts are outside the early audio-output subset",
+            ));
+        }
+        let duration = rational_string(
+            document,
+            required(document, *note_id, "duration", &note_path)?,
+            &format!("{note_path}.duration"),
+        )?;
+        let gate = rational_string(
+            document,
+            required(document, *note_id, "gate", &note_path)?,
+            &format!("{note_path}.gate"),
+        )?;
+        if duration.numerator() <= 0 || gate.numerator() <= 0 || gate.cmp_checked(duration).is_gt()
+        {
+            return Err(EarlyProjectReadError::new(
+                &note_path,
+                "duration and gate must be positive and gate must not exceed duration",
+            ));
+        }
+        let pitch = read_early_pitch(
+            document,
+            required(document, *note_id, "pitch", &note_path)?,
+            &format!("{note_path}.pitch"),
+        )?;
+        let amplitude = f64_number(
+            document,
+            required(document, *note_id, "amplitude", &note_path)?,
+            &format!("{note_path}.amplitude"),
+        )?;
+        sequence.notes.push(NoteEvent {
+            id,
+            start,
+            duration,
+            gate,
+            pitch,
+            amplitude,
+        });
+    }
+    Ok(sequence)
+}
+
+fn read_early_pitch(
+    document: &JsonDocument<'_>,
+    id: JsonNodeId,
+    path: &str,
+) -> Result<Pitch, EarlyProjectReadError> {
+    fields(document, id, path, &["kind", "value"])?;
+    let kind = string(
+        document,
+        required(document, id, "kind", path)?,
+        &format!("{path}.kind"),
+    )?;
+    let value = required(document, id, "value", path)?;
+    match kind.as_str() {
+        "degree" => {
+            let text = string(document, value, &format!("{path}.value"))?;
+            let degree = parse_i64_decimal(&text)
+                .map_err(|e| EarlyProjectReadError::new(&format!("{path}.value"), e))?;
+            Ok(Pitch::Degree(degree))
+        }
+        "hertz" => {
+            let frequency = f64_number(document, value, &format!("{path}.value"))?;
+            if frequency.get() <= 0.0 {
+                return Err(EarlyProjectReadError::new(
+                    &format!("{path}.value"),
+                    "Hertz pitch must be positive",
+                ));
+            }
+            Ok(Pitch::Hertz(frequency))
+        }
+        other => Err(EarlyProjectReadError::new(
+            &format!("{path}.kind"),
+            format!("unsupported Pitch kind `{other}`"),
+        )),
+    }
+}
+
+fn read_early_tuning(
+    document: &JsonDocument<'_>,
+    id: JsonNodeId,
+    path: &str,
+) -> Result<TuningDefinition, EarlyProjectReadError> {
+    fields(
+        document,
+        id,
+        path,
+        &[
+            "kind",
+            "name",
+            "description",
+            "reference_hz",
+            "reference_degree",
+            "period_ratio",
+            "divisions",
+        ],
+    )?;
+    let kind = string(
+        document,
+        required(document, id, "kind", path)?,
+        &format!("{path}.kind"),
+    )?;
+    if kind != "equal_divisions" {
+        return Err(EarlyProjectReadError::new(
+            &format!("{path}.kind"),
+            "only an equal_divisions Tuning is supported",
+        ));
+    }
+    let reference_hz = f64_number(
+        document,
+        required(document, id, "reference_hz", path)?,
+        &format!("{path}.reference_hz"),
+    )?;
+    if reference_hz.get() <= 0.0 {
+        return Err(EarlyProjectReadError::new(
+            &format!("{path}.reference_hz"),
+            "reference_hz must be positive",
+        ));
+    }
+    let degree_text = string(
+        document,
+        required(document, id, "reference_degree", path)?,
+        &format!("{path}.reference_degree"),
+    )?;
+    let reference_degree = parse_i64_decimal(&degree_text)
+        .map_err(|e| EarlyProjectReadError::new(&format!("{path}.reference_degree"), e))?;
+    let period = read_early_ratio(
+        document,
+        required(document, id, "period_ratio", path)?,
+        &format!("{path}.period_ratio"),
+    )?;
+    let divisions = u32_number(
+        document,
+        required(document, id, "divisions", path)?,
+        &format!("{path}.divisions"),
+    )?;
+    if period
+        != Ratio::Rational(Rational::new(2, 1).map_err(|e| EarlyProjectReadError::new(path, e))?)
+        || divisions != 12
+    {
+        return Err(EarlyProjectReadError::new(
+            path,
+            "the early renderer supports 12 equal divisions of an octave",
+        ));
+    }
+    Ok(TuningDefinition {
+        name: optional(document, id, "name")
+            .map(|v| string(document, v, &format!("{path}.name")))
+            .transpose()?,
+        description: optional(document, id, "description")
+            .map(|v| string(document, v, &format!("{path}.description")))
+            .transpose()?,
+        reference_hz,
+        reference_degree,
+        period_ratio: period,
+        scale: TuningScale::EqualDivisions { divisions },
+    })
+}
+
+fn read_early_ratio(
+    document: &JsonDocument<'_>,
+    id: JsonNodeId,
+    path: &str,
+) -> Result<Ratio, EarlyProjectReadError> {
+    fields(document, id, path, &["kind", "value"])?;
+    let kind = string(
+        document,
+        required(document, id, "kind", path)?,
+        &format!("{path}.kind"),
+    )?;
+    let value_id = required(document, id, "value", path)?;
+    match kind.as_str() {
+        "rational" => Ok(Ratio::Rational(rational_string(
+            document,
+            value_id,
+            &format!("{path}.value"),
+        )?)),
+        "real" => Ok(Ratio::Real(f64_number(
+            document,
+            value_id,
+            &format!("{path}.value"),
+        )?)),
+        other => Err(EarlyProjectReadError::new(
+            &format!("{path}.kind"),
+            format!("unsupported Ratio kind `{other}`"),
+        )),
+    }
+}
+
+fn read_early_tempo_map(
+    document: &JsonDocument<'_>,
+    id: JsonNodeId,
+    path: &str,
+) -> Result<TempoMapDefinition, EarlyProjectReadError> {
+    fields(
+        document,
+        id,
+        path,
+        &["name", "description", "base_bpm", "changes"],
+    )?;
+    let base_bpm = rational_string(
+        document,
+        required(document, id, "base_bpm", path)?,
+        &format!("{path}.base_bpm"),
+    )?;
+    if base_bpm.numerator() <= 0 {
+        return Err(EarlyProjectReadError::new(
+            &format!("{path}.base_bpm"),
+            "base_bpm must be positive",
+        ));
+    }
+    let changes = optional(document, id, "changes")
+        .map(|v| array(document, v, &format!("{path}.changes")))
+        .transpose()?
+        .unwrap_or(&[]);
+    if !changes.is_empty() {
+        return Err(EarlyProjectReadError::new(
+            &format!("{path}.changes"),
+            "Tempo Map changes are outside the fixed-tempo early subset",
+        ));
+    }
+    Ok(TempoMapDefinition {
+        name: optional(document, id, "name")
+            .map(|v| string(document, v, &format!("{path}.name")))
+            .transpose()?,
+        description: optional(document, id, "description")
+            .map(|v| string(document, v, &format!("{path}.description")))
+            .transpose()?,
+        base_bpm,
+        changes: Vec::new(),
+    })
+}
+
+fn rational_string(
+    document: &JsonDocument<'_>,
+    id: JsonNodeId,
+    path: &str,
+) -> Result<Rational, EarlyProjectReadError> {
+    let text = string(document, id, path)?;
+    parse_rational(&text).map_err(|e| EarlyProjectReadError::new(path, e))
+}
+
+fn read_early_renderer(
+    document: &JsonDocument<'_>,
+    id: JsonNodeId,
+    path: &str,
+) -> Result<
+    (
+        SequenceId,
+        TuningId,
+        TempoMapId,
+        GraphId,
+        OutputPortId,
+        FiniteF64,
+    ),
+    EarlyProjectReadError,
+> {
+    fields(
+        document,
+        id,
+        path,
+        &[
+            "kind",
+            "mode",
+            "name",
+            "description",
+            "sequence",
+            "placement",
+            "tuning",
+            "tempo_map",
+            "tempo_origin",
+            "transpose",
+            "time_scale",
+            "amplitude_scale",
+            "repeat",
+            "output_channels",
+            "voice",
+        ],
+    )?;
+    if string(
+        document,
+        required(document, id, "kind", path)?,
+        &format!("{path}.kind"),
+    )? != "sequence_renderer"
+        || string(
+            document,
+            required(document, id, "mode", path)?,
+            &format!("{path}.mode"),
+        )? != "per_note"
+    {
+        return Err(EarlyProjectReadError::new(
+            path,
+            "only a per_note Sequence Renderer is supported",
+        ));
+    }
+    let sequence = parse_id::<SequenceId>(
+        &literal_string(
+            document,
+            required(document, id, "sequence", path)?,
+            &format!("{path}.sequence"),
+        )?,
+        &format!("{path}.sequence"),
+    )?;
+    let tuning = parse_id::<TuningId>(
+        &literal_string(
+            document,
+            required(document, id, "tuning", path)?,
+            &format!("{path}.tuning"),
+        )?,
+        &format!("{path}.tuning"),
+    )?;
+    let tempo_map = parse_id::<TempoMapId>(
+        &literal_string(
+            document,
+            required(document, id, "tempo_map", path)?,
+            &format!("{path}.tempo_map"),
+        )?,
+        &format!("{path}.tempo_map"),
+    )?;
+    if let Some(value) = optional(document, id, "placement") {
+        let value = literal_value(document, value, &format!("{path}.placement"))?;
+        fields(
+            document,
+            value,
+            &format!("{path}.placement.value"),
+            &["kind", "value"],
+        )?;
+        if string(document, required(document, value, "kind", path)?, path)? != "frame"
+            || string(document, required(document, value, "value", path)?, path)? != "0"
+        {
+            return Err(EarlyProjectReadError::new(
+                &format!("{path}.placement"),
+                "only frame-zero Placement is supported",
+            ));
+        }
+    }
+    if let Some(value) = optional(document, id, "tempo_origin") {
+        if rational_string(
+            document,
+            literal_value(document, value, &format!("{path}.tempo_origin"))?,
+            &format!("{path}.tempo_origin.value"),
+        )? != Rational::zero()
+        {
+            return Err(EarlyProjectReadError::new(
+                &format!("{path}.tempo_origin"),
+                "only zero Tempo Origin is supported",
+            ));
+        }
+    }
+    if let Some(value) = optional(document, id, "transpose") {
+        let value = string(
+            document,
+            literal_value(document, value, &format!("{path}.transpose"))?,
+            &format!("{path}.transpose.value"),
+        )?;
+        let transpose = parse_i64_decimal(&value).map_err(|error| {
+            EarlyProjectReadError::new(&format!("{path}.transpose.value"), error)
+        })?;
+        if transpose != 0 {
+            return Err(EarlyProjectReadError::new(
+                &format!("{path}.transpose"),
+                "only the default value 0 is supported",
+            ));
+        }
+    }
+    if let Some(value) = optional(document, id, "time_scale") {
+        let value = rational_string(
+            document,
+            literal_value(document, value, &format!("{path}.time_scale"))?,
+            &format!("{path}.time_scale.value"),
+        )?;
+        if value.numerator() != 1 || value.denominator() != 1 {
+            return Err(EarlyProjectReadError::new(
+                &format!("{path}.time_scale"),
+                "only the default value 1/1 is supported",
+            ));
+        }
+    }
+    if let Some(value) = optional(document, id, "repeat") {
+        let value = u32_number(
+            document,
+            literal_value(document, value, &format!("{path}.repeat"))?,
+            &format!("{path}.repeat.value"),
+        )?;
+        if value != 1 {
+            return Err(EarlyProjectReadError::new(
+                &format!("{path}.repeat"),
+                "only the default value 1 is supported",
+            ));
+        }
+    }
+    let amplitude_scale = optional(document, id, "amplitude_scale")
+        .map(|value| {
+            f64_number(
+                document,
+                literal_value(document, value, &format!("{path}.amplitude_scale"))?,
+                &format!("{path}.amplitude_scale.value"),
+            )
+        })
+        .transpose()?
+        .unwrap_or(FiniteF64::ONE);
+    let channels = u32_number(
+        document,
+        literal_value(
+            document,
+            required(document, id, "output_channels", path)?,
+            &format!("{path}.output_channels"),
+        )?,
+        &format!("{path}.output_channels.value"),
+    )?;
+    if channels != 1 {
+        return Err(EarlyProjectReadError::new(
+            &format!("{path}.output_channels"),
+            "the early Sine Voice supports one output channel",
+        ));
+    }
+    let voice = required(document, id, "voice", path)?;
+    fields(
+        document,
+        voice,
+        &format!("{path}.voice"),
+        &["graph", "output", "arguments", "inputs"],
+    )?;
+    let voice_graph = parse_id::<GraphId>(
+        &string(
+            document,
+            required(document, voice, "graph", path)?,
+            &format!("{path}.voice.graph"),
+        )?,
+        &format!("{path}.voice.graph"),
+    )?;
+    let voice_output = parse_id::<OutputPortId>(
+        &string(
+            document,
+            required(document, voice, "output", path)?,
+            &format!("{path}.voice.output"),
+        )?,
+        &format!("{path}.voice.output"),
+    )?;
+    let arguments = object(
+        document,
+        required(document, voice, "arguments", path)?,
+        &format!("{path}.voice.arguments"),
+    )?;
+    if arguments.len() != 3 {
+        return Err(EarlyProjectReadError::new(
+            &format!("{path}.voice.arguments"),
+            "frequency_hz, amplitude and frames Note Fields are required",
+        ));
+    }
+    for (parameter, field) in [
+        ("frequency_hz", "frequency_hz"),
+        ("amplitude", "amplitude"),
+        ("frames", "gate_frames"),
+    ] {
+        let value = arguments
+            .iter()
+            .find(|member| member.key == parameter)
+            .ok_or_else(|| {
+                EarlyProjectReadError::new(
+                    &format!("{path}.voice.arguments.{parameter}"),
+                    "required Note Field argument is missing",
+                )
+            })?;
+        fields(
+            document,
+            value.value,
+            &format!("{path}.voice.arguments.{parameter}"),
+            &["kind", "field"],
+        )?;
+        if string(
+            document,
+            required(document, value.value, "kind", path)?,
+            path,
+        )? != "note_field"
+            || string(
+                document,
+                required(document, value.value, "field", path)?,
+                path,
+            )? != field
+        {
+            return Err(EarlyProjectReadError::new(
+                &format!("{path}.voice.arguments.{parameter}"),
+                format!("expected Note Field `{field}`"),
+            ));
+        }
+    }
+    require_empty_object(
+        document,
+        required(document, voice, "inputs", path)?,
+        &format!("{path}.voice.inputs"),
+    )?;
+    Ok((
+        sequence,
+        tuning,
+        tempo_map,
+        voice_graph,
+        voice_output,
+        amplitude_scale,
+    ))
+}
+
+fn literal_value(
+    document: &JsonDocument<'_>,
+    id: JsonNodeId,
+    path: &str,
+) -> Result<JsonNodeId, EarlyProjectReadError> {
+    fields(document, id, path, &["kind", "value"])?;
+    if string(
+        document,
+        required(document, id, "kind", path)?,
+        &format!("{path}.kind"),
+    )? != "literal"
+    {
+        return Err(EarlyProjectReadError::new(
+            path,
+            "only literal Renderer settings are supported",
+        ));
+    }
+    required(document, id, "value", path)
+}
+
+fn literal_string(
+    document: &JsonDocument<'_>,
+    id: JsonNodeId,
+    path: &str,
+) -> Result<String, EarlyProjectReadError> {
+    string(
+        document,
+        literal_value(document, id, path)?,
+        &format!("{path}.value"),
+    )
+}
+
+fn read_early_voice_graph(
+    document: &JsonDocument<'_>,
+    graph: JsonNodeId,
+    path: &str,
+) -> Result<(), EarlyProjectReadError> {
+    fields(
+        document,
+        graph,
+        path,
+        &[
+            "name",
+            "description",
+            "parameters",
+            "inputs",
+            "nodes",
+            "outputs",
+        ],
+    )?;
+    require_empty_object(
+        document,
+        required(document, graph, "inputs", path)?,
+        &format!("{path}.inputs"),
+    )?;
+    let parameters = object(
+        document,
+        required(document, graph, "parameters", path)?,
+        &format!("{path}.parameters"),
+    )?;
+    if parameters.len() != 3 {
+        return Err(EarlyProjectReadError::new(
+            &format!("{path}.parameters"),
+            "Sine Voice requires frequency_hz, amplitude and frames Parameters",
+        ));
+    }
+    for (name, kind) in [
+        ("frequency_hz", "f64"),
+        ("amplitude", "f64"),
+        ("frames", "frame_count"),
+    ] {
+        let parameter = parameters
+            .iter()
+            .find(|member| member.key == name)
+            .ok_or_else(|| {
+                EarlyProjectReadError::new(
+                    &format!("{path}.parameters.{name}"),
+                    "required Voice Parameter is missing",
+                )
+            })?;
+        fields(
+            document,
+            parameter.value,
+            &format!("{path}.parameters.{name}"),
+            &[
+                "type",
+                "name",
+                "description",
+                "unit",
+                "constraints",
+                "default",
+            ],
+        )?;
+        let type_id = required(
+            document,
+            parameter.value,
+            "type",
+            &format!("{path}.parameters.{name}"),
+        )?;
+        fields(
+            document,
+            type_id,
+            &format!("{path}.parameters.{name}.type"),
+            &["kind"],
+        )?;
+        if string(document, required(document, type_id, "kind", path)?, path)? != kind {
+            return Err(EarlyProjectReadError::new(
+                &format!("{path}.parameters.{name}.type"),
+                format!("expected Parameter type `{kind}`"),
+            ));
+        }
+        if optional(document, parameter.value, "default").is_some()
+            || optional(document, parameter.value, "constraints").is_some()
+        {
+            return Err(EarlyProjectReadError::new(
+                &format!("{path}.parameters.{name}"),
+                "Voice Parameter defaults and constraints are outside the early subset",
+            ));
+        }
+    }
+    let nodes = object(
+        document,
+        required(document, graph, "nodes", path)?,
+        &format!("{path}.nodes"),
+    )?;
+    if nodes.len() != 1 {
+        return Err(EarlyProjectReadError::new(
+            &format!("{path}.nodes"),
+            "Sine Voice Graph requires exactly one Node",
+        ));
+    }
+    let node = nodes[0].value;
+    let node_path = format!("{path}.nodes.{}", nodes[0].key);
+    fields(
+        document,
+        node,
+        &node_path,
+        &["kind", "op", "name", "description", "parameters", "inputs"],
+    )?;
+    if string(
+        document,
+        required(document, node, "kind", &node_path)?,
+        &format!("{node_path}.kind"),
+    )? != "primitive"
+        || string(
+            document,
+            required(document, node, "op", &node_path)?,
+            &format!("{node_path}.op"),
+        )? != "sine"
+    {
+        return Err(EarlyProjectReadError::new(
+            &node_path,
+            "Voice Graph must contain one Sine Primitive",
+        ));
+    }
+    require_empty_object(
+        document,
+        required(document, node, "inputs", &node_path)?,
+        &format!("{node_path}.inputs"),
+    )?;
+    let node_parameters = object(
+        document,
+        required(document, node, "parameters", &node_path)?,
+        &format!("{node_path}.parameters"),
+    )?;
+    if node_parameters.len() != 3 {
+        return Err(EarlyProjectReadError::new(
+            &format!("{node_path}.parameters"),
+            "Sine Voice must use the three declared Parameters directly",
+        ));
+    }
+    for name in ["frequency_hz", "amplitude", "frames"] {
+        let value = node_parameters
+            .iter()
+            .find(|member| member.key == name)
+            .ok_or_else(|| {
+                EarlyProjectReadError::new(
+                    &format!("{node_path}.parameters.{name}"),
+                    "required Sine Parameter is missing",
+                )
+            })?;
+        fields(
+            document,
+            value.value,
+            &format!("{node_path}.parameters.{name}"),
+            &["kind", "parameter"],
+        )?;
+        if string(
+            document,
+            required(document, value.value, "kind", path)?,
+            path,
+        )? != "parameter"
+            || string(
+                document,
+                required(document, value.value, "parameter", path)?,
+                path,
+            )? != name
+        {
+            return Err(EarlyProjectReadError::new(
+                &format!("{node_path}.parameters.{name}"),
+                "Sine Parameter must reference the same-named Voice Parameter",
+            ));
+        }
+    }
+    let outputs = object(
+        document,
+        required(document, graph, "outputs", path)?,
+        &format!("{path}.outputs"),
+    )?;
+    if outputs.len() != 1 || outputs[0].key != "audio" {
+        return Err(EarlyProjectReadError::new(
+            &format!("{path}.outputs"),
+            "Sine Voice requires one `audio` Output",
+        ));
+    }
+    let output = read_audio_output(document, outputs[0].value, &format!("{path}.outputs.audio"))?;
+    let Some(SignalBinding::NodeOutput(source)) = output.source else {
+        return Err(EarlyProjectReadError::new(
+            &format!("{path}.outputs.audio.source"),
+            "Voice Output must reference the Sine Node",
+        ));
+    };
+    if source.node.as_str() != nodes[0].key || source.port.as_str() != "audio" {
+        return Err(EarlyProjectReadError::new(
+            &format!("{path}.outputs.audio.source"),
+            "Voice Output must reference the Sine audio Port",
+        ));
+    }
+    Ok(())
+}
+
+/// Temporary E3a limit for authored Note Events.
+pub const MAX_EARLY_SEQUENCE_NOTES: usize = 1024;
 
 fn read_project(document: &JsonDocument<'_>) -> Result<EarlyGraphProject, EarlyProjectReadError> {
     let root = document.root();

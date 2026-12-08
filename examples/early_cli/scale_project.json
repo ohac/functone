@@ -1,0 +1,91 @@
+{
+  "format_version": 1,
+  "metadata": { "name": "C Major Scale" },
+  "settings": { "sample_rate": 48000 },
+  "tunings": {
+    "twelve_tet": {
+      "kind": "equal_divisions",
+      "name": "12-TET A440",
+      "reference_hz": 440.0,
+      "reference_degree": "69",
+      "period_ratio": { "kind": "rational", "value": "2/1" },
+      "divisions": 12
+    }
+  },
+  "tempo_maps": {
+    "main_tempo": { "base_bpm": "120/1", "changes": [] }
+  },
+  "sequences": {
+    "scale": {
+      "length": "8/1",
+      "notes": [
+        { "id": "c4", "start": "0/1", "duration": "1/1", "gate": "1/1", "pitch": { "kind": "degree", "value": "60" }, "amplitude": 0.18 },
+        { "id": "d4", "start": "1/1", "duration": "1/1", "gate": "1/1", "pitch": { "kind": "degree", "value": "62" }, "amplitude": 0.18 },
+        { "id": "e4", "start": "2/1", "duration": "1/1", "gate": "1/1", "pitch": { "kind": "degree", "value": "64" }, "amplitude": 0.18 },
+        { "id": "f4", "start": "3/1", "duration": "1/1", "gate": "1/1", "pitch": { "kind": "degree", "value": "65" }, "amplitude": 0.18 },
+        { "id": "g4", "start": "4/1", "duration": "1/1", "gate": "1/1", "pitch": { "kind": "degree", "value": "67" }, "amplitude": 0.18 },
+        { "id": "a4", "start": "5/1", "duration": "1/1", "gate": "1/1", "pitch": { "kind": "degree", "value": "69" }, "amplitude": 0.18 },
+        { "id": "b4", "start": "6/1", "duration": "1/1", "gate": "1/1", "pitch": { "kind": "degree", "value": "71" }, "amplitude": 0.18 },
+        { "id": "c5", "start": "7/1", "duration": "1/1", "gate": "1/1", "pitch": { "kind": "degree", "value": "72" }, "amplitude": 0.18 }
+      ]
+    }
+  },
+  "graphs": {
+    "main": {
+      "parameters": {},
+      "inputs": {},
+      "nodes": {
+        "melody": {
+          "kind": "sequence_renderer",
+          "mode": "per_note",
+          "sequence": { "kind": "literal", "value": "scale" },
+          "tuning": { "kind": "literal", "value": "twelve_tet" },
+          "tempo_map": { "kind": "literal", "value": "main_tempo" },
+          "output_channels": { "kind": "literal", "value": 1 },
+          "voice": {
+            "graph": "sine_voice",
+            "output": "audio",
+            "arguments": {
+              "frequency_hz": { "kind": "note_field", "field": "frequency_hz" },
+              "amplitude": { "kind": "note_field", "field": "amplitude" },
+              "frames": { "kind": "note_field", "field": "gate_frames" }
+            },
+            "inputs": {}
+          }
+        }
+      },
+      "outputs": {
+        "audio": {
+          "type": { "kind": "audio" },
+          "source": { "kind": "node_output", "node": "melody", "port": "audio" }
+        }
+      }
+    },
+    "sine_voice": {
+      "parameters": {
+        "frequency_hz": { "type": { "kind": "f64" } },
+        "amplitude": { "type": { "kind": "f64" } },
+        "frames": { "type": { "kind": "frame_count" } }
+      },
+      "inputs": {},
+      "nodes": {
+        "tone": {
+          "kind": "primitive",
+          "op": "sine",
+          "parameters": {
+            "frequency_hz": { "kind": "parameter", "parameter": "frequency_hz" },
+            "amplitude": { "kind": "parameter", "parameter": "amplitude" },
+            "frames": { "kind": "parameter", "parameter": "frames" }
+          },
+          "inputs": {}
+        }
+      },
+      "outputs": {
+        "audio": {
+          "type": { "kind": "audio" },
+          "source": { "kind": "node_output", "node": "tone", "port": "audio" }
+        }
+      }
+    }
+  }
+}

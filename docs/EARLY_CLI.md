@@ -12,7 +12,10 @@ and unfinished work is resumed only when a concrete E milestone needs it.
 | E0 | Reorganize roadmap around an early usable CLI | Complete |
 | E1 | Read a minimal Project v1 Sine Graph and render WAV | Complete |
 | E2 | Multiple Nodes, connections, and additive synthesis | Complete |
-| E3 | Render simple Project Sequences | Planned |
+| E3a | Render fixed-tempo Sine Sequences from Project v1 | Complete |
+| E3b | Polyphony and envelope improvements | Planned |
+| E3c | Broader Voice Graph integration | Planned |
+| E3d | Sequence composition | Planned |
 | E4 | Integrate and stabilize the Early CLI | Planned |
 
 ## E1 usage
@@ -213,3 +216,51 @@ temporary and should be revisited before broader Graph or multichannel use.
 The full Reader, Serializer, generic Validator, Project Root, Render Target,
 Graph Instances, Control, and Sequence paths remain deferred until an E
 workflow needs them.
+
+## E3a Sequence rendering
+
+The native CLI can render a deliberately small Project Format v1 Sequence
+subset through the existing `functone-seq` planner, DSP Sine operation, and
+PCM24 WAV encoder:
+
+```sh
+functone project render examples/early_cli/scale_project.json \
+  --graph main --output audio -o scale.wav
+functone project render examples/early_cli/ode_to_joy_project.json \
+  --graph main --output audio -o ode-to-joy.wav
+```
+
+The accepted subset has one Sequence, one explicit 12-division equal tuning,
+one fixed Tempo Map, a single `sequence_renderer` Graph, and a separate
+one-Sine Voice Graph. It supports degree and direct-Hz pitches, rational beat
+positions, durations and gates, authored amplitudes, and the Renderer
+amplitude scale. The first fixtures use 48 kHz, 120 BPM, A4=440 Hz, and
+monophonic notes. The scale is eight quarter notes (192,000 frames); the
+Ode to Joy excerpt is four 4/4 bars (384,000 frames), including a dotted
+quarter and eighth note in bar four. The Runtime resolves pitch and beat
+positions. The CLI does not synthesize frequency lists or frame schedules in
+place of those Project fields.
+
+Current temporary CLI limits are 1,024 Notes, 8,000,000 output frames,
+16,000,000 cumulative Voice frames, and 64 simultaneous Notes. These bounds
+protect the current per-note render-and-mix path and are not Project Format
+constraints. Notes use a Sine Voice and stop at their authored Gate. There is
+no implicit fade, release envelope, or click-removal processing. Unsupported
+Sequences, tunings, tempo changes, Voice Graphs, Bindings, and Nodes fail
+explicitly. Project CLI rendering remains native-only; portable crate
+WASI/WASM checks are retained.
+
+The `ode_to_joy_project.json` fixture encodes the public-domain melody of the
+“Ode to Joy” theme from Beethoven's Symphony No. 9, fourth movement. It uses
+the opening melody as stated for this milestone, transposed to C major at a
+fixed 120 BPM. The fixture is an original Project JSON transcription from
+that public-domain melody; it does not use a modern recording, MIDI, or a
+third-party arrangement.
+
+Integration tests compare the rendered scale and excerpt byte-for-byte with
+voices directly planned using `functone-seq` and generated with the existing
+DSP Sine operation, verify the expected note pitches and frame spans, and
+check repeated output in the same environment. E1 and E2 Graph paths remain
+available. Polyphony and arbitrary Voice Graph support are not required for
+E3a; the next work should follow actual musical workflows rather than assume
+the former H-stage sequence.

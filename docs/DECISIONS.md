@@ -1834,3 +1834,31 @@
 - Do not implement full Catalog execution, Graph Instances, Sequence render,
   Project Serializer, broad Semantic Validator, allocation verification, or
   layout optimization as part of E2.
+
+## E3a — Minimal Sequence rendering
+
+- Keep the E-series vertical-slice priority and use Project Format v1 rather
+  than an Early CLI-only note file. The bounded reader returns a purpose-built
+  Sequence projection; `functone-project` remains independent of Runtime
+  crates, and the CLI performs the lowering.
+- Support one Sequence, fixed Tempo Map, explicit 12-division equal tuning,
+  one Sequence Renderer Graph, and one separate Sine Voice Graph. Notes may
+  use scale-degree or direct-Hz Pitch with rational beat start, duration, and
+  gate and finite amplitude. Unsupported definitions and bindings are
+  rejected explicitly.
+- Reuse `functone-seq` for tuning, tempo-to-frame conversion, planning, and
+  positioned voice rendering; reuse `functone-dsp` Sine/AudioGraph and the
+  existing PCM24 encoder. Do not add a parallel sequencer, oscillator, or WAV
+  implementation.
+- The initial C-major scale and four-bar “Ode to Joy” excerpt use A4=440 Hz,
+  120 BPM, 48 kHz, and a Sine Voice. The excerpt is transposed from the
+  public-domain Beethoven melody. There is no implicit envelope or fade.
+- Apply temporary early-render limits of 1,024 Notes, 8,000,000 output
+  frames, 16,000,000 cumulative Voice frames, and 64 simultaneous Notes.
+  These are CLI safety bounds, not Project Format constraints.
+- E3a is complete when Project musical pitch/time produces the expected
+  deterministic native PCM24 output. Polyphony, envelope behavior, arbitrary
+  Voice Graphs, and Sequence composition remain provisional follow-up work.
+  E3b–E3d can be combined or reordered based on actual workflows.
+- H.3g.8b.2 Step 3 Allocation Verification is not advanced by E3a and
+  F-H3G8A-01 remains Open.

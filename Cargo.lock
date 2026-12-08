@@ -59,6 +59,7 @@ dependencies = [
  "functone-core",
  "functone-dsp",
  "functone-project",
+ "functone-seq",
 ]
 
 [[package]]

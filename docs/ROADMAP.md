@@ -14,7 +14,10 @@ needed. They are not silently marked complete.
 | E0 — Early CLI Roadmap Reorganization | Approve the vertical-slice priority and reclassify existing work | Complete |
 | E1 — Minimal Project Read and Early Graph Render | Strictly read a bounded v1 subset and render one Sine Graph to PCM24 WAV with the native CLI | Complete |
 | E2 — Early Graph Coverage | Render connected Sine, Gain, and Mix Graphs through the native CLI | Complete |
-| E3 — Early Sequence CLI | Render simple note sequences with pitch, tempo, and duration | Planned |
+| E3a — Minimal Sequence Rendering | Render a Project v1 fixed-tempo Sine Sequence to PCM24 WAV | Complete |
+| E3b — Polyphony and Envelope | Expand simultaneous notes and explicit envelope support as needed | Planned |
+| E3c — Voice Graph Integration | Broaden Project Voice Graph execution where needed | Planned |
+| E3d — Sequence Composition | Add Sequence composition based on user workflows | Planned |
 | E4 — Early CLI Integration and Stabilization | Improve user-facing errors, validation, compatibility, and packaging based on E1–E3 use | Planned |
 
 E1 deliberately accepts only the documented subset in
@@ -30,8 +33,12 @@ Nodes (`sine`, `gain`, and `mix_matrix`), Node Output bindings, fan-out, and
 Graph Output selection. Existing Runtime graph construction, connection/cycle
 checks, audio operations, and the PCM24 encoder are reused. The additive and
 C-major examples, temporary execution limits, and exact subset are recorded
-in [`EARLY_CLI.md`](EARLY_CLI.md). E3 is the next milestone; H.3g.8b.2 Step 3
-and F-H3G8A-01 remain paused/Open.
+in [`EARLY_CLI.md`](EARLY_CLI.md). E3a adds a narrow Project v1 Sequence path
+for fixed-tempo 12-TET Sine Voices, using the existing Sequence Runtime,
+DSP Sine operation, and PCM24 encoder. The scale and four-bar Ode to Joy
+fixtures demonstrate pitch, rational beat timing, dotted duration, and WAV
+output. E3b–E3d remain provisional and may be combined or reordered based on
+the workflows E3a enables. H.3g.8b.2 Step 3 and F-H3G8A-01 remain paused/Open.
 
 ### Reclassification of the former H/M5 plan
 
