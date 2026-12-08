@@ -281,12 +281,15 @@ lowering, Project I/O, validation, and Runtime integration remain future work.
 H.3g.1 has completed the Graph Model specification and boundary investigation;
 its design record is in [H3G_MODEL_DESIGN.md](docs/H3G_MODEL_DESIGN.md).
 H.3g.1–H.3g.7 and H.3g.8a are complete; H.3g.8b.1 Measurement Architecture
-is complete; H.3g.8b.2 Step 1 Safe Allocation Accounting is complete, and
-Step 2 Global Allocator Adapter is next. H.3g.8b.2 Step 3 and H.3g.8b.3–8b.6,
+is complete; H.3g.8b.2 Steps 1–2 (Safe Allocation Accounting and the
+System-backed Global Allocator Adapter) are complete; Step 3 Allocation
+Verification is next. H.3g.8b.3–8b.6,
 H.3g.8c–H.3g.8e and H.3g.9 remain unstarted. The measurement-only package
 under `tools/model-layout-measure` is a Workspace member excluded from normal
-default-members; its two binaries currently run architecture smoke checks
-only. The H.3g.8a boundary and ownership review is recorded in
+default-members; `measure-memory` registers the System-backed counting adapter
+and checks an empty accounting interval, while detailed allocation counting
+is deferred to Step 3. `measure-time` uses the ordinary allocator. The H.3g.8a
+boundary and ownership review is recorded in
 [H3G_BOUNDARY_REVIEW.md](docs/H3G_BOUNDARY_REVIEW.md), and measurement
 architecture and handoff are recorded in
 [H3G_MODEL_LAYOUT.md](docs/H3G_MODEL_LAYOUT.md). H.3g.1 clarifies

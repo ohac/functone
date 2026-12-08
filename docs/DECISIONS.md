@@ -1742,16 +1742,15 @@
   existing seven `default-members`, depending on `functone-project` only. It
   has separate time and memory binaries. Its common library and time binary
   forbid unsafe code; the memory binary denies unsafe code and forbids unsafe
-  operations in unsafe functions. No unsafe exception or allocator is in
-  source. A narrowly scoped allocator-module exception remains a design option,
-  not an approval or implementation. Safe Rust accounting is implemented in
-  H.3g.8b.2 Step 1; Global Allocator adaptation and real Native/WASI allocation
-  verification remain pending. F-H3G8A-01 remains open until those checks are
-  complete.
+  operations in unsafe functions. H.3g.8b.2 Step 2 adds a narrowly scoped
+  allocator-module exception and System-backed registration only in
+  `measure-memory`; Production unsafe policy remains unchanged. Safe Rust
+  accounting is implemented in Step 1. Detailed Native/WASI allocation
+  verification remains pending, so F-H3G8A-01 remains open.
 - Morning Sketch is one static sample. Morning Sketch-like W6 and Multi-Graph
   W7 are optional workload candidates, not usage statistics or selected
   workloads. Candidate D and the final workload matrix remain undecided.
-- H.3g.8a, H.3g.8b.1 and H.3g.8b.2 Step 1 are complete. H.3g.8b.2 Steps 2–3,
+- H.3g.8a, H.3g.8b.1 and H.3g.8b.2 Steps 1–2 are complete. H.3g.8b.2 Step 3,
   H.3g.8b.3–8b.6, 8c–8e, H.3g.8 overall and H.3g.9 remain incomplete. The
-  next task is H.3g.8b.2 Step 2, Global Allocator Adapter. The design record is
+  next task is H.3g.8b.2 Step 3, Allocation Verification. The design record is
   `H3G_MODEL_LAYOUT.md`.

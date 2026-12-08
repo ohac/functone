@@ -25,7 +25,7 @@ H.3g.8b is split into six substages:
 | Stage | Name | Responsibility | Status after this change |
 |---|---|---|---|
 | 8b.1 | Measurement Architecture | Package, lint boundary and execution structure | Complete |
-| 8b.2 | Counting Allocator | Counting rules, allocator implementation and checks | Step 1 complete; Steps 2–3 pending |
+| 8b.2 | Counting Allocator | Counting rules, allocator implementation and checks | Steps 1–2 complete; Step 3 pending |
 | 8b.3 | Candidate Models | Candidate A–C and layouts | Not started |
 | 8b.4 | Workload Generator | Shared deterministic workloads and equivalence | Not started |
 | 8b.5 | Measurement Runner | Intervals, statistics and output | Not started |
@@ -574,11 +574,214 @@ integration or doc tests. The unknown-unknown check was
 `cargo check -p functone-model-layout-measure --lib --target
 wasm32-unknown-unknown --locked`.
 
-### Status and handoff
+### Step 1 status at completion
 
-H.3g.8b.2 Step 1 is complete. Steps 2 (Global Allocator adapter) and 3
-(Native/WASI allocation verification) remain unstarted. F-H3G8A-01 remains
-Open until Step 3 confirms the integrated adapter, counting and safety. The
-next task is Step 2. Existing Smoke Check binaries were not modified; no
-allocator is registered, and `measure-time` remains isolated from allocation
-accounting.
+H.3g.8b.2 Step 1 completed before the adapter work recorded below. At that
+point Steps 2 and 3 were unstarted, no allocator was registered, and the
+existing smoke binaries were unchanged. This historical Step 1 record is
+preserved; the current status is in Section 16.
+
+## 16. H.3g.8b.2 Step 2 — Global Allocator Adapter
+
+### Scope and decisions
+
+Step 2 connects the Safe Rust accounting state to a global allocator only in
+the `measure-memory` binary. `measure-time`, the common library, Production
+crates, and the Workspace unsafe lint remain unchanged. Fixed-Layout and
+container-based counting verification belongs to Step 3; no OOM test or
+comparative measurement was performed here.
+
+The adapter decisions AD-D01–AD-D24 are applied as follows:
+
+| ID | Decision | Step 2 record |
+|---|---|---|
+| AD-D01 | Implementation location | `src/bin/support/counting_allocator.rs`. |
+| AD-D02 | State owner | `CountingAllocator` owns one `AllocationAccounting`. |
+| AD-D03 | Initialization | `const fn new()`. |
+| AD-D04 | Access | `accounting()` returns a shared borrow. |
+| AD-D05 | Global Allocator | Static registration is inside the adapter module. |
+| AD-D06 | Unsafe exception | `allow(unsafe_code)` is limited to the adapter submodule. |
+| AD-D07 | Delegate | Direct calls to `std::alloc::System`. |
+| AD-D08 | alloc order | Delegate once, then record success/failure. |
+| AD-D09 | alloc_zeroed order | Delegate once, then record the separate zeroed event. |
+| AD-D10 | realloc order | Delegate once, then record success/failure. |
+| AD-D11 | dealloc order | Record the logical free, then delegate once. |
+| AD-D12 | Size conversion | `usize as u64`; compile-time assertion requires `usize::BITS <= 64`. |
+| AD-D13 | Pointer | Return the exact pointer from `System`. |
+| AD-D14 | Layout | Forward unchanged; no layout rewriting. |
+| AD-D15 | Accounting error | Do not alter or stop the underlying allocator operation. |
+| AD-D16 | Custom memory management | None; storage is wholly managed by `System`. |
+| AD-D17 | Safety reasoning | Each unsafe operation and the unsafe impl has a SAFETY comment. |
+| AD-D18 | Recursion | No global allocation API is called from the adapter/accounting path. |
+| AD-D19 | Time binary | Unchanged; no allocator registration. |
+| AD-D20 | Safe accounting | Step 1 API and implementation are unchanged. |
+| AD-D21 | Basic health | Check sticky status, cumulative/live consistency and an empty interval. |
+| AD-D22 | Smoke output | Existing three-line success output is preserved. |
+| AD-D23 | Detailed real counting | Deferred to Step 3. |
+| AD-D24 | Finding | F-H3G8A-01 remains Open pending detailed verification. |
+
+### Implementation and safety boundary
+
+`CountingAllocator` is in the `measure-memory` binary's private support
+module. Its const static owns the accounting instance. The binary includes
+the module with `#[allow(unsafe_code)]`; its crate root still has
+`#![deny(unsafe_code)]` and `#![forbid(unsafe_op_in_unsafe_fn)]`. The common
+library and `measure-time` continue to forbid unsafe. Workspace and
+Production lint settings were not changed. There is no custom `Send`/`Sync`
+implementation; the allocator's state is Atomic-only.
+
+The `unsafe impl GlobalAlloc` forwards all storage operations to `System`
+exactly once with original arguments. Its SAFETY comment records that the
+wrapper preserves pointer/Layout contracts, uses thread-safe atomics, never
+touches user memory, and its accounting path does not unwind. Each unsafe
+System call has a local SAFETY comment:
+
+The API review used the pinned Rust 1.85.1 contracts for
+[`GlobalAlloc`](https://doc.rust-lang.org/1.85.1/std/alloc/trait.GlobalAlloc.html)
+and [`System`](https://doc.rust-lang.org/1.85.1/std/alloc/struct.System.html).
+The pinned compiler built and ran the adapter on both configured targets.
+Those docs require non-zero allocation/reallocation sizes and valid pointer/
+Layout pairs, describe the old-pointer ownership transfer on successful
+reallocation, and prohibit unwinding from allocator callbacks. The `System`
+API is called directly rather than the global `std::alloc` convenience
+functions, avoiding recursion through this registration.
+
+| Operation | Adapter order | Safety and accounting behavior |
+|---|---|---|
+| `alloc` | `System.alloc(layout)`, then record | Caller supplies non-zero valid Layout; forward unchanged. Null increments only alloc failure; non-null records the successful Layout size. Return the same pointer. |
+| `alloc_zeroed` | `System.alloc_zeroed(layout)`, then record | Caller supplies non-zero valid Layout; System performs zeroing. Uses the independent zeroed counter and returns the same pointer. |
+| `realloc` | `System.realloc(ptr, layout, new_size)`, then record | Caller supplies this allocator's live pointer, original Layout and valid non-zero new size. On success, never access old pointer and record old/new logical sizes. On null, leave old allocation accounting unchanged except the failed counter. |
+| `dealloc` | Record, then `System.dealloc(ptr, layout)` | Caller supplies a live pointer from this allocator and its original Layout. Both are forwarded unchanged. System deallocation is not skipped if accounting has become invalid. |
+
+This ordering records logical events, not the exact physical instant at which
+System changes storage. In particular, a successful `realloc` may have
+released or reused storage before its accounting update. Concurrent allocator
+calls remain memory-safe through `System` and atomics, but the separate
+counters and interval Peak are not a linearizable whole-event transaction.
+Exact comparison measurements still require the documented single-measuring
+thread and no concurrent allocation events.
+
+The supported pointer widths are at most 64 bits; the compile-time assertion
+makes the `usize` to `u64` byte conversion lossless for the configured
+`x86_64-unknown-linux-gnu` and `wasm32-wasip1` targets. The adapter neither
+constructs nor modifies a `Layout`.
+
+### Recursion and accounting errors
+
+The adapter calls `System` methods directly. It does not call
+`std::alloc::{alloc, alloc_zeroed, realloc, dealloc}`, which would route
+through the registered global allocator. Accounting uses only the Step 1
+Atomic and checked-arithmetic paths: no formatting, logging, heap values,
+locks, or panic-producing operations. `System` owns allocation, alignment,
+zeroing, reallocation and deallocation; this module adds no pointer tracking,
+headers, pool, or memory management.
+
+If accounting overflows or underflows, Step 1 sets its sticky error and stops
+updating counters. The adapter still performs every `System` call and
+preserves its return pointer. A failed System request records the corresponding
+failure event, and a failed realloc does not release the old block. An invalid
+accounting snapshot invalidates measurement output, not allocation behavior.
+
+### measure-memory health check
+
+After the existing public Graph architecture smoke check, `measure-memory`
+checks that the current snapshot is not sticky-invalid and that cumulative
+requested minus released bytes equals Live Bytes. It starts and finishes an
+empty interval, then verifies all interval event/byte deltas are zero,
+baseline equals final Live, Peak equals baseline, and both derived deltas are
+zero. The interval contains no output, formatting, argument parsing or
+intentional allocation. Output occurs after it. The binary checks accounting
+consistency again after output because standard output may allocate. This
+does not promise process-exit cleanup or measure allocator behavior.
+
+Success output remains:
+
+```text
+mode=memory
+architecture_smoke=ok
+measurement=not_implemented
+```
+
+`measure-time` retains its matching `mode=time` output and does not include
+the adapter module or Global Allocator registration.
+
+### Test baseline reconciliation
+
+Before the adapter, `cargo test -p functone-model-layout-measure -- --list`
+registered 23 Native library Unit Tests: 21 Allocation Accounting tests and
+two architecture tests. Of these, one Accounting test is Native-only
+multi-thread coverage. WASI registers and runs 22 library Unit Tests because
+that thread test is `cfg`-excluded. Both targets have zero Binary Unit,
+Integration, Doctest, and ignored tests. Thus the prior “23 passed / 22
+passed” values were totals, not 23 new Accounting tests. Step 2 adds no test
+functions; the Accounting suite remains unchanged.
+
+### CA25–CA32 and AD01–AD16 coverage
+
+`Source` means code inspection; `Build` means compiled; `Run` means the
+registered binary completed its basic smoke. A smoke run does not establish
+that every operation was exercised or that the byte counts are exact.
+
+| Contract | Evidence and limit |
+|---|---|
+| CA25 | Source shows direct `System.alloc`; Native/WASI binary smoke starts successfully. No isolated fixed-Layout operation asserted yet. |
+| CA26 | Source shows direct `System.alloc_zeroed` and distinct zeroed counter. Actual zeroed request/content is Step 3. |
+| CA27 | Source shows direct `System.realloc`, success/failure accounting and unchanged result pointer. Growth/shrink/content checks are Step 3. |
+| CA28 | Source shows accounting before direct `System.dealloc`; registered smoke completes. Exact deallocation counts are Step 3. |
+| CA29 | Synthetic failure paths are covered by Step 1 tests; adapter null-return paths are source-reviewed, not induced. |
+| CA30 | Targeted Clippy and workspace lint compile the module; source confirms the sole module `allow`. This is lint/build evidence, not a formal proof of unsafe soundness. |
+| CA31 | Source call graph has only `System` plus atomic/check arithmetic; smoke exercises process startup. No recursion instrumentation was added. |
+| CA32 | `measure-time.rs` unchanged and builds/runs in both targets/profiles; allocator module is included only by `measure-memory.rs`. |
+| AD01–AD04 | Source: owned accounting field, const constructor, borrowed accessor and module-local static. |
+| AD05–AD06 | Source: one Global Allocator static in the memory-only support module; output pointer is passed through. |
+| AD07–AD09 | Source: zeroed event is separate; realloc updates only after System success and does not use old pointer afterwards. Failure records only the failure event. |
+| AD10 | Source confirms dealloc accounting precedes System delegation. |
+| AD11–AD12 | Step 1 sticky behavior stops counters; adapter has no conditional that skips System calls. |
+| AD13–AD14 | Source review and Clippy: no custom pointer operation, heap value, logging, panic, or lock in adapter/accounting paths. |
+| AD15 | Native/WASI Debug/Release run and empty interval assertions in the binary succeeded. |
+| AD16 | Native/WASI Debug/Release output matches the established three-line smoke contract. |
+
+CA33–CA40 remain for Step 3: actual fixed-Layout allocation/zeroing,
+reallocation content preservation, deallocation and baseline return, and
+standard-container behavior. This step did not run OOM tests, detailed
+allocation verification, size measurements, timing, RSS or Graph workloads.
+
+### Verification environment and results
+
+Toolchain: Rust/Cargo 1.85.1, Wasmtime 51.0.0; Native
+`x86_64-unknown-linux-gnu`, WASI `wasm32-wasip1`, portable library check
+`wasm32-unknown-unknown`.
+
+| Verification | Result |
+|---|---|
+| Native measure-memory and measure-time, Debug and Release | All four runs exit 0; exact success output preserved. |
+| WASI measure-memory and measure-time, Debug and Release via Wasmtime | All four runs exit 0; exact success output preserved. |
+| Measurement package Unit Tests | Native Debug/Release 23 passed; WASI Debug/Release 22 passed; zero ignored. No Binary, Integration or Doctests. |
+| `functone-project` Native | Unit 264 passed/3 ignored; Integration 43 passed/1 ignored; normal Doctest 28; compile_fail 25. |
+| `functone-project` WASI | Unit 264 passed/3 ignored; Integration 43 passed/1 ignored. |
+| `wasm32-unknown-unknown` library checks | Production project and measurement common library checks passed. The allocator binary was not run on this target. |
+| Workspace fmt, tests and strict Clippy | Passed. Existing ignored Measurement Harness was not run. |
+
+The current `functone-project` normal dependency remains `functone-math`.
+The measurement package normal dependency remains the local
+`functone-project` path dependency. No manifest, lockfile, Production,
+Runtime, existing test, Workspace lint, Nix, or flake file changed.
+
+### Finding and handoff
+
+F-H3G8A-01 remains **Open — allocator adapter implemented; detailed
+allocation verification pending**. The architecture/lint boundary and
+adapter are implemented, but direct real allocation event values, allocator
+failure behavior, and clone/drop baseline recovery have not been verified.
+No new Finding blocks this step.
+
+H.3g.8b.2 Step 3 owns CA33–CA40, fixed Layout checks, zero initialization,
+realloc content preservation, deallocation/baseline recovery, Box/Vec/String/
+BTreeMap paths, a separate Self-test CLI, and Native/WASI detailed allocation
+verification. Keep the time binary uninstrumented and do not require a real
+OOM test. F-H3G8A-01 may be resolved only after that verification and its
+safety review succeed. H.3g.8b.3–8b.6 and later stages remain outside this
+step.
+
+H.3g.8b.2 Step 2 is complete. Step 3 remains unstarted; H.3g.8b.2, H.3g.8b,
+H.3g.8c–8e, H.3g.9 and H.3g overall remain incomplete.

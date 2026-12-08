@@ -40,7 +40,7 @@ Before project milestones:
   Foundations integration review. H.3e and H.3f are complete as
   Project-owned value-model milestones; H.3g–H.3i Project Model work remains.
   H.3g.1–H.3g.7 are complete; see `H3G_MODEL_DESIGN.md`.
-  H.3g.8a, 8b.1 and 8b.2 Step 1 are complete; H.3g.8b.2 Steps 2–3,
+  H.3g.8a, 8b.1 and 8b.2 Steps 1–2 are complete; H.3g.8b.2 Step 3,
   8b.3–8b.6, 8c–8e and H.3g.9 remain
   unstarted. The design record
   resolves the Graph Output `source`
@@ -49,16 +49,18 @@ Before project milestones:
   classification. Renderer field omission/default U02 was resolved in
   H.3g.6b; H.3g.6c integrated the Node enum and completed H.3g.6.
   H.3g.7 implemented the Graph aggregate without the Project-wide root map;
-  H.3g.8b.2 Steps 2–3 own allocator integration/verification; 8b.3–8b.6 own candidate models, workload
+  H.3g.8b.2 Step 2 implements the adapter and Step 3 verifies real
+  allocations; 8b.3–8b.6 own candidate models, workload
   generation, measurement protocol and harness verification; 8c–8e own
   comparative measurement, layout decision and agreed Production change;
   H.3g.9 owns the integrated fixture. `H3G_BOUNDARY_REVIEW.md` records the
   H.3g.8a review and `H3G_MODEL_LAYOUT.md` records measurement architecture.
-  F-H3G8A-01 remains open: package placement, lint boundary, and Safe Rust
-  accounting are decided/implemented, but the Counting Allocator adapter and
-  real Native/WASI allocation accounting are not implemented or verified. In
-  8b.2 Step 2 decide allocator module/registration and delegation; Step 3 must
-  verify actual allocation events on Native/WASI. Also decide candidate types, workload
+  F-H3G8A-01 remains open: package placement, lint boundary, Safe Rust
+  accounting, and the System-backed Counting Allocator adapter are
+  implemented;
+  detailed Native/WASI allocation accounting remains unverified. Step 3 must
+  verify actual allocation events on Native/WASI. Also decide candidate types,
+  workload
   subset/densities/scales, baseline/live/peak/residual accounting,
   repetitions/statistics, data format, and whether W6/W7 add useful coverage.
   Candidate D remains on hold until measurements justify it.

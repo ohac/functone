@@ -604,8 +604,15 @@ and Harness.
 
 H.3g.8b.1 subsequently established the measurement-only Workspace package
 and local unsafe lint boundary. This resolves the package-placement and
-architecture question recorded above, but does not resolve
-F-H3G8A-01: Counting Allocator implementation, Native/WASI accounting, and
-safety verification remain assigned to H.3g.8b.2. The original review findings
-and evidence above describe the state at H.3g.8a; current measurement status
-is tracked in `H3G_MODEL_LAYOUT.md`.
+architecture question recorded above. The original review findings and
+evidence above describe the state at H.3g.8a; current measurement status is
+tracked in `H3G_MODEL_LAYOUT.md`.
+
+### Status update after H.3g.8b.2 Step 2
+
+The System-backed adapter is now implemented in a narrowly allowed module
+under the memory-measurement binary, with Production and Workspace unsafe
+prohibitions unchanged. Native/WASI Debug and Release basic smoke runs and an
+empty interval health check pass. Detailed fixed-Layout and container-based
+allocation verification remains assigned to Step 3; F-H3G8A-01 remains Open.
+The current evidence and limits are tracked in `H3G_MODEL_LAYOUT.md`.

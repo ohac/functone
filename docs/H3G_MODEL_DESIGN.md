@@ -13,11 +13,11 @@ H.3g.4 — Primitive Input Binding and Multiplicity, and H.3g.5 — Primitive
 and Graph Instance Nodes are complete. H.3g.6a — Voice Definition,
 H.3g.6b — Sequence Renderer Definition, and H.3g.6c — Node Definition and
 Common API are complete; together H.3g.6 is complete. H.3g.7 — Graph
-Definition is complete. H.3g.8a and H.3g.8b.1 are complete; H.3g.8b.2 Step 1
-is complete, while Steps 2–3 and H.3g.8b.3–8b.6, H.3g.8c–8e and H.3g.9
-remain unstarted. H.3g, H.3h, H.3i, H.3 as a whole, and M5.1 remain
-incomplete. The next planned task is H.3g.8b.2 Step 2, Global Allocator
-Adapter. The Project-root
+Definition is complete. H.3g.8a and H.3g.8b.1 are complete; H.3g.8b.2 Steps
+1–2 are complete and Step 3 remains pending. H.3g.8b.3–8b.6, H.3g.8c–8e and
+H.3g.9 remain unstarted. H.3g, H.3h, H.3i, H.3 as a whole, and M5.1 remain
+incomplete. The next planned task is H.3g.8b.2 Step 3, Allocation
+Verification. The Project-root
 Definition types remain unimplemented.
 
 ## Existing Project Model foundation
@@ -1445,9 +1445,9 @@ H.3g.1–H.3g.7 establish the specification, individual Project Graph values,
 and Graph aggregate. They do not claim that a Project Root, Reader, Serializer,
 Schema, Semantic Validation, Runtime Lowering, Resolver, Note Context, or Graph
 execution exists. H.3g.8a's boundary review, H.3g.8b.1 architecture, and
-H.3g.8b.2 Step 1 safe accounting are complete; the allocator adapter,
-Native/WASI allocation verification and subsequent H.3g.8 stages and H.3g.9
-remain future work.
+H.3g.8b.2 Steps 1–2 (safe accounting and the System-backed adapter) are
+complete; detailed Native/WASI allocation verification and subsequent
+H.3g.8 stages and H.3g.9 remain future work.
 
 ## H.3g.8 plan and H.3g.8a review
 
@@ -1479,19 +1479,19 @@ static single-sample reference; Morning Sketch-like W6 and Multi-Graph W7 are
 additional workload candidates, not selected workloads. Candidate D remains
 on hold until evidence supports comparison.
 
-F-H3G8A-01 remains open for H.3g.8b.2 Steps 2–3. The measurement-only
+F-H3G8A-01 remains open pending H.3g.8b.2 Step 3. The measurement-only
 Workspace member, dependency direction, default-member exclusion, package lint
-boundary, and Safe Rust allocation accounting are implemented. Production
-unsafe policy remains unchanged. A future allocator-only exception is a
-reviewed design option, not an exception already present in source. Native/WASI
-Counting Allocator support and actual allocation counting remain unproven.
-The architecture and current status are recorded in
+boundary, Safe Rust accounting, and module-scoped System-backed adapter are
+implemented. Production unsafe policy remains unchanged. The memory binary
+contains the only allocator-module unsafe exception and global allocator
+registration; detailed allocation event values and failure behavior remain
+unverified. The architecture and current status are recorded in
 [`H3G_MODEL_LAYOUT.md`](H3G_MODEL_LAYOUT.md).
 
-H.3g.8a Step 1 and Step 2 are complete. H.3g.8b.1 and H.3g.8b.2 Step 1 are
-complete. H.3g.8b.2 Steps 2–3, H.3g.8b.3–8b.6 and H.3g.8c–8e remain
+H.3g.8a Step 1 and Step 2 are complete. H.3g.8b.1 and H.3g.8b.2 Steps 1–2
+are complete. H.3g.8b.2 Step 3, H.3g.8b.3–8b.6 and H.3g.8c–8e remain
 unstarted. H.3g.8, H.3g.9, H.3g, H.3h, H.3i, H.3 and M5.1 remain incomplete.
-The next task is H.3g.8b.2 Step 2.
+The next task is H.3g.8b.2 Step 3.
 
 ### H.3g.8b architecture status
 
@@ -1508,10 +1508,12 @@ The measurement package is `functone-model-layout-measure` under
 `tools/model-layout-measure`, registered as a Workspace member but excluded
 from the seven existing `default-members`. It depends on `functone-project`
 only. Its common library and time binary forbid unsafe code; the memory binary
-denies it and forbids unsafe operations in unsafe functions. No allocator or
-unsafe exception is implemented. The package is not published. H.3g.8b.2
-Step 1 now provides Safe Rust accounting with checked event counters,
-continuous Live Bytes, interval Peak, snapshots/deltas and sticky errors. The
-Global Allocator adapter, real Native/WASI event verification, candidate
-layouts, workloads, and final Production ownership remain future work.
-F-H3G8A-01 remains Open until the adapter and integrated checks complete.
+denies it and forbids unsafe operations in unsafe functions. H.3g.8b.2 Step 1
+provides Safe Rust accounting with checked event counters, continuous Live
+Bytes, interval Peak, snapshots/deltas and sticky errors. Step 2 adds a
+module-scoped unsafe exception and a System-backed Global Allocator only in
+`measure-memory`; Production unsafe policy is unchanged. Native/WASI basic
+startup and empty-interval smoke checks pass, while detailed event verification,
+candidate layouts, workloads, and final Production ownership remain future
+work. F-H3G8A-01 remains Open until Step 3 confirms detailed counting and
+safety.
