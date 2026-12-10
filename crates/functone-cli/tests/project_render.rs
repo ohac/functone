@@ -22,6 +22,10 @@ const SCALE_FIXTURE: &str = include_str!("../../../examples/early_cli/scale_proj
 const ODE_TO_JOY_FIXTURE: &str =
     include_str!("../../../examples/early_cli/ode_to_joy_project.json");
 const TWINKLE_FIXTURE: &str = include_str!("../../../examples/early_cli/twinkle_star_project.json");
+const ADDITIVE_VOICE_FIXTURE: &str =
+    include_str!("../../../examples/early_cli/additive_voice_project.json");
+const BACH_PRELUDE_FIXTURE: &str =
+    include_str!("../../../examples/early_cli/bach_prelude_846_project.json");
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 
 fn paths() -> (PathBuf, PathBuf) {
@@ -340,6 +344,134 @@ fn sequence_polyphony_envelope_tails_and_twinkle_are_rendered_deterministically(
     assert_eq!(samples.last(), Some(&Sample::SILENCE));
     assert!(samples.iter().any(|sample| *sample != Sample::SILENCE));
     assert!(samples.iter().all(|sample| sample.to_f64().abs() < 1.0));
+}
+
+#[test]
+fn multi_node_voice_graph_tracks_notes_and_is_independent_of_json_node_order() {
+    let bytes = render_contents(ADDITIVE_VOICE_FIXTURE);
+    let info = inspect_wav(&bytes).unwrap();
+    assert_eq!(info.sample_rate, SampleRate::new(48_000).unwrap());
+    assert_eq!(info.channels, 1);
+    assert_eq!(info.frames, 96_001);
+    assert_eq!(info.format, PcmFormat::Pcm24);
+    let (decoded, _, _) = decode_wav(&bytes).unwrap();
+    let samples = decoded.channel(0).unwrap();
+    assert!(samples.iter().all(|sample| sample.to_f64().abs() < 1.0));
+    for (start, frequency_hz) in [
+        (0, 261.625_565),
+        (24_000, 329.627_557),
+        (48_000, 391.995_436),
+        (72_000, 523.251_131),
+    ] {
+        let window = &samples[start + 1_000..start + 6_000];
+        assert!(component_magnitude(window, frequency_hz) > 0.08);
+        assert!(component_magnitude(window, 660.0) > 0.015);
+    }
+    let quieter = ADDITIVE_VOICE_FIXTURE.replacen("\"amplitude\": 0.16", "\"amplitude\": 0.08", 1);
+    let quieter_bytes = render_contents(&quieter);
+    let (quieter_audio, _, _) = decode_wav(&quieter_bytes).unwrap();
+    let original_level = component_magnitude(&samples[1_000..6_000], 261.625_565);
+    let quieter_level = component_magnitude(
+        &quieter_audio.channel(0).unwrap()[1_000..6_000],
+        261.625_565,
+    );
+    assert!((0.45..0.55).contains(&(quieter_level / original_level)));
+
+    let reordered = reorder_voice_node_entries(ADDITIVE_VOICE_FIXTURE);
+    assert_eq!(render_contents(&reordered), bytes);
+    assert_eq!(render_contents(ADDITIVE_VOICE_FIXTURE), bytes);
+
+    let cyclic = ADDITIVE_VOICE_FIXTURE.replace("\"node\": \"layer_gain\"", "\"node\": \"sum\"");
+    let (result, retained) = run_invalid(&cyclic);
+    assert!(!result.status.success());
+    assert_eq!(retained, b"existing-output-must-survive");
+}
+
+#[test]
+fn bach_prelude_voice_graph_fixture_renders_repeatably() {
+    let bytes = render_contents(BACH_PRELUDE_FIXTURE);
+    let info = inspect_wav(&bytes).unwrap();
+    assert_eq!(info.sample_rate, SampleRate::new(48_000).unwrap());
+    assert_eq!(info.channels, 1);
+    assert_eq!(info.frames, 385_801);
+    assert_eq!(info.format, PcmFormat::Pcm24);
+    assert_eq!(render_contents(BACH_PRELUDE_FIXTURE), bytes);
+}
+
+fn component_magnitude(samples: &[Sample], frequency_hz: f64) -> f64 {
+    let rate = 48_000.0;
+    let (real, imaginary) =
+        samples
+            .iter()
+            .enumerate()
+            .fold((0.0, 0.0), |(real, imaginary), (index, sample)| {
+                let angle = std::f64::consts::TAU * frequency_hz * index as f64 / rate;
+                (
+                    real + sample.to_f64() * angle.cos(),
+                    imaginary - sample.to_f64() * angle.sin(),
+                )
+            });
+    2.0 * real.hypot(imaginary) / samples.len() as f64
+}
+
+fn reorder_voice_node_entries(input: &str) -> String {
+    let voice_start = input.find("\"sine_voice\"").unwrap();
+    let nodes_marker = input[voice_start..].find("\"nodes\": {").unwrap() + voice_start;
+    let open = input[nodes_marker..].find('{').unwrap() + nodes_marker;
+    let mut depth = 0_i32;
+    let mut quoted = false;
+    let mut escaped = false;
+    let mut close = None;
+    for (offset, byte) in input.as_bytes()[open..].iter().copied().enumerate() {
+        if quoted {
+            if escaped {
+                escaped = false;
+            } else if byte == b'\\' {
+                escaped = true;
+            } else if byte == b'"' {
+                quoted = false;
+            }
+            continue;
+        }
+        match byte {
+            b'"' => quoted = true,
+            b'{' => depth += 1,
+            b'}' => {
+                depth -= 1;
+                if depth == 0 {
+                    close = Some(open + offset);
+                    break;
+                }
+            }
+            _ => {}
+        }
+    }
+    let close = close.unwrap();
+    let inner = &input[open + 1..close];
+    let lines = inner.lines().collect::<Vec<_>>();
+    let mut entries = Vec::<String>::new();
+    let mut current = None::<Vec<&str>>;
+    for line in lines {
+        if line.starts_with("        \"") && line.ends_with("\": {") {
+            if let Some(current) = current.take() {
+                entries.push(current.join("\n"));
+            }
+            current = Some(vec![line]);
+        } else if let Some(current) = &mut current {
+            current.push(line);
+        }
+    }
+    if let Some(current) = current {
+        entries.push(current.join("\n"));
+    }
+    entries.reverse();
+    let entries = entries
+        .into_iter()
+        .map(|entry| entry.trim_end().trim_end_matches(',').to_owned())
+        .collect::<Vec<_>>();
+    let body = entries.join(",\n");
+    let replacement = format!("{{\n{body}\n      }}");
+    format!("{}{}{}", &input[..open], replacement, &input[close + 1..])
 }
 
 #[test]

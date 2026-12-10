@@ -338,8 +338,8 @@ completion of that pipeline.
 ## Early CLI: render a Project Sine Graph
 
 The approved E-series roadmap prioritizes an end-to-end native CLI over
-completion of the earlier H.3/M5.1 layer sequence. E0, E1, E2, E3a, and E3b are
-complete. E1 provides a deliberately narrow Project Format v1 reader and
+completion of the earlier H.3/M5.1 layer sequence. E0, E1, E2, E3a, E3b, and
+E3c are complete. E1 provides a deliberately narrow Project Format v1 reader and
 renderer. With the
 included fixture, render a mono PCM24 WAV using:
 
@@ -369,7 +369,7 @@ existing PCM24 WAV encoder. It is not the complete Project Reader, Validator,
 Serializer, or Target implementation; WASI/browser WASM Project rendering is
 not included.
 
-Generate the additive harmonic and C-major examples with:
+Generate the additive and C-major examples with:
 
 ```sh
 cargo run -p functone-cli -- project render \
@@ -429,9 +429,38 @@ At 48 kHz and 120 BPM this example uses a 5 ms Attack and 50 ms Release. E3b
 retains temporary limits of 1,024 Notes, 8,000,000 output frames, 16,000,000
 cumulative rendered Voice frames, and 64 overlapping rendered voices;
 Release frames count toward these checks. These are CLI safety bounds, not
-Project Format constraints. Full Project reading, general Control and Voice
-Graphs, complete ADSR, Sequence composition, and WASI/browser Project CLI
-execution remain follow-up work.
+Project Format constraints. Full Project reading, general Control, arbitrary
+Voice Graphs, complete ADSR, Sequence composition, and WASI/browser Project
+CLI execution remain follow-up work.
+
+E3c lets a Sequence Renderer reuse a supported multi-Node Voice Graph for
+each Note. This subset supports mono `sine`, `gain`, and one-row `mix_matrix`
+nodes, Audio Node Output bindings and fan-out, `f64`/`frame_count` Graph
+Parameters, and literal or NoteField arguments. For example, the layered
+voice and Bach excerpt render with:
+
+```sh
+nix run . -- project render \
+  examples/early_cli/additive_voice_project.json \
+  --graph main --output audio -o /tmp/functone-additive-voice.wav
+nix run . -- project render \
+  examples/early_cli/bach_prelude_846_project.json \
+  --graph main --output audio -o /tmp/functone-bach-prelude.wav
+nix run . -- info /tmp/functone-bach-prelude.wav --json
+```
+
+The layered-voice fixture combines the Note's pitch-following Sine with a
+second fixed-frequency Sine through Gain and Mix. Project v1 currently has no
+arithmetic expression for multiplying a Note frequency by a harmonic ratio,
+so a transposing harmonic series remains deferred. The Bach fixture
+transcribes the opening four bars of the public-domain upper-staff score of
+Prelude 1 in C, BWV 846, and uses an original layered-Sine timbre and fixed
+120 BPM. The CLI retains the E3b limits of 1,024 Notes, 8,000,000 output
+frames, 16,000,000 cumulative Voice-Graph node-frames, and 64 simultaneous
+Notes, plus 256 Voice-Graph Nodes and connections. These are implementation
+safety limits, not Project Format constraints. Arbitrary Operations, Graph
+Inputs/Instances, Control bindings, multichannel Voice output, and general
+ADSR remain unsupported.
 
 ## Nix CLI package
 

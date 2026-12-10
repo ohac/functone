@@ -1,15 +1,19 @@
-//! The E3a/E3b fixed-tempo, single-Sine-Voice Project rendering path.
+//! Early fixed-tempo Sequence rendering through per-Note Voice Graphs.
 
 use functone_core::{
     FrameCount, FramePosition, PcmFormat, PositionedAudio, Sample, SampleRate, encode_wav,
 };
 use functone_dsp::{
-    AudioGraph, AudioOp, ControlPoint, ControlSignal, Envelope, Interpolation, Reproducibility,
-    SineSpec, control_gain, mix,
+    AudioGraph, AudioOp, ControlPoint, ControlSignal, Envelope, GraphError, Interpolation,
+    Reproducibility, SineSpec, control_gain, mix,
 };
 use functone_project::{
-    JsonLimits,
-    model::Pitch as ProjectPitch,
+    FiniteF64, JsonLimits,
+    model::{
+        GraphDefinition, LiteralValue, NodeDefinition, NodeId, NodeOutputRef, NoteField,
+        ParameterId, Pitch as ProjectPitch, PrimitiveInputBinding, SignalBinding, StaticBinding,
+        TypedLiteral,
+    },
     reader::{EarlySequenceEnvelope, read_early_sequence_project},
 };
 use functone_seq::{
@@ -43,10 +47,6 @@ pub(crate) fn render_project(
             project.output_id
         ));
     }
-    if project.voice_output_id.as_str() != "audio" {
-        return Err("the early Sine Voice requires its `audio` Output".into());
-    }
-
     let rate = SampleRate::new(project.settings.sample_rate)
         .ok_or_else(|| "settings.sample_rate must be positive".to_owned())?;
     let tuning = lower_tuning(&project.tuning)?;
@@ -67,18 +67,16 @@ pub(crate) fn render_project(
         .get();
     if logical_frames > MAX_SEQUENCE_FRAMES {
         return Err(format!(
-            "Sequence exceeds the E3a limit of {MAX_SEQUENCE_FRAMES} output frames"
+            "Sequence exceeds the Early CLI limit of {MAX_SEQUENCE_FRAMES} output frames"
         ));
     }
 
     let plans = sequence
         .plan(&tempo, &tuning)
         .map_err(|error| format!("Sequence planning failed: {error:?}"))?;
-    preflight(&plans, project.envelope)?;
+    preflight(&plans, project.envelope, project.voice_graph.nodes.len())?;
     let rendered = sequence
         .render_with(&tempo, &tuning, 1, |plan| {
-            let amplitude = Sample::from_f64(plan.amplitude)
-                .ok_or_else(|| "Note amplitude is outside the Q4.28 range".to_owned())?;
             if !plan.frequency_hz.is_finite()
                 || plan.frequency_hz <= 0.0
                 || plan.frequency_hz >= f64::from(rate.get()) / 2.0
@@ -92,36 +90,24 @@ pub(crate) fn render_project(
             if gate_frames == 0 {
                 return Err("Note Gate rounds to zero sample frames at this tempo".to_owned());
             }
-            let voice_frames = match project.envelope {
-                Some(envelope) => gate_frames
-                    .checked_add(envelope.release_frames)
-                    .and_then(|frames| frames.checked_add(1))
-                    .ok_or_else(|| "Sine Voice envelope frame count overflow".to_owned())?,
-                None => gate_frames,
-            };
-            let frames = FrameCount::new(voice_frames);
-            let mut voice = AudioGraph::default();
-            voice
-                .add_node(
-                    0,
-                    AudioOp::Sine(SineSpec {
-                        frequency_hz: plan.frequency_hz,
-                        amplitude,
-                        frames,
-                        sample_rate: rate,
-                        phase_cycles: 0.0,
-                    }),
-                    0,
-                    1,
-                )
-                .map_err(|error| format!("could not construct Sine Voice: {error:?}"))?;
-            let audio = voice
-                .render((0, 0))
-                .map_err(|error| format!("Sine Voice render failed: {error:?}"))?;
+            let voice_frames = gate_frames
+                .checked_add(project.envelope.map_or(0, |value| value.release_frames))
+                .and_then(|frames| frames.checked_add(u64::from(project.envelope.is_some())))
+                .ok_or_else(|| "Voice envelope frame count overflow".to_owned())?;
+            let audio = render_voice_graph(
+                &project.voice_graph,
+                &project.voice_arguments,
+                project.voice_output_id.as_str(),
+                &plan,
+                rate,
+                gate_frames,
+                voice_frames,
+                project.envelope,
+            )?;
             let audio_start = audio.start();
             let audio = if let Some(envelope) = project.envelope {
                 let gate_end = i64::try_from(gate_frames)
-                    .map_err(|_| "Sine Voice Gate exceeds the frame coordinate range".to_owned())?;
+                    .map_err(|_| "Voice Gate exceeds the frame coordinate range".to_owned())?;
                 let attack_end = i64::try_from(envelope.attack_frames)
                     .map_err(|_| "Envelope Attack exceeds the frame coordinate range".to_owned())?;
                 let release_end = gate_end
@@ -161,7 +147,7 @@ pub(crate) fn render_project(
             };
             Ok::<_, String>(RenderedVoice {
                 audio: PositionedAudio::new(audio_start, audio)
-                    .ok_or_else(|| "Sine Voice exceeds the frame coordinate range".to_owned())?,
+                    .ok_or_else(|| "Voice Graph exceeds the frame coordinate range".to_owned())?,
                 reproducibility: Reproducibility::Pure,
             })
         })
@@ -185,11 +171,395 @@ pub(crate) fn render_project(
     }
     if padded.buffer().frame_count() as u64 > MAX_SEQUENCE_FRAMES {
         return Err(format!(
-            "rendered Sequence exceeds the E3a limit of {MAX_SEQUENCE_FRAMES} output frames"
+            "rendered Sequence exceeds the Early CLI limit of {MAX_SEQUENCE_FRAMES} output frames"
         ));
     }
     encode_wav(padded.buffer(), rate, PcmFormat::Pcm24)
         .map_err(|error| format!("WAV encoding failed: {error:?}"))
+}
+
+struct LoweredVoiceNode {
+    project_id: NodeId,
+    runtime_id: u32,
+    operation: AudioOp,
+    inputs: Vec<NodeOutputRef>,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_voice_graph(
+    definition: &GraphDefinition,
+    arguments: &std::collections::BTreeMap<ParameterId, StaticBinding>,
+    output_id: &str,
+    plan: &functone_seq::ScheduledNote,
+    rate: SampleRate,
+    gate_frames: u64,
+    voice_frames: u64,
+    envelope: Option<EarlySequenceEnvelope>,
+) -> Result<std::sync::Arc<functone_core::PositionedAudio>, String> {
+    if definition.nodes.is_empty() || definition.nodes.len() > 256 {
+        return Err("Voice Graph must contain between 1 and 256 Nodes".into());
+    }
+    let mut values = std::collections::BTreeMap::new();
+    for (id, binding) in arguments {
+        values.insert(id.clone(), resolve_note_binding(binding, plan)?);
+    }
+    let mut lowered = Vec::with_capacity(definition.nodes.len());
+    for (index, (project_id, node)) in definition.nodes.iter().enumerate() {
+        let NodeDefinition::Primitive(node) = node else {
+            return Err(format!(
+                "Voice Node `{project_id}` is not a supported Primitive"
+            ));
+        };
+        let runtime_id = u32::try_from(index)
+            .map_err(|_| "Voice Graph has too many Runtime Nodes".to_owned())?;
+        let (operation, inputs) = match node.operation.as_str() {
+            "sine" => {
+                if !node.inputs.is_empty() {
+                    return Err(format!("Sine Node `{project_id}` cannot have inputs"));
+                }
+                for key in node.parameters.keys() {
+                    if !matches!(
+                        key.as_str(),
+                        "frequency_hz" | "amplitude" | "frames" | "phase_cycles"
+                    ) {
+                        return Err(format!("unsupported Sine Parameter `{key}`"));
+                    }
+                }
+                let frequency_hz = voice_f64(node, "frequency_hz", &values, plan)?
+                    .ok_or_else(|| format!("Sine Node `{project_id}` is missing frequency_hz"))?;
+                if !frequency_hz.is_finite()
+                    || frequency_hz <= 0.0
+                    || frequency_hz >= f64::from(rate.get()) / 2.0
+                {
+                    return Err(format!(
+                        "Sine Node `{project_id}` frequency is outside (0, Nyquist)"
+                    ));
+                }
+                let mut frames = voice_frames_parameter(node, &values, plan)?
+                    .ok_or_else(|| format!("Sine Node `{project_id}` is missing frames"))?;
+                if envelope.is_some()
+                    && frames == gate_frames
+                    && sine_frames_follow_gate(node, arguments)
+                {
+                    frames = voice_frames;
+                }
+                if frames != voice_frames {
+                    return Err(format!(
+                        "Sine Node `{project_id}` renders {frames} frames; this Voice requires {voice_frames}"
+                    ));
+                }
+                let amplitude = voice_f64(node, "amplitude", &values, plan)?.unwrap_or(1.0);
+                let amplitude = checked_sample(amplitude, &format!("{project_id}.amplitude"))?;
+                let phase_cycles = voice_f64(node, "phase_cycles", &values, plan)?.unwrap_or(0.0);
+                if !phase_cycles.is_finite() {
+                    return Err(format!(
+                        "Sine Node `{project_id}` phase_cycles must be finite"
+                    ));
+                }
+                (
+                    AudioOp::Sine(SineSpec {
+                        frequency_hz,
+                        amplitude,
+                        frames: FrameCount::new(frames),
+                        sample_rate: rate,
+                        phase_cycles,
+                    }),
+                    Vec::new(),
+                )
+            }
+            "gain" => {
+                if node.parameters.keys().any(|key| key.as_str() != "gain") {
+                    return Err(format!(
+                        "Gain Node `{project_id}` has an unsupported Parameter"
+                    ));
+                }
+                let gain = voice_f64(node, "gain", &values, plan)?.unwrap_or(1.0);
+                let gain = checked_sample(gain, &format!("{project_id}.gain"))?;
+                (AudioOp::Gain(gain), voice_single_input(node, "Gain")?)
+            }
+            "mix_matrix" => {
+                if node.parameters.keys().any(|key| key.as_str() != "matrix") {
+                    return Err(format!(
+                        "Mix Node `{project_id}` has an unsupported Parameter"
+                    ));
+                }
+                let matrix = voice_matrix(node)?;
+                let inputs = voice_multiple_input(node)?;
+                if matrix.len() != 1 || matrix[0].len() != inputs.len() {
+                    return Err(format!(
+                        "Mix Matrix at Node `{project_id}` must be one mono row with one coefficient per bound input"
+                    ));
+                }
+                (AudioOp::Mix { matrix }, inputs)
+            }
+            operation => return Err(format!("unsupported Voice Operation `{operation}`")),
+        };
+        lowered.push(LoweredVoiceNode {
+            project_id: project_id.clone(),
+            runtime_id,
+            operation,
+            inputs,
+        });
+    }
+
+    let mut runtime = AudioGraph::default();
+    let ids = lowered
+        .iter()
+        .map(|node| (node.project_id.clone(), node.runtime_id))
+        .collect::<std::collections::BTreeMap<_, _>>();
+    for node in &lowered {
+        runtime
+            .add_node(
+                node.runtime_id,
+                node.operation.clone(),
+                node.inputs.len(),
+                1,
+            )
+            .map_err(|error| {
+                format!(
+                    "could not construct Voice Node `{}`: {error:?}",
+                    node.project_id
+                )
+            })?;
+    }
+    let mut connections = 0_usize;
+    for node in &lowered {
+        for (input_index, source) in node.inputs.iter().enumerate() {
+            if source.port.as_str() != "audio" || !ids.contains_key(&source.node) {
+                return Err(format!(
+                    "Voice binding at Node `{}` references missing or unsupported output {}:{}",
+                    node.project_id, source.node, source.port
+                ));
+            }
+            connections = connections
+                .checked_add(1)
+                .ok_or("Voice Graph connection count overflow")?;
+            if connections > 256 {
+                return Err("Voice Graph exceeds the 256 connection limit".into());
+            }
+            runtime
+                .connect(
+                    ids[&source.node],
+                    0,
+                    node.runtime_id,
+                    u32::try_from(input_index)
+                        .map_err(|_| "Voice Node input count exceeds u32".to_owned())?,
+                )
+                .map_err(|error| match error {
+                    GraphError::Cycle => {
+                        format!("Voice Graph contains a cycle at Node `{}`", node.project_id)
+                    }
+                    GraphError::TypeMismatch => format!(
+                        "Voice Graph Port type mismatch at Node `{}`",
+                        node.project_id
+                    ),
+                    GraphError::UnknownNode => {
+                        format!("Voice Node `{}` references a missing Node", node.project_id)
+                    }
+                    other => format!(
+                        "invalid Voice Graph connection at Node `{}`: {other:?}",
+                        node.project_id
+                    ),
+                })?;
+        }
+    }
+    let output = definition
+        .outputs
+        .get(output_id)
+        .ok_or_else(|| format!("Voice Graph has no Output `{output_id}`"))?;
+    let Some(SignalBinding::NodeOutput(source)) = output.source.as_ref() else {
+        return Err(format!(
+            "Voice Output `{output_id}` must use a node_output source"
+        ));
+    };
+    let source_id = *ids
+        .get(&source.node)
+        .ok_or_else(|| format!("Voice Output references missing Node `{}`", source.node))?;
+    let audio = runtime
+        .render((source_id, 0))
+        .map_err(|error| format!("Voice Graph render failed: {error:?}"))?;
+    if audio.buffer().frame_count() as u64 != voice_frames {
+        return Err(format!(
+            "Voice Graph output has {} frames; expected {voice_frames}",
+            audio.buffer().frame_count()
+        ));
+    }
+    Ok(audio)
+}
+
+fn resolve_note_binding(
+    binding: &StaticBinding,
+    plan: &functone_seq::ScheduledNote,
+) -> Result<TypedLiteral, String> {
+    match binding {
+        StaticBinding::Literal(LiteralValue::Typed(value)) => Ok(value.clone()),
+        StaticBinding::Literal(LiteralValue::Raw(_)) => {
+            Err("Voice Argument cannot use a raw literal".into())
+        }
+        StaticBinding::Parameter(id) => Err(format!(
+            "Voice Argument cannot resolve parent Parameter `{id}` in this early subset"
+        )),
+        StaticBinding::NoteField(field) => note_field_value(*field, plan),
+    }
+}
+
+fn note_field_value(
+    field: NoteField,
+    plan: &functone_seq::ScheduledNote,
+) -> Result<TypedLiteral, String> {
+    match field {
+        NoteField::FrequencyHz => finite_f64(plan.frequency_hz, "Note frequency"),
+        NoteField::Amplitude => finite_f64(plan.amplitude, "Note amplitude"),
+        NoteField::DurationFrames => {
+            Ok(TypedLiteral::FrameCount(plan.note_duration_frames().get()))
+        }
+        NoteField::GateFrames => Ok(TypedLiteral::FrameCount(plan.gate_duration_frames().get())),
+        NoteField::StartFrame => Ok(TypedLiteral::FramePosition(plan.start_frame.get())),
+    }
+}
+
+fn finite_f64(value: f64, label: &str) -> Result<TypedLiteral, String> {
+    FiniteF64::new(value)
+        .map(TypedLiteral::F64)
+        .map_err(|_| format!("{label} is not finite"))
+}
+
+fn voice_value<'a>(
+    node: &'a functone_project::model::PrimitiveNodeDefinition,
+    name: &str,
+    values: &'a std::collections::BTreeMap<ParameterId, TypedLiteral>,
+    plan: &'a functone_seq::ScheduledNote,
+) -> Result<Option<TypedLiteral>, String> {
+    let Some(binding) = node.parameters.get(name) else {
+        return Ok(None);
+    };
+    let value = match binding {
+        StaticBinding::Literal(LiteralValue::Typed(value)) => value.clone(),
+        StaticBinding::Literal(LiteralValue::Raw(_)) => {
+            return Err(format!("Voice Parameter `{name}` must be typed"));
+        }
+        StaticBinding::Parameter(id) => values.get(id).cloned().ok_or_else(|| {
+            format!("Voice Parameter `{name}` references an unresolved Graph Parameter `{id}`")
+        })?,
+        StaticBinding::NoteField(field) => note_field_value(*field, plan)?,
+    };
+    Ok(Some(value))
+}
+
+fn voice_f64(
+    node: &functone_project::model::PrimitiveNodeDefinition,
+    name: &str,
+    values: &std::collections::BTreeMap<ParameterId, TypedLiteral>,
+    plan: &functone_seq::ScheduledNote,
+) -> Result<Option<f64>, String> {
+    match voice_value(node, name, values, plan)? {
+        Some(TypedLiteral::F64(value)) => Ok(Some(value.get())),
+        Some(_) => Err(format!("Voice Parameter `{name}` must resolve to f64")),
+        None => Ok(None),
+    }
+}
+
+fn voice_frames_parameter(
+    node: &functone_project::model::PrimitiveNodeDefinition,
+    values: &std::collections::BTreeMap<ParameterId, TypedLiteral>,
+    plan: &functone_seq::ScheduledNote,
+) -> Result<Option<u64>, String> {
+    match voice_value(node, "frames", values, plan)? {
+        Some(TypedLiteral::FrameCount(value)) => Ok(Some(value)),
+        Some(_) => Err("Voice Sine `frames` must resolve to frame_count".into()),
+        None => Ok(None),
+    }
+}
+
+fn sine_frames_follow_gate(
+    node: &functone_project::model::PrimitiveNodeDefinition,
+    arguments: &std::collections::BTreeMap<ParameterId, StaticBinding>,
+) -> bool {
+    match node.parameters.get("frames") {
+        Some(StaticBinding::NoteField(NoteField::GateFrames)) => true,
+        Some(StaticBinding::Parameter(id)) => {
+            arguments.get(id) == Some(&StaticBinding::NoteField(NoteField::GateFrames))
+        }
+        _ => false,
+    }
+}
+
+fn voice_single_input(
+    node: &functone_project::model::PrimitiveNodeDefinition,
+    operation: &str,
+) -> Result<Vec<NodeOutputRef>, String> {
+    if node.inputs.len() != 1 || !node.inputs.contains_key("audio") {
+        return Err(format!("{operation} requires exactly one `audio` input"));
+    }
+    match &node.inputs["audio"] {
+        PrimitiveInputBinding::Single(SignalBinding::NodeOutput(reference)) => {
+            Ok(vec![reference.clone()])
+        }
+        _ => Err(format!(
+            "{operation} `audio` input must be a single node_output binding"
+        )),
+    }
+}
+
+fn voice_multiple_input(
+    node: &functone_project::model::PrimitiveNodeDefinition,
+) -> Result<Vec<NodeOutputRef>, String> {
+    if node.inputs.len() != 1 || !node.inputs.contains_key("audio") {
+        return Err("Mix requires one `audio` Multiple binding".into());
+    }
+    match &node.inputs["audio"] {
+        PrimitiveInputBinding::Multiple(values) => values
+            .iter()
+            .map(|binding| match binding {
+                SignalBinding::NodeOutput(reference) => Ok(reference.clone()),
+                _ => Err("Mix inputs must be node_output bindings".into()),
+            })
+            .collect(),
+        _ => Err("Mix `audio` input must use Multiple binding form".into()),
+    }
+}
+
+fn voice_matrix(
+    node: &functone_project::model::PrimitiveNodeDefinition,
+) -> Result<Vec<Vec<Sample>>, String> {
+    let Some(StaticBinding::Literal(LiteralValue::Typed(TypedLiteral::Array(rows)))) =
+        node.parameters.get("matrix")
+    else {
+        return Err("Mix matrix must be a literal array".into());
+    };
+    rows.iter()
+        .enumerate()
+        .map(|(row_index, row)| {
+            let TypedLiteral::Array(columns) = row else {
+                return Err(format!("Mix row {row_index} must be an array"));
+            };
+            columns
+                .iter()
+                .enumerate()
+                .map(|(column_index, value)| match value {
+                    TypedLiteral::F64(value) => {
+                        checked_sample(value.get(), &format!("matrix[{row_index}][{column_index}]"))
+                    }
+                    _ => Err(format!(
+                        "Mix coefficient [{row_index}][{column_index}] must be f64"
+                    )),
+                })
+                .collect()
+        })
+        .collect()
+}
+
+fn checked_sample(value: f64, path: &str) -> Result<Sample, String> {
+    let scaled = value * functone_core::Q28_SCALE as f64;
+    let rounded = scaled.round_ties_even();
+    if !value.is_finite()
+        || !scaled.is_finite()
+        || rounded < i32::MIN as f64
+        || rounded > i32::MAX as f64
+    {
+        return Err(format!("{path} is outside the representable Q4.28 range"));
+    }
+    Sample::from_f64(value).ok_or_else(|| format!("{path} must be finite"))
 }
 
 fn lower_tuning(definition: &functone_project::model::TuningDefinition) -> Result<Tuning, String> {
@@ -202,7 +572,7 @@ fn lower_tuning(definition: &functone_project::model::TuningDefinition) -> Resul
             Rational::new(2, 1).map_err(|error| format!("invalid octave Ratio: {error}"))?,
         )
     {
-        return Err("the early Sine Voice requires an octave Tuning period".into());
+        return Err("the early Sequence renderer requires an octave Tuning period".into());
     }
     Tuning::equal_divisions(
         definition.reference_hz.get(),
@@ -253,6 +623,7 @@ fn lower_sequence(
 fn preflight(
     plans: &[functone_seq::ScheduledNote],
     envelope: Option<EarlySequenceEnvelope>,
+    voice_node_count: usize,
 ) -> Result<(), String> {
     if plans.is_empty() {
         return Err("Sequence has no renderable Notes".into());
@@ -284,15 +655,21 @@ fn preflight(
             .ok_or_else(|| "Sequence Voice end frame overflow".to_owned())?;
         if voice_end > MAX_SEQUENCE_FRAMES {
             return Err(format!(
-                "a Note Voice ends beyond the E3a limit of {MAX_SEQUENCE_FRAMES} output frames"
+                "a Note Voice ends beyond the Early CLI limit of {MAX_SEQUENCE_FRAMES} output frames"
             ));
         }
+        let graph_frames = frames
+            .checked_mul(
+                u64::try_from(voice_node_count)
+                    .map_err(|_| "Voice Graph Node count exceeds the supported range".to_owned())?,
+            )
+            .ok_or_else(|| "total Voice Graph render frames overflow".to_owned())?;
         total_voice_frames = total_voice_frames
-            .checked_add(frames)
+            .checked_add(graph_frames)
             .ok_or_else(|| "total Sequence voice frames overflow".to_owned())?;
         if total_voice_frames > MAX_SEQUENCE_VOICE_FRAMES {
             return Err(format!(
-                "Sequence exceeds the E3a limit of {MAX_SEQUENCE_VOICE_FRAMES} cumulative Voice frames"
+                "Sequence exceeds the Early CLI limit of {MAX_SEQUENCE_VOICE_FRAMES} cumulative Voice Graph node-frames"
             ));
         }
         edges.push((plan.start_frame.get(), 1_i8));
@@ -323,7 +700,7 @@ fn preflight(
             peak = peak.max(active);
             if peak > MAX_SEQUENCE_POLYPHONY {
                 return Err(format!(
-                    "Sequence exceeds the E3a limit of {MAX_SEQUENCE_POLYPHONY} simultaneous Notes"
+                    "Sequence exceeds the Early CLI limit of {MAX_SEQUENCE_POLYPHONY} simultaneous Notes"
                 ));
             }
         }

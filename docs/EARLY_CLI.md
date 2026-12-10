@@ -14,7 +14,7 @@ and unfinished work is resumed only when a concrete E milestone needs it.
 | E2 | Multiple Nodes, connections, and additive synthesis | Complete |
 | E3a | Render fixed-tempo Sine Sequences from Project v1 | Complete |
 | E3b | Polyphony and envelope improvements | Complete |
-| E3c | Broader Voice Graph integration | Planned |
+| E3c | Multi-Node Voice Graph integration | Complete |
 | E3d | Sequence composition | Planned |
 | E4 | Integrate and stabilize the Early CLI | Planned |
 
@@ -296,9 +296,80 @@ the resulting positioned tails; output extent includes the final tail. The
 existing Q4.28 operations, deterministic same-environment rendering, and
 PCM24 encoder remain in use.
 
+The eight-bar Twinkle Sequence spans 32 quarter-note beats, or 768,000 frames
+at 48 kHz and 120 BPM. Its last Gate ends at that boundary; the 2,400-frame
+Release plus the explicitly rendered zero endpoint produce 770,401 frames.
+This is the intended half-open audio extent through the endpoint sample, not
+an off-by-one error.
+
 “Twinkle, Twinkle, Little Star” is a public-domain melody. This fixture
 authors its familiar melody directly and adds an original C/F/G chord
 accompaniment; it uses no modern recording, MIDI, or copyrighted arrangement.
 See [`twinkle_star_project.json`](../examples/early_cli/twinkle_star_project.json).
 Full ADSR, general Control graphs, arbitrary Voice Graphs, and broader
 Sequence composition remain outside E3b.
+
+## E3c multi-Node Voice Graphs
+
+The Sequence Renderer now evaluates one ordinary Project v1 Voice Graph for
+each planned Note. The bounded reader retains the Voice `GraphDefinition`, its
+Audio Output, typed `f64`/`frame_count` Parameters, and Voice Arguments. The
+CLI resolves literal or current-Note Field values, then lowers supported
+Primitive Nodes through the existing `AudioGraph` and `AudioOp::{Sine, Gain,
+Mix}` implementations. Node IDs are assigned in sorted order, Node Output
+bindings may fan out, Mix preserves its ordered `Multiple` inputs, and Runtime
+connection/cycle checks validate the resulting DAG. The Project crate remains
+independent of Runtime crates.
+
+Supported Voice Graph content remains deliberately narrow: mono Sine, Gain,
+and one-row `mix_matrix`; same-Graph Node Output bindings; `f64` and
+`frame_count` Graph Parameters; and literal or NoteField arguments. Primitive
+scalar Parameters may use literals, Graph Parameter references, or direct
+Voice NoteFields. Graph Inputs, Graph Instances, Control bindings, arbitrary
+Operations, multichannel Voice output, and Parameter defaults/constraints are
+rejected. The established `frequency_hz`, `amplitude`, and `frames`
+Parameters retain their NoteField contract; `frames` is sourced from
+`gate_frames`.
+
+E3b's explicit paired `envelope_attack_frames` and
+`envelope_release_frames` Voice arguments remain the temporary envelope
+selection mechanism. The existing DSP Envelope and `control_gain` wrap the
+rendered Voice Graph, and Sine Nodes whose frame count follows `gate_frames`
+are extended for the release tail and zero endpoint. Envelope-free projects
+retain their prior output. This is not a general Project Format Envelope or
+Control Graph implementation.
+
+The new [`additive_voice_project.json`](../examples/early_cli/additive_voice_project.json)
+uses a Note-following Sine, a second fixed 660 Hz Sine layer, Gain, and Mix;
+the integration test verifies both components for notes at C4, E4, G4, and
+C5. Project Format v1 and the current Catalog provide no arithmetic
+expression that multiplies a Note frequency by a harmonic ratio. Therefore
+this example demonstrates layered multi-Node Voice execution, not a
+transposing harmonic series. Harmonic-ratio expressions are deferred rather
+than added as an E3c-only expression language.
+
+[`bach_prelude_846_project.json`](../examples/early_cli/bach_prelude_846_project.json)
+contains a four-bar transcription of the upper staff of J. S. Bach's Prelude
+1 in C, BWV 846: the opening eighth rest and repeated G/C/E, A/D/F, G/D/F,
+and G/C/E arpeggio figures. The source is the Mutopia score
+[`wtk1-prelude1.ly`](https://www.mutopiaproject.org/ftp/BachJS/BWV846/wtk1-prelude1/),
+identified there as Public Domain (Mutopia-2011/09/12-5; score by Tobias
+Erbsland). The fixture uses a 120 BPM tempo and our own layered-Sine timbre,
+amplitudes, and envelope; it does not use a modern recording or MIDI.
+
+Both projects use the native command:
+
+```sh
+functone project render examples/early_cli/additive_voice_project.json \
+  --graph main --output audio -o additive-voice.wav
+functone project render examples/early_cli/bach_prelude_846_project.json \
+  --graph main --output audio -o bach-prelude.wav
+```
+
+The existing temporary 1,024 Note, 8,000,000 output-frame, 16,000,000
+cumulative Voice-Graph node-frame, and 64 simultaneous Note limits remain CLI
+safety bounds, not Project Format constraints. Voice Graphs are limited to
+256 Nodes and 256 connections. Sequence Rendering remains native-only.
+E3d Sequence composition is next; DSP Suite Integration remains planned
+after E3d and before E4. Allocation Verification and F-H3G8A-01 remain
+paused/Open.

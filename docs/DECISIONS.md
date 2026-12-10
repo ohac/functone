@@ -1894,3 +1894,38 @@
   General Control Graphs, complete ADSR, arbitrary Voice Graphs, and
   Sequence composition remain follow-up work. H.3g.8b.2 Step 3 and
   F-H3G8A-01 remain paused/Open.
+
+## E3c — Voice Graph integration
+
+- A Sequence Renderer evaluates the selected Project v1 Voice Graph for each
+  planned Note. The strict Early CLI subset supports mono `sine`, `gain`, and
+  one-row `mix_matrix` Primitive Nodes, Audio Node Output bindings, fan-out,
+  ordered Multiple inputs, `f64`/`frame_count` Graph Parameters, and literal
+  or NoteField Voice Arguments. Graph Inputs, Graph Instances, Control
+  bindings, arbitrary Operations, multichannel Voice output, and Parameter
+  defaults/constraints remain explicitly unsupported.
+- The CLI resolves per-Note Voice Arguments, then reuses the DSP `AudioGraph`
+  and its existing operations. Project Node IDs are lowered in sorted order;
+  Runtime connection checks validate references, types, and cycles. The
+  Project crate remains independent of Runtime crates.
+- E3b's paired `envelope_attack_frames`/`envelope_release_frames` arguments
+  remain a temporary CLI subset mechanism. Existing DSP `Envelope` and
+  `control_gain` wrap the resulting Voice Graph, and Gate-following Sines
+  receive the existing Release tail plus zero endpoint. Envelope-free E1/E3a
+  projects retain their prior output. This does not define general Project
+  Control or Envelope semantics.
+- Project v1 and the current Operation Catalog have no expression to multiply
+  a Note's frequency by a Ratio. E3c therefore demonstrates multi-Node
+  layering with a pitch-following Sine and a fixed-frequency layer through
+  Gain/Mix; a transposing harmonic series is deferred instead of introducing
+  an E3-only expression language.
+- The additive Voice fixture checks C4/E4/G4/C5 frequency components, the
+  fixed layer, Node JSON-order invariance, repeatability, and cycle rejection.
+  The Bach Prelude BWV 846 fixture transcribes four opening upper-staff bars
+  from the Mutopia Public Domain score, with original 120 BPM, layered-Sine
+  timbre, amplitudes, and envelope settings.
+- E3c retains the Early CLI 1,024 Note, 8,000,000 output-frame, 16,000,000
+  cumulative Voice-Graph node-frame, 64 simultaneous Note, 256 Voice-Node,
+  and 256 connection safety limits. These do not constrain Project Format.
+  E3d Sequence Composition is next; DSP Suite Integration remains planned
+  after E3d and before E4. H.3g.8b.2 Step 3 and F-H3G8A-01 remain paused/Open.

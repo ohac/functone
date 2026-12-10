@@ -11,10 +11,11 @@ use crate::{
     },
     model::{
         GraphDefinition, GraphId, LiteralValue, NodeId, NodeOutputRef, NoteEvent, NoteEventId,
-        OperationId, OutputPortDefinition, OutputPortId, Pitch, PortType, PrimitiveNodeDefinition,
-        ProjectDefaults, ProjectMetadata, ProjectSettings, Ratio, SequenceDefinition, SequenceId,
-        SignalBinding, StaticBinding, TempoMapDefinition, TempoMapId, TuningDefinition, TuningId,
-        TuningScale, TypedLiteral,
+        NoteField, OperationId, OutputPortDefinition, OutputPortId, ParameterDefinition,
+        ParameterId, ParameterType, Pitch, PortType, PrimitiveNodeDefinition, ProjectDefaults,
+        ProjectMetadata, ProjectSettings, Ratio, SequenceDefinition, SequenceId, SignalBinding,
+        StaticBinding, TempoMapDefinition, TempoMapId, TuningDefinition, TuningId, TuningScale,
+        TypedLiteral,
     },
     parse_i64_decimal, parse_rational, parse_u64_decimal,
     types::{FiniteF64, LogicalId},
@@ -112,6 +113,10 @@ pub struct EarlySequenceProject {
     /// Referenced Voice Graph and selected public Output.
     pub voice_graph_id: GraphId,
     pub voice_output_id: OutputPortId,
+    /// Voice Graph definition, limited to the early Sine/Gain/Mix subset.
+    pub voice_graph: GraphDefinition,
+    /// Per-Voice Parameter arguments evaluated from the current Note.
+    pub voice_arguments: BTreeMap<ParameterId, StaticBinding>,
     /// Renderer amplitude scale.
     pub amplitude_scale: FiniteF64,
     /// Optional explicit frame-domain Attack and Release for the early Sine
@@ -134,17 +139,19 @@ struct EarlySequenceRenderer {
     tempo_map: TempoMapId,
     voice_graph: GraphId,
     voice_output: OutputPortId,
+    voice_arguments: BTreeMap<ParameterId, StaticBinding>,
     amplitude_scale: FiniteF64,
     envelope: Option<EarlySequenceEnvelope>,
 }
 
-/// Reads the Project v1 subset needed for a fixed-tempo single-Sine Voice
-/// Sequence, optionally including the paired early frame-domain envelope args.
+/// Reads the Project v1 subset needed for a fixed-tempo Sequence with a
+/// limited Sine/Gain/Mix Voice Graph, optionally including the paired early
+/// frame-domain envelope arguments.
 ///
 /// The reader uses the normal bounded JSON parser. It requires one Sequence,
 /// one 12-division Tuning, one fixed Tempo Map, a Graph with one
-/// `sequence_renderer`, and a separate one-node Sine Voice Graph whose three
-/// required Parameters are supplied from the current Note. Unsupported
+/// `sequence_renderer`, and a separate Voice Graph whose typed Parameters
+/// are supplied from literals or the current Note. Unsupported
 /// nonempty maps, instances, bindings, or Graph structure are rejected.
 pub fn read_early_sequence_project(
     input: &[u8],
@@ -273,7 +280,7 @@ pub fn read_early_sequence_project(
         {
             return Err(EarlyProjectReadError::new(
                 &path,
-                "only one Sine Voice Graph is supported",
+                "only one Voice Graph is supported",
             ));
         }
     }
@@ -318,11 +325,11 @@ pub fn read_early_sequence_project(
             "Voice Graph reference does not resolve to the Project's Voice Graph",
         ));
     }
-    read_early_voice_graph(
+    let voice_graph = read_early_voice_graph(
         &document,
         voice_graph_value,
         &format!("$.graphs.{voice_graph_name}"),
-        renderer.envelope.is_some(),
+        &renderer.voice_arguments,
     )?;
 
     let outputs_id = required(
@@ -375,6 +382,8 @@ pub fn read_early_sequence_project(
         output_id,
         voice_graph_id,
         voice_output_id: renderer.voice_output,
+        voice_graph,
+        voice_arguments: renderer.voice_arguments,
         amplitude_scale: renderer.amplitude_scale,
         envelope: renderer.envelope,
     })
@@ -894,7 +903,7 @@ fn read_early_renderer(
     if channels != 1 {
         return Err(EarlyProjectReadError::new(
             &format!("{path}.output_channels"),
-            "the early Sine Voice supports one output channel",
+            "the early Voice Graph supports one output channel",
         ));
     }
     let voice = required(document, id, "voice", path)?;
@@ -925,48 +934,13 @@ fn read_early_renderer(
         required(document, voice, "arguments", path)?,
         &format!("{path}.voice.arguments"),
     )?;
-    if arguments.len() != 3 && arguments.len() != 5 {
-        return Err(EarlyProjectReadError::new(
-            &format!("{path}.voice.arguments"),
-            "frequency_hz, amplitude and frames Note Fields are required; the two envelope frame arguments are optional as a pair",
-        ));
-    }
-    for (parameter, field) in [
-        ("frequency_hz", "frequency_hz"),
-        ("amplitude", "amplitude"),
-        ("frames", "gate_frames"),
-    ] {
-        let value = arguments
-            .iter()
-            .find(|member| member.key == parameter)
-            .ok_or_else(|| {
-                EarlyProjectReadError::new(
-                    &format!("{path}.voice.arguments.{parameter}"),
-                    "required Note Field argument is missing",
-                )
-            })?;
-        fields(
-            document,
-            value.value,
-            &format!("{path}.voice.arguments.{parameter}"),
-            &["kind", "field"],
-        )?;
-        if string(
-            document,
-            required(document, value.value, "kind", path)?,
-            path,
-        )? != "note_field"
-            || string(
-                document,
-                required(document, value.value, "field", path)?,
-                path,
-            )? != field
-        {
-            return Err(EarlyProjectReadError::new(
-                &format!("{path}.voice.arguments.{parameter}"),
-                format!("expected Note Field `{field}`"),
-            ));
-        }
+    let mut voice_arguments = BTreeMap::new();
+    for argument in arguments {
+        let parameter =
+            parse_id::<ParameterId>(&argument.key, &format!("{path}.voice.arguments key"))?;
+        let value_path = format!("{path}.voice.arguments.{}", argument.key);
+        let binding = read_voice_argument(document, argument.value, &value_path)?;
+        voice_arguments.insert(parameter, binding);
     }
     let attack = arguments
         .iter()
@@ -995,12 +969,6 @@ fn read_early_renderer(
             ));
         }
     };
-    if arguments.len() == 5 && envelope.is_none() {
-        return Err(EarlyProjectReadError::new(
-            &format!("{path}.voice.arguments"),
-            "the only additional early Sine Voice arguments are envelope_attack_frames and envelope_release_frames",
-        ));
-    }
     require_empty_object(
         document,
         required(document, voice, "inputs", path)?,
@@ -1012,6 +980,7 @@ fn read_early_renderer(
         tempo_map,
         voice_graph,
         voice_output,
+        voice_arguments,
         amplitude_scale,
         envelope,
     })
@@ -1033,6 +1002,49 @@ fn read_envelope_frame_argument(
         ));
     }
     Ok(frames)
+}
+
+fn read_voice_argument(
+    document: &JsonDocument<'_>,
+    id: JsonNodeId,
+    path: &str,
+) -> Result<StaticBinding, EarlyProjectReadError> {
+    let kind = string(
+        document,
+        required(document, id, "kind", path)?,
+        &format!("{path}.kind"),
+    )?;
+    match kind.as_str() {
+        "note_field" => {
+            fields(document, id, path, &["kind", "field"])?;
+            let field = string(
+                document,
+                required(document, id, "field", path)?,
+                &format!("{path}.field"),
+            )?;
+            let field = NoteField::from_str(&field)
+                .map_err(|error| EarlyProjectReadError::new(&format!("{path}.field"), error))?;
+            Ok(StaticBinding::NoteField(field))
+        }
+        "literal" => {
+            fields(document, id, path, &["kind", "value"])?;
+            let value = required(document, id, "value", path)?;
+            let literal = match document.node(value).map(|node| &node.value) {
+                Some(JsonValue::String(text)) => {
+                    let frames = parse_u64_decimal(text).map_err(|error| {
+                        EarlyProjectReadError::new(&format!("{path}.value"), error)
+                    })?;
+                    TypedLiteral::FrameCount(frames)
+                }
+                _ => TypedLiteral::F64(f64_number(document, value, &format!("{path}.value"))?),
+            };
+            Ok(StaticBinding::Literal(LiteralValue::Typed(literal)))
+        }
+        _ => Err(EarlyProjectReadError::new(
+            &format!("{path}.kind"),
+            "Voice arguments support only literal and note_field bindings",
+        )),
+    }
 }
 
 fn literal_value(
@@ -1071,8 +1083,8 @@ fn read_early_voice_graph(
     document: &JsonDocument<'_>,
     graph: JsonNodeId,
     path: &str,
-    has_envelope: bool,
-) -> Result<(), EarlyProjectReadError> {
+    arguments: &BTreeMap<ParameterId, StaticBinding>,
+) -> Result<GraphDefinition, EarlyProjectReadError> {
     fields(
         document,
         graph,
@@ -1096,72 +1108,58 @@ fn read_early_voice_graph(
         required(document, graph, "parameters", path)?,
         &format!("{path}.parameters"),
     )?;
-    let expected_parameters = if has_envelope { 5 } else { 3 };
-    if parameters.len() != expected_parameters {
+    let mut parsed_parameters = BTreeMap::new();
+    for member in parameters {
+        let parameter_id = parse_id::<ParameterId>(&member.key, &format!("{path}.parameters key"))?;
+        let parameter_path = format!("{path}.parameters.{}", member.key);
+        let definition = read_early_voice_parameter(document, member.value, &parameter_path)?;
+        parsed_parameters.insert(parameter_id, definition);
+    }
+    if parsed_parameters.len() != arguments.len()
+        || parsed_parameters
+            .keys()
+            .any(|id| !arguments.contains_key(id))
+    {
         return Err(EarlyProjectReadError::new(
             &format!("{path}.parameters"),
-            "Sine Voice requires frequency_hz, amplitude and frames Parameters, with optional paired envelope frame Parameters",
+            "Voice Arguments must supply every declared Voice Parameter exactly once",
         ));
     }
-    let mut required_parameters = vec![
-        ("frequency_hz", "f64"),
-        ("amplitude", "f64"),
-        ("frames", "frame_count"),
-    ];
-    if has_envelope {
-        required_parameters.extend([
-            ("envelope_attack_frames", "frame_count"),
-            ("envelope_release_frames", "frame_count"),
-        ]);
-    }
-    for (name, kind) in required_parameters {
-        let parameter = parameters
-            .iter()
-            .find(|member| member.key == name)
-            .ok_or_else(|| {
-                EarlyProjectReadError::new(
-                    &format!("{path}.parameters.{name}"),
-                    "required Voice Parameter is missing",
-                )
-            })?;
-        fields(
-            document,
-            parameter.value,
-            &format!("{path}.parameters.{name}"),
-            &[
-                "type",
-                "name",
-                "description",
-                "unit",
-                "constraints",
-                "default",
-            ],
-        )?;
-        let type_id = required(
-            document,
-            parameter.value,
-            "type",
-            &format!("{path}.parameters.{name}"),
-        )?;
-        fields(
-            document,
-            type_id,
-            &format!("{path}.parameters.{name}.type"),
-            &["kind"],
-        )?;
-        if string(document, required(document, type_id, "kind", path)?, path)? != kind {
+    for (id, binding) in arguments {
+        let definition = &parsed_parameters[id];
+        let matches = match binding {
+            StaticBinding::Literal(LiteralValue::Typed(value)) => {
+                value.matches_type(&definition.parameter_type)
+            }
+            StaticBinding::NoteField(field) => field
+                .parameter_type()
+                .same_type_as(&definition.parameter_type),
+            _ => false,
+        };
+        if !matches {
             return Err(EarlyProjectReadError::new(
-                &format!("{path}.parameters.{name}.type"),
-                format!("expected Parameter type `{kind}`"),
+                &format!("{path}.arguments.{id}"),
+                "Voice Argument type does not match its declared Parameter",
             ));
         }
-        if optional(document, parameter.value, "default").is_some()
-            || optional(document, parameter.value, "constraints").is_some()
-        {
-            return Err(EarlyProjectReadError::new(
-                &format!("{path}.parameters.{name}"),
-                "Voice Parameter defaults and constraints are outside the early subset",
-            ));
+    }
+    for (parameter, required_field) in [
+        ("frequency_hz", NoteField::FrequencyHz),
+        ("amplitude", NoteField::Amplitude),
+        ("frames", NoteField::GateFrames),
+    ] {
+        if parsed_parameters.contains_key(parameter) {
+            let parameter_id =
+                parse_id::<ParameterId>(parameter, &format!("{path}.parameters key"))?;
+            if arguments.get(&parameter_id) != Some(&StaticBinding::NoteField(required_field)) {
+                return Err(EarlyProjectReadError::new(
+                    &format!("{path}.arguments.{parameter}"),
+                    format!(
+                        "the established `{parameter}` Voice Parameter must use Note Field `{}`",
+                        required_field.as_str()
+                    ),
+                ));
+            }
         }
     }
     let nodes = object(
@@ -1169,108 +1167,168 @@ fn read_early_voice_graph(
         required(document, graph, "nodes", path)?,
         &format!("{path}.nodes"),
     )?;
-    if nodes.len() != 1 {
+    if nodes.is_empty() || nodes.len() > MAX_EARLY_GRAPH_NODES {
         return Err(EarlyProjectReadError::new(
             &format!("{path}.nodes"),
-            "Sine Voice Graph requires exactly one Node",
+            format!("Voice Graph requires between 1 and {MAX_EARLY_GRAPH_NODES} Nodes"),
         ));
     }
-    let node = nodes[0].value;
-    let node_path = format!("{path}.nodes.{}", nodes[0].key);
-    fields(
-        document,
-        node,
-        &node_path,
-        &["kind", "op", "name", "description", "parameters", "inputs"],
-    )?;
-    if string(
-        document,
-        required(document, node, "kind", &node_path)?,
-        &format!("{node_path}.kind"),
-    )? != "primitive"
-        || string(
-            document,
-            required(document, node, "op", &node_path)?,
-            &format!("{node_path}.op"),
-        )? != "sine"
-    {
-        return Err(EarlyProjectReadError::new(
-            &node_path,
-            "Voice Graph must contain one Sine Primitive",
-        ));
-    }
-    require_empty_object(
-        document,
-        required(document, node, "inputs", &node_path)?,
-        &format!("{node_path}.inputs"),
-    )?;
-    let node_parameters = object(
-        document,
-        required(document, node, "parameters", &node_path)?,
-        &format!("{node_path}.parameters"),
-    )?;
-    if node_parameters.len() != 3 {
-        return Err(EarlyProjectReadError::new(
-            &format!("{node_path}.parameters"),
-            "Sine Voice must use the three declared Parameters directly",
-        ));
-    }
-    for name in ["frequency_hz", "amplitude", "frames"] {
-        let value = node_parameters
-            .iter()
-            .find(|member| member.key == name)
-            .ok_or_else(|| {
-                EarlyProjectReadError::new(
-                    &format!("{node_path}.parameters.{name}"),
-                    "required Sine Parameter is missing",
-                )
-            })?;
-        fields(
-            document,
-            value.value,
-            &format!("{node_path}.parameters.{name}"),
-            &["kind", "parameter"],
-        )?;
-        if string(
-            document,
-            required(document, value.value, "kind", path)?,
-            path,
-        )? != "parameter"
-            || string(
-                document,
-                required(document, value.value, "parameter", path)?,
-                path,
-            )? != name
-        {
-            return Err(EarlyProjectReadError::new(
-                &format!("{node_path}.parameters.{name}"),
-                "Sine Parameter must reference the same-named Voice Parameter",
-            ));
-        }
+    let mut parsed_nodes = BTreeMap::new();
+    for member in nodes {
+        let node_id = parse_id::<NodeId>(&member.key, &format!("{path}.nodes key"))?;
+        let node_path = format!("{path}.nodes.{}", member.key);
+        let node = read_early_node(document, member.value, &node_path, true)?;
+        validate_voice_node_parameters(&node, &parsed_parameters, &node_path)?;
+        parsed_nodes.insert(node_id, node.into());
     }
     let outputs = object(
         document,
         required(document, graph, "outputs", path)?,
         &format!("{path}.outputs"),
     )?;
-    if outputs.len() != 1 || outputs[0].key != "audio" {
+    if outputs.is_empty() {
         return Err(EarlyProjectReadError::new(
             &format!("{path}.outputs"),
-            "Sine Voice requires one `audio` Output",
+            "Voice Graph requires at least one Audio Output",
         ));
     }
-    let output = read_audio_output(document, outputs[0].value, &format!("{path}.outputs.audio"))?;
-    let Some(SignalBinding::NodeOutput(source)) = output.source else {
-        return Err(EarlyProjectReadError::new(
-            &format!("{path}.outputs.audio.source"),
-            "Voice Output must reference the Sine Node",
-        ));
+    let mut parsed_outputs = BTreeMap::new();
+    for member in outputs {
+        let output_id = parse_id::<OutputPortId>(&member.key, &format!("{path}.outputs key"))?;
+        let output_path = format!("{path}.outputs.{}", member.key);
+        let output = read_audio_output(document, member.value, &output_path)?;
+        let Some(SignalBinding::NodeOutput(source)) = output.source.as_ref() else {
+            return Err(EarlyProjectReadError::new(
+                &format!("{output_path}.source"),
+                "Voice Output must reference a Node Output",
+            ));
+        };
+        if source.port.as_str() != "audio" || !parsed_nodes.contains_key(&source.node) {
+            return Err(EarlyProjectReadError::new(
+                &format!("{output_path}.source"),
+                "Voice Output references a missing Node or unsupported Port",
+            ));
+        }
+        parsed_outputs.insert(output_id, output);
+    }
+    let mut result = GraphDefinition::new();
+    result.name = optional(document, graph, "name")
+        .map(|id| string(document, id, &format!("{path}.name")))
+        .transpose()?;
+    result.description = optional(document, graph, "description")
+        .map(|id| string(document, id, &format!("{path}.description")))
+        .transpose()?;
+    result.parameters = parsed_parameters;
+    result.nodes = parsed_nodes;
+    result.outputs = parsed_outputs;
+    Ok(result)
+}
+
+fn read_early_voice_parameter(
+    document: &JsonDocument<'_>,
+    id: JsonNodeId,
+    path: &str,
+) -> Result<ParameterDefinition, EarlyProjectReadError> {
+    fields(
+        document,
+        id,
+        path,
+        &[
+            "type",
+            "name",
+            "description",
+            "unit",
+            "constraints",
+            "default",
+        ],
+    )?;
+    let type_id = required(document, id, "type", path)?;
+    fields(document, type_id, &format!("{path}.type"), &["kind"])?;
+    let kind = string(
+        document,
+        required(document, type_id, "kind", path)?,
+        &format!("{path}.type.kind"),
+    )?;
+    let parameter_type = match kind.as_str() {
+        "f64" => ParameterType::F64,
+        "frame_count" => ParameterType::FrameCount,
+        _ => {
+            return Err(EarlyProjectReadError::new(
+                &format!("{path}.type"),
+                "early Voice Parameters support only f64 and frame_count",
+            ));
+        }
     };
-    if source.node.as_str() != nodes[0].key || source.port.as_str() != "audio" {
+    if optional(document, id, "constraints").is_some()
+        || optional(document, id, "default").is_some()
+    {
         return Err(EarlyProjectReadError::new(
-            &format!("{path}.outputs.audio.source"),
-            "Voice Output must reference the Sine audio Port",
+            path,
+            "Voice Parameter defaults and constraints are outside the early subset",
         ));
+    }
+    Ok(ParameterDefinition {
+        parameter_type,
+        name: optional(document, id, "name")
+            .map(|v| string(document, v, &format!("{path}.name")))
+            .transpose()?,
+        description: optional(document, id, "description")
+            .map(|v| string(document, v, &format!("{path}.description")))
+            .transpose()?,
+        unit: optional(document, id, "unit")
+            .map(|v| string(document, v, &format!("{path}.unit")))
+            .transpose()?,
+        constraints: Default::default(),
+        default: None,
+    })
+}
+
+fn validate_voice_node_parameters(
+    node: &PrimitiveNodeDefinition,
+    parameters: &BTreeMap<ParameterId, ParameterDefinition>,
+    path: &str,
+) -> Result<(), EarlyProjectReadError> {
+    for (name, binding) in &node.parameters {
+        let expected = match (node.operation.as_str(), name.as_str()) {
+            ("sine", "frequency_hz" | "amplitude" | "phase_cycles") | ("gain", "gain") => {
+                Some(ParameterType::F64)
+            }
+            ("sine", "frames") => Some(ParameterType::FrameCount),
+            ("mix_matrix", "matrix") => None,
+            _ => {
+                return Err(EarlyProjectReadError::new(
+                    &format!("{path}.parameters.{name}"),
+                    "unsupported Voice Operation Parameter",
+                ));
+            }
+        };
+        if let StaticBinding::Parameter(parameter) = binding {
+            let declared = parameters.get(parameter).ok_or_else(|| {
+                EarlyProjectReadError::new(
+                    &format!("{path}.parameters.{name}"),
+                    format!("unresolved Voice Graph Parameter `{parameter}`"),
+                )
+            })?;
+            if expected
+                .as_ref()
+                .is_none_or(|expected| !expected.same_type_as(&declared.parameter_type))
+            {
+                return Err(EarlyProjectReadError::new(
+                    &format!("{path}.parameters.{name}"),
+                    "Graph Parameter type is not supported at this Operation Parameter",
+                ));
+            }
+        } else if let StaticBinding::NoteField(field) = binding {
+            if expected
+                .as_ref()
+                .is_none_or(|expected| !expected.same_type_as(&field.parameter_type()))
+            {
+                return Err(EarlyProjectReadError::new(
+                    &format!("{path}.parameters.{name}"),
+                    "Note Field type does not match this Operation Parameter",
+                ));
+            }
+        }
     }
     Ok(())
 }
@@ -1446,6 +1504,7 @@ fn read_graph(
             document,
             node_member.value,
             &format!("{path}.nodes.{}", node_member.key),
+            false,
         )?;
         parsed_nodes.insert(node_id, node.into());
     }
@@ -1500,6 +1559,7 @@ fn read_early_node(
     document: &JsonDocument<'_>,
     id: JsonNodeId,
     path: &str,
+    allow_parameter_bindings: bool,
 ) -> Result<PrimitiveNodeDefinition, EarlyProjectReadError> {
     fields(
         document,
@@ -1553,6 +1613,7 @@ fn read_early_node(
             &value_path,
             &operation,
             &parameter.key,
+            allow_parameter_bindings,
         )?;
         node.parameters.insert(parameter_id, literal);
     }
@@ -1615,6 +1676,7 @@ fn read_early_parameter(
     path: &str,
     operation: &str,
     parameter: &str,
+    allow_parameter_bindings: bool,
 ) -> Result<StaticBinding, EarlyProjectReadError> {
     let allowed = match operation {
         "sine" => matches!(
@@ -1637,6 +1699,42 @@ fn read_early_parameter(
         required(document, id, "kind", path)?,
         &format!("{path}.kind"),
     )?;
+    if kind == "parameter" {
+        if !allow_parameter_bindings || operation == "mix_matrix" {
+            return Err(EarlyProjectReadError::new(
+                path,
+                "Graph Parameter references are supported only by early Voice scalar Parameters",
+            ));
+        }
+        fields(document, id, path, &["kind", "parameter"])?;
+        let parameter = string(
+            document,
+            required(document, id, "parameter", path)?,
+            &format!("{path}.parameter"),
+        )?;
+        return Ok(StaticBinding::Parameter(parse_id(
+            &parameter,
+            &format!("{path}.parameter"),
+        )?));
+    }
+    if kind == "note_field" {
+        if !allow_parameter_bindings || operation == "mix_matrix" {
+            return Err(EarlyProjectReadError::new(
+                path,
+                "Note Field bindings are supported only by early Voice scalar Parameters",
+            ));
+        }
+        fields(document, id, path, &["kind", "field"])?;
+        let field = string(
+            document,
+            required(document, id, "field", path)?,
+            &format!("{path}.field"),
+        )?;
+        return Ok(StaticBinding::NoteField(
+            NoteField::from_str(&field)
+                .map_err(|error| EarlyProjectReadError::new(&format!("{path}.field"), error))?,
+        ));
+    }
     if kind != "literal" {
         return Err(EarlyProjectReadError::new(
             path,

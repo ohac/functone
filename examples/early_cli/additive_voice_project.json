@@ -1,0 +1,279 @@
+{
+  "format_version": 1,
+  "metadata": {
+    "name": "Early Additive Voice Graph",
+    "description": "A note-following two-node sine layer through Gain and Mix; harmonic ratios await a Project parameter expression operation."
+  },
+  "settings": {
+    "sample_rate": 48000
+  },
+  "tunings": {
+    "twelve_tet": {
+      "kind": "equal_divisions",
+      "name": "12-TET A440",
+      "reference_hz": 440.0,
+      "reference_degree": "69",
+      "period_ratio": {
+        "kind": "rational",
+        "value": "2/1"
+      },
+      "divisions": 12
+    }
+  },
+  "tempo_maps": {
+    "main_tempo": {
+      "base_bpm": "120/1",
+      "changes": []
+    }
+  },
+  "sequences": {
+    "twinkle": {
+      "length": "4/1",
+      "notes": [
+        {
+          "id": "c4",
+          "start": "0/1",
+          "duration": "1/1",
+          "gate": "9/10",
+          "pitch": {
+            "kind": "degree",
+            "value": "60"
+          },
+          "amplitude": 0.16
+        },
+        {
+          "id": "e4",
+          "start": "1/1",
+          "duration": "1/1",
+          "gate": "9/10",
+          "pitch": {
+            "kind": "degree",
+            "value": "64"
+          },
+          "amplitude": 0.16
+        },
+        {
+          "id": "g4",
+          "start": "2/1",
+          "duration": "1/1",
+          "gate": "9/10",
+          "pitch": {
+            "kind": "degree",
+            "value": "67"
+          },
+          "amplitude": 0.16
+        },
+        {
+          "id": "c5",
+          "start": "3/1",
+          "duration": "1/1",
+          "gate": "9/10",
+          "pitch": {
+            "kind": "degree",
+            "value": "72"
+          },
+          "amplitude": 0.16
+        }
+      ]
+    }
+  },
+  "graphs": {
+    "main": {
+      "parameters": {},
+      "inputs": {},
+      "nodes": {
+        "melody": {
+          "kind": "sequence_renderer",
+          "mode": "per_note",
+          "sequence": {
+            "kind": "literal",
+            "value": "twinkle"
+          },
+          "tuning": {
+            "kind": "literal",
+            "value": "twelve_tet"
+          },
+          "tempo_map": {
+            "kind": "literal",
+            "value": "main_tempo"
+          },
+          "output_channels": {
+            "kind": "literal",
+            "value": 1
+          },
+          "voice": {
+            "graph": "sine_voice",
+            "output": "audio",
+            "arguments": {
+              "frequency_hz": {
+                "kind": "note_field",
+                "field": "frequency_hz"
+              },
+              "amplitude": {
+                "kind": "note_field",
+                "field": "amplitude"
+              },
+              "frames": {
+                "kind": "note_field",
+                "field": "gate_frames"
+              },
+              "envelope_attack_frames": {
+                "kind": "literal",
+                "value": "240"
+              },
+              "envelope_release_frames": {
+                "kind": "literal",
+                "value": "2400"
+              }
+            },
+            "inputs": {}
+          }
+        }
+      },
+      "outputs": {
+        "audio": {
+          "type": {
+            "kind": "audio"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "melody",
+            "port": "audio"
+          }
+        }
+      }
+    },
+    "sine_voice": {
+      "parameters": {
+        "frequency_hz": {
+          "type": {
+            "kind": "f64"
+          }
+        },
+        "amplitude": {
+          "type": {
+            "kind": "f64"
+          }
+        },
+        "frames": {
+          "type": {
+            "kind": "frame_count"
+          }
+        },
+        "envelope_attack_frames": {
+          "type": {
+            "kind": "frame_count"
+          }
+        },
+        "envelope_release_frames": {
+          "type": {
+            "kind": "frame_count"
+          }
+        }
+      },
+      "inputs": {},
+      "nodes": {
+        "main_tone": {
+          "kind": "primitive",
+          "op": "sine",
+          "parameters": {
+            "frequency_hz": {
+              "kind": "parameter",
+              "parameter": "frequency_hz"
+            },
+            "amplitude": {
+              "kind": "parameter",
+              "parameter": "amplitude"
+            },
+            "frames": {
+              "kind": "parameter",
+              "parameter": "frames"
+            }
+          },
+          "inputs": {}
+        },
+        "phase_layer": {
+          "kind": "primitive",
+          "op": "sine",
+          "parameters": {
+            "frequency_hz": {
+              "kind": "literal",
+              "value": 660.0
+            },
+            "amplitude": {
+              "kind": "literal",
+              "value": 0.08
+            },
+            "frames": {
+              "kind": "parameter",
+              "parameter": "frames"
+            },
+            "phase_cycles": {
+              "kind": "literal",
+              "value": 0.25
+            }
+          },
+          "inputs": {}
+        },
+        "layer_gain": {
+          "kind": "primitive",
+          "op": "gain",
+          "parameters": {
+            "gain": {
+              "kind": "literal",
+              "value": 0.5
+            }
+          },
+          "inputs": {
+            "audio": {
+              "kind": "node_output",
+              "node": "phase_layer",
+              "port": "audio"
+            }
+          }
+        },
+        "sum": {
+          "kind": "primitive",
+          "op": "mix_matrix",
+          "parameters": {
+            "matrix": {
+              "kind": "literal",
+              "value": [
+                [
+                  1.0,
+                  1.0
+                ]
+              ]
+            }
+          },
+          "inputs": {
+            "audio": [
+              {
+                "kind": "node_output",
+                "node": "main_tone",
+                "port": "audio"
+              },
+              {
+                "kind": "node_output",
+                "node": "layer_gain",
+                "port": "audio"
+              }
+            ]
+          }
+        }
+      },
+      "outputs": {
+        "audio": {
+          "type": {
+            "kind": "audio"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "sum",
+            "port": "audio"
+          }
+        }
+      }
+    }
+  }
+}

@@ -16,7 +16,7 @@ needed. They are not silently marked complete.
 | E2 — Early Graph Coverage | Render connected Sine, Gain, and Mix Graphs through the native CLI | Complete |
 | E3a — Minimal Sequence Rendering | Render a Project v1 fixed-tempo Sine Sequence to PCM24 WAV | Complete |
 | E3b — Polyphony and Envelope | Render overlapping Notes, rests, and explicit Sine Voice Attack/Release envelopes | Complete |
-| E3c — Voice Graph Integration | Broaden Project Voice Graph execution where needed | Planned |
+| E3c — Voice Graph Integration | Render per-Note multi-Node Sine/Gain/Mix Voice Graphs through the Sequence Runtime | Complete |
 | E3d — Sequence Composition | Add Sequence composition based on user workflows | Planned |
 | DSP Suite Integration | After E3d, integrate the DSP suite developed on [`feat/dsp-suite-on-main`](https://github.com/ohac/functone/tree/feat/dsp-suite-on-main) into `main` for Early CLI and Voice Graph use | Planned |
 | E4 — Early CLI Integration and Stabilization | Improve user-facing errors, validation, compatibility, and packaging based on E1–E3 use | Planned |
@@ -49,10 +49,11 @@ DSP Sine operation, and PCM24 encoder. The scale and four-bar Ode to Joy
 fixtures demonstrate pitch, rational beat timing, dotted duration, and WAV
 output. E3b reuses the Sequence Runtime's polyphonic voice mixing and the DSP
 Envelope/ControlGain operations for explicit frame-domain Attack/Release on
-the early Sine Voice, including tails after Note Gates. Twinkle with original
-chord backing is the representative project. E3c and E3d remain planned and
-may be narrowed or combined based on use. H.3g.8b.2 Step 3 and F-H3G8A-01
-remain paused/Open.
+the early Sine Voice, including tails after Note Gates. E3c extends that path
+to per-Note multi-Node Sine/Gain/Mix Voice Graphs with Graph Parameter and
+NoteField resolution; the additive voice and Bach excerpt are representative
+projects. Harmonic-ratio expressions and general Control graphs remain
+deferred. E3d is next. H.3g.8b.2 Step 3 and F-H3G8A-01 remain paused/Open.
 
 ### Reclassification of the former H/M5 plan
 

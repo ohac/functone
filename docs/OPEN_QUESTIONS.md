@@ -4,22 +4,29 @@
 
 E0 approved the Early CLI priority; E1's narrow Project v1 Sine render, E2's
 connected Sine/Gain/Mix Graph render, and E3a's fixed-tempo Sine Sequence
-render are complete; E3b is next. Completion of
+render, E3b polyphony/envelopes, and E3c multi-Node Voice Graph rendering are
+complete; E3d Sequence Composition is next. Completion of
 H.3g/H.3/M5.1 is not a gate. The older
 H/M5 questions below are retained as deferred design and implementation work,
 not as prerequisites. E1 is recorded in [`EARLY_CLI.md`](EARLY_CLI.md).
 H.3g.8b.2 Step 3 Allocation Verification remains paused, and F-H3G8A-01
 remains Open.
 
-E1/E2 choices to revisit only when feature use requires them:
+Early CLI choices to revisit only when feature use requires them:
 - The bounded `EarlyGraphProject` projection versus a complete Project Root
   and general Reader API.
 - The temporary 8,000,000-frame per-Sine and 16,000,000 aggregate
   channel-frame bounds, including resource-limit reporting.
-- Which additional Graph operations and bindings users need first in E3/E4.
-- Whether E3b polyphony/envelopes, E3c broader Voice Graph support, and E3d
-  Sequence composition should remain separate milestones after evaluating
-  real use of the E3a Sine Voice path.
+- Which additional Graph operations and bindings users need first for E3d/E4
+  and the planned DSP Suite Integration.
+- Which Sequence composition workflows should guide E3d, including whether
+  users need multiple Sequences, parts, or shared Voice Graphs first.
+- Whether Project v1 or the Operation Catalog should add a bounded expression
+  for Note-frequency ratios, enabling transposing harmonic series without a
+  CLI-only expression language.
+- Whether the temporary paired `envelope_attack_frames` and
+  `envelope_release_frames` Voice arguments should remain as compatibility
+  support after a Project-level Voice Graph Control/Envelope path is defined.
 - Whether the later CLI should offer `project info` and `project validate`
   commands after their underlying contracts become useful.
 - How and when paused H.3g.8 measurement work provides value; it does not gate
@@ -306,6 +313,16 @@ Envelope and ControlGain. Gate ends at the authored Note Gate, Release is a
 positioned tail, and the output extent includes its zero endpoint. This does
 not define a general Project Format envelope field or complete Voice Graph
 semantics. See `EARLY_CLI.md` and `DECISIONS.md`. General per-note Control
-bindings and arbitrary Voice Graph expansion remain open for E3c.
+bindings and arbitrary Voice Graph expansion were then open for E3c.
+
+Resolved for E3c's limited per-Note Voice Graph path: the CLI resolves literal
+and NoteField Voice Arguments into typed Graph Parameters, lowers mono Sine,
+Gain and one-row Mix Nodes through the existing DSP AudioGraph, preserves
+ordered inputs/fan-out, and uses Runtime connection/cycle checks. Existing
+E3b paired envelope arguments still wrap the lowered graph and retain Release
+tails. This does not resolve general Control Graph semantics, arbitrary
+operations/bindings, or frequency-ratio expressions. E3d is next; DSP Suite
+Integration remains planned after E3d and before E4. H.3g.8b.2 Step 3 and
+F-H3G8A-01 remain paused/Open.
 
 M0 may propose toolchain/CI/dependency choices, documenting rationale. Do not block infrastructure on later DSP questions. If an M0 choice affects public API or later numeric semantics, defer it.
