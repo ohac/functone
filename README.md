@@ -497,8 +497,22 @@ nix run . -- info /tmp/functone-bach-invention.wav --json
 The remaining Reader is a restricted CLI projection. Multiple Tuning/Tempo
 Maps, Graph Instances, Graph Inputs, arbitrary Operations/Bindings, complete
 Target semantics, and WASI/browser Project CLI execution remain unsupported.
-DSP Suite Integration is planned before E4. Allocation Verification remains
-paused and F-H3G8A-01 remains Open.
+The D1–D2 DSP Suite Runtime merge is complete; the Early CLI adds only the
+`harmonic_stack` Project Operation so far. Render the direct A440 source and
+the same Bach Prelude notes with a HarmonicStack Voice:
+
+```sh
+nix run . -- project render \
+  examples/early_cli/harmonic_stack_project.json \
+  --graph main --output audio -o /tmp/functone-harmonic-stack.wav
+nix run . -- project render \
+  examples/early_cli/harmonic_stack_voice_project.json \
+  --graph main --output audio -o /tmp/functone-harmonic-stack-voice.wav
+```
+
+Other DSP Suite Operations, preset/GM CLI access, and effect preset selection
+remain for D3. Allocation Verification remains paused and F-H3G8A-01 remains
+Open.
 
 ## Nix CLI package
 

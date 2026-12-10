@@ -1,5 +1,5 @@
 use functone_core::{PcmFormat, Sample, SampleRate, encode_wav};
-use functone_dsp::{AudioGraph, AudioOp, GraphError, SineSpec};
+use functone_dsp::{AudioGraph, AudioOp, GraphError, HarmonicStackSpec, SineSpec};
 use functone_project::{
     JsonLimits,
     model::{
@@ -18,6 +18,8 @@ pub(crate) const MAX_EARLY_SINE_FRAMES: u64 = 8_000_000;
 pub(crate) const MAX_EARLY_GRAPH_SAMPLES: u64 = 16_000_000;
 /// Temporary limit bounding Runtime connection insertion and cycle checks.
 pub(crate) const MAX_EARLY_GRAPH_CONNECTIONS: usize = 256;
+/// Bound harmonic partial evaluations in one Project render.
+pub(crate) const MAX_EARLY_HARMONIC_PARTIAL_FRAMES: u64 = 32_000_000;
 
 pub(crate) fn render_file(
     input_path: &str,
@@ -240,6 +242,15 @@ pub(crate) fn lower_primitive(
             }
             Ok((AudioOp::Sine(lower_sine(node, rate)?), Vec::new()))
         }
+        "harmonic_stack" => {
+            if !node.inputs.is_empty() {
+                return Err("HarmonicStack does not accept input bindings".into());
+            }
+            Ok((
+                AudioOp::HarmonicStack(lower_harmonic_stack(node, rate)?),
+                Vec::new(),
+            ))
+        }
         "gain" => {
             let gain = f64_parameter(node, "gain")?.unwrap_or(1.0);
             let gain = checked_sample(gain, "gain.gain")?;
@@ -316,7 +327,10 @@ fn validate_node_output(
             reference.node, reference.port
         ));
     }
-    if !matches!(primitive.operation.as_str(), "sine" | "gain" | "mix_matrix") {
+    if !matches!(
+        primitive.operation.as_str(),
+        "sine" | "harmonic_stack" | "gain" | "mix_matrix"
+    ) {
         return Err(format!(
             "unsupported source Operation `{}`",
             primitive.operation
@@ -363,7 +377,7 @@ fn matrix_parameter(node: &PrimitiveNodeDefinition) -> Result<Vec<Vec<Sample>>, 
         .collect()
 }
 
-fn checked_sample(value: f64, path: &str) -> Result<Sample, String> {
+pub(crate) fn checked_sample(value: f64, path: &str) -> Result<Sample, String> {
     let scaled = value * functone_core::Q28_SCALE as f64;
     let rounded = scaled.round_ties_even();
     if !value.is_finite()
@@ -378,6 +392,7 @@ fn checked_sample(value: f64, path: &str) -> Result<Sample, String> {
 
 fn resolve_dimensions(nodes: &[LoweredNode]) -> Result<BTreeMap<NodeId, (u64, usize)>, String> {
     let mut dimensions = BTreeMap::new();
+    let mut harmonic_work = 0_u64;
     while dimensions.len() < nodes.len() {
         let before = dimensions.len();
         for node in nodes {
@@ -391,6 +406,22 @@ fn resolve_dimensions(nodes: &[LoweredNode]) -> Result<BTreeMap<NodeId, (u64, us
             }
             let (frames, channels) = match &node.operation {
                 AudioOp::Sine(spec) => (spec.frames.get(), 1),
+                AudioOp::HarmonicStack(spec) => {
+                    harmonic_work = harmonic_work
+                        .checked_add(
+                            spec.frames
+                                .get()
+                                .checked_mul(spec.partials as u64)
+                                .ok_or("HarmonicStack work estimate overflow")?,
+                        )
+                        .ok_or("HarmonicStack work estimate overflow")?;
+                    if harmonic_work > MAX_EARLY_HARMONIC_PARTIAL_FRAMES {
+                        return Err(format!(
+                            "Graph exceeds the Early CLI limit of {MAX_EARLY_HARMONIC_PARTIAL_FRAMES} HarmonicStack partial-frames"
+                        ));
+                    }
+                    (spec.frames.get(), 1)
+                }
                 AudioOp::Gain(_) => dimensions[&node.inputs[0].node],
                 AudioOp::Mix { matrix } => {
                     let frames = node
@@ -469,6 +500,83 @@ fn lower_sine(node: &PrimitiveNodeDefinition, rate: SampleRate) -> Result<SineSp
         frames: functone_core::FrameCount::new(frames),
         sample_rate: rate,
         phase_cycles,
+    })
+}
+
+fn lower_harmonic_stack(
+    node: &PrimitiveNodeDefinition,
+    rate: SampleRate,
+) -> Result<HarmonicStackSpec, String> {
+    const PARAMS: [&str; 7] = [
+        "frequency_hz",
+        "partials",
+        "rolloff",
+        "decay_rate_per_second",
+        "amplitude",
+        "phase_cycles",
+        "frames",
+    ];
+    for key in node.parameters.keys() {
+        if !PARAMS.contains(&key.as_str()) {
+            return Err(format!("unsupported HarmonicStack Parameter `{key}`"));
+        }
+    }
+    let frequency_hz = f64_parameter(node, "frequency_hz")?
+        .ok_or("required HarmonicStack Parameter `frequency_hz` is missing")?;
+    if !frequency_hz.is_finite() || frequency_hz <= 0.0 || frequency_hz >= rate.get() as f64 / 2.0 {
+        return Err("harmonic_stack.frequency_hz must be finite and in (0, Nyquist)".into());
+    }
+    let partials = match literal(node, "partials")? {
+        Some(TypedLiteral::U32(value)) if (1..=64).contains(value) => *value,
+        Some(TypedLiteral::U32(_)) => {
+            return Err("harmonic_stack.partials must be in 1..=64".into());
+        }
+        Some(_) => return Err("harmonic_stack.partials must be a u32 literal".into()),
+        None => return Err("required HarmonicStack Parameter `partials` is missing".into()),
+    };
+    let rolloff = f64_parameter(node, "rolloff")?
+        .ok_or("required HarmonicStack Parameter `rolloff` is missing")?;
+    if !rolloff.is_finite() || rolloff < 0.0 {
+        return Err("harmonic_stack.rolloff must be finite and nonnegative".into());
+    }
+    let decay_rate_per_second = f64_parameter(node, "decay_rate_per_second")?
+        .ok_or("required HarmonicStack Parameter `decay_rate_per_second` is missing")?;
+    if !decay_rate_per_second.is_finite() || decay_rate_per_second < 0.0 {
+        return Err("harmonic_stack.decay_rate_per_second must be finite and nonnegative".into());
+    }
+    let amplitude = f64_parameter(node, "amplitude")?
+        .ok_or("required HarmonicStack Parameter `amplitude` is missing")?;
+    let amplitude = checked_sample(amplitude, "harmonic_stack.amplitude")?;
+    let phase_cycles = f64_parameter(node, "phase_cycles")?
+        .ok_or("required HarmonicStack Parameter `phase_cycles` is missing")?;
+    if !phase_cycles.is_finite() {
+        return Err("harmonic_stack.phase_cycles must be finite".into());
+    }
+    let frames = frame_count_parameter(node, "frames")?
+        .ok_or("required HarmonicStack Parameter `frames` is missing")?;
+    if frames > MAX_EARLY_SINE_FRAMES {
+        return Err(format!(
+            "harmonic_stack.frames exceeds the Early CLI limit of {MAX_EARLY_SINE_FRAMES}"
+        ));
+    }
+    let work = frames
+        .checked_mul(u64::from(partials))
+        .ok_or("HarmonicStack work estimate overflow")?;
+    if work > MAX_EARLY_HARMONIC_PARTIAL_FRAMES {
+        return Err(format!(
+            "HarmonicStack exceeds the Early CLI limit of {MAX_EARLY_HARMONIC_PARTIAL_FRAMES} partial-frames"
+        ));
+    }
+    let partials = usize::try_from(partials).map_err(|_| "HarmonicStack partial count overflow")?;
+    Ok(HarmonicStackSpec {
+        frequency_hz,
+        partials,
+        rolloff,
+        decay_rate_per_second,
+        amplitude,
+        phase_cycles,
+        frames: functone_core::FrameCount::new(frames),
+        sample_rate: rate,
     })
 }
 

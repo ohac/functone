@@ -18,7 +18,8 @@ needed. They are not silently marked complete.
 | E3b — Polyphony and Envelope | Render overlapping Notes, rests, and explicit Sine Voice Attack/Release envelopes | Complete |
 | E3c — Voice Graph Integration | Render per-Note multi-Node Sine/Gain/Mix Voice Graphs through the Sequence Runtime | Complete |
 | E3d — Sequence Composition | Compose multiple Sequences, Renderers, and Voice Graphs through existing Runtime graphs | Complete |
-| DSP Suite Integration | After E3d, integrate the DSP suite developed on [`feat/dsp-suite-on-main`](https://github.com/ohac/functone/tree/feat/dsp-suite-on-main) into `main` for Early CLI and Voice Graph use | Planned |
+| DSP Suite Integration — D1–D2 | Merge the DSP runtime and analysis history, then connect HarmonicStack from Project v1 through Voice Graph rendering | Complete |
+| D3 — Parameter Collection and Preset Integration | Add stable preset/GM selection and access from Project and CLI | Planned |
 | E4 — Early CLI Integration and Stabilization | Improve user-facing errors, validation, compatibility, and packaging based on E1–E3 use | Planned |
 
 DSP Suite Integration is planned after E3d and before E4. Its purpose is to
@@ -27,8 +28,8 @@ and presets into `main` so they can be used by the Early CLI and Voice Graphs.
 At E3d completion, compare the then-current `main` with
 [`feat/dsp-suite-on-main`](https://github.com/ohac/functone/tree/feat/dsp-suite-on-main)
 and decide the integration scope, Git integration method, and connections to
-the Project Reader, lowering, and Operation Catalog. No branch integration or
-code migration is authorized by this roadmap note alone.
+the Project Reader, lowering, and Operation Catalog. That planning item is
+complete; D1–D2 performed the separately authorized merge and vertical slice.
 
 E1 deliberately accepts only the documented subset in
 [`EARLY_CLI.md`](EARLY_CLI.md). It uses Project Format v1 and rejects
@@ -58,8 +59,13 @@ Renderers, Sequence Instance expansion, shared and distinct Voice Graphs, and
 Mono-to-Stereo Mix Matrix composition. The multi-part and Bach Invention
 fixtures exercise these paths. General Project validation, unrestricted
 hierarchy expansion, and arbitrary Voice behavior remain deferred. E3d is
-complete. DSP Suite Integration remains planned before E4. H.3g.8b.2 Step 3
-and F-H3G8A-01 remain paused/Open.
+complete. D1–D2 merged the DSP Suite history into the integration branch and
+connected HarmonicStack to direct Graph and per-Note Voice Graph rendering
+through the existing AudioGraph and Sequence Runtime. DSP Runtime support is
+broader than Early CLI support: other DSP Suite Operations remain unavailable
+from Project JSON, while typed presets and GM synthesis names are retained for
+D3. D3 is planned before E4. H.3g.8b.2 Step 3 and F-H3G8A-01 remain
+paused/Open.
 
 ### Reclassification of the former H/M5 plan
 

@@ -329,3 +329,19 @@ planned after E3d and before E4. H.3g.8b.2 Step 3 and F-H3G8A-01 remain
 paused/Open.
 
 M0 may propose toolchain/CI/dependency choices, documenting rationale. Do not block infrastructure on later DSP questions. If an M0 choice affects public API or later numeric semantics, defer it.
+
+## DSP Suite integration status
+
+Resolved for D1–D2: merge `feat/dsp-suite-on-main` with its history on an
+integration branch; retain `functone-analysis` and the typed Rust preset APIs;
+expose HarmonicStack as the first Early CLI DSP Suite Operation through the
+existing Graph and Voice Graph lowerers. The Runtime's other DSP Suite
+operations remain unavailable through Project JSON. D3 must decide stable
+IDs and Project/CLI access for instrument/effect presets, GM1 names and
+percussion entries, and version pinning. KarplusStrong Project support is
+also still open; its explicit seed and parameter validation need a Project
+contract before exposure. The Early CLI's 32,000,000 HarmonicStack
+partial-frame work cap is provisional and can be revisited with evidence.
+
+H.3g.8b.2 Step 3 Allocation Verification remains paused. F-H3G8A-01 remains
+Open and is not an Early CLI or D1–D2 completion dependency.

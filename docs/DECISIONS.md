@@ -1969,3 +1969,35 @@
 - E3d is complete. DSP Suite Integration is planned after E3d and before E4;
   no branch integration is performed by this decision. H.3g.8b.2 Step 3
   remains paused and F-H3G8A-01 remains Open.
+
+## D1–D2 — DSP Suite Runtime and Project integration
+
+- The approved `feat/dsp-suite-on-main` history is integrated by a normal
+  merge into `integration/dsp-suite`; preserve all 70 source-branch commits,
+  the main default-members policy, the measurement tool workspace member, and
+  the added `functone-analysis` member.
+- D1 Runtime integration and D2 Project/CLI integration form one vertical
+  slice. The first Project-facing DSP Suite Operation is `harmonic_stack`.
+  Its direct Graph and Voice Graph paths use the ordinary `AudioOp` and
+  `AudioGraph` lowering; the Sequence Renderer itself remains instrument
+  agnostic.
+- The Early CLI HarmonicStack contract requires seven parameters:
+  `frequency_hz` (`f64`), `partials` (`u32`, literal 1–64), `rolloff`
+  (`f64`), `decay_rate_per_second` (`f64`), `amplitude` (`f64`, checked
+  Q4.28), `phase_cycles` (`f64`), and `frames` (`frame_count`). Sample rate
+  is injected from Project settings. Only frequency, amplitude, and frames
+  accept the limited Voice Graph bindings. The early work bound is 32,000,000
+  partial-frames per rendered Project, in addition to the existing frame and
+  Graph limits.
+- Runtime's broader DSP Suite Operation set is not implicitly Project/CLI
+  supported. KarplusStrong, the remaining DSP Operations, preset/GM selection,
+  and effects remain deferred until their Project contracts and access path
+  are added. Existing typed preset APIs and GM-name synthesis helpers remain
+  available to Rust callers; GM names do not assert standard sound-set audio
+  compatibility. D3 owns stable preset selection and listing.
+- Runtime floating-point harmonic summation remains classified Pure, then
+  quantizes each output sample through the existing Q4.28 boundary. The
+  Project adapter validates finite/range/representability conditions and
+  does not weaken Exact/Pure/Impure, Render Key, or cache behavior.
+- D1–D2 completion does not advance H.3g.8b.2 Step 3; F-H3G8A-01 remains
+  Open. D3 — Parameter Collection and Preset Integration — precedes E4.

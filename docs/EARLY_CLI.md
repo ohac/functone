@@ -444,3 +444,55 @@ remain unsupported. Sequence Instance expansion is currently implemented in
 the CLI projection; it does not complete the general Project Resolver or
 Serializer. DSP Suite Integration remains the next planned milestone before
 E4. H.3g.8b.2 Step 3 remains paused and F-H3G8A-01 remains Open.
+
+## DSP Suite Runtime and Project integration (D1–D2)
+
+The DSP Suite branch has been merged with its 70-commit development history.
+The existing Runtime now contains its added synthesis and processing
+operations, typed source/effect presets, GM-name synthesis helpers, and the
+`functone-analysis` workspace crate. Runtime availability does not imply
+Project or CLI support: the bounded Early CLI still accepts only its existing
+E1–E3d subset plus `harmonic_stack`. All other DSP Suite Operations remain
+explicitly unsupported by the Project reader/lowerer, and preset selection,
+GM instrument/drum selection, and effect presets are deferred to D3.
+
+`harmonic_stack` is a mono Pure DSP operation that sums harmonic partials.
+Its Project subset requires literal `partials` (`u32`, 1–64), `rolloff`,
+`decay_rate_per_second`, and `phase_cycles`; `frequency_hz`, `amplitude`, and
+`frames` may be supplied by Voice Graph Parameters/NoteFields. Project
+`amplitude` is checked and quantized at the Q4.28 boundary. Project sample
+rate is injected. The same ordinary operation lowering is used for a direct
+Graph and a per-Note Voice Graph, so the base pitch follows each Note without
+Sequence Renderer-specific instrument code.
+
+The reader and lowerer cap one node at 8,000,000 frames, partial count at 64,
+and total HarmonicStack work at 32,000,000 partial-frames per Project render.
+These are temporary Early CLI resource limits, not Project Format limits.
+The Runtime's analytic f64 partial calculation is classified Pure and each
+output is quantized once to Q4.28. The `harmonic_stack_project.json` fixture
+renders one second of 12-partial A440; `harmonic_stack_voice_project.json`
+keeps the Bach Prelude fixture's note data and changes the Voice Graph to a
+12-partial HarmonicStack. Both use the standard command:
+
+```sh
+nix run . -- project render \
+  examples/early_cli/harmonic_stack_project.json \
+  --graph main --output audio -o /tmp/functone-harmonic-stack.wav
+nix run . -- project render \
+  examples/early_cli/harmonic_stack_voice_project.json \
+  --graph main --output audio -o /tmp/functone-harmonic-stack-voice.wav
+```
+
+KarplusStrong remains available in the DSP Runtime but is not exposed through
+the Project CLI in D1–D2. Its seeded excitation and operation-specific
+validation should be added as a separate Project contract if requested.
+Typed preset APIs remain intact; stable preset IDs, preset/GM listing and
+selection, and shared CLI access paths are D3 work. The GM names identify
+Functone's own synthesis presets and do not promise acoustic compatibility
+with a standard sound set. Existing DSP source references and licenses are
+retained in the merged modules and preset documentation.
+
+D0 is complete, and D1–D2 is complete after Runtime regression checks and the
+HarmonicStack Project-to-WAV vertical slice. D3 — Parameter Collection and
+Preset Integration — is next before E4. Allocation Verification remains
+paused; H.3g.8b.2 Step 3 is not advanced and F-H3G8A-01 remains Open.

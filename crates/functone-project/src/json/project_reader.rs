@@ -1780,11 +1780,12 @@ fn read_early_voice_parameter(
     )?;
     let parameter_type = match kind.as_str() {
         "f64" => ParameterType::F64,
+        "u32" => ParameterType::U32,
         "frame_count" => ParameterType::FrameCount,
         _ => {
             return Err(EarlyProjectReadError::new(
                 &format!("{path}.type"),
-                "early Voice Parameters support only f64 and frame_count",
+                "early Voice Parameters support only f64, u32, and frame_count",
             ));
         }
     };
@@ -1823,6 +1824,12 @@ fn validate_voice_node_parameters(
                 Some(ParameterType::F64)
             }
             ("sine", "frames") => Some(ParameterType::FrameCount),
+            (
+                "harmonic_stack",
+                "frequency_hz" | "rolloff" | "decay_rate_per_second" | "amplitude" | "phase_cycles",
+            ) => Some(ParameterType::F64),
+            ("harmonic_stack", "partials") => Some(ParameterType::U32),
+            ("harmonic_stack", "frames") => Some(ParameterType::FrameCount),
             ("mix_matrix", "matrix") => None,
             _ => {
                 return Err(EarlyProjectReadError::new(
@@ -2112,7 +2119,10 @@ fn read_early_node(
         required(document, id, "op", path)?,
         &format!("{path}.op"),
     )?;
-    if !matches!(operation.as_str(), "sine" | "gain" | "mix_matrix") {
+    if !matches!(
+        operation.as_str(),
+        "sine" | "harmonic_stack" | "gain" | "mix_matrix"
+    ) {
         return Err(EarlyProjectReadError::new(
             &format!("{path}.op"),
             format!("unsupported Operation `{operation}`"),
@@ -2151,6 +2161,19 @@ fn read_early_node(
             require_parameter(&node, "frequency_hz", path)?;
             require_parameter(&node, "frames", path)?;
         }
+        "harmonic_stack" => {
+            for name in [
+                "frequency_hz",
+                "partials",
+                "rolloff",
+                "decay_rate_per_second",
+                "amplitude",
+                "phase_cycles",
+                "frames",
+            ] {
+                require_parameter(&node, name, path)?;
+            }
+        }
         "gain" => {}
         "mix_matrix" => require_parameter(&node, "matrix", path)?,
         other => {
@@ -2163,7 +2186,7 @@ fn read_early_node(
     if let Some(inputs_id) = optional(document, id, "inputs") {
         let inputs = object(document, inputs_id, &format!("{path}.inputs"))?;
         for input in inputs {
-            if input.key != "audio" || operation == "sine" {
+            if input.key != "audio" || matches!(operation.as_str(), "sine" | "harmonic_stack") {
                 return Err(EarlyProjectReadError::new(
                     &format!("{path}.inputs.{}", input.key),
                     format!("unsupported `{}` input for `{operation}`", input.key),
@@ -2212,6 +2235,16 @@ fn read_early_parameter(
             parameter,
             "frequency_hz" | "amplitude" | "frames" | "phase_cycles"
         ),
+        "harmonic_stack" => matches!(
+            parameter,
+            "frequency_hz"
+                | "partials"
+                | "rolloff"
+                | "decay_rate_per_second"
+                | "amplitude"
+                | "phase_cycles"
+                | "frames"
+        ),
         "gain" => parameter == "gain",
         "mix_matrix" => parameter == "matrix",
         _ => false,
@@ -2229,7 +2262,11 @@ fn read_early_parameter(
         &format!("{path}.kind"),
     )?;
     if kind == "parameter" {
-        if !allow_parameter_bindings || operation == "mix_matrix" {
+        if !allow_parameter_bindings
+            || operation == "mix_matrix"
+            || (operation == "harmonic_stack"
+                && !matches!(parameter, "frequency_hz" | "amplitude" | "frames"))
+        {
             return Err(EarlyProjectReadError::new(
                 path,
                 "Graph Parameter references are supported only by early Voice scalar Parameters",
@@ -2247,7 +2284,11 @@ fn read_early_parameter(
         )?));
     }
     if kind == "note_field" {
-        if !allow_parameter_bindings || operation == "mix_matrix" {
+        if !allow_parameter_bindings
+            || operation == "mix_matrix"
+            || (operation == "harmonic_stack"
+                && !matches!(parameter, "frequency_hz" | "amplitude" | "frames"))
+        {
             return Err(EarlyProjectReadError::new(
                 path,
                 "Note Field bindings are supported only by early Voice scalar Parameters",
@@ -2278,11 +2319,14 @@ fn read_early_parameter(
     }
     let value_id = required(document, id, "value", path)?;
     let value = match (operation, parameter) {
-        ("sine", "frames") => {
+        ("sine" | "harmonic_stack", "frames") => {
             let text = string(document, value_id, &format!("{path}.value"))?;
             let frames = parse_u64_decimal(&text)
                 .map_err(|e| EarlyProjectReadError::new(&format!("{path}.value"), e))?;
             TypedLiteral::FrameCount(frames)
+        }
+        ("harmonic_stack", "partials") => {
+            TypedLiteral::U32(u32_number(document, value_id, &format!("{path}.value"))?)
         }
         ("mix_matrix", "matrix") => {
             let rows = array(document, value_id, &format!("{path}.value"))?;

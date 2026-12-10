@@ -1,0 +1,710 @@
+{
+  "format_version": 1,
+  "metadata": {
+    "name": "Bach Prelude in C, BWV 846 with HarmonicStack Voice",
+    "description": "Same four-bar upper-staff note sequence as bach_prelude_846_project.json; only the Voice Graph is replaced with HarmonicStack."
+  },
+  "settings": {
+    "sample_rate": 48000
+  },
+  "tunings": {
+    "twelve_tet": {
+      "kind": "equal_divisions",
+      "name": "12-TET A440",
+      "reference_hz": 440.0,
+      "reference_degree": "69",
+      "period_ratio": {
+        "kind": "rational",
+        "value": "2/1"
+      },
+      "divisions": 12
+    }
+  },
+  "tempo_maps": {
+    "main_tempo": {
+      "base_bpm": "120/1",
+      "changes": []
+    }
+  },
+  "sequences": {
+    "twinkle": {
+      "length": "16/1",
+      "notes": [
+        {
+          "id": "b1_n3",
+          "start": "2/4",
+          "duration": "1/4",
+          "gate": "9/40",
+          "pitch": {
+            "kind": "degree",
+            "value": "55"
+          },
+          "amplitude": 0.12
+        },
+        {
+          "id": "b1_n4",
+          "start": "3/4",
+          "duration": "1/4",
+          "gate": "9/40",
+          "pitch": {
+            "kind": "degree",
+            "value": "60"
+          },
+          "amplitude": 0.12
+        },
+        {
+          "id": "b1_n5",
+          "start": "4/4",
+          "duration": "1/4",
+          "gate": "9/40",
+          "pitch": {
+            "kind": "degree",
+            "value": "64"
+          },
+          "amplitude": 0.12
+        },
+        {
+          "id": "b1_n6",
+          "start": "5/4",
+          "duration": "1/4",
+          "gate": "9/40",
+          "pitch": {
+            "kind": "degree",
+            "value": "55"
+          },
+          "amplitude": 0.12
+        },
+        {
+          "id": "b1_n7",
+          "start": "6/4",
+          "duration": "1/4",
+          "gate": "9/40",
+          "pitch": {
+            "kind": "degree",
+            "value": "60"
+          },
+          "amplitude": 0.12
+        },
+        {
+          "id": "b1_n8",
+          "start": "7/4",
+          "duration": "1/4",
+          "gate": "9/40",
+          "pitch": {
+            "kind": "degree",
+            "value": "64"
+          },
+          "amplitude": 0.12
+        },
+        {
+          "id": "b1_n11",
+          "start": "10/4",
+          "duration": "1/4",
+          "gate": "9/40",
+          "pitch": {
+            "kind": "degree",
+            "value": "55"
+          },
+          "amplitude": 0.12
+        },
+        {
+          "id": "b1_n12",
+          "start": "11/4",
+          "duration": "1/4",
+          "gate": "9/40",
+          "pitch": {
+            "kind": "degree",
+            "value": "60"
+          },
+          "amplitude": 0.12
+        },
+        {
+          "id": "b1_n13",
+          "start": "12/4",
+          "duration": "1/4",
+          "gate": "9/40",
+          "pitch": {
+            "kind": "degree",
+            "value": "64"
+          },
+          "amplitude": 0.12
+        },
+        {
+          "id": "b1_n14",
+          "start": "13/4",
+          "duration": "1/4",
+          "gate": "9/40",
+          "pitch": {
+            "kind": "degree",
+            "value": "55"
+          },
+          "amplitude": 0.12
+        },
+        {
+          "id": "b1_n15",
+          "start": "14/4",
+          "duration": "1/4",
+          "gate": "9/40",
+          "pitch": {
+            "kind": "degree",
+            "value": "60"
+          },
+          "amplitude": 0.12
+        },
+        {
+          "id": "b1_n16",
+          "start": "15/4",
+          "duration": "1/4",
+          "gate": "9/40",
+          "pitch": {
+            "kind": "degree",
+            "value": "64"
+          },
+          "amplitude": 0.12
+        },
+        {
+          "id": "b2_n3",
+          "start": "18/4",
+          "duration": "1/4",
+          "gate": "9/40",
+          "pitch": {
+            "kind": "degree",
+            "value": "57"
+          },
+          "amplitude": 0.12
+        },
+        {
+          "id": "b2_n4",
+          "start": "19/4",
+          "duration": "1/4",
+          "gate": "9/40",
+          "pitch": {
+            "kind": "degree",
+            "value": "62"
+          },
+          "amplitude": 0.12
+        },
+        {
+          "id": "b2_n5",
+          "start": "20/4",
+          "duration": "1/4",
+          "gate": "9/40",
+          "pitch": {
+            "kind": "degree",
+            "value": "65"
+          },
+          "amplitude": 0.12
+        },
+        {
+          "id": "b2_n6",
+          "start": "21/4",
+          "duration": "1/4",
+          "gate": "9/40",
+          "pitch": {
+            "kind": "degree",
+            "value": "57"
+          },
+          "amplitude": 0.12
+        },
+        {
+          "id": "b2_n7",
+          "start": "22/4",
+          "duration": "1/4",
+          "gate": "9/40",
+          "pitch": {
+            "kind": "degree",
+            "value": "62"
+          },
+          "amplitude": 0.12
+        },
+        {
+          "id": "b2_n8",
+          "start": "23/4",
+          "duration": "1/4",
+          "gate": "9/40",
+          "pitch": {
+            "kind": "degree",
+            "value": "65"
+          },
+          "amplitude": 0.12
+        },
+        {
+          "id": "b2_n11",
+          "start": "26/4",
+          "duration": "1/4",
+          "gate": "9/40",
+          "pitch": {
+            "kind": "degree",
+            "value": "57"
+          },
+          "amplitude": 0.12
+        },
+        {
+          "id": "b2_n12",
+          "start": "27/4",
+          "duration": "1/4",
+          "gate": "9/40",
+          "pitch": {
+            "kind": "degree",
+            "value": "62"
+          },
+          "amplitude": 0.12
+        },
+        {
+          "id": "b2_n13",
+          "start": "28/4",
+          "duration": "1/4",
+          "gate": "9/40",
+          "pitch": {
+            "kind": "degree",
+            "value": "65"
+          },
+          "amplitude": 0.12
+        },
+        {
+          "id": "b2_n14",
+          "start": "29/4",
+          "duration": "1/4",
+          "gate": "9/40",
+          "pitch": {
+            "kind": "degree",
+            "value": "57"
+          },
+          "amplitude": 0.12
+        },
+        {
+          "id": "b2_n15",
+          "start": "30/4",
+          "duration": "1/4",
+          "gate": "9/40",
+          "pitch": {
+            "kind": "degree",
+            "value": "62"
+          },
+          "amplitude": 0.12
+        },
+        {
+          "id": "b2_n16",
+          "start": "31/4",
+          "duration": "1/4",
+          "gate": "9/40",
+          "pitch": {
+            "kind": "degree",
+            "value": "65"
+          },
+          "amplitude": 0.12
+        },
+        {
+          "id": "b3_n3",
+          "start": "34/4",
+          "duration": "1/4",
+          "gate": "9/40",
+          "pitch": {
+            "kind": "degree",
+            "value": "55"
+          },
+          "amplitude": 0.12
+        },
+        {
+          "id": "b3_n4",
+          "start": "35/4",
+          "duration": "1/4",
+          "gate": "9/40",
+          "pitch": {
+            "kind": "degree",
+            "value": "62"
+          },
+          "amplitude": 0.12
+        },
+        {
+          "id": "b3_n5",
+          "start": "36/4",
+          "duration": "1/4",
+          "gate": "9/40",
+          "pitch": {
+            "kind": "degree",
+            "value": "65"
+          },
+          "amplitude": 0.12
+        },
+        {
+          "id": "b3_n6",
+          "start": "37/4",
+          "duration": "1/4",
+          "gate": "9/40",
+          "pitch": {
+            "kind": "degree",
+            "value": "55"
+          },
+          "amplitude": 0.12
+        },
+        {
+          "id": "b3_n7",
+          "start": "38/4",
+          "duration": "1/4",
+          "gate": "9/40",
+          "pitch": {
+            "kind": "degree",
+            "value": "62"
+          },
+          "amplitude": 0.12
+        },
+        {
+          "id": "b3_n8",
+          "start": "39/4",
+          "duration": "1/4",
+          "gate": "9/40",
+          "pitch": {
+            "kind": "degree",
+            "value": "65"
+          },
+          "amplitude": 0.12
+        },
+        {
+          "id": "b3_n11",
+          "start": "42/4",
+          "duration": "1/4",
+          "gate": "9/40",
+          "pitch": {
+            "kind": "degree",
+            "value": "55"
+          },
+          "amplitude": 0.12
+        },
+        {
+          "id": "b3_n12",
+          "start": "43/4",
+          "duration": "1/4",
+          "gate": "9/40",
+          "pitch": {
+            "kind": "degree",
+            "value": "62"
+          },
+          "amplitude": 0.12
+        },
+        {
+          "id": "b3_n13",
+          "start": "44/4",
+          "duration": "1/4",
+          "gate": "9/40",
+          "pitch": {
+            "kind": "degree",
+            "value": "65"
+          },
+          "amplitude": 0.12
+        },
+        {
+          "id": "b3_n14",
+          "start": "45/4",
+          "duration": "1/4",
+          "gate": "9/40",
+          "pitch": {
+            "kind": "degree",
+            "value": "55"
+          },
+          "amplitude": 0.12
+        },
+        {
+          "id": "b3_n15",
+          "start": "46/4",
+          "duration": "1/4",
+          "gate": "9/40",
+          "pitch": {
+            "kind": "degree",
+            "value": "62"
+          },
+          "amplitude": 0.12
+        },
+        {
+          "id": "b3_n16",
+          "start": "47/4",
+          "duration": "1/4",
+          "gate": "9/40",
+          "pitch": {
+            "kind": "degree",
+            "value": "65"
+          },
+          "amplitude": 0.12
+        },
+        {
+          "id": "b4_n3",
+          "start": "50/4",
+          "duration": "1/4",
+          "gate": "9/40",
+          "pitch": {
+            "kind": "degree",
+            "value": "55"
+          },
+          "amplitude": 0.12
+        },
+        {
+          "id": "b4_n4",
+          "start": "51/4",
+          "duration": "1/4",
+          "gate": "9/40",
+          "pitch": {
+            "kind": "degree",
+            "value": "60"
+          },
+          "amplitude": 0.12
+        },
+        {
+          "id": "b4_n5",
+          "start": "52/4",
+          "duration": "1/4",
+          "gate": "9/40",
+          "pitch": {
+            "kind": "degree",
+            "value": "64"
+          },
+          "amplitude": 0.12
+        },
+        {
+          "id": "b4_n6",
+          "start": "53/4",
+          "duration": "1/4",
+          "gate": "9/40",
+          "pitch": {
+            "kind": "degree",
+            "value": "55"
+          },
+          "amplitude": 0.12
+        },
+        {
+          "id": "b4_n7",
+          "start": "54/4",
+          "duration": "1/4",
+          "gate": "9/40",
+          "pitch": {
+            "kind": "degree",
+            "value": "60"
+          },
+          "amplitude": 0.12
+        },
+        {
+          "id": "b4_n8",
+          "start": "55/4",
+          "duration": "1/4",
+          "gate": "9/40",
+          "pitch": {
+            "kind": "degree",
+            "value": "64"
+          },
+          "amplitude": 0.12
+        },
+        {
+          "id": "b4_n11",
+          "start": "58/4",
+          "duration": "1/4",
+          "gate": "9/40",
+          "pitch": {
+            "kind": "degree",
+            "value": "55"
+          },
+          "amplitude": 0.12
+        },
+        {
+          "id": "b4_n12",
+          "start": "59/4",
+          "duration": "1/4",
+          "gate": "9/40",
+          "pitch": {
+            "kind": "degree",
+            "value": "60"
+          },
+          "amplitude": 0.12
+        },
+        {
+          "id": "b4_n13",
+          "start": "60/4",
+          "duration": "1/4",
+          "gate": "9/40",
+          "pitch": {
+            "kind": "degree",
+            "value": "64"
+          },
+          "amplitude": 0.12
+        },
+        {
+          "id": "b4_n14",
+          "start": "61/4",
+          "duration": "1/4",
+          "gate": "9/40",
+          "pitch": {
+            "kind": "degree",
+            "value": "55"
+          },
+          "amplitude": 0.12
+        },
+        {
+          "id": "b4_n15",
+          "start": "62/4",
+          "duration": "1/4",
+          "gate": "9/40",
+          "pitch": {
+            "kind": "degree",
+            "value": "60"
+          },
+          "amplitude": 0.12
+        },
+        {
+          "id": "b4_n16",
+          "start": "63/4",
+          "duration": "1/4",
+          "gate": "9/40",
+          "pitch": {
+            "kind": "degree",
+            "value": "64"
+          },
+          "amplitude": 0.12
+        }
+      ]
+    }
+  },
+  "graphs": {
+    "main": {
+      "parameters": {},
+      "inputs": {},
+      "nodes": {
+        "melody": {
+          "kind": "sequence_renderer",
+          "mode": "per_note",
+          "sequence": {
+            "kind": "literal",
+            "value": "twinkle"
+          },
+          "tuning": {
+            "kind": "literal",
+            "value": "twelve_tet"
+          },
+          "tempo_map": {
+            "kind": "literal",
+            "value": "main_tempo"
+          },
+          "output_channels": {
+            "kind": "literal",
+            "value": 1
+          },
+          "voice": {
+            "graph": "harmonic_stack_voice",
+            "output": "audio",
+            "arguments": {
+              "frequency_hz": {
+                "kind": "note_field",
+                "field": "frequency_hz"
+              },
+              "amplitude": {
+                "kind": "note_field",
+                "field": "amplitude"
+              },
+              "frames": {
+                "kind": "note_field",
+                "field": "gate_frames"
+              },
+              "envelope_attack_frames": {
+                "kind": "literal",
+                "value": "240"
+              },
+              "envelope_release_frames": {
+                "kind": "literal",
+                "value": "2400"
+              }
+            },
+            "inputs": {}
+          }
+        }
+      },
+      "outputs": {
+        "audio": {
+          "type": {
+            "kind": "audio"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "melody",
+            "port": "audio"
+          }
+        }
+      }
+    },
+    "harmonic_stack_voice": {
+      "parameters": {
+        "frequency_hz": {
+          "type": {
+            "kind": "f64"
+          }
+        },
+        "amplitude": {
+          "type": {
+            "kind": "f64"
+          }
+        },
+        "frames": {
+          "type": {
+            "kind": "frame_count"
+          }
+        },
+        "envelope_attack_frames": {
+          "type": {
+            "kind": "frame_count"
+          }
+        },
+        "envelope_release_frames": {
+          "type": {
+            "kind": "frame_count"
+          }
+        }
+      },
+      "inputs": {},
+      "nodes": {
+        "partials": {
+          "kind": "primitive",
+          "op": "harmonic_stack",
+          "parameters": {
+            "frequency_hz": {
+              "kind": "parameter",
+              "parameter": "frequency_hz"
+            },
+            "partials": {
+              "kind": "literal",
+              "value": 12
+            },
+            "rolloff": {
+              "kind": "literal",
+              "value": 1.0
+            },
+            "decay_rate_per_second": {
+              "kind": "literal",
+              "value": 0.15
+            },
+            "amplitude": {
+              "kind": "parameter",
+              "parameter": "amplitude"
+            },
+            "phase_cycles": {
+              "kind": "literal",
+              "value": 0.0
+            },
+            "frames": {
+              "kind": "parameter",
+              "parameter": "frames"
+            }
+          },
+          "inputs": {}
+        }
+      },
+      "outputs": {
+        "audio": {
+          "type": {
+            "kind": "audio"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "partials",
+            "port": "audio"
+          }
+        }
+      }
+    }
+  }
+}

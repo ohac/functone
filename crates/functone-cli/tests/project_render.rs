@@ -10,8 +10,8 @@ use functone_core::{
     encode_wav, inspect_wav,
 };
 use functone_dsp::{
-    AudioGraph, AudioOp, ControlPoint, ControlSignal, Envelope, Interpolation, Reproducibility,
-    SineSpec, control_gain, sine,
+    AudioGraph, AudioOp, ControlPoint, ControlSignal, Envelope, HarmonicStackSpec, Interpolation,
+    Reproducibility, SineSpec, control_gain, harmonic_stack, sine,
 };
 
 const FIXTURE: &str = include_str!("../../../examples/early_cli/sine_project.json");
@@ -30,6 +30,10 @@ const MULTI_PART_FIXTURE: &str =
     include_str!("../../../examples/early_cli/multi_part_project.json");
 const BACH_INVENTION_FIXTURE: &str =
     include_str!("../../../examples/early_cli/bach_invention_772_project.json");
+const HARMONIC_STACK_FIXTURE: &str =
+    include_str!("../../../examples/early_cli/harmonic_stack_project.json");
+const HARMONIC_STACK_VOICE_FIXTURE: &str =
+    include_str!("../../../examples/early_cli/harmonic_stack_voice_project.json");
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 
 fn paths() -> (PathBuf, PathBuf) {
@@ -440,6 +444,81 @@ fn bach_prelude_voice_graph_fixture_renders_repeatably() {
     assert_eq!(info.frames, 385_801);
     assert_eq!(info.format, PcmFormat::Pcm24);
     assert_eq!(render_contents(BACH_PRELUDE_FIXTURE), bytes);
+}
+
+#[test]
+fn harmonic_stack_project_matches_runtime_and_is_repeatable() {
+    let bytes = render_contents(HARMONIC_STACK_FIXTURE);
+    let info = inspect_wav(&bytes).unwrap();
+    let rate = SampleRate::new(48_000).unwrap();
+    assert_eq!(info.sample_rate, rate);
+    assert_eq!(info.channels, 1);
+    assert_eq!(info.frames, 48_000);
+    assert_eq!(info.format, PcmFormat::Pcm24);
+    let expected = harmonic_stack(HarmonicStackSpec {
+        frequency_hz: 440.0,
+        partials: 12,
+        rolloff: 1.0,
+        decay_rate_per_second: 0.25,
+        amplitude: Sample::from_f64(0.1).unwrap(),
+        phase_cycles: 0.0,
+        frames: FrameCount::new(48_000),
+        sample_rate: rate,
+    })
+    .unwrap();
+    let expected = encode_wav(&expected, rate, PcmFormat::Pcm24).unwrap();
+    assert_eq!(bytes, expected);
+    assert_eq!(bytes, render_contents(HARMONIC_STACK_FIXTURE));
+}
+
+#[test]
+fn harmonic_stack_rejects_invalid_values_and_partial_frame_budget() {
+    let invalids = [
+        HARMONIC_STACK_FIXTURE.replace("\"value\": 440.0", "\"value\": 24000.0"),
+        HARMONIC_STACK_FIXTURE.replace("\"value\": 12", "\"value\": 65"),
+        HARMONIC_STACK_FIXTURE.replace("\"value\": 1.0", "\"value\": -1.0"),
+        HARMONIC_STACK_FIXTURE.replace("\"value\": \"48000\"", "\"value\": \"8000001\""),
+        HARMONIC_STACK_FIXTURE
+            .replace("\"value\": 12", "\"value\": 5")
+            .replace("\"value\": \"48000\"", "\"value\": \"8000000\""),
+    ];
+    for invalid in invalids {
+        let (result, retained) = run_invalid(&invalid);
+        assert!(!result.status.success());
+        assert!(!String::from_utf8_lossy(&result.stderr).trim().is_empty());
+        assert_eq!(retained, b"existing-output-must-survive");
+    }
+}
+
+#[test]
+fn harmonic_stack_voice_tracks_note_frequency_and_renders_sequence_repeatably() {
+    let bytes = render_contents(HARMONIC_STACK_VOICE_FIXTURE);
+    let info = inspect_wav(&bytes).unwrap();
+    assert_eq!(info.sample_rate, SampleRate::new(48_000).unwrap());
+    assert_eq!(info.channels, 1);
+    assert_eq!(info.frames, 385_801);
+    assert_eq!(info.format, PcmFormat::Pcm24);
+    assert_eq!(bytes, render_contents(HARMONIC_STACK_VOICE_FIXTURE));
+
+    let (audio, _, _) = decode_wav(&bytes).unwrap();
+    let samples = audio.channel(0).unwrap();
+    assert!(samples.iter().all(|sample| sample.to_f64().abs() < 1.0));
+    for (start, frequency_hz) in [(18_000, 261.625_565), (24_000, 329.627_557)] {
+        let window = &samples[start + 500..start + 5_500];
+        assert!(
+            component_magnitude(window, frequency_hz) > 0.035,
+            "fundamental magnitude: {}",
+            component_magnitude(window, frequency_hz)
+        );
+        let fundamental = component_magnitude(window, frequency_hz);
+        let off_pitch = component_magnitude(window, frequency_hz + 25.0);
+        assert!(
+            fundamental > off_pitch * 2.0,
+            "{frequency_hz}: {fundamental} vs {off_pitch}"
+        );
+        assert!(component_magnitude(window, frequency_hz * 2.0) > 0.012);
+        assert!(component_magnitude(window, frequency_hz * 3.0) > 0.006);
+    }
 }
 
 fn component_magnitude(samples: &[Sample], frequency_hz: f64) -> f64 {

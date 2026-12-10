@@ -4,8 +4,8 @@ use functone_core::{
     FrameCount, FramePosition, PcmFormat, PositionedAudio, Sample, SampleRate, encode_wav,
 };
 use functone_dsp::{
-    AudioGraph, AudioOp, ControlPoint, ControlSignal, Envelope, GraphError, Interpolation,
-    Reproducibility, SineSpec, control_gain, mix,
+    AudioGraph, AudioOp, ControlPoint, ControlSignal, Envelope, GraphError, HarmonicStackSpec,
+    Interpolation, Reproducibility, SineSpec, control_gain, mix,
 };
 use functone_project::{
     FiniteF64, JsonLimits,
@@ -57,6 +57,7 @@ pub(crate) fn render_project(
     let mut total_voice_frames = 0_u64;
     let mut total_part_frames = 0_u64;
     let mut total_project_notes = 0_usize;
+    let mut total_harmonic_work = 0_u64;
     for (renderer_id, renderer) in &project.renderers {
         let authored = project.sequences.get(&renderer.sequence).ok_or_else(|| {
             format!(
@@ -109,6 +110,7 @@ pub(crate) fn render_project(
             .voice_graphs
             .get(&renderer.voice_graph)
             .ok_or_else(|| format!("Voice Graph `{}` is missing", renderer.voice_graph))?;
+        let harmonic_partials = voice_harmonic_partials(voice_graph)?;
         preflight(&plans, renderer.envelope, voice_graph.nodes.len())?;
         for plan in &plans {
             let frames = plan
@@ -117,6 +119,19 @@ pub(crate) fn render_project(
                 .checked_add(renderer.envelope.map_or(0, |env| env.release_frames))
                 .and_then(|n| n.checked_add(u64::from(renderer.envelope.is_some())))
                 .ok_or("cumulative Voice render length overflow")?;
+            total_harmonic_work = total_harmonic_work
+                .checked_add(
+                    frames
+                        .checked_mul(harmonic_partials)
+                        .ok_or("HarmonicStack work estimate overflow")?,
+                )
+                .ok_or("HarmonicStack work estimate overflow")?;
+            if total_harmonic_work > crate::project_render::MAX_EARLY_HARMONIC_PARTIAL_FRAMES {
+                return Err(format!(
+                    "Project exceeds the Early CLI limit of {} HarmonicStack partial-frames",
+                    crate::project_render::MAX_EARLY_HARMONIC_PARTIAL_FRAMES
+                ));
+            }
             total_voice_frames = total_voice_frames
                 .checked_add(
                     frames
@@ -491,6 +506,30 @@ fn lower_composition_graph(
         .map_err(|error| format!("composed Graph render failed: {error:?}"))
 }
 
+fn voice_harmonic_partials(definition: &GraphDefinition) -> Result<u64, String> {
+    definition.nodes.values().try_fold(0_u64, |total, node| {
+        let NodeDefinition::Primitive(node) = node else {
+            return Err("Graph Instances are outside the early Voice subset".into());
+        };
+        if node.operation.as_str() != "harmonic_stack" {
+            return Ok(total);
+        }
+        let partials = match node.parameters.get("partials") {
+            Some(StaticBinding::Literal(LiteralValue::Typed(TypedLiteral::U32(value))))
+                if (1..=64).contains(value) =>
+            {
+                u64::from(*value)
+            }
+            _ => {
+                return Err("HarmonicStack partials must be a literal u32 in 1..=64".into());
+            }
+        };
+        total
+            .checked_add(partials)
+            .ok_or_else(|| "HarmonicStack partial count overflow".to_owned())
+    })
+}
+
 fn preflight_composition_graph(
     project: &EarlySequenceCompositionProject,
     parts: &std::collections::BTreeMap<NodeId, std::sync::Arc<PositionedAudio>>,
@@ -498,6 +537,7 @@ fn preflight_composition_graph(
 ) -> Result<(), String> {
     let mut dimensions = std::collections::BTreeMap::<NodeId, (i64, i64, usize)>::new();
     let mut accounted_samples = 0_u64;
+    let mut accounted_harmonic_work = 0_u64;
     while dimensions.len() < project.graph.nodes.len() {
         let previous = dimensions.len();
         for (id, definition) in &project.graph.nodes {
@@ -523,6 +563,27 @@ fn preflight_composition_graph(
                         None
                     } else {
                         match operation {
+                            AudioOp::HarmonicStack(spec) => {
+                                accounted_harmonic_work = accounted_harmonic_work
+                                    .checked_add(
+                                        spec.frames
+                                            .get()
+                                            .checked_mul(spec.partials as u64)
+                                            .ok_or("HarmonicStack work estimate overflow")?,
+                                    )
+                                    .ok_or("HarmonicStack work estimate overflow")?;
+                                if accounted_harmonic_work
+                                    > crate::project_render::MAX_EARLY_HARMONIC_PARTIAL_FRAMES
+                                {
+                                    return Err(format!(
+                                        "composed Graph exceeds the Early CLI limit of {} HarmonicStack partial-frames",
+                                        crate::project_render::MAX_EARLY_HARMONIC_PARTIAL_FRAMES
+                                    ));
+                                }
+                                let frames = i64::try_from(spec.frames.get())
+                                    .map_err(|_| "HarmonicStack frame extent overflow")?;
+                                Some((0, frames, 1))
+                            }
                             AudioOp::Gain(_) => {
                                 if inputs.len() != 1 {
                                     return Err(format!("Gain `{id}` requires one input"));
@@ -701,6 +762,123 @@ fn render_voice_graph(
                         frames: FrameCount::new(frames),
                         sample_rate: rate,
                         phase_cycles,
+                    }),
+                    Vec::new(),
+                )
+            }
+            "harmonic_stack" => {
+                if !node.inputs.is_empty() {
+                    return Err(format!(
+                        "HarmonicStack Node `{project_id}` cannot have inputs"
+                    ));
+                }
+                for key in node.parameters.keys() {
+                    if !matches!(
+                        key.as_str(),
+                        "frequency_hz"
+                            | "partials"
+                            | "rolloff"
+                            | "decay_rate_per_second"
+                            | "amplitude"
+                            | "phase_cycles"
+                            | "frames"
+                    ) {
+                        return Err(format!(
+                            "HarmonicStack Node `{project_id}` has an unsupported Parameter `{key}`"
+                        ));
+                    }
+                }
+                let frequency_hz =
+                    voice_f64(node, "frequency_hz", &values, plan)?.ok_or_else(|| {
+                        format!("HarmonicStack Node `{project_id}` is missing frequency_hz")
+                    })?;
+                if !frequency_hz.is_finite()
+                    || frequency_hz <= 0.0
+                    || frequency_hz >= f64::from(rate.get()) / 2.0
+                {
+                    return Err(format!(
+                        "HarmonicStack Node `{project_id}` frequency is outside (0, Nyquist)"
+                    ));
+                }
+                let partials = match voice_value(node, "partials", &values, plan)? {
+                    Some(TypedLiteral::U32(value)) if (1..=64).contains(&value) => value,
+                    Some(TypedLiteral::U32(_)) => {
+                        return Err(format!(
+                            "HarmonicStack Node `{project_id}` partials must be in 1..=64"
+                        ));
+                    }
+                    Some(_) => {
+                        return Err(format!(
+                            "HarmonicStack Node `{project_id}` partials must resolve to u32"
+                        ));
+                    }
+                    None => {
+                        return Err(format!(
+                            "HarmonicStack Node `{project_id}` is missing partials"
+                        ));
+                    }
+                };
+                let partials = usize::try_from(partials)
+                    .map_err(|_| "HarmonicStack partial count exceeds host range")?;
+                let rolloff = voice_f64(node, "rolloff", &values, plan)?.ok_or_else(|| {
+                    format!("HarmonicStack Node `{project_id}` is missing rolloff")
+                })?;
+                if !rolloff.is_finite() || rolloff < 0.0 {
+                    return Err(format!(
+                        "HarmonicStack Node `{project_id}` rolloff must be finite and nonnegative"
+                    ));
+                }
+                let decay_rate_per_second =
+                    voice_f64(node, "decay_rate_per_second", &values, plan)?.ok_or_else(|| {
+                        format!(
+                            "HarmonicStack Node `{project_id}` is missing decay_rate_per_second"
+                        )
+                    })?;
+                if !decay_rate_per_second.is_finite() || decay_rate_per_second < 0.0 {
+                    return Err(format!(
+                        "HarmonicStack Node `{project_id}` decay_rate_per_second must be finite and nonnegative"
+                    ));
+                }
+                let amplitude = voice_f64(node, "amplitude", &values, plan)?.ok_or_else(|| {
+                    format!("HarmonicStack Node `{project_id}` is missing amplitude")
+                })?;
+                let amplitude = crate::project_render::checked_sample(
+                    amplitude,
+                    &format!("{project_id}.amplitude"),
+                )?;
+                let phase_cycles =
+                    voice_f64(node, "phase_cycles", &values, plan)?.ok_or_else(|| {
+                        format!("HarmonicStack Node `{project_id}` is missing phase_cycles")
+                    })?;
+                if !phase_cycles.is_finite() {
+                    return Err(format!(
+                        "HarmonicStack Node `{project_id}` phase_cycles must be finite"
+                    ));
+                }
+                let mut frames = voice_frames_parameter(node, &values, plan)?.ok_or_else(|| {
+                    format!("HarmonicStack Node `{project_id}` is missing frames")
+                })?;
+                if envelope.is_some()
+                    && frames == gate_frames
+                    && voice_frames_follow_gate(node, arguments)
+                {
+                    frames = voice_frames;
+                }
+                if frames != voice_frames {
+                    return Err(format!(
+                        "HarmonicStack Node `{project_id}` renders {frames} frames; this Voice requires {voice_frames}"
+                    ));
+                }
+                (
+                    AudioOp::HarmonicStack(HarmonicStackSpec {
+                        frequency_hz,
+                        partials,
+                        rolloff,
+                        decay_rate_per_second,
+                        amplitude,
+                        phase_cycles,
+                        frames: FrameCount::new(frames),
+                        sample_rate: rate,
                     }),
                     Vec::new(),
                 )
@@ -910,6 +1088,19 @@ fn voice_frames_parameter(
 }
 
 fn sine_frames_follow_gate(
+    node: &functone_project::model::PrimitiveNodeDefinition,
+    arguments: &std::collections::BTreeMap<ParameterId, StaticBinding>,
+) -> bool {
+    match node.parameters.get("frames") {
+        Some(StaticBinding::NoteField(NoteField::GateFrames)) => true,
+        Some(StaticBinding::Parameter(id)) => {
+            arguments.get(id) == Some(&StaticBinding::NoteField(NoteField::GateFrames))
+        }
+        _ => false,
+    }
+}
+
+fn voice_frames_follow_gate(
     node: &functone_project::model::PrimitiveNodeDefinition,
     arguments: &std::collections::BTreeMap<ParameterId, StaticBinding>,
 ) -> bool {

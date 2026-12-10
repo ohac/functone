@@ -1,0 +1,65 @@
+{
+  "format_version": 1,
+  "metadata": {
+    "name": "HarmonicStack A440",
+    "description": "One second of a 12-partial 440 Hz HarmonicStack."
+  },
+  "settings": {
+    "sample_rate": 48000
+  },
+  "graphs": {
+    "main": {
+      "parameters": {},
+      "inputs": {},
+      "nodes": {
+        "tone": {
+          "kind": "primitive",
+          "op": "harmonic_stack",
+          "parameters": {
+            "frequency_hz": {
+              "kind": "literal",
+              "value": 440.0
+            },
+            "partials": {
+              "kind": "literal",
+              "value": 12
+            },
+            "rolloff": {
+              "kind": "literal",
+              "value": 1.0
+            },
+            "decay_rate_per_second": {
+              "kind": "literal",
+              "value": 0.25
+            },
+            "amplitude": {
+              "kind": "literal",
+              "value": 0.1
+            },
+            "phase_cycles": {
+              "kind": "literal",
+              "value": 0.0
+            },
+            "frames": {
+              "kind": "literal",
+              "value": "48000"
+            }
+          },
+          "inputs": {}
+        }
+      },
+      "outputs": {
+        "audio": {
+          "type": {
+            "kind": "audio"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "tone",
+            "port": "audio"
+          }
+        }
+      }
+    }
+  }
+}

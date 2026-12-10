@@ -1,7 +1,7 @@
 # Primitive Operation Catalog — M5.1
 
-This document defines the initial Project-facing catalog for the twenty
-primitive operations listed below. It records the Project contract and its
+This document defines the original Project-facing catalog for twenty
+primitive operations, plus the Early CLI `harmonic_stack` integration below. It records the Project contract and its
 correspondence to the current `functone-dsp` runtime. It is a design document,
 not an implemented Rust catalog, JSON Schema, or serializer. Project Operation
 IDs and named ports are stable format identifiers; Rust variants, numeric
@@ -121,6 +121,7 @@ reproducibility, Render Keys, caching, or runtime port ordering.
 | `control_source` | Source | `AudioOp::ControlSource` | Control Definition-dependent: Exact or Pure |
 | `noise` | Source | `AudioOp::Noise` / seeded `white_noise` | Exact |
 | `sine` | Synthesis | `AudioOp::Sine` / `SineSpec` | Pure |
+| `harmonic_stack` | Synthesis | `AudioOp::HarmonicStack` / `HarmonicStackSpec` | Pure |
 | `controlled_sine` | Synthesis | `AudioOp::ControlledSine` / `ControlledSineSpec` | Pure |
 | `additive` | Synthesis | `AudioOp::Additive` / `AdditiveSpec` | Pure |
 | `fm` | Synthesis | `AudioOp::Fm` / `FmSpec` | Pure |
@@ -202,6 +203,27 @@ or instance identity.
 No inputs. `audio` is Audio, Runtime output 0, mono at frame 0. `SineSpec`
 stores amplitude as `Sample`; frequency and phase remain `f64`; sample rate is
 injected. Intrinsic class is Pure.
+
+#### `harmonic_stack` (Early CLI subset)
+
+| Parameter | Project type | Default | Runtime type / constraint |
+| --- | --- | --- | --- |
+| `frequency_hz` | `f64` | required | finite fundamental in `(0, sample_rate / 2)` |
+| `partials` | `u32` | required | literal only; Early CLI range `1..=64` |
+| `rolloff` | `f64` | required | finite and nonnegative; partial amplitude is `amplitude / n^rolloff` |
+| `decay_rate_per_second` | `f64` | required | finite and nonnegative; partial `n` decays at `rate * n` |
+| `amplitude` | `f64` | required | checked Q4.28 `Sample` |
+| `phase_cycles` | `f64` | required | finite initial phase in cycles |
+| `frames` | `frame_count` | required | Early CLI limit 8,000,000 frames |
+
+No inputs. Output `audio` is mono at frame zero; Project sample rate is
+injected. Runtime omits partials at or above Nyquist and classifies the
+operation as Pure. Early CLI lowering permits NoteField/Graph Parameter
+bindings only for `frequency_hz`, `amplitude`, and `frames`; all other
+parameters, especially `partials`, must be literals. Aggregate work is
+limited to 32,000,000 partial-frames per Project render. These are CLI bounds,
+not Project Format constraints. HarmonicStack uses ordinary AudioGraph and
+Voice Graph lowering; it adds no Sequence Renderer-specific DSP path.
 
 #### `controlled_sine`
 
@@ -491,9 +513,11 @@ literal structural Parameter; arbitrary dynamic port types are out of scope.
 
 ## Project/Runtime gaps
 
-1. DSP provides algorithms and an in-memory numeric-port graph, not the named
-   Project catalog. Project validation, named-port resolution, bindings,
-   asset resolution, time-position conversion and lowering are unimplemented.
+1. Runtime DSP support is broader than Project/CLI support. The Early CLI
+   exposes the original E1–E3d subset plus `harmonic_stack`; the other merged
+   DSP Suite Operations remain unsupported by its strict Project reader and
+   lowerer. A complete Project catalog and universal lowering remain future
+   work.
 2. `asset_sampler` is not an `AudioOp`; Asset acquisition/decode and lowering
    to the sampler input list are Project/host work.
 3. Runtime `Sample::from_f64` uses ties-to-even and saturates. Project
