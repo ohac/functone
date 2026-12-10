@@ -339,7 +339,7 @@ completion of that pipeline.
 
 The approved E-series roadmap prioritizes an end-to-end native CLI over
 completion of the earlier H.3/M5.1 layer sequence. E0, E1, E2, E3a, E3b, and
-E3c are complete. E1 provides a deliberately narrow Project Format v1 reader and
+E3d is complete. E1 provides a deliberately narrow Project Format v1 reader and
 renderer. With the
 included fixture, render a mono PCM24 WAV using:
 
@@ -461,6 +461,44 @@ Notes, plus 256 Voice-Graph Nodes and connections. These are implementation
 safety limits, not Project Format constraints. Arbitrary Operations, Graph
 Inputs/Instances, Control bindings, multichannel Voice output, and general
 ADSR remain unsupported.
+
+E3d composes multiple Sequences and Sequence Renderer Nodes in a selected
+Project v1 Graph. Renderers can use separate Voice Graphs or share one; the
+top Graph can connect them through Gain and Mix Matrix nodes. Existing Mix
+supports unequal positioned extents and can produce Stereo from Mono parts.
+The bounded reader expands finite Sequence Instances with checked time,
+transpose, amplitude, and repeat transforms. It rejects missing references,
+cycles, expansion depth over 32, and more than 1,024 expanded Notes. No
+time-stretch, repeat-to-fit, crop, or normalization is implicit.
+
+Render the included multi-part project (192,000-frame PCM24 Stereo at 48 kHz):
+
+```sh
+nix run . -- project render \
+  examples/early_cli/multi_part_project.json \
+  --graph main --output audio -o /tmp/functone-multi-part.wav
+nix run . -- info /tmp/functone-multi-part.wav --json
+```
+
+The [Bach Invention BWV 772 fixture](examples/early_cli/bach_invention_772_project.json)
+is a simplified four-bar two-part excerpt rendered at 96 BPM with independent
+Sine Voice Graphs, explicit Attack/Release, and a Stereo Mix Matrix. The
+composition is public domain; the project uses original tempo, timbre,
+amplitudes, and balance. Its logical extent is 480,000 frames, extended to
+480,301 frames by the final Release endpoint.
+
+```sh
+nix run . -- project render \
+  examples/early_cli/bach_invention_772_project.json \
+  --graph main --output audio -o /tmp/functone-bach-invention.wav
+nix run . -- info /tmp/functone-bach-invention.wav --json
+```
+
+The remaining Reader is a restricted CLI projection. Multiple Tuning/Tempo
+Maps, Graph Instances, Graph Inputs, arbitrary Operations/Bindings, complete
+Target semantics, and WASI/browser Project CLI execution remain unsupported.
+DSP Suite Integration is planned before E4. Allocation Verification remains
+paused and F-H3G8A-01 remains Open.
 
 ## Nix CLI package
 

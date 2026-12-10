@@ -1,0 +1,119 @@
+{
+  "format_version": 1,
+  "metadata": { "name": "Early CLI multi-part composition" },
+  "settings": { "sample_rate": 48000 },
+  "tunings": {
+    "twelve_tet": {
+      "kind": "equal_divisions", "reference_hz": 440.0,
+      "reference_degree": "69", "period_ratio": { "kind": "rational", "value": "2/1" },
+      "divisions": 12
+    }
+  },
+  "tempo_maps": { "tempo": { "base_bpm": "120/1", "changes": [] } },
+  "sequences": {
+    "phrase": {
+      "length": "4/1", "notes": [
+        { "id": "p1", "start": "0/1", "duration": "1/1", "gate": "9/10", "pitch": { "kind": "degree", "value": "60" }, "amplitude": 0.16 },
+        { "id": "p2", "start": "1/1", "duration": "1/1", "gate": "9/10", "pitch": { "kind": "degree", "value": "64" }, "amplitude": 0.16 },
+        { "id": "p3", "start": "2/1", "duration": "1/1", "gate": "9/10", "pitch": { "kind": "degree", "value": "67" }, "amplitude": 0.16 },
+        { "id": "p4", "start": "3/1", "duration": "1/1", "gate": "9/10", "pitch": { "kind": "degree", "value": "64" }, "amplitude": 0.16 }
+      ], "instances": []
+    },
+    "song": {
+      "length": "8/1", "notes": [], "instances": [
+        { "id": "phrase_a", "sequence": "phrase", "start": "0/1", "repeat": 1 },
+        { "id": "phrase_b", "sequence": "phrase", "start": "4/1", "repeat": 1 }
+      ]
+    },
+    "counterline": {
+      "length": "6/1", "notes": [
+        { "id": "c1", "start": "0/1", "duration": "2/1", "gate": "9/5", "pitch": { "kind": "degree", "value": "48" }, "amplitude": 0.13 },
+        { "id": "c2", "start": "2/1", "duration": "2/1", "gate": "9/5", "pitch": { "kind": "degree", "value": "52" }, "amplitude": 0.13 },
+        { "id": "c3", "start": "4/1", "duration": "2/1", "gate": "9/5", "pitch": { "kind": "degree", "value": "55" }, "amplitude": 0.13 }
+      ], "instances": []
+    }
+  },
+  "graphs": {
+    "main": {
+      "parameters": {}, "inputs": {},
+      "nodes": {
+        "lead": {
+          "kind": "sequence_renderer", "mode": "per_note",
+          "sequence": { "kind": "literal", "value": "song" },
+          "tuning": { "kind": "literal", "value": "twelve_tet" },
+          "tempo_map": { "kind": "literal", "value": "tempo" },
+          "output_channels": { "kind": "literal", "value": 1 },
+          "voice": { "graph": "sine_voice", "output": "audio", "arguments": {
+            "frequency_hz": { "kind": "note_field", "field": "frequency_hz" },
+            "amplitude": { "kind": "note_field", "field": "amplitude" },
+            "frames": { "kind": "note_field", "field": "gate_frames" }
+          }, "inputs": {} }
+        },
+        "bass": {
+          "kind": "sequence_renderer", "mode": "per_note",
+          "sequence": { "kind": "literal", "value": "counterline" },
+          "tuning": { "kind": "literal", "value": "twelve_tet" },
+          "tempo_map": { "kind": "literal", "value": "tempo" },
+          "output_channels": { "kind": "literal", "value": 1 },
+          "voice": { "graph": "soft_voice", "output": "audio", "arguments": {
+            "frequency_hz": { "kind": "note_field", "field": "frequency_hz" },
+            "amplitude": { "kind": "note_field", "field": "amplitude" },
+            "frames": { "kind": "note_field", "field": "gate_frames" },
+            "envelope_attack_frames": { "kind": "literal", "value": "300" },
+            "envelope_release_frames": { "kind": "literal", "value": "6000" }
+          }, "inputs": {} }
+        },
+        "shared_voice_part": {
+          "kind": "sequence_renderer", "mode": "per_note",
+          "sequence": { "kind": "literal", "value": "counterline" },
+          "tuning": { "kind": "literal", "value": "twelve_tet" },
+          "tempo_map": { "kind": "literal", "value": "tempo" },
+          "output_channels": { "kind": "literal", "value": 1 },
+          "voice": { "graph": "sine_voice", "output": "audio", "arguments": {
+            "frequency_hz": { "kind": "note_field", "field": "frequency_hz" },
+            "amplitude": { "kind": "note_field", "field": "amplitude" },
+            "frames": { "kind": "note_field", "field": "gate_frames" }
+          }, "inputs": {} }
+        },
+        "lead_level": {
+          "kind": "primitive", "op": "gain",
+          "parameters": { "gain": { "kind": "literal", "value": 0.8 } },
+          "inputs": { "audio": { "kind": "node_output", "node": "lead", "port": "audio" } }
+        },
+        "stereo": {
+          "kind": "primitive", "op": "mix_matrix",
+          "parameters": { "matrix": { "kind": "literal", "value": [[0.75, 0.15, 0.1], [0.15, 0.2, 0.75]] } },
+          "inputs": { "audio": [
+            { "kind": "node_output", "node": "lead_level", "port": "audio" },
+            { "kind": "node_output", "node": "bass", "port": "audio" },
+            { "kind": "node_output", "node": "shared_voice_part", "port": "audio" }
+          ] }
+        }
+      },
+      "outputs": { "audio": { "type": { "kind": "audio" }, "source": { "kind": "node_output", "node": "stereo", "port": "audio" } } }
+    },
+    "sine_voice": {
+      "parameters": { "frequency_hz": { "type": { "kind": "f64" } }, "amplitude": { "type": { "kind": "f64" } }, "frames": { "type": { "kind": "frame_count" } } },
+      "inputs": {}, "nodes": {
+        "tone": { "kind": "primitive", "op": "sine", "parameters": {
+          "frequency_hz": { "kind": "parameter", "parameter": "frequency_hz" },
+          "amplitude": { "kind": "parameter", "parameter": "amplitude" },
+          "frames": { "kind": "parameter", "parameter": "frames" }
+        }, "inputs": {} }
+      },
+      "outputs": { "audio": { "type": { "kind": "audio" }, "source": { "kind": "node_output", "node": "tone", "port": "audio" } } }
+    },
+    "soft_voice": {
+      "parameters": { "frequency_hz": { "type": { "kind": "f64" } }, "amplitude": { "type": { "kind": "f64" } }, "frames": { "type": { "kind": "frame_count" } }, "envelope_attack_frames": { "type": { "kind": "frame_count" } }, "envelope_release_frames": { "type": { "kind": "frame_count" } } },
+      "inputs": {}, "nodes": {
+        "tone": { "kind": "primitive", "op": "sine", "parameters": {
+          "frequency_hz": { "kind": "parameter", "parameter": "frequency_hz" },
+          "amplitude": { "kind": "parameter", "parameter": "amplitude" },
+          "frames": { "kind": "parameter", "parameter": "frames" }
+        }, "inputs": {} },
+        "quiet": { "kind": "primitive", "op": "gain", "parameters": { "gain": { "kind": "literal", "value": 0.7 } }, "inputs": { "audio": { "kind": "node_output", "node": "tone", "port": "audio" } } }
+      },
+      "outputs": { "audio": { "type": { "kind": "audio" }, "source": { "kind": "node_output", "node": "quiet", "port": "audio" } } }
+    }
+  }
+}

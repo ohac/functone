@@ -26,6 +26,10 @@ const ADDITIVE_VOICE_FIXTURE: &str =
     include_str!("../../../examples/early_cli/additive_voice_project.json");
 const BACH_PRELUDE_FIXTURE: &str =
     include_str!("../../../examples/early_cli/bach_prelude_846_project.json");
+const MULTI_PART_FIXTURE: &str =
+    include_str!("../../../examples/early_cli/multi_part_project.json");
+const BACH_INVENTION_FIXTURE: &str =
+    include_str!("../../../examples/early_cli/bach_invention_772_project.json");
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 
 fn paths() -> (PathBuf, PathBuf) {
@@ -138,6 +142,46 @@ fn project_sine_wav_matches_runtime_and_direct_cli_and_is_repeatable() {
     assert_eq!(fs::read(&output).unwrap(), bytes);
     let _ = fs::remove_file(project);
     let _ = fs::remove_file(output);
+}
+
+#[test]
+fn multi_sequence_composition_renders_shared_voices_as_stereo_deterministically() {
+    let first = render_contents(MULTI_PART_FIXTURE);
+    let second = render_contents(MULTI_PART_FIXTURE);
+    assert_eq!(first, second);
+    let info = inspect_wav(&first).unwrap();
+    assert_eq!(info.sample_rate, SampleRate::new(48_000).unwrap());
+    assert_eq!(info.channels, 2);
+    assert_eq!(info.frames, 192_000);
+    assert_eq!(info.format, PcmFormat::Pcm24);
+    let (audio, _, _) = decode_wav(&first).unwrap();
+    assert_ne!(audio.channel(0).unwrap(), audio.channel(1).unwrap());
+}
+
+#[test]
+fn bach_invention_excerpt_renders_two_voices_with_independent_tails() {
+    let bytes = render_contents(BACH_INVENTION_FIXTURE);
+    assert_eq!(bytes, render_contents(BACH_INVENTION_FIXTURE));
+    let info = inspect_wav(&bytes).unwrap();
+    assert_eq!(info.sample_rate, SampleRate::new(48_000).unwrap());
+    assert_eq!(info.channels, 2);
+    assert_eq!(info.frames, 480_301);
+    assert_eq!(info.format, PcmFormat::Pcm24);
+    let (audio, _, _) = decode_wav(&bytes).unwrap();
+    assert_ne!(audio.channel(0).unwrap(), audio.channel(1).unwrap());
+}
+
+#[test]
+fn sequence_instance_cycles_fail_before_overwriting_output() {
+    let cyclic = MULTI_PART_FIXTURE.replace("\"sequence\": \"phrase\"", "\"sequence\": \"song\"");
+    let (result, retained) = run_invalid(&cyclic);
+    assert!(!result.status.success());
+    assert_eq!(retained, b"existing-output-must-survive");
+    assert!(
+        String::from_utf8_lossy(&result.stderr).contains("cycle"),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
 }
 
 #[test]

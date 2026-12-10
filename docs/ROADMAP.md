@@ -17,7 +17,7 @@ needed. They are not silently marked complete.
 | E3a — Minimal Sequence Rendering | Render a Project v1 fixed-tempo Sine Sequence to PCM24 WAV | Complete |
 | E3b — Polyphony and Envelope | Render overlapping Notes, rests, and explicit Sine Voice Attack/Release envelopes | Complete |
 | E3c — Voice Graph Integration | Render per-Note multi-Node Sine/Gain/Mix Voice Graphs through the Sequence Runtime | Complete |
-| E3d — Sequence Composition | Add Sequence composition based on user workflows | Planned |
+| E3d — Sequence Composition | Compose multiple Sequences, Renderers, and Voice Graphs through existing Runtime graphs | Complete |
 | DSP Suite Integration | After E3d, integrate the DSP suite developed on [`feat/dsp-suite-on-main`](https://github.com/ohac/functone/tree/feat/dsp-suite-on-main) into `main` for Early CLI and Voice Graph use | Planned |
 | E4 — Early CLI Integration and Stabilization | Improve user-facing errors, validation, compatibility, and packaging based on E1–E3 use | Planned |
 
@@ -53,7 +53,13 @@ the early Sine Voice, including tails after Note Gates. E3c extends that path
 to per-Note multi-Node Sine/Gain/Mix Voice Graphs with Graph Parameter and
 NoteField resolution; the additive voice and Bach excerpt are representative
 projects. Harmonic-ratio expressions and general Control graphs remain
-deferred. E3d is next. H.3g.8b.2 Step 3 and F-H3G8A-01 remain paused/Open.
+deferred. E3d extends the bounded reader to multiple Sequences and Sequence
+Renderers, Sequence Instance expansion, shared and distinct Voice Graphs, and
+Mono-to-Stereo Mix Matrix composition. The multi-part and Bach Invention
+fixtures exercise these paths. General Project validation, unrestricted
+hierarchy expansion, and arbitrary Voice behavior remain deferred. E3d is
+complete. DSP Suite Integration remains planned before E4. H.3g.8b.2 Step 3
+and F-H3G8A-01 remain paused/Open.
 
 ### Reclassification of the former H/M5 plan
 

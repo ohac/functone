@@ -10,11 +10,14 @@ use functone_dsp::{
 use functone_project::{
     FiniteF64, JsonLimits,
     model::{
-        GraphDefinition, LiteralValue, NodeDefinition, NodeId, NodeOutputRef, NoteField,
-        ParameterId, Pitch as ProjectPitch, PrimitiveInputBinding, SignalBinding, StaticBinding,
-        TypedLiteral,
+        GraphDefinition, LiteralValue, NodeDefinition, NodeId, NodeOutputRef,
+        NoteEvent as ProjectNoteEvent, NoteField, ParameterId, Pitch as ProjectPitch,
+        PrimitiveInputBinding, SequenceId, SignalBinding, StaticBinding, TypedLiteral,
     },
-    reader::{EarlySequenceEnvelope, read_early_sequence_project},
+    reader::{
+        EarlySequenceCompositionProject, EarlySequenceEnvelope,
+        read_early_sequence_composition_project,
+    },
 };
 use functone_seq::{
     BeatDuration, BeatPosition, Bpm, NoteEvent, NoteSequence, Pitch, Rational, RenderedVoice,
@@ -33,20 +36,13 @@ pub(crate) fn render_project(
     graph_name: &str,
     output_name: &str,
 ) -> Result<Vec<u8>, String> {
-    let project = read_early_sequence_project(input, JsonLimits::default())
-        .map_err(|error| format!("cannot read Sequence Project: {error}"))?;
-    if project.graph_id.as_str() != graph_name {
-        return Err(format!(
-            "selected Graph `{graph_name}` is unsupported; this Project renders Graph `{}`",
-            project.graph_id
-        ));
-    }
-    if project.output_id.as_str() != output_name {
-        return Err(format!(
-            "selected Output `{output_name}` is unsupported; this Project renders Output `{}`",
-            project.output_id
-        ));
-    }
+    let project = read_early_sequence_composition_project(
+        input,
+        JsonLimits::default(),
+        graph_name,
+        output_name,
+    )
+    .map_err(|error| format!("cannot read Sequence Project: {error}"))?;
     let rate = SampleRate::new(project.settings.sample_rate)
         .ok_or_else(|| "settings.sample_rate must be positive".to_owned())?;
     let tuning = lower_tuning(&project.tuning)?;
@@ -57,125 +53,567 @@ pub(crate) fn render_project(
         Vec::new(),
     )
     .map_err(|error| format!("invalid Tempo Map: {error:?}"))?;
-    let sequence = lower_sequence(&project.sequence.notes, project.amplitude_scale.get())?;
-    let logical_frames = tempo
-        .frames_between(
-            BeatPosition::zero(),
-            BeatPosition::new(project.sequence.length),
-        )
-        .map_err(|error| format!("Sequence length conversion failed: {error:?}"))?
-        .get();
-    if logical_frames > MAX_SEQUENCE_FRAMES {
-        return Err(format!(
-            "Sequence exceeds the Early CLI limit of {MAX_SEQUENCE_FRAMES} output frames"
-        ));
-    }
-
-    let plans = sequence
-        .plan(&tempo, &tuning)
-        .map_err(|error| format!("Sequence planning failed: {error:?}"))?;
-    preflight(&plans, project.envelope, project.voice_graph.nodes.len())?;
-    let rendered = sequence
-        .render_with(&tempo, &tuning, 1, |plan| {
-            if !plan.frequency_hz.is_finite()
-                || plan.frequency_hz <= 0.0
-                || plan.frequency_hz >= f64::from(rate.get()) / 2.0
-            {
+    let mut rendered_parts = std::collections::BTreeMap::new();
+    let mut total_voice_frames = 0_u64;
+    let mut total_part_frames = 0_u64;
+    let mut total_project_notes = 0_usize;
+    for (renderer_id, renderer) in &project.renderers {
+        let authored = project.sequences.get(&renderer.sequence).ok_or_else(|| {
+            format!(
+                "Sequence Renderer `{renderer_id}` references missing Sequence `{}`",
+                renderer.sequence
+            )
+        })?;
+        let expanded = expand_sequence(&project, &renderer.sequence)?;
+        total_project_notes = total_project_notes
+            .checked_add(expanded.len())
+            .ok_or("expanded project Note count overflow")?;
+        if total_project_notes > 1024 {
+            return Err("Project exceeds the Early CLI limit of 1,024 expanded Notes across all Sequence Renderers".into());
+        }
+        let sequence = lower_sequence(&expanded, renderer.amplitude_scale.get())?;
+        let logical_frames = tempo
+            .frames_between(BeatPosition::zero(), BeatPosition::new(authored.length))
+            .map_err(|error| format!("Sequence length conversion failed: {error:?}"))?
+            .get();
+        if logical_frames > MAX_SEQUENCE_FRAMES {
+            return Err(format!(
+                "Sequence `{}` exceeds the Early CLI limit of {MAX_SEQUENCE_FRAMES} output frames",
+                renderer.sequence
+            ));
+        }
+        let plans = sequence
+            .plan(&tempo, &tuning)
+            .map_err(|error| format!("Sequence planning failed: {error:?}"))?;
+        let part_end = plans.iter().try_fold(logical_frames, |end, plan| {
+            let voice_frames = plan
+                .gate_duration_frames()
+                .get()
+                .checked_add(renderer.envelope.map_or(0, |env| env.release_frames))
+                .and_then(|frames| frames.checked_add(u64::from(renderer.envelope.is_some())))
+                .ok_or("Sequence Renderer extent overflow")?;
+            let note_end = (plan.start_frame.get() as i128) + (voice_frames as i128);
+            let note_end = u64::try_from(note_end)
+                .map_err(|_| "Sequence Renderer extent exceeds supported range")?;
+            Ok::<_, &'static str>(end.max(note_end))
+        })?;
+        total_part_frames = total_part_frames
+            .checked_add(part_end)
+            .ok_or("aggregate Sequence Renderer frame count overflow")?;
+        if total_part_frames > MAX_SEQUENCE_VOICE_FRAMES {
+            return Err(format!(
+                "Project exceeds the Early CLI limit of {MAX_SEQUENCE_VOICE_FRAMES} aggregate Sequence Renderer frames"
+            ));
+        }
+        let voice_graph = project
+            .voice_graphs
+            .get(&renderer.voice_graph)
+            .ok_or_else(|| format!("Voice Graph `{}` is missing", renderer.voice_graph))?;
+        preflight(&plans, renderer.envelope, voice_graph.nodes.len())?;
+        for plan in &plans {
+            let frames = plan
+                .gate_duration_frames()
+                .get()
+                .checked_add(renderer.envelope.map_or(0, |env| env.release_frames))
+                .and_then(|n| n.checked_add(u64::from(renderer.envelope.is_some())))
+                .ok_or("cumulative Voice render length overflow")?;
+            total_voice_frames = total_voice_frames
+                .checked_add(
+                    frames
+                        .checked_mul(voice_graph.nodes.len() as u64)
+                        .ok_or("cumulative Voice render size overflow")?,
+                )
+                .ok_or("cumulative Voice render size overflow")?;
+            if total_voice_frames > MAX_SEQUENCE_VOICE_FRAMES {
                 return Err(format!(
-                    "resolved Note frequency {} Hz is outside the supported range",
-                    plan.frequency_hz
+                    "Project exceeds the Early CLI limit of {MAX_SEQUENCE_VOICE_FRAMES} cumulative Voice Graph node-frames"
                 ));
             }
-            let gate_frames = plan.gate_duration_frames().get();
-            if gate_frames == 0 {
-                return Err("Note Gate rounds to zero sample frames at this tempo".to_owned());
-            }
-            let voice_frames = gate_frames
-                .checked_add(project.envelope.map_or(0, |value| value.release_frames))
-                .and_then(|frames| frames.checked_add(u64::from(project.envelope.is_some())))
-                .ok_or_else(|| "Voice envelope frame count overflow".to_owned())?;
-            let audio = render_voice_graph(
-                &project.voice_graph,
-                &project.voice_arguments,
-                project.voice_output_id.as_str(),
-                &plan,
-                rate,
-                gate_frames,
-                voice_frames,
-                project.envelope,
-            )?;
-            let audio_start = audio.start();
-            let audio = if let Some(envelope) = project.envelope {
-                let gate_end = i64::try_from(gate_frames)
-                    .map_err(|_| "Voice Gate exceeds the frame coordinate range".to_owned())?;
-                let attack_end = i64::try_from(envelope.attack_frames)
-                    .map_err(|_| "Envelope Attack exceeds the frame coordinate range".to_owned())?;
-                let release_end = gate_end
-                    .checked_add(i64::try_from(envelope.release_frames).map_err(|_| {
-                        "Envelope Release exceeds the frame coordinate range".to_owned()
-                    })?)
-                    .ok_or_else(|| "Envelope Release frame position overflow".to_owned())?;
-                let mut points = vec![ControlPoint {
-                    position: FramePosition::new(0),
-                    value: 0.0,
-                    interpolation: Interpolation::Linear,
-                }];
-                points.push(ControlPoint {
-                    position: FramePosition::new(attack_end),
-                    value: 1.0,
-                    interpolation: Interpolation::Linear,
-                });
-                if attack_end < gate_end {
+        }
+        let rendered = sequence
+            .render_with(&tempo, &tuning, 1, |plan| {
+                if !plan.frequency_hz.is_finite()
+                    || plan.frequency_hz <= 0.0
+                    || plan.frequency_hz >= f64::from(rate.get()) / 2.0
+                {
+                    return Err(format!(
+                        "resolved Note frequency {} Hz is outside the supported range",
+                        plan.frequency_hz
+                    ));
+                }
+                let gate_frames = plan.gate_duration_frames().get();
+                if gate_frames == 0 {
+                    return Err("Note Gate rounds to zero sample frames at this tempo".to_owned());
+                }
+                let voice_frames = gate_frames
+                    .checked_add(renderer.envelope.map_or(0, |value| value.release_frames))
+                    .and_then(|frames| frames.checked_add(u64::from(renderer.envelope.is_some())))
+                    .ok_or_else(|| "Voice envelope frame count overflow".to_owned())?;
+                let audio = render_voice_graph(
+                    voice_graph,
+                    &renderer.voice_arguments,
+                    renderer.voice_output.as_str(),
+                    &plan,
+                    rate,
+                    gate_frames,
+                    voice_frames,
+                    renderer.envelope,
+                )?;
+                let audio_start = audio.start();
+                let audio = if let Some(envelope) = renderer.envelope {
+                    let gate_end = i64::try_from(gate_frames)
+                        .map_err(|_| "Voice Gate exceeds the frame coordinate range".to_owned())?;
+                    let attack_end = i64::try_from(envelope.attack_frames).map_err(|_| {
+                        "Envelope Attack exceeds the frame coordinate range".to_owned()
+                    })?;
+                    let release_end = gate_end
+                        .checked_add(i64::try_from(envelope.release_frames).map_err(|_| {
+                            "Envelope Release exceeds the frame coordinate range".to_owned()
+                        })?)
+                        .ok_or_else(|| "Envelope Release frame position overflow".to_owned())?;
+                    let mut points = vec![ControlPoint {
+                        position: FramePosition::new(0),
+                        value: 0.0,
+                        interpolation: Interpolation::Linear,
+                    }];
                     points.push(ControlPoint {
-                        position: FramePosition::new(gate_end),
+                        position: FramePosition::new(attack_end),
                         value: 1.0,
                         interpolation: Interpolation::Linear,
                     });
-                }
-                points.push(ControlPoint {
-                    position: FramePosition::new(release_end),
-                    value: 0.0,
-                    interpolation: Interpolation::Linear,
-                });
-                let curve = Envelope::new(points)
-                    .map_err(|error| format!("could not construct Note Envelope: {error:?}"))?;
-                let control = ControlSignal::curve(curve);
-                control_gain(audio.buffer(), audio.start(), &control)
-                    .map_err(|error| format!("Note Envelope application failed: {error:?}"))?
-            } else {
-                audio.buffer().clone()
-            };
-            Ok::<_, String>(RenderedVoice {
-                audio: PositionedAudio::new(audio_start, audio)
-                    .ok_or_else(|| "Voice Graph exceeds the frame coordinate range".to_owned())?,
-                reproducibility: Reproducibility::Pure,
+                    if attack_end < gate_end {
+                        points.push(ControlPoint {
+                            position: FramePosition::new(gate_end),
+                            value: 1.0,
+                            interpolation: Interpolation::Linear,
+                        });
+                    }
+                    points.push(ControlPoint {
+                        position: FramePosition::new(release_end),
+                        value: 0.0,
+                        interpolation: Interpolation::Linear,
+                    });
+                    let curve = Envelope::new(points)
+                        .map_err(|error| format!("could not construct Note Envelope: {error:?}"))?;
+                    let control = ControlSignal::curve(curve);
+                    control_gain(audio.buffer(), audio.start(), &control)
+                        .map_err(|error| format!("Note Envelope application failed: {error:?}"))?
+                } else {
+                    audio.buffer().clone()
+                };
+                Ok::<_, String>(RenderedVoice {
+                    audio: PositionedAudio::new(audio_start, audio).ok_or_else(|| {
+                        "Voice Graph exceeds the frame coordinate range".to_owned()
+                    })?,
+                    reproducibility: Reproducibility::Pure,
+                })
             })
-        })
-        .map_err(|error| format!("Sequence render failed: {error:?}"))?;
-
-    let logical_frames = usize::try_from(logical_frames)
-        .map_err(|_| "Sequence length exceeds the supported host range".to_owned())?;
-    let logical_silence = PositionedAudio::new(
-        FramePosition::new(0),
-        functone_core::AudioBuffer::silence(1, logical_frames)
-            .map_err(|error| format!("could not allocate Sequence extent: {error:?}"))?,
-    )
-    .ok_or_else(|| "Sequence extent exceeds the frame coordinate range".to_owned())?;
-    let padded = mix(
-        &[rendered.audio, logical_silence],
-        &[vec![Sample::ONE, Sample::ONE]],
-    )
-    .map_err(|error| format!("Sequence extent mix failed: {error:?}"))?;
-    if padded.start() != FramePosition::new(0) {
-        return Err("early Sequence output must begin at frame zero".into());
+            .map_err(|error| format!("Sequence render failed: {error:?}"))?;
+        let logical_frames = usize::try_from(logical_frames)
+            .map_err(|_| "Sequence length exceeds the supported host range".to_owned())?;
+        let logical_silence = PositionedAudio::new(
+            FramePosition::new(0),
+            functone_core::AudioBuffer::silence(1, logical_frames)
+                .map_err(|error| format!("could not allocate Sequence extent: {error:?}"))?,
+        )
+        .ok_or_else(|| "Sequence extent exceeds the frame coordinate range".to_owned())?;
+        let padded = mix(
+            &[rendered.audio.clone(), logical_silence],
+            &[vec![Sample::ONE, Sample::ONE]],
+        )
+        .map_err(|error| format!("Sequence extent mix failed: {error:?}"))?;
+        if padded.start() != FramePosition::new(0)
+            || padded.buffer().frame_count() as u64 > MAX_SEQUENCE_FRAMES
+        {
+            return Err(format!(
+                "rendered Sequence `{}` exceeds supported output extent",
+                renderer.sequence
+            ));
+        }
+        rendered_parts.insert(renderer_id.clone(), std::sync::Arc::new(padded));
     }
-    if padded.buffer().frame_count() as u64 > MAX_SEQUENCE_FRAMES {
-        return Err(format!(
-            "rendered Sequence exceeds the Early CLI limit of {MAX_SEQUENCE_FRAMES} output frames"
-        ));
+    let rendered = lower_composition_graph(&project, rendered_parts, rate)?;
+    if rendered.start() != FramePosition::new(0) {
+        return Err("composed Project output must begin at frame zero".into());
     }
-    encode_wav(padded.buffer(), rate, PcmFormat::Pcm24)
+    let sample_count = (rendered.buffer().frame_count() as u64)
+        .checked_mul(rendered.buffer().channel_count() as u64)
+        .ok_or("composed output size overflow")?;
+    if rendered.buffer().frame_count() as u64 > MAX_SEQUENCE_FRAMES
+        || sample_count > MAX_SEQUENCE_VOICE_FRAMES
+    {
+        return Err("composed output exceeds Early CLI resource limits".into());
+    }
+    encode_wav(rendered.buffer(), rate, PcmFormat::Pcm24)
         .map_err(|error| format!("WAV encoding failed: {error:?}"))
+}
+
+fn expand_sequence(
+    project: &EarlySequenceCompositionProject,
+    root: &SequenceId,
+) -> Result<Vec<ProjectNoteEvent>, String> {
+    #[derive(Clone, Copy)]
+    struct Transform {
+        offset: Rational,
+        scale: Rational,
+        transpose: i64,
+    }
+
+    fn walk(
+        project: &EarlySequenceCompositionProject,
+        id: &SequenceId,
+        transform: Transform,
+        amplitude_scales: &mut Vec<f64>,
+        stack: &mut Vec<SequenceId>,
+        output: &mut Vec<ProjectNoteEvent>,
+    ) -> Result<(), String> {
+        if stack.len() >= 32 {
+            return Err("Sequence Instance expansion exceeds depth limit 32".into());
+        }
+        if stack.contains(id) {
+            return Err(format!("Sequence Instance cycle detected at `{id}`"));
+        }
+        let seq = project
+            .sequences
+            .get(id)
+            .ok_or_else(|| format!("missing Sequence `{id}`"))?;
+        stack.push(id.clone());
+        for note in &seq.notes {
+            if output.len() >= 1024 {
+                return Err("expanded Project exceeds the 1024 Note limit".into());
+            }
+            let start = transform
+                .offset
+                .checked_add(
+                    transform
+                        .scale
+                        .checked_mul(note.start)
+                        .map_err(|e| format!("Sequence time scale overflow: {e}"))?,
+                )
+                .map_err(|e| format!("Sequence onset overflow: {e}"))?;
+            let duration = transform
+                .scale
+                .checked_mul(note.duration)
+                .map_err(|e| format!("Sequence Duration overflow: {e}"))?;
+            let gate = transform
+                .scale
+                .checked_mul(note.gate)
+                .map_err(|e| format!("Sequence Gate overflow: {e}"))?;
+            if start.numerator() < 0 {
+                return Err(
+                    "expanded negative Note positions are outside the Early CLI output subset"
+                        .into(),
+                );
+            }
+            let pitch = match note.pitch {
+                ProjectPitch::Degree(d) => ProjectPitch::Degree(
+                    d.checked_add(transform.transpose)
+                        .ok_or("Sequence transpose overflow")?,
+                ),
+                ProjectPitch::Hertz(hz) => ProjectPitch::Hertz(hz),
+            };
+            let mut amplitude = note.amplitude.get();
+            for scale in amplitude_scales.iter().rev() {
+                amplitude *= scale;
+                if !amplitude.is_finite() {
+                    return Err("Sequence amplitude transform is not finite".into());
+                }
+            }
+            let amp = FiniteF64::new(amplitude)
+                .map_err(|_| "Sequence amplitude transform is not finite")?;
+            let mut transformed = note.clone();
+            transformed.start = start;
+            transformed.duration = duration;
+            transformed.gate = gate;
+            transformed.pitch = pitch;
+            transformed.amplitude = amp;
+            output.push(transformed);
+        }
+        for instance in &seq.instances {
+            let child = project.sequences.get(&instance.sequence).ok_or_else(|| {
+                format!(
+                    "Sequence Instance references missing Sequence `{}`",
+                    instance.sequence
+                )
+            })?;
+            let child_scale = transform
+                .scale
+                .checked_mul(instance.time_scale)
+                .map_err(|e| format!("Sequence Instance scale overflow: {e}"))?;
+            for repeat in 0..instance.repeat {
+                let repeat_beats = child
+                    .length
+                    .checked_mul(
+                        Rational::new(i64::from(repeat), 1)
+                            .map_err(|e| format!("Sequence repeat conversion failed: {e}"))?,
+                    )
+                    .map_err(|e| format!("Sequence repeat position overflow: {e}"))?;
+                let local = instance
+                    .start
+                    .checked_add(
+                        instance
+                            .time_scale
+                            .checked_mul(repeat_beats)
+                            .map_err(|e| format!("Sequence repeat position overflow: {e}"))?,
+                    )
+                    .map_err(|e| format!("Sequence repeat position overflow: {e}"))?;
+                let child_offset = transform
+                    .offset
+                    .checked_add(
+                        transform
+                            .scale
+                            .checked_mul(local)
+                            .map_err(|e| format!("Sequence Instance position overflow: {e}"))?,
+                    )
+                    .map_err(|e| format!("Sequence Instance position overflow: {e}"))?;
+                amplitude_scales.push(instance.amplitude_scale.get());
+                let result = walk(
+                    project,
+                    &instance.sequence,
+                    Transform {
+                        offset: child_offset,
+                        scale: child_scale,
+                        transpose: transform
+                            .transpose
+                            .checked_add(instance.transpose)
+                            .ok_or("Sequence transpose overflow")?,
+                    },
+                    amplitude_scales,
+                    stack,
+                    output,
+                );
+                amplitude_scales.pop();
+                result?;
+            }
+        }
+        stack.pop();
+        Ok(())
+    }
+    let mut result = Vec::new();
+    walk(
+        project,
+        root,
+        Transform {
+            offset: Rational::zero(),
+            scale: Rational::one(),
+            transpose: 0,
+        },
+        &mut Vec::new(),
+        &mut Vec::new(),
+        &mut result,
+    )?;
+    Ok(result)
+}
+
+fn lower_composition_graph(
+    project: &EarlySequenceCompositionProject,
+    parts: std::collections::BTreeMap<NodeId, std::sync::Arc<PositionedAudio>>,
+    rate: SampleRate,
+) -> Result<std::sync::Arc<PositionedAudio>, String> {
+    let mut runtime = AudioGraph::default();
+    let ids = project
+        .graph
+        .nodes
+        .keys()
+        .enumerate()
+        .map(|(index, id)| {
+            Ok((
+                id.clone(),
+                u32::try_from(index).map_err(|_| "Graph has too many Runtime Nodes")?,
+            ))
+        })
+        .collect::<Result<std::collections::BTreeMap<_, _>, String>>()?;
+    let mut sources = 0usize;
+    for (node_id, definition) in &project.graph.nodes {
+        let runtime_id = ids[node_id];
+        let (operation, input_count) = match definition {
+            NodeDefinition::SequenceRenderer(_) => {
+                let audio = parts
+                    .get(node_id)
+                    .ok_or_else(|| format!("Sequence Renderer `{node_id}` was not rendered"))?;
+                sources += 1;
+                (AudioOp::Source(audio.clone()), 0)
+            }
+            NodeDefinition::Primitive(node) => {
+                let (op, inputs) = crate::project_render::lower_primitive(node, rate)?;
+                if matches!(op, AudioOp::Sine(_)) {
+                    return Err(
+                        "top-level Sine Nodes are outside composed Sequence rendering".into(),
+                    );
+                }
+                (op, inputs.len())
+            }
+            NodeDefinition::GraphInstance(_) => {
+                return Err("Graph Instance is outside the Early CLI composition subset".into());
+            }
+        };
+        runtime
+            .add_node(runtime_id, operation, input_count, 1)
+            .map_err(|error| format!("could not create composed Node `{node_id}`: {error:?}"))?;
+    }
+    if sources == 0 {
+        return Err("selected Graph contains no Sequence Renderer".into());
+    }
+    preflight_composition_graph(project, &parts, rate)?;
+    for (node_id, definition) in &project.graph.nodes {
+        let NodeDefinition::Primitive(node) = definition else {
+            continue;
+        };
+        let (_, inputs) = crate::project_render::lower_primitive(node, rate)?;
+        for (input_index, source) in inputs.iter().enumerate() {
+            if source.port.as_str() != "audio" || !ids.contains_key(&source.node) {
+                return Err(format!(
+                    "Node `{node_id}` references a missing or unsupported output"
+                ));
+            }
+            runtime
+                .connect(
+                    ids[&source.node],
+                    0,
+                    ids[node_id],
+                    u32::try_from(input_index).map_err(|_| "Node input index exceeds u32")?,
+                )
+                .map_err(|error| {
+                    format!("invalid composed Graph connection at `{node_id}`: {error:?}")
+                })?;
+        }
+    }
+    let output = project
+        .graph
+        .outputs
+        .get(&project.output_id)
+        .ok_or("selected Graph Output disappeared")?;
+    let Some(SignalBinding::NodeOutput(source)) = output.source.as_ref() else {
+        return Err("Graph Output must reference a Node Output".into());
+    };
+    runtime
+        .render((ids[&source.node], 0))
+        .map_err(|error| format!("composed Graph render failed: {error:?}"))
+}
+
+fn preflight_composition_graph(
+    project: &EarlySequenceCompositionProject,
+    parts: &std::collections::BTreeMap<NodeId, std::sync::Arc<PositionedAudio>>,
+    rate: SampleRate,
+) -> Result<(), String> {
+    let mut dimensions = std::collections::BTreeMap::<NodeId, (i64, i64, usize)>::new();
+    let mut accounted_samples = 0_u64;
+    while dimensions.len() < project.graph.nodes.len() {
+        let previous = dimensions.len();
+        for (id, definition) in &project.graph.nodes {
+            if dimensions.contains_key(id) {
+                continue;
+            }
+            let result = match definition {
+                NodeDefinition::SequenceRenderer(_) => parts.get(id).map(|audio| {
+                    let start = audio.start().get();
+                    let end = audio
+                        .start()
+                        .checked_add(FrameCount::new(audio.buffer().frame_count() as u64))
+                        .map(|position| position.get())
+                        .unwrap_or(i64::MAX);
+                    (start, end, audio.buffer().channel_count())
+                }),
+                NodeDefinition::Primitive(node) => {
+                    let (operation, inputs) = crate::project_render::lower_primitive(node, rate)?;
+                    if inputs
+                        .iter()
+                        .any(|input| !dimensions.contains_key(&input.node))
+                    {
+                        None
+                    } else {
+                        match operation {
+                            AudioOp::Gain(_) => {
+                                if inputs.len() != 1 {
+                                    return Err(format!("Gain `{id}` requires one input"));
+                                }
+                                Some(dimensions[&inputs[0].node])
+                            }
+                            AudioOp::Mix { matrix } => {
+                                let mut start = i64::MAX;
+                                let mut end = i64::MIN;
+                                let mut columns = 0_usize;
+                                for input in &inputs {
+                                    let (input_start, input_end, channels) =
+                                        dimensions[&input.node];
+                                    start = start.min(input_start);
+                                    end = end.max(input_end);
+                                    columns = columns
+                                        .checked_add(channels)
+                                        .ok_or("Mix channel count overflow")?;
+                                }
+                                if inputs.is_empty() {
+                                    start = 0;
+                                    end = 0;
+                                }
+                                if matrix.is_empty()
+                                    || matrix.iter().any(|row| row.len() != columns)
+                                {
+                                    return Err(format!(
+                                        "Mix matrix at `{id}` does not match input channel count {columns}"
+                                    ));
+                                }
+                                Some((start, end, matrix.len()))
+                            }
+                            _ => return Err(format!("unsupported composed operation at `{id}`")),
+                        }
+                    }
+                }
+                NodeDefinition::GraphInstance(_) => {
+                    return Err(format!(
+                        "Graph Instance `{id}` is outside the composition subset"
+                    ));
+                }
+            };
+            if let Some((start, end, channels)) = result {
+                let frames = u64::try_from(end as i128 - start as i128)
+                    .map_err(|_| format!("Graph Node `{id}` has an invalid frame range"))?;
+                if frames > MAX_SEQUENCE_FRAMES {
+                    return Err(format!("Graph Node `{id}` exceeds the output-frame limit"));
+                }
+                let samples = frames
+                    .checked_mul(channels as u64)
+                    .ok_or("Graph sample count overflow")?;
+                accounted_samples = accounted_samples
+                    .checked_add(samples)
+                    .ok_or("Graph memory bound overflow")?;
+                if accounted_samples > MAX_SEQUENCE_VOICE_FRAMES {
+                    return Err(
+                        "composed Graph exceeds the 16,000,000 intermediate channel-frame limit"
+                            .into(),
+                    );
+                }
+                dimensions.insert(id.clone(), (start, end, channels));
+            }
+        }
+        if dimensions.len() == previous {
+            return Err("composed Graph contains a cycle or unresolved connection".into());
+        }
+    }
+    let output = project
+        .graph
+        .outputs
+        .get(&project.output_id)
+        .ok_or("selected output is missing")?;
+    let Some(SignalBinding::NodeOutput(source)) = output.source.as_ref() else {
+        return Err("selected Graph Output must use a node_output binding".into());
+    };
+    let (start, end, channels) = *dimensions
+        .get(&source.node)
+        .ok_or("selected Graph Output references unresolved Node")?;
+    if source.port.as_str() != "audio" || start != 0 {
+        return Err("selected Graph Output must be audio and begin at frame zero".into());
+    }
+    let frames =
+        u64::try_from(end as i128 - start as i128).map_err(|_| "output frame range overflow")?;
+    if frames
+        .checked_mul(channels as u64)
+        .ok_or("output size overflow")?
+        > MAX_SEQUENCE_VOICE_FRAMES
+    {
+        return Err("composed output exceeds the 16,000,000 channel-frame limit".into());
+    }
+    Ok(())
 }
 
 struct LoweredVoiceNode {

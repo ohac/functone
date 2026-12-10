@@ -13,9 +13,10 @@ use crate::{
         GraphDefinition, GraphId, LiteralValue, NodeId, NodeOutputRef, NoteEvent, NoteEventId,
         NoteField, OperationId, OutputPortDefinition, OutputPortId, ParameterDefinition,
         ParameterId, ParameterType, Pitch, PortType, PrimitiveNodeDefinition, ProjectDefaults,
-        ProjectMetadata, ProjectSettings, Ratio, SequenceDefinition, SequenceId, SignalBinding,
+        ProjectMetadata, ProjectSettings, Ratio, SequenceDefinition, SequenceId, SequenceInstance,
+        SequenceInstanceId, SequenceRendererDefinition, SequenceRendererMode, SignalBinding,
         StaticBinding, TempoMapDefinition, TempoMapId, TuningDefinition, TuningId, TuningScale,
-        TypedLiteral,
+        TypedLiteral, VoiceDefinition,
     },
     parse_i64_decimal, parse_rational, parse_u64_decimal,
     types::{FiniteF64, LogicalId},
@@ -23,6 +24,10 @@ use crate::{
 
 /// Temporary limit for the early Graph-rendering Project subset.
 pub const MAX_EARLY_GRAPH_NODES: usize = 256;
+/// Temporary cap on Project-wide Sequences accepted by Sequence rendering.
+pub const MAX_EARLY_SEQUENCE_DEFINITIONS: usize = 256;
+/// Temporary cap on Project-wide Graph Definitions in Sequence rendering.
+pub const MAX_EARLY_SEQUENCE_GRAPHS: usize = 257;
 const MAX_EARLY_MIX_INPUTS: usize = 256;
 
 /// The Project fields retained by the early Graph-rendering reader.
@@ -121,6 +126,51 @@ pub struct EarlySequenceProject {
     pub amplitude_scale: FiniteF64,
     /// Optional explicit frame-domain Attack and Release for the early Sine
     /// Voice wrapper. These are supplied through ordinary Voice Parameters.
+    pub envelope: Option<EarlySequenceEnvelope>,
+}
+
+/// Project subset for composing multiple Sequence Renderer nodes in one Graph.
+/// It remains a deliberately restricted projection, not a complete Project model.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EarlySequenceCompositionProject {
+    /// Project settings.
+    pub settings: ProjectSettings,
+    /// Sequence definitions keyed by their persistent IDs.
+    pub sequences: BTreeMap<SequenceId, SequenceDefinition>,
+    /// One shared twelve-division tuning.
+    pub tuning_id: TuningId,
+    /// Tuning definition.
+    pub tuning: TuningDefinition,
+    /// One shared fixed tempo map.
+    pub tempo_map_id: TempoMapId,
+    /// Tempo map definition.
+    pub tempo_map: TempoMapDefinition,
+    /// Selected top-level Graph and Output.
+    pub graph_id: GraphId,
+    /// Selected Graph Output ID.
+    pub output_id: OutputPortId,
+    /// Selected Graph definition, including Sequence Renderer nodes.
+    pub graph: GraphDefinition,
+    /// Voice Graph definitions referenced by renderers.
+    pub voice_graphs: BTreeMap<GraphId, GraphDefinition>,
+    /// Renderer execution configuration keyed by Node ID.
+    pub renderers: BTreeMap<NodeId, EarlySequenceCompositionRenderer>,
+}
+
+/// Narrow rendering fields retained for each top-level Sequence Renderer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EarlySequenceCompositionRenderer {
+    /// Selected Sequence.
+    pub sequence: SequenceId,
+    /// Selected Voice Graph and output.
+    pub voice_graph: GraphId,
+    /// Voice Output ID.
+    pub voice_output: OutputPortId,
+    /// Per-note Voice arguments.
+    pub voice_arguments: BTreeMap<ParameterId, StaticBinding>,
+    /// Renderer amplitude scale.
+    pub amplitude_scale: FiniteF64,
+    /// Optional legacy Early CLI envelope.
     pub envelope: Option<EarlySequenceEnvelope>,
 }
 
@@ -389,6 +439,406 @@ pub fn read_early_sequence_project(
     })
 }
 
+/// Reads the bounded v1 subset used to compose multiple Sequence Renderers in
+/// one ordinary Graph. Musical context is intentionally shared project-wide.
+pub fn read_early_sequence_composition_project(
+    input: &[u8],
+    limits: JsonLimits,
+    selected_graph: &str,
+    selected_output: &str,
+) -> Result<EarlySequenceCompositionProject, EarlyProjectReadError> {
+    let document = parse_json(input, limits).map_err(parse_error)?;
+    let root = document.root();
+    fields(
+        &document,
+        root,
+        "$",
+        &[
+            "format_version",
+            "metadata",
+            "settings",
+            "defaults",
+            "tunings",
+            "tempo_maps",
+            "sequences",
+            "assets",
+            "graphs",
+            "targets",
+        ],
+    )?;
+    let version = u32_number(
+        &document,
+        required(&document, root, "format_version", "$")?,
+        "$.format_version",
+    )?;
+    if version != 1 {
+        return Err(EarlyProjectReadError::new(
+            "$.format_version",
+            format!("unsupported Project Format version {version}; this reader supports version 1"),
+        ));
+    }
+    let settings_id = required(&document, root, "settings", "$")?;
+    fields(&document, settings_id, "$.settings", &["sample_rate"])?;
+    let settings = ProjectSettings {
+        sample_rate: u32_number(
+            &document,
+            required(&document, settings_id, "sample_rate", "$.settings")?,
+            "$.settings.sample_rate",
+        )?,
+    };
+    if settings.sample_rate == 0 {
+        return Err(EarlyProjectReadError::new(
+            "$.settings.sample_rate",
+            "sample_rate must be positive for rendering",
+        ));
+    }
+    for key in ["defaults", "assets", "targets"] {
+        if let Some(value) = optional(&document, root, key) {
+            require_empty_object(&document, value, &format!("$.{key}"))?;
+        }
+    }
+
+    let sequences_value = required(&document, root, "sequences", "$")?;
+    let sequence_members = object(&document, sequences_value, "$.sequences")?;
+    if sequence_members.len() > MAX_EARLY_SEQUENCE_DEFINITIONS {
+        return Err(EarlyProjectReadError::new(
+            "$.sequences",
+            format!(
+                "Project exceeds the {MAX_EARLY_SEQUENCE_DEFINITIONS} Sequence Definition limit"
+            ),
+        ));
+    }
+    let mut sequences = BTreeMap::new();
+    for member in sequence_members {
+        let id = parse_id::<SequenceId>(&member.key, "$.sequences key")?;
+        sequences.insert(
+            id,
+            read_early_sequence(
+                &document,
+                member.value,
+                &format!("$.sequences.{}", member.key),
+            )?,
+        );
+    }
+    if sequences.is_empty() {
+        return Err(EarlyProjectReadError::new(
+            "$.sequences",
+            "at least one Sequence Definition is required",
+        ));
+    }
+    let (tuning_member, tuning) = {
+        let member = single_map_member(&document, root, "tunings")?;
+        (
+            parse_id::<TuningId>(&member.key, "$.tunings key")?,
+            read_early_tuning(&document, member.value, "$.tunings.<id>")?,
+        )
+    };
+    let (tempo_map_member, tempo_map) = {
+        let member = single_map_member(&document, root, "tempo_maps")?;
+        (
+            parse_id::<TempoMapId>(&member.key, "$.tempo_maps key")?,
+            read_early_tempo_map(&document, member.value, "$.tempo_maps.<id>")?,
+        )
+    };
+
+    let graphs_value = required(&document, root, "graphs", "$")?;
+    let graph_members = object(&document, graphs_value, "$.graphs")?;
+    if graph_members.len() > MAX_EARLY_SEQUENCE_GRAPHS {
+        return Err(EarlyProjectReadError::new(
+            "$.graphs",
+            format!("Project exceeds the {MAX_EARLY_SEQUENCE_GRAPHS} Graph Definition limit"),
+        ));
+    }
+    let selected_graph_member = graph_members
+        .iter()
+        .find(|m| m.key == selected_graph)
+        .ok_or_else(|| {
+            EarlyProjectReadError::new(
+                "$.graphs",
+                format!("selected Graph `{selected_graph}` does not exist"),
+            )
+        })?;
+    let graph_path = format!("$.graphs.{selected_graph}");
+    fields(
+        &document,
+        selected_graph_member.value,
+        &graph_path,
+        &[
+            "name",
+            "description",
+            "parameters",
+            "inputs",
+            "nodes",
+            "outputs",
+        ],
+    )?;
+    if let Some(parameters) = optional(&document, selected_graph_member.value, "parameters") {
+        require_empty_object(&document, parameters, &format!("{graph_path}.parameters"))?;
+    }
+    if let Some(inputs) = optional(&document, selected_graph_member.value, "inputs") {
+        require_empty_object(&document, inputs, &format!("{graph_path}.inputs"))?;
+    }
+    let node_members = object(
+        &document,
+        required(&document, selected_graph_member.value, "nodes", &graph_path)?,
+        &format!("{graph_path}.nodes"),
+    )?;
+    if node_members.is_empty() || node_members.len() > MAX_EARLY_GRAPH_NODES {
+        return Err(EarlyProjectReadError::new(
+            &format!("{graph_path}.nodes"),
+            format!("Graph requires 1 to {MAX_EARLY_GRAPH_NODES} Nodes"),
+        ));
+    }
+    let mut nodes = BTreeMap::new();
+    let mut renderers = BTreeMap::new();
+    let mut voice_graphs = BTreeMap::new();
+    let mut total_voice_nodes = 0_usize;
+    for member in node_members {
+        let node_id = parse_id::<NodeId>(&member.key, &format!("{graph_path}.nodes key"))?;
+        let path = format!("{graph_path}.nodes.{}", member.key);
+        if optional(&document, member.value, "kind")
+            .map(|kind| string(&document, kind, "kind"))
+            .transpose()?
+            .as_deref()
+            == Some("sequence_renderer")
+        {
+            let renderer = read_early_renderer(&document, member.value, &path)?;
+            if !sequences.contains_key(&renderer.sequence) {
+                return Err(EarlyProjectReadError::new(
+                    &format!("{path}.sequence"),
+                    "Sequence reference does not resolve",
+                ));
+            }
+            if renderer.tuning != tuning_member {
+                return Err(EarlyProjectReadError::new(
+                    &format!("{path}.tuning"),
+                    "renderer must use the Project's shared Tuning",
+                ));
+            }
+            if renderer.tempo_map != tempo_map_member {
+                return Err(EarlyProjectReadError::new(
+                    &format!("{path}.tempo_map"),
+                    "renderer must use the Project's shared Tempo Map",
+                ));
+            }
+            let voice_member = graph_members
+                .iter()
+                .find(|g| g.key == renderer.voice_graph.as_str())
+                .ok_or_else(|| {
+                    EarlyProjectReadError::new(
+                        &format!("{path}.voice.graph"),
+                        "Voice Graph reference does not resolve",
+                    )
+                })?;
+            if renderer.voice_graph.as_str() == selected_graph {
+                return Err(EarlyProjectReadError::new(
+                    &format!("{path}.voice.graph"),
+                    "render Graph cannot also be a per-note Voice Graph",
+                ));
+            }
+            let voice = read_early_voice_graph(
+                &document,
+                voice_member.value,
+                &format!("$.graphs.{}", voice_member.key),
+                &renderer.voice_arguments,
+            )?;
+            if !voice_graphs.contains_key(&renderer.voice_graph) {
+                total_voice_nodes = total_voice_nodes
+                    .checked_add(voice.nodes.len())
+                    .ok_or_else(|| {
+                        EarlyProjectReadError::new(
+                            &path,
+                            "aggregate Voice Graph Node count overflow",
+                        )
+                    })?;
+                if total_voice_nodes > 1024 {
+                    return Err(EarlyProjectReadError::new(
+                        &path,
+                        "Project exceeds the 1,024 aggregate Voice Graph Node limit",
+                    ));
+                }
+            }
+            if let Some(previous) = voice_graphs.insert(renderer.voice_graph.clone(), voice.clone())
+            {
+                if previous != voice {
+                    return Err(EarlyProjectReadError::new(
+                        &format!("{path}.voice.arguments"),
+                        "shared Voice Graph arguments must resolve to the same definition",
+                    ));
+                }
+            }
+            let mut model_voice =
+                VoiceDefinition::new(renderer.voice_graph.clone(), renderer.voice_output.clone());
+            model_voice.arguments = renderer.voice_arguments.clone();
+            let mut model_node =
+                SequenceRendererDefinition::new(SequenceRendererMode::PerNote, model_voice);
+            model_node.sequence = Some(StaticBinding::Literal(LiteralValue::Typed(
+                TypedLiteral::SequenceRef(renderer.sequence.clone()),
+            )));
+            model_node.tuning = Some(StaticBinding::Literal(LiteralValue::Typed(
+                TypedLiteral::TuningRef(renderer.tuning.clone()),
+            )));
+            model_node.tempo_map = Some(StaticBinding::Literal(LiteralValue::Typed(
+                TypedLiteral::TempoMapRef(renderer.tempo_map.clone()),
+            )));
+            model_node.output_channels = Some(StaticBinding::Literal(LiteralValue::Typed(
+                TypedLiteral::U32(1),
+            )));
+            nodes.insert(node_id.clone(), model_node.into());
+            renderers.insert(
+                node_id,
+                EarlySequenceCompositionRenderer {
+                    sequence: renderer.sequence,
+                    voice_graph: renderer.voice_graph,
+                    voice_output: renderer.voice_output,
+                    voice_arguments: renderer.voice_arguments,
+                    amplitude_scale: renderer.amplitude_scale,
+                    envelope: renderer.envelope,
+                },
+            );
+        } else {
+            nodes.insert(
+                node_id,
+                read_early_node(&document, member.value, &path, false)?.into(),
+            );
+        }
+    }
+    for member in graph_members {
+        if member.key == selected_graph
+            || renderers
+                .values()
+                .any(|renderer| renderer.voice_graph.as_str() == member.key)
+        {
+            continue;
+        }
+        return Err(EarlyProjectReadError::new(
+            &format!("$.graphs.{}", member.key),
+            "unreferenced Graphs are outside the Early CLI subset",
+        ));
+    }
+    validate_sequence_references(&sequences)?;
+
+    let outputs_value = required(
+        &document,
+        selected_graph_member.value,
+        "outputs",
+        &graph_path,
+    )?;
+    let mut outputs = BTreeMap::new();
+    for member in object(&document, outputs_value, &format!("{graph_path}.outputs"))? {
+        let id = parse_id::<OutputPortId>(&member.key, &format!("{graph_path}.outputs key"))?;
+        let output = read_audio_output(
+            &document,
+            member.value,
+            &format!("{graph_path}.outputs.{}", member.key),
+        )?;
+        let Some(SignalBinding::NodeOutput(source)) = output.source.as_ref() else {
+            return Err(EarlyProjectReadError::new(
+                &format!("{graph_path}.outputs.{}.source", member.key),
+                "only node_output Graph Outputs are supported",
+            ));
+        };
+        if source.port.as_str() != "audio" || !nodes.contains_key(&source.node) {
+            return Err(EarlyProjectReadError::new(
+                &format!("{graph_path}.outputs.{}.source", member.key),
+                "Graph Output references a missing Node or unsupported Port",
+            ));
+        }
+        outputs.insert(id, output);
+    }
+    let output_id = parse_id::<OutputPortId>(selected_output, "selected Graph Output")?;
+    if !outputs.contains_key(&output_id) {
+        return Err(EarlyProjectReadError::new(
+            &format!("{graph_path}.outputs"),
+            format!("selected Output `{selected_output}` does not exist"),
+        ));
+    }
+    let graph = GraphDefinition {
+        name: optional(&document, selected_graph_member.value, "name")
+            .map(|v| string(&document, v, &format!("{graph_path}.name")))
+            .transpose()?,
+        description: optional(&document, selected_graph_member.value, "description")
+            .map(|v| string(&document, v, &format!("{graph_path}.description")))
+            .transpose()?,
+        parameters: BTreeMap::new(),
+        inputs: BTreeMap::new(),
+        nodes,
+        outputs,
+    };
+    Ok(EarlySequenceCompositionProject {
+        settings,
+        sequences,
+        tuning_id: tuning_member,
+        tuning,
+        tempo_map_id: tempo_map_member,
+        tempo_map,
+        graph_id: parse_id(selected_graph, "selected Graph")?,
+        output_id,
+        graph,
+        voice_graphs,
+        renderers,
+    })
+}
+
+fn validate_sequence_references(
+    sequences: &BTreeMap<SequenceId, SequenceDefinition>,
+) -> Result<(), EarlyProjectReadError> {
+    for sequence in sequences.values() {
+        for instance in &sequence.instances {
+            let Some(target) = sequences.get(&instance.sequence) else {
+                return Err(EarlyProjectReadError::new(
+                    "$.sequences.<id>.instances",
+                    format!(
+                        "Sequence Instance references missing Sequence `{}`",
+                        instance.sequence
+                    ),
+                ));
+            };
+            if instance.repeat > 1 && target.length == Rational::zero() {
+                return Err(EarlyProjectReadError::new(
+                    "$.sequences.<id>.instances",
+                    "a zero-length Sequence cannot be repeated",
+                ));
+            }
+        }
+    }
+    fn visit(
+        id: &SequenceId,
+        sequences: &BTreeMap<SequenceId, SequenceDefinition>,
+        path: &mut Vec<SequenceId>,
+        complete: &mut std::collections::BTreeSet<SequenceId>,
+    ) -> Result<(), EarlyProjectReadError> {
+        if complete.contains(id) {
+            return Ok(());
+        }
+        if path.len() >= 32 {
+            return Err(EarlyProjectReadError::new(
+                "$.sequences.<id>.instances",
+                "Sequence Instance expansion exceeds depth limit 32",
+            ));
+        }
+        if path.contains(id) {
+            return Err(EarlyProjectReadError::new(
+                "$.sequences.<id>.instances",
+                format!("Sequence Instance cycle detected at `{id}`"),
+            ));
+        }
+        path.push(id.clone());
+        let definition = &sequences[id];
+        for instance in &definition.instances {
+            visit(&instance.sequence, sequences, path, complete)?;
+        }
+        path.pop();
+        complete.insert(id.clone());
+        Ok(())
+    }
+    let mut complete = std::collections::BTreeSet::new();
+    for id in sequences.keys() {
+        visit(id, sequences, &mut Vec::new(), &mut complete)?;
+    }
+    Ok(())
+}
+
 fn single_map_member<'a>(
     document: &'a JsonDocument<'_>,
     root: JsonNodeId,
@@ -437,14 +887,10 @@ fn read_early_sequence(
     if let Some(defaults) = optional(document, id, "defaults") {
         require_empty_object(document, defaults, &format!("{path}.defaults"))?;
     }
-    if let Some(instances) = optional(document, id, "instances") {
-        if !array(document, instances, &format!("{path}.instances"))?.is_empty() {
-            return Err(EarlyProjectReadError::new(
-                &format!("{path}.instances"),
-                "nested Sequence Instances are outside the early Sequence subset",
-            ));
-        }
-    }
+    let instances = optional(document, id, "instances")
+        .map(|value| array(document, value, &format!("{path}.instances")))
+        .transpose()?
+        .unwrap_or(&[]);
     let note_ids = optional(document, id, "notes").ok_or_else(|| {
         EarlyProjectReadError::new(
             &format!("{path}.notes"),
@@ -452,13 +898,7 @@ fn read_early_sequence(
         )
     })?;
     let authored_notes = array(document, note_ids, &format!("{path}.notes"))?;
-    if authored_notes.is_empty() {
-        return Err(EarlyProjectReadError::new(
-            &format!("{path}.notes"),
-            "at least one Note is required for early rendering",
-        ));
-    }
-    if authored_notes.len() > MAX_EARLY_SEQUENCE_NOTES {
+    if authored_notes.len().saturating_add(instances.len()) > MAX_EARLY_SEQUENCE_NOTES {
         return Err(EarlyProjectReadError::new(
             &format!("{path}.notes"),
             format!("Sequence exceeds the {MAX_EARLY_SEQUENCE_NOTES} Note limit"),
@@ -537,6 +977,95 @@ fn read_early_sequence(
             gate,
             pitch,
             amplitude,
+        });
+    }
+    let mut seen_instances = std::collections::BTreeSet::new();
+    for (index, instance_id) in instances.iter().enumerate() {
+        let instance_path = format!("{path}.instances[{index}]");
+        fields(
+            document,
+            *instance_id,
+            &instance_path,
+            &[
+                "id",
+                "sequence",
+                "name",
+                "description",
+                "start",
+                "transpose",
+                "time_scale",
+                "amplitude_scale",
+                "repeat",
+            ],
+        )?;
+        let id = parse_id::<SequenceInstanceId>(
+            &string(
+                document,
+                required(document, *instance_id, "id", &instance_path)?,
+                &format!("{instance_path}.id"),
+            )?,
+            &format!("{instance_path}.id"),
+        )?;
+        if !seen_instances.insert(id.clone()) {
+            return Err(EarlyProjectReadError::new(
+                &format!("{instance_path}.id"),
+                "duplicate Sequence Instance ID",
+            ));
+        }
+        let sequence_id = parse_id::<SequenceId>(
+            &string(
+                document,
+                required(document, *instance_id, "sequence", &instance_path)?,
+                &format!("{instance_path}.sequence"),
+            )?,
+            &format!("{instance_path}.sequence"),
+        )?;
+        let start = optional(document, *instance_id, "start")
+            .map(|value| rational_string(document, value, &format!("{instance_path}.start")))
+            .transpose()?
+            .unwrap_or(SequenceInstance::DEFAULT_START);
+        let transpose = optional(document, *instance_id, "transpose")
+            .map(|value| {
+                string(document, value, &format!("{instance_path}.transpose")).and_then(|value| {
+                    parse_i64_decimal(&value).map_err(|e| {
+                        EarlyProjectReadError::new(&format!("{instance_path}.transpose"), e)
+                    })
+                })
+            })
+            .transpose()?
+            .unwrap_or(SequenceInstance::DEFAULT_TRANSPOSE);
+        let time_scale = optional(document, *instance_id, "time_scale")
+            .map(|value| rational_string(document, value, &format!("{instance_path}.time_scale")))
+            .transpose()?
+            .unwrap_or(SequenceInstance::DEFAULT_TIME_SCALE);
+        let amplitude_scale = optional(document, *instance_id, "amplitude_scale")
+            .map(|value| f64_number(document, value, &format!("{instance_path}.amplitude_scale")))
+            .transpose()?
+            .unwrap_or(SequenceInstance::DEFAULT_AMPLITUDE_SCALE);
+        let repeat = optional(document, *instance_id, "repeat")
+            .map(|value| u32_number(document, value, &format!("{instance_path}.repeat")))
+            .transpose()?
+            .unwrap_or(SequenceInstance::DEFAULT_REPEAT);
+        if start.numerator() < 0 || time_scale.numerator() <= 0 || repeat == 0 {
+            return Err(EarlyProjectReadError::new(
+                &instance_path,
+                "Instance start must be nonnegative, time_scale and repeat must be positive",
+            ));
+        }
+        sequence.instances.push(SequenceInstance {
+            id,
+            sequence: sequence_id,
+            name: optional(document, *instance_id, "name")
+                .map(|value| string(document, value, &format!("{instance_path}.name")))
+                .transpose()?,
+            description: optional(document, *instance_id, "description")
+                .map(|value| string(document, value, &format!("{instance_path}.description")))
+                .transpose()?,
+            start,
+            transpose,
+            time_scale,
+            amplitude_scale,
+            repeat,
         });
     }
     Ok(sequence)

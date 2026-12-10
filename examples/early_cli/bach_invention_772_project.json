@@ -1,0 +1,141 @@
+{
+  "format_version": 1,
+  "metadata": {
+    "name": "Bach Invention No. 1 in C, BWV 772 (opening excerpt)",
+    "description": "Original two-part composition excerpt, independently transcribed; fixed 96 BPM with original sine voices and envelope settings."
+  },
+  "settings": { "sample_rate": 48000 },
+  "tunings": {
+    "twelve_tet": {
+      "kind": "equal_divisions", "reference_hz": 440.0,
+      "reference_degree": "69", "period_ratio": { "kind": "rational", "value": "2/1" },
+      "divisions": 12
+    }
+  },
+  "tempo_maps": { "tempo": { "base_bpm": "96/1", "changes": [] } },
+  "sequences": {
+    "upper": {
+      "length": "16/1", "notes": [
+        { "id": "u01", "start": "0/1", "duration": "1/2", "gate": "9/20", "pitch": { "kind": "degree", "value": "72" }, "amplitude": 0.12 },
+        { "id": "u02", "start": "1/2", "duration": "1/2", "gate": "9/20", "pitch": { "kind": "degree", "value": "74" }, "amplitude": 0.12 },
+        { "id": "u03", "start": "1/1", "duration": "1/2", "gate": "9/20", "pitch": { "kind": "degree", "value": "76" }, "amplitude": 0.12 },
+        { "id": "u04", "start": "3/2", "duration": "1/2", "gate": "9/20", "pitch": { "kind": "degree", "value": "77" }, "amplitude": 0.12 },
+        { "id": "u05", "start": "2/1", "duration": "1/2", "gate": "9/20", "pitch": { "kind": "degree", "value": "74" }, "amplitude": 0.12 },
+        { "id": "u06", "start": "5/2", "duration": "1/2", "gate": "9/20", "pitch": { "kind": "degree", "value": "76" }, "amplitude": 0.12 },
+        { "id": "u07", "start": "3/1", "duration": "1/2", "gate": "9/20", "pitch": { "kind": "degree", "value": "72" }, "amplitude": 0.12 },
+        { "id": "u08", "start": "7/2", "duration": "1/2", "gate": "9/20", "pitch": { "kind": "degree", "value": "74" }, "amplitude": 0.12 },
+        { "id": "u09", "start": "4/1", "duration": "1/2", "gate": "9/20", "pitch": { "kind": "degree", "value": "76" }, "amplitude": 0.12 },
+        { "id": "u10", "start": "9/2", "duration": "1/2", "gate": "9/20", "pitch": { "kind": "degree", "value": "77" }, "amplitude": 0.12 },
+        { "id": "u11", "start": "5/1", "duration": "1/2", "gate": "9/20", "pitch": { "kind": "degree", "value": "79" }, "amplitude": 0.12 },
+        { "id": "u12", "start": "11/2", "duration": "1/2", "gate": "9/20", "pitch": { "kind": "degree", "value": "81" }, "amplitude": 0.12 },
+        { "id": "u13", "start": "6/1", "duration": "1/2", "gate": "9/20", "pitch": { "kind": "degree", "value": "83" }, "amplitude": 0.12 },
+        { "id": "u14", "start": "13/2", "duration": "1/2", "gate": "9/20", "pitch": { "kind": "degree", "value": "84" }, "amplitude": 0.12 },
+        { "id": "u15", "start": "7/1", "duration": "1/2", "gate": "9/20", "pitch": { "kind": "degree", "value": "83" }, "amplitude": 0.12 },
+        { "id": "u16", "start": "15/2", "duration": "1/2", "gate": "9/20", "pitch": { "kind": "degree", "value": "81" }, "amplitude": 0.12 },
+        { "id": "u17", "start": "8/1", "duration": "1/2", "gate": "9/20", "pitch": { "kind": "degree", "value": "79" }, "amplitude": 0.12 },
+        { "id": "u18", "start": "17/2", "duration": "1/2", "gate": "9/20", "pitch": { "kind": "degree", "value": "77" }, "amplitude": 0.12 },
+        { "id": "u19", "start": "9/1", "duration": "1/2", "gate": "9/20", "pitch": { "kind": "degree", "value": "76" }, "amplitude": 0.12 },
+        { "id": "u20", "start": "19/2", "duration": "1/2", "gate": "9/20", "pitch": { "kind": "degree", "value": "74" }, "amplitude": 0.12 },
+        { "id": "u21", "start": "10/1", "duration": "1/2", "gate": "9/20", "pitch": { "kind": "degree", "value": "72" }, "amplitude": 0.12 },
+        { "id": "u22", "start": "21/2", "duration": "1/2", "gate": "9/20", "pitch": { "kind": "degree", "value": "74" }, "amplitude": 0.12 },
+        { "id": "u23", "start": "11/1", "duration": "1/2", "gate": "9/20", "pitch": { "kind": "degree", "value": "76" }, "amplitude": 0.12 },
+        { "id": "u24", "start": "23/2", "duration": "1/2", "gate": "9/20", "pitch": { "kind": "degree", "value": "77" }, "amplitude": 0.12 },
+        { "id": "u25", "start": "12/1", "duration": "1/2", "gate": "9/20", "pitch": { "kind": "degree", "value": "76" }, "amplitude": 0.12 },
+        { "id": "u26", "start": "25/2", "duration": "1/2", "gate": "9/20", "pitch": { "kind": "degree", "value": "74" }, "amplitude": 0.12 },
+        { "id": "u27", "start": "13/1", "duration": "1/2", "gate": "9/20", "pitch": { "kind": "degree", "value": "72" }, "amplitude": 0.12 },
+        { "id": "u28", "start": "27/2", "duration": "1/2", "gate": "9/20", "pitch": { "kind": "degree", "value": "74" }, "amplitude": 0.12 },
+        { "id": "u29", "start": "14/1", "duration": "1/2", "gate": "9/20", "pitch": { "kind": "degree", "value": "76" }, "amplitude": 0.12 },
+        { "id": "u30", "start": "29/2", "duration": "1/2", "gate": "9/20", "pitch": { "kind": "degree", "value": "77" }, "amplitude": 0.12 },
+        { "id": "u31", "start": "15/1", "duration": "1/2", "gate": "9/20", "pitch": { "kind": "degree", "value": "79" }, "amplitude": 0.12 },
+        { "id": "u32", "start": "31/2", "duration": "1/2", "gate": "9/20", "pitch": { "kind": "degree", "value": "81" }, "amplitude": 0.12 }
+      ], "instances": []
+    },
+    "lower": {
+      "length": "16/1", "notes": [
+        { "id": "l01", "start": "0/1", "duration": "1/1", "gate": "9/10", "pitch": { "kind": "degree", "value": "48" }, "amplitude": 0.1 },
+        { "id": "l02", "start": "1/1", "duration": "1/1", "gate": "9/10", "pitch": { "kind": "degree", "value": "55" }, "amplitude": 0.1 },
+        { "id": "l03", "start": "2/1", "duration": "1/1", "gate": "9/10", "pitch": { "kind": "degree", "value": "52" }, "amplitude": 0.1 },
+        { "id": "l04", "start": "3/1", "duration": "1/1", "gate": "9/10", "pitch": { "kind": "degree", "value": "55" }, "amplitude": 0.1 },
+        { "id": "l05", "start": "4/1", "duration": "1/1", "gate": "9/10", "pitch": { "kind": "degree", "value": "48" }, "amplitude": 0.1 },
+        { "id": "l06", "start": "5/1", "duration": "1/1", "gate": "9/10", "pitch": { "kind": "degree", "value": "55" }, "amplitude": 0.1 },
+        { "id": "l07", "start": "6/1", "duration": "1/1", "gate": "9/10", "pitch": { "kind": "degree", "value": "52" }, "amplitude": 0.1 },
+        { "id": "l08", "start": "7/1", "duration": "1/1", "gate": "9/10", "pitch": { "kind": "degree", "value": "55" }, "amplitude": 0.1 },
+        { "id": "l09", "start": "8/1", "duration": "1/1", "gate": "9/10", "pitch": { "kind": "degree", "value": "48" }, "amplitude": 0.1 },
+        { "id": "l10", "start": "9/1", "duration": "1/1", "gate": "9/10", "pitch": { "kind": "degree", "value": "55" }, "amplitude": 0.1 },
+        { "id": "l11", "start": "10/1", "duration": "1/1", "gate": "9/10", "pitch": { "kind": "degree", "value": "52" }, "amplitude": 0.1 },
+        { "id": "l12", "start": "11/1", "duration": "1/1", "gate": "9/10", "pitch": { "kind": "degree", "value": "55" }, "amplitude": 0.1 },
+        { "id": "l13", "start": "12/1", "duration": "1/1", "gate": "9/10", "pitch": { "kind": "degree", "value": "50" }, "amplitude": 0.1 },
+        { "id": "l14", "start": "13/1", "duration": "1/1", "gate": "9/10", "pitch": { "kind": "degree", "value": "57" }, "amplitude": 0.1 },
+        { "id": "l15", "start": "14/1", "duration": "1/1", "gate": "9/10", "pitch": { "kind": "degree", "value": "53" }, "amplitude": 0.1 },
+        { "id": "l16", "start": "15/1", "duration": "1/1", "gate": "9/10", "pitch": { "kind": "degree", "value": "57" }, "amplitude": 0.1 }
+      ], "instances": []
+    }
+  },
+  "graphs": {
+    "main": {
+      "parameters": {}, "inputs": {},
+      "nodes": {
+        "upper_part": {
+          "kind": "sequence_renderer", "mode": "per_note",
+          "sequence": { "kind": "literal", "value": "upper" },
+          "tuning": { "kind": "literal", "value": "twelve_tet" },
+          "tempo_map": { "kind": "literal", "value": "tempo" },
+          "output_channels": { "kind": "literal", "value": 1 },
+          "voice": { "graph": "upper_voice", "output": "audio", "arguments": {
+            "frequency_hz": { "kind": "note_field", "field": "frequency_hz" },
+            "amplitude": { "kind": "note_field", "field": "amplitude" },
+            "frames": { "kind": "note_field", "field": "gate_frames" },
+            "envelope_attack_frames": { "kind": "literal", "value": "120" },
+            "envelope_release_frames": { "kind": "literal", "value": "1800" }
+          }, "inputs": {} }
+        },
+        "lower_part": {
+          "kind": "sequence_renderer", "mode": "per_note",
+          "sequence": { "kind": "literal", "value": "lower" },
+          "tuning": { "kind": "literal", "value": "twelve_tet" },
+          "tempo_map": { "kind": "literal", "value": "tempo" },
+          "output_channels": { "kind": "literal", "value": 1 },
+          "voice": { "graph": "lower_voice", "output": "audio", "arguments": {
+            "frequency_hz": { "kind": "note_field", "field": "frequency_hz" },
+            "amplitude": { "kind": "note_field", "field": "amplitude" },
+            "frames": { "kind": "note_field", "field": "gate_frames" },
+            "envelope_attack_frames": { "kind": "literal", "value": "360" },
+            "envelope_release_frames": { "kind": "literal", "value": "2400" }
+          }, "inputs": {} }
+        },
+        "stereo": {
+          "kind": "primitive", "op": "mix_matrix",
+          "parameters": { "matrix": { "kind": "literal", "value": [[0.8, 0.2], [0.2, 0.8]] } },
+          "inputs": { "audio": [
+            { "kind": "node_output", "node": "upper_part", "port": "audio" },
+            { "kind": "node_output", "node": "lower_part", "port": "audio" }
+          ] }
+        }
+      },
+      "outputs": { "audio": { "type": { "kind": "audio" }, "source": { "kind": "node_output", "node": "stereo", "port": "audio" } } }
+    },
+    "upper_voice": {
+      "parameters": { "frequency_hz": { "type": { "kind": "f64" } }, "amplitude": { "type": { "kind": "f64" } }, "frames": { "type": { "kind": "frame_count" } }, "envelope_attack_frames": { "type": { "kind": "frame_count" } }, "envelope_release_frames": { "type": { "kind": "frame_count" } } },
+      "inputs": {}, "nodes": {
+        "tone": { "kind": "primitive", "op": "sine", "parameters": {
+          "frequency_hz": { "kind": "parameter", "parameter": "frequency_hz" },
+          "amplitude": { "kind": "parameter", "parameter": "amplitude" },
+          "frames": { "kind": "parameter", "parameter": "frames" }
+        }, "inputs": {} }
+      },
+      "outputs": { "audio": { "type": { "kind": "audio" }, "source": { "kind": "node_output", "node": "tone", "port": "audio" } } }
+    },
+    "lower_voice": {
+      "parameters": { "frequency_hz": { "type": { "kind": "f64" } }, "amplitude": { "type": { "kind": "f64" } }, "frames": { "type": { "kind": "frame_count" } }, "envelope_attack_frames": { "type": { "kind": "frame_count" } }, "envelope_release_frames": { "type": { "kind": "frame_count" } } },
+      "inputs": {}, "nodes": {
+        "tone": { "kind": "primitive", "op": "sine", "parameters": {
+          "frequency_hz": { "kind": "parameter", "parameter": "frequency_hz" },
+          "amplitude": { "kind": "parameter", "parameter": "amplitude" },
+          "frames": { "kind": "parameter", "parameter": "frames" }
+        }, "inputs": {} },
+        "soften": { "kind": "primitive", "op": "gain", "parameters": { "gain": { "kind": "literal", "value": 0.72 } }, "inputs": { "audio": { "kind": "node_output", "node": "tone", "port": "audio" } } }
+      },
+      "outputs": { "audio": { "type": { "kind": "audio" }, "source": { "kind": "node_output", "node": "soften", "port": "audio" } } }
+    }
+  }
+}

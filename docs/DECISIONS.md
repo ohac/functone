@@ -1927,5 +1927,45 @@
 - E3c retains the Early CLI 1,024 Note, 8,000,000 output-frame, 16,000,000
   cumulative Voice-Graph node-frame, 64 simultaneous Note, 256 Voice-Node,
   and 256 connection safety limits. These do not constrain Project Format.
-  E3d Sequence Composition is next; DSP Suite Integration remains planned
-  after E3d and before E4. H.3g.8b.2 Step 3 and F-H3G8A-01 remain paused/Open.
+  E3d Sequence Composition is complete; DSP Suite Integration remains planned
+  before E4. H.3g.8b.2 Step 3 and F-H3G8A-01 remain paused/Open.
+
+## E3d — Sequence composition
+
+- The Early CLI projection accepts multiple Sequences and multiple
+  `sequence_renderer` Nodes in one selected Graph. Each Renderer selects its
+  own Sequence and Voice Graph; Voice Graph definitions can be shared. The
+  CLI uses existing `NoteSequence::render_with`, the E3c Voice lowerer, and
+  `AudioGraph` for top-level Gain/Mix rather than adding a Sequence Engine or
+  mixer.
+- Sequence Instances support checked rational start/time-scale expansion,
+  degree transpose, finite amplitude scaling, and finite repeats. The CLI
+  rejects missing references, recursion cycles, expansion depth over 32,
+  and more than 1,024 expanded Notes. It preserves definition-note then
+  instance order and repeat order. Instance expansion does not imply general
+  Project Resolver support.
+- Mono Renderer outputs can be mixed to Mono or Stereo by the existing
+  `mix_matrix` operation. The authored Mix input order determines coefficient
+  columns. Different part lengths and Release tails retain the union of their
+  positioned frame ranges; no duration stretch, repeat-to-fit, crop, or
+  normalization is applied.
+- The top-level composition subset supports only the existing `gain` and
+  `mix_matrix` Primitive operations in addition to Sequence Renderer Nodes.
+  It shares one 12-TET tuning and one fixed Tempo Map project-wide. Graph
+  Instances, graph Inputs, contextual defaults, and arbitrary Target behavior
+  remain unsupported.
+- Early CLI project rendering retains the 1,024 expanded-Note, 8,000,000
+  output-frame, 16,000,000 cumulative Voice-Graph node-frame, Sequence
+  Renderer frame, and composed intermediate channel-frame, 64 simultaneous
+  Note, 256 Graph Node/connection, 1,024 aggregate Voice Graph Node, 256
+  Sequence Definition, 257 Graph Definition, and 32-level Instance-depth
+  bounds. These are implementation safety limits, not Project Format
+  constraints.
+- `multi_part_project.json` demonstrates shared and distinct Voice Graphs,
+  repeated Sequence Instance use, unequal part lengths and Stereo Mix.
+  `bach_invention_772_project.json` demonstrates a simplified four-bar,
+  two-part public-domain BWV 772 excerpt with original tempo/timbre/envelope
+  choices. Existing E1–E3c fixtures remain supported.
+- E3d is complete. DSP Suite Integration is planned after E3d and before E4;
+  no branch integration is performed by this decision. H.3g.8b.2 Step 3
+  remains paused and F-H3G8A-01 remains Open.

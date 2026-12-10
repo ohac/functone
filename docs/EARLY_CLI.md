@@ -15,7 +15,7 @@ and unfinished work is resumed only when a concrete E milestone needs it.
 | E3a | Render fixed-tempo Sine Sequences from Project v1 | Complete |
 | E3b | Polyphony and envelope improvements | Complete |
 | E3c | Multi-Node Voice Graph integration | Complete |
-| E3d | Sequence composition | Planned |
+| E3d | Sequence composition | Complete |
 | E4 | Integrate and stabilize the Early CLI | Planned |
 
 ## E1 usage
@@ -370,6 +370,77 @@ The existing temporary 1,024 Note, 8,000,000 output-frame, 16,000,000
 cumulative Voice-Graph node-frame, and 64 simultaneous Note limits remain CLI
 safety bounds, not Project Format constraints. Voice Graphs are limited to
 256 Nodes and 256 connections. Sequence Rendering remains native-only.
-E3d Sequence composition is next; DSP Suite Integration remains planned
+E3d Sequence composition is complete. DSP Suite Integration remains planned
 after E3d and before E4. Allocation Verification and F-H3G8A-01 remain
 paused/Open.
+
+## E3d multi-part sequence composition
+
+The bounded Project v1 reader now accepts multiple Sequence Definitions and
+multiple top-level `sequence_renderer` Nodes in one selected Graph. Each
+Renderer chooses its own Sequence and Voice Graph; multiple Renderers may
+share a Voice Graph. The supported Voice subset remains the E3c mono
+Sine/Gain/one-row-Mix path with NoteField arguments and the paired E3b
+frame-domain envelope arguments. Top-level `gain` and `mix_matrix` Nodes can
+combine Renderer outputs. A multi-row Mix Matrix can create Stereo output
+from Mono parts; coefficient order follows the authored `Multiple` binding
+order and the existing Runtime Mix contract.
+
+The reader accepts up to 256 Sequence Definitions and 257 Graph Definitions,
+and caps referenced Voice Graphs at 1,024 aggregate Nodes. It expands
+Sequence Instances with `start`, positive rational
+`time_scale`, degree `transpose`, finite `amplitude_scale`, and positive
+`repeat`. It checks missing references, cycles, rational overflow, and a
+32-level expansion limit across Project Sequence definitions. Expansion
+preserves authored Notes before child
+Instances, child Instance order, and ascending repeat order. Notes are never
+cropped to Sequence length. Voice release tails and logical Sequence extent
+are combined by the existing positioned-audio Mix behavior; the output range
+is the union of the part extents. There is no time stretching, looping of
+shorter rendered audio, normalization, or implicit fade.
+
+Render the composition example:
+
+```sh
+nix run . -- project render examples/early_cli/multi_part_project.json \
+  --graph main --output audio -o /tmp/functone-multi-part.wav
+nix run . -- info /tmp/functone-multi-part.wav --json
+```
+
+The fixture has a two-repeat phrase Sequence and a shorter counterline, three
+Renderers, two Voice Graph definitions (one shared by two Renderers), and a
+two-row Stereo matrix. It produces 48 kHz, 192,000-frame PCM24 Stereo WAV.
+
+The [`bach_invention_772_project.json`](../examples/early_cli/bach_invention_772_project.json)
+fixture contains a simplified four-bar, two-part C-major excerpt based on the
+opening subject of J. S. Bach's *Invention No. 1*, BWV 772. Bach's composition
+is public domain; the historical Bach-Gesellschaft score is catalogued as
+public domain in the [IMSLP Inventions collection](https://imslp.org/wiki/15_Inventions_BWV_772-786_%28Bach%2C_Johann_Sebastian%29).
+The fixture uses an independently chosen fixed 96 BPM tempo, sine voices,
+amplitudes, Stereo balance, and frame-domain Attack/Release. It does not use a
+recording, MIDI file, or modern arrangement. Render it with:
+
+```sh
+nix run . -- project render \
+  examples/early_cli/bach_invention_772_project.json \
+  --graph main --output audio -o /tmp/functone-bach-invention.wav
+nix run . -- info /tmp/functone-bach-invention.wav --json
+```
+
+Both examples render PCM24 Stereo at 48 kHz. The Bach excerpt's four-bar
+logical extent is 480,000 frames at 96 BPM; its final upper Voice Release and
+zero endpoint extend output to 480,301 frames. E3d caps the Project at 1,024
+expanded Notes across all Renderers, 8,000,000 output frames, 16,000,000
+cumulative Voice-Graph node-frames, aggregate Sequence Renderer frames, and
+composed intermediate channel-frames, 64 simultaneous Notes, 256 selected-
+Graph Nodes/connections, 1,024 aggregate referenced Voice Graph Nodes, and 32
+levels of Sequence Instances. These are
+Early CLI safety bounds, not Project Format constraints.
+
+Sequence Defaults, multiple Tuning/Tempo Maps, Graph Instances, Graph Inputs,
+arbitrary Operations/Bindings, polyphonic Voice Graph channel output,
+complete Target semantics, and Project CLI execution on WASI/browser WASM
+remain unsupported. Sequence Instance expansion is currently implemented in
+the CLI projection; it does not complete the general Project Resolver or
+Serializer. DSP Suite Integration remains the next planned milestone before
+E4. H.3g.8b.2 Step 3 remains paused and F-H3G8A-01 remains Open.

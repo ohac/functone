@@ -229,7 +229,7 @@ struct LoweredNode {
     input_count: usize,
 }
 
-fn lower_primitive(
+pub(crate) fn lower_primitive(
     node: &PrimitiveNodeDefinition,
     rate: SampleRate,
 ) -> Result<(AudioOp, Vec<NodeOutputRef>), String> {

@@ -320,9 +320,12 @@ and NoteField Voice Arguments into typed Graph Parameters, lowers mono Sine,
 Gain and one-row Mix Nodes through the existing DSP AudioGraph, preserves
 ordered inputs/fan-out, and uses Runtime connection/cycle checks. Existing
 E3b paired envelope arguments still wrap the lowered graph and retain Release
-tails. This does not resolve general Control Graph semantics, arbitrary
-operations/bindings, or frequency-ratio expressions. E3d is next; DSP Suite
-Integration remains planned after E3d and before E4. H.3g.8b.2 Step 3 and
-F-H3G8A-01 remain paused/Open.
+tails. E3d now adds a bounded multi-Sequence/Renderer composition path,
+Sequence Instance expansion, shared/distinct Voice Graphs, and Stereo
+composition through the existing Mix Matrix. General Control Graph semantics,
+arbitrary operations/bindings, frequency-ratio expressions, and complete
+Project resolution remain open or deferred. DSP Suite Integration remains
+planned after E3d and before E4. H.3g.8b.2 Step 3 and F-H3G8A-01 remain
+paused/Open.
 
 M0 may propose toolchain/CI/dependency choices, documenting rationale. Do not block infrastructure on later DSP questions. If an M0 choice affects public API or later numeric semantics, defer it.
