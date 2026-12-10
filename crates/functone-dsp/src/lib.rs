@@ -7,10 +7,88 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
 
 pub mod analysis;
+pub mod bowed_string;
+pub mod chirplet;
+pub mod convolution;
+pub mod damped_sine;
+pub mod delay;
+pub mod distortion;
+pub mod exp_chirplet;
+pub mod fdn_reverb;
+pub mod formant_shift;
+pub mod formant_synth;
+pub mod gabor_atom;
+pub mod glottal_pulse;
+pub mod glottal_pulse_lf;
+pub mod granular;
+pub mod harmonic_stack;
+pub mod impulse_atom;
+pub mod inharmonic_additive;
+pub mod karplus_strong;
+pub mod modal_plate;
+pub mod modulated_delay;
+pub mod noise_band;
+pub mod paul_stretch;
+pub mod pitch_shift;
+pub mod polyphase_resampler;
+pub mod presets;
+pub mod resampler;
+pub mod resonator_bank;
+pub mod reverb;
+pub mod reverse_reverb;
+pub mod rotary_speaker;
+pub mod spectral_freeze;
+pub mod tape_sim;
+pub mod vibrato_atom;
+pub mod vocoder;
+pub mod waveshaper;
 pub use analysis::{
     AmplitudeDistributionData, AnalysisControlField, AnalysisData, AnalysisError, AnalysisKind,
     AnalysisNodeSpec, AnalysisWindow, LoudnessLayout, Measurement, PeakNormalizationInfo,
 };
+pub use bowed_string::{BowedStringError, BowedStringSpec, bowed_string};
+pub use chirplet::{ChirpletError, ChirpletSpec, chirplet};
+pub use convolution::{ConvolutionError, ConvolutionSpec, convolution};
+pub use damped_sine::{DampedSineError, DampedSineSpec, damped_sine};
+pub use delay::{DelayError, DelaySpec, delay};
+pub use distortion::{DistortionError, DistortionSpec, distortion};
+pub use exp_chirplet::{ExpChirpletError, ExpChirpletSpec, exp_chirplet};
+pub use fdn_reverb::{FdnReverbError, FdnReverbSpec, fdn_reverb};
+pub use formant_shift::{FormantShiftError, FormantShiftSpec, formant_shift};
+pub use formant_synth::{
+    Formant, FormantKeyframe, FormantSynthError, FormantSynthSpec, formant_synth,
+};
+pub use gabor_atom::{GaborAtomError, GaborAtomSpec, gabor_atom};
+pub use glottal_pulse::{GlottalPulseError, GlottalPulseSpec, glottal_pulse};
+pub use glottal_pulse_lf::{
+    GlottalPulseLfError, GlottalPulseLfRdError, GlottalPulseLfRdSpec, GlottalPulseLfSpec,
+    glottal_pulse_lf, glottal_pulse_lf_rd,
+};
+pub use granular::{GranularError, GranularSpec, granular};
+pub use harmonic_stack::{HarmonicStackError, HarmonicStackSpec, harmonic_stack};
+pub use impulse_atom::{ImpulseAtomError, ImpulseAtomSpec, impulse_atom};
+pub use inharmonic_additive::{
+    InharmonicAdditiveError, InharmonicAdditiveSpec, inharmonic_additive,
+};
+pub use karplus_strong::{KarplusStrongError, KarplusStrongSpec, karplus_strong};
+pub use modal_plate::{MAX_MODAL_PLATE_MODES, ModalPlateError, ModalPlateSpec, modal_plate};
+pub use modulated_delay::{ModulatedDelayError, ModulatedDelaySpec, modulated_delay};
+pub use noise_band::{NoiseBandError, NoiseBandSpec, noise_band};
+pub use paul_stretch::{PaulStretchError, PaulStretchSpec, paul_stretch};
+pub use pitch_shift::{PitchShiftError, PitchShiftSpec, pitch_shift};
+pub use polyphase_resampler::{
+    PolyphaseResamplerError, PolyphaseResamplerSpec, polyphase_resampler,
+};
+pub use resampler::{ResamplerError, ResamplerSpec, resampler};
+pub use resonator_bank::{ResonatorBankError, ResonatorBankSpec, ResonatorMode, resonator_bank};
+pub use reverb::{ReverbError, ReverbSpec, reverb};
+pub use reverse_reverb::{ReverseReverbError, ReverseReverbSpec, reverse_reverb};
+pub use rotary_speaker::{RotarySpeakerError, RotarySpeakerSpec, rotary_speaker};
+pub use spectral_freeze::{SpectralFreezeError, SpectralFreezeSpec, spectral_freeze};
+pub use tape_sim::{TapeSimError, TapeSimSpec, tape_sim};
+pub use vibrato_atom::{VibratoAtomError, VibratoAtomSpec, vibrato_atom};
+pub use vocoder::{VocoderError, VocoderSpec, vocoder};
+pub use waveshaper::{WaveshaperError, WaveshaperKind, WaveshaperSpec, waveshaper};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
 pub struct RenderKey(pub AudioHash);
@@ -404,6 +482,38 @@ pub enum AudioOp {
     },
     /// Fixed-frequency/fixed-amplitude mono oscillator.
     Sine(SineSpec),
+    /// Exponentially damped mono sine wave atom.
+    DampedSine(DampedSineSpec),
+    /// Gaussian-windowed mono sine wave (Gabor) atom.
+    GaborAtom(GaborAtomSpec),
+    /// Carrierless Gaussian pulse (impulse / click) mono atom.
+    ImpulseAtom(ImpulseAtomSpec),
+    /// Exponentially damped mono sine wave atom with linear frequency sweep.
+    Chirplet(ChirpletSpec),
+    /// Exponentially damped mono sine wave atom with exponential (geometric) frequency sweep.
+    ExpChirplet(ExpChirpletSpec),
+    /// Exponentially damped mono sine wave atom with sinusoidal vibrato (periodic FM).
+    VibratoAtom(VibratoAtomSpec),
+    /// Karplus-Strong plucked string mono synthesizer.
+    KarplusStrong(KarplusStrongSpec),
+    /// Bowed-string waveguide mono synthesizer.
+    BowedString(BowedStringSpec),
+    /// Circular metal plate physical-modeling mono synthesizer.
+    ModalPlate(ModalPlateSpec),
+    /// Band-limited, exponentially decaying mono noise atom.
+    NoiseBand(NoiseBandSpec),
+    /// Rosenberg-model glottal flow pulse train mono source.
+    GlottalPulse(GlottalPulseSpec),
+    /// Liljencrants-Fant (LF) model glottal flow derivative mono source.
+    GlottalPulseLf(GlottalPulseLfSpec),
+    /// Fant (1995) `Rd`-parameterized Liljencrants-Fant (LF) glottal flow derivative mono source.
+    GlottalPulseLfRd(GlottalPulseLfRdSpec),
+    /// Glottal-source plus time-varying parallel formant resonator vowel synthesizer.
+    FormantSynth(FormantSynthSpec),
+    /// Harmonic damped-sine stack mono atom.
+    HarmonicStack(HarmonicStackSpec),
+    /// Inharmonic stiff-string damped additive mono synthesizer.
+    InharmonicAdditive(InharmonicAdditiveSpec),
     /// Emits a Control output without allocating a per-frame array for constants.
     ControlSource(ControlSignal),
     /// Input 0 is frequency in Hz; input 1 is a linear amplitude multiplier.
@@ -426,6 +536,27 @@ pub enum AudioOp {
     Biquad(BiquadSpec),
     Compressor(CompressorSpec),
     Limiter(LimiterSpec),
+    Delay(DelaySpec),
+    ModulatedDelay(ModulatedDelaySpec),
+    Reverb(ReverbSpec),
+    FdnReverb(FdnReverbSpec),
+    ReverseReverb(ReverseReverbSpec),
+    ResonatorBank(ResonatorBankSpec),
+    Resampler(ResamplerSpec),
+    PolyphaseResampler(PolyphaseResamplerSpec),
+    PitchShift(PitchShiftSpec),
+    Granular(GranularSpec),
+    SpectralFreeze(SpectralFreezeSpec),
+    PaulStretch(PaulStretchSpec),
+    FormantShift(FormantShiftSpec),
+    RotarySpeaker(RotarySpeakerSpec),
+    /// Inputs: signal Audio, then impulse-response Audio.
+    Convolution(ConvolutionSpec),
+    /// Inputs: modulator Audio, then carrier Audio.
+    Vocoder(VocoderSpec),
+    Waveshaper(WaveshaperSpec),
+    Distortion(DistortionSpec),
+    TapeSim(TapeSimSpec),
     Analyze(AnalysisNodeSpec),
     AnalysisToControl {
         source: AnalysisKind,
@@ -520,6 +651,187 @@ fn op_key(op: &AudioOp, rate: SampleRate) -> (&'static str, Vec<u8>) {
             p.extend_from_slice(&s.phase_cycles.to_bits().to_le_bytes());
             "dsp.sine"
         }
+        AudioOp::DampedSine(s) => {
+            p.extend_from_slice(&s.frequency_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.damping_rate_per_second.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.amplitude.raw().to_le_bytes());
+            p.extend_from_slice(&s.frames.get().to_le_bytes());
+            p.extend_from_slice(&s.sample_rate.get().to_le_bytes());
+            p.extend_from_slice(&s.phase_cycles.to_bits().to_le_bytes());
+            "dsp.damped-sine.v1"
+        }
+        AudioOp::GaborAtom(s) => {
+            p.extend_from_slice(&s.frequency_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.center_seconds.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.sigma_seconds.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.amplitude.raw().to_le_bytes());
+            p.extend_from_slice(&s.phase_cycles.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.frames.get().to_le_bytes());
+            p.extend_from_slice(&s.sample_rate.get().to_le_bytes());
+            "dsp.gabor-atom.v1"
+        }
+        AudioOp::ImpulseAtom(s) => {
+            p.extend_from_slice(&s.center_seconds.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.sigma_seconds.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.amplitude.raw().to_le_bytes());
+            p.extend_from_slice(&s.frames.get().to_le_bytes());
+            p.extend_from_slice(&s.sample_rate.get().to_le_bytes());
+            "dsp.impulse-atom.v1"
+        }
+        AudioOp::Chirplet(s) => {
+            p.extend_from_slice(&s.start_frequency_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.end_frequency_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.damping_rate_per_second.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.amplitude.raw().to_le_bytes());
+            p.extend_from_slice(&s.frames.get().to_le_bytes());
+            p.extend_from_slice(&s.sample_rate.get().to_le_bytes());
+            p.extend_from_slice(&s.phase_cycles.to_bits().to_le_bytes());
+            "dsp.chirplet.v1"
+        }
+        AudioOp::ExpChirplet(s) => {
+            p.extend_from_slice(&s.start_frequency_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.end_frequency_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.damping_rate_per_second.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.amplitude.raw().to_le_bytes());
+            p.extend_from_slice(&s.frames.get().to_le_bytes());
+            p.extend_from_slice(&s.sample_rate.get().to_le_bytes());
+            p.extend_from_slice(&s.phase_cycles.to_bits().to_le_bytes());
+            "dsp.exp-chirplet.v1"
+        }
+        AudioOp::VibratoAtom(s) => {
+            p.extend_from_slice(&s.frequency_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.damping_rate_per_second.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.vibrato_rate_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.vibrato_depth.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.vibrato_phase_cycles.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.amplitude.raw().to_le_bytes());
+            p.extend_from_slice(&s.phase_cycles.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.frames.get().to_le_bytes());
+            p.extend_from_slice(&s.sample_rate.get().to_le_bytes());
+            "dsp.vibrato-atom.v1"
+        }
+        AudioOp::KarplusStrong(s) => {
+            p.extend_from_slice(&s.frequency_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.damping.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.blend.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.seed.to_le_bytes());
+            p.extend_from_slice(&s.amplitude.raw().to_le_bytes());
+            p.extend_from_slice(&s.frames.get().to_le_bytes());
+            p.extend_from_slice(&s.sample_rate.get().to_le_bytes());
+            "dsp.karplus-strong.v1"
+        }
+        AudioOp::BowedString(s) => {
+            p.extend_from_slice(&s.frequency_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.bow_pressure.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.bow_velocity.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.damping.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.seed.to_le_bytes());
+            p.extend_from_slice(&s.amplitude.raw().to_le_bytes());
+            p.extend_from_slice(&s.frames.get().to_le_bytes());
+            p.extend_from_slice(&s.sample_rate.get().to_le_bytes());
+            "dsp.bowed-string.waveguide.v1"
+        }
+        AudioOp::ModalPlate(s) => {
+            p.extend_from_slice(&s.base_frequency_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&(s.mode_count as u64).to_le_bytes());
+            p.extend_from_slice(&s.peak_frequency_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.low_cut_db.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.cluster_width_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.decay_seconds.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.damping.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.low_damping.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.hardness.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.bloom.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.bloom_seconds.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.seed.to_le_bytes());
+            p.extend_from_slice(&s.amplitude.raw().to_le_bytes());
+            p.extend_from_slice(&s.frames.get().to_le_bytes());
+            p.extend_from_slice(&s.sample_rate.get().to_le_bytes());
+            "dsp.modal-plate.v4"
+        }
+        AudioOp::NoiseBand(s) => {
+            p.extend_from_slice(&s.center_frequency_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.q.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.damping_rate_per_second.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.seed.to_le_bytes());
+            p.extend_from_slice(&s.amplitude.raw().to_le_bytes());
+            p.extend_from_slice(&s.frames.get().to_le_bytes());
+            p.extend_from_slice(&s.sample_rate.get().to_le_bytes());
+            "dsp.noise-band.v1"
+        }
+        AudioOp::GlottalPulse(s) => {
+            p.extend_from_slice(&s.frequency_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.open_quotient.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.skew.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.amplitude.raw().to_le_bytes());
+            p.extend_from_slice(&s.phase_cycles.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.frames.get().to_le_bytes());
+            p.extend_from_slice(&s.sample_rate.get().to_le_bytes());
+            "dsp.glottal-pulse.rosenberg.v1"
+        }
+        AudioOp::GlottalPulseLf(s) => {
+            p.extend_from_slice(&s.frequency_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.peak_phase.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.closure_phase.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.return_phase.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.amplitude.raw().to_le_bytes());
+            p.extend_from_slice(&s.phase_cycles.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.frames.get().to_le_bytes());
+            p.extend_from_slice(&s.sample_rate.get().to_le_bytes());
+            "dsp.glottal-pulse.lf.v1"
+        }
+        AudioOp::GlottalPulseLfRd(s) => {
+            p.extend_from_slice(&s.frequency_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.rd.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.amplitude.raw().to_le_bytes());
+            p.extend_from_slice(&s.phase_cycles.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.frames.get().to_le_bytes());
+            p.extend_from_slice(&s.sample_rate.get().to_le_bytes());
+            "dsp.glottal-pulse.lf-rd.v1"
+        }
+        AudioOp::FormantSynth(s) => {
+            p.extend_from_slice(&s.frequency_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.open_quotient.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.skew.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.amplitude.raw().to_le_bytes());
+            p.extend_from_slice(&s.vibrato_rate_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.vibrato_depth.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.frames.get().to_le_bytes());
+            p.extend_from_slice(&s.sample_rate.get().to_le_bytes());
+            p.extend_from_slice(&(s.keyframes.len() as u64).to_le_bytes());
+            for kf in &s.keyframes {
+                p.extend_from_slice(&kf.at_frame.to_le_bytes());
+                p.extend_from_slice(&(kf.formants.len() as u64).to_le_bytes());
+                for f in &kf.formants {
+                    p.extend_from_slice(&f.frequency_hz.to_bits().to_le_bytes());
+                    p.extend_from_slice(&f.bandwidth_hz.to_bits().to_le_bytes());
+                    p.extend_from_slice(&f.amplitude.to_bits().to_le_bytes());
+                }
+            }
+            "dsp.formant-synth.v1"
+        }
+        AudioOp::HarmonicStack(s) => {
+            p.extend_from_slice(&s.frequency_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&(s.partials as u64).to_le_bytes());
+            p.extend_from_slice(&s.rolloff.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.decay_rate_per_second.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.amplitude.raw().to_le_bytes());
+            p.extend_from_slice(&s.phase_cycles.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.frames.get().to_le_bytes());
+            p.extend_from_slice(&s.sample_rate.get().to_le_bytes());
+            "dsp.harmonic-stack.v1"
+        }
+        AudioOp::InharmonicAdditive(s) => {
+            p.extend_from_slice(&s.frequency_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.inharmonicity_b.to_bits().to_le_bytes());
+            p.extend_from_slice(&(s.partials as u64).to_le_bytes());
+            p.extend_from_slice(&s.rolloff.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.decay_rate_per_second.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.amplitude.raw().to_le_bytes());
+            p.extend_from_slice(&s.frames.get().to_le_bytes());
+            p.extend_from_slice(&s.sample_rate.get().to_le_bytes());
+            "dsp.inharmonic-additive.v1"
+        }
         AudioOp::ControlSource(control) => {
             p.extend_from_slice(&control.canonical_hash());
             "control.source.v1"
@@ -590,6 +902,150 @@ fn op_key(op: &AudioOp, rate: SampleRate) -> (&'static str, Vec<u8>) {
             p.extend_from_slice(&spec.lookahead.get().to_le_bytes());
             p.extend_from_slice(&spec.release.get().to_le_bytes());
             "dsp.limiter.sample-peak.v1"
+        }
+        AudioOp::Delay(spec) => {
+            p.extend_from_slice(&spec.delay_seconds.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.feedback.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.mix.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.sample_rate.get().to_le_bytes());
+            "dsp.delay.v1"
+        }
+        AudioOp::ModulatedDelay(spec) => {
+            p.extend_from_slice(&spec.base_delay_seconds.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.depth_seconds.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.rate_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.phase_cycles.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.feedback.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.mix.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.sample_rate.get().to_le_bytes());
+            "dsp.modulated-delay.v1"
+        }
+        AudioOp::Reverb(spec) => {
+            p.extend_from_slice(&spec.room_size.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.damping.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.mix.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.sample_rate.get().to_le_bytes());
+            "dsp.reverb.freeverb.v1"
+        }
+        AudioOp::FdnReverb(spec) => {
+            p.extend_from_slice(&spec.decay_seconds.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.damping.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.size.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.mix.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.sample_rate.get().to_le_bytes());
+            "dsp.fdn-reverb.hadamard8.v1"
+        }
+        AudioOp::ReverseReverb(spec) => {
+            p.extend_from_slice(&spec.room_size.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.damping.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.mix.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.sample_rate.get().to_le_bytes());
+            "dsp.reverse-reverb.freeverb.v1"
+        }
+        AudioOp::ResonatorBank(spec) => {
+            p.extend_from_slice(&spec.sample_rate.get().to_le_bytes());
+            p.extend_from_slice(&(spec.modes.len() as u64).to_le_bytes());
+            for mode in &spec.modes {
+                p.extend_from_slice(&mode.frequency_hz.to_bits().to_le_bytes());
+                p.extend_from_slice(&mode.damping_rate_per_second.to_bits().to_le_bytes());
+                p.extend_from_slice(&mode.amplitude.to_bits().to_le_bytes());
+            }
+            "dsp.resonator-bank.v1"
+        }
+        AudioOp::Resampler(spec) => {
+            p.extend_from_slice(&spec.ratio.to_bits().to_le_bytes());
+            "dsp.resampler.linear.v1"
+        }
+        AudioOp::PolyphaseResampler(spec) => {
+            p.extend_from_slice(&spec.ratio.to_bits().to_le_bytes());
+            "dsp.polyphase-resampler.sinc.v1"
+        }
+        AudioOp::PitchShift(spec) => {
+            p.extend_from_slice(&spec.ratio.to_bits().to_le_bytes());
+            p.extend_from_slice(&(spec.window_frames as u64).to_le_bytes());
+            "dsp.pitch-shift.phase-vocoder.v1"
+        }
+        AudioOp::Granular(spec) => {
+            p.extend_from_slice(&spec.grain_seconds.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.density_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.pitch_ratio.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.position_jitter_seconds.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.pitch_jitter.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.seed.to_le_bytes());
+            p.extend_from_slice(&spec.mix.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.sample_rate.get().to_le_bytes());
+            "dsp.granular.splitmix64.v1"
+        }
+        AudioOp::SpectralFreeze(spec) => {
+            p.extend_from_slice(&spec.freeze_at_seconds.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.fade_seconds.to_bits().to_le_bytes());
+            p.extend_from_slice(&(spec.window_frames as u64).to_le_bytes());
+            p.extend_from_slice(&spec.sample_rate.get().to_le_bytes());
+            "dsp.spectral-freeze.stft.v1"
+        }
+        AudioOp::PaulStretch(spec) => {
+            p.extend_from_slice(&spec.stretch.to_bits().to_le_bytes());
+            p.extend_from_slice(&(spec.window_frames as u64).to_le_bytes());
+            p.extend_from_slice(&spec.seed.to_le_bytes());
+            p.extend_from_slice(&spec.sample_rate.get().to_le_bytes());
+            "dsp.paul-stretch.v1"
+        }
+        AudioOp::FormantShift(spec) => {
+            p.extend_from_slice(&spec.formant_ratio.to_bits().to_le_bytes());
+            p.extend_from_slice(&(spec.window_frames as u64).to_le_bytes());
+            p.extend_from_slice(&spec.sample_rate.get().to_le_bytes());
+            "dsp.formant-shift.cepstral.v1"
+        }
+        AudioOp::RotarySpeaker(spec) => {
+            p.extend_from_slice(&spec.horn_rate_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.drum_rate_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.ramp_seconds.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.crossover_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.depth_seconds.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.am_depth.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.mix.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.sample_rate.get().to_le_bytes());
+            "dsp.rotary-speaker.v1"
+        }
+        AudioOp::Convolution(spec) => {
+            p.extend_from_slice(&spec.mix.to_bits().to_le_bytes());
+            "dsp.convolution.fft.v1"
+        }
+        AudioOp::Vocoder(spec) => {
+            p.extend_from_slice(&(spec.bands as u64).to_le_bytes());
+            p.extend_from_slice(&spec.lowest_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.highest_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.q.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.envelope_seconds.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.seed.to_le_bytes());
+            p.extend_from_slice(&spec.unvoiced_mix.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.sample_rate.get().to_le_bytes());
+            "dsp.vocoder.channel.v2"
+        }
+        AudioOp::Waveshaper(spec) => {
+            p.push(spec.kind as u8);
+            p.extend_from_slice(&spec.drive.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.mix.to_bits().to_le_bytes());
+            "dsp.waveshaper.v1"
+        }
+        AudioOp::Distortion(spec) => {
+            p.push(spec.kind as u8);
+            p.extend_from_slice(&spec.drive.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.tone.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.mix.to_bits().to_le_bytes());
+            p.extend_from_slice(&(spec.oversample_factor as u64).to_le_bytes());
+            p.extend_from_slice(&spec.sample_rate.get().to_le_bytes());
+            "dsp.distortion.sinc-os.v1"
+        }
+        AudioOp::TapeSim(spec) => {
+            p.extend_from_slice(&spec.drive.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.wow_flutter_depth.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.brightness.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.hiss_level.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.mix.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.seed.to_le_bytes());
+            p.extend_from_slice(&spec.sample_rate.get().to_le_bytes());
+            "dsp.tape-sim.v1"
         }
         AudioOp::Sampler(spec) => {
             p.extend_from_slice(&spec.source_range.start().to_le_bytes());
@@ -686,6 +1142,22 @@ impl AudioGraph {
             AudioOp::Source(_)
             | AudioOp::SourceWithReproducibility(_, _)
             | AudioOp::Sine(_)
+            | AudioOp::DampedSine(_)
+            | AudioOp::GaborAtom(_)
+            | AudioOp::ImpulseAtom(_)
+            | AudioOp::Chirplet(_)
+            | AudioOp::ExpChirplet(_)
+            | AudioOp::VibratoAtom(_)
+            | AudioOp::KarplusStrong(_)
+            | AudioOp::BowedString(_)
+            | AudioOp::ModalPlate(_)
+            | AudioOp::NoiseBand(_)
+            | AudioOp::GlottalPulse(_)
+            | AudioOp::GlottalPulseLf(_)
+            | AudioOp::GlottalPulseLfRd(_)
+            | AudioOp::FormantSynth(_)
+            | AudioOp::HarmonicStack(_)
+            | AudioOp::InharmonicAdditive(_)
             | AudioOp::ControlSource(_)
             | AudioOp::Noise { .. } => Some(0),
             AudioOp::Additive(_) => Some(1),
@@ -693,7 +1165,25 @@ impl AudioGraph {
             AudioOp::Sampler(_) => Some(3),
             AudioOp::Biquad(_) => Some(5),
             AudioOp::Compressor(spec) => Some(if spec.external_sidechain { 4 } else { 3 }),
-            AudioOp::Limiter(_) => Some(1),
+            AudioOp::Limiter(_)
+            | AudioOp::Delay(_)
+            | AudioOp::ModulatedDelay(_)
+            | AudioOp::Reverb(_)
+            | AudioOp::FdnReverb(_)
+            | AudioOp::ReverseReverb(_)
+            | AudioOp::ResonatorBank(_)
+            | AudioOp::Resampler(_)
+            | AudioOp::PolyphaseResampler(_)
+            | AudioOp::PitchShift(_)
+            | AudioOp::Granular(_)
+            | AudioOp::SpectralFreeze(_)
+            | AudioOp::PaulStretch(_)
+            | AudioOp::FormantShift(_)
+            | AudioOp::RotarySpeaker(_)
+            | AudioOp::Waveshaper(_)
+            | AudioOp::Distortion(_)
+            | AudioOp::TapeSim(_) => Some(1),
+            AudioOp::Convolution(_) | AudioOp::Vocoder(_) => Some(2),
             AudioOp::Gain(_) | AudioOp::Reverse => Some(1),
             AudioOp::ControlGain => Some(2),
             AudioOp::Analyze(_)
@@ -741,7 +1231,27 @@ impl AudioGraph {
                 types.extend([PortType::Control, PortType::Control]);
                 types
             }
-            AudioOp::Limiter(_) => vec![PortType::Audio],
+            AudioOp::Limiter(_)
+            | AudioOp::Delay(_)
+            | AudioOp::ModulatedDelay(_)
+            | AudioOp::Reverb(_)
+            | AudioOp::FdnReverb(_)
+            | AudioOp::ReverseReverb(_)
+            | AudioOp::ResonatorBank(_)
+            | AudioOp::Resampler(_)
+            | AudioOp::PolyphaseResampler(_)
+            | AudioOp::PitchShift(_)
+            | AudioOp::Granular(_)
+            | AudioOp::SpectralFreeze(_)
+            | AudioOp::PaulStretch(_)
+            | AudioOp::FormantShift(_)
+            | AudioOp::RotarySpeaker(_)
+            | AudioOp::Waveshaper(_)
+            | AudioOp::Distortion(_)
+            | AudioOp::TapeSim(_) => {
+                vec![PortType::Audio]
+            }
+            AudioOp::Convolution(_) | AudioOp::Vocoder(_) => vec![PortType::Audio, PortType::Audio],
             AudioOp::Analyze(_) | AudioOp::PeakNormalize { .. } => vec![PortType::Audio],
             AudioOp::AnalysisToControl { source, .. } => vec![PortType::Analysis(*source)],
             AudioOp::Gain(_) | AudioOp::Reverse | AudioOp::Mix { .. } => {
@@ -780,13 +1290,48 @@ impl AudioGraph {
             AudioOp::ControlSource(control) => control.reproducibility(),
             AudioOp::SourceWithReproducibility(_, r) => *r,
             AudioOp::Sine(_)
+            | AudioOp::DampedSine(_)
+            | AudioOp::GaborAtom(_)
+            | AudioOp::ImpulseAtom(_)
+            | AudioOp::Chirplet(_)
+            | AudioOp::ExpChirplet(_)
+            | AudioOp::VibratoAtom(_)
+            | AudioOp::KarplusStrong(_)
+            | AudioOp::BowedString(_)
+            | AudioOp::ModalPlate(_)
+            | AudioOp::NoiseBand(_)
+            | AudioOp::GlottalPulse(_)
+            | AudioOp::GlottalPulseLf(_)
+            | AudioOp::GlottalPulseLfRd(_)
+            | AudioOp::FormantSynth(_)
+            | AudioOp::HarmonicStack(_)
+            | AudioOp::InharmonicAdditive(_)
             | AudioOp::ControlledSine(_)
             | AudioOp::Additive(_)
             | AudioOp::Fm(_)
             | AudioOp::Pm(_) => Reproducibility::Pure,
-            AudioOp::Biquad(_) | AudioOp::Compressor(_) | AudioOp::Limiter(_) => {
-                Reproducibility::Pure
-            }
+            AudioOp::Biquad(_)
+            | AudioOp::Compressor(_)
+            | AudioOp::Limiter(_)
+            | AudioOp::Delay(_)
+            | AudioOp::ModulatedDelay(_)
+            | AudioOp::Reverb(_)
+            | AudioOp::FdnReverb(_)
+            | AudioOp::ReverseReverb(_)
+            | AudioOp::ResonatorBank(_)
+            | AudioOp::Resampler(_)
+            | AudioOp::PolyphaseResampler(_)
+            | AudioOp::PitchShift(_)
+            | AudioOp::Granular(_)
+            | AudioOp::SpectralFreeze(_)
+            | AudioOp::PaulStretch(_)
+            | AudioOp::FormantShift(_)
+            | AudioOp::RotarySpeaker(_)
+            | AudioOp::Convolution(_)
+            | AudioOp::Vocoder(_)
+            | AudioOp::Waveshaper(_)
+            | AudioOp::Distortion(_)
+            | AudioOp::TapeSim(_) => Reproducibility::Pure,
             AudioOp::Analyze(spec) => spec.reproducibility(),
             AudioOp::AnalysisToControl { .. } => Reproducibility::Pure,
             AudioOp::PeakNormalize { .. } => Reproducibility::Exact,
@@ -1019,11 +1564,41 @@ impl AudioGraph {
                 .map(|c| c.0)
                 .unwrap_or_else(|| match &node.op {
                     AudioOp::Sine(spec) => spec.sample_rate,
+                    AudioOp::DampedSine(spec) => spec.sample_rate,
+                    AudioOp::GaborAtom(spec) => spec.sample_rate,
+                    AudioOp::ImpulseAtom(spec) => spec.sample_rate,
+                    AudioOp::Chirplet(spec) => spec.sample_rate,
+                    AudioOp::ExpChirplet(spec) => spec.sample_rate,
+                    AudioOp::VibratoAtom(spec) => spec.sample_rate,
+                    AudioOp::KarplusStrong(spec) => spec.sample_rate,
+                    AudioOp::BowedString(spec) => spec.sample_rate,
+                    AudioOp::ModalPlate(spec) => spec.sample_rate,
+                    AudioOp::NoiseBand(spec) => spec.sample_rate,
+                    AudioOp::GlottalPulse(spec) => spec.sample_rate,
+                    AudioOp::GlottalPulseLf(spec) => spec.sample_rate,
+                    AudioOp::GlottalPulseLfRd(spec) => spec.sample_rate,
+                    AudioOp::FormantSynth(spec) => spec.sample_rate,
+                    AudioOp::HarmonicStack(spec) => spec.sample_rate,
+                    AudioOp::InharmonicAdditive(spec) => spec.sample_rate,
                     AudioOp::ControlledSine(spec) => spec.sample_rate,
                     AudioOp::Additive(spec) => spec.sample_rate,
                     AudioOp::Fm(spec) => spec.sample_rate,
                     AudioOp::Pm(spec) => spec.sample_rate,
                     AudioOp::Sampler(spec) => spec.output_rate,
+                    AudioOp::Delay(spec) => spec.sample_rate,
+                    AudioOp::ModulatedDelay(spec) => spec.sample_rate,
+                    AudioOp::Reverb(spec) => spec.sample_rate,
+                    AudioOp::FdnReverb(spec) => spec.sample_rate,
+                    AudioOp::ReverseReverb(spec) => spec.sample_rate,
+                    AudioOp::ResonatorBank(spec) => spec.sample_rate,
+                    AudioOp::RotarySpeaker(spec) => spec.sample_rate,
+                    AudioOp::Granular(spec) => spec.sample_rate,
+                    AudioOp::SpectralFreeze(spec) => spec.sample_rate,
+                    AudioOp::PaulStretch(spec) => spec.sample_rate,
+                    AudioOp::FormantShift(spec) => spec.sample_rate,
+                    AudioOp::Distortion(spec) => spec.sample_rate,
+                    AudioOp::TapeSim(spec) => spec.sample_rate,
+                    AudioOp::Vocoder(spec) => spec.sample_rate,
                     _ => SampleRate::new(1).expect("positive sample rate"),
                 });
             let (module, params) = op_key(&node.op, rate);
@@ -1169,6 +1744,70 @@ fn render_audio_node(op: &AudioOp, args: &[SignalValue]) -> Result<PositionedAud
             sine(*spec).map_err(|_| GraphError::RenderFailure)?,
             FramePosition::new(0),
         ),
+        AudioOp::DampedSine(spec) => positioned(
+            damped_sine(*spec).map_err(|_| GraphError::RenderFailure)?,
+            FramePosition::new(0),
+        ),
+        AudioOp::GaborAtom(spec) => positioned(
+            gabor_atom(*spec).map_err(|_| GraphError::RenderFailure)?,
+            FramePosition::new(0),
+        ),
+        AudioOp::ImpulseAtom(spec) => positioned(
+            impulse_atom(*spec).map_err(|_| GraphError::RenderFailure)?,
+            FramePosition::new(0),
+        ),
+        AudioOp::Chirplet(spec) => positioned(
+            chirplet(*spec).map_err(|_| GraphError::RenderFailure)?,
+            FramePosition::new(0),
+        ),
+        AudioOp::ExpChirplet(spec) => positioned(
+            exp_chirplet(*spec).map_err(|_| GraphError::RenderFailure)?,
+            FramePosition::new(0),
+        ),
+        AudioOp::VibratoAtom(spec) => positioned(
+            vibrato_atom(*spec).map_err(|_| GraphError::RenderFailure)?,
+            FramePosition::new(0),
+        ),
+        AudioOp::KarplusStrong(spec) => positioned(
+            karplus_strong(*spec).map_err(|_| GraphError::RenderFailure)?,
+            FramePosition::new(0),
+        ),
+        AudioOp::BowedString(spec) => positioned(
+            bowed_string(*spec).map_err(|_| GraphError::RenderFailure)?,
+            FramePosition::new(0),
+        ),
+        AudioOp::ModalPlate(spec) => positioned(
+            modal_plate(*spec).map_err(|_| GraphError::RenderFailure)?,
+            FramePosition::new(0),
+        ),
+        AudioOp::NoiseBand(spec) => positioned(
+            noise_band(*spec).map_err(|_| GraphError::RenderFailure)?,
+            FramePosition::new(0),
+        ),
+        AudioOp::GlottalPulse(spec) => positioned(
+            glottal_pulse(*spec).map_err(|_| GraphError::RenderFailure)?,
+            FramePosition::new(0),
+        ),
+        AudioOp::GlottalPulseLf(spec) => positioned(
+            glottal_pulse_lf(*spec).map_err(|_| GraphError::RenderFailure)?,
+            FramePosition::new(0),
+        ),
+        AudioOp::GlottalPulseLfRd(spec) => positioned(
+            glottal_pulse_lf_rd(*spec).map_err(|_| GraphError::RenderFailure)?,
+            FramePosition::new(0),
+        ),
+        AudioOp::FormantSynth(spec) => positioned(
+            formant_synth(spec).map_err(|_| GraphError::RenderFailure)?,
+            FramePosition::new(0),
+        ),
+        AudioOp::HarmonicStack(spec) => positioned(
+            harmonic_stack(*spec).map_err(|_| GraphError::RenderFailure)?,
+            FramePosition::new(0),
+        ),
+        AudioOp::InharmonicAdditive(spec) => positioned(
+            inharmonic_additive(*spec).map_err(|_| GraphError::RenderFailure)?,
+            FramePosition::new(0),
+        ),
         AudioOp::ControlSource(_) => Err(GraphError::TypeMismatch),
         AudioOp::ControlledSine(spec) => positioned(
             controlled_sine(control_arg(args, 0)?, control_arg(args, 1)?, *spec)
@@ -1239,6 +1878,144 @@ fn render_audio_node(op: &AudioOp, args: &[SignalValue]) -> Result<PositionedAud
         }
         AudioOp::Limiter(spec) => {
             limiter(audio_arg(args, 0)?, *spec).map_err(|_| GraphError::RenderFailure)
+        }
+        AudioOp::Delay(spec) => {
+            let input = audio_arg(args, 0)?;
+            positioned(
+                delay(input.buffer(), *spec).map_err(|_| GraphError::RenderFailure)?,
+                input.start(),
+            )
+        }
+        AudioOp::ModulatedDelay(spec) => {
+            let input = audio_arg(args, 0)?;
+            positioned(
+                modulated_delay(input.buffer(), *spec).map_err(|_| GraphError::RenderFailure)?,
+                input.start(),
+            )
+        }
+        AudioOp::Reverb(spec) => {
+            let input = audio_arg(args, 0)?;
+            positioned(
+                reverb(input.buffer(), *spec).map_err(|_| GraphError::RenderFailure)?,
+                input.start(),
+            )
+        }
+        AudioOp::FdnReverb(spec) => {
+            let input = audio_arg(args, 0)?;
+            positioned(
+                fdn_reverb(input.buffer(), *spec).map_err(|_| GraphError::RenderFailure)?,
+                input.start(),
+            )
+        }
+        AudioOp::ReverseReverb(spec) => {
+            let input = audio_arg(args, 0)?;
+            positioned(
+                reverse_reverb(input.buffer(), *spec).map_err(|_| GraphError::RenderFailure)?,
+                input.start(),
+            )
+        }
+        AudioOp::ResonatorBank(spec) => {
+            let input = audio_arg(args, 0)?;
+            positioned(
+                resonator_bank(input.buffer(), spec).map_err(|_| GraphError::RenderFailure)?,
+                input.start(),
+            )
+        }
+        AudioOp::Resampler(spec) => {
+            let input = audio_arg(args, 0)?;
+            positioned(
+                resampler(input.buffer(), *spec).map_err(|_| GraphError::RenderFailure)?,
+                input.start(),
+            )
+        }
+        AudioOp::PolyphaseResampler(spec) => {
+            let input = audio_arg(args, 0)?;
+            positioned(
+                polyphase_resampler(input.buffer(), *spec)
+                    .map_err(|_| GraphError::RenderFailure)?,
+                input.start(),
+            )
+        }
+        AudioOp::PitchShift(spec) => {
+            let input = audio_arg(args, 0)?;
+            positioned(
+                pitch_shift(input.buffer(), *spec).map_err(|_| GraphError::RenderFailure)?,
+                input.start(),
+            )
+        }
+        AudioOp::Granular(spec) => {
+            let input = audio_arg(args, 0)?;
+            positioned(
+                granular(input.buffer(), *spec).map_err(|_| GraphError::RenderFailure)?,
+                input.start(),
+            )
+        }
+        AudioOp::SpectralFreeze(spec) => {
+            let input = audio_arg(args, 0)?;
+            positioned(
+                spectral_freeze(input.buffer(), *spec).map_err(|_| GraphError::RenderFailure)?,
+                input.start(),
+            )
+        }
+        AudioOp::PaulStretch(spec) => {
+            let input = audio_arg(args, 0)?;
+            positioned(
+                paul_stretch(input.buffer(), *spec).map_err(|_| GraphError::RenderFailure)?,
+                input.start(),
+            )
+        }
+        AudioOp::FormantShift(spec) => {
+            let input = audio_arg(args, 0)?;
+            positioned(
+                formant_shift(input.buffer(), *spec).map_err(|_| GraphError::RenderFailure)?,
+                input.start(),
+            )
+        }
+        AudioOp::RotarySpeaker(spec) => {
+            let input = audio_arg(args, 0)?;
+            positioned(
+                rotary_speaker(input.buffer(), *spec).map_err(|_| GraphError::RenderFailure)?,
+                input.start(),
+            )
+        }
+        AudioOp::Convolution(spec) => {
+            let signal = audio_arg(args, 0)?;
+            let ir = audio_arg(args, 1)?;
+            positioned(
+                convolution(signal.buffer(), ir.buffer(), *spec)
+                    .map_err(|_| GraphError::RenderFailure)?,
+                signal.start(),
+            )
+        }
+        AudioOp::Vocoder(spec) => {
+            let modulator = audio_arg(args, 0)?;
+            let carrier = audio_arg(args, 1)?;
+            positioned(
+                vocoder(modulator.buffer(), carrier.buffer(), *spec)
+                    .map_err(|_| GraphError::RenderFailure)?,
+                modulator.start(),
+            )
+        }
+        AudioOp::Waveshaper(spec) => {
+            let input = audio_arg(args, 0)?;
+            positioned(
+                waveshaper(input.buffer(), *spec).map_err(|_| GraphError::RenderFailure)?,
+                input.start(),
+            )
+        }
+        AudioOp::Distortion(spec) => {
+            let input = audio_arg(args, 0)?;
+            positioned(
+                distortion(input.buffer(), *spec).map_err(|_| GraphError::RenderFailure)?,
+                input.start(),
+            )
+        }
+        AudioOp::TapeSim(spec) => {
+            let input = audio_arg(args, 0)?;
+            positioned(
+                tape_sim(input.buffer(), *spec).map_err(|_| GraphError::RenderFailure)?,
+                input.start(),
+            )
         }
         AudioOp::Analyze(_) | AudioOp::AnalysisToControl { .. } | AudioOp::PeakNormalize { .. } => {
             Err(GraphError::TypeMismatch)

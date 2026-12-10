@@ -9,6 +9,7 @@ members = [
     "crates/functone-math",
     "crates/functone-project",
     "tools/model-layout-measure",
+    "crates/functone-analysis",
 ]
 default-members = [
     "crates/functone-core",
