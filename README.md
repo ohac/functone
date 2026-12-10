@@ -338,7 +338,7 @@ completion of that pipeline.
 ## Early CLI: render a Project Sine Graph
 
 The approved E-series roadmap prioritizes an end-to-end native CLI over
-completion of the earlier H.3/M5.1 layer sequence. E0, E1, E2, and E3a are
+completion of the earlier H.3/M5.1 layer sequence. E0, E1, E2, E3a, and E3b are
 complete. E1 provides a deliberately narrow Project Format v1 reader and
 renderer. With the
 included fixture, render a mono PCM24 WAV using:
@@ -408,13 +408,30 @@ nix run . -- info ode-to-joy.wav --json
 ```
 
 For a locally built development CLI, replace `nix run . --` with
-`cargo run -p functone-cli --`. The E3a CLI limits Projects to 1,024 Notes,
-8,000,000 output frames, 16,000,000 cumulative Voice frames, and 64
-simultaneous Notes. Unsupported Sequence, tuning, tempo, binding, and Voice
-structures are rejected. There is no implicit fade or Release envelope, so
-hard Gate boundaries may click. Full Project reading, Sequence composition,
-polyphonic envelope design, and arbitrary Voice Graph execution remain
-follow-up work; project rendering is native-only.
+`cargo run -p functone-cli --`. E3b adds overlapping per-note Sine Voices,
+rests, authored Note amplitudes, and explicit paired Voice arguments for
+linear Attack/Release. It reuses the existing Sequence Runtime's Mix and DSP
+`Envelope`/`control_gain`; a Release tail extends the output when required.
+Projects without these arguments preserve E3a output. No implicit envelope,
+normalization, compressor, or limiter is applied.
+
+Render the eight-bar public-domain Twinkle melody with an original C/F/G chord
+accompaniment:
+
+```sh
+nix run . -- project render \
+  examples/early_cli/twinkle_star_project.json \
+  --graph main --output audio -o /tmp/functone-twinkle.wav
+nix run . -- info /tmp/functone-twinkle.wav --json
+```
+
+At 48 kHz and 120 BPM this example uses a 5 ms Attack and 50 ms Release. E3b
+retains temporary limits of 1,024 Notes, 8,000,000 output frames, 16,000,000
+cumulative rendered Voice frames, and 64 overlapping rendered voices;
+Release frames count toward these checks. These are CLI safety bounds, not
+Project Format constraints. Full Project reading, general Control and Voice
+Graphs, complete ADSR, Sequence composition, and WASI/browser Project CLI
+execution remain follow-up work.
 
 ## Nix CLI package
 

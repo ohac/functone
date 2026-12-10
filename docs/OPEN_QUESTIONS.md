@@ -298,4 +298,14 @@ DECISIONS.md, ARCHITECTURE.md, DSP_M4_5.md, and MIDI_M4_6.md. MIDI conversion
 to M4.2 rational sequence types is resolved; remaining M4.6 exclusions are
 listed in MIDI_M4_6.md.
 
+Resolved for E3b's limited Early CLI Sine Voice path: overlapping Notes are
+positioned and mixed by the existing Sequence Runtime; explicit paired
+`envelope_attack_frames`/`envelope_release_frames` Voice arguments select a
+frame-domain linear Attack/Release implemented with the existing DSP
+Envelope and ControlGain. Gate ends at the authored Note Gate, Release is a
+positioned tail, and the output extent includes its zero endpoint. This does
+not define a general Project Format envelope field or complete Voice Graph
+semantics. See `EARLY_CLI.md` and `DECISIONS.md`. General per-note Control
+bindings and arbitrary Voice Graph expansion remain open for E3c.
+
 M0 may propose toolchain/CI/dependency choices, documenting rationale. Do not block infrastructure on later DSP questions. If an M0 choice affects public API or later numeric semantics, defer it.

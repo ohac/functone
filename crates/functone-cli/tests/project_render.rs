@@ -6,9 +6,13 @@ use std::{
 };
 
 use functone_core::{
-    FrameCount, PcmFormat, Sample, SampleRate, decode_wav, encode_wav, inspect_wav,
+    FrameCount, FramePosition, PcmFormat, PositionedAudio, Sample, SampleRate, decode_wav,
+    encode_wav, inspect_wav,
 };
-use functone_dsp::{AudioGraph, AudioOp, SineSpec, sine};
+use functone_dsp::{
+    AudioGraph, AudioOp, ControlPoint, ControlSignal, Envelope, Interpolation, Reproducibility,
+    SineSpec, control_gain, sine,
+};
 
 const FIXTURE: &str = include_str!("../../../examples/early_cli/sine_project.json");
 const GAIN_FIXTURE: &str = include_str!("../../../examples/early_cli/sine_gain_project.json");
@@ -17,6 +21,7 @@ const CHORD_FIXTURE: &str = include_str!("../../../examples/early_cli/chord_proj
 const SCALE_FIXTURE: &str = include_str!("../../../examples/early_cli/scale_project.json");
 const ODE_TO_JOY_FIXTURE: &str =
     include_str!("../../../examples/early_cli/ode_to_joy_project.json");
+const TWINKLE_FIXTURE: &str = include_str!("../../../examples/early_cli/twinkle_star_project.json");
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 
 fn paths() -> (PathBuf, PathBuf) {
@@ -315,6 +320,184 @@ fn gain_additive_chord_and_fanout_render_with_runtime_semantics() {
     let fanout_reordered = fanout_project(&["left", "tone", "right"]);
     let fanout_bytes = render_contents(&fanout);
     assert_eq!(fanout_bytes, render_contents(&fanout_reordered));
+}
+
+#[test]
+fn sequence_polyphony_envelope_tails_and_twinkle_are_rendered_deterministically() {
+    let bytes = render_contents(TWINKLE_FIXTURE);
+    let info = inspect_wav(&bytes).unwrap();
+    assert_eq!(info.sample_rate, SampleRate::new(48_000).unwrap());
+    assert_eq!(info.channels, 1);
+    assert_eq!(info.frames, 770_401);
+    assert_eq!(info.format, PcmFormat::Pcm24);
+    assert_eq!(render_contents(TWINKLE_FIXTURE), bytes);
+
+    let (decoded, rate, format) = decode_wav(&bytes).unwrap();
+    assert_eq!(rate, SampleRate::new(48_000).unwrap());
+    assert_eq!(format, PcmFormat::Pcm24);
+    let samples = decoded.channel(0).unwrap();
+    assert_eq!(samples.first(), Some(&Sample::SILENCE));
+    assert_eq!(samples.last(), Some(&Sample::SILENCE));
+    assert!(samples.iter().any(|sample| *sample != Sample::SILENCE));
+    assert!(samples.iter().all(|sample| sample.to_f64().abs() < 1.0));
+}
+
+#[test]
+fn sequence_polyphony_preserves_rests_and_rejects_invalid_envelopes() {
+    let fixture = short_polyphony_fixture();
+    let bytes = render_contents(&fixture);
+    let info = inspect_wav(&bytes).unwrap();
+    assert_eq!(info.frames, 96_001);
+    let (decoded, _, _) = decode_wav(&bytes).unwrap();
+    let samples = decoded.channel(0).unwrap();
+    assert_eq!(bytes, expected_short_polyphony());
+    assert!(
+        samples[24_000..36_000]
+            .iter()
+            .any(|sample| *sample != Sample::SILENCE)
+    );
+    assert!(
+        samples[48_000..72_000]
+            .iter()
+            .all(|sample| *sample == Sample::SILENCE)
+    );
+    assert!(
+        samples[72_000..]
+            .iter()
+            .any(|sample| *sample != Sample::SILENCE)
+    );
+    assert_eq!(samples[0], Sample::SILENCE);
+    let tuning = functone_seq::Tuning::equal_divisions(440.0, 69, 2.0, 12).unwrap();
+    let un_enveloped = sine(SineSpec {
+        frequency_hz: tuning.frequency_for_degree(60).unwrap(),
+        amplitude: Sample::from_f64(0.3).unwrap(),
+        frames: FrameCount::new(240),
+        sample_rate: SampleRate::new(48_000).unwrap(),
+        phase_cycles: 0.0,
+    })
+    .unwrap();
+    assert!(samples[1].to_f64().abs() < un_enveloped.channel(0).unwrap()[1].to_f64().abs());
+    assert!(
+        samples[45_600..48_000]
+            .iter()
+            .any(|sample| *sample != Sample::SILENCE)
+    );
+    assert!(samples[47_999].to_f64().abs() < 0.001);
+
+    let louder = fixture.replacen("\"amplitude\": 0.2", "\"amplitude\": 0.4", 1);
+    let louder_bytes = render_contents(&louder);
+    let (louder_decoded, _, _) = decode_wav(&louder_bytes).unwrap();
+    let original_peak = samples[40_000..45_000]
+        .iter()
+        .map(|sample| sample.to_f64().abs())
+        .fold(0.0_f64, f64::max);
+    let louder_peak = louder_decoded.channel(0).unwrap()[40_000..45_000]
+        .iter()
+        .map(|sample| sample.to_f64().abs())
+        .fold(0.0_f64, f64::max);
+    assert!(louder_peak > original_peak * 1.9);
+
+    let invalid_zero_attack = fixture.replacen("\"value\": \"240\"", "\"value\": \"0\"", 1);
+    let (result, retained) = run_invalid(&invalid_zero_attack);
+    assert!(!result.status.success());
+    assert_eq!(retained, b"existing-output-must-survive");
+
+    let invalid_attack = fixture.replace("\"value\": \"240\"", "\"value\": \"30000\"");
+    let (result, retained) = run_invalid(&invalid_attack);
+    assert!(!result.status.success());
+    assert_eq!(retained, b"existing-output-must-survive");
+}
+
+fn short_polyphony_fixture() -> String {
+    let mut fixture = TWINKLE_FIXTURE.to_owned();
+    fixture = fixture.replace("\"length\": \"32/1\"", "\"length\": \"4/1\"");
+    let notes_start = fixture.find("\"notes\": [").unwrap() + "\"notes\": [".len();
+    let notes_end = fixture[notes_start..].find("\n      ]").unwrap() + notes_start;
+    fixture.replace_range(
+        notes_start..notes_end,
+        r#"
+        { "id": "long", "start": "0/1", "duration": "2/1", "gate": "3/2", "pitch": { "kind": "degree", "value": "60" }, "amplitude": 0.3 },
+        { "id": "overlap", "start": "1/1", "duration": "1/1", "gate": "9/10", "pitch": { "kind": "degree", "value": "64" }, "amplitude": 0.2 },
+        { "id": "after-rest", "start": "3/1", "duration": "1/1", "gate": "9/10", "pitch": { "kind": "degree", "value": "67" }, "amplitude": 0.2 }
+"#,
+    );
+    fixture
+}
+
+fn expected_short_polyphony() -> Vec<u8> {
+    use functone_seq::{BeatDuration, BeatPosition, Bpm, NoteEvent, NoteSequence, Pitch, Rational};
+
+    let rate = SampleRate::new(48_000).unwrap();
+    let tuning = functone_seq::Tuning::equal_divisions(440.0, 69, 2.0, 12).unwrap();
+    let tempo = functone_seq::TempoMap::new(
+        rate,
+        Bpm::new(Rational::new(120, 1).unwrap()).unwrap(),
+        Vec::new(),
+    )
+    .unwrap();
+    let notes = [
+        (0, 2, Rational::new(3, 2).unwrap(), 60, 0.3),
+        (1, 1, Rational::new(9, 10).unwrap(), 64, 0.2),
+        (3, 1, Rational::new(9, 10).unwrap(), 67, 0.2),
+    ]
+    .into_iter()
+    .map(|(start, duration, gate, degree, amplitude)| {
+        NoteEvent::new(
+            BeatPosition::new(Rational::new(start, 1).unwrap()),
+            BeatDuration::new(Rational::new(duration, 1).unwrap()).unwrap(),
+            BeatDuration::new(gate).unwrap(),
+            Pitch::ScaleDegree(degree),
+            amplitude,
+        )
+        .unwrap()
+    })
+    .collect();
+    let rendered = NoteSequence::new(notes)
+        .render_with(&tempo, &tuning, 1, |plan| {
+            let gate_frames = plan.gate_duration_frames().get();
+            let frames = FrameCount::new(gate_frames + 2_401);
+            let raw = sine(SineSpec {
+                frequency_hz: plan.frequency_hz,
+                amplitude: Sample::from_f64(plan.amplitude).unwrap(),
+                frames,
+                sample_rate: rate,
+                phase_cycles: 0.0,
+            })
+            .unwrap();
+            let gate_end = i64::try_from(gate_frames).unwrap();
+            let envelope = ControlSignal::curve(
+                Envelope::new(vec![
+                    ControlPoint {
+                        position: FramePosition::new(0),
+                        value: 0.0,
+                        interpolation: Interpolation::Linear,
+                    },
+                    ControlPoint {
+                        position: FramePosition::new(240),
+                        value: 1.0,
+                        interpolation: Interpolation::Linear,
+                    },
+                    ControlPoint {
+                        position: FramePosition::new(gate_end),
+                        value: 1.0,
+                        interpolation: Interpolation::Linear,
+                    },
+                    ControlPoint {
+                        position: FramePosition::new(gate_end + 2_400),
+                        value: 0.0,
+                        interpolation: Interpolation::Linear,
+                    },
+                ])
+                .unwrap(),
+            );
+            let audio = control_gain(&raw, FramePosition::new(0), &envelope).unwrap();
+            Ok::<_, String>(functone_seq::RenderedVoice {
+                audio: PositionedAudio::new(FramePosition::new(0), audio).unwrap(),
+                reproducibility: Reproducibility::Pure,
+            })
+        })
+        .unwrap();
+    encode_wav(rendered.audio.buffer(), rate, PcmFormat::Pcm24).unwrap()
 }
 
 fn fanout_project(order: &[&str]) -> String {

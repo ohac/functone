@@ -20,8 +20,9 @@ pub(crate) mod json;
 /// Bounded Project Format readers used by early integrations.
 pub mod reader {
     pub use crate::json::project_reader::{
-        EarlyGraphProject, EarlyProjectReadError, EarlySequenceProject, MAX_EARLY_GRAPH_NODES,
-        MAX_EARLY_SEQUENCE_NOTES, read_early_graph_project, read_early_sequence_project,
+        EarlyGraphProject, EarlyProjectReadError, EarlySequenceEnvelope, EarlySequenceProject,
+        MAX_EARLY_GRAPH_NODES, MAX_EARLY_SEQUENCE_NOTES, read_early_graph_project,
+        read_early_sequence_project,
     };
 }
 

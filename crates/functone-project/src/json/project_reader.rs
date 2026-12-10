@@ -114,9 +114,32 @@ pub struct EarlySequenceProject {
     pub voice_output_id: OutputPortId,
     /// Renderer amplitude scale.
     pub amplitude_scale: FiniteF64,
+    /// Optional explicit frame-domain Attack and Release for the early Sine
+    /// Voice wrapper. These are supplied through ordinary Voice Parameters.
+    pub envelope: Option<EarlySequenceEnvelope>,
 }
 
-/// Reads the Project v1 subset needed for a single fixed-tempo Sine Voice.
+/// Frame-domain envelope settings exposed by the narrow early Sine Voice.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EarlySequenceEnvelope {
+    /// Positive linear Attack duration in sample frames.
+    pub attack_frames: u64,
+    /// Positive linear Release duration after the Note Gate in sample frames.
+    pub release_frames: u64,
+}
+
+struct EarlySequenceRenderer {
+    sequence: SequenceId,
+    tuning: TuningId,
+    tempo_map: TempoMapId,
+    voice_graph: GraphId,
+    voice_output: OutputPortId,
+    amplitude_scale: FiniteF64,
+    envelope: Option<EarlySequenceEnvelope>,
+}
+
+/// Reads the Project v1 subset needed for a fixed-tempo single-Sine Voice
+/// Sequence, optionally including the paired early frame-domain envelope args.
 ///
 /// The reader uses the normal bounded JSON parser. It requires one Sequence,
 /// one 12-division Tuning, one fixed Tempo Map, a Graph with one
@@ -266,37 +289,30 @@ pub fn read_early_sequence_project(
         }
     }
 
-    let (
-        selected_sequence,
-        selected_tuning,
-        selected_tempo,
-        selected_voice_graph,
-        voice_output_id,
-        amplitude_scale,
-    ) = read_early_renderer(
+    let renderer = read_early_renderer(
         &document,
         renderer_value,
         &format!("$.graphs.{graph_name}.nodes.{renderer_name}"),
     )?;
-    if selected_sequence != sequence_id {
+    if renderer.sequence != sequence_id {
         return Err(EarlyProjectReadError::new(
             "$.graphs.<renderer>.sequence",
             "Sequence reference does not resolve to the Project's Sequence",
         ));
     }
-    if selected_tuning != tuning_id {
+    if renderer.tuning != tuning_id {
         return Err(EarlyProjectReadError::new(
             "$.graphs.<renderer>.tuning",
             "Tuning reference does not resolve to the Project's Tuning",
         ));
     }
-    if selected_tempo != tempo_map_id {
+    if renderer.tempo_map != tempo_map_id {
         return Err(EarlyProjectReadError::new(
             "$.graphs.<renderer>.tempo_map",
             "Tempo Map reference does not resolve to the Project's Tempo Map",
         ));
     }
-    if selected_voice_graph != voice_graph_id {
+    if renderer.voice_graph != voice_graph_id {
         return Err(EarlyProjectReadError::new(
             "$.graphs.<renderer>.voice.graph",
             "Voice Graph reference does not resolve to the Project's Voice Graph",
@@ -306,6 +322,7 @@ pub fn read_early_sequence_project(
         &document,
         voice_graph_value,
         &format!("$.graphs.{voice_graph_name}"),
+        renderer.envelope.is_some(),
     )?;
 
     let outputs_id = required(
@@ -357,8 +374,9 @@ pub fn read_early_sequence_project(
         graph_id,
         output_id,
         voice_graph_id,
-        voice_output_id,
-        amplitude_scale,
+        voice_output_id: renderer.voice_output,
+        amplitude_scale: renderer.amplitude_scale,
+        envelope: renderer.envelope,
     })
 }
 
@@ -719,17 +737,7 @@ fn read_early_renderer(
     document: &JsonDocument<'_>,
     id: JsonNodeId,
     path: &str,
-) -> Result<
-    (
-        SequenceId,
-        TuningId,
-        TempoMapId,
-        GraphId,
-        OutputPortId,
-        FiniteF64,
-    ),
-    EarlyProjectReadError,
-> {
+) -> Result<EarlySequenceRenderer, EarlyProjectReadError> {
     fields(
         document,
         id,
@@ -917,10 +925,10 @@ fn read_early_renderer(
         required(document, voice, "arguments", path)?,
         &format!("{path}.voice.arguments"),
     )?;
-    if arguments.len() != 3 {
+    if arguments.len() != 3 && arguments.len() != 5 {
         return Err(EarlyProjectReadError::new(
             &format!("{path}.voice.arguments"),
-            "frequency_hz, amplitude and frames Note Fields are required",
+            "frequency_hz, amplitude and frames Note Fields are required; the two envelope frame arguments are optional as a pair",
         ));
     }
     for (parameter, field) in [
@@ -960,19 +968,71 @@ fn read_early_renderer(
             ));
         }
     }
+    let attack = arguments
+        .iter()
+        .find(|member| member.key == "envelope_attack_frames");
+    let release = arguments
+        .iter()
+        .find(|member| member.key == "envelope_release_frames");
+    let envelope = match (attack, release) {
+        (Some(attack), Some(release)) => Some(EarlySequenceEnvelope {
+            attack_frames: read_envelope_frame_argument(
+                document,
+                attack.value,
+                &format!("{path}.voice.arguments.envelope_attack_frames"),
+            )?,
+            release_frames: read_envelope_frame_argument(
+                document,
+                release.value,
+                &format!("{path}.voice.arguments.envelope_release_frames"),
+            )?,
+        }),
+        (None, None) => None,
+        _ => {
+            return Err(EarlyProjectReadError::new(
+                &format!("{path}.voice.arguments"),
+                "envelope_attack_frames and envelope_release_frames must be specified together",
+            ));
+        }
+    };
+    if arguments.len() == 5 && envelope.is_none() {
+        return Err(EarlyProjectReadError::new(
+            &format!("{path}.voice.arguments"),
+            "the only additional early Sine Voice arguments are envelope_attack_frames and envelope_release_frames",
+        ));
+    }
     require_empty_object(
         document,
         required(document, voice, "inputs", path)?,
         &format!("{path}.voice.inputs"),
     )?;
-    Ok((
+    Ok(EarlySequenceRenderer {
         sequence,
         tuning,
         tempo_map,
         voice_graph,
         voice_output,
         amplitude_scale,
-    ))
+        envelope,
+    })
+}
+
+fn read_envelope_frame_argument(
+    document: &JsonDocument<'_>,
+    id: JsonNodeId,
+    path: &str,
+) -> Result<u64, EarlyProjectReadError> {
+    let value = literal_value(document, id, path)?;
+    let text = string(document, value, &format!("{path}.value"))?;
+    let frames = parse_u64_decimal(&text)
+        .map_err(|error| EarlyProjectReadError::new(&format!("{path}.value"), error))?;
+    if frames == 0 {
+        return Err(EarlyProjectReadError::new(
+            &format!("{path}.value"),
+            "explicit envelope Attack and Release must be positive frame counts",
+        ));
+    }
+    Ok(frames)
 }
 
 fn literal_value(
@@ -1011,6 +1071,7 @@ fn read_early_voice_graph(
     document: &JsonDocument<'_>,
     graph: JsonNodeId,
     path: &str,
+    has_envelope: bool,
 ) -> Result<(), EarlyProjectReadError> {
     fields(
         document,
@@ -1035,17 +1096,25 @@ fn read_early_voice_graph(
         required(document, graph, "parameters", path)?,
         &format!("{path}.parameters"),
     )?;
-    if parameters.len() != 3 {
+    let expected_parameters = if has_envelope { 5 } else { 3 };
+    if parameters.len() != expected_parameters {
         return Err(EarlyProjectReadError::new(
             &format!("{path}.parameters"),
-            "Sine Voice requires frequency_hz, amplitude and frames Parameters",
+            "Sine Voice requires frequency_hz, amplitude and frames Parameters, with optional paired envelope frame Parameters",
         ));
     }
-    for (name, kind) in [
+    let mut required_parameters = vec![
         ("frequency_hz", "f64"),
         ("amplitude", "f64"),
         ("frames", "frame_count"),
-    ] {
+    ];
+    if has_envelope {
+        required_parameters.extend([
+            ("envelope_attack_frames", "frame_count"),
+            ("envelope_release_frames", "frame_count"),
+        ]);
+    }
+    for (name, kind) in required_parameters {
         let parameter = parameters
             .iter()
             .find(|member| member.key == name)

@@ -15,7 +15,7 @@ needed. They are not silently marked complete.
 | E1 — Minimal Project Read and Early Graph Render | Strictly read a bounded v1 subset and render one Sine Graph to PCM24 WAV with the native CLI | Complete |
 | E2 — Early Graph Coverage | Render connected Sine, Gain, and Mix Graphs through the native CLI | Complete |
 | E3a — Minimal Sequence Rendering | Render a Project v1 fixed-tempo Sine Sequence to PCM24 WAV | Complete |
-| E3b — Polyphony and Envelope | Expand simultaneous notes and explicit envelope support as needed | Planned |
+| E3b — Polyphony and Envelope | Render overlapping Notes, rests, and explicit Sine Voice Attack/Release envelopes | Complete |
 | E3c — Voice Graph Integration | Broaden Project Voice Graph execution where needed | Planned |
 | E3d — Sequence Composition | Add Sequence composition based on user workflows | Planned |
 | DSP Suite Integration | After E3d, integrate the DSP suite developed on [`feat/dsp-suite-on-main`](https://github.com/ohac/functone/tree/feat/dsp-suite-on-main) into `main` for Early CLI and Voice Graph use | Planned |
@@ -47,8 +47,12 @@ in [`EARLY_CLI.md`](EARLY_CLI.md). E3a adds a narrow Project v1 Sequence path
 for fixed-tempo 12-TET Sine Voices, using the existing Sequence Runtime,
 DSP Sine operation, and PCM24 encoder. The scale and four-bar Ode to Joy
 fixtures demonstrate pitch, rational beat timing, dotted duration, and WAV
-output. E3b–E3d remain provisional and may be combined or reordered based on
-the workflows E3a enables. H.3g.8b.2 Step 3 and F-H3G8A-01 remain paused/Open.
+output. E3b reuses the Sequence Runtime's polyphonic voice mixing and the DSP
+Envelope/ControlGain operations for explicit frame-domain Attack/Release on
+the early Sine Voice, including tails after Note Gates. Twinkle with original
+chord backing is the representative project. E3c and E3d remain planned and
+may be narrowed or combined based on use. H.3g.8b.2 Step 3 and F-H3G8A-01
+remain paused/Open.
 
 ### Reclassification of the former H/M5 plan
 

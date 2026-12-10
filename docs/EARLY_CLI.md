@@ -13,7 +13,7 @@ and unfinished work is resumed only when a concrete E milestone needs it.
 | E1 | Read a minimal Project v1 Sine Graph and render WAV | Complete |
 | E2 | Multiple Nodes, connections, and additive synthesis | Complete |
 | E3a | Render fixed-tempo Sine Sequences from Project v1 | Complete |
-| E3b | Polyphony and envelope improvements | Planned |
+| E3b | Polyphony and envelope improvements | Complete |
 | E3c | Broader Voice Graph integration | Planned |
 | E3d | Sequence composition | Planned |
 | E4 | Integrate and stabilize the Early CLI | Planned |
@@ -242,13 +242,13 @@ positions. The CLI does not synthesize frequency lists or frame schedules in
 place of those Project fields.
 
 Current temporary CLI limits are 1,024 Notes, 8,000,000 output frames,
-16,000,000 cumulative Voice frames, and 64 simultaneous Notes. These bounds
-protect the current per-note render-and-mix path and are not Project Format
-constraints. Notes use a Sine Voice and stop at their authored Gate. There is
-no implicit fade, release envelope, or click-removal processing. Unsupported
-Sequences, tunings, tempo changes, Voice Graphs, Bindings, and Nodes fail
-explicitly. Project CLI rendering remains native-only; portable crate
-WASI/WASM checks are retained.
+16,000,000 cumulative Voice frames, and 64 simultaneous rendered Voices.
+Release frames count toward output, voice-frame, and overlap preflight. These
+bounds protect the current per-note render-and-mix path and are not Project
+Format constraints. Envelope-free Notes retain the E3a hard Gate and byte
+output behavior. Unsupported Sequences, tunings, tempo changes, Voice Graphs,
+Bindings, and Nodes fail explicitly. Project CLI rendering remains
+native-only; portable crate WASI/WASM checks are retained.
 
 The `ode_to_joy_project.json` fixture encodes the public-domain melody of the
 “Ode to Joy” theme from Beethoven's Symphony No. 9, fourth movement. It uses
@@ -261,6 +261,44 @@ Integration tests compare the rendered scale and excerpt byte-for-byte with
 voices directly planned using `functone-seq` and generated with the existing
 DSP Sine operation, verify the expected note pitches and frame spans, and
 check repeated output in the same environment. E1 and E2 Graph paths remain
-available. Polyphony and arbitrary Voice Graph support are not required for
-E3a; the next work should follow actual musical workflows rather than assume
-the former H-stage sequence.
+available. E3a intentionally adds no implicit envelope.
+
+## E3b polyphony and envelopes
+
+E3b uses the existing `NoteSequence::render_with` path to sum overlapping
+per-note voices. Same-start notes, repeated pitches, independent starts,
+durations, gates and note amplitudes work with rests. There is no automatic
+normalization, compressor, or limiter. The Twinkle fixture contains an
+eight-bar C-major melody with an original simple three-note chord backing:
+
+```sh
+nix build .#functone
+./result/bin/functone project render \
+  examples/early_cli/twinkle_star_project.json \
+  --graph main --output audio -o /tmp/functone-twinkle.wav
+./result/bin/functone info /tmp/functone-twinkle.wav --json
+```
+
+The fixture uses 48 kHz, fixed 120 BPM, 12-TET A440, Sine voices, per-note
+amplitudes, a 240-frame (5 ms) linear Attack, and a 2,400-frame (50 ms)
+linear Release. The narrow early Sine Voice subset expresses these as paired
+Voice arguments `envelope_attack_frames` and `envelope_release_frames`, with
+matching `frame_count` Parameters. These are ordinary Project v1 literal
+arguments consumed by the limited CLI path; they do not add Project Format
+fields or change the general Note Gate contract. Both must be explicitly
+present and positive; Attack may not exceed any Note Gate. When absent, the
+E3a waveform is unchanged.
+
+The existing DSP `Envelope` and `control_gain` apply an amplitude curve per
+voice: zero at onset, linear Attack, unity until Gate end, then linear Release
+to a zero-valued endpoint. The existing Sequence Runtime retains and mixes
+the resulting positioned tails; output extent includes the final tail. The
+existing Q4.28 operations, deterministic same-environment rendering, and
+PCM24 encoder remain in use.
+
+“Twinkle, Twinkle, Little Star” is a public-domain melody. This fixture
+authors its familiar melody directly and adds an original C/F/G chord
+accompaniment; it uses no modern recording, MIDI, or copyrighted arrangement.
+See [`twinkle_star_project.json`](../examples/early_cli/twinkle_star_project.json).
+Full ADSR, general Control graphs, arbitrary Voice Graphs, and broader
+Sequence composition remain outside E3b.

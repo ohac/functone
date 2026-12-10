@@ -1862,3 +1862,35 @@
   E3b–E3d can be combined or reordered based on actual workflows.
 - H.3g.8b.2 Step 3 Allocation Verification is not advanced by E3a and
   F-H3G8A-01 remains Open.
+
+## E3b — Early CLI polyphony and explicit Sine envelope
+
+- Reuse `NoteSequence::render_with` for independently positioned voices and
+  its existing Q4.28 Mix behavior. Do not normalize, limit, compress, or add
+  an implicit fade. Notes without an explicit envelope preserve the E3a
+  waveform.
+- In the narrow Early CLI Sine Voice only, an explicit envelope is selected
+  by the paired Project v1 Voice arguments `envelope_attack_frames` and
+  `envelope_release_frames`, each a literal decimal string with a matching
+  `frame_count` Voice Parameter. This is a CLI subset convention over
+  existing Arguments/Parameters, not a new Project Format field or a general
+  Voice/Note envelope contract. Both values must be positive, and Attack may
+  not exceed the rendered Note Gate.
+- Apply the existing DSP `Envelope` and `control_gain` per Sine Voice. Its
+  curve is zero at local frame zero, rises linearly to unity over Attack,
+  remains at unity through Gate end, then falls linearly to a zero-valued
+  endpoint over Release. Render one additional endpoint frame; existing
+  Sequence Runtime placement and Mix retain tails and extend output to the
+  furthest voice endpoint or logical Sequence extent.
+- Include Release and its endpoint in per-voice frame caps, aggregate voice
+  frame budget, rendered overlap count, and final output cap. The existing
+  1,024 Note, 8,000,000 output-frame, 16,000,000 cumulative voice-frame, and
+  64 simultaneous rendered-voice bounds remain temporary Early CLI safety
+  limits, not Project Format rules.
+- E3b verifies overlapping Notes, rests, authored amplitude, Attack/Release
+  waveform behavior, tail extent, same-environment byte repeatability, and
+  failure output preservation. The fixture's “Twinkle, Twinkle, Little Star”
+  melody is public domain; the C/F/G accompaniment is original to the example.
+  General Control Graphs, complete ADSR, arbitrary Voice Graphs, and
+  Sequence composition remain follow-up work. H.3g.8b.2 Step 3 and
+  F-H3G8A-01 remain paused/Open.
