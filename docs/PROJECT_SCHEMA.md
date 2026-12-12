@@ -1,0 +1,55 @@
+# Supported Project Schema Discovery
+
+AI1b exposes three self-contained JSON Schema Draft 2020-12 documents from the
+installed native CLI:
+
+```sh
+functone schema list --json
+functone schema project > project.schema.json
+functone schema graph > graph.schema.json
+functone schema sequence > sequence.schema.json
+```
+
+The Project schema describes Project Format v1 structures currently accepted
+by the Early CLI: metadata/settings, tunings, tempo maps, sequences, optional
+audio assets, Graphs, primitive Nodes, Sequence Renderers, Sample Renderers,
+Notes, bindings, and outputs. Operation IDs and Parameter names/types are
+derived from the AI1a CLI Operation Descriptors. Descriptor annotations retain
+binding forms and parameter constraints; the schema uses a shared binding
+shape and does not express every context-specific constraint.
+
+The Project crate Reader and native CLI acceptance paths remain explicit and
+are the source of truth. Schema conformance means the document has a supported
+structural shape; it does not prove that identifiers resolve, the Graph is
+acyclic, a binding is valid in its context, a referenced WAV exists or matches
+its hash, Preflight resources fit, or DSP rendering succeeds. Run
+`functone validate` before rendering.
+
+The Schema is intentionally broader than some selected CLI paths. For example,
+the Graph schema describes the composition Graph shape, while the Graph-only
+Reader rejects non-empty Sequence/Asset sections; Sequence render paths require
+their specific renderer/voice arrangement and shared single tuning/tempo map.
+These semantic restrictions are checked by the selected Early CLI Reader and
+Preflight, not represented as a complete Project Format Schema. JSON Schema
+`default` annotations (where present in Operation Descriptor metadata) do not
+insert omitted values.
+
+The supported schema is an offline authoring aid, not the complete M5.1 Project
+Format, a complete Serializer/Reader contract, or a guarantee of future
+backward compatibility beyond its stated version.
+
+AI1b verification used `check-jsonschema` 0.40.0 as an independent Draft
+2020-12 validator. It checked all three schema documents against the
+metaschema, the eight public examples, the three `init` templates, the Afterglow
+trial, and the MP5 32-bar Jazz fixture. Negative documents with missing
+required settings, an unsupported format version, an invalid Pitch discriminator,
+out-of-range Pan, an unsupported Operation, or an invalid Binding shape were
+rejected. Each public example was also passed through the actual CLI
+`validate` and `render` paths. These tests establish the documented boundary;
+they do not make Schema the semantic Validator.
+
+The same verification render preserved the established WAV SHA-256 values:
+the 32-bar Jazz fixture is
+`4f84198c26700403da0e654e787327372d0ff4968e82f800ed06a25fe0b47fb3`, and the
+Afterglow trial is
+`dfc3a6a3c0a58f2548eca11e4f2f06e4fcb2c1f3e47249a07fe5c061d01ca600`.

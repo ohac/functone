@@ -785,6 +785,44 @@ test sends each Operation example through actual Early CLI Preflight. This
 guards supported examples and descriptor coverage without claiming exhaustive
 constraint equivalence or replacing AI1b Project Format discovery.
 
+### AI1b Capabilities, Project Schemas, and Examples
+
+The native CLI provides a compact current-feature inventory and offline
+Draft 2020-12 Schemas for the supported Early CLI subset:
+
+```sh
+functone capabilities --json
+functone schema list --json
+functone schema project > project.schema.json
+functone schema graph
+functone schema sequence
+functone examples list --json
+functone examples show minimal > new-project.json
+```
+
+Capabilities reports 19 supported Operation IDs, 198 Presets (128 GM, 47 GM
+percussion, 13 source, 10 effect), the supported musical/audio features, range
+semantics, Resource Profile discovery, and available authoring/discovery
+commands. It does not embed all Operation or Preset details; use the AI1a
+commands for those records. `examples list` reports metadata and byte length
+without including the Project bodies. `examples show` writes one complete
+embedded Project. Shell redirection can overwrite existing files, so use a new
+target path.
+
+`schema project`, `graph`, and `sequence` emit ordinary Schema JSON, not a CLI
+envelope. Operation IDs and Parameter names/types are drawn from the AI1a
+descriptors. The schemas cover structural Project v1 forms accepted by the
+Early CLI, but are deliberately not a complete M5.1 schema: Reader-selected
+paths differ, and Schema does not resolve references, enforce all Binding or
+topology conditions, inspect files, run Preflight, or prove Render success.
+Always run `validate`. See [`PROJECT_SCHEMA.md`](PROJECT_SCHEMA.md) for the
+schema scope and responsibility boundary.
+
+The eight embedded examples are `minimal`, `melody`, `polyphonic`,
+`arrangement`, `percussion`, `effects`, `tempo`, and `afterglow`. They are
+self-contained Projects with no external asset dependency and are exercised
+through validate and render by the AI1b CLI integration tests.
+
 # MP2a Biquad, Compressor, and Limiter
 
 The bounded Early CLI supports the existing `biquad`, `compressor`, and

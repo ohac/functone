@@ -1,0 +1,174 @@
+struct Example {
+    id: &'static str,
+    name: &'static str,
+    summary: &'static str,
+    features: &'static [&'static str],
+    operations: &'static [&'static str],
+    project: &'static str,
+}
+
+fn catalog() -> Vec<Example> {
+    vec![
+        Example {
+            id: "minimal",
+            name: "Minimal renderable project",
+            summary: "A short four-note Sine sequence.",
+            features: &["sequence", "note", "tuning"],
+            operations: &["sine"],
+            project: crate::init::MINIMAL,
+        },
+        Example {
+            id: "melody",
+            name: "Melody",
+            summary: "A monophonic melody authored with a Sequence Renderer.",
+            features: &["sequence", "note", "sequence_renderer"],
+            operations: &["sine"],
+            project: include_str!("../../../examples/early_cli/ode_to_joy_project.json"),
+        },
+        Example {
+            id: "polyphonic",
+            name: "Polyphonic chords",
+            summary: "A chordal project with simultaneous Notes.",
+            features: &["sequence", "polyphony"],
+            operations: &["sine", "mix_matrix"],
+            project: include_str!("../../../examples/early_cli/chord_project.json"),
+        },
+        Example {
+            id: "arrangement",
+            name: "Multi-part arrangement",
+            summary: "Multiple musical parts combined in a render Graph.",
+            features: &["multiple_sequences", "graph_mix"],
+            operations: &["sine", "gain", "mix_matrix"],
+            project: include_str!("../../../examples/early_cli/multi_part_project.json"),
+        },
+        Example {
+            id: "percussion",
+            name: "GM percussion",
+            summary: "Multiple GM percussion notes in one Sequence.",
+            features: &["gm_percussion", "sequence"],
+            operations: &["gm_percussion"],
+            project: include_str!(
+                "../../../examples/early_cli/gm_percussion_sequence_project.json"
+            ),
+        },
+        Example {
+            id: "effects",
+            name: "Effects",
+            summary: "Sequence composition with Project-level effects.",
+            features: &["effects", "sequence_composition"],
+            operations: &["gm_percussion", "biquad", "compressor", "limiter"],
+            project: include_str!("../../../examples/early_cli/mp2a_effects_project.json"),
+        },
+        Example {
+            id: "tempo",
+            name: "Tempo map",
+            summary: "A melody with a piecewise-constant tempo change.",
+            features: &["tempo_map", "rational_beat_position"],
+            operations: &["sine"],
+            project: include_str!("../../../examples/early_cli/tempo_map_discovery_project.json"),
+        },
+        Example {
+            id: "afterglow",
+            name: "Afterglow",
+            summary: "The AI0 16-bar jazz authoring trial; self-contained.",
+            features: &["sequence", "repeat", "gm_percussion", "effects"],
+            operations: &["gm_instrument", "gm_percussion", "mix_matrix", "reverb"],
+            project: include_str!("../../../examples/ai0_trial/ai0_jazz_16bars.json"),
+        },
+    ]
+}
+
+pub(crate) fn run(args: &[String]) -> Result<(), String> {
+    if args.iter().any(|value| value == "--help" || value == "-h") {
+        println!(
+            "Discover complete, embedded Project examples.\nUsage: functone examples list [--json]\n       functone examples show EXAMPLE-ID\n`show` writes Project JSON to stdout; redirect to a new file."
+        );
+        return Ok(());
+    }
+    match args.get(1).map(String::as_str) {
+        Some("list") => {
+            let json = args.get(2).is_some_and(|value| value == "--json");
+            if args.len() > if json { 3 } else { 2 }
+                || args.iter().skip(2).any(|value| value != "--json")
+            {
+                return Err("usage: functone examples list [--json]".into());
+            }
+            let examples = catalog();
+            if json {
+                let items = examples
+                    .iter()
+                    .map(metadata_json)
+                    .collect::<Vec<_>>()
+                    .join(",");
+                println!("[{}]", items);
+            } else {
+                for example in &examples {
+                    println!("{:14} {} — {}", example.id, example.name, example.summary);
+                }
+                println!(
+                    "{} embedded complete Projects; no external assets.",
+                    examples.len()
+                );
+            }
+            Ok(())
+        }
+        Some("show") if args.len() == 3 => {
+            let example = catalog()
+                .into_iter()
+                .find(|example| example.id == args[2])
+                .ok_or_else(|| {
+                    format!(
+                        "unknown Example `{}`; use `functone examples list`",
+                        args[2]
+                    )
+                })?;
+            print!("{}", example.project);
+            if !example.project.ends_with('\n') {
+                println!();
+            }
+            Ok(())
+        }
+        _ => Err("usage: functone examples <list [--json]|show EXAMPLE-ID>".into()),
+    }
+}
+
+fn metadata_json(example: &Example) -> String {
+    let features = example
+        .features
+        .iter()
+        .map(|item| crate::main_json_string(item))
+        .collect::<Vec<_>>()
+        .join(",");
+    let operations = example
+        .operations
+        .iter()
+        .map(|item| crate::main_json_string(item))
+        .collect::<Vec<_>>()
+        .join(",");
+    format!(
+        "{{\"id\":{},\"name\":{},\"summary\":{},\"features\":[{}],\"operations\":[{}],\"external_assets\":false,\"project_bytes\":{},\"recommended_profile\":\"standard\",\"graph\":\"main\",\"output\":\"audio\"}}",
+        crate::main_json_string(example.id),
+        crate::main_json_string(example.name),
+        crate::main_json_string(example.summary),
+        features,
+        operations,
+        example.project.len()
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn example_ids_are_unique_and_projects_are_embedded() {
+        let examples = super::catalog();
+        let mut ids = examples
+            .iter()
+            .map(|example| example.id)
+            .collect::<Vec<_>>();
+        ids.sort_unstable();
+        ids.dedup();
+        assert_eq!(ids.len(), examples.len());
+        assert_eq!(examples.len(), 8);
+        assert!(examples.iter().all(|example| !example.project.is_empty()));
+    }
+}

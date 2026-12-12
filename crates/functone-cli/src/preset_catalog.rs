@@ -76,6 +76,20 @@ fn entries() -> Vec<Entry> {
     all
 }
 
+pub(crate) fn counts_json() -> String {
+    format!(
+        "{{\"gm_instrument\":{},\"gm_percussion\":{},\"source\":{},\"effect\":{},\"total\":{}}}",
+        ALL_GM_PRESETS.len(),
+        ALL_GM_PERCUSSION_PRESETS.len(),
+        ALL_SOURCE_PRESETS.len(),
+        ALL_EFFECT_PRESETS.len(),
+        ALL_GM_PRESETS.len()
+            + ALL_GM_PERCUSSION_PRESETS.len()
+            + ALL_SOURCE_PRESETS.len()
+            + ALL_EFFECT_PRESETS.len()
+    )
+}
+
 fn gm_family(program: u8) -> &'static str {
     match program {
         1..=8 => "piano",

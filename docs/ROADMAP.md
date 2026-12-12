@@ -476,7 +476,7 @@ Preview boundary as documented by the CLI.
 |---|---|---:|---|
 | AI0 | Bootstrap, CLI inventory, AI authoring guides and baseline trial | S | Complete |
 | AI1a | Operation and Preset Discovery for the implemented Early CLI subset | M | Complete |
-| AI1b | Project Format Discovery and bounded schema/examples | M | Planned |
+| AI1b | Project Format Discovery and bounded schema/examples | M | Complete |
 | AI1c | Authoring Integration | S | Planned |
 | AI2 | Structured validation: stable diagnostic code/pointer/details, resource diagnostics and render summary | M | Planned |
 | AI3 | Project inspection and semantic editing, batch edits and safe saving | M–L | Planned |
@@ -488,8 +488,11 @@ AI0 found the current CLI already supports the core project loop: `init`,
 `validate`, `render`, `info --stats --json`, catalog/preset discovery, and
 Preview Range. AI1a now exposes typed operation descriptors for the Early CLI
 subset, plus filtered preset search and detailed preset records. Project Format
-discovery and bounded schema/examples are AI1b; focused authoring integration
-is AI1c. Diagnostic codes, JSON Pointers and detailed resource
+discovery and bounded schema/examples are AI1b; AI1b now exposes compact
+Capabilities, offline Draft 2020-12 schemas for Project/Graph/Sequence, and
+eight embedded renderable Project examples. The schema is an authoring aid for
+the bounded Early CLI subset; validate remains authoritative for semantics and
+Preflight. Focused authoring integration is AI1c. Diagnostic codes, JSON Pointers and detailed resource
 reports belong to AI2; safe semantic inspection/editing belongs to AI3;
 region analysis and stems to AI4; voice reuse/persistent cache and improved
 range rendering to AI5; and a local stdio adapter plus manifests/delivery to

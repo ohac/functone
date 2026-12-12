@@ -1,6 +1,6 @@
 use std::{fs::OpenOptions, io::Write, path::Path};
 
-const MINIMAL: &str = r#"{
+pub(crate) const MINIMAL: &str = r#"{
   "format_version": 1,
   "metadata": { "name": "New Functone Project", "description": "A short C major Sine melody." },
   "settings": { "sample_rate": 48000 },

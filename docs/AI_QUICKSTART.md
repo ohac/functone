@@ -9,6 +9,33 @@ rendering. Audio is written as PCM24 by default; PCM16 is also available.
 
 ```sh
 functone --help
+functone capabilities --json
+functone schema list --json
+functone examples list --json
+functone operations list --json
+functone presets list --kind gm --search piano --json
+functone limits --json
+functone examples show minimal > new-project.json
+functone validate new-project.json
+functone render new-project.json --stats
+functone info new-project.wav --stats --json
+```
+
+`capabilities` is the compact inventory. Schema files are embedded in the CLI
+and work offline: `functone schema project > project.schema.json` prints a
+standard Draft 2020-12 Schema. The schemas describe the supported Early CLI
+subset, not the full M5.1 Project Format. A Schema match does not resolve
+references, run Preflight, or guarantee a successful Render; always run
+`validate`. `examples show ID` prints a complete JSON Project. Use a new
+destination with shell redirection because the shell may overwrite an existing
+file before Functone runs.
+
+Example IDs include `minimal`, `melody`, `polyphonic`, `arrangement`,
+`percussion`, `effects`, `tempo`, and `afterglow`.
+
+For the shortest local workflow, create a new directory and run:
+
+```sh
 functone init
 functone validate
 functone render --stats
@@ -42,7 +69,8 @@ illustrative node fragment. `operations list` is specifically the set accepted
 by the Early CLI, not every Runtime operation. `operations info ID --json`
 includes a versioned descriptor for the accepted subset; validate the enclosing
 Project because complex/context-dependent constraints remain enforced by the
-Reader and Preflight. See [`EARLY_CLI.md`](EARLY_CLI.md) and
+Reader and Preflight. See [`EARLY_CLI.md`](EARLY_CLI.md),
+[`PROJECT_SCHEMA.md`](PROJECT_SCHEMA.md), and
 [`OPERATION_CATALOG.md`](OPERATION_CATALOG.md) for boundary details.
 
 ## Check and render

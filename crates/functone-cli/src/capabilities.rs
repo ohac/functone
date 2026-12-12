@@ -1,0 +1,104 @@
+use crate::operation_descriptors::DESCRIPTORS;
+
+const FEATURES: &[(&str, &str)] = &[
+    ("rational_beats", "Rational beat positions and durations"),
+    ("notes", "Notes with degree, Hertz, or GM percussion pitch"),
+    (
+        "pitch_tuning",
+        "Equal-divisions octave tuning with 12 divisions; note-name authoring maps into degree values",
+    ),
+    (
+        "sequence_instances",
+        "Nested Sequences, Repeat, time/amplitude scale, and transpose",
+    ),
+    ("tempo_maps", "Piecewise-constant Rational BPM changes"),
+    ("swing", "Per-instance Swing mapping"),
+    ("amplitude_ramp", "Per-instance Note amplitude ramp"),
+    (
+        "per_note_pan",
+        "Fixed per-note Equal Power Pan for stereo Sequence renderers",
+    ),
+    ("gm_percussion", "GM percussion notes in Sequence renderers"),
+    (
+        "one_shot_samples",
+        "Project-relative PCM WAV one-shot placement",
+    ),
+];
+
+pub(crate) fn run(args: &[String]) -> Result<(), String> {
+    let json = match args.get(1).map(String::as_str) {
+        None => false,
+        Some("--json") if args.len() == 2 => true,
+        Some("--help" | "-h") if args.len() == 2 => {
+            println!(
+                "Describe currently supported CLI capabilities.\nUsage: functone capabilities [--json]"
+            );
+            return Ok(());
+        }
+        _ => return Err("usage: functone capabilities [--json]".into()),
+    };
+    if json {
+        println!("{}", document());
+    } else {
+        println!(
+            "Functone {} — Early CLI capabilities v1",
+            env!("CARGO_PKG_VERSION")
+        );
+        println!("Project Format: v1 supported subset; JSON Schema Draft 2020-12.");
+        println!(
+            "Operations: {} (details: functone operations list / info ID)",
+            DESCRIPTORS.len()
+        );
+        println!(
+            "Presets: 198 (filter/search: functone presets list; details: functone presets info ID)"
+        );
+        println!("Discovery: schema project|graph|sequence; examples list|show ID.");
+        println!(
+            "Authoring: init; validate; render; info; limits. Resource Profile defaults to standard."
+        );
+        println!(
+            "Rendering: full WAV, exact range (full render then crop), and preview range (effect history resets at range start)."
+        );
+        println!("Run `functone capabilities --json` for machine-readable details.");
+    }
+    Ok(())
+}
+
+fn document() -> String {
+    let operations = DESCRIPTORS
+        .iter()
+        .map(|descriptor| format!("\"{}\"", descriptor.id))
+        .collect::<Vec<_>>()
+        .join(",");
+    let features = FEATURES
+        .iter()
+        .map(|(id, description)| {
+            format!(
+                "{{\"id\":{},\"description\":{}}}",
+                crate::main_json_string(id),
+                crate::main_json_string(description)
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(",");
+    format!(
+        "{{\"capabilities_version\":1,\"product\":{{\"name\":\"Functone\",\"version\":{}}},\"project_format\":{{\"supported_versions\":[1],\"scope\":\"Early CLI subset; see schema and validate\"}},\"operation_descriptor_version\":1,\"json_schema_dialect\":\"https://json-schema.org/draft/2020-12/schema\",\"operations\":{{\"count\":{},\"ids\":[{}],\"list\":\"functone operations list --json\",\"detail\":\"functone operations info OPERATION --json\"}},\"presets\":{{\"counts\":{},\"list\":\"functone presets list --json\",\"filter_options\":[\"--kind gm|percussion|source|effect\",\"--search TEXT\"],\"detail\":\"functone presets info ID --json\",\"preview\":\"functone presets preview ID\"}},\"musical_features\":[{}],\"audio\":{{\"sample_rate\":\"positive Project settings.sample_rate; Sample WAV rate must match\",\"channels\":\"mono/stereo WAV assets; graph/channel constraints apply\",\"wav_input\":[\"PCM16\",\"PCM24\"],\"wav_output\":[\"PCM16\",\"PCM24\"],\"asset_constraints\":\"Project-relative WAV, optional SHA-256, mono/stereo, max 64 MiB per and total decoded assets\"}},\"rendering\":{{\"full\":true,\"exact_range\":{{\"supported\":true,\"method\":\"full render then crop\",\"range\":\"half-open seconds or frame endpoints; ties-to-even\"}},\"preview_range\":{{\"supported\":true,\"range\":\"half-open seconds or frame endpoints; ties-to-even\",\"limitations\":\"composition effect history resets at range start; some unsupported configurations are rejected\"}},\"wav_statistics\":\"functone info [FILE] --stats [--json]; render --stats\"}},\"resources\":{{\"profiles\":[\"standard\",\"large\"],\"default_profile\":\"standard\",\"limits_command\":\"functone limits [--profile standard|large] [--json]\",\"preflight\":\"validate performs resource estimation; successful preflight does not guarantee runtime DSP success\"}},\"discovery\":{{\"capabilities\":\"functone capabilities --json\",\"schemas\":\"functone schema list --json; functone schema project|graph|sequence\",\"examples\":\"functone examples list --json; functone examples show ID\",\"operations\":\"functone operations list --json\",\"presets\":\"functone presets list --json\"}},\"authoring\":{{\"init\":\"functone init [--template minimal|piano|jazz]\",\"validate\":\"functone validate [FILE]\",\"render\":\"functone render [FILE]\",\"info\":\"functone project info [FILE] or functone info [WAV] --stats\"}},\"not_supported\":[\"complete M5.1 Project Format\",\"continuous tempo ramps\",\"sample rate conversion\",\"general automation\",\"streaming render\"]}}",
+        crate::main_json_string(env!("CARGO_PKG_VERSION")),
+        DESCRIPTORS.len(),
+        operations,
+        crate::preset_catalog::counts_json(),
+        features
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn capabilities_derive_operation_and_preset_counts_from_catalogs() {
+        let output = super::document();
+        assert!(output.contains("\"count\":19"));
+        assert!(output.contains("\"total\":198"));
+        assert!(!output.contains("Draft 2020-12"));
+        assert!(output.contains("draft/2020-12/schema"));
+    }
+}

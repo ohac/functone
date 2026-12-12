@@ -9,6 +9,8 @@ use std::{
     process,
 };
 
+mod capabilities;
+mod examples;
 mod init;
 mod operation_descriptors;
 mod operations;
@@ -18,6 +20,7 @@ mod preset_preview;
 mod project_render;
 mod resource_limits;
 mod sample_assets;
+mod schema;
 mod sequence_render;
 
 use resource_limits::{ResourceLimits, ResourceProfile};
@@ -72,6 +75,10 @@ fn json_string(value: &str) -> String {
     }
     out.push('"');
     out
+}
+
+pub(crate) fn main_json_string(value: &str) -> String {
+    json_string(value)
 }
 
 fn diagnostic_json(message: &str, limits: &ResourceLimits) {
@@ -1291,6 +1298,15 @@ fn print_help(command: &str) {
         "operations" => {
             "Inspect operations accepted by the Early CLI Project subset.\nUsage: functone operations list [--json]\n       functone operations info OPERATION [--json]"
         }
+        "capabilities" => {
+            "Describe implemented CLI capabilities.\nUsage: functone capabilities [--json]"
+        }
+        "schema" => {
+            "Discover the supported Early CLI Project JSON Schema subset.\nUsage: functone schema list [--json]\n       functone schema project|graph|sequence"
+        }
+        "examples" => {
+            "Discover and print complete embedded Project examples.\nUsage: functone examples list [--json]\n       functone examples show EXAMPLE-ID"
+        }
         "init" => {
             "Create a renderable Project in the current directory.\nUsage: functone init [--template minimal|piano|jazz]\nDefault template: minimal; destination: ./functone.json. Existing files are protected."
         }
@@ -1310,7 +1326,7 @@ fn print_help(command: &str) {
             "Render a standalone Sine to PCM24 WAV.\nUsage: functone sine HZ AMPLITUDE FRAMES RATE OUTPUT"
         }
         _ => {
-            "Functone offline audio renderer\nUsage: functone <init|render|validate|project|info|presets|operations|limits|sine> [OPTIONS]\n\nDefaults: Project ./functone.json; Graph main; Output audio; WAV output uses input filename with .wav extension; PCM24; info defaults to ./functone.wav. Resource Profile defaults to standard.\nQuick start: functone init; functone validate; functone render --stats; functone info --stats.\nTry `functone init --help`, `functone presets preview --help`, `functone operations --help`, or `functone info --help`."
+            "Functone offline audio renderer\nUsage: functone <capabilities|schema|examples|init|render|validate|project|info|presets|operations|limits|sine> [OPTIONS]\n\nDefaults: Project ./functone.json; Graph main; Output audio; WAV output uses input filename with .wav extension; PCM24; info defaults to ./functone.wav. Resource Profile defaults to standard.\nQuick start: functone capabilities; functone examples show minimal; functone validate; functone render --stats; functone info --stats.\nTry `functone capabilities --help`, `functone schema --help`, `functone examples --help`, or `functone operations --help`."
         }
     };
     println!("{text}");
@@ -1329,6 +1345,9 @@ fn run() -> Result<(), String> {
         }
         Some("info") => info_command(&args),
         Some("init") => init::run(&args),
+        Some("capabilities") => capabilities::run(&args),
+        Some("schema") => schema::run(&args),
+        Some("examples") => examples::run(&args),
         Some("sine") => sine_command(&args),
         Some("presets") if args.get(1).is_some_and(|s| s == "preview") => {
             preset_preview::run(&args)

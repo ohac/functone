@@ -6,17 +6,22 @@ documents only when a field or contract is unclear.
 
 ## 1. Explore, then plan
 
-1. Run `functone --help`, `functone operations list --json`, and
-   `functone presets list --kind gm --search piano --json` (or omit filters to
-   list all 198 presets).
+1. Run `functone capabilities --json` for the short implemented-feature
+   inventory. Then use `functone schema list --json` and
+   `functone examples list --json` to discover supported Project shapes and
+   complete examples. `functone operations list --json` and
+   `functone presets list --kind gm --search piano --json` discover sounds (or
+   omit filters to list all 198 presets).
 2. Inspect likely choices with `functone operations info ID --json` and
    `functone presets info ID --json`, then audition them using
    `functone presets preview ID`.
 3. Choose tempo, form, harmony, parts and approximate density before emitting
    JSON. Keep sample rate at the usual 48 kHz unless the Project needs another
    supported rate.
-4. Use `functone init` to produce a known-valid baseline in a new directory,
-   or use a compact checked-in Project example as a shape reference.
+4. Use `functone init` or `functone examples show minimal` to produce a
+   known-valid baseline in a new directory. Use another discovered example as
+   a complete shape reference. When redirecting `examples show`, choose a new
+   filename so the shell does not replace an existing file.
 
 ## 2. Build the arrangement
 
@@ -27,7 +32,10 @@ instrument/source to NoteFields such as frequency, velocity/amplitude, gate
 frames or GM percussion note number. For literal JSON shapes, refer to
 `examples/early_cli/multi_part_project.json`,
 `examples/early_cli/mp4b_stereo_drum_kit.json`, and the corresponding sections
-of `PROJECT_FORMAT.md`.
+of `PROJECT_FORMAT.md`. Retrieve the offline Draft 2020-12 structural schema
+with `functone schema project` (or `graph` / `sequence`). Schemas cover only
+the Early CLI subset. `validate` remains responsible for references, Graph
+topology, Binding context, Asset contents, Preflight and Resource limits.
 
 Explore a preset before deciding how to construct a Voice. Use known one-based
 GM program IDs (`gm:001`–`gm:128`) or GM drum note numbers (`drum:035`–`drum:081`)
@@ -87,7 +95,7 @@ repository intends to version rendered deliverables. Review `git diff` and
 
 This workflow describes the implemented Early CLI subset, not every Project
 v1 or Runtime capability. It does not provide general-purpose project editing,
-complete schema discovery, arbitrary automation, true-peak analysis, streaming
-render, or a persistent cache. Operation descriptors cover the bounded Early
+complete M5.1 schema discovery, arbitrary automation, true-peak analysis,
+streaming render, or a persistent cache. Operation descriptors cover the bounded Early
 CLI subset but do not replace Reader/Preflight validation or describe every
 Runtime operation. See `EARLY_CLI.md` and `OPEN_QUESTIONS.md` for exact coverage.

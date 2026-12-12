@@ -8,8 +8,8 @@ E3b polyphony/envelopes, E3c multi-Node Voice Graph rendering, E3d Sequence
 Composition, DSP Suite D1–D2, D3 preset integration, E4a Help/Info/Validate/
 preflight, E4b configurable Resource Profiles, E4c init/preset preview/WAV
 stats, MP1–MP4 Music Production, and MP5 Rendering Efficiency/Range Preview
-are complete. AI0 and AI1a Operation/Preset Discovery are complete. AI1b,
-AI1c, and AI2–AI6 remain future work.
+are complete. AI0, AI1a Operation/Preset Discovery, and AI1b Project Format
+Discovery are complete. AI1c and AI2–AI6 remain future work.
 Completion of
 H.3g/H.3/M5.1 is not a gate. The older
 H/M5 questions below are retained as deferred design and implementation work,
@@ -23,7 +23,18 @@ AI0 baseline findings and AI1a follow-up:
   The descriptor resides in the CLI crate because no unified Operation
   Registry exists. Parser/lowering acceptance remains explicit code; tests
   preflight every descriptor example and therefore check concrete examples,
-  not every possible field constraint. AI1b owns Project Format discovery.
+  not every possible field constraint. AI1b adds capabilities, an offline
+  Draft 2020-12 schema for the Early CLI subset, and embedded complete examples;
+  AI1c owns integrated authoring trials and polish.
+- `schema project|graph|sequence` is intentionally an authoring aid rather than
+  a complete M5.1 Schema. Schema structure does not resolve IDs, validate
+  topology/contextual bindings/assets, or establish Preflight/Render success.
+  The three Early CLI read paths accept different subsets, so `validate` remains
+  the final authority. AI1c may assess gaps from an integrated authoring trial.
+- `examples list --json` exposes eight embedded, self-contained Projects.
+  Example metadata lists the Operations used and the profile expectation; all
+  examples are validated/rendered in AI1b tests. Sample/Asset example discovery
+  remains open if a distributable self-contained asset is later needed.
 - `presets list --json` returns all 198 entries at once (128 GM, 47 percussion,
   13 source, 10 effect), and now supports kind/search filters. `presets info
   ID --json` adds operation linkage, contexts, channel notes, override limits,
