@@ -41,6 +41,8 @@ type ParsedProjectOptions = (
     ResourceLimits,
     PcmFormat,
     bool,
+    Option<String>,
+    bool,
 );
 
 fn limits_for_profile(profile: ResourceProfile) -> ResourceLimits {
@@ -386,12 +388,16 @@ fn project_render_command(args: &[String], alias: bool) -> Result<(), String> {
         print_help("project render");
         return Ok(());
     }
-    let (input, graph, output_id, wav, limits, format, stats) = parse_project_options(rest)?;
+    let (input, graph, output_id, wav, limits, format, stats, range_spec, preview) =
+        parse_project_options(rest)?;
+    if preview && range_spec.is_none() {
+        return Err("--preview requires --range START:END".into());
+    }
     let wav = wav.unwrap_or_else(|| input.with_extension("wav"));
     reject_same_file(&input, &wav)?;
     let bytes =
         fs::read(&input).map_err(|e| format!("cannot read Project `{}`: {e}", input.display()))?;
-    let (_, prepared_samples) = match validate_selected_project(
+    let (plan, prepared_samples) = match validate_selected_project(
         &bytes,
         input.to_string_lossy().as_ref(),
         &graph,
@@ -401,6 +407,21 @@ fn project_render_command(args: &[String], alias: bool) -> Result<(), String> {
         Ok(validation) => validation,
         Err(error) => return Err(with_available_ids(&bytes, &graph, &output_id, error)),
     };
+    let range = range_spec
+        .as_deref()
+        .map(|value| parse_frame_range(value, plan.sample_rate))
+        .transpose()?;
+    if let Some(range) = range {
+        let output_frames = plan
+            .output_frames
+            .ok_or("selected Project has no finite output frame estimate")?;
+        if range.end > output_frames {
+            return Err(format!(
+                "render range ends at frame {} beyond Project output extent {output_frames}",
+                range.end
+            ));
+        }
+    }
     let input_path = input.to_string_lossy();
     let wav_path = wav.to_string_lossy();
     project_render::render_file(project_render::RenderFileRequest {
@@ -412,7 +433,22 @@ fn project_render_command(args: &[String], alias: bool) -> Result<(), String> {
         limits: &limits,
         format,
         prepared_samples,
+        range,
+        preview,
     })?;
+    if let Some(range) = range {
+        if preview {
+            println!(
+                "Preview Range rendered [{}, {}) frames. Note voices are evaluated from their authored onset; composition effects begin with empty history at the preview boundary.",
+                range.start, range.end
+            );
+        } else {
+            println!(
+                "Exact Range rendered [{}, {}) frames using a full-render-then-crop fallback.",
+                range.start, range.end
+            );
+        }
+    }
     if stats {
         let info =
             inspect_wav(&fs::read(&wav).map_err(|error| {
@@ -578,13 +614,15 @@ fn parse_project_options(rest: &[String]) -> Result<ParsedProjectOptions, String
     let mut wav = None;
     let mut format = PcmFormat::Pcm24;
     let mut stats = false;
+    let mut range = None;
+    let mut preview = false;
     let mut profile = ResourceProfile::Standard;
     let mut seen_profile = false;
     let mut overrides = std::collections::BTreeMap::new();
     let mut i = 0;
     while i < rest.len() {
         match rest[i].as_str() {
-            "--graph" | "--output" | "-o" | "--output-file" | "--format" => {
+            "--graph" | "--output" | "-o" | "--output-file" | "--format" | "--range" => {
                 let key = rest[i].as_str();
                 let value = rest
                     .get(i + 1)
@@ -593,7 +631,13 @@ fn parse_project_options(rest: &[String]) -> Result<ParsedProjectOptions, String
                     "--graph" => graph = Some(value.clone()),
                     "--output" => output_id = Some(value.clone()),
                     "--format" => format = parse_pcm_format(value)?,
-                    _ => wav = Some(PathBuf::from(value)),
+                    "--range" => {
+                        if range.replace(value.clone()).is_some() {
+                            return Err("--range may only be specified once".into());
+                        }
+                    }
+                    "-o" | "--output-file" => wav = Some(PathBuf::from(value)),
+                    _ => {}
                 }
                 i += 2;
             }
@@ -611,6 +655,13 @@ fn parse_project_options(rest: &[String]) -> Result<ParsedProjectOptions, String
                     return Err("--stats may only be specified once".into());
                 }
                 stats = true;
+                i += 1;
+            }
+            "--preview" => {
+                if preview {
+                    return Err("--preview may only be specified once".into());
+                }
+                preview = true;
                 i += 1;
             }
             "--limit" => {
@@ -650,7 +701,70 @@ fn parse_project_options(rest: &[String]) -> Result<ParsedProjectOptions, String
         limits,
         format,
         stats,
+        range,
+        preview,
     ))
+}
+
+fn parse_frame_range(value: &str, sample_rate: u32) -> Result<sequence_render::FrameRange, String> {
+    let (start, end) = value
+        .split_once(':')
+        .ok_or("--range expects START:END, using frame suffix `f` or seconds suffix `s`")?;
+    let start = parse_range_endpoint(start, sample_rate)?;
+    let end = parse_range_endpoint(end, sample_rate)?;
+    if start >= end {
+        return Err("--range must be a non-empty half-open interval with START < END".into());
+    }
+    Ok(sequence_render::FrameRange { start, end })
+}
+
+fn parse_range_endpoint(value: &str, sample_rate: u32) -> Result<u64, String> {
+    if let Some(frames) = value.strip_suffix('f') {
+        return frames
+            .parse::<u64>()
+            .map_err(|_| format!("invalid frame range endpoint `{value}`"));
+    }
+    let seconds = value
+        .strip_suffix('s')
+        .ok_or_else(|| format!("range endpoint `{value}` needs an `s` or `f` suffix"))?;
+    if seconds.is_empty() || seconds.starts_with('-') || seconds.starts_with('+') {
+        return Err(format!("invalid seconds range endpoint `{value}`"));
+    }
+    let (whole, fraction) = seconds.split_once('.').unwrap_or((seconds, ""));
+    if whole.is_empty()
+        || !whole.bytes().all(|byte| byte.is_ascii_digit())
+        || fraction.len() > 9
+        || !fraction.bytes().all(|byte| byte.is_ascii_digit())
+    {
+        return Err(format!("invalid seconds range endpoint `{value}`"));
+    }
+    let whole = whole
+        .parse::<u128>()
+        .map_err(|_| format!("seconds range endpoint `{value}` is too large"))?;
+    let scale = 10_u128
+        .checked_pow(fraction.len() as u32)
+        .ok_or_else(|| format!("seconds range endpoint `{value}` is too precise"))?;
+    let fraction = if fraction.is_empty() {
+        0
+    } else {
+        fraction
+            .parse::<u128>()
+            .map_err(|_| format!("invalid seconds range endpoint `{value}`"))?
+    };
+    let numerator = whole
+        .checked_mul(scale)
+        .and_then(|n| n.checked_add(fraction))
+        .and_then(|n| n.checked_mul(u128::from(sample_rate)))
+        .ok_or_else(|| format!("seconds range endpoint `{value}` overflows frame arithmetic"))?;
+    let mut frames = numerator / scale;
+    let remainder = numerator % scale;
+    if remainder * 2 > scale || (remainder * 2 == scale && frames % 2 == 1) {
+        frames = frames.checked_add(1).ok_or_else(|| {
+            format!("seconds range endpoint `{value}` overflows frame arithmetic")
+        })?;
+    }
+    u64::try_from(frames)
+        .map_err(|_| format!("seconds range endpoint `{value}` exceeds supported frame range"))
 }
 
 fn parse_pcm_format(value: &str) -> Result<PcmFormat, String> {
@@ -1162,7 +1276,7 @@ fn print_help(command: &str) {
             "Project commands\nUsage: functone project <render|info|validate> [FILE] [OPTIONS]\nDefaults: FILE=./functone.json, Graph=main, Output=audio. `info` without selection reports whole-project structure.\nExamples: functone render; functone project info --json; functone validate --json"
         }
         "project render" => {
-            "Render a selected Project Graph Output to WAV.\nUsage: functone project render [FILE] [--graph ID] [--output ID] [-o WAV] [--format pcm16|pcm24] [--stats] [--profile standard|large] [--limit KEY=VALUE]...\nDefaults: FILE=./functone.json, Graph=main, Output=audio, WAV=FILE with .wav extension (functone.wav when FILE is omitted), format=pcm24, Resource Profile=standard. Sample rate comes from the Project. --stats inspects the encoded WAV after publication.\nExample: functone render song.json --format pcm16 --stats -o song.wav"
+            "Render a selected Project Graph Output to WAV.\nUsage: functone project render [FILE] [--graph ID] [--output ID] [-o WAV] [--format pcm16|pcm24] [--stats] [--range START:END] [--preview] [--profile standard|large] [--limit KEY=VALUE]...\nDefaults: FILE=./functone.json, Graph=main, Output=audio, WAV=FILE with .wav extension (functone.wav when FILE is omitted), format=pcm24, Resource Profile=standard. Range endpoints use exact decimal seconds (`45s:60s`) or frames (`2160000f:2880000f`); the interval is half-open and endpoints round ties-to-even. --range alone uses an Exact full-render-then-crop fallback. --preview skips non-overlapping Notes and crops Samples, but resets composition Effect history at the range boundary.\nExample: functone render song.json --range 45s:60s --preview -o preview.wav"
         }
         "project info" => {
             "Inspect Project structure and, when selected, its preflight render plan.\nUsage: functone project info [FILE] [--graph ID] [--output ID] [--profile standard|large] [--limit KEY=VALUE]... [--json]\nDefault FILE=./functone.json and Resource Profile=standard. Without Graph/Output selection, reports whole-project structure. `--json` emits machine-readable JSON."
@@ -1183,7 +1297,7 @@ fn print_help(command: &str) {
             "Inspect WAV metadata and optional audio statistics.\nUsage: functone info [FILE] [--stats] [--json]\nDefault FILE=./functone.wav; stats report sample peak/RMS and counts; True Peak is not measured."
         }
         "render" => {
-            "Alias for `functone project render`. Defaults to ./functone.json, Graph main, Output audio, PCM24, and the input filename with .wav extension. Use --format pcm16|pcm24 and optional --stats."
+            "Alias for `functone project render`. Defaults to ./functone.json, Graph main, Output audio, PCM24, and the input filename with .wav extension. Use --format pcm16|pcm24, --stats, or `--range START:END [--preview]`."
         }
         "validate" => {
             "Alias for `functone project validate`. Defaults to ./functone.json, Graph main, Output audio."

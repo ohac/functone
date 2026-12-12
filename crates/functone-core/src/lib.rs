@@ -655,6 +655,14 @@ impl PositionedAudio {
     pub fn buffer(&self) -> &AudioBuffer {
         &self.buffer
     }
+    /// Move an owned buffer to a new frame coordinate without copying it.
+    pub fn with_start(self, start: FramePosition) -> Option<Self> {
+        start.checked_add(FrameCount(self.buffer.frames as u64))?;
+        Some(Self {
+            start,
+            buffer: self.buffer,
+        })
+    }
     pub fn sample_or_silence(&self, channel: usize, position: FramePosition) -> Sample {
         let offset = position.0 as i128 - self.start.0 as i128;
         if offset < 0 {

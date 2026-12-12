@@ -8,7 +8,7 @@ use functone_core::{
 use functone_dsp::{
     AudioGraph, AudioOp, ControlPoint, ControlSignal, Envelope, GraphError, HarmonicStackSpec,
     Interpolation, Reproducibility, SamplerInterpolation, SamplerLoop, SamplerRange, SamplerSpec,
-    SineSpec, control_gain, mix,
+    SineSpec, control_gain, mix_in_range,
     presets::{ALL_EFFECT_PRESETS, ALL_SOURCE_PRESETS},
     sampler,
 };
@@ -43,6 +43,24 @@ pub(crate) struct PreflightSummary {
     pub harmonic_stack_partial_frames: Option<u64>,
     pub intermediate_channel_frames: Option<u64>,
     pub sample_rate: u32,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct FrameRange {
+    pub(crate) start: u64,
+    pub(crate) end: u64,
+}
+
+pub(crate) struct SequenceRenderOptions {
+    pub(crate) format: PcmFormat,
+    pub(crate) prepared_samples: Option<PreparedSamples>,
+    pub(crate) preview_range: Option<FrameRange>,
+}
+
+impl FrameRange {
+    fn frame_count(self) -> u64 {
+        self.end - self.start
+    }
 }
 
 struct CompositionEstimate {
@@ -384,9 +402,13 @@ pub(crate) fn render_project(
     graph_name: &str,
     output_name: &str,
     limits: &ResourceLimits,
-    format: PcmFormat,
-    prepared_samples: Option<PreparedSamples>,
+    options: SequenceRenderOptions,
 ) -> Result<Vec<u8>, String> {
+    let SequenceRenderOptions {
+        format,
+        prepared_samples,
+        preview_range,
+    } = options;
     let project = read_early_sequence_composition_project(
         input,
         JsonLimits::default(),
@@ -402,7 +424,14 @@ pub(crate) fn render_project(
         Some(samples) => samples,
         None => prepare_sample_renderers(&project, &tempo, project_path, rate, limits)?,
     };
-    let mut rendered_parts = render_sample_parts(&samples, limits)?;
+    if preview_range.is_some()
+        && project.graph.nodes.values().any(|node| {
+            matches!(node, NodeDefinition::Primitive(primitive) if primitive.operation.as_str() == "reverse")
+        })
+    {
+        return Err("Preview Range does not support composition Reverse because its output depends on future input frames".into());
+    }
+    let mut rendered_parts = render_sample_parts(&samples, limits, preview_range)?;
     let mut total_voice_frames = 0_u64;
     let mut total_part_frames = samples.renderers.values().try_fold(0_u64, |sum, plan| {
         sum.checked_add(plan.end_frame)
@@ -543,6 +572,13 @@ pub(crate) fn render_project(
                 .checked_add(renderer.envelope.map_or(0, |value| value.release_frames))
                 .and_then(|frames| frames.checked_add(u64::from(renderer.envelope.is_some())))
                 .ok_or_else(|| "Voice envelope frame count overflow".to_owned())?;
+            if let Some(range) = preview_range {
+                let voice_start = plan.start_frame.get() as i128;
+                let voice_end = voice_start + voice_frames as i128;
+                if voice_end <= range.start as i128 || voice_start >= range.end as i128 {
+                    continue;
+                }
+            }
             let audio = render_voice_graph(
                 voice_graph,
                 &renderer.voice_arguments,
@@ -557,7 +593,8 @@ pub(crate) fn render_project(
                 limits,
             )?
             .ok_or_else(|| "Voice Graph produced no rendered audio".to_owned())?;
-            let audio_start = audio.start();
+            let audio =
+                std::sync::Arc::try_unwrap(audio).unwrap_or_else(|shared| shared.as_ref().clone());
             let audio = if let Some(envelope) = renderer.envelope {
                 let gate_end = i64::try_from(gate_frames)
                     .map_err(|_| "Voice Gate exceeds the frame coordinate range".to_owned())?;
@@ -593,16 +630,19 @@ pub(crate) fn render_project(
                 let curve = Envelope::new(points)
                     .map_err(|error| format!("could not construct Note Envelope: {error:?}"))?;
                 let control = ControlSignal::curve(curve);
-                control_gain(audio.buffer(), audio.start(), &control)
-                    .map_err(|error| format!("Note Envelope application failed: {error:?}"))?
+                let buffer = control_gain(audio.buffer(), audio.start(), &control)
+                    .map_err(|error| format!("Note Envelope application failed: {error:?}"))?;
+                PositionedAudio::new(audio.start(), buffer)
+                    .ok_or_else(|| "Voice Envelope exceeds the frame coordinate range".to_owned())?
             } else {
-                audio.buffer().clone()
+                audio
             };
-            let absolute_start = plan.start_frame.get() as i128 + audio_start.get() as i128;
+            let absolute_start = plan.start_frame.get() as i128 + audio.start().get() as i128;
             let absolute_start = i64::try_from(absolute_start)
                 .map_err(|_| "Voice Graph exceeds the frame coordinate range".to_owned())?;
             positioned.push(
-                PositionedAudio::new(FramePosition::new(absolute_start), audio)
+                audio
+                    .with_start(FramePosition::new(absolute_start))
                     .ok_or_else(|| "Voice Graph exceeds the frame coordinate range".to_owned())?,
             );
         }
@@ -631,26 +671,31 @@ pub(crate) fn render_project(
             }
             column += audio.buffer().channel_count();
         }
-        let rendered_audio = mix(&positioned, &matrix)
-            .map_err(|error| format!("Sequence render mix failed: {error:?}"))?;
-        let logical_frames = usize::try_from(logical_frames)
-            .map_err(|_| "Sequence length exceeds the supported host range".to_owned())?;
-        let logical_silence = PositionedAudio::new(
-            FramePosition::new(0),
-            functone_core::AudioBuffer::silence(output_channels, logical_frames)
-                .map_err(|error| format!("could not allocate Sequence extent: {error:?}"))?,
+        if part_end > limits.output_frames {
+            return Err(format!(
+                "Resource limit exceeded: output_frames requires {part_end} frames (limit {}) for Sequence `{}`",
+                limits.output_frames, renderer.sequence
+            ));
+        }
+        let (mix_start, mix_frames) =
+            preview_range.map_or((0, part_end), |range| (range.start, range.frame_count()));
+        let padded = mix_in_range(
+            &positioned,
+            &matrix,
+            FramePosition::new(
+                i64::try_from(mix_start)
+                    .map_err(|_| "Preview start frame exceeds coordinate range")?,
+            ),
+            FrameCount::new(mix_frames),
         )
-        .ok_or_else(|| "Sequence extent exceeds the frame coordinate range".to_owned())?;
-        let extent_matrix = if output_channels == 1 {
-            vec![vec![Sample::ONE, Sample::ONE]]
+        .map_err(|error| format!("Sequence render mix failed: {error:?}"))?;
+        let padded = if preview_range.is_some() {
+            padded
+                .with_start(FramePosition::new(0))
+                .ok_or_else(|| "Preview range exceeds the frame coordinate range".to_owned())?
         } else {
-            vec![
-                vec![Sample::ONE, Sample::SILENCE, Sample::ONE, Sample::SILENCE],
-                vec![Sample::SILENCE, Sample::ONE, Sample::SILENCE, Sample::ONE],
-            ]
+            padded
         };
-        let padded = mix(&[rendered_audio, logical_silence], &extent_matrix)
-            .map_err(|error| format!("Sequence extent mix failed: {error:?}"))?;
         if padded.start() != FramePosition::new(0)
             || padded.buffer().frame_count() as u64 > limits.output_frames
         {
@@ -1397,6 +1442,7 @@ fn expand_sample_sequence(
 fn render_sample_parts(
     prepared: &PreparedSamples,
     limits: &ResourceLimits,
+    preview_range: Option<FrameRange>,
 ) -> Result<std::collections::BTreeMap<NodeId, std::sync::Arc<PositionedAudio>>, String> {
     let mut parts = std::collections::BTreeMap::new();
     for (node_id, plan) in &prepared.renderers {
@@ -1439,23 +1485,39 @@ fn render_sample_parts(
         }
         // The existing one-shot Sampler applies instance scaling per source frame;
         // overlapping placements are combined at the Q4.28 Mix boundary.
-        let rendered = mix(&positioned, &matrix)
-            .map_err(|error| format!("Sample placement mix failed: {error:?}"))?;
-        let frames = usize::try_from(plan.end_frame)
-            .map_err(|_| "Sample Renderer extent exceeds host address space")?;
-        let silence = PositionedAudio::new(
-            FramePosition::new(0),
-            functone_core::AudioBuffer::silence(plan.channels, frames)
-                .map_err(|error| format!("could not allocate Sample Sequence extent: {error:?}"))?,
+        let (mix_start, mix_frames) = preview_range.map_or((0, plan.end_frame), |range| {
+            (range.start, range.frame_count())
+        });
+        let identity_matrix = (0..plan.channels)
+            .map(|channel| {
+                (0..columns)
+                    .map(|column| {
+                        if column % plan.channels == channel {
+                            Sample::ONE
+                        } else {
+                            Sample::SILENCE
+                        }
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .collect::<Vec<_>>();
+        let padded = mix_in_range(
+            &positioned,
+            &identity_matrix,
+            FramePosition::new(
+                i64::try_from(mix_start)
+                    .map_err(|_| "Sample range start exceeds frame coordinate range")?,
+            ),
+            FrameCount::new(mix_frames),
         )
-        .ok_or("Sample Sequence extent exceeds the frame coordinate range")?;
-        let mut extent_matrix = vec![vec![Sample::SILENCE; plan.channels * 2]; plan.channels];
-        for (channel, row) in extent_matrix.iter_mut().enumerate() {
-            row[channel] = Sample::ONE;
-            row[plan.channels + channel] = Sample::ONE;
-        }
-        let padded = mix(&[rendered, silence], &extent_matrix)
-            .map_err(|error| format!("Sample Sequence extent mix failed: {error:?}"))?;
+        .map_err(|error| format!("Sample placement mix failed: {error:?}"))?;
+        let padded = if preview_range.is_some() {
+            padded
+                .with_start(FramePosition::new(0))
+                .ok_or("Sample preview range exceeds frame coordinate range")?
+        } else {
+            padded
+        };
         let sample_count = plan
             .end_frame
             .checked_mul(plan.channels as u64)

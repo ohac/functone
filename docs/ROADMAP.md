@@ -139,9 +139,9 @@ advance H.3g.8b.2 Step 3 (not started), F-H3G8A-01 (Open), H.3g, H.3, or M5.1
 | MP3b | Swing / Note Amplitude Ramp | M | Complete |
 | MP4a | Authoring and CLI usability (note names, Gain dB, Pan/Balance, operations, render stats) | M | Complete |
 | MP4b | Per-note Stereo Positioning | M | Complete |
-| MP5 | Rendering Efficiency | M (provisional) | Deferred |
+| MP5 | Rendering Efficiency and Range Render | M | Complete (bounded Preview; Exact uses full-render fallback) |
 
-MP2 is estimated L overall; MP3 is estimated M overall. MP5 is not advanced
+MP2 is estimated L overall; MP3 is estimated M overall. MP5 was not advanced
 before MP2–MP4. MP0 Release measurements on NixOS 26.11, Linux 6.18.64,
 x86_64, AMD Ryzen 9 5900X (12 cores / 24 threads), 62 GiB RAM, at commit
 `9a2ebee89cd41c2a5ce3ca904c0b44c7e7439c97`, used the Nix Release CLI and
@@ -194,8 +194,8 @@ selected Operations. They do not imply an all-operation rollout. MP3a reuses
 Rational musical time and Runtime TempoMap; MP3b reuses Sequence Instance
 transforms and Control curves where compatible. MP4 lowers authoring sugar to
 existing pitch/tuning and Mix Matrix/Gain semantics; Pan Law and mono pan vs
-stereo balance need an explicit contract. MP5 remains a provisional efficiency
-phase; profiling first, optimization only with evidence. Detailed acceptance
+stereo balance need an explicit contract. At MP0, MP5 was a provisional
+efficiency phase; profiling first, optimization only with evidence. Detailed acceptance
 conditions and open design questions remain to be set before those stages are
 implemented.
 
@@ -382,12 +382,65 @@ MP2d's original 18.335 s report remains a separate measurement.
 
 MP4b completes the planned MP4 work and the Early CLI roadmap. Complete
 parameter-level structured output for every supported `operations info`
-entry remains an improvement candidate. MP5 remains deferred. Note/Sample
+entry remains an improvement candidate. MP5 was deferred at MP4b. Note/Sample
 automation, Stereo Voice panning, Sample Pan, and broad Operation Registry
 coverage remain outside MP4b. H.3g.8b.2 Step 3 remains unstarted;
 F-H3G8A-01 remains Open; H.3g, H.3, and M5.1 remain incomplete.
 Operation inspection exposes only the 19 currently supported Early CLI
 Project operations; the broader Runtime catalog remains separate.
+
+MP5 profiling found that `functone-dsp::mix()` scanned every positioned input
+for every frame in the union output range, including long stretches where that
+input was silent. Sequence rendering also copied each generated Note buffer
+and built a full-length silence buffer before a second Mix. `mix()` now visits
+only input/range overlaps in fixed 2,048-frame blocks while preserving input
+and channel accumulation order, i128 Q4.28 accumulation, and one final
+ties-to-even quantization/saturation per output sample. The Sequence renderer
+directly mixes into its required logical output extent and moves un-enveloped
+Voice buffers instead of cloning them. The established 32-bar PCM24 WAV SHA is
+unchanged.
+
+The same 32-bar Project SHA
+`39ea2c53b1f7aef1bd205085f5c357102d80c209c9cd4d4beb3e2a3f6fb24ad0` rendered
+in 19.113 s wall / 18.484 s user / 0.315 s system before the changes and
+10.701 s wall / 10.134 s user / 0.437 s system after them. Both runs
+produced 3,072,000 stereo frames and WAV SHA
+`4f84198c26700403da0e654e787327372d0ff4968e82f800ed06a25fe0b47fb3`.
+The before/after are single observations on the same host and command path;
+background load was not sampled. A 20 ms `/proc` RSS sampler measured a 32-bar
+peak of 245,672 KiB after the change; MP0 reported 272,952 KiB using a
+different measurement method. Cache Hit/Miss counts were not applicable or
+instrumented: the Early CLI Sequence path still does not use RenderKey or
+RenderCache, and MP5 did not add a Voice Cache.
+
+For a 96-bar check, a temporary Project was constructed by repeating the
+checked-in 32-bar section sequence twice. Its Project SHA is
+`e533c0a0ca0f28ecb2e305477b9f86ef275d8895f15e2c95746f5e400b026ae7`; it is
+not the historical MP0 temporary Project. Preflight found 2,496 Notes,
+9,213,600 output frames, 55,257,600 renderer frames, 70,502,400 Voice Graph
+node-frames, and 92,112,000 intermediate channel-frames. Render took 31.908 s
+wall and sampled peak RSS was 725,380 KiB. WAV SHA is
+`280c16a0a9768f38b8b2fd2138b87add8c0274e1d8074a02368fe60c6a04a938`. The MP0
+96-bar Project and output differ, so these numbers are not a before/after
+performance comparison. The similar RSS indicates that full composition
+buffers still dominate long-song memory; no cause beyond the observed buffer
+sizes is asserted.
+
+`functone render --range START:END` accepts exact decimal seconds (`45s`) or
+integer frames (`2160000f`) and treats the result as `[START, END)`. Seconds
+convert to frames by exact decimal arithmetic and nearest-even rounding. Exact
+Range uses full render then crop, preserving PCM but not reducing render work.
+`--preview` is the performance path: it skips non-overlapping Notes, renders
+overlapping Notes from their authored onset, and limits placed output to the
+selected interval. Sample PCM is still decoded and each overlapping one-shot
+is currently synthesized in full before Mix crops it. Composition stateful
+Effects start with empty history at the preview boundary; composition Reverse
+is rejected because it depends on future input. Preview is not guaranteed to
+match a Full Render slice. Resource preflight remains conservative and checks
+the complete Project; the result WAV is limited to the selected frame range.
+Range tests verify frame count, sample/Note overlap, Exact PCM slicing, and
+existing-output protection. MP5 does not implement Persistent or in-memory
+Voice Cache, stage timers, streaming, or a dependency-range/checkpoint system.
 
 ### Reclassification of the former H/M5 plan
 

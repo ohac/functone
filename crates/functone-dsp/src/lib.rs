@@ -3104,7 +3104,10 @@ pub fn mix(
     inputs: &[PositionedAudio],
     matrix: &[Vec<Sample>],
 ) -> Result<PositionedAudio, SineError> {
-    let columns: usize = inputs.iter().map(|x| x.buffer().channel_count()).sum();
+    let columns = inputs.iter().try_fold(0_usize, |sum, input| {
+        sum.checked_add(input.buffer().channel_count())
+            .ok_or(SineError::InvalidAmplitude)
+    })?;
     if matrix.is_empty() || matrix.iter().any(|row| row.len() != columns) {
         return Err(SineError::InvalidAmplitude);
     }
@@ -3123,32 +3126,103 @@ pub fn mix(
         })
         .max()
         .unwrap_or(start);
-    let frames = usize::try_from((end as i128 - start as i128) as u128)
-        .map_err(|_| SineError::InvalidAmplitude)?;
+    let frames =
+        u64::try_from(end as i128 - start as i128).map_err(|_| SineError::InvalidAmplitude)?;
+    mix_in_range(
+        inputs,
+        matrix,
+        FramePosition::new(start),
+        FrameCount::new(frames),
+    )
+}
+
+/// Mix the inputs into an explicit half-open frame range. Audio outside the
+/// requested range is discarded; input samples inside it retain the same
+/// accumulation, Q4.28 rounding, and saturation contract as [`mix`].
+pub fn mix_in_range(
+    inputs: &[PositionedAudio],
+    matrix: &[Vec<Sample>],
+    start: FramePosition,
+    frame_count: FrameCount,
+) -> Result<PositionedAudio, SineError> {
+    let columns = inputs.iter().try_fold(0_usize, |sum, input| {
+        sum.checked_add(input.buffer().channel_count())
+            .ok_or(SineError::InvalidAmplitude)
+    })?;
+    if matrix.is_empty() || matrix.iter().any(|row| row.len() != columns) {
+        return Err(SineError::InvalidAmplitude);
+    }
+    start
+        .checked_add(frame_count)
+        .ok_or(SineError::InvalidAmplitude)?;
+    let start_frame = start.get();
+    let frames = usize::try_from(frame_count.get()).map_err(|_| SineError::InvalidAmplitude)?;
     let mut output =
         AudioBuffer::silence(matrix.len(), frames).map_err(|_| SineError::InvalidAmplitude)?;
-    for (row_index, row) in matrix.iter().enumerate() {
-        let channel = output
-            .channel_mut(row_index)
+
+    // Accumulate in bounded blocks. The previous frame-major implementation
+    // scanned every input for every frame in the union range, even when an
+    // input occupied only a short note. This keeps the same i128 sum and
+    // input/channel addition order while visiting only overlapping frames.
+    const MIX_BLOCK_FRAMES: usize = 2048;
+    for block_start in (0..frames).step_by(MIX_BLOCK_FRAMES) {
+        let block_end = block_start.saturating_add(MIX_BLOCK_FRAMES).min(frames);
+        let block_len = block_end - block_start;
+        let mut accumulators = vec![vec![0_i128; block_len]; matrix.len()];
+        let block_absolute_start = (start_frame as i128)
+            .checked_add(block_start as i128)
             .ok_or(SineError::InvalidAmplitude)?;
-        for (offset, dst) in channel.iter_mut().enumerate() {
-            let pos = FramePosition::new(
-                start
-                    .checked_add(offset as i64)
-                    .ok_or(SineError::InvalidAmplitude)?,
-            );
-            let mut sum = 0_i128;
-            let mut col = 0;
-            for input in inputs {
-                for ch in 0..input.buffer().channel_count() {
-                    sum += input.sample_or_silence(ch, pos).raw() as i128 * row[col].raw() as i128;
-                    col += 1;
+        let block_absolute_end = block_absolute_start
+            .checked_add(block_len as i128)
+            .ok_or(SineError::InvalidAmplitude)?;
+        let mut column = 0_usize;
+        for input in inputs {
+            let input_start = input.start().get() as i128;
+            let input_end = input_start
+                .checked_add(input.buffer().frame_count() as i128)
+                .ok_or(SineError::InvalidAmplitude)?;
+            let overlap_start = input_start.max(block_absolute_start);
+            let overlap_end = input_end.min(block_absolute_end);
+            let has_overlap = overlap_start < overlap_end;
+            let source_offset = usize::try_from(overlap_start - input_start)
+                .map_err(|_| SineError::InvalidAmplitude)?;
+            let target_offset = usize::try_from(overlap_start - block_absolute_start)
+                .map_err(|_| SineError::InvalidAmplitude)?;
+            let overlap_len = if has_overlap {
+                usize::try_from(overlap_end - overlap_start)
+                    .map_err(|_| SineError::InvalidAmplitude)?
+            } else {
+                0
+            };
+            for channel in 0..input.buffer().channel_count() {
+                let source = input
+                    .buffer()
+                    .channel(channel)
+                    .ok_or(SineError::InvalidAmplitude)?;
+                if has_overlap {
+                    for row in 0..matrix.len() {
+                        let coefficient = matrix[row][column].raw() as i128;
+                        let accumulator =
+                            &mut accumulators[row][target_offset..target_offset + overlap_len];
+                        for (slot, sample) in accumulator
+                            .iter_mut()
+                            .zip(&source[source_offset..source_offset + overlap_len])
+                        {
+                            *slot += sample.raw() as i128 * coefficient;
+                        }
+                    }
                 }
+                column += 1;
             }
-            *dst = Sample::from_q56_accumulator(sum);
+        }
+        for (row, accumulator) in accumulators.iter().enumerate() {
+            let destination = output.channel_mut(row).ok_or(SineError::InvalidAmplitude)?;
+            for (index, sum) in accumulator.iter().enumerate() {
+                destination[block_start + index] = Sample::from_q56_accumulator(*sum);
+            }
         }
     }
-    PositionedAudio::new(FramePosition::new(start), output).ok_or(SineError::InvalidAmplitude)
+    PositionedAudio::new(start, output).ok_or(SineError::InvalidAmplitude)
 }
 
 #[cfg(test)]
@@ -4483,6 +4557,54 @@ mod tests {
         assert_eq!(out.buffer().frame_count(), 0);
         assert!(mix(&[], &[vec![]]).is_ok());
         assert!(mix(&[mono], &[vec![]]).is_err());
+    }
+
+    #[test]
+    fn bounded_mix_matches_full_mix_inside_range_and_preserves_sparse_gaps() {
+        let inputs = vec![
+            PositionedAudio::new(
+                FramePosition::new(-3),
+                AudioBuffer::from_channels(vec![vec![
+                    Sample::from_raw(1 << 27),
+                    Sample::from_raw(-(1 << 27)),
+                    Sample::ONE,
+                ]])
+                .unwrap(),
+            )
+            .unwrap(),
+            PositionedAudio::new(
+                FramePosition::new(4),
+                AudioBuffer::from_channels(vec![vec![
+                    Sample::ONE,
+                    Sample::from_raw(-1),
+                    Sample::MAX,
+                ]])
+                .unwrap(),
+            )
+            .unwrap(),
+        ];
+        let matrix = vec![vec![Sample::ONE, Sample::from_raw(1 << 27)]];
+        let full = mix(&inputs, &matrix).unwrap();
+        let range =
+            mix_in_range(&inputs, &matrix, FramePosition::new(-1), FrameCount::new(7)).unwrap();
+        assert_eq!(range.start().get(), -1);
+        assert_eq!(range.buffer().frame_count(), 7);
+        for index in 0..range.buffer().frame_count() {
+            assert_eq!(
+                range.buffer().channel(0).unwrap()[index],
+                full.sample_or_silence(0, FramePosition::new(range.start().get() + index as i64))
+            );
+        }
+        assert_eq!(full.buffer().channel(0).unwrap()[3], Sample::SILENCE);
+        assert!(
+            mix_in_range(
+                &inputs,
+                &matrix,
+                FramePosition::new(i64::MAX),
+                FrameCount::new(1)
+            )
+            .is_err()
+        );
     }
     #[test]
     fn reproducibility_is_weakest_dependency_and_demand_scoped() {

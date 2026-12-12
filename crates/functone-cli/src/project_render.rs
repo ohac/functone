@@ -41,6 +41,15 @@ pub(crate) struct RenderFileRequest<'a> {
     pub(crate) limits: &'a ResourceLimits,
     pub(crate) format: PcmFormat,
     pub(crate) prepared_samples: Option<crate::sequence_render::PreparedSamples>,
+    pub(crate) range: Option<crate::sequence_render::FrameRange>,
+    pub(crate) preview: bool,
+}
+
+struct RenderSettings {
+    format: PcmFormat,
+    prepared_samples: Option<crate::sequence_render::PreparedSamples>,
+    range: Option<crate::sequence_render::FrameRange>,
+    preview: bool,
 }
 
 pub(crate) fn validate_project(
@@ -225,8 +234,12 @@ pub(crate) fn render_file(request: RenderFileRequest<'_>) -> Result<(), String> 
         request.graph_name,
         request.output_name,
         request.limits,
-        request.format,
-        request.prepared_samples,
+        RenderSettings {
+            format: request.format,
+            prepared_samples: request.prepared_samples,
+            range: request.range,
+            preview: request.preview,
+        },
     )?;
     // Do not open or truncate the destination until reading, validation and rendering have succeeded.
     crate::output::write_atomic(std::path::Path::new(request.wav_path), &wav)
@@ -246,8 +259,12 @@ pub(crate) fn render_bytes(
         graph_name,
         output_name,
         limits,
-        format,
-        None,
+        RenderSettings {
+            format,
+            prepared_samples: None,
+            range: None,
+            preview: false,
+        },
     )
 }
 
@@ -257,9 +274,14 @@ fn render_bytes_with_prepared(
     graph_name: &str,
     output_name: &str,
     limits: &ResourceLimits,
-    format: PcmFormat,
-    prepared_samples: Option<crate::sequence_render::PreparedSamples>,
+    settings: RenderSettings,
 ) -> Result<Vec<u8>, String> {
+    let RenderSettings {
+        format,
+        prepared_samples,
+        range,
+        preview,
+    } = settings;
     let json_limits = JsonLimits::default();
     if input.len() > json_limits.max_input_bytes {
         return Err(format!(
@@ -273,10 +295,22 @@ fn render_bytes_with_prepared(
         graph_name,
         output_name,
         limits,
-        format,
-        prepared_samples,
+        crate::sequence_render::SequenceRenderOptions {
+            format,
+            prepared_samples,
+            preview_range: if preview { range } else { None },
+        },
     ) {
-        Ok(wav) => return Ok(wav),
+        Ok(wav) => {
+            if preview {
+                return Ok(wav);
+            }
+            return match range {
+                Some(range) => crop_wav_frames(&wav, range),
+                None => Ok(wav),
+            };
+        }
+        Err(error) if preview => return Err(format!("Preview Range is unavailable: {error}")),
         Err(error) => Some(error),
     };
     let project = read_early_graph_project(input, json_limits).map_err(|error| {
@@ -290,7 +324,43 @@ fn render_bytes_with_prepared(
         .parse()
         .map_err(|error| format!("invalid Graph ID `{graph_name}`: {error}"))?;
     let wav = render_project(&project, &graph_id, output_name, limits, format)?;
+    let wav = if preview {
+        wav
+    } else if let Some(range) = range {
+        crop_wav_frames(&wav, range)?
+    } else {
+        wav
+    };
     Ok(wav)
+}
+
+fn crop_wav_frames(
+    wav: &[u8],
+    range: crate::sequence_render::FrameRange,
+) -> Result<Vec<u8>, String> {
+    let (audio, sample_rate, format) = functone_core::decode_wav(wav)
+        .map_err(|error| format!("cannot decode rendered WAV: {error:?}"))?;
+    let end = usize::try_from(range.end).map_err(|_| "range end exceeds host address space")?;
+    let start =
+        usize::try_from(range.start).map_err(|_| "range start exceeds host address space")?;
+    if start >= end || end > audio.frame_count() {
+        return Err(format!(
+            "render range [{start}, {end}) is outside rendered output of {} frames",
+            audio.frame_count()
+        ));
+    }
+    let channels = (0..audio.channel_count())
+        .map(|channel| {
+            audio
+                .channel(channel)
+                .ok_or("rendered WAV has an invalid channel")
+                .map(|samples| samples[start..end].to_vec())
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let cropped = functone_core::AudioBuffer::from_channels(channels)
+        .map_err(|error| format!("invalid cropped WAV buffer: {error:?}"))?;
+    functone_core::encode_wav(&cropped, sample_rate, format)
+        .map_err(|error| format!("cropped WAV encoding failed: {error:?}"))
 }
 
 #[cfg(test)]

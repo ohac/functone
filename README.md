@@ -339,7 +339,7 @@ completion of that pipeline.
 
 The approved E-series roadmap prioritizes an end-to-end native CLI over
 completion of the earlier H.3/M5.1 layer sequence. E0–E3d, DSP Suite
-Integration, and E4a–E4c are complete. E1 provides a deliberately narrow
+Integration, E4, and MP0–MP5 are complete. E1 provides a deliberately narrow
 Project Format v1 reader and renderer. Start a project with the short commands:
 
 ```sh
@@ -387,6 +387,20 @@ arrangement, choose a bounded profile explicitly:
 nix run . -- validate song.json --profile large --json
 nix run . -- render song.json --profile large -o song.wav
 ```
+
+For a short iteration, request a half-open range in exact decimal seconds or
+frames. `--range` alone guarantees the PCM slice of a full render but renders
+the entire song first; `--preview` skips Notes outside the selected window and
+cuts Samples to the window. Preview effect history starts empty at the window
+boundary, so it is intended for quick listening rather than an exact full-song
+excerpt:
+
+```sh
+nix run . -- render song.json --range 45s:60s --preview -o preview.wav
+```
+
+MP5 profiling and the current implementation limits are recorded in
+[`docs/EARLY_CLI.md`](docs/EARLY_CLI.md#mp5-render-efficiency-and-range-render).
 
 E1 accepts one Graph containing one `sine` Primitive, one Audio Graph Output
 bound to that Node's `audio` output, and the Catalog-defined Sine Parameters.

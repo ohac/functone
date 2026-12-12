@@ -1096,6 +1096,78 @@ statistics match the PCM24 signal within expected integer quantization.
 MP4a `operations info` still provides a bounded, partial description of
 supported operations; exposing complete structured parameter detail for every
 accepted operation remains an improvement candidate. MP4b completes the
-planned Early CLI authoring usability work. MP5 efficiency work remains
-deferred. H.3g.8b.2 Step 3 is unstarted, F-H3G8A-01 remains Open, and H.3g,
+planned Early CLI authoring usability work.
+
+## MP5 Render efficiency and Range Render
+
+Render a half-open interval with exact decimal seconds or integer frame
+endpoints:
+
+```sh
+functone render song.json --range 45s:60s --preview -o preview.wav
+functone render song.json --range 2160000f:2880000f --preview --format pcm16
+functone render song.json --range 45s:60s -o exact-excerpt.wav
+```
+
+Both endpoints require `s` or `f`. Decimal seconds allow up to nine fractional
+digits, convert with exact decimal arithmetic, and round to the nearest frame
+with ties-to-even. The interval is `[start, end)`, must be non-empty, and must
+fit within the Project's preflight output extent. The output WAV begins at
+frame zero and contains exactly `end-start` frames. `--preview` requires a
+range. Without `--preview`, Exact Range completes the normal full render and
+then crops the encoded PCM; this guarantees a Full Render slice but does not
+reduce render time.
+
+Preview Range is supported by the bounded Sequence/Composition renderer. It
+omits Notes whose complete rendered Voice lies outside the interval. An
+overlapping Note is synthesized from its original onset and its Voice
+Envelope is evaluated from that onset, so phase and envelope are not reset at
+the crop boundary. One-shot Samples preserve their original source position
+and playback rate, but are decoded and rendered in full before the Mix crops
+the selected frames. Composition `Reverse` is rejected for Preview because
+its output depends on future input. Other stateful composition Effects run
+with fresh history at the Preview boundary; their tails/lookahead context may
+differ from Full Render. The CLI prints this limitation. Preview output is
+intended for fast listening, not PCM identity with a Full Render slice.
+
+Preflight still validates the whole Project and uses its existing conservative
+resource estimate. Runtime range selection reduces Note work and output Mix
+extent, but does not change the Project's resource limits. Errors occur before
+atomic output publication, preserving any existing destination.
+
+### MP5 performance record
+
+The unchanged 32-bar Jazz Project (SHA-256
+`39ea2c53b1f7aef1bd205085f5c357102d80c209c9cd4d4beb3e2a3f6fb24ad0`) took
+19.113 s wall / 18.484 s user / 0.315 s system before the MP5 changes and
+10.701 s wall / 10.134 s user / 0.437 s system after them, on the same NixOS
+host and Release CLI. Both outputs contain 3,072,000 stereo frames and retain
+WAV SHA-256 `4f84198c26700403da0e654e787327372d0ff4968e82f800ed06a25fe0b47fb3`. These
+are single render observations, and background load was not measured. A
+20 ms `/proc` sampler observed 245,672 KiB peak RSS after the change; MP0's
+272,952 KiB used a different method, so the values are not a strict comparison.
+
+The sparse Mix path processes only each positioned input's overlap with
+2,048-frame blocks. It retains input/channel accumulation order, i128 Q4.28
+products, and the existing ties-to-even quantization and saturation. Sequence
+rendering no longer clones un-enveloped Voice PCM or builds a full-duration
+silence buffer for a second Mix. The 32-bar output hash verifies unchanged
+full-render audio. Early CLI Sequence Voice Cache remains absent; no Cache
+Hit/Miss counts or per-stage timings were collected.
+
+A temporary 96-bar benchmark repeats the tracked 32-bar sequence twice. It is
+not the historical MP0 96-bar Project. It rendered 9,213,600 stereo frames in
+31.908 s wall; preflight counted 2,496 Notes and 92,112,000 intermediate
+channel-frames. Sampled peak RSS was 725,380 KiB and WAV SHA-256 was
+`280c16a0a9768f38b8b2fd2138b87add8c0274e1d8074a02368fe60c6a04a938`. The
+historical 96-bar render is not identical enough for a performance claim. Its
+large memory footprint motivates future measurement of full composition
+buffers; this milestone does not assert a specific cause or resume H.3g
+Allocation Verification.
+
+MP5's bounded render-efficiency and Preview Range work is complete. Exact
+Range is currently a correctness-first full-render fallback. Persistent or
+Sequence Voice Cache, partial Sample synthesis, stateful-effect preroll,
+per-stage profiling, and memory-bounded streaming remain candidates for later
+work. H.3g.8b.2 Step 3 remains unstarted, F-H3G8A-01 remains Open, and H.3g,
 H.3, and M5.1 remain incomplete.
