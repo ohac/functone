@@ -534,8 +534,8 @@ The D3 tests dispatch every GM instrument and percussion ID through the shared
 source path, render representative GM percussion through Project to PCM24 WAV,
 exercise all 13 source presets and 10 effect presets through the Project graph
 path, and verify the catalog's 198 unique IDs. E4c adds Preview dispatch for
-128 GM, 47 percussion, and 13 source presets through the bounded Project
-render paths. Effect Preview, unrestricted per-operation Parameters, full
+128 GM, 47 percussion, 13 source, and 10 effect presets through the bounded
+Project render paths. Unrestricted per-operation Parameters, full
 Project validation, and the other DSP Suite Operations remain unsupported.
 Allocation Verification remains paused and F-H3G8A-01 remains Open.
 # E4a CLI defaults and preflight

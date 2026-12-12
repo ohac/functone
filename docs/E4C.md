@@ -37,6 +37,7 @@ functone presets preview gm:027
 functone presets preview gm:025 -o nylon.wav --format pcm16
 functone presets preview drum:038
 functone presets preview source:karplus_nylon
+functone presets preview effect:reverb_small_room
 ```
 
 Preview reuses Project Reader, Sequence planning, Voice Graph lowering, typed
@@ -48,13 +49,15 @@ names are safely formed from catalog IDs (`gm-027.wav`, `drum-038.wav`,
 bounded `--limit KEY=VALUE` overrides are supported. Preview output is
 published only after successful validation/rendering.
 
-Preview supports all 128 GM instruments, all 47 GM percussion entries, and
-all 13 typed source presets (188 presets total). Effect presets are listed and
-usable in Project Graphs but have no preview command yet: their input arity,
-tail and channel behavior need a shared audition signal contract, especially
-for the two-input Vocoder. Preset-specific internal parameter overrides are
-not supported. As with D3, replay is promised within the same source revision
-and environment, not across preset implementation revisions.
+Preview supports all 128 GM instruments, all 47 GM percussion entries, all 13
+typed source presets, and all 10 effect presets (198 presets total). Effect
+Preview uses an in-project 440 Hz, 0.6-amplitude Sine for 12,000 frames,
+processed through the selected Effect Preset. The Vocoder uses ordered
+110 Hz modulator then 440 Hz carrier Sines, both 12,000 frames and mono.
+Effects use their existing Runtime channel and output-length behavior; Preview
+does not append extra tail frames. Preset-specific internal parameter
+overrides are not supported. As with D3, replay is promised within the same
+source revision and environment, not across preset implementation revisions.
 
 ## WAV Export
 
@@ -118,10 +121,10 @@ unverified.
 | Project | Bounded v1 Graph/Sequence subset; Sine, Gain, Mix, HarmonicStack, selected GM/source/effect operations |
 | CLI | init, validate, render, project info, WAV info/stats, preset list/info/preview, limits; PCM16/24 export |
 | Portable | Existing portable core, DSP, sequence, math, project and WASM adapter compilation; no Project CLI or browser renderer |
-| Deferred | Full Project Reader/Writer/Schema, arbitrary Operation coverage, effect previews, preset overrides, streaming render, GUI |
+| Deferred | Full Project Reader/Writer/Schema, arbitrary Operation coverage, preset overrides, streaming render, GUI |
 
 H.3g.8b.2 Step 3 remains paused and F-H3G8A-01 remains Open. Neither is
 resolved by E4. H.3, M5.1 as a whole, and full Project Format completion are
-not claimed. Future roadmap candidates include effect audition input/tail
-contracts, more Project operations, streaming or bounded-memory export, and
+not claimed. Future roadmap candidates include richer effect audition
+patterns and tail controls, more Project operations, streaming or bounded-memory export, and
 broader Project validation; no next milestone implementation is part of E4c.

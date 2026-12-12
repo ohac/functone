@@ -72,6 +72,16 @@ fn previews_and_format_choices_produce_valid_pcm_wav() {
         ("gm:025", "gm-025.wav", "pcm16"),
         ("gm:027", "gm-027.wav", "pcm24"),
         ("drum:038", "drum-038.wav", "pcm24"),
+        (
+            "effect:reverb_small_room",
+            "effect-reverb_small_room.wav",
+            "pcm24",
+        ),
+        (
+            "effect:vocoder_talking_synth",
+            "effect-vocoder_talking_synth.wav",
+            "pcm24",
+        ),
     ] {
         assert!(
             cli(&cwd, &["presets", "preview", id, "--format", format])

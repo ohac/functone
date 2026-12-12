@@ -2,7 +2,7 @@
 
 use crate::{project_render, resource_limits::ResourceLimits};
 use functone_core::{PcmFormat, inspect_wav};
-use functone_dsp::presets::{ALL_SOURCE_PRESETS, gm::ALL_GM_PRESETS};
+use functone_dsp::presets::{ALL_EFFECT_PRESETS, ALL_SOURCE_PRESETS, gm::ALL_GM_PRESETS};
 use std::path::Path;
 
 const RATE: u32 = 48_000;
@@ -38,6 +38,20 @@ fn drum_project(note: u8) -> String {
     )
 }
 
+fn effect_project(name: &str) -> String {
+    let mut nodes = format!(
+        r#""signal":{{"kind":"primitive","op":"sine","parameters":{{"frequency_hz":{{"kind":"literal","value":440.0}},"amplitude":{{"kind":"literal","value":0.6}},"frames":{{"kind":"literal","value":"{FRAMES}"}}}},"inputs":{{}}}},"effect":{{"kind":"primitive","op":"effect_preset","parameters":{{"preset_id":{{"kind":"literal","value":"{name}"}}}},"inputs":{{"audio":{{"kind":"node_output","node":"signal","port":"audio"}}}}}}"#
+    );
+    if name == "vocoder_talking_synth" {
+        nodes = format!(
+            r#""modulator":{{"kind":"primitive","op":"sine","parameters":{{"frequency_hz":{{"kind":"literal","value":110.0}},"amplitude":{{"kind":"literal","value":0.6}},"frames":{{"kind":"literal","value":"{FRAMES}"}}}},"inputs":{{}}}},"carrier":{{"kind":"primitive","op":"sine","parameters":{{"frequency_hz":{{"kind":"literal","value":440.0}},"amplitude":{{"kind":"literal","value":0.6}},"frames":{{"kind":"literal","value":"{FRAMES}"}}}},"inputs":{{}}}},"effect":{{"kind":"primitive","op":"effect_preset","parameters":{{"preset_id":{{"kind":"literal","value":"{name}"}}}},"inputs":{{"audio":[{{"kind":"node_output","node":"modulator","port":"audio"}},{{"kind":"node_output","node":"carrier","port":"audio"}}]}}}}"#
+        );
+    }
+    format!(
+        r#"{{"format_version":1,"settings":{{"sample_rate":{RATE}}},"graphs":{{"main":{{"nodes":{{{nodes}}},"outputs":{{"audio":{{"type":{{"kind":"audio"}},"source":{{"kind":"node_output","node":"effect","port":"audio"}}}}}}}}}}}}"#
+    )
+}
+
 fn default_path(id: &str) -> String {
     let mut result = String::new();
     for ch in id.chars() {
@@ -45,6 +59,8 @@ fn default_path(id: &str) -> String {
             result.push(ch.to_ascii_lowercase());
         } else if ch == ':' {
             result.push('-');
+        } else if ch == '_' {
+            result.push('_');
         }
     }
     result.push_str(".wav");
@@ -176,9 +192,28 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
             )?,
             47,
         )
+    } else if let Some(value) = id.strip_prefix("effect:") {
+        if !ALL_EFFECT_PRESETS
+            .iter()
+            .any(|preset| preset.name() == value)
+        {
+            return Err(format!("unknown preset ID `{id}`"));
+        }
+        let project = effect_project(value);
+        (
+            project_render::render_bytes(
+                project.as_bytes(),
+                "<preview>",
+                "main",
+                "audio",
+                &limits,
+                format,
+            )?,
+            10,
+        )
     } else {
         return Err(format!(
-            "preset `{id}` is not supported by preview; supported: gm:001–gm:128, drum:035–drum:081, source:<id>"
+            "unknown preset ID `{id}`; use a catalog ID for gm, drum, source, or effect presets"
         ));
     };
     let info = inspect_wav(&bytes).map_err(|e| format!("preview WAV validation failed: {e:?}"))?;
@@ -200,7 +235,7 @@ mod tests {
     use super::*;
     use functone_core::decode_wav;
     use functone_dsp::presets::{
-        ALL_SOURCE_PRESETS,
+        ALL_EFFECT_PRESETS, ALL_SOURCE_PRESETS,
         gm::{ALL_GM_PERCUSSION_PRESETS, ALL_GM_PRESETS},
     };
 
@@ -218,7 +253,7 @@ mod tests {
     }
 
     #[test]
-    fn every_supported_instrument_and_drum_dispatches_through_preview_lowering() {
+    fn every_supported_preset_dispatches_through_preview_lowering() {
         let limits = ResourceLimits::standard();
         let mut count = 0;
         for preset in ALL_GM_PRESETS {
@@ -273,6 +308,23 @@ mod tests {
             assert_audible_preview(&wav);
             count += 1;
         }
-        assert_eq!(count, 188);
+        for preset in ALL_EFFECT_PRESETS {
+            let project = effect_project(preset.name());
+            let wav = project_render::render_bytes(
+                project.as_bytes(),
+                "<test>",
+                "main",
+                "audio",
+                &limits,
+                PcmFormat::Pcm24,
+            )
+            .unwrap();
+            let info = inspect_wav(&wav).unwrap();
+            assert_eq!(info.frames, FRAMES as usize);
+            assert_eq!(info.channels, 1);
+            assert_audible_preview(&wav);
+            count += 1;
+        }
+        assert_eq!(count, 198);
     }
 }

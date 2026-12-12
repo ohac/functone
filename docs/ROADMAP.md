@@ -91,12 +91,13 @@ Fixed parser/structure safety bounds remain non-configurable. See
 
 E4c completes the Early CLI workflow with an exclusive-create `functone init`
 and `minimal`, `piano`, and P0 `jazz` templates; preview for all GM, percussion,
-and source presets through existing lowering; WAV sample statistics; and
+source, and effect presets through existing lowering; WAV sample statistics; and
 explicit PCM16/PCM24 export with PCM24 default. The preview path uses standard
 Resource Profile by default. Audio metric definitions and E4c completion
 limits are recorded in [`E4C.md`](E4C.md). All of E4 is complete as an Early
 CLI milestone; this does not complete full Project Format v1, M5.1, H.3, or
-F-H3G8A-01. Individual effect previews remain deferred.
+F-H3G8A-01. Per-preset overrides and extended effect audition controls remain
+deferred.
 
 ### Reclassification of the former H/M5 plan
 

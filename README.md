@@ -573,9 +573,9 @@ and are not independently overrideable in this bounded subset. Preset output
 is reproducible for the same Git revision and environment; future revisions
 are not promised to retain identical implementations or cross-revision cache
 identity. Unrestricted DSP Operation Parameters and the other individual DSP
-Suite Operations remain unsupported. E4c Preview supports
-GM instruments, GM percussion, and source presets; Effect Preview remains
-deferred. Allocation Verification remains paused and F-H3G8A-01 remains Open.
+Suite Operations remain unsupported. E4c Preview supports all GM instruments,
+GM percussion, source presets, and effect presets. Allocation Verification
+remains paused and F-H3G8A-01 remains Open.
 
 ## Nix CLI package
 
