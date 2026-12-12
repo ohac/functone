@@ -1,0 +1,25 @@
+{
+  "format_version": 1,
+  "settings": { "sample_rate": 48000 },
+  "graphs": {
+    "main": {
+      "nodes": {
+        "hit": {
+          "kind": "primitive",
+          "op": "gm_percussion",
+          "parameters": {
+            "note_number": { "kind": "literal", "value": 38 },
+            "velocity": { "kind": "literal", "value": 0.8 },
+            "frames": { "kind": "literal", "value": "4800" }
+          }
+        }
+      },
+      "outputs": {
+        "audio": {
+          "type": { "kind": "audio" },
+          "source": { "kind": "node_output", "node": "hit", "port": "audio" }
+        }
+      }
+    }
+  }
+}

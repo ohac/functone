@@ -34,6 +34,10 @@ const HARMONIC_STACK_FIXTURE: &str =
     include_str!("../../../examples/early_cli/harmonic_stack_project.json");
 const HARMONIC_STACK_VOICE_FIXTURE: &str =
     include_str!("../../../examples/early_cli/harmonic_stack_voice_project.json");
+const TWINKLE_GM_NYLON_FIXTURE: &str =
+    include_str!("../../../examples/early_cli/twinkle_gm_nylon_project.json");
+const GM_PERCUSSION_FIXTURE: &str =
+    include_str!("../../../examples/early_cli/gm_percussion_project.json");
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 
 fn paths() -> (PathBuf, PathBuf) {
@@ -173,6 +177,152 @@ fn bach_invention_excerpt_renders_two_voices_with_independent_tails() {
     assert_eq!(info.format, PcmFormat::Pcm24);
     let (audio, _, _) = decode_wav(&bytes).unwrap();
     assert_ne!(audio.channel(0).unwrap(), audio.channel(1).unwrap());
+}
+
+#[test]
+fn gm_timbre_renders_the_same_sequence_and_catalog_is_machine_readable() {
+    let nylon = render_contents(TWINKLE_GM_NYLON_FIXTURE);
+    assert_eq!(nylon, render_contents(TWINKLE_GM_NYLON_FIXTURE));
+    let info = inspect_wav(&nylon).unwrap();
+    assert_eq!(info.sample_rate, SampleRate::new(48_000).unwrap());
+    assert_eq!(info.channels, 1);
+    assert_eq!(info.format, PcmFormat::Pcm24);
+
+    let piano_fixture = TWINKLE_GM_NYLON_FIXTURE.replace("\"value\": 25", "\"value\": 1");
+    let piano = render_contents(&piano_fixture);
+    assert_ne!(
+        nylon, piano,
+        "same sequence should expose the selected timbre"
+    );
+
+    let catalog = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args(["presets", "list", "--json"])
+        .output()
+        .unwrap();
+    assert!(catalog.status.success());
+    let catalog = String::from_utf8(catalog.stdout).unwrap();
+    assert!(catalog.starts_with('[') && catalog.ends_with("]\n"));
+    assert!(catalog.contains("\"id\":\"gm:025\""));
+    assert!(catalog.contains("\"id\":\"drum:081\""));
+    assert!(catalog.contains("\"id\":\"source:karplus_nylon\""));
+    let detail = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args(["presets", "info", "gm:025", "--json"])
+        .output()
+        .unwrap();
+    assert!(detail.status.success());
+    assert!(String::from_utf8_lossy(&detail.stdout).contains("\"program_number\":25"));
+}
+
+#[test]
+fn source_and_effect_presets_use_the_project_graph_path() {
+    let nylon = GAIN_FIXTURE
+        .replace("\"op\": \"sine\"", "\"op\": \"source_preset\"")
+        .replace(
+            "\"frequency_hz\": { \"kind\": \"literal\", \"value\": 440.0 },",
+            "\"preset_id\": { \"kind\": \"literal\", \"value\": \"karplus_nylon\" }, \"frequency_hz\": { \"kind\": \"literal\", \"value\": 440.0 },",
+        )
+        .replace("\"amplitude\": { \"kind\": \"literal\", \"value\": 0.8 },", "");
+    // The existing downstream Gain and graph routing remain unchanged.
+    let source = render_contents(&nylon);
+    assert_eq!(inspect_wav(&source).unwrap().frames, 48_000);
+    assert_eq!(source, render_contents(&nylon));
+
+    for id in [
+        "karplus_nylon",
+        "karplus_steel",
+        "harmonic_piano",
+        "damped_bell",
+        "formant_vowel_a",
+        "formant_vowel_i",
+        "formant_vowel_u",
+        "formant_vowel_e",
+        "formant_vowel_o",
+        "glottal_lf_pressed",
+        "glottal_lf_modal",
+        "glottal_lf_breathy",
+        "bowed_string_standard",
+    ] {
+        let project = nylon.replace("karplus_nylon", id);
+        let rendered = render_contents(&project);
+        assert_eq!(inspect_wav(&rendered).unwrap().frames, 48_000, "{id}");
+    }
+
+    let effect_ids = [
+        "reverb_small_room",
+        "reverb_hall",
+        "fdn_reverb_natural_hall",
+        "tape_subtle",
+        "tape_worn",
+        "distortion_light_drive",
+        "distortion_heavy",
+        "rotary_slow",
+        "rotary_fast",
+        "vocoder_talking_synth",
+    ];
+    for id in effect_ids {
+        let mut project = GAIN_FIXTURE
+            .replace("\"op\": \"gain\"", "\"op\": \"effect_preset\"")
+            .replace(
+                "\"gain\": { \"kind\": \"literal\", \"value\": 0.5 }",
+                &format!("\"preset_id\": {{ \"kind\": \"literal\", \"value\": \"{id}\" }}"),
+            );
+        if id == "vocoder_talking_synth" {
+            project = project.replace(
+                "\"audio\": { \"kind\": \"node_output\", \"node\": \"tone\", \"port\": \"audio\" }",
+                "\"audio\": [{ \"kind\": \"node_output\", \"node\": \"tone\", \"port\": \"audio\" }, { \"kind\": \"node_output\", \"node\": \"tone\", \"port\": \"audio\" }]",
+            );
+        }
+        let rendered = render_contents(&project);
+        let info = inspect_wav(&rendered).unwrap();
+        assert_eq!(info.frames, 48_000, "{id}");
+        assert_eq!(info.channels, 1, "{id}");
+    }
+}
+
+#[test]
+fn gm_percussion_project_operation_generates_pcm24_wav() {
+    let bytes = render_contents(GM_PERCUSSION_FIXTURE);
+    let info = inspect_wav(&bytes).unwrap();
+    assert_eq!(info.sample_rate, SampleRate::new(48_000).unwrap());
+    assert_eq!(info.channels, 1);
+    assert_eq!(info.frames, 4_800);
+    assert_eq!(info.format, PcmFormat::Pcm24);
+    let (audio, _, _) = decode_wav(&bytes).unwrap();
+    assert!(
+        audio
+            .channel(0)
+            .unwrap()
+            .iter()
+            .any(|sample| *sample != Sample::from_raw(0))
+    );
+}
+
+#[test]
+fn invalid_preset_ids_and_gm_ranges_fail_without_truncating_output() {
+    let invalids = [
+        TWINKLE_GM_NYLON_FIXTURE.replace("\"value\": 25", "\"value\": 129"),
+        GM_PERCUSSION_FIXTURE.replace("\"value\": 38", "\"value\": 82"),
+        GAIN_FIXTURE
+            .replace("\"op\": \"sine\"", "\"op\": \"source_preset\"")
+            .replace(
+                "\"frequency_hz\": { \"kind\": \"literal\", \"value\": 440.0 },",
+                "\"preset_id\": { \"kind\": \"literal\", \"value\": \"missing_preset\" }, \"frequency_hz\": { \"kind\": \"literal\", \"value\": 440.0 },",
+            )
+            .replace("\"amplitude\": { \"kind\": \"literal\", \"value\": 0.8 },", ""),
+        GAIN_FIXTURE
+            .replace("\"op\": \"gain\"", "\"op\": \"effect_preset\"")
+            .replace(
+                "\"gain\": { \"kind\": \"literal\", \"value\": 0.5 }",
+                "\"preset_id\": { \"kind\": \"literal\", \"value\": \"missing_effect\" }",
+            ),
+        GM_PERCUSSION_FIXTURE.replace("\"value\": 0.8", "\"value\": 2.0"),
+    ];
+    for project in invalids {
+        let (result, retained) = run_invalid(&project);
+        assert!(!result.status.success());
+        assert!(!String::from_utf8_lossy(&result.stderr).trim().is_empty());
+        assert_eq!(retained, b"existing-output-must-survive");
+    }
 }
 
 #[test]

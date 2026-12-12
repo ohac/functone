@@ -2001,3 +2001,32 @@
   does not weaken Exact/Pure/Impure, Render Key, or cache behavior.
 - D1–D2 completion does not advance H.3g.8b.2 Step 3; F-H3G8A-01 remains
   Open. D3 — Parameter Collection and Preset Integration — precedes E4.
+
+## D3 — Parameter Collection and Preset Integration
+
+- Keep preset storage in the existing typed DSP Rust catalogs. Use stable
+  operation IDs plus typed preset IDs rather than registering each GM sound
+  as a separate Project Operation: `gm_instrument`, `gm_percussion`,
+  `source_preset`, and `effect_preset`.
+- GM Program IDs are one-based 1–128; percussion uses note numbers 35–81.
+  Human catalog IDs are `gm:NNN`, `drum:NNN`, `source:<typed-name>`, and
+  `effect:<typed-name>`. These names identify Functone's synth definitions,
+  not standard Sound Set compatibility.
+- GM uses normalized velocity [0,1]. In the limited Voice path, omitted
+  velocity maps to Note amplitude; invalid values are rejected. Source preset
+  internal amplitudes and fixed seeds remain in the typed preset, without an
+  implicit extra gain. Preset internal values are not independently
+  overrideable in this Project subset.
+- The CLI catalog derives from the existing typed arrays and reports the
+  128 GM, 47 percussion, 13 source and 10 effect entries. It is a read-only
+  catalog, not a general preset management or preview framework.
+- Same source revision and environment are the reproducibility boundary for
+  preset output. Existing Runtime operation/content Render Key identity is
+  retained; cross-revision implementation compatibility/cache reuse is not
+  promised. A future explicit preset version field requires a concrete
+  project interchange need.
+- D3 is complete after common Project lowering, Nix CLI catalog access, and
+  generated GM/source/effect Project smoke coverage. `presets preview`, free
+  per-preset overrides, and the remaining individual DSP Operations are
+  deferred. H.3g.8b.2 Step 3 and F-H3G8A-01 remain paused/Open; D3 does not
+  advance them.

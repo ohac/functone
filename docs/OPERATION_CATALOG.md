@@ -511,13 +511,60 @@ Structured values are bound as a whole. Their interiors contain no Bindings
 or expressions. A Catalog entry may condition a schema or port shape on a
 literal structural Parameter; arbitrary dynamic port types are out of scope.
 
+## D3 Early CLI preset subset
+
+The bounded Early CLI additionally supports four preset-backed Primitive
+Operations. Their identifiers select existing typed Rust preset definitions;
+they do not add new DSP algorithms. `presets list --json` and
+`presets info ID --json` expose the built-in catalog. The catalog is generated
+from the existing typed ID arrays and currently contains 128 GM instruments,
+47 GM percussion entries, 13 source presets, and 10 effect presets.
+
+| Project Operation | Parameters | Inputs | Project/Voice notes |
+| --- | --- | --- | --- |
+| `gm_instrument` | `program_number: u32` (1–128); `frequency_hz: f64` (Hz); `velocity: f64` ([0,1]); `frames: frame_count` | None | Program is a literal selection. In Voice Graphs, frequency, velocity, and frames accept the limited scalar bindings. Omitted Voice velocity uses Note amplitude as normalized velocity. |
+| `gm_percussion` | `note_number: u32` (35–81); `velocity: f64` ([0,1]); `frames: frame_count` | None | Drum note number is a fixed literal selection, not Note pitch. Omitted Voice velocity uses Note amplitude. No MIDI Channel 10 handling is implied. |
+| `source_preset` | `preset_id: string`; `frequency_hz: f64` (Hz); `frames: frame_count` | None | `preset_id` is a stable typed `SourcePresetId::name()` literal. Frequency and frames accept limited Voice scalar bindings. Preset-specific amplitudes, seeds, and other values remain fixed by the typed definition. |
+| `effect_preset` | `preset_id: string` | One Audio input; `vocoder_talking_synth` takes exactly two ordered Audio bindings | ID and internal effect parameters are fixed by `EffectPresetId`; no independent override schema is exposed. Existing Runtime length/channel/tail behavior is retained. |
+
+GM Program numbers are one-based, matching the existing Rust preset IDs:
+`gm:001` through `gm:128`. For example, `gm:025` is the Functone nylon-guitar
+synthesis corresponding by name to GM1 Program 25; no standard sound-set or
+MIDI playback compatibility is promised. `drum:035` through `drum:081` use GM
+percussion note numbers. The `gm:` and `drum:` catalog IDs are presentation
+IDs; Project stores the numeric Program/Note Parameter plus the operation ID.
+
+GM velocity is the preset API's normalized intensity, not a claim that Project
+Amplitude and MIDI velocity are universally equivalent. For the bounded
+Voice path, Note amplitude supplies velocity only when `velocity` is omitted;
+values outside [0,1] are rejected rather than clamped. Direct Graphs must
+provide velocity explicitly. The source presets' own amplitudes and preset
+seeds remain defined by their typed Rust functions. This subset does not add an
+implicit extra amplitude stage, normalization, or limiter.
+
+Generated GM AudioBuffers enter the ordinary graph as content-addressed
+`AudioOp::Source` values; their generation uses the existing deterministic
+preset functions and fixed seeds. Preset source/effect names and defaults are
+part of the implementation at a particular Git revision, not an independent
+versioned asset format. Reproducing prior output therefore requires retaining
+the source revision and environment. Render Keys continue to use the Runtime's
+operation/content identity; changing implementation code at a later revision
+is not promised to preserve an old rendered result or cache across revisions.
+
+These are Early CLI projections, not complete Project Format constraints. All
+35 DSP Suite Operations are still not individually Project/CLI mapped; only
+the listed preset Operations, the prior E1–E3d set, and `harmonic_stack` are
+supported by this bounded Reader/Lowerer. There is no preset preview command
+yet, and the catalog distinguishes selection support from free parameter
+editing (which remains unavailable for preset-internal values).
+
 ## Project/Runtime gaps
 
-1. Runtime DSP support is broader than Project/CLI support. The Early CLI
-   exposes the original E1–E3d subset plus `harmonic_stack`; the other merged
-   DSP Suite Operations remain unsupported by its strict Project reader and
-   lowerer. A complete Project catalog and universal lowering remain future
-   work.
+1. Runtime DSP support remains broader than Project/CLI support. The bounded
+   Early CLI supports its E1–E3d subset, `harmonic_stack`, and the D3 preset
+   Operations above. Other merged DSP Suite Operations remain unsupported by
+   its strict Project reader and lowerer. A complete Project catalog and
+   universal lowering remain future work.
 2. `asset_sampler` is not an `AudioOp`; Asset acquisition/decode and lowering
    to the sampler input list are Project/host work.
 3. Runtime `Sample::from_f64` uses ties-to-even and saturates. Project

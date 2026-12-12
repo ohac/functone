@@ -1830,6 +1830,16 @@ fn validate_voice_node_parameters(
             ) => Some(ParameterType::F64),
             ("harmonic_stack", "partials") => Some(ParameterType::U32),
             ("harmonic_stack", "frames") => Some(ParameterType::FrameCount),
+            ("source_preset", "preset_id") => Some(ParameterType::String),
+            ("source_preset", "frequency_hz") => Some(ParameterType::F64),
+            ("source_preset", "frames") => Some(ParameterType::FrameCount),
+            ("gm_instrument", "program_number") => Some(ParameterType::U32),
+            ("gm_instrument", "frequency_hz" | "velocity") => Some(ParameterType::F64),
+            ("gm_instrument", "frames") => Some(ParameterType::FrameCount),
+            ("gm_percussion", "note_number") => Some(ParameterType::U32),
+            ("gm_percussion", "velocity") => Some(ParameterType::F64),
+            ("gm_percussion", "frames") => Some(ParameterType::FrameCount),
+            ("effect_preset", "preset_id") => Some(ParameterType::String),
             ("mix_matrix", "matrix") => None,
             _ => {
                 return Err(EarlyProjectReadError::new(
@@ -2121,7 +2131,14 @@ fn read_early_node(
     )?;
     if !matches!(
         operation.as_str(),
-        "sine" | "harmonic_stack" | "gain" | "mix_matrix"
+        "sine"
+            | "harmonic_stack"
+            | "source_preset"
+            | "gm_instrument"
+            | "gm_percussion"
+            | "effect_preset"
+            | "gain"
+            | "mix_matrix"
     ) {
         return Err(EarlyProjectReadError::new(
             &format!("{path}.op"),
@@ -2174,6 +2191,28 @@ fn read_early_node(
                 require_parameter(&node, name, path)?;
             }
         }
+        "source_preset" => {
+            for name in ["preset_id", "frequency_hz", "frames"] {
+                require_parameter(&node, name, path)?;
+            }
+        }
+        "gm_instrument" => {
+            for name in ["program_number", "frequency_hz", "frames"] {
+                require_parameter(&node, name, path)?;
+            }
+            if !allow_parameter_bindings {
+                require_parameter(&node, "velocity", path)?;
+            }
+        }
+        "gm_percussion" => {
+            for name in ["note_number", "frames"] {
+                require_parameter(&node, name, path)?;
+            }
+            if !allow_parameter_bindings {
+                require_parameter(&node, "velocity", path)?;
+            }
+        }
+        "effect_preset" => require_parameter(&node, "preset_id", path)?,
         "gain" => {}
         "mix_matrix" => require_parameter(&node, "matrix", path)?,
         other => {
@@ -2186,7 +2225,12 @@ fn read_early_node(
     if let Some(inputs_id) = optional(document, id, "inputs") {
         let inputs = object(document, inputs_id, &format!("{path}.inputs"))?;
         for input in inputs {
-            if input.key != "audio" || matches!(operation.as_str(), "sine" | "harmonic_stack") {
+            if input.key != "audio"
+                || matches!(
+                    operation.as_str(),
+                    "sine" | "harmonic_stack" | "source_preset" | "gm_instrument" | "gm_percussion"
+                )
+            {
                 return Err(EarlyProjectReadError::new(
                     &format!("{path}.inputs.{}", input.key),
                     format!("unsupported `{}` input for `{operation}`", input.key),
@@ -2194,9 +2238,22 @@ fn read_early_node(
             }
             let input_id =
                 parse_id::<crate::model::InputPortId>(&input.key, &format!("{path}.inputs key"))?;
-            let binding = if operation == "mix_matrix" {
+            let is_vocoder_preset = operation == "effect_preset"
+                && matches!(
+                    node.parameters.get("preset_id"),
+                    Some(StaticBinding::Literal(LiteralValue::Typed(
+                        TypedLiteral::String(id) | TypedLiteral::Enum(id)
+                    ))) if id == "vocoder_talking_synth"
+                );
+            let binding = if operation == "mix_matrix" || is_vocoder_preset {
                 let values = array(document, input.value, &format!("{path}.inputs.audio"))?;
-                if values.len() > MAX_EARLY_MIX_INPUTS {
+                if is_vocoder_preset && values.len() != 2 {
+                    return Err(EarlyProjectReadError::new(
+                        &format!("{path}.inputs.audio"),
+                        "Vocoder Effect Preset requires exactly two ordered audio inputs",
+                    ));
+                }
+                if operation == "mix_matrix" && values.len() > MAX_EARLY_MIX_INPUTS {
                     return Err(EarlyProjectReadError::new(
                         &format!("{path}.inputs.audio"),
                         format!("Mix input exceeds the {MAX_EARLY_MIX_INPUTS} binding limit"),
@@ -2245,6 +2302,13 @@ fn read_early_parameter(
                 | "phase_cycles"
                 | "frames"
         ),
+        "source_preset" => matches!(parameter, "preset_id" | "frequency_hz" | "frames"),
+        "gm_instrument" => matches!(
+            parameter,
+            "program_number" | "frequency_hz" | "velocity" | "frames"
+        ),
+        "gm_percussion" => matches!(parameter, "note_number" | "velocity" | "frames"),
+        "effect_preset" => parameter == "preset_id",
         "gain" => parameter == "gain",
         "mix_matrix" => parameter == "matrix",
         _ => false,
@@ -2266,6 +2330,11 @@ fn read_early_parameter(
             || operation == "mix_matrix"
             || (operation == "harmonic_stack"
                 && !matches!(parameter, "frequency_hz" | "amplitude" | "frames"))
+            || (operation == "source_preset" && !matches!(parameter, "frequency_hz" | "frames"))
+            || (operation == "gm_instrument"
+                && !matches!(parameter, "frequency_hz" | "velocity" | "frames"))
+            || (operation == "gm_percussion" && !matches!(parameter, "velocity" | "frames"))
+            || operation == "effect_preset"
         {
             return Err(EarlyProjectReadError::new(
                 path,
@@ -2288,6 +2357,11 @@ fn read_early_parameter(
             || operation == "mix_matrix"
             || (operation == "harmonic_stack"
                 && !matches!(parameter, "frequency_hz" | "amplitude" | "frames"))
+            || (operation == "source_preset" && !matches!(parameter, "frequency_hz" | "frames"))
+            || (operation == "gm_instrument"
+                && !matches!(parameter, "frequency_hz" | "velocity" | "frames"))
+            || (operation == "gm_percussion" && !matches!(parameter, "velocity" | "frames"))
+            || operation == "effect_preset"
         {
             return Err(EarlyProjectReadError::new(
                 path,
@@ -2319,7 +2393,10 @@ fn read_early_parameter(
     }
     let value_id = required(document, id, "value", path)?;
     let value = match (operation, parameter) {
-        ("sine" | "harmonic_stack", "frames") => {
+        (
+            "sine" | "harmonic_stack" | "source_preset" | "gm_instrument" | "gm_percussion",
+            "frames",
+        ) => {
             let text = string(document, value_id, &format!("{path}.value"))?;
             let frames = parse_u64_decimal(&text)
                 .map_err(|e| EarlyProjectReadError::new(&format!("{path}.value"), e))?;
@@ -2327,6 +2404,15 @@ fn read_early_parameter(
         }
         ("harmonic_stack", "partials") => {
             TypedLiteral::U32(u32_number(document, value_id, &format!("{path}.value"))?)
+        }
+        ("gm_instrument", "program_number") => {
+            TypedLiteral::U32(u32_number(document, value_id, &format!("{path}.value"))?)
+        }
+        ("gm_percussion", "note_number") => {
+            TypedLiteral::U32(u32_number(document, value_id, &format!("{path}.value"))?)
+        }
+        ("source_preset" | "effect_preset", "preset_id") => {
+            TypedLiteral::String(string(document, value_id, &format!("{path}.value"))?.to_owned())
         }
         ("mix_matrix", "matrix") => {
             let rows = array(document, value_id, &format!("{path}.value"))?;

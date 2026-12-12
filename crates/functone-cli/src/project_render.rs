@@ -1,5 +1,13 @@
-use functone_core::{PcmFormat, Sample, SampleRate, encode_wav};
-use functone_dsp::{AudioGraph, AudioOp, GraphError, HarmonicStackSpec, SineSpec};
+use functone_core::{
+    FrameCount, FramePosition, PcmFormat, PositionedAudio, Sample, SampleRate, encode_wav,
+};
+use functone_dsp::{
+    AudioGraph, AudioOp, GraphError, HarmonicStackSpec, SineSpec,
+    presets::{
+        ALL_EFFECT_PRESETS, ALL_SOURCE_PRESETS,
+        gm::{ALL_GM_PRESETS, GmPercussionId},
+    },
+};
 use functone_project::{
     JsonLimits,
     model::{
@@ -251,6 +259,110 @@ pub(crate) fn lower_primitive(
                 Vec::new(),
             ))
         }
+        "source_preset" => {
+            if !node.inputs.is_empty() {
+                return Err("Source Preset does not accept input bindings".into());
+            }
+            for key in node.parameters.keys() {
+                if !matches!(key.as_str(), "preset_id" | "frequency_hz" | "frames") {
+                    return Err(format!("unsupported Source Preset Parameter `{key}`"));
+                }
+            }
+            let id = string_parameter(node, "preset_id")?
+                .ok_or("required Source Preset Parameter `preset_id` is missing")?;
+            let preset = ALL_SOURCE_PRESETS
+                .iter()
+                .copied()
+                .find(|preset| preset.name() == id)
+                .ok_or_else(|| format!("unknown Source Preset `{id}`"))?;
+            let frequency = f64_parameter(node, "frequency_hz")?
+                .ok_or("required Source Preset Parameter `frequency_hz` is missing")?;
+            let frames = frame_count_parameter(node, "frames")?
+                .ok_or("required Source Preset Parameter `frames` is missing")?;
+            if frames > MAX_EARLY_SINE_FRAMES {
+                return Err("Source Preset frames exceed the Early CLI limit".into());
+            }
+            Ok((
+                preset.to_audio_op(frequency, FrameCount::new(frames), rate),
+                Vec::new(),
+            ))
+        }
+        "effect_preset" => {
+            if node
+                .parameters
+                .keys()
+                .any(|key| key.as_str() != "preset_id")
+            {
+                return Err("Effect Preset accepts only `preset_id` in this CLI subset".into());
+            }
+            let id = string_parameter(node, "preset_id")?
+                .ok_or("required Effect Preset Parameter `preset_id` is missing")?;
+            let preset = ALL_EFFECT_PRESETS
+                .iter()
+                .copied()
+                .find(|preset| preset.name() == id)
+                .ok_or_else(|| format!("unknown Effect Preset `{id}`"))?;
+            let operation = preset.to_audio_op(rate);
+            let inputs = if matches!(operation, AudioOp::Vocoder(_)) {
+                let values = multiple_audio_input(node, "Vocoder")?;
+                if values.len() != 2 {
+                    return Err(
+                        "Vocoder Effect Preset requires exactly two ordered audio inputs".into(),
+                    );
+                }
+                values
+            } else {
+                one_audio_input(node, "Effect Preset")?
+            };
+            Ok((operation, inputs))
+        }
+        "gm_instrument" => {
+            if !node.inputs.is_empty() {
+                return Err("GM Instrument does not accept input bindings".into());
+            }
+            if node.parameters.keys().any(|key| {
+                !matches!(
+                    key.as_str(),
+                    "program_number" | "frequency_hz" | "velocity" | "frames"
+                )
+            }) {
+                return Err("GM Instrument has an unsupported Parameter".into());
+            }
+            Ok((
+                lower_gm_source(
+                    gm_program_number(node)?,
+                    f64_parameter(node, "frequency_hz")?
+                        .ok_or("GM Instrument requires frequency_hz")?,
+                    f64_parameter(node, "velocity")?.ok_or("GM Instrument requires velocity")?,
+                    frame_count_parameter(node, "frames")?
+                        .ok_or("GM Instrument requires frames")?,
+                    rate,
+                )?,
+                Vec::new(),
+            ))
+        }
+        "gm_percussion" => {
+            if !node.inputs.is_empty() {
+                return Err("GM Percussion does not accept input bindings".into());
+            }
+            if node
+                .parameters
+                .keys()
+                .any(|key| !matches!(key.as_str(), "note_number" | "velocity" | "frames"))
+            {
+                return Err("GM Percussion has an unsupported Parameter".into());
+            }
+            Ok((
+                lower_gm_percussion_source(
+                    percussion_note_number(node)?,
+                    f64_parameter(node, "velocity")?.ok_or("GM Percussion requires velocity")?,
+                    frame_count_parameter(node, "frames")?
+                        .ok_or("GM Percussion requires frames")?,
+                    rate,
+                )?,
+                Vec::new(),
+            ))
+        }
         "gain" => {
             let gain = f64_parameter(node, "gain")?.unwrap_or(1.0);
             let gain = checked_sample(gain, "gain.gain")?;
@@ -329,7 +441,14 @@ fn validate_node_output(
     }
     if !matches!(
         primitive.operation.as_str(),
-        "sine" | "harmonic_stack" | "gain" | "mix_matrix"
+        "sine"
+            | "harmonic_stack"
+            | "source_preset"
+            | "gm_instrument"
+            | "gm_percussion"
+            | "effect_preset"
+            | "gain"
+            | "mix_matrix"
     ) {
         return Err(format!(
             "unsupported source Operation `{}`",
@@ -337,6 +456,110 @@ fn validate_node_output(
         ));
     }
     Ok(())
+}
+
+fn string_parameter<'a>(
+    node: &'a PrimitiveNodeDefinition,
+    name: &str,
+) -> Result<Option<&'a str>, String> {
+    match node.parameters.get(name) {
+        None => Ok(None),
+        Some(StaticBinding::Literal(LiteralValue::Typed(TypedLiteral::String(value)))) => {
+            Ok(Some(value))
+        }
+        Some(StaticBinding::Literal(LiteralValue::Typed(TypedLiteral::Enum(value)))) => {
+            Ok(Some(value))
+        }
+        _ => Err(format!(
+            "Parameter `{name}` must be a string or enum literal"
+        )),
+    }
+}
+
+pub(crate) fn lower_gm_source(
+    program_number: u32,
+    frequency_hz: f64,
+    velocity: f64,
+    frames: u64,
+    rate: SampleRate,
+) -> Result<AudioOp, String> {
+    if frames > MAX_EARLY_SINE_FRAMES {
+        return Err("GM Instrument frames exceed the Early CLI limit".into());
+    }
+    let preset = ALL_GM_PRESETS
+        .iter()
+        .copied()
+        .find(|preset| u32::from(preset.program_number()) == program_number)
+        .ok_or_else(|| format!("GM program_number must be in 1..=128, got {program_number}"))?;
+    let buffer = preset
+        .render(frequency_hz, velocity, FrameCount::new(frames), rate)
+        .map_err(|error| format!("GM instrument {} failed: {error}", preset.name()))?;
+    let positioned = PositionedAudio::new(FramePosition::new(0), buffer)
+        .ok_or("GM Instrument output exceeds supported frame range")?;
+    Ok(AudioOp::Source(std::sync::Arc::new(positioned)))
+}
+
+pub(crate) fn lower_gm_percussion_source(
+    note_number: u32,
+    velocity: f64,
+    frames: u64,
+    rate: SampleRate,
+) -> Result<AudioOp, String> {
+    if frames > MAX_EARLY_SINE_FRAMES {
+        return Err("GM Percussion frames exceed the Early CLI limit".into());
+    }
+    let note = u8::try_from(note_number)
+        .ok()
+        .and_then(GmPercussionId::from_note_number)
+        .ok_or_else(|| {
+            format!("GM percussion note_number must be in 35..=81, got {note_number}")
+        })?;
+    let buffer = note
+        .render(velocity, FrameCount::new(frames), rate)
+        .map_err(|error| format!("GM percussion {} failed: {error}", note.name()))?;
+    let positioned = PositionedAudio::new(FramePosition::new(0), buffer)
+        .ok_or("GM Percussion output exceeds supported frame range")?;
+    Ok(AudioOp::Source(std::sync::Arc::new(positioned)))
+}
+
+pub(crate) fn source_operation_dimensions(operation: &AudioOp) -> Option<(u64, usize)> {
+    let frames = match operation {
+        AudioOp::Sine(spec) => spec.frames.get(),
+        AudioOp::DampedSine(spec) => spec.frames.get(),
+        AudioOp::HarmonicStack(spec) => spec.frames.get(),
+        AudioOp::KarplusStrong(spec) => spec.frames.get(),
+        AudioOp::BowedString(spec) => spec.frames.get(),
+        AudioOp::FormantSynth(spec) => spec.frames.get(),
+        AudioOp::GlottalPulseLfRd(spec) => spec.frames.get(),
+        AudioOp::Source(source) | AudioOp::SourceWithReproducibility(source, _) => {
+            return Some((
+                source.buffer().frame_count() as u64,
+                source.buffer().channel_count(),
+            ));
+        }
+        _ => return None,
+    };
+    Some((frames, 1))
+}
+
+fn gm_program_number(node: &PrimitiveNodeDefinition) -> Result<u32, String> {
+    match literal(node, "program_number")? {
+        Some(TypedLiteral::U32(number)) if (1..=128).contains(number) => Ok(*number),
+        Some(TypedLiteral::U32(number)) => Err(format!(
+            "GM program_number must be in 1..=128, got {number}"
+        )),
+        _ => Err("GM Instrument requires u32 program_number".into()),
+    }
+}
+
+fn percussion_note_number(node: &PrimitiveNodeDefinition) -> Result<u32, String> {
+    match literal(node, "note_number")? {
+        Some(TypedLiteral::U32(number)) if (35..=81).contains(number) => Ok(*number),
+        Some(TypedLiteral::U32(number)) => {
+            Err(format!("GM note_number must be in 35..=81, got {number}"))
+        }
+        _ => Err("GM Percussion requires u32 note_number".into()),
+    }
 }
 
 fn matrix_parameter(node: &PrimitiveNodeDefinition) -> Result<Vec<Vec<Sample>>, String> {
@@ -422,7 +645,47 @@ fn resolve_dimensions(nodes: &[LoweredNode]) -> Result<BTreeMap<NodeId, (u64, us
                     }
                     (spec.frames.get(), 1)
                 }
+                operation @ (AudioOp::DampedSine(_)
+                | AudioOp::KarplusStrong(_)
+                | AudioOp::BowedString(_)
+                | AudioOp::FormantSynth(_)
+                | AudioOp::GlottalPulseLfRd(_)
+                | AudioOp::Source(_)
+                | AudioOp::SourceWithReproducibility(_, _)) => {
+                    source_operation_dimensions(operation).ok_or_else(|| {
+                        format!("unsupported source Operation at `{}`", node.project_id)
+                    })?
+                }
                 AudioOp::Gain(_) => dimensions[&node.inputs[0].node],
+                AudioOp::Reverb(_)
+                | AudioOp::FdnReverb(_)
+                | AudioOp::TapeSim(_)
+                | AudioOp::Distortion(_)
+                | AudioOp::RotarySpeaker(_) => {
+                    if node.inputs.len() != 1 {
+                        return Err(format!(
+                            "Effect Preset `{}` requires one input",
+                            node.project_id
+                        ));
+                    }
+                    dimensions[&node.inputs[0].node]
+                }
+                AudioOp::Vocoder(_) => {
+                    if node.inputs.len() != 2 {
+                        return Err(format!(
+                            "Vocoder Effect Preset `{}` requires two inputs",
+                            node.project_id
+                        ));
+                    }
+                    let left = dimensions[&node.inputs[0].node];
+                    let right = dimensions[&node.inputs[1].node];
+                    if left.0 != right.0 || left.1 != right.1 {
+                        return Err(
+                            "Vocoder inputs must have matching frame and channel counts".into()
+                        );
+                    }
+                    left
+                }
                 AudioOp::Mix { matrix } => {
                     let frames = node
                         .inputs
@@ -617,6 +880,7 @@ fn frame_count_parameter(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use functone_dsp::presets::gm::{ALL_GM_PERCUSSION_PRESETS, ALL_GM_PRESETS};
     use functone_project::FiniteF64;
     use std::io::Cursor;
 
@@ -672,6 +936,26 @@ mod tests {
         let spec = lower_sine(&node, SampleRate::new(48_000).unwrap()).unwrap();
         assert_eq!(spec.amplitude, Sample::ONE);
         assert_eq!(spec.phase_cycles, 0.0);
+    }
+
+    #[test]
+    fn every_gm_program_and_drum_dispatches_through_the_project_source_path() {
+        let rate = SampleRate::new(48_000).unwrap();
+        for preset in ALL_GM_PRESETS {
+            let operation =
+                lower_gm_source(u32::from(preset.program_number()), 440.0, 0.8, 480, rate)
+                    .unwrap_or_else(|error| panic!("{}: {error}", preset.name()));
+            assert_eq!(source_operation_dimensions(&operation), Some((480, 1)));
+        }
+        for preset in ALL_GM_PERCUSSION_PRESETS {
+            let operation =
+                lower_gm_percussion_source(u32::from(preset.note_number()), 0.8, 480, rate)
+                    .unwrap_or_else(|error| panic!("{}: {error}", preset.name()));
+            assert_eq!(source_operation_dimensions(&operation), Some((480, 1)));
+        }
+        assert!(lower_gm_source(0, 440.0, 0.8, 480, rate).is_err());
+        assert!(lower_gm_percussion_source(34, 0.8, 480, rate).is_err());
+        assert!(lower_gm_source(25, 440.0, 1.01, 480, rate).is_err());
     }
 
     fn put(node: &mut PrimitiveNodeDefinition, key: &str, value: TypedLiteral) {

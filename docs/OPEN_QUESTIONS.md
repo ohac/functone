@@ -5,7 +5,8 @@
 E0 approved the Early CLI priority; E1's narrow Project v1 Sine render, E2's
 connected Sine/Gain/Mix Graph render, and E3a's fixed-tempo Sine Sequence
 render, E3b polyphony/envelopes, and E3c multi-Node Voice Graph rendering are
-complete; E3d Sequence Composition is next. Completion of
+complete; E3d Sequence Composition, DSP Suite D1–D2, and D3 preset integration
+are complete. E4 is next. Completion of
 H.3g/H.3/M5.1 is not a gate. The older
 H/M5 questions below are retained as deferred design and implementation work,
 not as prerequisites. E1 is recorded in [`EARLY_CLI.md`](EARLY_CLI.md).
@@ -17,8 +18,7 @@ Early CLI choices to revisit only when feature use requires them:
   and general Reader API.
 - The temporary 8,000,000-frame per-Sine and 16,000,000 aggregate
   channel-frame bounds, including resource-limit reporting.
-- Which additional Graph operations and bindings users need first for E3d/E4
-  and the planned DSP Suite Integration.
+- Which additional Graph operations and bindings users need first for E4.
 - Which Sequence composition workflows should guide E3d, including whether
   users need multiple Sequences, parts, or shared Voice Graphs first.
 - Whether Project v1 or the Operation Catalog should add a bounded expression
@@ -324,8 +324,11 @@ tails. E3d now adds a bounded multi-Sequence/Renderer composition path,
 Sequence Instance expansion, shared/distinct Voice Graphs, and Stereo
 composition through the existing Mix Matrix. General Control Graph semantics,
 arbitrary operations/bindings, frequency-ratio expressions, and complete
-Project resolution remain open or deferred. DSP Suite Integration remains
-planned after E3d and before E4. H.3g.8b.2 Step 3 and F-H3G8A-01 remain
+Project resolution remain open or deferred. DSP Suite Runtime/Project
+integration and D3 preset exposure are complete. Preset preview generation,
+independently editable typed-preset parameters, cross-revision preset
+compatibility/version pinning, and the remaining individual DSP Operations
+remain future choices for E4 or later. H.3g.8b.2 Step 3 and F-H3G8A-01 remain
 paused/Open.
 
 M0 may propose toolchain/CI/dependency choices, documenting rationale. Do not block infrastructure on later DSP questions. If an M0 choice affects public API or later numeric semantics, defer it.
@@ -333,15 +336,17 @@ M0 may propose toolchain/CI/dependency choices, documenting rationale. Do not bl
 ## DSP Suite integration status
 
 Resolved for D1–D2: merge `feat/dsp-suite-on-main` with its history on an
-integration branch; retain `functone-analysis` and the typed Rust preset APIs;
-expose HarmonicStack as the first Early CLI DSP Suite Operation through the
-existing Graph and Voice Graph lowerers. The Runtime's other DSP Suite
-operations remain unavailable through Project JSON. D3 must decide stable
-IDs and Project/CLI access for instrument/effect presets, GM1 names and
-percussion entries, and version pinning. KarplusStrong Project support is
-also still open; its explicit seed and parameter validation need a Project
-contract before exposure. The Early CLI's 32,000,000 HarmonicStack
-partial-frame work cap is provisional and can be revisited with evidence.
+integration branch; retain `functone-analysis` and typed Rust preset APIs;
+expose HarmonicStack through the existing Graph and Voice Graph lowerers.
+Resolved for D3: typed ID arrays supply the 128 GM instrument, 47 percussion,
+13 source, and 10 effect catalog entries. Project operations expose common GM,
+source-preset, and effect-preset paths. IDs are stable names/numbers within
+the current implementation; same-revision/environment replay is supported,
+but cross-revision preset implementation pinning is not. A Project-level
+versioned preset schema, preview command, and free per-preset overrides remain
+open for a demonstrated workflow. Individual DSP Operation support remains
+incremental. The Early CLI's 32,000,000 HarmonicStack partial-frame work cap
+is provisional and can be revisited with evidence.
 
 H.3g.8b.2 Step 3 Allocation Verification remains paused. F-H3G8A-01 remains
 Open and is not an Early CLI or D1–D2 completion dependency.

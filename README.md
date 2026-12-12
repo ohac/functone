@@ -497,9 +497,10 @@ nix run . -- info /tmp/functone-bach-invention.wav --json
 The remaining Reader is a restricted CLI projection. Multiple Tuning/Tempo
 Maps, Graph Instances, Graph Inputs, arbitrary Operations/Bindings, complete
 Target semantics, and WASI/browser Project CLI execution remain unsupported.
-The D1–D2 DSP Suite Runtime merge is complete; the Early CLI adds only the
-`harmonic_stack` Project Operation so far. Render the direct A440 source and
-the same Bach Prelude notes with a HarmonicStack Voice:
+The D1–D2 DSP Suite Runtime merge and D3 preset integration are complete. The
+Early CLI supports `harmonic_stack` plus the preset Operations documented
+below. Render the direct A440 source and the same Bach Prelude notes with a
+HarmonicStack Voice:
 
 ```sh
 nix run . -- project render \
@@ -510,9 +511,37 @@ nix run . -- project render \
   --graph main --output audio -o /tmp/functone-harmonic-stack-voice.wav
 ```
 
-Other DSP Suite Operations, preset/GM CLI access, and effect preset selection
-remain for D3. Allocation Verification remains paused and F-H3G8A-01 remains
-Open.
+### DSP preset catalog and Project support
+
+The CLI catalog lists 128 Functone GM-named instrument syntheses, 47 GM
+percussion syntheses, 13 typed source presets, and 10 typed effect presets.
+GM Program numbers are one-based (`gm:001`–`gm:128`); percussion uses note
+numbers (`drum:035`–`drum:081`). These are Functone synthesis definitions,
+not a promise of standard Sound Set compatibility.
+
+```sh
+nix run . -- presets list
+nix run . -- presets list --json
+nix run . -- presets info gm:025 --json
+nix run . -- presets info effect:reverb_small_room --json
+nix run . -- project render examples/early_cli/twinkle_gm_nylon_project.json \
+  --graph main --output audio -o /tmp/functone-twinkle-gm.wav
+nix run . -- project render examples/early_cli/gm_percussion_project.json \
+  --graph main --output audio -o /tmp/functone-drum.wav
+```
+
+Project Operations are `gm_instrument`, `gm_percussion`, `source_preset`, and
+`effect_preset`. GM program/note selections are literal IDs. GM velocity uses
+normalized [0,1] intensity; in a Voice, Note amplitude supplies it only when
+velocity is omitted. Drum selection is a fixed note-number Parameter,
+independent of Note pitch, and adds no implicit MIDI Channel handling.
+Source/effect preset internals use typed Rust defaults
+and are not independently overrideable in this bounded subset. Preset output
+is reproducible for the same Git revision and environment; future revisions
+are not promised to retain identical implementations or cross-revision cache
+identity. `presets preview`, unrestricted DSP Operation Parameters, and the
+other individual DSP Suite Operations remain unsupported. Allocation
+Verification remains paused and F-H3G8A-01 remains Open.
 
 ## Nix CLI package
 

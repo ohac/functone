@@ -6,6 +6,7 @@ use functone_core::{
 use functone_dsp::{
     AudioGraph, AudioOp, ControlPoint, ControlSignal, Envelope, GraphError, HarmonicStackSpec,
     Interpolation, Reproducibility, SineSpec, control_gain, mix,
+    presets::{ALL_EFFECT_PRESETS, ALL_SOURCE_PRESETS},
 };
 use functone_project::{
     FiniteF64, JsonLimits,
@@ -563,6 +564,18 @@ fn preflight_composition_graph(
                         None
                     } else {
                         match operation {
+                            AudioOp::Source(source)
+                            | AudioOp::SourceWithReproducibility(source, _) => {
+                                let start = source.start().get();
+                                let end = source
+                                    .start()
+                                    .checked_add(FrameCount::new(
+                                        source.buffer().frame_count() as u64
+                                    ))
+                                    .map(|position| position.get())
+                                    .unwrap_or(i64::MAX);
+                                Some((start, end, source.buffer().channel_count()))
+                            }
                             AudioOp::HarmonicStack(spec) => {
                                 accounted_harmonic_work = accounted_harmonic_work
                                     .checked_add(
@@ -589,6 +602,29 @@ fn preflight_composition_graph(
                                     return Err(format!("Gain `{id}` requires one input"));
                                 }
                                 Some(dimensions[&inputs[0].node])
+                            }
+                            AudioOp::Reverb(_)
+                            | AudioOp::FdnReverb(_)
+                            | AudioOp::TapeSim(_)
+                            | AudioOp::Distortion(_)
+                            | AudioOp::RotarySpeaker(_) => {
+                                if inputs.len() != 1 {
+                                    return Err(format!("Effect Preset `{id}` requires one input"));
+                                }
+                                Some(dimensions[&inputs[0].node])
+                            }
+                            AudioOp::Vocoder(_) => {
+                                if inputs.len() != 2 {
+                                    return Err(format!(
+                                        "Vocoder Effect Preset `{id}` requires two inputs"
+                                    ));
+                                }
+                                let left = dimensions[&inputs[0].node];
+                                let right = dimensions[&inputs[1].node];
+                                if left != right {
+                                    return Err("Vocoder inputs must have matching frame and channel counts".into());
+                                }
+                                Some(left)
                             }
                             AudioOp::Mix { matrix } => {
                                 let mut start = i64::MAX;
@@ -883,6 +919,183 @@ fn render_voice_graph(
                     Vec::new(),
                 )
             }
+            "source_preset" => {
+                if !node.inputs.is_empty() {
+                    return Err(format!(
+                        "Source Preset Node `{project_id}` cannot have inputs"
+                    ));
+                }
+                if node
+                    .parameters
+                    .keys()
+                    .any(|key| !matches!(key.as_str(), "preset_id" | "frequency_hz" | "frames"))
+                {
+                    return Err(format!(
+                        "Source Preset Node `{project_id}` has an unsupported Parameter"
+                    ));
+                }
+                let id = match voice_value(node, "preset_id", &values, plan)? {
+                    Some(TypedLiteral::String(id) | TypedLiteral::Enum(id)) => id,
+                    _ => {
+                        return Err(format!(
+                            "Source Preset Node `{project_id}` requires a string preset_id"
+                        ));
+                    }
+                };
+                let preset = ALL_SOURCE_PRESETS
+                    .iter()
+                    .copied()
+                    .find(|preset| preset.name() == id)
+                    .ok_or_else(|| format!("unknown Source Preset `{id}`"))?;
+                let frequency_hz =
+                    voice_f64(node, "frequency_hz", &values, plan)?.ok_or_else(|| {
+                        format!("Source Preset Node `{project_id}` requires frequency_hz")
+                    })?;
+                let mut frames = voice_frames_parameter(node, &values, plan)?
+                    .ok_or_else(|| format!("Source Preset Node `{project_id}` requires frames"))?;
+                if envelope.is_some()
+                    && frames == gate_frames
+                    && voice_frames_follow_gate(node, arguments)
+                {
+                    frames = voice_frames;
+                }
+                if frames != voice_frames {
+                    return Err(format!(
+                        "Source Preset Node `{project_id}` renders {frames} frames; this Voice requires {voice_frames}"
+                    ));
+                }
+                (
+                    preset.to_audio_op(frequency_hz, FrameCount::new(frames), rate),
+                    Vec::new(),
+                )
+            }
+            "effect_preset" => {
+                if node
+                    .parameters
+                    .keys()
+                    .any(|key| key.as_str() != "preset_id")
+                {
+                    return Err(format!(
+                        "Effect Preset Node `{project_id}` has an unsupported Parameter"
+                    ));
+                }
+                let id = match voice_value(node, "preset_id", &values, plan)? {
+                    Some(TypedLiteral::String(id) | TypedLiteral::Enum(id)) => id,
+                    _ => {
+                        return Err(format!(
+                            "Effect Preset Node `{project_id}` requires a string preset_id"
+                        ));
+                    }
+                };
+                let preset = ALL_EFFECT_PRESETS
+                    .iter()
+                    .copied()
+                    .find(|preset| preset.name() == id)
+                    .ok_or_else(|| format!("unknown Effect Preset `{id}`"))?;
+                let operation = preset.to_audio_op(rate);
+                let inputs = if matches!(operation, AudioOp::Vocoder(_)) {
+                    let values = voice_multiple_input(node)?;
+                    if values.len() != 2 {
+                        return Err(
+                            "Vocoder Effect Preset requires exactly two ordered audio inputs"
+                                .into(),
+                        );
+                    }
+                    values
+                } else {
+                    voice_single_input(node, "Effect Preset")?
+                };
+                (operation, inputs)
+            }
+            "gm_instrument" => {
+                if !node.inputs.is_empty() {
+                    return Err(format!(
+                        "GM Instrument Node `{project_id}` cannot have inputs"
+                    ));
+                }
+                if node.parameters.keys().any(|key| {
+                    !matches!(
+                        key.as_str(),
+                        "program_number" | "frequency_hz" | "velocity" | "frames"
+                    )
+                }) {
+                    return Err(format!(
+                        "GM Instrument Node `{project_id}` has an unsupported Parameter"
+                    ));
+                }
+                let program =
+                    voice_u32(node, "program_number", &values, plan)?.ok_or_else(|| {
+                        format!("GM Instrument Node `{project_id}` requires program_number")
+                    })?;
+                let frequency =
+                    voice_f64(node, "frequency_hz", &values, plan)?.ok_or_else(|| {
+                        format!("GM Instrument Node `{project_id}` requires frequency_hz")
+                    })?;
+                let velocity =
+                    voice_f64(node, "velocity", &values, plan)?.unwrap_or(plan.amplitude);
+                if !(0.0..=1.0).contains(&velocity) || !velocity.is_finite() {
+                    return Err(format!(
+                        "GM Instrument Node `{project_id}` velocity must be in [0, 1]; Note amplitude is used as velocity when omitted"
+                    ));
+                }
+                let mut frames =
+                    voice_frames_parameter(node, &values, plan)?.unwrap_or(voice_frames);
+                if envelope.is_some()
+                    && frames == gate_frames
+                    && voice_frames_follow_gate(node, arguments)
+                {
+                    frames = voice_frames;
+                }
+                if frames != voice_frames {
+                    return Err(format!(
+                        "GM Instrument Node `{project_id}` frame count does not match Voice extent"
+                    ));
+                }
+                (
+                    crate::project_render::lower_gm_source(
+                        program, frequency, velocity, frames, rate,
+                    )?,
+                    Vec::new(),
+                )
+            }
+            "gm_percussion" => {
+                if !node.inputs.is_empty() {
+                    return Err(format!(
+                        "GM Percussion Node `{project_id}` cannot have inputs"
+                    ));
+                }
+                if node
+                    .parameters
+                    .keys()
+                    .any(|key| !matches!(key.as_str(), "note_number" | "velocity" | "frames"))
+                {
+                    return Err(format!(
+                        "GM Percussion Node `{project_id}` has an unsupported Parameter"
+                    ));
+                }
+                let note = voice_u32(node, "note_number", &values, plan)?.ok_or_else(|| {
+                    format!("GM Percussion Node `{project_id}` requires note_number")
+                })?;
+                let velocity =
+                    voice_f64(node, "velocity", &values, plan)?.unwrap_or(plan.amplitude);
+                if !(0.0..=1.0).contains(&velocity) || !velocity.is_finite() {
+                    return Err(format!(
+                        "GM Percussion Node `{project_id}` velocity must be in [0, 1]; Note amplitude is used as velocity when omitted"
+                    ));
+                }
+                let frames = voice_frames_parameter(node, &values, plan)?.unwrap_or(voice_frames);
+                if frames != voice_frames {
+                    return Err(format!(
+                        "GM Percussion Node `{project_id}` frame count does not match Voice extent"
+                    ));
+                }
+                (
+                    crate::project_render::lower_gm_percussion_source(
+                        note, velocity, frames, rate,
+                    )?,
+                    Vec::new(),
+                )
+            }
             "gain" => {
                 if node.parameters.keys().any(|key| key.as_str() != "gain") {
                     return Err(format!(
@@ -1083,6 +1296,19 @@ fn voice_frames_parameter(
     match voice_value(node, "frames", values, plan)? {
         Some(TypedLiteral::FrameCount(value)) => Ok(Some(value)),
         Some(_) => Err("Voice Sine `frames` must resolve to frame_count".into()),
+        None => Ok(None),
+    }
+}
+
+fn voice_u32(
+    node: &functone_project::model::PrimitiveNodeDefinition,
+    name: &str,
+    values: &std::collections::BTreeMap<ParameterId, TypedLiteral>,
+    plan: &functone_seq::ScheduledNote,
+) -> Result<Option<u32>, String> {
+    match voice_value(node, name, values, plan)? {
+        Some(TypedLiteral::U32(value)) => Ok(Some(value)),
+        Some(_) => Err(format!("Voice Parameter `{name}` must resolve to u32")),
         None => Ok(None),
     }
 }

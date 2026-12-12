@@ -451,10 +451,9 @@ The DSP Suite branch has been merged with its 70-commit development history.
 The existing Runtime now contains its added synthesis and processing
 operations, typed source/effect presets, GM-name synthesis helpers, and the
 `functone-analysis` workspace crate. Runtime availability does not imply
-Project or CLI support: the bounded Early CLI still accepts only its existing
-E1–E3d subset plus `harmonic_stack`. All other DSP Suite Operations remain
-explicitly unsupported by the Project reader/lowerer, and preset selection,
-GM instrument/drum selection, and effect presets are deferred to D3.
+Project or CLI support: the bounded Early CLI accepts its E1–E3d subset,
+`harmonic_stack`, and the D3 preset Operations described below. Other DSP
+Suite Operations remain explicitly unsupported by the Project reader/lowerer.
 
 `harmonic_stack` is a mono Pure DSP operation that sums harmonic partials.
 Its Project subset requires literal `partials` (`u32`, 1–64), `rolloff`,
@@ -483,16 +482,56 @@ nix run . -- project render \
   --graph main --output audio -o /tmp/functone-harmonic-stack-voice.wav
 ```
 
-KarplusStrong remains available in the DSP Runtime but is not exposed through
-the Project CLI in D1–D2. Its seeded excitation and operation-specific
-validation should be added as a separate Project contract if requested.
-Typed preset APIs remain intact; stable preset IDs, preset/GM listing and
-selection, and shared CLI access paths are D3 work. The GM names identify
-Functone's own synthesis presets and do not promise acoustic compatibility
-with a standard sound set. Existing DSP source references and licenses are
-retained in the merged modules and preset documentation.
+KarplusStrong remains available through the typed source presets described in
+D3; the separate `karplus_strong` Operation still has no general Project
+contract. Existing DSP source references and licenses are retained in the
+merged modules and preset documentation.
 
-D0 is complete, and D1–D2 is complete after Runtime regression checks and the
-HarmonicStack Project-to-WAV vertical slice. D3 — Parameter Collection and
-Preset Integration — is next before E4. Allocation Verification remains
-paused; H.3g.8b.2 Step 3 is not advanced and F-H3G8A-01 remains Open.
+D0 and D1–D2 are complete, followed by D3 — Parameter Collection and Preset
+Integration. Allocation Verification remains paused; H.3g.8b.2 Step 3 is not
+advanced and F-H3G8A-01 remains Open.
+
+### Preset and GM access (D3)
+
+The CLI catalog is generated from the DSP crate's typed preset ID arrays. It
+contains 128 GM instrument entries (`gm:001`–`gm:128`), 47 GM percussion
+entries (`drum:035`–`drum:081`), 13 source presets, and 10 effect presets.
+Program numbers are one-based; drum IDs are GM percussion note numbers. These
+names identify Functone's own deterministic synthesis definitions and do not
+promise standard Sound Set audio compatibility.
+
+```sh
+nix run . -- presets list
+nix run . -- presets list --json
+nix run . -- presets info gm:025 --json
+nix run . -- presets info source:karplus_nylon --json
+```
+
+Project Operations are `gm_instrument`, `gm_percussion`, `source_preset`, and
+`effect_preset`. GM instrument uses `program_number` (u32 1–128),
+`frequency_hz`, `velocity` (normalized [0,1]), and `frames`; a Voice may omit
+velocity to use Note amplitude as velocity. The program selection is a
+literal. GM percussion uses fixed literal `note_number` (u32 35–81), velocity,
+and frames; drum selection is independent of Note pitch and does not imply
+MIDI Channel 10. Source presets use a stable `preset_id`, frequency, and
+frames. Effect presets use a stable `preset_id`
+and one audio input, except `vocoder_talking_synth`, which requires two
+ordered Audio inputs. Existing typed preset defaults, seed choices, effect
+tail, channel, and length behavior are retained. Preset internals are not
+individually overrideable in this subset.
+
+GM velocity is normalized intensity, not a universal equivalence between
+Project amplitude and MIDI velocity. Values outside [0,1] are rejected. GM
+rendering and source preset generation use deterministic existing functions
+and explicit fixed seeds where needed. Their implementation and defaults are
+associated with the checked-out Git revision; no cross-revision preset
+compatibility or cache reuse is promised. The Runtime's content/operation
+Render Key behavior is unchanged.
+
+The D3 tests dispatch every GM instrument and percussion ID through the shared
+source path, render representative GM percussion through Project to PCM24 WAV,
+exercise all 13 source presets and 10 effect presets through the Project graph
+path, and verify the catalog's 198 unique IDs. `presets preview`, unrestricted
+per-operation Parameters, full Project validation, and the other DSP Suite
+Operations remain unsupported. Allocation Verification remains paused and
+F-H3G8A-01 remains Open.

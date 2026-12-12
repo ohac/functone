@@ -19,7 +19,7 @@ needed. They are not silently marked complete.
 | E3c — Voice Graph Integration | Render per-Note multi-Node Sine/Gain/Mix Voice Graphs through the Sequence Runtime | Complete |
 | E3d — Sequence Composition | Compose multiple Sequences, Renderers, and Voice Graphs through existing Runtime graphs | Complete |
 | DSP Suite Integration — D1–D2 | Merge the DSP runtime and analysis history, then connect HarmonicStack from Project v1 through Voice Graph rendering | Complete |
-| D3 — Parameter Collection and Preset Integration | Add stable preset/GM selection and access from Project and CLI | Planned |
+| D3 — Parameter Collection and Preset Integration | Add stable preset/GM selection and access from Project and CLI | Complete |
 | E4 — Early CLI Integration and Stabilization | Improve user-facing errors, validation, compatibility, and packaging based on E1–E3 use | Planned |
 
 DSP Suite Integration is planned after E3d and before E4. Its purpose is to
@@ -62,10 +62,15 @@ hierarchy expansion, and arbitrary Voice behavior remain deferred. E3d is
 complete. D1–D2 merged the DSP Suite history into the integration branch and
 connected HarmonicStack to direct Graph and per-Note Voice Graph rendering
 through the existing AudioGraph and Sequence Runtime. DSP Runtime support is
-broader than Early CLI support: other DSP Suite Operations remain unavailable
-from Project JSON, while typed presets and GM synthesis names are retained for
-D3. D3 is planned before E4. H.3g.8b.2 Step 3 and F-H3G8A-01 remain
-paused/Open.
+broader than Early CLI support. D3 exposes the 128 GM1 instruments, 47 GM
+percussion entries, all 13 typed source presets, and all 10 typed effect
+presets through a shared Project/CLI path and a machine-readable 198-entry
+catalog. GM preset IDs use one-based program numbers (`gm:001`–`gm:128`);
+percussion uses note numbers (`drum:035`–`drum:081`). The names identify
+Functone synthesis definitions and do not promise compatibility with a
+standard sound set. `presets preview` and independent per-preset overrides
+remain deferred. D3 is complete before E4. H.3g.8b.2 Step 3 and F-H3G8A-01
+remain paused/Open.
 
 ### Reclassification of the former H/M5 plan
 

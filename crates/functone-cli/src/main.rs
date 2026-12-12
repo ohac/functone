@@ -2,6 +2,7 @@ use functone_core::{FrameCount, PcmFormat, Sample, SampleRate, encode_wav, inspe
 use functone_dsp::{SineSpec, sine};
 use std::{env, fs, process};
 
+mod preset_catalog;
 mod project_render;
 mod sequence_render;
 
@@ -109,8 +110,9 @@ fn run() -> Result<(), String> {
         Some("info") if args.len()==2=>info(&args[1],false),
         Some("info") if args.len()==3 && args[2]=="--json"=>info(&args[1],true),
         Some("sine")=>sine_command(&args),
+        Some("presets") => preset_catalog::run(&args),
         Some("project") => project_command(&args),
-        _=>Err("usage: functone --version | info FILE [--json] | sine HZ AMPLITUDE FRAMES RATE OUTPUT | sine --frequency HZ (--amplitude VALUE | --amplitude-raw I32) --frames N --sample-rate HZ --output FILE | project render PROJECT.json --graph GRAPH_ID --output OUTPUT_ID -o OUTPUT.wav".into())
+        _=>Err("usage: functone --version | info FILE [--json] | presets list [--json] | presets info ID [--json] | sine HZ AMPLITUDE FRAMES RATE OUTPUT | sine --frequency HZ (--amplitude VALUE | --amplitude-raw I32) --frames N --sample-rate HZ --output FILE | project render PROJECT.json --graph GRAPH_ID --output OUTPUT_ID -o OUTPUT.wav".into())
     }
 }
 
