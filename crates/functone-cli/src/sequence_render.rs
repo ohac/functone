@@ -768,6 +768,9 @@ fn lower_composition_graph(
         })
         .collect::<Result<std::collections::BTreeMap<_, _>, String>>()?;
     let mut sources = 0usize;
+    let mut next_runtime_id =
+        u32::try_from(project.graph.nodes.len()).map_err(|_| "Graph has too many Runtime Nodes")?;
+    let mut lowered_inputs = std::collections::BTreeMap::new();
     for (node_id, definition) in &project.graph.nodes {
         let runtime_id = ids[node_id];
         let (operation, input_count) = match definition {
@@ -779,12 +782,25 @@ fn lower_composition_graph(
                 (AudioOp::Source(audio.clone()), 0)
             }
             NodeDefinition::Primitive(node) => {
-                let (op, inputs) =
+                let (op, mut inputs) =
                     crate::project_render::lower_primitive_with_limits(node, rate, limits)?;
+                crate::project_render::assign_control_ids(&mut inputs, &mut next_runtime_id)?;
                 if matches!(op, AudioOp::Sine(_)) {
                     return Err(
                         "top-level Sine Nodes are outside composed Sequence rendering".into(),
                     );
+                }
+                lowered_inputs.insert(node_id.clone(), inputs.clone());
+                for input in &inputs {
+                    if let crate::project_render::LoweredInput::Control { value, runtime_id } =
+                        input
+                    {
+                        let signal = functone_dsp::ControlSignal::constant(*value)
+                            .map_err(|e| format!("invalid constant Control: {e:?}"))?;
+                        runtime
+                            .add_node(*runtime_id, AudioOp::ControlSource(signal), 0, 1)
+                            .map_err(|e| format!("could not create Control source: {e:?}"))?;
+                    }
                 }
                 (op, inputs.len())
             }
@@ -813,19 +829,27 @@ fn lower_composition_graph(
         .collect();
     preflight_composition_graph_dimensions(project, &part_dimensions, rate, limits)?;
     for (node_id, definition) in &project.graph.nodes {
-        let NodeDefinition::Primitive(node) = definition else {
+        let NodeDefinition::Primitive(_) = definition else {
             continue;
         };
-        let (_, inputs) = crate::project_render::lower_primitive_with_limits(node, rate, limits)?;
+        let inputs = lowered_inputs
+            .get(node_id)
+            .ok_or("composed Node inputs were not lowered")?;
         for (input_index, source) in inputs.iter().enumerate() {
-            if source.port.as_str() != "audio" || !ids.contains_key(&source.node) {
-                return Err(format!(
-                    "Node `{node_id}` references a missing or unsupported output"
-                ));
-            }
+            let source_id = match source {
+                crate::project_render::LoweredInput::Audio(reference) => {
+                    if reference.port.as_str() != "audio" || !ids.contains_key(&reference.node) {
+                        return Err(format!(
+                            "Node `{node_id}` references a missing or unsupported output"
+                        ));
+                    }
+                    ids[&reference.node]
+                }
+                crate::project_render::LoweredInput::Control { runtime_id, .. } => *runtime_id,
+            };
             runtime
                 .connect(
-                    ids[&source.node],
+                    source_id,
                     0,
                     ids[node_id],
                     u32::try_from(input_index).map_err(|_| "Node input index exceeds u32")?,
@@ -896,6 +920,12 @@ fn preflight_composition_graph_dimensions(
                         )?;
                     if inputs
                         .iter()
+                        .filter_map(|input| match input {
+                            crate::project_render::LoweredInput::Audio(reference) => {
+                                Some(reference)
+                            }
+                            crate::project_render::LoweredInput::Control { .. } => None,
+                        })
                         .any(|input| !dimensions.contains_key(&input.node))
                     {
                         None
@@ -941,7 +971,22 @@ fn preflight_composition_graph_dimensions(
                                 if inputs.len() != 1 {
                                     return Err(format!("Gain `{id}` requires one input"));
                                 }
-                                Some(dimensions[&inputs[0].node])
+                                Some(
+                                    dimensions
+                                        [&crate::project_render::audio_reference(&inputs[0])?.node],
+                                )
+                            }
+                            AudioOp::Biquad(_) | AudioOp::Compressor(_) | AudioOp::Limiter(_) => {
+                                let main = inputs
+                                    .iter()
+                                    .find_map(|input| match input {
+                                        crate::project_render::LoweredInput::Audio(reference) => {
+                                            Some(reference)
+                                        }
+                                        _ => None,
+                                    })
+                                    .ok_or("effect has no main Audio input")?;
+                                Some(dimensions[&main.node])
                             }
                             AudioOp::Reverb(_)
                             | AudioOp::FdnReverb(_)
@@ -951,7 +996,10 @@ fn preflight_composition_graph_dimensions(
                                 if inputs.len() != 1 {
                                     return Err(format!("Effect Preset `{id}` requires one input"));
                                 }
-                                Some(dimensions[&inputs[0].node])
+                                Some(
+                                    dimensions
+                                        [&crate::project_render::audio_reference(&inputs[0])?.node],
+                                )
                             }
                             AudioOp::Vocoder(_) => {
                                 if inputs.len() != 2 {
@@ -959,8 +1007,10 @@ fn preflight_composition_graph_dimensions(
                                         "Vocoder Effect Preset `{id}` requires two inputs"
                                     ));
                                 }
-                                let left = dimensions[&inputs[0].node];
-                                let right = dimensions[&inputs[1].node];
+                                let left = dimensions
+                                    [&crate::project_render::audio_reference(&inputs[0])?.node];
+                                let right = dimensions
+                                    [&crate::project_render::audio_reference(&inputs[1])?.node];
                                 if left != right {
                                     return Err("Vocoder inputs must have matching frame and channel counts".into());
                                 }
@@ -971,8 +1021,9 @@ fn preflight_composition_graph_dimensions(
                                 let mut end = i64::MIN;
                                 let mut columns = 0_usize;
                                 for input in &inputs {
+                                    let reference = crate::project_render::audio_reference(input)?;
                                     let (input_start, input_end, channels) =
-                                        dimensions[&input.node];
+                                        dimensions[&reference.node];
                                     start = start.min(input_start);
                                     end = end.max(input_end);
                                     columns = columns

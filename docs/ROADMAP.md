@@ -131,7 +131,7 @@ advance H.3g.8b.2 Step 3 (not started), F-H3G8A-01 (Open), H.3g, H.3, or M5.1
 |---|---|---:|---|
 | MP0 | Existing implementation and performance investigation | — | Complete |
 | MP1 | Per-Note GM Drum Kit Integration | M | Complete |
-| MP2a | Biquad / Compressor / Limiter Project Integration | M | Planned |
+| MP2a | Biquad / Compressor / Limiter Project Integration | M | Complete |
 | MP2b | Delay / Reverb Project Integration | M | Planned |
 | MP3a | Tempo Map Integration | — | Planned |
 | MP3b | Swing / Note Amplitude Ramp | — | Planned |
@@ -195,6 +195,29 @@ stereo balance need an explicit contract. MP5 remains a provisional efficiency
 phase; profiling first, optimization only with evidence. Detailed acceptance
 conditions and open design questions remain to be set before those stages are
 implemented.
+
+MP2a exposes Runtime `biquad`, `compressor`, and `limiter` in Early CLI
+composition Graphs. It reuses the existing DSP operations, `AudioGraph`
+typed Ports, `ControlSource`, Preflight dimensions, resource limits, and Render
+Key behavior. Biquad and Compressor Control ports accept constant f64
+`constant` bindings; curves and arbitrary Control-output bindings remain
+unsupported. Compressor external sidechain is available when the structural
+`external_sidechain` literal is true and the Audio `sidechain` Port is present.
+Filter and dynamics parameters keep the Operation Catalog units and defaults.
+All three operations preserve their input frame extent and output position;
+Limiter remains sample-peak only, without a True Peak guarantee. The practical
+`mp2a_effects_project.json` fixture composes the MP1 GM drum Sequence with
+EQ, Compressor, and Limiter, rendering 96,000 frames of 48 kHz mono PCM24 and
+is byte-identical on repeat. Against the unprocessed drum fixture, final
+sample peak changes from -0.000001 dBFS (4 full-scale samples) to -1.709734
+dBFS (0 full-scale samples), and RMS changes from -17.200054 to -19.899072
+dBFS. PCM16 output was also rendered at the same frame extent. Existing
+Runtime DSP tests remain the detailed filter, dynamics, stereo, lookahead, and
+cache tests.
+The MP2a Release render of the existing 32-bar Jazz Project took 18.12 s
+and produced the exact MP0/MP1 WAV SHA-256 (`4f84198c...47fb3`); the fixture
+and large Resource Profile were unchanged. This is one same-machine rerun, not
+a performance conclusion. Maximum RSS was not collected in this run.
 
 ### Reclassification of the former H/M5 plan
 

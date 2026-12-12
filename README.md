@@ -679,3 +679,16 @@ current render limits, and suggested E4 improvements in
 32-bar version exceeded the current aggregate Voice Graph render limit; the
 checked-in example is 16 bars. GM percussion selection is fixed per Voice
 Graph, so each drum sound uses its own Sequence Renderer.
+
+## MP2a effect Operations
+
+The Early CLI Project subset exposes `biquad`, `compressor`, and `limiter` in
+composition Graphs through their existing Runtime DSP and AudioGraph Ports.
+Biquad and Compressor Control values use constant bindings. Compressor
+sidechain is available with `external_sidechain: true` and a connected Audio
+`sidechain`. These Operations preserve input frame extent and output position;
+Limiter is sample-peak and does not guarantee True Peak. Curves, arbitrary
+Control bindings, and use inside per-note Voice Graphs remain unsupported.
+See [Early CLI MP2a details](docs/EARLY_CLI.md#mp2a-biquad-compressor-and-limiter),
+the [Operation Catalog](docs/OPERATION_CATALOG.md), and the runnable
+[`mp2a_effects_project.json`](examples/early_cli/mp2a_effects_project.json).

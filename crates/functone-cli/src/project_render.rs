@@ -3,7 +3,8 @@ use functone_core::{
     FrameCount, FramePosition, PcmFormat, PositionedAudio, Sample, SampleRate, encode_wav,
 };
 use functone_dsp::{
-    AudioGraph, AudioOp, GraphError, HarmonicStackSpec, SineSpec,
+    AudioGraph, AudioOp, BiquadKind, BiquadSpec, CompressorSpec, ControlSignal, GraphError,
+    HarmonicStackSpec, Knee, LimiterSpec, SineSpec,
     presets::{
         ALL_EFFECT_PRESETS, ALL_SOURCE_PRESETS,
         gm::{ALL_GM_PRESETS, GmPercussionId},
@@ -12,8 +13,9 @@ use functone_dsp::{
 use functone_project::{
     JsonLimits,
     model::{
-        GraphId, LiteralValue, NodeDefinition, NodeId, NodeOutputRef, OutputPortId, PortType,
-        PrimitiveInputBinding, PrimitiveNodeDefinition, SignalBinding, StaticBinding, TypedLiteral,
+        BuiltinValue, CompressorKnee, GraphId, LiteralValue, NodeDefinition, NodeId, NodeOutputRef,
+        OutputPortId, PortType, PrimitiveInputBinding, PrimitiveNodeDefinition, SignalBinding,
+        StaticBinding, TypedLiteral,
     },
     reader::{MAX_EARLY_GRAPH_NODES, inspect_early_project, read_early_graph_project},
 };
@@ -79,13 +81,16 @@ pub(crate) fn validate_project(
         })
         .collect::<Result<_, _>>()?;
     let mut lowered = Vec::with_capacity(graph.nodes.len());
+    let mut next_runtime_id =
+        u32::try_from(graph.nodes.len()).map_err(|_| "Graph contains too many Nodes")?;
     let mut connections = 0usize;
     let mut harmonic_partial_frames = 0_u64;
     for (id, definition) in &graph.nodes {
         let NodeDefinition::Primitive(node) = definition else {
             return Err(format!("Node `{id}` is not a supported Primitive"));
         };
-        let (operation, inputs) = lower_primitive_mode(node, rate, true, limits)?;
+        let (operation, mut inputs) = lower_primitive_mode(node, rate, true, limits)?;
+        assign_control_ids(&mut inputs, &mut next_runtime_id)?;
         if let AudioOp::HarmonicStack(spec) = &operation {
             harmonic_partial_frames = harmonic_partial_frames
                 .checked_add(
@@ -103,7 +108,9 @@ pub(crate) fn validate_project(
             }
         }
         for input in &inputs {
-            validate_node_output(graph.nodes.get(&input.node), input)?;
+            if let LoweredInput::Audio(reference) = input {
+                validate_node_output(graph.nodes.get(&reference.node), reference)?;
+            }
         }
         connections = connections
             .checked_add(inputs.len())
@@ -122,6 +129,7 @@ pub(crate) fn validate_project(
         });
     }
     let mut runtime = AudioGraph::default();
+    add_control_nodes(&mut runtime, &lowered)?;
     for node in &lowered {
         runtime
             .add_node(node.runtime_id, node.operation.clone(), node.input_count, 1)
@@ -134,9 +142,13 @@ pub(crate) fn validate_project(
     }
     for node in &lowered {
         for (index, input) in node.inputs.iter().enumerate() {
+            let source_id = match input {
+                LoweredInput::Audio(reference) => ids[&reference.node],
+                LoweredInput::Control { runtime_id, .. } => *runtime_id,
+            };
             runtime
                 .connect(
-                    ids[&input.node],
+                    source_id,
                     0,
                     node.runtime_id,
                     u32::try_from(index).map_err(|_| "Node input count exceeds u32")?,
@@ -325,14 +337,19 @@ fn render_project(
         })
         .collect::<Result<_, _>>()?;
     let mut lowered = Vec::with_capacity(graph.nodes.len());
+    let mut next_runtime_id =
+        u32::try_from(graph.nodes.len()).map_err(|_| "Graph contains too many Nodes")?;
     let mut connection_count = 0_usize;
     for (id, definition) in &graph.nodes {
         let NodeDefinition::Primitive(primitive) = definition else {
             return Err(format!("Node `{id}` is not a supported Primitive"));
         };
-        let (operation, inputs) = lower_primitive_with_limits(primitive, rate, limits)?;
+        let (operation, mut inputs) = lower_primitive_with_limits(primitive, rate, limits)?;
+        assign_control_ids(&mut inputs, &mut next_runtime_id)?;
         for input in &inputs {
-            validate_node_output(graph.nodes.get(&input.node), input)?;
+            if let LoweredInput::Audio(reference) = input {
+                validate_node_output(graph.nodes.get(&reference.node), reference)?;
+            }
         }
         let input_count = inputs.len();
         connection_count = connection_count
@@ -354,6 +371,7 @@ fn render_project(
     }
 
     let mut runtime = AudioGraph::default();
+    add_control_nodes(&mut runtime, &lowered)?;
     for node in &lowered {
         runtime
             .add_node(node.runtime_id, node.operation.clone(), node.input_count, 1)
@@ -366,7 +384,10 @@ fn render_project(
     }
     for node in &lowered {
         for (input_index, source) in node.inputs.iter().enumerate() {
-            let source_id = ids[&source.node];
+            let source_id = match source {
+                LoweredInput::Audio(reference) => ids[&reference.node],
+                LoweredInput::Control { runtime_id, .. } => *runtime_id,
+            };
             let input_index = u32::try_from(input_index)
                 .map_err(|_| "Node has too many input bindings".to_owned())?;
             runtime
@@ -416,15 +437,58 @@ struct LoweredNode {
     project_id: NodeId,
     runtime_id: u32,
     operation: AudioOp,
-    inputs: Vec<NodeOutputRef>,
+    inputs: Vec<LoweredInput>,
     input_count: usize,
+}
+
+#[derive(Clone)]
+pub(crate) enum LoweredInput {
+    Audio(NodeOutputRef),
+    Control { value: f64, runtime_id: u32 },
+}
+
+pub(crate) fn assign_control_ids(
+    inputs: &mut [LoweredInput],
+    next: &mut u32,
+) -> Result<(), String> {
+    for input in inputs {
+        if let LoweredInput::Control { runtime_id, .. } = input {
+            *runtime_id = *next;
+            *next = next
+                .checked_add(1)
+                .ok_or("too many lowered control inputs")?;
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn audio_reference(input: &LoweredInput) -> Result<&NodeOutputRef, String> {
+    match input {
+        LoweredInput::Audio(reference) => Ok(reference),
+        LoweredInput::Control { .. } => Err("Control input has no audio dimensions".into()),
+    }
+}
+
+fn add_control_nodes(runtime: &mut AudioGraph, nodes: &[LoweredNode]) -> Result<(), String> {
+    for node in nodes {
+        for input in &node.inputs {
+            if let LoweredInput::Control { value, runtime_id } = input {
+                let signal = ControlSignal::constant(*value)
+                    .map_err(|e| format!("invalid constant Control: {e:?}"))?;
+                runtime
+                    .add_node(*runtime_id, AudioOp::ControlSource(signal), 0, 1)
+                    .map_err(|e| format!("could not add Control source: {e:?}"))?;
+            }
+        }
+    }
+    Ok(())
 }
 
 pub(crate) fn lower_primitive_for_preflight_with_limits(
     node: &PrimitiveNodeDefinition,
     rate: SampleRate,
     limits: &ResourceLimits,
-) -> Result<(AudioOp, Vec<NodeOutputRef>), String> {
+) -> Result<(AudioOp, Vec<LoweredInput>), String> {
     lower_primitive_mode(node, rate, true, limits)
 }
 
@@ -432,7 +496,7 @@ pub(crate) fn lower_primitive_with_limits(
     node: &PrimitiveNodeDefinition,
     rate: SampleRate,
     limits: &ResourceLimits,
-) -> Result<(AudioOp, Vec<NodeOutputRef>), String> {
+) -> Result<(AudioOp, Vec<LoweredInput>), String> {
     lower_primitive_mode(node, rate, false, limits)
 }
 
@@ -441,7 +505,7 @@ fn lower_primitive_mode(
     rate: SampleRate,
     validation_only: bool,
     limits: &ResourceLimits,
-) -> Result<(AudioOp, Vec<NodeOutputRef>), String> {
+) -> Result<(AudioOp, Vec<LoweredInput>), String> {
     match node.operation.as_str() {
         "sine" => {
             if !node.inputs.is_empty() {
@@ -618,6 +682,126 @@ fn lower_primitive_mode(
             let inputs = multiple_audio_input(node, "Mix")?;
             Ok((AudioOp::Mix { matrix }, inputs))
         }
+        "biquad" => {
+            let kind = match string_parameter(node, "kind")? {
+                Some("low_pass") => BiquadKind::LowPass,
+                Some("high_pass") => BiquadKind::HighPass,
+                Some("band_pass") => BiquadKind::BandPass,
+                Some("notch") => BiquadKind::Notch,
+                Some("peaking") => BiquadKind::Peaking,
+                Some("low_shelf") => BiquadKind::LowShelf,
+                Some("high_shelf") => BiquadKind::HighShelf,
+                Some("all_pass") => BiquadKind::AllPass,
+                Some(other) => return Err(format!("unsupported Biquad kind `{other}`")),
+                None => return Err("required Biquad Parameter `kind` is missing".into()),
+            };
+            let mut inputs = vec![audio_input(node, "audio", "Biquad")?];
+            let mut values = Vec::with_capacity(4);
+            for (name, default) in [
+                ("frequency_hz", None),
+                ("q", Some(std::f64::consts::FRAC_1_SQRT_2)),
+                ("gain_db", Some(0.0)),
+                ("slope", Some(1.0)),
+            ] {
+                let value = control_value(node, name, default)?;
+                values.push(value);
+                inputs.push(control_input(node, name, default)?);
+            }
+            let [frequency, q, _gain, slope] = values.as_slice() else {
+                unreachable!()
+            };
+            if *frequency <= 0.0 || *frequency >= f64::from(rate.get()) / 2.0 {
+                return Err("Biquad frequency_hz must be in (0, Nyquist)".into());
+            }
+            let is_shelf = matches!(kind, BiquadKind::LowShelf | BiquadKind::HighShelf);
+            if !is_shelf && *q <= 0.0 {
+                return Err("Biquad q must be positive for this filter kind".into());
+            }
+            if is_shelf && !(*slope > 0.0 && *slope <= 1.0) {
+                return Err("Biquad shelf slope must be in (0, 1]".into());
+            }
+            Ok((
+                AudioOp::Biquad(BiquadSpec {
+                    kind,
+                    sample_rate: rate,
+                }),
+                inputs,
+            ))
+        }
+        "compressor" => {
+            let ratio = f64_parameter(node, "ratio")?.ok_or("Compressor requires `ratio`")?;
+            let attack =
+                frame_count_parameter(node, "attack")?.ok_or("Compressor requires `attack`")?;
+            let release =
+                frame_count_parameter(node, "release")?.ok_or("Compressor requires `release`")?;
+            if !ratio.is_finite() || ratio < 1.0 {
+                return Err("Compressor ratio must be finite and >= 1".into());
+            }
+            let knee = match node.parameters.get("knee") {
+                None => Knee::Hard,
+                Some(StaticBinding::Literal(LiteralValue::Typed(TypedLiteral::Builtin(
+                    BuiltinValue::CompressorKnee(CompressorKnee::Hard),
+                )))) => Knee::Hard,
+                Some(StaticBinding::Literal(LiteralValue::Typed(TypedLiteral::Builtin(
+                    BuiltinValue::CompressorKnee(CompressorKnee::Soft { width_db }),
+                )))) if width_db.get() > 0.0 => Knee::Soft {
+                    width_db: width_db.get(),
+                },
+                Some(_) => {
+                    return Err(
+                        "Compressor `knee` must be hard or a compressor_knee literal".into(),
+                    );
+                }
+            };
+            let lookahead = frame_count_parameter(node, "lookahead")?.unwrap_or(0);
+            let external_sidechain = bool_parameter(node, "external_sidechain")?.unwrap_or(false);
+            let mut inputs = vec![audio_input(node, "audio", "Compressor")?];
+            if external_sidechain {
+                inputs.push(audio_input(node, "sidechain", "Compressor")?);
+            } else if node.inputs.contains_key("sidechain") {
+                return Err("Compressor `sidechain` input requires external_sidechain=true".into());
+            }
+            inputs.push(required_control_input(
+                node,
+                "threshold_dbfs",
+                "Compressor",
+            )?);
+            inputs.push(control_input(node, "makeup_db", Some(0.0))?);
+            let makeup_db = control_value(node, "makeup_db", Some(0.0))?;
+            if !(10.0_f64.powf(makeup_db / 20.0)).is_finite() {
+                return Err("Compressor makeup_db is outside the finite linear-gain range".into());
+            }
+            Ok((
+                AudioOp::Compressor(CompressorSpec {
+                    ratio,
+                    attack: FrameCount::new(attack),
+                    release: FrameCount::new(release),
+                    knee,
+                    lookahead: FrameCount::new(lookahead),
+                    external_sidechain,
+                }),
+                inputs,
+            ))
+        }
+        "limiter" => {
+            let ceiling_dbfs =
+                f64_parameter(node, "ceiling_dbfs")?.ok_or("Limiter requires `ceiling_dbfs`")?;
+            let release =
+                frame_count_parameter(node, "release")?.ok_or("Limiter requires `release`")?;
+            let lookahead = frame_count_parameter(node, "lookahead")?.unwrap_or(0);
+            if !ceiling_dbfs.is_finite() || !(10.0_f64.powf(ceiling_dbfs / 20.0)).is_finite() {
+                return Err("Limiter ceiling_dbfs is outside the finite linear-gain range".into());
+            }
+            let inputs = vec![audio_input(node, "audio", "Limiter")?];
+            Ok((
+                AudioOp::Limiter(LimiterSpec {
+                    ceiling_dbfs,
+                    lookahead: FrameCount::new(lookahead),
+                    release: FrameCount::new(release),
+                }),
+                inputs,
+            ))
+        }
         operation => Err(format!("unsupported Operation `{operation}`")),
     }
 }
@@ -625,13 +809,13 @@ fn lower_primitive_mode(
 fn one_audio_input(
     node: &PrimitiveNodeDefinition,
     operation: &str,
-) -> Result<Vec<NodeOutputRef>, String> {
+) -> Result<Vec<LoweredInput>, String> {
     if node.inputs.len() != 1 || !node.inputs.contains_key("audio") {
         return Err(format!("{operation} requires exactly one `audio` input"));
     }
     match &node.inputs["audio"] {
         PrimitiveInputBinding::Single(SignalBinding::NodeOutput(reference)) => {
-            Ok(vec![reference.clone()])
+            Ok(vec![LoweredInput::Audio(reference.clone())])
         }
         _ => Err(format!(
             "{operation} `audio` input must be a single node_output binding"
@@ -642,7 +826,7 @@ fn one_audio_input(
 fn multiple_audio_input(
     node: &PrimitiveNodeDefinition,
     operation: &str,
-) -> Result<Vec<NodeOutputRef>, String> {
+) -> Result<Vec<LoweredInput>, String> {
     if node.inputs.is_empty() {
         // The Catalog permits Mix with no input buffers; the empty matrix
         // columns must then match the zero resolved input channels.
@@ -655,7 +839,7 @@ fn multiple_audio_input(
         PrimitiveInputBinding::Multiple(values) => values
             .iter()
             .map(|value| match value {
-                SignalBinding::NodeOutput(reference) => Ok(reference.clone()),
+                SignalBinding::NodeOutput(reference) => Ok(LoweredInput::Audio(reference.clone())),
                 _ => Err(format!(
                     "{operation} `audio` inputs must be node_output bindings"
                 )),
@@ -665,6 +849,70 @@ fn multiple_audio_input(
             "{operation} `audio` input must use Multiple binding form"
         )),
     }
+}
+
+fn audio_input(
+    node: &PrimitiveNodeDefinition,
+    name: &str,
+    operation: &str,
+) -> Result<LoweredInput, String> {
+    match node.inputs.get(name) {
+        Some(PrimitiveInputBinding::Single(SignalBinding::NodeOutput(reference))) => {
+            Ok(LoweredInput::Audio(reference.clone()))
+        }
+        _ => Err(format!(
+            "{operation} requires a single `{name}` node_output input"
+        )),
+    }
+}
+
+fn control_input(
+    node: &PrimitiveNodeDefinition,
+    name: &str,
+    default: Option<f64>,
+) -> Result<LoweredInput, String> {
+    match node.inputs.get(name) {
+        Some(PrimitiveInputBinding::Single(SignalBinding::Constant(StaticBinding::Literal(
+            LiteralValue::Typed(TypedLiteral::F64(value)),
+        )))) => Ok(LoweredInput::Control {
+            value: value.get(),
+            runtime_id: u32::MAX,
+        }),
+        Some(_) => Err(format!(
+            "Control input `{name}` must be a constant f64 literal in this CLI subset"
+        )),
+        None => default
+            .map(|value| LoweredInput::Control {
+                value,
+                runtime_id: u32::MAX,
+            })
+            .ok_or_else(|| format!("required Control input `{name}` is missing")),
+    }
+}
+
+fn control_value(
+    node: &PrimitiveNodeDefinition,
+    name: &str,
+    default: Option<f64>,
+) -> Result<f64, String> {
+    match node.inputs.get(name) {
+        Some(PrimitiveInputBinding::Single(SignalBinding::Constant(StaticBinding::Literal(
+            LiteralValue::Typed(TypedLiteral::F64(value)),
+        )))) => Ok(value.get()),
+        Some(_) => Err(format!(
+            "Control input `{name}` must be a constant f64 literal in this CLI subset"
+        )),
+        None => default.ok_or_else(|| format!("required Control input `{name}` is missing")),
+    }
+}
+
+fn required_control_input(
+    node: &PrimitiveNodeDefinition,
+    name: &str,
+    operation: &str,
+) -> Result<LoweredInput, String> {
+    control_input(node, name, None)
+        .map_err(|_| format!("{operation} requires constant Control input `{name}`"))
 }
 
 fn validate_node_output(
@@ -693,6 +941,9 @@ fn validate_node_output(
             | "effect_preset"
             | "gain"
             | "mix_matrix"
+            | "biquad"
+            | "compressor"
+            | "limiter"
     ) {
         return Err(format!(
             "unsupported source Operation `{}`",
@@ -910,6 +1161,10 @@ fn resolve_dimensions(
                 || node
                     .inputs
                     .iter()
+                    .filter_map(|input| match input {
+                        LoweredInput::Audio(reference) => Some(reference),
+                        LoweredInput::Control { .. } => None,
+                    })
                     .any(|input| !dimensions.contains_key(&input.node))
             {
                 continue;
@@ -944,7 +1199,18 @@ fn resolve_dimensions(
                         format!("unsupported source Operation at `{}`", node.project_id)
                     })?
                 }
-                AudioOp::Gain(_) => dimensions[&node.inputs[0].node],
+                AudioOp::Gain(_) => dimensions[&audio_reference(&node.inputs[0])?.node],
+                AudioOp::Biquad(_) | AudioOp::Compressor(_) | AudioOp::Limiter(_) => {
+                    let input = node
+                        .inputs
+                        .iter()
+                        .find_map(|value| match value {
+                            LoweredInput::Audio(reference) => Some(reference),
+                            _ => None,
+                        })
+                        .ok_or("effect requires main audio input")?;
+                    dimensions[&input.node]
+                }
                 AudioOp::Reverb(_)
                 | AudioOp::FdnReverb(_)
                 | AudioOp::TapeSim(_)
@@ -956,7 +1222,7 @@ fn resolve_dimensions(
                             node.project_id
                         ));
                     }
-                    dimensions[&node.inputs[0].node]
+                    dimensions[&audio_reference(&node.inputs[0])?.node]
                 }
                 AudioOp::Vocoder(_) => {
                     if node.inputs.len() != 2 {
@@ -965,8 +1231,8 @@ fn resolve_dimensions(
                             node.project_id
                         ));
                     }
-                    let left = dimensions[&node.inputs[0].node];
-                    let right = dimensions[&node.inputs[1].node];
+                    let left = dimensions[&audio_reference(&node.inputs[0])?.node];
+                    let right = dimensions[&audio_reference(&node.inputs[1])?.node];
                     if left.0 != right.0 || left.1 != right.1 {
                         return Err(
                             "Vocoder inputs must have matching frame and channel counts".into()
@@ -978,13 +1244,19 @@ fn resolve_dimensions(
                     let frames = node
                         .inputs
                         .iter()
-                        .map(|input| dimensions[&input.node].0)
+                        .filter_map(|input| match input {
+                            LoweredInput::Audio(reference) => Some(dimensions[&reference.node].0),
+                            _ => None,
+                        })
                         .max()
                         .unwrap_or(0);
                     let input_channels: usize = node
                         .inputs
                         .iter()
-                        .map(|input| dimensions[&input.node].1)
+                        .filter_map(|input| match input {
+                            LoweredInput::Audio(reference) => Some(dimensions[&reference.node].1),
+                            _ => None,
+                        })
                         .sum();
                     if matrix.iter().any(|row| row.len() != input_channels) {
                         return Err(format!(
@@ -1173,6 +1445,16 @@ fn frame_count_parameter(
         Some(TypedLiteral::FrameCount(value)) => Ok(Some(*value)),
         Some(_) => Err(format!(
             "Sine Parameter `{name}` must be a frame_count literal"
+        )),
+        None => Ok(None),
+    }
+}
+
+fn bool_parameter(node: &PrimitiveNodeDefinition, name: &str) -> Result<Option<bool>, String> {
+    match literal(node, name)? {
+        Some(TypedLiteral::Bool(value)) => Ok(Some(*value)),
+        Some(_) => Err(format!(
+            "Operation Parameter `{name}` must be a bool literal"
         )),
         None => Ok(None),
     }

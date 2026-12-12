@@ -556,6 +556,54 @@ path, and verify the catalog's 198 unique IDs. E4c adds Preview dispatch for
 Project render paths. Unrestricted per-operation Parameters, full
 Project validation, and the other DSP Suite Operations remain unsupported.
 Allocation Verification remains paused and F-H3G8A-01 remains Open.
+
+# MP2a Biquad, Compressor, and Limiter
+
+The bounded Early CLI supports the existing `biquad`, `compressor`, and
+`limiter` Runtime Operations in composition Graphs, including the top-level
+render Graph around Sequence Renderer nodes. They use the existing DSP
+algorithms, typed Audio/Control Ports, and deterministic Render Key inputs;
+no effect is available inside the restricted per-note Voice Graph.
+
+```json
+"eq": {
+  "kind": "primitive",
+  "op": "biquad",
+  "parameters": { "kind": { "kind": "literal", "value": "low_pass" } },
+  "inputs": {
+    "audio": { "kind": "node_output", "node": "drums", "port": "audio" },
+    "frequency_hz": { "kind": "constant", "value": { "kind": "literal", "value": 1800.0 } },
+    "q": { "kind": "constant", "value": { "kind": "literal", "value": 0.7071067811865476 } }
+  }
+}
+```
+
+Biquad `kind` accepts `low_pass`, `high_pass`, `band_pass`, `notch`,
+`peaking`, `low_shelf`, `high_shelf`, and `all_pass`. `frequency_hz` is
+required; `q` defaults to `0.7071067811865476`, `gain_db` to `0`, and `slope`
+to `1`. These are constant Control Port bindings in this Early CLI subset;
+non-constant bindings and Control curves are rejected. Frequency is in Hz and
+must be between zero and Nyquist. Q must be positive for non-shelf filters;
+shelf slope is in `(0, 1]`. Gain is in dB and is used by peaking/shelf kinds.
+
+Compressor requires literal `ratio` (finite and at least 1), `attack` and
+`release` (`frame_count` decimal strings). `knee` defaults to the structured
+hard knee; a soft knee uses `{ "kind": "soft", "width_db": 6.0 }`.
+`lookahead` defaults to frame count zero and `external_sidechain` defaults to
+false. Required `threshold_dbfs` and optional `makeup_db` (default zero) are
+constant Control inputs in dB. When `external_sidechain` is true, connect the
+Audio `sidechain` input; when false, that input is rejected. The sidechain is
+positioned on the same absolute frame timeline. Lookahead changes detector
+analysis only; it does not shift output.
+
+Limiter requires literal `ceiling_dbfs` and `release` (frame count); optional
+`lookahead` defaults to zero frames. It is the existing Sample Peak Limiter,
+not a True Peak limiter. All three operations preserve the input frame extent
+and output position. Preflight checks supported structure, constant values,
+typed Runtime Port connections, cycles, and existing Resource Profile limits
+without rendering DSP audio. Runtime Operations remain Pure and retain their
+existing Q4.28 boundary behavior. See `OPERATION_CATALOG.md` for the full
+Runtime contracts and `mp2a_effects_project.json` for a runnable example.
 # E4a CLI defaults and preflight
 
 E4a Help, Project Info, Project Validate, default paths, shortcut commands,

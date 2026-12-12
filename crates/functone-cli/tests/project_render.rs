@@ -40,6 +40,8 @@ const GM_PERCUSSION_FIXTURE: &str =
     include_str!("../../../examples/early_cli/gm_percussion_project.json");
 const GM_PERCUSSION_SEQUENCE_FIXTURE: &str =
     include_str!("../../../examples/early_cli/gm_percussion_sequence_project.json");
+const MP2A_EFFECTS_FIXTURE: &str =
+    include_str!("../../../examples/early_cli/mp2a_effects_project.json");
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 
 fn paths() -> (PathBuf, PathBuf) {
@@ -152,6 +154,124 @@ fn project_sine_wav_matches_runtime_and_direct_cli_and_is_repeatable() {
     assert_eq!(fs::read(&output).unwrap(), bytes);
     let _ = fs::remove_file(project);
     let _ = fs::remove_file(output);
+}
+
+#[test]
+fn mp2a_biquad_compressor_limiter_project_is_repeatable_and_preserves_extent() {
+    let first = render_contents(MP2A_EFFECTS_FIXTURE);
+    let second = render_contents(MP2A_EFFECTS_FIXTURE);
+    assert_eq!(first, second);
+    let info = inspect_wav(&first).unwrap();
+    assert_eq!(info.sample_rate, SampleRate::new(48_000).unwrap());
+    assert_eq!(info.channels, 1);
+    assert_eq!(info.frames, 96_000);
+    assert_eq!(info.format, PcmFormat::Pcm24);
+    let (audio, _, _) = decode_wav(&first).unwrap();
+    let peak = audio
+        .channel(0)
+        .unwrap()
+        .iter()
+        .map(|sample| sample.to_f64().abs())
+        .fold(0.0, f64::max);
+    assert!(
+        peak > 0.8 && peak <= 1.0,
+        "effect-chain sample peak was {peak}"
+    );
+
+    let invalid = MP2A_EFFECTS_FIXTURE.replace("6000.0", "24000.0");
+    let (result, retained) = run_invalid(&invalid);
+    assert!(!result.status.success());
+    assert_eq!(retained, b"existing-output-must-survive");
+}
+
+#[test]
+fn mp2a_filter_kinds_and_control_parameters_are_project_selectable() {
+    let baseline = render_contents(MP2A_EFFECTS_FIXTURE);
+    for kind in [
+        "low_pass",
+        "high_pass",
+        "band_pass",
+        "notch",
+        "peaking",
+        "low_shelf",
+        "high_shelf",
+        "all_pass",
+    ] {
+        let project = MP2A_EFFECTS_FIXTURE.replace("low_pass", kind);
+        assert_eq!(
+            inspect_wav(&render_contents(&project)).unwrap().frames,
+            96_000,
+            "{kind}"
+        );
+    }
+    let low_cutoff = MP2A_EFFECTS_FIXTURE.replace("6000.0", "600.0");
+    assert_ne!(
+        baseline,
+        render_contents(&low_cutoff),
+        "Biquad frequency Control must affect audio"
+    );
+    let heavier_compression = MP2A_EFFECTS_FIXTURE.replace("-12.0", "-50.0");
+    assert_ne!(
+        baseline,
+        render_contents(&heavier_compression),
+        "Compressor threshold Control must affect audio"
+    );
+    let soft_knee = MP2A_EFFECTS_FIXTURE.replace(
+        "\"kind\": \"hard\"",
+        "\"kind\": \"soft\", \"width_db\": 6.0",
+    );
+    assert_eq!(
+        inspect_wav(&render_contents(&soft_knee)).unwrap().frames,
+        96_000
+    );
+    let invalid_knee = MP2A_EFFECTS_FIXTURE.replace(
+        "\"kind\": \"hard\"",
+        "\"kind\": \"soft\", \"width_db\": 0.0",
+    );
+    assert!(!run_invalid(&invalid_knee).0.status.success());
+    let lower_ceiling = MP2A_EFFECTS_FIXTURE.replace("-1.0", "-6.0");
+    assert_ne!(
+        baseline,
+        render_contents(&lower_ceiling),
+        "Limiter ceiling must affect audio"
+    );
+
+    let sidechain = MP2A_EFFECTS_FIXTURE
+        .replacen("\"release\": {\n              \"kind\": \"literal\",\n              \"value\": \"4800\"\n            },", "\"release\": {\n              \"kind\": \"literal\",\n              \"value\": \"4800\"\n            },\n            \"external_sidechain\": { \"kind\": \"literal\", \"value\": true },", 1)
+        .replacen("\"threshold_dbfs\": {", "\"sidechain\": { \"kind\": \"node_output\", \"node\": \"drums\", \"port\": \"audio\" },\n            \"threshold_dbfs\": {", 1);
+    assert_eq!(
+        inspect_wav(&render_contents(&sidechain)).unwrap().frames,
+        96_000
+    );
+}
+
+#[test]
+fn mp2a_effects_preserve_stereo_channels_and_reject_invalid_control_ports() {
+    let stereo = MP2A_EFFECTS_FIXTURE
+        .replace(
+            "        \"eq\": {",
+            "        \"stereo\": {\n          \"kind\": \"primitive\", \"op\": \"mix_matrix\",\n          \"parameters\": { \"matrix\": { \"kind\": \"literal\", \"value\": [[1.0], [0.5]] } },\n          \"inputs\": { \"audio\": [{ \"kind\": \"node_output\", \"node\": \"drums\", \"port\": \"audio\" }] }\n        },\n        \"eq\": {",
+        )
+        .replacen("\"node\": \"drums\",\n              \"port\": \"audio\"", "\"node\": \"stereo\",\n              \"port\": \"audio\"", 1);
+    let stereo_wav = render_contents(&stereo);
+    let stereo_info = inspect_wav(&stereo_wav).unwrap();
+    assert_eq!(stereo_info.channels, 2);
+    assert_eq!(stereo_info.frames, 96_000);
+
+    let wrong_control =
+        MP2A_EFFECTS_FIXTURE.replacen("\"kind\": \"constant\"", "\"kind\": \"node_output\"", 1);
+    let (result, retained) = run_invalid(&wrong_control);
+    assert!(!result.status.success());
+    assert_eq!(retained, b"existing-output-must-survive");
+
+    let sidechain_without_enable = MP2A_EFFECTS_FIXTURE.replacen(
+        "\"threshold_dbfs\": {",
+        "\"sidechain\": { \"kind\": \"node_output\", \"node\": \"drums\", \"port\": \"audio\" },\n            \"threshold_dbfs\": {",
+        1,
+    );
+    let (result, retained) = run_invalid(&sidechain_without_enable);
+    assert!(!result.status.success());
+    assert_eq!(retained, b"existing-output-must-survive");
 }
 
 #[test]

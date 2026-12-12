@@ -10,13 +10,14 @@ use crate::{
         value::{JsonDocument, JsonMember, JsonNodeId, JsonValue},
     },
     model::{
-        GraphDefinition, GraphId, LiteralValue, NodeId, NodeOutputRef, NoteEvent, NoteEventId,
-        NoteField, OperationId, OutputPortDefinition, OutputPortId, ParameterDefinition,
-        ParameterId, ParameterType, Pitch, PortType, PrimitiveNodeDefinition, ProjectDefaults,
-        ProjectMetadata, ProjectSettings, Ratio, SequenceDefinition, SequenceId, SequenceInstance,
-        SequenceInstanceId, SequenceRendererDefinition, SequenceRendererMode, SignalBinding,
-        StaticBinding, TempoMapDefinition, TempoMapId, TuningDefinition, TuningId, TuningScale,
-        TypedLiteral, VoiceDefinition,
+        BuiltinValue, CompressorKnee, GraphDefinition, GraphId, LiteralValue, NodeId,
+        NodeOutputRef, NoteEvent, NoteEventId, NoteField, OperationId, OutputPortDefinition,
+        OutputPortId, ParameterDefinition, ParameterId, ParameterType, Pitch, PortType,
+        PrimitiveNodeDefinition, ProjectDefaults, ProjectMetadata, ProjectSettings, Ratio,
+        SequenceDefinition, SequenceId, SequenceInstance, SequenceInstanceId,
+        SequenceRendererDefinition, SequenceRendererMode, SignalBinding, StaticBinding,
+        TempoMapDefinition, TempoMapId, TuningDefinition, TuningId, TuningScale, TypedLiteral,
+        VoiceDefinition,
     },
     parse_i64_decimal, parse_rational, parse_u64_decimal,
     types::{FiniteF64, LogicalId},
@@ -2361,6 +2362,9 @@ fn read_early_node(
             | "effect_preset"
             | "gain"
             | "mix_matrix"
+            | "biquad"
+            | "compressor"
+            | "limiter"
     ) {
         return Err(EarlyProjectReadError::new(
             &format!("{path}.op"),
@@ -2437,6 +2441,19 @@ fn read_early_node(
         "effect_preset" => require_parameter(&node, "preset_id", path)?,
         "gain" => {}
         "mix_matrix" => require_parameter(&node, "matrix", path)?,
+        "biquad" => {
+            require_parameter(&node, "kind", path)?;
+        }
+        "compressor" => {
+            for name in ["ratio", "attack", "release"] {
+                require_parameter(&node, name, path)?;
+            }
+        }
+        "limiter" => {
+            for name in ["ceiling_dbfs", "release"] {
+                require_parameter(&node, name, path)?;
+            }
+        }
         other => {
             return Err(EarlyProjectReadError::new(
                 &format!("{path}.op"),
@@ -2447,7 +2464,18 @@ fn read_early_node(
     if let Some(inputs_id) = optional(document, id, "inputs") {
         let inputs = object(document, inputs_id, &format!("{path}.inputs"))?;
         for input in inputs {
-            if input.key != "audio"
+            let valid_input = match operation.as_str() {
+                "biquad" => matches!(
+                    input.key.as_ref(),
+                    "audio" | "frequency_hz" | "q" | "gain_db" | "slope"
+                ),
+                "compressor" => matches!(
+                    input.key.as_ref(),
+                    "audio" | "sidechain" | "threshold_dbfs" | "makeup_db"
+                ),
+                _ => input.key == "audio",
+            };
+            if !valid_input
                 || matches!(
                     operation.as_str(),
                     "sine" | "harmonic_stack" | "source_preset" | "gm_instrument" | "gm_percussion"
@@ -2489,11 +2517,16 @@ fn read_early_node(
                     .collect::<Result<Vec<_>, _>>()?;
                 crate::model::PrimitiveInputBinding::Multiple(bindings)
             } else {
-                crate::model::PrimitiveInputBinding::Single(read_node_output_binding(
-                    document,
-                    input.value,
-                    &format!("{path}.inputs.audio"),
-                )?)
+                let input_path = format!("{path}.inputs.{}", input.key);
+                let binding = if matches!(operation.as_str(), "biquad" | "compressor")
+                    && input.key != "audio"
+                    && input.key != "sidechain"
+                {
+                    read_control_input_binding(document, input.value, &input_path)?
+                } else {
+                    read_node_output_binding(document, input.value, &input_path)?
+                };
+                crate::model::PrimitiveInputBinding::Single(binding)
             };
             node.inputs.insert(input_id, binding);
         }
@@ -2533,6 +2566,12 @@ fn read_early_parameter(
         "effect_preset" => parameter == "preset_id",
         "gain" => parameter == "gain",
         "mix_matrix" => parameter == "matrix",
+        "biquad" => matches!(parameter, "kind"),
+        "compressor" => matches!(
+            parameter,
+            "ratio" | "attack" | "release" | "knee" | "lookahead" | "external_sidechain"
+        ),
+        "limiter" => matches!(parameter, "ceiling_dbfs" | "lookahead" | "release"),
         _ => false,
     };
     if !allowed {
@@ -2558,6 +2597,7 @@ fn read_early_parameter(
             || (operation == "gm_percussion"
                 && !matches!(parameter, "note_number" | "velocity" | "frames"))
             || operation == "effect_preset"
+            || matches!(operation, "biquad" | "compressor" | "limiter")
         {
             return Err(EarlyProjectReadError::new(
                 path,
@@ -2586,6 +2626,7 @@ fn read_early_parameter(
             || (operation == "gm_percussion"
                 && !matches!(parameter, "note_number" | "velocity" | "frames"))
             || operation == "effect_preset"
+            || matches!(operation, "biquad" | "compressor" | "limiter")
         {
             return Err(EarlyProjectReadError::new(
                 path,
@@ -2635,6 +2676,23 @@ fn read_early_parameter(
         ("gm_percussion", "note_number") => {
             TypedLiteral::U32(u32_number(document, value_id, &format!("{path}.value"))?)
         }
+        ("compressor", "attack" | "release" | "lookahead")
+        | ("limiter", "release" | "lookahead") => {
+            let text = string(document, value_id, &format!("{path}.value"))?;
+            TypedLiteral::FrameCount(
+                parse_u64_decimal(&text)
+                    .map_err(|e| EarlyProjectReadError::new(&format!("{path}.value"), e))?,
+            )
+        }
+        ("compressor", "external_sidechain") => {
+            TypedLiteral::Bool(boolean(document, value_id, &format!("{path}.value"))?)
+        }
+        ("biquad", "kind") => {
+            TypedLiteral::Enum(string(document, value_id, &format!("{path}.value"))?.to_owned())
+        }
+        ("compressor", "knee") => TypedLiteral::Builtin(BuiltinValue::CompressorKnee(
+            read_compressor_knee(document, value_id, &format!("{path}.value"))?,
+        )),
         ("source_preset" | "effect_preset", "preset_id") => {
             TypedLiteral::String(string(document, value_id, &format!("{path}.value"))?.to_owned())
         }
@@ -2715,6 +2773,82 @@ fn read_node_output_binding(
         node: parse_id(&node, &format!("{path}.node"))?,
         port: parse_id(&port, &format!("{path}.port"))?,
     }))
+}
+
+fn read_control_input_binding(
+    document: &JsonDocument<'_>,
+    id: JsonNodeId,
+    path: &str,
+) -> Result<SignalBinding, EarlyProjectReadError> {
+    fields(document, id, path, &["kind", "value"])?;
+    if string(
+        document,
+        required(document, id, "kind", path)?,
+        &format!("{path}.kind"),
+    )? != "constant"
+    {
+        return Err(EarlyProjectReadError::new(
+            path,
+            "only constant Control bindings are supported for these Operation inputs",
+        ));
+    }
+    let value = required(document, id, "value", path)?;
+    fields(
+        document,
+        value,
+        &format!("{path}.value"),
+        &["kind", "value"],
+    )?;
+    if string(
+        document,
+        required(document, value, "kind", path)?,
+        &format!("{path}.value.kind"),
+    )? != "literal"
+    {
+        return Err(EarlyProjectReadError::new(
+            path,
+            "Control constant value must be an f64 literal",
+        ));
+    }
+    let number = f64_number(
+        document,
+        required(document, value, "value", path)?,
+        &format!("{path}.value.value"),
+    )?;
+    Ok(SignalBinding::Constant(StaticBinding::Literal(
+        LiteralValue::Typed(TypedLiteral::F64(number)),
+    )))
+}
+
+fn read_compressor_knee(
+    document: &JsonDocument<'_>,
+    id: JsonNodeId,
+    path: &str,
+) -> Result<CompressorKnee, EarlyProjectReadError> {
+    let kind = string(
+        document,
+        required(document, id, "kind", path)?,
+        &format!("{path}.kind"),
+    )?;
+    match kind.as_str() {
+        "hard" => {
+            fields(document, id, path, &["kind"])?;
+            Ok(CompressorKnee::Hard)
+        }
+        "soft" => {
+            fields(document, id, path, &["kind", "width_db"])?;
+            let width_db = f64_number(
+                document,
+                required(document, id, "width_db", path)?,
+                &format!("{path}.width_db"),
+            )?;
+            Ok(CompressorKnee::Soft { width_db })
+        }
+        _ => Err(EarlyProjectReadError::new(
+            path,
+            "compressor_knee kind must be `hard` or `soft`",
+        )),
+    }
 }
 
 fn read_audio_output(
@@ -2872,6 +3006,21 @@ fn string(
     {
         JsonValue::String(value) => Ok(value.to_string()),
         _ => Err(EarlyProjectReadError::new(path, "expected a string")),
+    }
+}
+
+fn boolean(
+    document: &JsonDocument<'_>,
+    id: JsonNodeId,
+    path: &str,
+) -> Result<bool, EarlyProjectReadError> {
+    match &document
+        .node(id)
+        .ok_or_else(|| EarlyProjectReadError::new(path, "invalid JSON node"))?
+        .value
+    {
+        JsonValue::Bool(value) => Ok(*value),
+        _ => Err(EarlyProjectReadError::new(path, "expected a boolean")),
     }
 }
 
