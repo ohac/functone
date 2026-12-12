@@ -583,8 +583,22 @@ nix run . -- info examples/early_cli/tempo_map_one_shot_project.wav --stats --js
 ```
 
 See [MP3a Tempo Map usage and constraints](docs/EARLY_CLI.md#mp3a-tempo-maps).
-Tempo Ramp, Swing, Note Amplitude Ramp, and multiple independently selected
-Tempo Maps remain unsupported.
+Continuous Tempo Ramp and multiple independently selected Tempo Maps remain
+unsupported.
+
+MP3b adds per-Sequence-Instance eighth/sixteenth-note Swing and a continuous
+linear Note Amplitude Ramp across all repeats. Both transforms also apply to
+one-shot Sample placement while preserving the source sample playback length.
+The example combines a swung GM drum part, hashed cymbal samples, an amplitude
+ramp and tempo changes:
+
+```sh
+nix run . -- project validate examples/early_cli/mp3b_swing_amplitude_ramp_project.json --json
+nix run . -- project render examples/early_cli/mp3b_swing_amplitude_ramp_project.json
+nix run . -- info examples/early_cli/mp3b_swing_amplitude_ramp_project.wav --stats --json
+```
+
+See [MP3b Swing and Amplitude Ramp syntax](docs/EARLY_CLI.md#mp3b-swing-and-note-amplitude-ramp).
 
 ### DSP preset catalog and Project support
 

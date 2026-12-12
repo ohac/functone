@@ -10,15 +10,15 @@ use crate::{
         value::{JsonDocument, JsonMember, JsonNodeId, JsonValue},
     },
     model::{
-        AssetDefinition, AssetId, AssetPath, AudioAssetFormat, BuiltinValue, CompressorKnee,
-        FileHash, GraphDefinition, GraphId, LiteralValue, NodeId, NodeOutputRef, NoteEvent,
-        NoteEventId, NoteField, OperationId, OutputPortDefinition, OutputPortId,
+        AmplitudeRamp, AssetDefinition, AssetId, AssetPath, AudioAssetFormat, BuiltinValue,
+        CompressorKnee, FileHash, GraphDefinition, GraphId, LiteralValue, NodeId, NodeOutputRef,
+        NoteEvent, NoteEventId, NoteField, OperationId, OutputPortDefinition, OutputPortId,
         ParameterDefinition, ParameterId, ParameterType, Pitch, PortType, PrimitiveNodeDefinition,
         ProjectDefaults, ProjectMetadata, ProjectSettings, Ratio, SampleRendererDefinition,
         SequenceDefinition, SequenceId, SequenceInstance, SequenceInstanceId,
-        SequenceRendererDefinition, SequenceRendererMode, SignalBinding, StaticBinding,
-        TempoChange, TempoMapDefinition, TempoMapId, TuningDefinition, TuningId, TuningScale,
-        TypedLiteral, VoiceDefinition,
+        SequenceRendererDefinition, SequenceRendererMode, SignalBinding, StaticBinding, Swing,
+        SwingSubdivision, TempoChange, TempoMapDefinition, TempoMapId, TuningDefinition, TuningId,
+        TuningScale, TypedLiteral, VoiceDefinition,
     },
     parse_i64_decimal, parse_rational, parse_u64_decimal,
     types::{FiniteF64, LogicalId},
@@ -1375,6 +1375,8 @@ fn read_early_sequence(
                 "time_scale",
                 "amplitude_scale",
                 "repeat",
+                "swing",
+                "amplitude_ramp",
             ],
         )?;
         let id = parse_id::<SequenceInstanceId>(
@@ -1425,6 +1427,18 @@ fn read_early_sequence(
             .map(|value| u32_number(document, value, &format!("{instance_path}.repeat")))
             .transpose()?
             .unwrap_or(SequenceInstance::DEFAULT_REPEAT);
+        let swing = optional(document, *instance_id, "swing")
+            .map(|value| read_early_swing(document, value, &format!("{instance_path}.swing")))
+            .transpose()?;
+        let amplitude_ramp = optional(document, *instance_id, "amplitude_ramp")
+            .map(|value| {
+                read_early_amplitude_ramp(
+                    document,
+                    value,
+                    &format!("{instance_path}.amplitude_ramp"),
+                )
+            })
+            .transpose()?;
         if start.numerator() < 0 || time_scale.numerator() <= 0 || repeat == 0 {
             return Err(EarlyProjectReadError::new(
                 &instance_path,
@@ -1445,9 +1459,70 @@ fn read_early_sequence(
             time_scale,
             amplitude_scale,
             repeat,
+            swing,
+            amplitude_ramp,
         });
     }
     Ok(sequence)
+}
+
+fn read_early_swing(
+    document: &JsonDocument<'_>,
+    id: JsonNodeId,
+    path: &str,
+) -> Result<Swing, EarlyProjectReadError> {
+    fields(document, id, path, &["subdivision", "ratio"])?;
+    let subdivision = match string(
+        document,
+        required(document, id, "subdivision", path)?,
+        &format!("{path}.subdivision"),
+    )?
+    .as_str()
+    {
+        "eighth" => SwingSubdivision::Eighth,
+        "sixteenth" => SwingSubdivision::Sixteenth,
+        other => {
+            return Err(EarlyProjectReadError::new(
+                &format!("{path}.subdivision"),
+                format!("unsupported Swing subdivision `{other}`"),
+            ));
+        }
+    };
+    let ratio = rational_string(
+        document,
+        required(document, id, "ratio", path)?,
+        &format!("{path}.ratio"),
+    )?;
+    if ratio.cmp_checked(Rational::new(1, 2).expect("nonzero denominator"))
+        == std::cmp::Ordering::Less
+        || ratio.cmp_checked(Rational::one()) != std::cmp::Ordering::Less
+    {
+        return Err(EarlyProjectReadError::new(
+            &format!("{path}.ratio"),
+            "Swing ratio must satisfy 1/2 <= ratio < 1",
+        ));
+    }
+    Ok(Swing { subdivision, ratio })
+}
+
+fn read_early_amplitude_ramp(
+    document: &JsonDocument<'_>,
+    id: JsonNodeId,
+    path: &str,
+) -> Result<AmplitudeRamp, EarlyProjectReadError> {
+    fields(document, id, path, &["start", "end"])?;
+    Ok(AmplitudeRamp {
+        start: f64_number(
+            document,
+            required(document, id, "start", path)?,
+            &format!("{path}.start"),
+        )?,
+        end: f64_number(
+            document,
+            required(document, id, "end", path)?,
+            &format!("{path}.end"),
+        )?,
+    })
 }
 
 fn read_early_pitch(

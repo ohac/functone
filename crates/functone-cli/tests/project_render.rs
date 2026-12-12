@@ -220,6 +220,270 @@ fn one_shot_wav_assets_are_project_relative_repeatable_and_hash_checked() {
 }
 
 #[test]
+fn swing_and_amplitude_ramp_transform_repeated_sample_placements() {
+    let (root, project, output) = sample_fixture_paths();
+    // Keep the sample renderer as the output so each sample's peak can be
+    // measured independently of the GM drum renderer in the example.
+    let sample_only = MP2D_ONE_SHOT_FIXTURE.replace(
+        "\"node\": \"drum_and_sample_mix\"",
+        "\"node\": \"cymbal_samples\"",
+    );
+    let straight = sample_only.replace(
+        "\"repeat\": 2 }",
+        "\"repeat\": 2, \"swing\": { \"subdivision\": \"eighth\", \"ratio\": \"1/2\" } }",
+    );
+    fs::write(&project, &sample_only).unwrap();
+    let baseline = run(&project, &output);
+    assert!(
+        baseline.status.success(),
+        "{}",
+        String::from_utf8_lossy(&baseline.stderr)
+    );
+    let baseline_wav = fs::read(&output).unwrap();
+    assert_eq!(inspect_wav(&baseline_wav).unwrap().frames, 192_000);
+
+    fs::write(&project, straight).unwrap();
+    let straight_render = run(&project, &output);
+    assert!(
+        straight_render.status.success(),
+        "{}",
+        String::from_utf8_lossy(&straight_render.stderr)
+    );
+    assert_eq!(fs::read(&output).unwrap(), baseline_wav);
+
+    let swung = sample_only.replace(
+        "\"repeat\": 2 }",
+        "\"repeat\": 2, \"swing\": { \"subdivision\": \"eighth\", \"ratio\": \"2/3\" } }",
+    );
+    fs::write(&project, &swung).unwrap();
+    let validation = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args(["project", "validate", project.to_str().unwrap(), "--json"])
+        .output()
+        .unwrap();
+    assert!(
+        validation.status.success(),
+        "{}",
+        String::from_utf8_lossy(&validation.stderr)
+    );
+    assert!(String::from_utf8_lossy(&validation.stdout).contains("\"output_frames\":192000"));
+    let rendered = run(&project, &output);
+    assert!(
+        rendered.status.success(),
+        "{}",
+        String::from_utf8_lossy(&rendered.stderr)
+    );
+    let (swung_audio, _, _) = decode_wav(&fs::read(&output).unwrap()).unwrap();
+    let channel = swung_audio.channel(0).unwrap();
+    for start in [16_000, 64_000, 112_000, 160_000] {
+        assert!(
+            channel[start..start + 4_000]
+                .iter()
+                .any(|sample| *sample != Sample::SILENCE)
+        );
+    }
+    for start in [12_000, 60_000, 108_000, 156_000] {
+        assert!(
+            channel[start..start + 4_000]
+                .iter()
+                .all(|sample| *sample == Sample::SILENCE)
+        );
+    }
+    let tempo_swung = swung
+        .replace(
+            "\"length\": \"8/1\", \"notes\": [], \"instances\": [",
+            "\"length\": \"16/1\", \"notes\": [], \"instances\": [",
+        )
+        .replace("\"repeat\": 2, \"swing\"", "\"repeat\": 4, \"swing\"")
+        .replace(
+            r#""base_bpm": "120/1", "changes": []"#,
+            r#""base_bpm": "120/1", "changes": [
+          { "at": "4/1", "bpm": "144/1" },
+          { "at": "8/1", "bpm": "96/1" },
+          { "at": "12/1", "bpm": "80/1" },
+          { "at": "14/1", "bpm": "60/1" }
+        ]"#,
+        );
+    fs::write(&project, &tempo_swung).unwrap();
+    let rendered_tempo_swing = run(&project, &output);
+    assert!(
+        rendered_tempo_swing.status.success(),
+        "{}",
+        String::from_utf8_lossy(&rendered_tempo_swing.stderr)
+    );
+    let (tempo_swung_audio, _, _) = decode_wav(&fs::read(&output).unwrap()).unwrap();
+    assert_eq!(tempo_swung_audio.frame_count(), 464_000);
+    let tempo_swung_channel = tempo_swung_audio.channel(0).unwrap();
+    for start in [
+        16_000, 64_000, 109_333, 149_333, 196_000, 256_000, 320_000, 400_000,
+    ] {
+        assert!(
+            tempo_swung_channel[start..start + 9_600]
+                .iter()
+                .any(|sample| *sample != Sample::SILENCE),
+            "expected swung Sample at frame {start}"
+        );
+    }
+    let note_at_sample_beat = tempo_swung
+        .replace(
+            "\"id\": \"hat\", \"start\": \"1/1\"",
+            "\"id\": \"hat\", \"start\": \"1/2\"",
+        )
+        .replace("\"node\": \"cymbal_samples\"", "\"node\": \"gm_drums\"");
+    fs::write(&project, note_at_sample_beat).unwrap();
+    let note_render = run(&project, &output);
+    assert!(
+        note_render.status.success(),
+        "{}",
+        String::from_utf8_lossy(&note_render.stderr)
+    );
+    let (note_audio, _, _) = decode_wav(&fs::read(&output).unwrap()).unwrap();
+    assert!(
+        note_audio.channel(0).unwrap()[16_000..16_100]
+            .iter()
+            .any(|sample| *sample != Sample::SILENCE)
+    );
+    let straight_with_tempo = tempo_swung.replace(
+        ", \"swing\": { \"subdivision\": \"eighth\", \"ratio\": \"2/3\" }",
+        "",
+    );
+    fs::write(&project, &straight_with_tempo).unwrap();
+    let straight_tempo_render = run(&project, &output);
+    assert!(
+        straight_tempo_render.status.success(),
+        "{}",
+        String::from_utf8_lossy(&straight_tempo_render.stderr)
+    );
+    let (straight_tempo_audio, _, _) = decode_wav(&fs::read(&output).unwrap()).unwrap();
+    let tempo_ramped = tempo_swung.replace(
+        "\"ratio\": \"2/3\" } }",
+        "\"ratio\": \"2/3\" }, \"amplitude_ramp\": { \"start\": 0.35, \"end\": 0.9 } }",
+    );
+    fs::write(&project, &tempo_ramped).unwrap();
+    let tempo_ramped_render = run(&project, &output);
+    assert!(
+        tempo_ramped_render.status.success(),
+        "{}",
+        String::from_utf8_lossy(&tempo_ramped_render.stderr)
+    );
+    let (tempo_ramped_audio, _, _) = decode_wav(&fs::read(&output).unwrap()).unwrap();
+    for (start, base_start, expected) in [
+        (16_000, 12_000, 0.372_916_666_666_666_7),
+        (64_000, 60_000, 0.441_666_666_666_666_65),
+        (109_333, 106_000, 0.510_416_666_666_666_6),
+        (149_333, 146_000, 0.579_166_666_666_666_7),
+        (196_000, 191_000, 0.647_916_666_666_666_7),
+        (256_000, 251_000, 0.716_666_666_666_666_7),
+        (320_000, 314_000, 0.785_416_666_666_666_7),
+        (400_000, 392_000, 0.854_166_666_666_666_6),
+    ] {
+        let peak = |audio: &functone_core::AudioBuffer, onset| {
+            audio.channel(0).unwrap()[onset..onset + 9_600]
+                .iter()
+                .map(|sample| sample.to_f64().abs())
+                .fold(0.0_f64, f64::max)
+        };
+        let ratio = peak(&tempo_ramped_audio, start) / peak(&straight_tempo_audio, base_start);
+        assert!(
+            (ratio - expected).abs() < 0.000_01,
+            "expected swung ramp {expected} at frame {start}, got {ratio}"
+        );
+    }
+
+    let ramped = sample_only.replace(
+        "\"repeat\": 2 }",
+        "\"repeat\": 2, \"amplitude_ramp\": { \"start\": 0.3, \"end\": 1.0 } }",
+    );
+    fs::write(&project, &sample_only).unwrap();
+    let base_render = run(&project, &output);
+    assert!(
+        base_render.status.success(),
+        "{}",
+        String::from_utf8_lossy(&base_render.stderr)
+    );
+    let (base_audio, _, _) = decode_wav(&fs::read(&output).unwrap()).unwrap();
+    fs::write(&project, &ramped).unwrap();
+    let ramp_render = run(&project, &output);
+    assert!(
+        ramp_render.status.success(),
+        "{}",
+        String::from_utf8_lossy(&ramp_render.stderr)
+    );
+    let (ramp_audio, _, _) = decode_wav(&fs::read(&output).unwrap()).unwrap();
+    for (start, expected) in [
+        (12_000, 0.34375),
+        (60_000, 0.51875),
+        (108_000, 0.69375),
+        (156_000, 0.86875),
+    ] {
+        let peak = |audio: &functone_core::AudioBuffer| {
+            audio.channel(0).unwrap()[start..start + 9_600]
+                .iter()
+                .map(|sample| sample.to_f64().abs())
+                .fold(0.0_f64, f64::max)
+        };
+        let ratio = peak(&ramp_audio) / peak(&base_audio);
+        assert!(
+            (ratio - expected).abs() < 0.000_01,
+            "expected {expected}, got {ratio}"
+        );
+    }
+    let repeated = run(&project, &output);
+    assert!(
+        repeated.status.success(),
+        "{}",
+        String::from_utf8_lossy(&repeated.stderr)
+    );
+    let repeated_wav = fs::read(&output).unwrap();
+    fs::write(&project, &ramped).unwrap();
+    let again = run(&project, &output);
+    assert!(
+        again.status.success(),
+        "{}",
+        String::from_utf8_lossy(&again.stderr)
+    );
+    assert_eq!(fs::read(&output).unwrap(), repeated_wav);
+    for invalid in [
+        sample_only.replace(
+            "\"repeat\": 2 }",
+            "\"repeat\": 2, \"swing\": { \"subdivision\": \"eighth\", \"ratio\": \"1/3\" } }",
+        ),
+        sample_only.replace(
+            "\"repeat\": 2 }",
+            "\"repeat\": 2, \"swing\": { \"subdivision\": \"sextuplet\", \"ratio\": \"2/3\" } }",
+        ),
+        sample_only.replace(
+            "\"repeat\": 2 }",
+            "\"repeat\": 2, \"swing\": { \"subdivision\": \"eighth\", \"ratio\": 0.666 } }",
+        ),
+        sample_only.replace(
+            "\"repeat\": 2 }",
+            "\"repeat\": 2, \"amplitude_ramp\": { \"start\": 1e999, \"end\": 1.0 } }",
+        ),
+        sample_only.replace(
+            "\"repeat\": 2 }",
+            "\"repeat\": 2, \"amplitude_ramp\": { \"start\": \"0.3\", \"end\": 1.0 } }",
+        ),
+        sample_only
+            .replace(
+                "\"repeat\": 2 }",
+                "\"repeat\": 2, \"amplitude_ramp\": { \"start\": 1e308, \"end\": 1e308 } }",
+            )
+            .replace(
+                "\"repeat\": 2, \"amplitude_ramp\"",
+                "\"repeat\": 2, \"amplitude_scale\": 2.0, \"amplitude_ramp\"",
+            ),
+    ] {
+        fs::write(&project, invalid).unwrap();
+        let sentinel = b"preserve output on MP3b errors";
+        fs::write(&output, sentinel).unwrap();
+        let failed = run(&project, &output);
+        assert!(!failed.status.success());
+        assert_eq!(fs::read(&output).unwrap(), sentinel);
+    }
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn one_shot_sample_renderer_preserves_stereo_and_full_asset_extent() {
     use sha2::{Digest, Sha256};
 

@@ -136,7 +136,7 @@ advance H.3g.8b.2 Step 3 (not started), F-H3G8A-01 (Open), H.3g, H.3, or M5.1
 | MP2c | Basic Oscillator Integration | S–M | Complete |
 | MP2d | One-shot Sample Integration | S–M | Complete |
 | MP3a | Tempo Map Integration | S–M | Complete |
-| MP3b | Swing / Note Amplitude Ramp | — | Planned |
+| MP3b | Swing / Note Amplitude Ramp | M | Complete |
 | MP4 | Project Authoring (note names, Pan/Gain syntax, machine-readable catalogs) | M | Planned |
 | MP5 | Rendering Efficiency | M (provisional) | Deferred |
 
@@ -305,14 +305,38 @@ fixture took 18.154 s and retained the MP0 WAV SHA-256
 `4f84198c26700403da0e654e787327372d0ff4968e82f800ed06a25fe0b47fb3`. The
 MP2a–MP3a 32-bar observations are MP2a 18.12 s, MP2b 18.220 s, MP2c 18.110 s,
 MP2d 18.238 s, and MP3a 18.154 s. Each is a single observation, not evidence
-of performance change. Tempo Ramp, Swing and Note Amplitude Ramp remain MP3b
-work.
+of performance change. The MP2d completion report separately recorded
+18.335 s; that original observation and the later MP3a comparison's 18.238 s
+are both retained as separate runs, with no basis to replace one with the
+other.
+
+MP3b adds the optional Sequence Instance fields `swing` and
+`amplitude_ramp`. Swing uses exact Rational piecewise-linear eighth- or
+sixteenth-note pairing (`ratio` in [1/2, 1)), applied after repeat/time-scale
+expansion and before Tempo Map frame conversion. Note starts, Duration/Gate
+endpoints and Sample onsets share the map; nested non-straight Swing is
+rejected. The amplitude ramp is a finite linear multiplier over the full
+repeated instance span, sampled at each swung Note or Sample onset and
+composed with the existing amplitude scaling. It changes neither Note Gate
+nor Sample playback length. Preflight and render use the same expansion path.
+The runnable `examples/early_cli/mp3b_swing_amplitude_ramp_project.json`
+combines swung GM drums and hashed cymbal samples with a crescendo and stepped
+Tempo Map; CLI tests verify exact Rational positions, unchanged straight
+output, repeat-wide ramp values, deterministic output and output-file
+protection. Its Nix Release WAV is 464,000 Mono PCM24 frames, SHA-256
+`9de3539c0f02abdd200e3eb1a858ecc7bccc2960bae721e39ef38a7da520f346`, with
+Peak -5.11932923 dBFS, RMS -28.75619824 dBFS and zero full-scale samples. The
+unchanged 32-bar Jazz Nix Release render took 18.261 s and retained WAV
+SHA-256 `4f84198c26700403da0e654e787327372d0ff4968e82f800ed06a25fe0b47fb3`.
+That is one observation, not evidence of a performance change. MP3 overall is
+complete. Continuous Tempo Ramp, Humanize, automation envelopes and nested
+non-straight Swing remain unsupported.
 
 ### Reclassification of the former H/M5 plan
 
 - Completed H.1, H.2, and completed H.3 model increments remain completed as
-  recorded. H.3g.8b.2 Step 2 remains implemented; Step 3 is paused and does
-  not block E1. F-H3G8A-01 remains Open pending the detailed allocation
+  recorded. H.3g.8b.2 Step 2 remains implemented; Step 3 is not started and
+  does not block E1. F-H3G8A-01 remains Open pending the detailed allocation
   verification that belongs to that work; neither blocks E1/E2.
 - Remaining H.3 model integration, full Reader/Serializer, broad validation,
   Schema generation, complete Catalog execution mappings, Target/Export
@@ -629,8 +653,8 @@ new formal roadmap milestones:
        candidates, workloads and runner; 8c measures Native/WASI; 8d agrees an
        evidence-based layout decision; 8e applies and remeasures the Production
        change. See `H3G_BOUNDARY_REVIEW.md` and `H3G_MODEL_LAYOUT.md`.
-       H.3g.8b.2 Step 3 Allocation Verification is paused under the approved
-       E0 priority; it is not a prerequisite for the Early CLI.
+       H.3g.8b.2 Step 3 Allocation Verification is not started under the
+       approved E0 priority; it is not a prerequisite for the Early CLI.
      - H.3g.9 — Integration and Completion: exercises the public API, performs
        final review and records H.3g completion.
    - H.3h — Target and Export Definitions.

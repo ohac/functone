@@ -15,9 +15,10 @@ use functone_dsp::{
 use functone_project::{
     FiniteF64, JsonLimits,
     model::{
-        AssetId, GraphDefinition, LiteralValue, NodeDefinition, NodeId, NodeOutputRef,
-        NoteEvent as ProjectNoteEvent, NoteField, ParameterId, Pitch as ProjectPitch,
-        PrimitiveInputBinding, SequenceId, SignalBinding, StaticBinding, TypedLiteral,
+        AmplitudeRamp, AssetId, GraphDefinition, LiteralValue, NodeDefinition, NodeId,
+        NodeOutputRef, NoteEvent as ProjectNoteEvent, NoteField, ParameterId,
+        Pitch as ProjectPitch, PrimitiveInputBinding, SequenceId, SignalBinding, StaticBinding,
+        Swing, SwingSubdivision, TypedLiteral,
     },
     reader::{
         EarlySequenceCompositionProject, EarlySequenceEnvelope,
@@ -58,11 +59,35 @@ struct ExpandedSample {
     amplitude_scale: f64,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 struct SampleTransform {
     offset: Rational,
     scale: Rational,
     amplitude_scale: f64,
+    swing: Option<SwingTransform>,
+    amplitude_ramps: Vec<AmplitudeRampTransform>,
+}
+
+#[derive(Clone, Copy)]
+struct SwingTransform {
+    origin: Rational,
+    scale: Rational,
+    subdivision: SwingSubdivision,
+    ratio: Rational,
+}
+
+#[derive(Clone, Copy)]
+struct AmplitudeRampTransform {
+    origin: Rational,
+    scale: Rational,
+    span: Rational,
+    start: f64,
+    end: f64,
+}
+
+enum AmplitudeTransform {
+    Scale(f64),
+    Ramp(AmplitudeRampTransform),
 }
 
 struct SampleRendererPlan {
@@ -617,6 +642,144 @@ pub(crate) fn render_project(
         .map_err(|error| format!("WAV encoding failed: {error:?}"))
 }
 
+fn instance_swing_context(
+    inherited: Option<SwingTransform>,
+    swing: Option<Swing>,
+    origin: Rational,
+    scale: Rational,
+) -> Result<Option<SwingTransform>, String> {
+    let Some(swing) = swing else {
+        return Ok(inherited);
+    };
+    let straight = Rational::new(1, 2).expect("nonzero denominator");
+    if swing.ratio.cmp_checked(straight).is_lt() || swing.ratio.cmp_checked(Rational::one()).is_ge()
+    {
+        return Err("Swing ratio must satisfy 1/2 <= ratio < 1".into());
+    }
+    if swing.ratio == straight {
+        return Ok(inherited);
+    }
+    if inherited.is_some() {
+        return Err("nested non-straight Swing transforms are unsupported".into());
+    }
+    Ok(Some(SwingTransform {
+        origin,
+        scale,
+        subdivision: swing.subdivision,
+        ratio: swing.ratio,
+    }))
+}
+
+fn swing_pair_length(subdivision: SwingSubdivision) -> Rational {
+    match subdivision {
+        SwingSubdivision::Eighth => Rational::one(),
+        SwingSubdivision::Sixteenth => Rational::new(1, 2).expect("nonzero denominator"),
+    }
+}
+
+fn swing_local_position(position: Rational, swing: SwingTransform) -> Result<Rational, String> {
+    let pair = swing_pair_length(swing.subdivision);
+    let pair_position = position
+        .checked_div(pair)
+        .map_err(|error| format!("Swing pair position overflow: {error}"))?;
+    let denominator = pair_position.denominator() as i128;
+    let index = (pair_position.numerator() as i128).div_euclid(denominator);
+    let pair_index = i64::try_from(index).map_err(|_| "Swing pair index overflow")?;
+    let pair_start = pair
+        .checked_mul(Rational::new(pair_index, 1).map_err(|e| format!("Swing index: {e}"))?)
+        .map_err(|error| format!("Swing pair start overflow: {error}"))?;
+    let within = position
+        .checked_sub(pair_start)
+        .map_err(|error| format!("Swing subdivision position overflow: {error}"))?;
+    let half = pair
+        .checked_div(Rational::new(2, 1).expect("nonzero denominator"))
+        .map_err(|error| format!("Swing subdivision overflow: {error}"))?;
+    let twice = Rational::new(2, 1).expect("nonzero denominator");
+    let mapped = if within.cmp_checked(half).is_le() {
+        within
+            .checked_mul(twice)
+            .and_then(|value| value.checked_mul(swing.ratio))
+    } else {
+        let first = pair
+            .checked_mul(swing.ratio)
+            .map_err(|error| format!("Swing ratio multiplication overflow: {error}"))?;
+        let second_ratio = Rational::one()
+            .checked_sub(swing.ratio)
+            .map_err(|error| format!("Swing ratio subtraction overflow: {error}"))?;
+        within
+            .checked_sub(half)
+            .and_then(|value| value.checked_mul(twice))
+            .and_then(|value| value.checked_mul(second_ratio))
+            .and_then(|value| value.checked_add(first))
+    }
+    .map_err(|error| format!("Swing time mapping overflow: {error}"))?;
+    pair_start
+        .checked_add(mapped)
+        .map_err(|error| format!("Swing mapped position overflow: {error}"))
+}
+
+fn map_swing_position(
+    position: Rational,
+    swing: Option<SwingTransform>,
+) -> Result<Rational, String> {
+    let Some(swing) = swing else {
+        return Ok(position);
+    };
+    let local = position
+        .checked_sub(swing.origin)
+        .and_then(|value| value.checked_div(swing.scale))
+        .map_err(|error| format!("Swing local position overflow: {error}"))?;
+    swing_local_position(local, swing)?
+        .checked_mul(swing.scale)
+        .and_then(|value| value.checked_add(swing.origin))
+        .map_err(|error| format!("Swing transformed position overflow: {error}"))
+}
+
+fn amplitude_ramp_value(ramp: AmplitudeRampTransform, position: Rational) -> Result<f64, String> {
+    if ramp.span.numerator() <= 0 {
+        return Err("Amplitude Ramp requires a positive repeated Sequence extent".into());
+    }
+    let local = position
+        .checked_sub(ramp.origin)
+        .and_then(|value| value.checked_div(ramp.scale))
+        .map_err(|error| format!("Amplitude Ramp position overflow: {error}"))?;
+    let local = if local.numerator() < 0 {
+        Rational::zero()
+    } else if local.cmp_checked(ramp.span).is_gt() {
+        ramp.span
+    } else {
+        local
+    };
+    let progress = local
+        .checked_div(ramp.span)
+        .map_err(|error| format!("Amplitude Ramp progress overflow: {error}"))?;
+    let t = progress.numerator() as f64 / progress.denominator() as f64;
+    let value = ramp.start * (1.0 - t) + ramp.end * t;
+    if value.is_finite() {
+        Ok(value)
+    } else {
+        Err("Amplitude Ramp interpolation is not finite".into())
+    }
+}
+
+fn apply_amplitude_transforms(
+    mut amplitude: f64,
+    transforms: &[AmplitudeTransform],
+    position: Rational,
+) -> Result<f64, String> {
+    for transform in transforms.iter().rev() {
+        let scale = match transform {
+            AmplitudeTransform::Scale(scale) => *scale,
+            AmplitudeTransform::Ramp(ramp) => amplitude_ramp_value(*ramp, position)?,
+        };
+        amplitude *= scale;
+        if !amplitude.is_finite() {
+            return Err("Sequence amplitude transform is not finite".into());
+        }
+    }
+    Ok(amplitude)
+}
+
 fn expand_sequence(
     project: &EarlySequenceCompositionProject,
     root: &SequenceId,
@@ -629,6 +792,7 @@ fn expand_sequence(
         offset: Rational,
         scale: Rational,
         transpose: i64,
+        swing: Option<SwingTransform>,
     }
     #[derive(Clone, Copy)]
     struct NoteBudget {
@@ -641,7 +805,7 @@ fn expand_sequence(
         project: &EarlySequenceCompositionProject,
         id: &SequenceId,
         transform: Transform,
-        amplitude_scales: &mut Vec<f64>,
+        amplitude_transforms: &mut Vec<AmplitudeTransform>,
         stack: &mut Vec<SequenceId>,
         output: &mut Vec<ProjectNoteEvent>,
         budget: NoteBudget,
@@ -678,14 +842,41 @@ fn expand_sequence(
                         .map_err(|e| format!("Sequence time scale overflow: {e}"))?,
                 )
                 .map_err(|e| format!("Sequence onset overflow: {e}"))?;
-            let duration = transform
-                .scale
-                .checked_mul(note.duration)
-                .map_err(|e| format!("Sequence Duration overflow: {e}"))?;
-            let gate = transform
-                .scale
-                .checked_mul(note.gate)
-                .map_err(|e| format!("Sequence Gate overflow: {e}"))?;
+            let note_end_local = note
+                .start
+                .checked_add(note.duration)
+                .map_err(|e| format!("Sequence Note end overflow: {e}"))?;
+            let gate_end_local = note
+                .start
+                .checked_add(note.gate)
+                .map_err(|e| format!("Sequence Gate end overflow: {e}"))?;
+            let note_end = transform
+                .offset
+                .checked_add(
+                    transform
+                        .scale
+                        .checked_mul(note_end_local)
+                        .map_err(|e| format!("Sequence Duration overflow: {e}"))?,
+                )
+                .map_err(|e| format!("Sequence Duration endpoint overflow: {e}"))?;
+            let gate_end = transform
+                .offset
+                .checked_add(
+                    transform
+                        .scale
+                        .checked_mul(gate_end_local)
+                        .map_err(|e| format!("Sequence Gate overflow: {e}"))?,
+                )
+                .map_err(|e| format!("Sequence Gate endpoint overflow: {e}"))?;
+            let start = map_swing_position(start, transform.swing)?;
+            let note_end = map_swing_position(note_end, transform.swing)?;
+            let gate_end = map_swing_position(gate_end, transform.swing)?;
+            let duration = note_end
+                .checked_sub(start)
+                .map_err(|error| format!("Swing Duration overflow: {error}"))?;
+            let gate = gate_end
+                .checked_sub(start)
+                .map_err(|error| format!("Swing Gate overflow: {error}"))?;
             if start.numerator() < 0 {
                 return Err(
                     "expanded negative Note positions are outside the Early CLI output subset"
@@ -708,13 +899,8 @@ fn expand_sequence(
                     ProjectPitch::GmPercussion(number)
                 }
             };
-            let mut amplitude = note.amplitude.get();
-            for scale in amplitude_scales.iter().rev() {
-                amplitude *= scale;
-                if !amplitude.is_finite() {
-                    return Err("Sequence amplitude transform is not finite".into());
-                }
-            }
+            let amplitude =
+                apply_amplitude_transforms(note.amplitude.get(), amplitude_transforms, start)?;
             let amp = FiniteF64::new(amplitude)
                 .map_err(|_| "Sequence amplitude transform is not finite")?;
             let mut transformed = note.clone();
@@ -736,6 +922,40 @@ fn expand_sequence(
                 .scale
                 .checked_mul(instance.time_scale)
                 .map_err(|e| format!("Sequence Instance scale overflow: {e}"))?;
+            let child_origin = transform
+                .offset
+                .checked_add(
+                    transform
+                        .scale
+                        .checked_mul(instance.start)
+                        .map_err(|e| format!("Sequence Instance origin overflow: {e}"))?,
+                )
+                .map_err(|e| format!("Sequence Instance origin overflow: {e}"))?;
+            let swing_context =
+                instance_swing_context(transform.swing, instance.swing, child_origin, child_scale)?;
+            let ramp_context = if let Some(AmplitudeRamp { start, end }) = instance.amplitude_ramp {
+                let span = child
+                    .length
+                    .checked_mul(
+                        Rational::new(i64::from(instance.repeat), 1)
+                            .map_err(|e| format!("Amplitude Ramp repeat conversion failed: {e}"))?,
+                    )
+                    .map_err(|e| format!("Amplitude Ramp extent overflow: {e}"))?;
+                if span.numerator() <= 0 {
+                    return Err(
+                        "Amplitude Ramp requires a positive repeated Sequence extent".into(),
+                    );
+                }
+                Some(AmplitudeRampTransform {
+                    origin: child_origin,
+                    scale: child_scale,
+                    span,
+                    start: start.get(),
+                    end: end.get(),
+                })
+            } else {
+                None
+            };
             for repeat in 0..instance.repeat {
                 let repeat_beats = child
                     .length
@@ -762,7 +982,11 @@ fn expand_sequence(
                             .map_err(|e| format!("Sequence Instance position overflow: {e}"))?,
                     )
                     .map_err(|e| format!("Sequence Instance position overflow: {e}"))?;
-                amplitude_scales.push(instance.amplitude_scale.get());
+                if let Some(ramp) = ramp_context {
+                    amplitude_transforms.push(AmplitudeTransform::Ramp(ramp));
+                }
+                amplitude_transforms
+                    .push(AmplitudeTransform::Scale(instance.amplitude_scale.get()));
                 let result = walk(
                     project,
                     &instance.sequence,
@@ -773,13 +997,17 @@ fn expand_sequence(
                             .transpose
                             .checked_add(instance.transpose)
                             .ok_or("Sequence transpose overflow")?,
+                        swing: swing_context,
                     },
-                    amplitude_scales,
+                    amplitude_transforms,
                     stack,
                     output,
                     budget,
                 );
-                amplitude_scales.pop();
+                amplitude_transforms.pop();
+                if ramp_context.is_some() {
+                    amplitude_transforms.pop();
+                }
                 result?;
             }
         }
@@ -794,6 +1022,7 @@ fn expand_sequence(
             offset: Rational::zero(),
             scale: Rational::one(),
             transpose: 0,
+            swing: None,
         },
         &mut Vec::new(),
         &mut Vec::new(),
@@ -838,6 +1067,8 @@ fn prepare_sample_renderers(
                 offset: Rational::zero(),
                 scale: Rational::one(),
                 amplitude_scale: 1.0,
+                swing: None,
+                amplitude_ramps: Vec::new(),
             },
             &mut Vec::new(),
             &mut placements,
@@ -1015,12 +1246,20 @@ fn expand_sample_sequence(
                     .map_err(|error| format!("Sample time scale overflow: {error}"))?,
             )
             .map_err(|error| format!("Sample onset overflow: {error}"))?;
+        let start = map_swing_position(start, transform.swing)?;
         if start.numerator() < 0 {
             return Err(
                 "expanded negative Sample positions are outside the Early CLI output subset".into(),
             );
         }
-        output.push((start, placement.asset.clone(), transform.amplitude_scale));
+        let mut amplitude = transform.amplitude_scale;
+        for ramp in transform.amplitude_ramps.iter().rev() {
+            amplitude *= amplitude_ramp_value(*ramp, start)?;
+            if !amplitude.is_finite() {
+                return Err("Sequence Sample amplitude transform is not finite".into());
+            }
+        }
+        output.push((start, placement.asset.clone(), amplitude));
     }
     for instance in &sequence.instances {
         if instance.repeat == 0 || instance.time_scale.numerator() <= 0 {
@@ -1038,6 +1277,38 @@ fn expand_sample_sequence(
             .scale
             .checked_mul(instance.time_scale)
             .map_err(|error| format!("Sequence Instance scale overflow: {error}"))?;
+        let child_origin = transform
+            .offset
+            .checked_add(
+                transform
+                    .scale
+                    .checked_mul(instance.start)
+                    .map_err(|error| format!("Sequence Instance origin overflow: {error}"))?,
+            )
+            .map_err(|error| format!("Sequence Instance origin overflow: {error}"))?;
+        let swing =
+            instance_swing_context(transform.swing, instance.swing, child_origin, child_scale)?;
+        let mut amplitude_ramps = transform.amplitude_ramps.clone();
+        if let Some(AmplitudeRamp { start, end }) = instance.amplitude_ramp {
+            let span = child
+                .length
+                .checked_mul(
+                    Rational::new(i64::from(instance.repeat), 1).map_err(|error| {
+                        format!("Amplitude Ramp repeat conversion failed: {error}")
+                    })?,
+                )
+                .map_err(|error| format!("Amplitude Ramp extent overflow: {error}"))?;
+            if span.numerator() <= 0 {
+                return Err("Amplitude Ramp requires a positive repeated Sequence extent".into());
+            }
+            amplitude_ramps.push(AmplitudeRampTransform {
+                origin: child_origin,
+                scale: child_scale,
+                span,
+                start: start.get(),
+                end: end.get(),
+            });
+        }
         let child_amplitude = transform.amplitude_scale * instance.amplitude_scale.get();
         if !child_amplitude.is_finite() {
             return Err("Sequence Sample amplitude transform is not finite".into());
@@ -1075,6 +1346,8 @@ fn expand_sample_sequence(
                     offset: child_offset,
                     scale: child_scale,
                     amplitude_scale: child_amplitude,
+                    swing,
+                    amplitude_ramps: amplitude_ramps.clone(),
                 },
                 stack,
                 output,
@@ -2630,4 +2903,116 @@ fn validate_pitch_voice_compatibility(
         return Err("GM percussion Note requires a GM Percussion Voice Node".into());
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod mp3b_tests {
+    use super::*;
+
+    fn beat(numerator: i64, denominator: u64) -> Rational {
+        Rational::new(numerator, denominator).unwrap()
+    }
+
+    #[test]
+    fn swing_maps_eighth_and_sixteenth_pairs_with_exact_rationals() {
+        let eighth = SwingTransform {
+            origin: Rational::zero(),
+            scale: Rational::one(),
+            subdivision: SwingSubdivision::Eighth,
+            ratio: beat(2, 3),
+        };
+        for (input, expected) in [
+            (beat(0, 1), beat(0, 1)),
+            (beat(1, 4), beat(1, 3)),
+            (beat(1, 2), beat(2, 3)),
+            (beat(3, 4), beat(5, 6)),
+            (beat(1, 1), beat(1, 1)),
+            (beat(5, 4), beat(4, 3)),
+        ] {
+            assert_eq!(map_swing_position(input, Some(eighth)).unwrap(), expected);
+        }
+        let swung_start = map_swing_position(beat(1, 2), Some(eighth)).unwrap();
+        let swung_note_end = map_swing_position(beat(3, 4), Some(eighth)).unwrap();
+        let swung_gate_end = map_swing_position(beat(3, 4), Some(eighth)).unwrap();
+        assert_eq!(swung_note_end.checked_sub(swung_start).unwrap(), beat(1, 6));
+        assert_eq!(swung_gate_end.checked_sub(swung_start).unwrap(), beat(1, 6));
+
+        let sixteenth = SwingTransform {
+            subdivision: SwingSubdivision::Sixteenth,
+            ..eighth
+        };
+        assert_eq!(
+            map_swing_position(beat(1, 4), Some(sixteenth)).unwrap(),
+            beat(1, 3)
+        );
+        assert_eq!(
+            map_swing_position(beat(1, 2), Some(sixteenth)).unwrap(),
+            beat(1, 2)
+        );
+    }
+
+    #[test]
+    fn swing_uses_instance_origin_and_scale_and_rejects_nested_warping() {
+        let context = instance_swing_context(
+            None,
+            Some(Swing {
+                subdivision: SwingSubdivision::Eighth,
+                ratio: beat(2, 3),
+            }),
+            beat(3, 1),
+            beat(2, 1),
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(
+            map_swing_position(beat(4, 1), Some(context)).unwrap(),
+            beat(13, 3)
+        );
+        assert!(
+            instance_swing_context(
+                Some(context),
+                Some(Swing {
+                    subdivision: SwingSubdivision::Eighth,
+                    ratio: beat(2, 3),
+                }),
+                Rational::zero(),
+                Rational::one(),
+            )
+            .is_err()
+        );
+        assert_eq!(
+            instance_swing_context(
+                Some(context),
+                Some(Swing {
+                    subdivision: SwingSubdivision::Eighth,
+                    ratio: beat(1, 2),
+                }),
+                Rational::zero(),
+                Rational::one(),
+            )
+            .unwrap()
+            .unwrap()
+            .origin,
+            context.origin
+        );
+    }
+
+    #[test]
+    fn amplitude_ramp_spans_all_repeats_in_musical_time() {
+        let ramp = AmplitudeRampTransform {
+            origin: Rational::zero(),
+            scale: Rational::one(),
+            span: beat(8, 1),
+            start: 0.3,
+            end: 1.0,
+        };
+        for (position, expected) in [
+            (beat(0, 1), 0.3),
+            (beat(4, 1), 0.65),
+            (beat(8, 1), 1.0),
+            (beat(10, 1), 1.0),
+        ] {
+            assert!((amplitude_ramp_value(ramp, position).unwrap() - expected).abs() < 1e-12);
+        }
+    }
 }

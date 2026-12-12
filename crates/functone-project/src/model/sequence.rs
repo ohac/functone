@@ -51,6 +51,8 @@
 //!     time_scale: SequenceInstance::DEFAULT_TIME_SCALE,
 //!     amplitude_scale: SequenceInstance::DEFAULT_AMPLITUDE_SCALE,
 //!     repeat: SequenceInstance::DEFAULT_REPEAT,
+//!     swing: None,
+//!     amplitude_ramp: None,
 //! };
 //! assert_eq!(instance, explicit);
 //! ```
@@ -176,6 +178,32 @@ pub struct SequenceDefinition {
     pub instances: Vec<SequenceInstance>,
 }
 
+/// Swingable subdivision pair for a Sequence Instance.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum SwingSubdivision {
+    /// Swing two eighth notes within each quarter-note beat.
+    Eighth,
+    /// Swing two sixteenth notes within each eighth-note beat.
+    Sixteenth,
+}
+
+/// Rational long-subdivision share for an Instance-local Swing transform.
+///
+/// `ratio` is the fraction of each pair assigned to its first subdivision;
+/// semantic validation requires `1/2 <= ratio < 1`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Swing {
+    pub subdivision: SwingSubdivision,
+    pub ratio: Rational,
+}
+
+/// Linear multiplier applied to Note amplitudes across one Instance use.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct AmplitudeRamp {
+    pub start: FiniteF64,
+    pub end: FiniteF64,
+}
+
 impl SequenceDefinition {
     /// Creates a Sequence Definition with the required length and no optional
     /// metadata, defaults, Notes, or child Instances.
@@ -225,6 +253,10 @@ pub struct SequenceInstance {
     pub amplitude_scale: FiniteF64,
     /// Repetition count; a positive value is required semantically.
     pub repeat: u32,
+    /// Optional rational Swing transform applied to descendant event times.
+    pub swing: Option<Swing>,
+    /// Optional linear Note-amplitude multiplier across the full repeated use.
+    pub amplitude_ramp: Option<AmplitudeRamp>,
 }
 
 impl SequenceInstance {
@@ -254,6 +286,8 @@ impl SequenceInstance {
             time_scale: Self::DEFAULT_TIME_SCALE,
             amplitude_scale: Self::DEFAULT_AMPLITUDE_SCALE,
             repeat: Self::DEFAULT_REPEAT,
+            swing: None,
+            amplitude_ramp: None,
         }
     }
 }

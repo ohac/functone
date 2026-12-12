@@ -3911,6 +3911,8 @@ fn sequence_instance_constructor_and_fixed_defaults_match_the_format() {
         time_scale: Rational::one(),
         amplitude_scale: FiniteF64::ONE,
         repeat: 1,
+        swing: None,
+        amplitude_ramp: None,
     };
     assert_eq!(instance, explicit_defaults);
 }
@@ -3988,6 +3990,8 @@ fn sequence_instance_retains_transform_boundaries_and_semantic_errors() {
             time_scale: Rational::one(),
             amplitude_scale: FiniteF64::ONE,
             repeat: u32::MAX,
+            swing: None,
+            amplitude_ramp: None,
         };
         assert_eq!(instance.start, start);
     }
@@ -4072,6 +4076,8 @@ fn sequence_instance_model_equality_hash_and_clone_follow_all_fields() {
         time_scale: Rational::new(3, 2).unwrap(),
         amplitude_scale: FiniteF64::new(0.75).unwrap(),
         repeat: 3,
+        swing: None,
+        amplitude_ramp: None,
     };
     let clone = base.clone();
     assert_eq!(base, clone);

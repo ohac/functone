@@ -1391,7 +1391,7 @@ of this initial event model.
 
 A child Sequence Instance in the `instances` array has canonical field order
 `id`, `sequence`, `name`, `description`, `start`, `transpose`, `time_scale`,
-`amplitude_scale`, `repeat`. `id` and `sequence` are required. The instance ID
+`amplitude_scale`, `repeat`, `swing`, `amplitude_ramp`. `id` and `sequence` are required. The instance ID
 is unique within the containing definition's instances array and uses the
 ASCII ID grammar. Note Event IDs and Sequence Instance IDs are separate
 namespaces, so they may have the same text. `sequence` is a reference to a
@@ -1407,22 +1407,56 @@ expressions:
 | `time_scale` | Positive Rational | `1/1` | Always emit |
 | `amplitude_scale` | Finite f64 | `1.0` | Always emit |
 | `repeat` | Positive u32 | `1` | Always emit |
+| `swing` | Optional object `{ "subdivision": "eighth"|"sixteenth", "ratio": "Rational" }`; `1/2 <= ratio < 1` | absent (straight) | Omit when absent |
+| `amplitude_ramp` | Optional object `{ "start": finite f64, "end": finite f64 }` | absent (no ramp) | Omit when absent |
 
-Omitted transform fields resolve to these format-fixed defaults; canonical
-serialization writes them explicitly. User-selected defaults are not
+Omitted fixed transform fields resolve to these format-fixed defaults;
+canonical serialization writes those five fields explicitly. Optional Swing
+and Ramp remain omitted when absent. User-selected defaults are not
 introduced here. The `sequence` reference and ID are never defaulted. No
 general Parameter Binding, arithmetic expression, or dynamic control is
 allowed in these fields. A zero-length referenced Sequence may be used once
 (`repeat: 1`), but repeating it multiple times is invalid.
 
-H.3e.2 implements the Project-owned `model::SequenceInstance` with these nine
-fields in the same order. It stores `SequenceInstanceId` and `SequenceId`
-without resolving or copying the referenced Definition, and exposes the five
+`swing` is an explicit, instance-local piecewise-linear map over musical beat
+positions. The subdivision is one paired eighth-note span (`eighth`, one
+quarter-note beat) or paired sixteenths (`sixteenth`, half a quarter-note
+beat). The first half of each pair occupies `ratio` of the pair; the second
+half occupies the remainder. Thus `1/2` is straight and `2/3` is triplet
+swing. Pair boundaries are preserved. The instance's start is the map origin;
+`time_scale` determines its local coordinate scale, and the map applies across
+all repeats. Notes have their start, Duration endpoint and Gate endpoint
+mapped independently with this same function. Sample onsets use it too, while
+sample PCM, source frame count and playback rate are unchanged. Time scaling,
+repeat expansion and placement happen in Rational beat space; Swing maps the
+expanded absolute beat positions next, and the shared Tempo Map converts those
+positions to frames last. This makes an unchanged or explicit `1/2` Swing
+byte-identical to straight timing. Nested non-straight Swing maps are rejected
+to avoid implicit double warping; omitted or explicit straight child Swing
+inherits any enclosing map.
+
+`amplitude_ramp` multiplies the Note's existing linear amplitude according to
+its swung musical onset. The ramp is linear from `start` to `end` across the
+referenced Sequence length multiplied by its repeat count, measured in the
+Sequence's local beat coordinates after `time_scale`; values outside that
+span clamp to the nearest endpoint. Repeats share one continuous ramp. The
+existing `amplitude_scale` is applied before that same instance's ramp, then
+nested transforms compose from inner to outer. A containing ramp is evaluated
+at the final expanded onset. Tempo Map changes do not alter the ramp shape;
+Swing affects the position at which its value is sampled. This changes the
+per-Note Voice amplitude/velocity but does not add an in-note envelope or
+change onset, Duration, Gate, pitch or Sample playback length. The bounded
+Early CLI also applies the ramp to Sample placement amplitude. Ramp values are
+finite f64 multipliers; arithmetic overflow is rejected during Preflight.
+
+H.3e.2 implements the Project-owned `model::SequenceInstance` with the fixed
+transform fields. It stores `SequenceInstanceId` and `SequenceId` without
+resolving or copying the referenced Definition, and exposes the five
 format-fixed transform defaults as associated constants. `SequenceInstance::new`
 uses those defaults and leaves `name`/`description` unset; explicit values are
 ordinary public fields. The Model itself does not check positivity, resolve
 references, detect cycles, or apply transforms. Reader, validation, and
-expansion remain separate responsibilities; the JSON format is unchanged.
+expansion remain separate responsibilities.
 
 ### Time scaling and repetition
 

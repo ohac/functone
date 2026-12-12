@@ -119,7 +119,10 @@ pub use port::{InputPortDefinition, OutputPortDefinition};
 pub use port_type::{AnalysisKind, AnalysisKindError, PortType};
 pub use project::{PROJECT_FORMAT_VERSION, ProjectDefaults, ProjectMetadata, ProjectSettings};
 pub use reference::NodeOutputRef;
-pub use sequence::{NoteEvent, SequenceDefaults, SequenceDefinition, SequenceInstance};
+pub use sequence::{
+    AmplitudeRamp, NoteEvent, SequenceDefaults, SequenceDefinition, SequenceInstance, Swing,
+    SwingSubdivision,
+};
 pub use sequence_renderer::{
     SampleRendererDefinition, SequenceRendererDefinition, SequenceRendererMode, VoiceDefinition,
 };

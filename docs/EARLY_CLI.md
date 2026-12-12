@@ -903,8 +903,8 @@ functone project render examples/early_cli/tempo_map_one_shot_project.json
 functone info examples/early_cli/tempo_map_one_shot_project.wav --stats --json
 ```
 
-Tempo Ramp, Swing, amplitude automation and multiple independently selected
-Tempo Maps remain outside MP3a.
+Continuous Tempo Ramp, Swing, amplitude automation and multiple independently
+selected Tempo Maps remain outside MP3a.
 
 For the included example, absolute beat boundaries map to frames `0`, `96000`
 (beat 4), `176000` (beat 8), `296000` (beat 12), `368000` (beat 14), and
@@ -915,3 +915,68 @@ frames and eight placements, matching the rendered 464,000-frame Mono PCM24
 WAV. The WAV SHA-256 is
 `926ee6ec43b9fe8688cc49d733edea7c546556a0eded0846ea43f4d8c369b457`; peak is
 `-3.51396251 dBFS`, RMS is `-24.33324032 dBFS`, and full-scale count is zero.
+
+## MP3b Swing and Note Amplitude Ramp
+
+The Early CLI accepts optional transforms on a Sequence Instance:
+
+```json
+{
+  "id": "phrase",
+  "sequence": "pattern",
+  "start": "0/1",
+  "repeat": 4,
+  "swing": { "subdivision": "eighth", "ratio": "2/3" },
+  "amplitude_ramp": { "start": 0.35, "end": 0.9 }
+}
+```
+
+`subdivision` supports `eighth` (paired eighth notes across one quarter-note
+beat) and `sixteenth` (paired sixteenths across half a beat). The Rational
+`ratio` is the first subdivision's share of each pair, in `[1/2, 1)`; `1/2`
+is straight timing and `2/3` is triplet swing. The map is anchored at the
+instance start, acts over its repeated phrase and maps starts, Note Duration
+endpoints, Gate endpoints and Sample onsets. Time scale and repeat expansion
+are first expressed in Rational beat coordinates, Swing is applied next, and
+the absolute endpoints are then converted by the shared Tempo Map with its
+ties-to-even rule. Nested non-straight Swing is rejected to prevent accidental
+double application. An omitted or straight child inherits a parent's Swing.
+Sample source PCM, playback rate and frame count are unchanged.
+
+`amplitude_ramp.start` and `.end` are finite linear multipliers. The ramp spans
+the referenced Sequence length times its repeat count in local musical time,
+so it does not restart at each repeat. It is sampled at each Note's swung
+onset (and at Sample onsets), clamps at the two ends, and multiplies the
+existing Note amplitude/velocity or Sample placement gain. The instance's
+existing `amplitude_scale` is applied before its Ramp; nested transforms
+compose from inner to outer. Tempo changes do not alter ramp progress, while
+Swing changes the musical onset where it is sampled. It is not an in-note
+envelope and does not alter pitch, Duration, Gate, or Sample length. A zero
+multiplier keeps the event present with silence. Non-finite arithmetic,
+invalid Swing ratios, unsupported subdivisions, nonpositive ramp spans and
+overflow fail during preflight; no synthesis is done for validation.
+
+The runnable [`mp3b_swing_amplitude_ramp_project.json`](../examples/early_cli/mp3b_swing_amplitude_ramp_project.json)
+combines swung GM drums, repeated generated cymbal samples, a continuous
+amplitude ramp and stepped Tempo Map changes. Check and render it with:
+
+```sh
+functone project validate examples/early_cli/mp3b_swing_amplitude_ramp_project.json --json
+functone project render examples/early_cli/mp3b_swing_amplitude_ramp_project.json
+functone info examples/early_cli/mp3b_swing_amplitude_ramp_project.wav --stats --json
+```
+
+Preflight and render share the same Rational expansion and transformed
+endpoints, so Swing positions and ramp values are reflected in resource
+estimates and rendered input/cache identity. Renderer names and instance IDs
+do not become audio inputs. MP3b supports these transforms in the bounded
+Early CLI; a general groove engine, Humanize and in-note automation remain
+unsupported. For the example, the eight sample onsets map to frames `16000`,
+`64000`, `109333`, `149333`, `196000`, `256000`, `320000`, and `400000`;
+each source remains 9,600 frames. The ramp multipliers at those swung musical
+positions are approximately `0.3729167`, `0.4416667`, `0.5104167`,
+`0.5791667`, `0.6479167`, `0.7166667`, `0.7854167`, and `0.8541667`.
+Preflight and the rendered Mono PCM24 WAV both report 464,000 frames. The WAV
+SHA-256 is `9de3539c0f02abdd200e3eb1a858ecc7bccc2960bae721e39ef38a7da520f346`;
+sample Peak is `-5.11932923 dBFS`, RMS is `-28.75619824 dBFS`, and full-scale
+sample count is zero.
