@@ -743,6 +743,48 @@ Project render paths. Unrestricted per-operation Parameters, full
 Project validation, and the other DSP Suite Operations remain unsupported.
 Allocation Verification remains paused and F-H3G8A-01 remains Open.
 
+### AI1a Operation and Preset Discovery
+
+`operations list` continues to list only the Operations accepted by the
+current Early CLI Project reader. Its human output and JSON array fields
+(`id`, `summary`, `project_cli_supported`) are stable. `operations info ID`
+keeps the earlier summary fields and adds a version 1 `descriptor` in JSON.
+The descriptor gives typed Parameter descriptions (required/optional state
+per context, default state, units, numeric bounds where expressible, enum
+values and binding forms), Ports and conditional/multiple/channel contracts, execution
+contexts, intrinsic reproducibility classification, limitations and a node
+fragment. `catalog_defined` means the effective class depends on the selected
+typed preset/runtime implementation; it is not an additional Exact/Pure/Impure
+class. Parameter and Port prose calls out coupled/context-sensitive constraints
+that are not represented as a complete machine-checkable schema. Always run
+`validate` on the enclosing Project.
+
+```sh
+functone operations list --json
+functone operations info compressor --json
+functone presets list --kind gm --search piano --json
+functone presets list --kind percussion --json
+functone presets list --kind source --json
+functone presets list --kind effect --json
+functone presets info effect:vocoder_talking_synth --json
+```
+
+Preset kinds are `gm`, `percussion`, `source`, and `effect`. `--search TEXT`
+matches a case-insensitive substring of stable ID or name; kind and search may
+be combined, and no matches yield `[]`. The original unfiltered list retains
+its 198-entry ordering and per-entry structure. Preset info extends its prior
+JSON record with a factual description, related Operation, contexts, channel
+notes, exposed override limits and an illustrative primitive-node fragment.
+The fragment is not a complete Project; some Operation examples require graph
+sources and valid output connections. Preset internals remain non-overrideable.
+
+The descriptor table is typed but intentionally lives in `functone-cli`: the
+Project/Runtime unified Operation Registry remains future work. The existing
+Reader/Lowering logic remains the acceptance authority, and an integration
+test sends each Operation example through actual Early CLI Preflight. This
+guards supported examples and descriptor coverage without claiming exhaustive
+constraint equivalence or replacing AI1b Project Format discovery.
+
 # MP2a Biquad, Compressor, and Limiter
 
 The bounded Early CLI supports the existing `biquad`, `compressor`, and

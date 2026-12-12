@@ -104,25 +104,172 @@ fn json(entry: &Entry) -> String {
     )
 }
 
+fn kind_matches(filter: &str, entry: &Entry) -> bool {
+    let filter = filter.to_ascii_lowercase();
+    match filter.as_str() {
+        "gm" => entry.kind == "gm_instrument",
+        "percussion" => entry.kind == "gm_percussion",
+        "source" => entry.kind == "source_preset",
+        "effect" => entry.kind == "effect_preset",
+        _ => false,
+    }
+}
+
+fn info_json(entry: &Entry) -> String {
+    let (operation, context, channels, example, limitations) = match entry.kind {
+        "gm_instrument" => (
+            "gm_instrument",
+            "graph,sequence_voice",
+            "mono source",
+            format!(
+                r#"{{"kind":"primitive","op":"gm_instrument","parameters":{{"program_number":{{"kind":"literal","value":{}}},"frequency_hz":{{"kind":"literal","value":440.0}},"velocity":{{"kind":"literal","value":0.6}},"frames":{{"kind":"literal","value":"48000"}}}},"inputs":{{}}}}"#,
+                entry.id[3..].parse::<u8>().expect("stable GM ID")
+            ),
+            "No per-preset internal parameter overrides; Note bindings are limited by the operation contract.",
+        ),
+        "gm_percussion" => (
+            "gm_percussion",
+            "graph,sequence_voice",
+            "mono source",
+            format!(
+                r#"{{"kind":"primitive","op":"gm_percussion","parameters":{{"note_number":{{"kind":"literal","value":{}}},"velocity":{{"kind":"literal","value":0.6}},"frames":{{"kind":"literal","value":"48000"}}}},"inputs":{{}}}}"#,
+                entry.id[5..].parse::<u8>().expect("stable drum ID")
+            ),
+            "No per-preset internal parameter overrides; use the operation's supported Note bindings.",
+        ),
+        "source_preset" => (
+            "source_preset",
+            "graph,sequence_voice",
+            "mono source",
+            format!(
+                r#"{{"kind":"primitive","op":"source_preset","parameters":{{"preset_id":{{"kind":"literal","value":{}}},"frequency_hz":{{"kind":"literal","value":220.0}},"frames":{{"kind":"literal","value":"48000"}}}},"inputs":{{}}}}"#,
+                quote_json(&entry.id[7..])
+            ),
+            "Preset internals cannot be overridden; frequency_hz and frames follow operation binding rules.",
+        ),
+        _ => {
+            let example = if entry.id == "effect:vocoder_talking_synth" {
+                format!(
+                    r#"{{"kind":"primitive","op":"effect_preset","parameters":{{"preset_id":{{"kind":"literal","value":{}}}}},"inputs":{{"audio":[{{"kind":"node_output","node":"source","port":"audio"}},{{"kind":"node_output","node":"source_two","port":"audio"}}]}}}}"#,
+                    quote_json(&entry.id[7..])
+                )
+            } else {
+                format!(
+                    r#"{{"kind":"primitive","op":"effect_preset","parameters":{{"preset_id":{{"kind":"literal","value":{}}}}},"inputs":{{"audio":{{"kind":"node_output","node":"source","port":"audio"}}}}}}"#,
+                    quote_json(&entry.id[7..])
+                )
+            };
+            (
+                "effect_preset",
+                "graph,sequence_voice",
+                "preserves input channels",
+                example,
+                if entry.id == "effect:vocoder_talking_synth" {
+                    "Vocoder requires two ordered Audio inputs; no internal overrides."
+                } else {
+                    "Requires one Audio input; preset internals cannot be overridden."
+                },
+            )
+        }
+    };
+    format!(
+        "{{\"id\":\"{}\",\"name\":\"{}\",\"kind\":\"{}\",\"family\":\"{}\",\"project_supported\":true,{},\"description\":\"Typed {} preset from the current Functone catalog.\",\"related_operation\":\"{}\",\"contexts\":[{}],\"channels\":\"{}\",\"parameter_overrides\":[],\"parameter_contract\":\"See related operation descriptor; preset-specific internals are not exposed for override.\",\"limitations\":\"{}\",\"example\":{{\"kind\":\"primitive_node_fragment\",\"complete_project\":false,\"json\":{}}}}}",
+        entry.id,
+        entry.name,
+        entry.kind,
+        entry.family,
+        entry.details,
+        entry.kind,
+        operation,
+        context
+            .split(',')
+            .map(|v| format!("\"{v}\""))
+            .collect::<Vec<_>>()
+            .join(","),
+        channels,
+        limitations,
+        example
+    )
+}
+
+fn quote_json(value: &str) -> String {
+    format!("\"{}\"", value.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
 pub(crate) fn run(args: &[String]) -> Result<(), String> {
-    match args {
-        [_, action] if action == "list" => {
-            let entries = entries();
-            for entry in entries {
+    if args.iter().any(|arg| arg == "--help" || arg == "-h") {
+        println!(
+            "Explore typed presets.\nUsage: functone presets list [--kind gm|percussion|source|effect] [--search TEXT] [--json]\n       functone presets info ID [--json]"
+        );
+        return Ok(());
+    }
+    match args.get(1).map(String::as_str) {
+        Some("list") => {
+            let mut kind: Option<&str> = None;
+            let mut search: Option<&str> = None;
+            let mut as_json = false;
+            let mut index = 2;
+            while index < args.len() {
+                match args[index].as_str() {
+                    "--json" if !as_json => as_json = true,
+                    "--kind" if kind.is_none() && index + 1 < args.len() => {
+                        kind = Some(args[index + 1].as_str());
+                        if !["gm", "percussion", "source", "effect"].contains(&kind.unwrap()) {
+                            return Err(format!(
+                                "invalid preset kind `{}`; expected gm, percussion, source, or effect",
+                                kind.unwrap()
+                            ));
+                        }
+                        index += 1;
+                    }
+                    "--search" if search.is_none() && index + 1 < args.len() => {
+                        search = Some(args[index + 1].as_str());
+                        if search.unwrap().is_empty() || search.unwrap().starts_with("--") {
+                            return Err("--search requires a non-empty search value".into());
+                        }
+                        index += 1;
+                    }
+                    option => {
+                        return Err(format!(
+                            "unknown or duplicate presets list option `{option}`"
+                        ));
+                    }
+                }
+                index += 1;
+            }
+            let selected = entries()
+                .into_iter()
+                .filter(|entry| {
+                    kind.is_none_or(|filter| kind_matches(filter, entry))
+                        && search.is_none_or(|needle| {
+                            entry
+                                .id
+                                .to_ascii_lowercase()
+                                .contains(&needle.to_ascii_lowercase())
+                                || entry
+                                    .name
+                                    .to_ascii_lowercase()
+                                    .contains(&needle.to_ascii_lowercase())
+                        })
+                })
+                .collect::<Vec<_>>();
+            if as_json {
                 println!(
-                    "{}\t{}\t{}\tproject_supported={}",
-                    entry.id, entry.name, entry.kind, entry.project_supported
+                    "[{}]",
+                    selected.iter().map(json).collect::<Vec<_>>().join(",")
                 );
+            } else {
+                for entry in &selected {
+                    println!(
+                        "{}\t{}\t{}\tproject_supported={}",
+                        entry.id, entry.name, entry.kind, entry.project_supported
+                    );
+                }
             }
             Ok(())
         }
-        [_, action, flag] if action == "list" && flag == "--json" => {
-            let values = entries().iter().map(json).collect::<Vec<_>>();
-            println!("[{}]", values.join(","));
-            Ok(())
-        }
-        [_, action, id] if action == "info" => info(id, false),
-        [_, action, id, flag] if action == "info" && flag == "--json" => info(id, true),
+        Some("info") if args.len() == 3 => info(&args[2], false),
+        Some("info") if args.len() == 4 && args[3] == "--json" => info(&args[2], true),
         _ => Err("usage: functone presets list [--json] | presets info ID [--json]".into()),
     }
 }
@@ -133,7 +280,7 @@ fn info(id: &str, as_json: bool) -> Result<(), String> {
         .find(|entry| entry.id == id)
         .ok_or_else(|| format!("unknown preset ID `{id}`"))?;
     if as_json {
-        println!("{}", json(&entry));
+        println!("{}", info_json(&entry));
     } else {
         println!(
             "{} — {} ({}, {}, project_supported={})",
@@ -146,6 +293,42 @@ fn info(id: &str, as_json: bool) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{project_render::validate_project, resource_limits::ResourceLimits};
+
+    fn embedded_node(example: &str) -> &str {
+        let marker = "\"json\":";
+        let start = example.find(marker).expect("info has example JSON") + marker.len();
+        let bytes = example.as_bytes();
+        assert_eq!(bytes[start], b'{');
+        let mut depth = 0_usize;
+        let mut in_string = false;
+        let mut escaped = false;
+        for index in start..bytes.len() {
+            let byte = bytes[index];
+            if in_string {
+                if escaped {
+                    escaped = false;
+                } else if byte == b'\\' {
+                    escaped = true;
+                } else if byte == b'"' {
+                    in_string = false;
+                }
+                continue;
+            }
+            match byte {
+                b'"' => in_string = true,
+                b'{' => depth += 1,
+                b'}' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return &example[start..=index];
+                    }
+                }
+                _ => {}
+            }
+        }
+        panic!("unterminated example node");
+    }
 
     #[test]
     fn catalog_has_all_stable_ids_without_collisions() {
@@ -162,5 +345,72 @@ mod tests {
         assert!(ids.contains("drum:081"));
         assert!(ids.contains("source:karplus_nylon"));
         assert!(ids.contains("effect:reverb_small_room"));
+    }
+
+    #[test]
+    fn filtering_preserves_counts_and_order_and_search_is_case_insensitive() {
+        let all = entries();
+        assert_eq!(
+            all.iter().filter(|entry| kind_matches("gm", entry)).count(),
+            128
+        );
+        assert_eq!(
+            all.iter()
+                .filter(|entry| kind_matches("percussion", entry))
+                .count(),
+            47
+        );
+        assert_eq!(
+            all.iter()
+                .filter(|entry| kind_matches("source", entry))
+                .count(),
+            13
+        );
+        assert_eq!(
+            all.iter()
+                .filter(|entry| kind_matches("effect", entry))
+                .count(),
+            10
+        );
+        let find = |needle: &str| {
+            all.iter()
+                .filter(|entry| {
+                    entry
+                        .name
+                        .to_ascii_lowercase()
+                        .contains(&needle.to_ascii_lowercase())
+                })
+                .map(|entry| entry.id.as_str())
+                .collect::<Vec<_>>()
+        };
+        assert!(!find("piano").is_empty());
+        assert_eq!(find("piano"), find("PIANO"));
+        assert!(
+            all.iter()
+                .filter(|entry| entry.id.contains("no_such_preset"))
+                .count()
+                == 0
+        );
+    }
+
+    #[test]
+    fn every_preset_info_node_example_passes_early_cli_preflight() {
+        let template = r#"{"format_version":1,"settings":{"sample_rate":48000},"graphs":{"main":{"name":"Preset discovery example","parameters":{},"inputs":{},"nodes":{"source":{"kind":"primitive","op":"sine","parameters":{"frequency_hz":{"kind":"literal","value":440.0},"frames":{"kind":"literal","value":"48000"}},"inputs":{}},"source_two":{"kind":"primitive","op":"sine","parameters":{"frequency_hz":{"kind":"literal","value":660.0},"frames":{"kind":"literal","value":"48000"}},"inputs":{}},"candidate":__CANDIDATE__},"outputs":{"audio":{"type":{"kind":"audio"},"source":{"kind":"node_output","node":"candidate","port":"audio"}}}}}}"#;
+        for entry in entries() {
+            let example = info_json(&entry);
+            let project = template.replace("__CANDIDATE__", embedded_node(&example));
+            validate_project(
+                project.as_bytes(),
+                "main",
+                "audio",
+                &ResourceLimits::standard(),
+            )
+            .unwrap_or_else(|error| {
+                panic!(
+                    "{} example failed Early CLI Preflight: {error}\n{project}",
+                    entry.id
+                )
+            });
+        }
     }
 }

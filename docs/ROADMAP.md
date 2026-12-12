@@ -475,7 +475,9 @@ Preview boundary as documented by the CLI.
 | Stage | Scope | Relative size | Status |
 |---|---|---:|---|
 | AI0 | Bootstrap, CLI inventory, AI authoring guides and baseline trial | S | Complete |
-| AI1 | Self-describing CLI: operation/preset details, Project Format discovery, bounded schema and valid examples | M | Planned |
+| AI1a | Operation and Preset Discovery for the implemented Early CLI subset | M | Complete |
+| AI1b | Project Format Discovery and bounded schema/examples | M | Planned |
+| AI1c | Authoring Integration | S | Planned |
 | AI2 | Structured validation: stable diagnostic code/pointer/details, resource diagnostics and render summary | M | Planned |
 | AI3 | Project inspection and semantic editing, batch edits and safe saving | M–L | Planned |
 | AI4 | Audio analysis regions, existing spectrum access and stem export | L | Planned |
@@ -484,14 +486,25 @@ Preview boundary as documented by the CLI.
 
 AI0 found the current CLI already supports the core project loop: `init`,
 `validate`, `render`, `info --stats --json`, catalog/preset discovery, and
-Preview Range. Structured catalog details and exact accepted-subset/schema
-discovery belong to AI1; diagnostic codes, JSON Pointers and detailed resource
+Preview Range. AI1a now exposes typed operation descriptors for the Early CLI
+subset, plus filtered preset search and detailed preset records. Project Format
+discovery and bounded schema/examples are AI1b; focused authoring integration
+is AI1c. Diagnostic codes, JSON Pointers and detailed resource
 reports belong to AI2; safe semantic inspection/editing belongs to AI3;
 region analysis and stems to AI4; voice reuse/persistent cache and improved
 range rendering to AI5; and a local stdio adapter plus manifests/delivery to
 AI6. AI0's one-run Preview/full timing is a usability observation, not a
 performance claim. This order remains the approved plan; AI0 does not start
 implementation of any later stage.
+
+AI1a deliberately keeps the operation descriptors in the CLI crate: there is
+not yet a shared Runtime/Project Operation Registry. Preset IDs are still
+derived from the typed DSP catalog arrays. The operation descriptor is the
+source for discovery output and list summaries, while the strict Reader and
+Lowering retain their explicit acceptance logic. Each descriptor's JSON node
+example is preflighted by tests against the actual Early CLI reader. This
+checks examples and guards drift, but it does not make descriptors a complete
+validator or Project schema.
 
 Preserve the existing offline workflow, Q4.28/ties-to-even/saturation, planar
 audio and i128 mixing, Exact/Pure/Impure, Render Key/Cache semantics, typed

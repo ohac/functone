@@ -1,28 +1,3 @@
-const OPERATIONS: &[(&str, &str)] = &[
-    ("noise", "Seeded mono noise source"),
-    ("sine", "Fixed-frequency mono sine source"),
-    ("oscillator", "Basic mono oscillator source"),
-    ("harmonic_stack", "Additive harmonic source"),
-    ("source_preset", "Typed source preset"),
-    ("effect_preset", "Typed effect preset"),
-    ("gm_instrument", "GM instrument source"),
-    ("gm_percussion", "GM percussion source"),
-    ("gain", "Static linear or dB amplitude gain"),
-    ("mix_matrix", "Explicit channel mixing matrix"),
-    ("pan_mono", "Equal-power mono-to-stereo pan"),
-    (
-        "stereo_balance",
-        "Stereo attenuation balance without cross-mixing",
-    ),
-    ("biquad", "Biquad filter"),
-    ("compressor", "Compressor"),
-    ("limiter", "Sample-peak limiter"),
-    ("delay", "Delay effect"),
-    ("reverb", "Reverb effect"),
-    ("fdn_reverb", "Feedback-delay-network reverb"),
-    ("audio_pad", "Append exact digital-zero frames"),
-];
-
 pub(crate) fn run(args: &[String]) -> Result<(), String> {
     if args.iter().any(|value| value == "--help" || value == "-h") {
         println!(
@@ -37,25 +12,25 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
                 return Err("usage: functone operations list [--json]".into());
             }
             if json {
-                let values = OPERATIONS
+                let values = crate::operation_descriptors::DESCRIPTORS
                     .iter()
-                    .map(|(id, summary)| {
+                    .map(|operation| {
                         format!(
                             "{{\"id\":{},\"summary\":{},\"project_cli_supported\":true}}",
-                            quote(id),
-                            quote(summary)
+                            quote(operation.id),
+                            quote(operation.summary)
                         )
                     })
                     .collect::<Vec<_>>()
                     .join(",");
                 println!("[{}]", values);
             } else {
-                for (id, summary) in OPERATIONS {
-                    println!("{id:20} {summary}");
+                for operation in crate::operation_descriptors::DESCRIPTORS {
+                    println!("{:20} {}", operation.id, operation.summary);
                 }
                 println!(
                     "{} Project operations supported by this Early CLI subset.",
-                    OPERATIONS.len()
+                    crate::operation_descriptors::DESCRIPTORS.len()
                 );
             }
             Ok(())
@@ -68,12 +43,10 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
             if args.len() > if json { 4 } else { 3 } || args.iter().skip(3).any(|v| v != "--json") {
                 return Err("usage: functone operations info OPERATION [--json]".into());
             }
-            let (_, summary) = OPERATIONS
-                .iter()
-                .find(|(candidate, _)| *candidate == id)
-                .ok_or_else(|| {
-                    format!("Operation `{id}` is not supported by the current Early CLI")
-                })?;
+            let descriptor = crate::operation_descriptors::get(id).ok_or_else(|| {
+                format!("Operation `{id}` is not supported by the current Early CLI")
+            })?;
+            let summary = descriptor.summary;
             let (parameters_json, parameters, inputs, constraints, note_binding) = match id.as_str()
             {
                 "gain" => (
@@ -137,14 +110,15 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
             };
             if json {
                 println!(
-                    "{{\"id\":{},\"summary\":{},\"parameters\":{},\"inputs\":{},\"outputs\":\"audio: Audio\",\"note_binding_supported\":{},\"constraints\":{},\"runtime_reproducibility\":{},\"early_cli_supported\":true}}",
+                    "{{\"id\":{},\"summary\":{},\"parameters\":{},\"inputs\":{},\"outputs\":\"audio: Audio\",\"note_binding_supported\":{},\"constraints\":{},\"runtime_reproducibility\":{},\"early_cli_supported\":true,\"descriptor\":{}}}",
                     quote(id),
                     quote(summary),
                     parameters_json,
                     quote(inputs),
                     note_binding,
                     quote(constraints),
-                    quote(reproducibility(id))
+                    quote(reproducibility(descriptor)),
+                    crate::operation_descriptors::descriptor_json(descriptor)
                 );
             } else {
                 println!(
@@ -154,7 +128,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
                     } else {
                         "no"
                     },
-                    reproducibility(id)
+                    reproducibility(descriptor)
                 );
             }
             Ok(())
@@ -163,13 +137,10 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
     }
 }
 
-fn reproducibility(id: &str) -> &'static str {
-    match id {
-        "noise" | "gain" | "mix_matrix" | "pan_mono" | "stereo_balance" | "audio_pad" => "Exact",
-        "sine" | "oscillator" | "harmonic_stack" | "biquad" | "compressor" | "limiter"
-        | "delay" | "reverb" | "fdn_reverb" => "Pure",
-        "source_preset" | "effect_preset" | "gm_instrument" | "gm_percussion" => "catalog-defined",
-        _ => "catalog-defined",
+fn reproducibility(descriptor: &crate::operation_descriptors::OperationDescriptor) -> &'static str {
+    match descriptor.reproducibility {
+        "catalog_defined" => "catalog-defined",
+        class => class,
     }
 }
 
@@ -179,15 +150,16 @@ fn quote(value: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
     #[test]
     fn supported_operation_ids_are_unique_and_include_authoring_sugar() {
-        let mut ids = OPERATIONS.iter().map(|value| value.0).collect::<Vec<_>>();
+        let mut ids = crate::operation_descriptors::DESCRIPTORS
+            .iter()
+            .map(|value| value.id)
+            .collect::<Vec<_>>();
         ids.sort_unstable();
         ids.dedup();
-        assert_eq!(ids.len(), OPERATIONS.len());
-        assert!(OPERATIONS.iter().any(|value| value.0 == "pan_mono"));
-        assert!(OPERATIONS.iter().any(|value| value.0 == "stereo_balance"));
+        assert_eq!(ids.len(), crate::operation_descriptors::DESCRIPTORS.len());
+        assert!(ids.contains(&"pan_mono"));
+        assert!(ids.contains(&"stereo_balance"));
     }
 }

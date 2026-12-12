@@ -25,6 +25,7 @@ renderable `functone.json` without replacing an existing file. Its default
 
 ```sh
 functone presets list --json
+functone presets list --kind gm --search piano --json
 functone presets info gm:027 --json
 functone presets preview gm:027
 functone operations list --json
@@ -34,11 +35,15 @@ functone operations info reverb --json
 The catalog contains GM instruments (`gm:001`–`gm:128`), percussion
 (`drum:035`–`drum:081`), 13 source presets and 10 effect presets. The names
 identify Functone's implementations, not a promise of compatibility with a
-standard sound set. `operations list` is specifically the set accepted by the
-Early CLI, not every Runtime operation. Operation details printed by the CLI
-are a compact summary; parameter contracts and the supported Project subset
-are documented in [`OPERATION_CATALOG.md`](OPERATION_CATALOG.md) and
-[`EARLY_CLI.md`](EARLY_CLI.md).
+standard sound set. Preset filters accept `gm`, `percussion`, `source`, or
+`effect`; `--search` performs case-insensitive substring matching on stable ID
+and name. Preset `info --json` includes the applicable operation and an
+illustrative node fragment. `operations list` is specifically the set accepted
+by the Early CLI, not every Runtime operation. `operations info ID --json`
+includes a versioned descriptor for the accepted subset; validate the enclosing
+Project because complex/context-dependent constraints remain enforced by the
+Reader and Preflight. See [`EARLY_CLI.md`](EARLY_CLI.md) and
+[`OPERATION_CATALOG.md`](OPERATION_CATALOG.md) for boundary details.
 
 ## Check and render
 

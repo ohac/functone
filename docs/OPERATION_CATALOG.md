@@ -8,6 +8,14 @@ IDs and named ports are stable format identifiers; Rust variants, numeric
 runtime ports, Render Key module IDs/versions, and Project-to-Runtime lowering
 are separate layers.
 
+AI1a adds a bounded, typed descriptor table in the Early CLI crate for the 19
+Operations accepted by its Project reader. That table powers `operations list`
+and the new nested descriptor in `operations info --json`; it is not the
+unified Project/Runtime Catalog proposed below. Reader, Preflight and lowering
+remain the authority for actual acceptance. Tests run every descriptor example
+through Early CLI Preflight to detect example drift. The descriptor is useful
+discovery metadata, not a complete validation schema.
+
 The future Rust catalog is the intended source of truth. JSON catalogs, JSON
 Schema, editor metadata, validation and documentation should be generated from
 it or checked against it, rather than maintained as independent specifications.

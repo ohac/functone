@@ -10,6 +10,7 @@ use std::{
 };
 
 mod init;
+mod operation_descriptors;
 mod operations;
 mod output;
 mod preset_catalog;
@@ -1285,7 +1286,7 @@ fn print_help(command: &str) {
             "Preflight-validate a selected Early CLI render without rendering audio.\nUsage: functone project validate [FILE] [--graph ID] [--output ID] [--profile standard|large] [--limit KEY=VALUE]... [--json]\nDefaults: FILE=./functone.json, Graph=main, Output=audio, Resource Profile=standard. Successful preflight does not guarantee runtime DSP success."
         }
         "presets" => {
-            "Inspect and preview available presets.\nUsage: functone presets <list|info|preview> [ID] [OPTIONS]"
+            "Inspect and preview available presets.\nUsage: functone presets list [--kind gm|percussion|source|effect] [--search TEXT] [--json]\n       functone presets info ID [--json]\n       functone presets preview ID [OPTIONS]"
         }
         "operations" => {
             "Inspect operations accepted by the Early CLI Project subset.\nUsage: functone operations list [--json]\n       functone operations info OPERATION [--json]"

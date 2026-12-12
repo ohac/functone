@@ -8,8 +8,8 @@ E3b polyphony/envelopes, E3c multi-Node Voice Graph rendering, E3d Sequence
 Composition, DSP Suite D1–D2, D3 preset integration, E4a Help/Info/Validate/
 preflight, E4b configurable Resource Profiles, E4c init/preset preview/WAV
 stats, MP1–MP4 Music Production, and MP5 Rendering Efficiency/Range Preview
-are complete. The AI0 bootstrap and baseline authoring trial is also complete;
-AI1–AI6 remain future work.
+are complete. AI0 and AI1a Operation/Preset Discovery are complete. AI1b,
+AI1c, and AI2–AI6 remain future work.
 Completion of
 H.3g/H.3/M5.1 is not a gate. The older
 H/M5 questions below are retained as deferred design and implementation work,
@@ -17,14 +17,18 @@ not as prerequisites. E1 is recorded in [`EARLY_CLI.md`](EARLY_CLI.md).
 H.3g.8b.2 Step 3 Allocation Verification remains unstarted, and F-H3G8A-01
 remains Open. H.3g, H.3 and M5.1 remain incomplete.
 
-AI0 baseline findings to guide, but not silently implement, later stages:
+AI0 baseline findings and AI1a follow-up:
 - `operations list --json` exposes 19 Early CLI operations. `operations info
-  --json` is summary-level and refers to detailed docs rather than returning a
-  complete parameter schema. Full accepted-subset discovery and schema
-  consistency are AI1 candidates.
+  --json` now adds a versioned typed descriptor for each accepted operation.
+  The descriptor resides in the CLI crate because no unified Operation
+  Registry exists. Parser/lowering acceptance remains explicit code; tests
+  preflight every descriptor example and therefore check concrete examples,
+  not every possible field constraint. AI1b owns Project Format discovery.
 - `presets list --json` returns all 198 entries at once (128 GM, 47 percussion,
-  13 source, 10 effect), which is useful but verbose. Catalog filtering and
-  more complete structured details are AI1 candidates.
+  13 source, 10 effect), and now supports kind/search filters. `presets info
+  ID --json` adds operation linkage, contexts, channel notes, override limits,
+  and a Project node fragment. The base list record shape and catalog ordering
+  remain stable.
 - Preflight JSON and WAV-statistics JSON are useful, but validation diagnostics
   are broad and do not consistently provide a diagnostic code plus JSON
   Pointer/details. Structured validation and Resource diagnostics are AI2.

@@ -7,9 +7,11 @@ documents only when a field or contract is unclear.
 ## 1. Explore, then plan
 
 1. Run `functone --help`, `functone operations list --json`, and
-   `functone presets list --json`.
-2. Inspect likely choices with `functone presets info ID --json` and audition
-   them using `functone presets preview ID`.
+   `functone presets list --kind gm --search piano --json` (or omit filters to
+   list all 198 presets).
+2. Inspect likely choices with `functone operations info ID --json` and
+   `functone presets info ID --json`, then audition them using
+   `functone presets preview ID`.
 3. Choose tempo, form, harmony, parts and approximate density before emitting
    JSON. Keep sample rate at the usual 48 kHz unless the Project needs another
    supported rate.
@@ -86,5 +88,6 @@ repository intends to version rendered deliverables. Review `git diff` and
 This workflow describes the implemented Early CLI subset, not every Project
 v1 or Runtime capability. It does not provide general-purpose project editing,
 complete schema discovery, arbitrary automation, true-peak analysis, streaming
-render, or a persistent cache. `operations info` is not a complete generated
-parameter schema. See `EARLY_CLI.md` and `OPEN_QUESTIONS.md` for exact coverage.
+render, or a persistent cache. Operation descriptors cover the bounded Early
+CLI subset but do not replace Reader/Preflight validation or describe every
+Runtime operation. See `EARLY_CLI.md` and `OPEN_QUESTIONS.md` for exact coverage.
