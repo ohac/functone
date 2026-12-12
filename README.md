@@ -660,6 +660,9 @@ WASI/browser execution or run the deferred Allocation Verification.
 
 ### Practical music production example
 
+More sample songs made with Functone are collected in the
+[Functone music samples](https://huggingface.co/spaces/ohac/ftmusic) space.
+
 The [`P0 jazz demo`](examples/early_cli/jazz_demo_project.json) is an original
 16-bar AABA Project using GM piano, jazz guitar, acoustic bass, kick, snare,
 closed hi-hat, stereo Mix, and small-room reverb. Render it with the packaged
