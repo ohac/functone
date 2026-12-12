@@ -104,6 +104,39 @@ fn diagnostic_json(message: &str, limits: &ResourceLimits) {
     );
 }
 
+fn lr_correlation_coefficient(audio: &functone_core::AudioBuffer) -> Option<f64> {
+    if audio.channel_count() != 2 || audio.frame_count() < 2 {
+        return None;
+    }
+    let left = audio.channel(0)?;
+    let right = audio.channel(1)?;
+    let scale = (1_u64 << 28) as f64;
+    let count = audio.frame_count() as f64;
+    let left_mean = left
+        .iter()
+        .map(|sample| sample.raw() as f64 / scale)
+        .sum::<f64>()
+        / count;
+    let right_mean = right
+        .iter()
+        .map(|sample| sample.raw() as f64 / scale)
+        .sum::<f64>()
+        / count;
+    let (mut covariance, mut left_variance, mut right_variance) = (0.0, 0.0, 0.0);
+    for (left, right) in left.iter().zip(right) {
+        let left_delta = left.raw() as f64 / scale - left_mean;
+        let right_delta = right.raw() as f64 / scale - right_mean;
+        covariance += left_delta * right_delta;
+        left_variance += left_delta * left_delta;
+        right_variance += right_delta * right_delta;
+    }
+    if left_variance == 0.0 || right_variance == 0.0 {
+        return None;
+    }
+    let value = covariance / (left_variance.sqrt() * right_variance.sqrt());
+    value.is_finite().then(|| value.clamp(-1.0, 1.0))
+}
+
 fn info(path: &Path, json: bool, stats: bool) -> Result<(), String> {
     let bytes = fs::read(path).map_err(|e| format!("cannot read WAV `{}`: {e}", path.display()))?;
     let (stats_audio, info) = if stats {
@@ -184,10 +217,12 @@ fn info(path: &Path, json: bool, stats: bool) -> Result<(), String> {
                 format!("{:.8}", 20.0 * v.log10())
             }
         };
+        let correlation = lr_correlation_coefficient(audio)
+            .map_or_else(|| "null".to_owned(), |value| format!("{value:.8}"));
         if json {
             let channels_json = channels.iter().enumerate().map(|(i, (peak, rms))| format!("{{\"channel\":{},\"sample_peak\":{peak:.8},\"rms\":{rms:.8},\"peak_dbfs\":{},\"rms_dbfs\":{}}}", i, db(*peak), db(*rms))).collect::<Vec<_>>().join(",");
             println!(
-                "{{\"sample_rate\":{},\"channels\":{},\"frames\":{},\"duration_seconds\":{:.8},\"pcm_bits\":{},\"sample_peak_dbfs\":{},\"rms_dbfs\":{},\"full_scale_sample_count\":{},\"zero_sample_count\":{},\"all_channel_zero_frames\":{},\"true_peak_measured\":false,\"channel_stats\":[{}]}}",
+                "{{\"sample_rate\":{},\"channels\":{},\"frames\":{},\"duration_seconds\":{:.8},\"pcm_bits\":{},\"sample_peak_dbfs\":{},\"rms_dbfs\":{},\"full_scale_sample_count\":{},\"zero_sample_count\":{},\"all_channel_zero_frames\":{},\"lr_correlation_coefficient\":{},\"true_peak_measured\":false,\"channel_stats\":[{}]}}",
                 info.sample_rate.get(),
                 info.channels,
                 info.frames,
@@ -198,11 +233,12 @@ fn info(path: &Path, json: bool, stats: bool) -> Result<(), String> {
                 full_scale,
                 zero_samples,
                 all_zero_frames,
+                correlation,
                 channels_json
             );
         } else {
             println!(
-                "sample peak: {peak_db:.8} ({} dBFS)\nRMS: {rms_db:.8} ({} dBFS)\nfull-scale samples: {full_scale}\nzero samples: {zero_samples}\nall-channel zero frames: {all_zero_frames}\nTrue Peak: not measured",
+                "sample peak: {peak_db:.8} ({} dBFS)\nRMS: {rms_db:.8} ({} dBFS)\nfull-scale samples: {full_scale}\nzero samples: {zero_samples}\nall-channel zero frames: {all_zero_frames}\nL/R correlation coefficient: {correlation}\nTrue Peak: not measured",
                 db(peak_db),
                 db(rms_db)
             );

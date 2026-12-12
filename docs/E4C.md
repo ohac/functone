@@ -79,8 +79,9 @@ Output publication uses a temporary sibling file and rename after rendering.
 `functone info [FILE] --stats [--json]` reports sample rate, channels, frame
 count, duration, PCM bit depth, per-channel sample peak and RMS, peak/RMS dBFS,
 full-scale sample count, total zero sample count, and frames where every
-channel is zero. Omitting FILE uses `functone.wav`. `info FILE --json` without
-`--stats` retains its previous JSON fields.
+channel is zero, plus the stereo L/R correlation coefficient when defined.
+Omitting FILE uses `functone.wav`. `info FILE --json` without `--stats` retains
+its previous JSON fields.
 
 For PCM16 and PCM24 the decoder maps integer samples into the common Q4.28
 internal representation. Linear amplitude is `abs(Q4.28) / 2^28`; RMS is the
@@ -113,7 +114,34 @@ fixture also rendered with `large` and reported 3,072,000 stereo frames;
 statistics completed at 48 kHz PCM24 with no all-channel zero frames. A
 96-bar candidate passed `large` preflight, but the offline render was stopped
 after it remained in progress for over eight minutes; its WAV statistics are
-unverified.
+unverified. The E4c record identifies the pinned Nix CLI, but does not identify
+the host or capture an exact render duration. The user later reported that a
+heavy background process had been running at the time, which may explain the
+slow run; its load and impact were not measured, so this remains a possible
+confounder rather than an established cause. The E4b record reports a
+successful 96-bar render but does not record its host, runtime/build mode, or
+elapsed render time (the record is present by commit
+`bff3107d4b417d719cc493fbc9a978e9e1715b29`, committed 2026-12-12). The two
+results therefore are not directly comparable. No performance regression is
+established; the difference remains uninvestigated.
+
+### Stereo L/R correlation
+
+With `info --stats`, the JSON field `lr_correlation_coefficient` reports the
+centered Pearson correlation of decoded left and right PCM samples:
+
+`sum((L - mean(L)) * (R - mean(R))) / sqrt(sum((L - mean(L))^2) * sum((R - mean(R))^2))`.
+
+The calculation uses all frames and normalizes decoded Q4.28 values to linear
+amplitude before accumulation; the common scale cancels from the coefficient.
+Roundoff is clamped to [-1, 1]. The value is JSON `null` for mono, fewer than
+two frames, or when either channel has zero variance (including silence and
+constant-valued channels). It describes sample correlation, not perceived
+stereo width or a measure of clipping. The field is only added to stats output;
+legacy `info FILE --json` output is unchanged.
+
+CLI integration checks cover in-phase (+1), anti-phase (-1), uncorrelated (0),
+zero-variance, silent, and mono WAV inputs.
 
 | Surface | Available |
 |---|---|

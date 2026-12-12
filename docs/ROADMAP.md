@@ -99,6 +99,23 @@ CLI milestone; this does not complete full Project Format v1, M5.1, H.3, or
 F-H3G8A-01. Per-preset overrides and extended effect audition controls remain
 deferred.
 
+### Follow-up candidates from AI-assisted 12-track production
+
+The production experience recorded these candidates for future roadmap
+planning; they are not authorized or implemented by this follow-up:
+
+- Multi-note GM drum kit selection.
+- Per-parameter selection for effect Operations.
+- Audio statistics and Stereo L/R correlation. WAV statistics are available
+  in E4c; the `info --stats` Pearson correlation field is added by the Early
+  CLI final follow-up.
+- Tempo Map, Swing, and `amplitude_ramp`.
+- Pan/Gain sugar syntax and note-name notation.
+
+Any future work should preserve deterministic rendering, strict error
+handling, Preflight Validation, and backward compatibility. F-H3G8A-01 stays
+Open, and the deferred H-stage work remains incomplete.
+
 ### Reclassification of the former H/M5 plan
 
 - Completed H.1, H.2, and completed H.3 model increments remain completed as

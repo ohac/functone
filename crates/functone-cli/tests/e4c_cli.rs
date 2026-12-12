@@ -210,5 +210,85 @@ fn stats_use_pcm_full_scale_and_count_zero_frames_separately() {
             .status
             .success()
     );
+
+    let legacy = cli(&cwd, &["info", "known24.wav", "--json"]);
+    assert!(legacy.status.success());
+    assert!(
+        !String::from_utf8(legacy.stdout)
+            .unwrap()
+            .contains("lr_correlation_coefficient")
+    );
+    let _ = fs::remove_dir_all(cwd);
+}
+
+#[test]
+fn stereo_correlation_reports_pearson_values_and_null_for_undefined_inputs() {
+    let cwd = dir();
+    let left = [-12_000, -4_000, 4_000, 12_000];
+    let orthogonal = [-4_000, 12_000, -12_000, 4_000];
+
+    for (name, left, right, expected) in [
+        ("in_phase", left.to_vec(), left.to_vec(), "1.00000000"),
+        (
+            "anti_phase",
+            left.to_vec(),
+            left.iter().map(|sample| -*sample).collect(),
+            "-1.00000000",
+        ),
+        (
+            "uncorrelated",
+            left.to_vec(),
+            orthogonal.to_vec(),
+            "0.00000000",
+        ),
+    ] {
+        let audio = AudioBuffer::from_channels(vec![
+            left.iter()
+                .map(|value| Sample::from_pcm16(*value))
+                .collect(),
+            right
+                .iter()
+                .map(|value| Sample::from_pcm16(*value))
+                .collect(),
+        ])
+        .unwrap();
+        let wav = encode_wav(&audio, SampleRate::new(48_000).unwrap(), PcmFormat::Pcm16).unwrap();
+        let path = format!("{name}.wav");
+        fs::write(cwd.join(&path), wav).unwrap();
+        let output = cli(&cwd, &["info", &path, "--stats", "--json"]);
+        assert!(output.status.success(), "{name}");
+        let json = String::from_utf8(output.stdout).unwrap();
+        assert!(
+            json.contains(&format!("\"lr_correlation_coefficient\":{expected}")),
+            "{json}"
+        );
+    }
+
+    let constant = AudioBuffer::from_channels(vec![
+        vec![4_000; 4].into_iter().map(Sample::from_pcm16).collect(),
+        left.iter()
+            .map(|value| Sample::from_pcm16(*value))
+            .collect(),
+    ])
+    .unwrap();
+    let silent = AudioBuffer::silence(2, 4).unwrap();
+    let mono = AudioBuffer::from_channels(vec![
+        left.iter()
+            .map(|value| Sample::from_pcm16(*value))
+            .collect(),
+    ])
+    .unwrap();
+    for (name, audio) in [("constant", constant), ("silence", silent), ("mono", mono)] {
+        let wav = encode_wav(&audio, SampleRate::new(48_000).unwrap(), PcmFormat::Pcm24).unwrap();
+        let path = format!("{name}.wav");
+        fs::write(cwd.join(&path), wav).unwrap();
+        let output = cli(&cwd, &["info", &path, "--stats", "--json"]);
+        assert!(output.status.success(), "{name}");
+        let json = String::from_utf8(output.stdout).unwrap();
+        assert!(
+            json.contains("\"lr_correlation_coefficient\":null"),
+            "{json}"
+        );
+    }
     let _ = fs::remove_dir_all(cwd);
 }
