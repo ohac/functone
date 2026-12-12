@@ -604,6 +604,75 @@ typed Runtime Port connections, cycles, and existing Resource Profile limits
 without rendering DSP audio. Runtime Operations remain Pure and retain their
 existing Q4.28 boundary behavior. See `OPERATION_CATALOG.md` for the full
 Runtime contracts and `mp2a_effects_project.json` for a runnable example.
+
+# MP2b Delay, Reverb, and explicit tail padding
+
+The bounded Early CLI supports the existing `delay`, `reverb`, `fdn_reverb`,
+and `audio_pad` Operations in composition Graphs. Each takes a single `audio`
+Node Output input. The effects use required literal parameters, project sample
+rate, existing Runtime DSP and same-length output contracts. Unknown
+parameters and unsupported bindings are rejected.
+
+```json
+"pad": {
+  "kind": "primitive",
+  "op": "audio_pad",
+  "parameters": {
+    "tail_frames": { "kind": "literal", "value": "96000" }
+  },
+  "inputs": {
+    "audio": { "kind": "node_output", "node": "source", "port": "audio" }
+  }
+},
+"echo": {
+  "kind": "primitive",
+  "op": "delay",
+  "parameters": {
+    "delay_seconds": { "kind": "literal", "value": 0.25 },
+    "feedback": { "kind": "literal", "value": 0.35 },
+    "mix": { "kind": "literal", "value": 0.3 }
+  },
+  "inputs": {
+    "audio": { "kind": "node_output", "node": "pad", "port": "audio" }
+  }
+}
+```
+
+`delay` requires finite positive `delay_seconds` (at least one frame after
+conversion at the Project rate), `feedback` in `[0, 1)`, and `mix` in `[0, 1]`.
+The Runtime retains its seconds-to-frame conversion, fractional linear delay
+interpolation, per-channel behavior, and same-length output. `reverb` requires
+`room_size`, `damping`, and `mix`, each in `[0, 1]`. `fdn_reverb` requires
+positive finite `decay_seconds`, `damping` in `[0, 1)`, and `size` and `mix` in
+`[0, 1]`. Both reuse existing Runtime contracts and preserve the input frame
+and channel extent. No automatic gain compensation or normalization is
+applied; use an explicit `gain` Operation if needed. Existing effect preset
+IDs, defaults, and behavior are unchanged.
+
+`audio_pad.tail_frames` is a required nonnegative decimal frame-count string.
+It appends exactly that many digital-zero frames to every planar channel while
+preserving the input audio. Connect the pad before an effect when that effect
+should process the longer input. The Effect still returns exactly its input
+extent. Padding zero leaves the extent unchanged. Preflight checks frame-count
+addition for overflow and applies output and aggregate intermediate-frame
+limits before rendering. The pad extent is part of the Runtime operation and
+cache identity. Padding can retain effect output in the added interval, but it
+cannot restore a Voice release already truncated by its own frame length.
+Automatic tail estimation and effect-state continuation are not provided.
+
+The runnable [`mp2b_delay_reverb_project.json`](../examples/early_cli/mp2b_delay_reverb_project.json)
+combines an MP1 drum Sequence, explicit padding, Delay, Reverb, and FDN Reverb.
+Its 48 kHz mono PCM24 render is 288,000 frames (6 s). The dry drum signal is
+96,000 frames with peak `-0.000001 dBFS`, RMS `-17.200054 dBFS`, and four
+full-scale samples. Padding the dry signal to 288,000 frames gives RMS
+`-21.971267 dBFS`; after Delay, Reverb, and FDN Reverb the result has peak
+`-7.262274 dBFS`, RMS `-29.460344 dBFS`, no full-scale samples, and 60,464
+zero samples. With padding set to zero, the same effect graph is 96,000 frames
+and has RMS `-24.744783 dBFS`, confirming that effect output length does not
+extend implicitly. These values demonstrate the existing wet processing and
+its level change; no gain compensation is applied. The padded tail contains
+nonzero effect output. Full Operation contracts are in
+[`OPERATION_CATALOG.md`](OPERATION_CATALOG.md).
 # E4a CLI defaults and preflight
 
 E4a Help, Project Info, Project Validate, default paths, shortcut commands,

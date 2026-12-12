@@ -42,6 +42,8 @@ const GM_PERCUSSION_SEQUENCE_FIXTURE: &str =
     include_str!("../../../examples/early_cli/gm_percussion_sequence_project.json");
 const MP2A_EFFECTS_FIXTURE: &str =
     include_str!("../../../examples/early_cli/mp2a_effects_project.json");
+const MP2B_EFFECTS_FIXTURE: &str =
+    include_str!("../../../examples/early_cli/mp2b_delay_reverb_project.json");
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 
 fn paths() -> (PathBuf, PathBuf) {
@@ -272,6 +274,67 @@ fn mp2a_effects_preserve_stereo_channels_and_reject_invalid_control_ports() {
     let (result, retained) = run_invalid(&sidechain_without_enable);
     assert!(!result.status.success());
     assert_eq!(retained, b"existing-output-must-survive");
+}
+
+#[test]
+fn mp2b_delay_reverb_and_fdn_preserve_extent_and_render_explicit_tail() {
+    let first = render_contents(MP2B_EFFECTS_FIXTURE);
+    let second = render_contents(MP2B_EFFECTS_FIXTURE);
+    assert_eq!(first, second);
+    let info = inspect_wav(&first).unwrap();
+    assert_eq!(info.sample_rate, SampleRate::new(48_000).unwrap());
+    assert_eq!(info.channels, 1);
+    assert_eq!(info.frames, 288_000);
+    assert_eq!(info.format, PcmFormat::Pcm24);
+    let (audio, _, _) = decode_wav(&first).unwrap();
+    assert!(
+        audio.channel(0).unwrap()[96_000..]
+            .iter()
+            .any(|sample| *sample != Sample::SILENCE)
+    );
+
+    let no_tail = MP2B_EFFECTS_FIXTURE.replace("\"value\": \"192000\"", "\"value\": \"0\"");
+    let no_tail_wav = render_contents(&no_tail);
+    assert_eq!(inspect_wav(&no_tail_wav).unwrap().frames, 96_000);
+    assert_ne!(first, no_tail_wav);
+
+    let wetter_delay = MP2B_EFFECTS_FIXTURE.replacen("\"value\": 0.25", "\"value\": 0.75", 1);
+    assert_ne!(first, render_contents(&wetter_delay));
+    let longer_hall = MP2B_EFFECTS_FIXTURE.replacen("\"value\": 1.2", "\"value\": 2.4", 1);
+    assert_ne!(first, render_contents(&longer_hall));
+}
+
+#[test]
+fn mp2b_rejects_bad_parameters_overflow_and_resource_excess_without_output_damage() {
+    for (index, invalid) in [
+        MP2B_EFFECTS_FIXTURE.replace(
+            "\"room_size\": {\n              \"kind\": \"literal\",\n              \"value\": 0.35",
+            "\"room_size\": {\n              \"kind\": \"literal\",\n              \"value\": 1.1",
+        ),
+        MP2B_EFFECTS_FIXTURE.replace(
+            "\"feedback\": {\n              \"kind\": \"literal\",\n              \"value\": 0.35",
+            "\"feedback\": {\n              \"kind\": \"literal\",\n              \"value\": 1.1",
+        ),
+        MP2B_EFFECTS_FIXTURE.replace(
+            "\"delay_seconds\": {\n              \"kind\": \"literal\",\n              \"value\": 0.25",
+            "\"delay_seconds\": {\n              \"kind\": \"literal\",\n              \"value\": \"0.25\"",
+        ),
+        MP2B_EFFECTS_FIXTURE.replace(
+            "\"value\": \"192000\"",
+            "\"value\": \"18446744073709551615\"",
+        ),
+        MP2B_EFFECTS_FIXTURE.replace("\"value\": \"192000\"", "\"value\": \"8000000\""),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let (result, retained) = run_invalid(&invalid);
+        assert!(
+            !result.status.success(),
+            "invalid case {index} unexpectedly succeeded"
+        );
+        assert_eq!(retained, b"existing-output-must-survive");
+    }
 }
 
 #[test]

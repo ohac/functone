@@ -132,7 +132,7 @@ advance H.3g.8b.2 Step 3 (not started), F-H3G8A-01 (Open), H.3g, H.3, or M5.1
 | MP0 | Existing implementation and performance investigation | — | Complete |
 | MP1 | Per-Note GM Drum Kit Integration | M | Complete |
 | MP2a | Biquad / Compressor / Limiter Project Integration | M | Complete |
-| MP2b | Delay / Reverb Project Integration | M | Planned |
+| MP2b | Delay / Reverb Project Integration and explicit tail padding | M | Complete |
 | MP3a | Tempo Map Integration | — | Planned |
 | MP3b | Swing / Note Amplitude Ramp | — | Planned |
 | MP4 | Project Authoring (note names, Pan/Gain syntax, machine-readable catalogs) | M | Planned |
@@ -218,6 +218,23 @@ The MP2a Release render of the existing 32-bar Jazz Project took 18.12 s
 and produced the exact MP0/MP1 WAV SHA-256 (`4f84198c...47fb3`); the fixture
 and large Resource Profile were unchanged. This is one same-machine rerun, not
 a performance conclusion. Maximum RSS was not collected in this run.
+
+MP2b exposes the existing `delay`, `reverb`, and `fdn_reverb` Runtime DSP as
+bounded Project Operations and adds explicit `audio_pad` for exact digital-zero
+frames before an effect. Effects preserve their input extent; no automatic
+gain compensation or tail extension is applied. The MP2b fixture renders
+288,000 mono frames at 48 kHz through a 192,000-frame pre-effect pad, Delay,
+Reverb, and FDN Reverb; repeated renders are byte-identical. Preflight checks
+pad overflow and resource limits before DSP rendering. See `EARLY_CLI.md`,
+`OPERATION_CATALOG.md`, and `examples/early_cli/mp2b_delay_reverb_project.json`
+for parameter contracts and the runnable example.
+
+Additional AI-assisted production feedback is recorded for later stages:
+note-level Pan and a Render completion statistics summary are MP4 candidates;
+section rendering and improved Render Cache reuse are MP5 candidates. Those
+items are not part of MP2b. Explicit padding also cannot recover note release
+audio already cut off by a Voice's render extent; automatic tail detection and
+Voice tail continuation remain open design candidates.
 
 ### Reclassification of the former H/M5 plan
 

@@ -2365,6 +2365,10 @@ fn read_early_node(
             | "biquad"
             | "compressor"
             | "limiter"
+            | "delay"
+            | "reverb"
+            | "fdn_reverb"
+            | "audio_pad"
     ) {
         return Err(EarlyProjectReadError::new(
             &format!("{path}.op"),
@@ -2454,6 +2458,22 @@ fn read_early_node(
                 require_parameter(&node, name, path)?;
             }
         }
+        "delay" => {
+            for name in ["delay_seconds", "feedback", "mix"] {
+                require_parameter(&node, name, path)?;
+            }
+        }
+        "reverb" => {
+            for name in ["room_size", "damping", "mix"] {
+                require_parameter(&node, name, path)?;
+            }
+        }
+        "fdn_reverb" => {
+            for name in ["decay_seconds", "damping", "size", "mix"] {
+                require_parameter(&node, name, path)?;
+            }
+        }
+        "audio_pad" => require_parameter(&node, "tail_frames", path)?,
         other => {
             return Err(EarlyProjectReadError::new(
                 &format!("{path}.op"),
@@ -2572,6 +2592,10 @@ fn read_early_parameter(
             "ratio" | "attack" | "release" | "knee" | "lookahead" | "external_sidechain"
         ),
         "limiter" => matches!(parameter, "ceiling_dbfs" | "lookahead" | "release"),
+        "delay" => matches!(parameter, "delay_seconds" | "feedback" | "mix"),
+        "reverb" => matches!(parameter, "room_size" | "damping" | "mix"),
+        "fdn_reverb" => matches!(parameter, "decay_seconds" | "damping" | "size" | "mix"),
+        "audio_pad" => parameter == "tail_frames",
         _ => false,
     };
     if !allowed {
@@ -2597,7 +2621,16 @@ fn read_early_parameter(
             || (operation == "gm_percussion"
                 && !matches!(parameter, "note_number" | "velocity" | "frames"))
             || operation == "effect_preset"
-            || matches!(operation, "biquad" | "compressor" | "limiter")
+            || matches!(
+                operation,
+                "biquad"
+                    | "compressor"
+                    | "limiter"
+                    | "delay"
+                    | "reverb"
+                    | "fdn_reverb"
+                    | "audio_pad"
+            )
         {
             return Err(EarlyProjectReadError::new(
                 path,
@@ -2626,7 +2659,16 @@ fn read_early_parameter(
             || (operation == "gm_percussion"
                 && !matches!(parameter, "note_number" | "velocity" | "frames"))
             || operation == "effect_preset"
-            || matches!(operation, "biquad" | "compressor" | "limiter")
+            || matches!(
+                operation,
+                "biquad"
+                    | "compressor"
+                    | "limiter"
+                    | "delay"
+                    | "reverb"
+                    | "fdn_reverb"
+                    | "audio_pad"
+            )
         {
             return Err(EarlyProjectReadError::new(
                 path,
@@ -2678,6 +2720,13 @@ fn read_early_parameter(
         }
         ("compressor", "attack" | "release" | "lookahead")
         | ("limiter", "release" | "lookahead") => {
+            let text = string(document, value_id, &format!("{path}.value"))?;
+            TypedLiteral::FrameCount(
+                parse_u64_decimal(&text)
+                    .map_err(|e| EarlyProjectReadError::new(&format!("{path}.value"), e))?,
+            )
+        }
+        ("audio_pad", "tail_frames") => {
             let text = string(document, value_id, &format!("{path}.value"))?;
             TypedLiteral::FrameCount(
                 parse_u64_decimal(&text)

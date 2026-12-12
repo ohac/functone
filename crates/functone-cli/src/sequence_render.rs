@@ -990,6 +990,7 @@ fn preflight_composition_graph_dimensions(
                             }
                             AudioOp::Reverb(_)
                             | AudioOp::FdnReverb(_)
+                            | AudioOp::Delay(_)
                             | AudioOp::TapeSim(_)
                             | AudioOp::Distortion(_)
                             | AudioOp::RotarySpeaker(_) => {
@@ -1000,6 +1001,19 @@ fn preflight_composition_graph_dimensions(
                                     dimensions
                                         [&crate::project_render::audio_reference(&inputs[0])?.node],
                                 )
+                            }
+                            AudioOp::AudioPad { tail_frames } => {
+                                if inputs.len() != 1 {
+                                    return Err(format!("Audio Pad `{id}` requires one input"));
+                                }
+                                let (start, end, channels) = dimensions
+                                    [&crate::project_render::audio_reference(&inputs[0])?.node];
+                                let tail = i64::try_from(tail_frames.get())
+                                    .map_err(|_| "Audio Pad tail exceeds frame range")?;
+                                let end = end
+                                    .checked_add(tail)
+                                    .ok_or("Audio Pad frame range overflow")?;
+                                Some((start, end, channels))
                             }
                             AudioOp::Vocoder(_) => {
                                 if inputs.len() != 2 {

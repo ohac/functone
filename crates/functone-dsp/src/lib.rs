@@ -537,6 +537,10 @@ pub enum AudioOp {
     Compressor(CompressorSpec),
     Limiter(LimiterSpec),
     Delay(DelaySpec),
+    /// Append an explicit number of digital-zero frames without shifting input.
+    AudioPad {
+        tail_frames: FrameCount,
+    },
     ModulatedDelay(ModulatedDelaySpec),
     Reverb(ReverbSpec),
     FdnReverb(FdnReverbSpec),
@@ -910,6 +914,10 @@ fn op_key(op: &AudioOp, rate: SampleRate) -> (&'static str, Vec<u8>) {
             p.extend_from_slice(&spec.sample_rate.get().to_le_bytes());
             "dsp.delay.v1"
         }
+        AudioOp::AudioPad { tail_frames } => {
+            p.extend_from_slice(&tail_frames.get().to_le_bytes());
+            "dsp.audio-pad.v1"
+        }
         AudioOp::ModulatedDelay(spec) => {
             p.extend_from_slice(&spec.base_delay_seconds.to_bits().to_le_bytes());
             p.extend_from_slice(&spec.depth_seconds.to_bits().to_le_bytes());
@@ -1167,6 +1175,7 @@ impl AudioGraph {
             AudioOp::Compressor(spec) => Some(if spec.external_sidechain { 4 } else { 3 }),
             AudioOp::Limiter(_)
             | AudioOp::Delay(_)
+            | AudioOp::AudioPad { .. }
             | AudioOp::ModulatedDelay(_)
             | AudioOp::Reverb(_)
             | AudioOp::FdnReverb(_)
@@ -1233,6 +1242,7 @@ impl AudioGraph {
             }
             AudioOp::Limiter(_)
             | AudioOp::Delay(_)
+            | AudioOp::AudioPad { .. }
             | AudioOp::ModulatedDelay(_)
             | AudioOp::Reverb(_)
             | AudioOp::FdnReverb(_)
@@ -1284,6 +1294,7 @@ impl AudioGraph {
             | AudioOp::Gain(_)
             | AudioOp::Reverse
             | AudioOp::Mix { .. }
+            | AudioOp::AudioPad { .. }
             | AudioOp::Noise { .. } => Reproducibility::Exact,
             AudioOp::ControlGain => Reproducibility::Pure,
             AudioOp::Sampler(_) => Reproducibility::Pure,
@@ -1886,6 +1897,7 @@ fn render_audio_node(op: &AudioOp, args: &[SignalValue]) -> Result<PositionedAud
                 input.start(),
             )
         }
+        AudioOp::AudioPad { tail_frames } => pad_audio(audio_arg(args, 0)?, *tail_frames),
         AudioOp::ModulatedDelay(spec) => {
             let input = audio_arg(args, 0)?;
             positioned(
@@ -2043,6 +2055,46 @@ fn render_audio_node(op: &AudioOp, args: &[SignalValue]) -> Result<PositionedAud
             mix(&inputs, matrix).map_err(|_| GraphError::RenderFailure)
         }
     }
+}
+
+fn pad_audio(
+    input: &PositionedAudio,
+    tail_frames: FrameCount,
+) -> Result<PositionedAudio, GraphError> {
+    let input_frames =
+        u64::try_from(input.buffer().frame_count()).map_err(|_| GraphError::RenderFailure)?;
+    let output_frames = input_frames
+        .checked_add(tail_frames.get())
+        .ok_or(GraphError::RenderFailure)?;
+    input
+        .start()
+        .checked_add(FrameCount::new(output_frames))
+        .ok_or(GraphError::RenderFailure)?;
+    if tail_frames.get() == 0 {
+        return Ok(input.clone());
+    }
+    let output_len = usize::try_from(output_frames).map_err(|_| GraphError::RenderFailure)?;
+    let mut channels = Vec::new();
+    channels
+        .try_reserve_exact(input.buffer().channel_count())
+        .map_err(|_| GraphError::RenderFailure)?;
+    for index in 0..input.buffer().channel_count() {
+        let source = input
+            .buffer()
+            .channel(index)
+            .ok_or(GraphError::RenderFailure)?;
+        let mut output = Vec::new();
+        output
+            .try_reserve_exact(output_len)
+            .map_err(|_| GraphError::RenderFailure)?;
+        output.extend_from_slice(source);
+        output.resize(output_len, Sample::SILENCE);
+        channels.push(output);
+    }
+    let buffer = AudioBuffer::from_channels(channels).map_err(|_| GraphError::RenderFailure)?;
+    let positioned =
+        PositionedAudio::new(input.start(), buffer).ok_or(GraphError::RenderFailure)?;
+    Ok(positioned)
 }
 
 #[derive(Clone, Copy)]
@@ -4679,6 +4731,80 @@ mod analysis_graph_tests {
             .unwrap();
         assert!(cache.stats().misses > before_changed.misses);
         assert_ne!(cached.canonical_hash(), changed.canonical_hash());
+    }
+
+    #[test]
+    fn audio_pad_appends_exact_zeros_preserves_position_and_keys_tail_extent() {
+        let source = PositionedAudio::new(
+            FramePosition::new(7),
+            AudioBuffer::from_channels(vec![
+                vec![Sample::ONE, Sample::NEG_ONE],
+                vec![Sample::from_raw(1), Sample::from_raw(-1)],
+            ])
+            .unwrap(),
+        )
+        .unwrap();
+        let make_graph = |tail_frames| {
+            let mut graph = AudioGraph::default();
+            graph
+                .add_node(1, AudioOp::Source(Arc::new(source.clone())), 0, 1)
+                .unwrap();
+            graph
+                .add_node(
+                    2,
+                    AudioOp::AudioPad {
+                        tail_frames: FrameCount::new(tail_frames),
+                    },
+                    1,
+                    1,
+                )
+                .unwrap();
+            graph.connect(1, 0, 2, 0).unwrap();
+            graph
+        };
+        let mut cache = MemoryRenderCache::default();
+        let padded = make_graph(3)
+            .render_cached(
+                (2, 0),
+                SampleRate::new(48_000).unwrap(),
+                "native-v1",
+                &mut cache,
+            )
+            .unwrap();
+        assert_eq!(padded.start(), FramePosition::new(7));
+        assert_eq!(padded.buffer().frame_count(), 5);
+        assert_eq!(padded.buffer().channel_count(), 2);
+        assert_eq!(
+            padded.buffer().channel(0).unwrap(),
+            &[
+                Sample::ONE,
+                Sample::NEG_ONE,
+                Sample::SILENCE,
+                Sample::SILENCE,
+                Sample::SILENCE
+            ]
+        );
+        assert_eq!(
+            padded.buffer().channel(1).unwrap(),
+            &[
+                Sample::from_raw(1),
+                Sample::from_raw(-1),
+                Sample::SILENCE,
+                Sample::SILENCE,
+                Sample::SILENCE
+            ]
+        );
+        let misses = cache.stats().misses;
+        let zero_pad = make_graph(0)
+            .render_cached(
+                (2, 0),
+                SampleRate::new(48_000).unwrap(),
+                "native-v1",
+                &mut cache,
+            )
+            .unwrap();
+        assert_eq!(zero_pad.as_ref(), &source);
+        assert!(cache.stats().misses > misses);
     }
 }
 

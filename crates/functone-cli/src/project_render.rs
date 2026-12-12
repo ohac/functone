@@ -3,8 +3,8 @@ use functone_core::{
     FrameCount, FramePosition, PcmFormat, PositionedAudio, Sample, SampleRate, encode_wav,
 };
 use functone_dsp::{
-    AudioGraph, AudioOp, BiquadKind, BiquadSpec, CompressorSpec, ControlSignal, GraphError,
-    HarmonicStackSpec, Knee, LimiterSpec, SineSpec,
+    AudioGraph, AudioOp, BiquadKind, BiquadSpec, CompressorSpec, ControlSignal, DelaySpec,
+    FdnReverbSpec, GraphError, HarmonicStackSpec, Knee, LimiterSpec, ReverbSpec, SineSpec,
     presets::{
         ALL_EFFECT_PRESETS, ALL_SOURCE_PRESETS,
         gm::{ALL_GM_PRESETS, GmPercussionId},
@@ -802,6 +802,108 @@ fn lower_primitive_mode(
                 inputs,
             ))
         }
+        "delay" => {
+            let delay_seconds =
+                f64_parameter(node, "delay_seconds")?.ok_or("Delay requires `delay_seconds`")?;
+            let feedback = f64_parameter(node, "feedback")?.ok_or("Delay requires `feedback`")?;
+            let mix = f64_parameter(node, "mix")?.ok_or("Delay requires `mix`")?;
+            if !delay_seconds.is_finite() || delay_seconds <= 0.0 {
+                return Err("Delay `delay_seconds` must be finite and positive".into());
+            }
+            if !feedback.is_finite() || !(0.0..1.0).contains(&feedback) {
+                return Err("Delay `feedback` must be in [0, 1)".into());
+            }
+            if !mix.is_finite() || !(0.0..=1.0).contains(&mix) {
+                return Err("Delay `mix` must be in [0, 1]".into());
+            }
+            let delay_frames = delay_seconds * f64::from(rate.get());
+            if !delay_frames.is_finite() || delay_frames < 1.0 {
+                return Err(
+                    "Delay time must be at least one sample frame at the Project sample rate"
+                        .into(),
+                );
+            }
+            let delay_line_frames = delay_frames.floor() as u64;
+            if delay_line_frames.saturating_add(2) > limits.intermediate_channel_frames {
+                return Err(format!(
+                    "Resource limit exceeded: delay_line_frames requires {} (limit {})",
+                    delay_line_frames.saturating_add(2),
+                    limits.intermediate_channel_frames
+                ));
+            }
+            Ok((
+                AudioOp::Delay(DelaySpec {
+                    delay_seconds,
+                    feedback,
+                    mix,
+                    sample_rate: rate,
+                }),
+                one_audio_input(node, "Delay")?,
+            ))
+        }
+        "reverb" => {
+            let room_size =
+                f64_parameter(node, "room_size")?.ok_or("Reverb requires `room_size`")?;
+            let damping = f64_parameter(node, "damping")?.ok_or("Reverb requires `damping`")?;
+            let mix = f64_parameter(node, "mix")?.ok_or("Reverb requires `mix`")?;
+            if !room_size.is_finite() || !(0.0..=1.0).contains(&room_size) {
+                return Err("Reverb `room_size` must be in [0, 1]".into());
+            }
+            if !damping.is_finite() || !(0.0..=1.0).contains(&damping) {
+                return Err("Reverb `damping` must be in [0, 1]".into());
+            }
+            if !mix.is_finite() || !(0.0..=1.0).contains(&mix) {
+                return Err("Reverb `mix` must be in [0, 1]".into());
+            }
+            Ok((
+                AudioOp::Reverb(ReverbSpec {
+                    room_size,
+                    damping,
+                    mix,
+                    sample_rate: rate,
+                }),
+                one_audio_input(node, "Reverb")?,
+            ))
+        }
+        "fdn_reverb" => {
+            let decay_seconds = f64_parameter(node, "decay_seconds")?
+                .ok_or("FDN Reverb requires `decay_seconds`")?;
+            let damping = f64_parameter(node, "damping")?.ok_or("FDN Reverb requires `damping`")?;
+            let size = f64_parameter(node, "size")?.ok_or("FDN Reverb requires `size`")?;
+            let mix = f64_parameter(node, "mix")?.ok_or("FDN Reverb requires `mix`")?;
+            if !decay_seconds.is_finite() || decay_seconds <= 0.0 {
+                return Err("FDN Reverb `decay_seconds` must be finite and positive".into());
+            }
+            if !damping.is_finite() || !(0.0..1.0).contains(&damping) {
+                return Err("FDN Reverb `damping` must be in [0, 1)".into());
+            }
+            if !size.is_finite() || !(0.0..=1.0).contains(&size) {
+                return Err("FDN Reverb `size` must be in [0, 1]".into());
+            }
+            if !mix.is_finite() || !(0.0..=1.0).contains(&mix) {
+                return Err("FDN Reverb `mix` must be in [0, 1]".into());
+            }
+            Ok((
+                AudioOp::FdnReverb(FdnReverbSpec {
+                    decay_seconds,
+                    damping,
+                    size,
+                    mix,
+                    sample_rate: rate,
+                }),
+                one_audio_input(node, "FDN Reverb")?,
+            ))
+        }
+        "audio_pad" => {
+            let tail_frames = frame_count_parameter(node, "tail_frames")?
+                .ok_or("Audio Pad requires `tail_frames`")?;
+            Ok((
+                AudioOp::AudioPad {
+                    tail_frames: FrameCount::new(tail_frames),
+                },
+                one_audio_input(node, "Audio Pad")?,
+            ))
+        }
         operation => Err(format!("unsupported Operation `{operation}`")),
     }
 }
@@ -944,6 +1046,10 @@ fn validate_node_output(
             | "biquad"
             | "compressor"
             | "limiter"
+            | "delay"
+            | "reverb"
+            | "fdn_reverb"
+            | "audio_pad"
     ) {
         return Err(format!(
             "unsupported source Operation `{}`",
@@ -1213,6 +1319,7 @@ fn resolve_dimensions(
                 }
                 AudioOp::Reverb(_)
                 | AudioOp::FdnReverb(_)
+                | AudioOp::Delay(_)
                 | AudioOp::TapeSim(_)
                 | AudioOp::Distortion(_)
                 | AudioOp::RotarySpeaker(_) => {
@@ -1223,6 +1330,22 @@ fn resolve_dimensions(
                         ));
                     }
                     dimensions[&audio_reference(&node.inputs[0])?.node]
+                }
+                AudioOp::AudioPad { tail_frames } => {
+                    if node.inputs.len() != 1 {
+                        return Err("Audio Pad requires one input".into());
+                    }
+                    let (frames, channels) = dimensions[&audio_reference(&node.inputs[0])?.node];
+                    let output_frames = frames
+                        .checked_add(tail_frames.get())
+                        .ok_or("Audio Pad frame count overflow")?;
+                    if output_frames > limits.output_frames {
+                        return Err(format!(
+                            "Resource limit exceeded: output_frames requires {output_frames} frames (limit {})",
+                            limits.output_frames
+                        ));
+                    }
+                    (output_frames, channels)
                 }
                 AudioOp::Vocoder(_) => {
                     if node.inputs.len() != 2 {

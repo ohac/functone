@@ -135,6 +135,10 @@ reproducibility, Render Keys, caching, or runtime port ordering.
 | `biquad` | Processing | `AudioOp::Biquad(BiquadSpec)` | Pure |
 | `compressor` | Processing | `AudioOp::Compressor(CompressorSpec)` | Pure |
 | `limiter` | Processing | `AudioOp::Limiter(LimiterSpec)` | Pure |
+| `delay` | Processing | `AudioOp::Delay(DelaySpec)` | Pure |
+| `reverb` | Processing | `AudioOp::Reverb(ReverbSpec)` | Pure |
+| `fdn_reverb` | Processing | `AudioOp::FdnReverb(FdnReverbSpec)` | Pure |
+| `audio_pad` | Processing | `AudioOp::AudioPad { tail_frames }` | Exact |
 | `analyze` | Analysis | `AudioOp::Analyze(AnalysisNodeSpec)` | Peaks/Waveform Exact; other kinds Pure |
 | `analysis_to_control` | Analysis | `AudioOp::AnalysisToControl` | Pure |
 | `peak_normalize` | Analysis | `AudioOp::PeakNormalize { target_peak }` | Exact |
@@ -429,6 +433,69 @@ Required input 0 `audio`: Audio. Output 0 `audio`: Audio. This is the existing
 Sample Peak Limiter, not a True Peak guarantee. Lookahead and positioned
 output behavior follow current implementation; no realtime delay compensation
 is implied. Intrinsic class is Pure.
+
+#### `delay`
+
+| Parameter | Project type | Default | Runtime type / constraint |
+| --- | --- | --- | --- |
+| `delay_seconds` | `f64` | required | finite, `> 0`; at least one frame after sample-rate conversion |
+| `feedback` | `f64` | required | finite, `[0, 1)` |
+| `mix` | `f64` | required | finite, `[0, 1]`; dry/wet crossfade |
+
+Project sample rate is injected. Output 0 `audio`: Audio, same frame count,
+position, and channel count as the input. Fractional delay uses the Runtime's
+existing linear interpolation after converting seconds to frames. Every
+channel has an independent delay line. Delay feedback does not extend output;
+put `audio_pad` before this Operation to render explicit tail frames. Intrinsic
+class is Pure.
+
+#### `reverb`
+
+| Parameter | Project type | Default | Runtime type / constraint |
+| --- | --- | --- | --- |
+| `room_size` | `f64` | required | finite, `[0, 1]` |
+| `damping` | `f64` | required | finite, `[0, 1]` |
+| `mix` | `f64` | required | finite, `[0, 1]`; dry/wet blend |
+
+Project sample rate is injected. Output 0 `audio` preserves input position,
+frame count, and channels; each channel is processed independently. The mix
+uses the existing Runtime's `dry * (1 - mix) + wet * mix` equation. Its wet
+branch includes the algorithm's fixed internal input gain; there is no
+automatic makeup gain or normalization. `mix = 0` selects dry and `mix = 1`
+selects wet. Use `audio_pad` before Reverb when a rendered tail is needed.
+Intrinsic class is Pure.
+
+#### `fdn_reverb`
+
+| Parameter | Project type | Default | Runtime type / constraint |
+| --- | --- | --- | --- |
+| `decay_seconds` | `f64` | required | finite, `> 0`; T60 in seconds |
+| `damping` | `f64` | required | finite, `[0, 1)` |
+| `size` | `f64` | required | finite, `[0, 1]` |
+| `mix` | `f64` | required | finite, `[0, 1]`; dry/wet blend |
+
+Project sample rate is injected. Output 0 `audio` preserves input position,
+frame count, and channels; the 8-line FDN is processed independently per
+channel. Wet/dry uses the Runtime's `dry * (1 - mix) + wet * mix` blend. No
+automatic gain compensation or normalization is applied. `mix = 0` selects
+dry and `mix = 1` selects wet. Use `audio_pad` before FDN Reverb to render an
+explicit tail. Intrinsic class is Pure.
+
+#### `audio_pad`
+
+| Parameter | Project type | Default | Runtime type / constraint |
+| --- | --- | --- | --- |
+| `tail_frames` | `frame_count` | required | unsigned frame count; must fit output and Resource Profile |
+
+One required input `audio`: Audio. Output 0 `audio` preserves the input start,
+channel count, and all existing samples, then appends exactly `tail_frames`
+samples of digital zero to every planar channel. `tail_frames = 0` preserves
+the range and samples. Output length is input length plus the explicit tail;
+Delay and Reverb do not extend their own output implicitly. Preflight checks
+addition overflow, the output-frame limit, and cumulative intermediate frame
+usage before rendering. `audio_pad` is Exact and its tail extent is part of its
+Render Key. Place it before the effect whose tail should be rendered. It cannot
+restore an instrument or Voice signal already truncated by its own gate.
 
 ### Analysis
 
