@@ -44,6 +44,8 @@ const MP2A_EFFECTS_FIXTURE: &str =
     include_str!("../../../examples/early_cli/mp2a_effects_project.json");
 const MP2B_EFFECTS_FIXTURE: &str =
     include_str!("../../../examples/early_cli/mp2b_delay_reverb_project.json");
+const MP2C_CHIPTUNE_FIXTURE: &str =
+    include_str!("../../../examples/early_cli/mp2c_basic_oscillator_chiptune.json");
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 
 fn paths() -> (PathBuf, PathBuf) {
@@ -333,6 +335,104 @@ fn mp2b_rejects_bad_parameters_overflow_and_resource_excess_without_output_damag
             !result.status.success(),
             "invalid case {index} unexpectedly succeeded"
         );
+        assert_eq!(retained, b"existing-output-must-survive");
+    }
+}
+
+fn oscillator_project(waveform: &str, duty: Option<f64>) -> String {
+    let mut project = FIXTURE
+        .replacen("\"op\": \"sine\"", "\"op\": \"oscillator\"", 1)
+        .replacen(
+            "\"parameters\": {\n            \"frequency_hz\"",
+            &format!(
+                "\"parameters\": {{\n            \"waveform\": {{ \"kind\": \"literal\", \"value\": \"{waveform}\" }},\n            \"frequency_hz\""
+            ),
+            1,
+        );
+    if let Some(duty) = duty {
+        project = project.replacen(
+            "\"frequency_hz\": {",
+            &format!(
+                "\"duty_cycle\": {{ \"kind\": \"literal\", \"value\": {duty} }},\n            \"frequency_hz\": {{"
+            ),
+            1,
+        );
+    }
+    project
+}
+
+#[test]
+fn mp2c_waveform_operations_and_seeded_noise_render_through_the_project_reader() {
+    let mut outputs = Vec::new();
+    for waveform in ["triangle", "square", "sawtooth", "pulse"] {
+        let project = oscillator_project(waveform, (waveform == "pulse").then_some(0.25));
+        let first = render_contents(&project);
+        assert_eq!(first, render_contents(&project));
+        let info = inspect_wav(&first).unwrap();
+        assert_eq!(info.sample_rate, SampleRate::new(48_000).unwrap());
+        assert_eq!(info.channels, 1);
+        assert_eq!(info.frames, 48_000);
+        assert_eq!(info.format, PcmFormat::Pcm24);
+        outputs.push(first);
+    }
+    assert!(outputs.windows(2).all(|pair| pair[0] != pair[1]));
+
+    let square = oscillator_project("square", None);
+    let half_pulse = oscillator_project("pulse", Some(0.5));
+    assert_eq!(render_contents(&square), render_contents(&half_pulse));
+    let quarter_pulse = oscillator_project("pulse", Some(0.25));
+    let three_quarter_pulse = oscillator_project("pulse", Some(0.75));
+    assert_ne!(
+        render_contents(&quarter_pulse),
+        render_contents(&three_quarter_pulse)
+    );
+
+    let noise = r#"{"format_version":1,"settings":{"sample_rate":48000},"graphs":{"main":{"parameters":{},"inputs":{},"nodes":{"noise":{"kind":"primitive","op":"noise","parameters":{"seed":{"kind":"literal","value":"42"},"frames":{"kind":"literal","value":"48000"}},"inputs":{}}},"outputs":{"audio":{"type":{"kind":"audio"},"source":{"kind":"node_output","node":"noise","port":"audio"}}}}}}"#;
+    assert_eq!(render_contents(noise), render_contents(noise));
+    assert_ne!(
+        render_contents(noise),
+        render_contents(&noise.replace("\"value\":\"42\"", "\"value\":\"43\""))
+    );
+}
+
+#[test]
+fn mp2c_chiptune_voice_binding_repeat_and_invalid_values_are_preflighted() {
+    let first = render_contents(MP2C_CHIPTUNE_FIXTURE);
+    assert_eq!(first, render_contents(MP2C_CHIPTUNE_FIXTURE));
+    let info = inspect_wav(&first).unwrap();
+    assert_eq!(info.sample_rate, SampleRate::new(48_000).unwrap());
+    assert_eq!(info.channels, 1);
+    assert_eq!(info.frames, 96_000);
+    assert_eq!(info.format, PcmFormat::Pcm24);
+    let (audio, _, _) = decode_wav(&first).unwrap();
+    assert!(
+        audio
+            .channel(0)
+            .unwrap()
+            .iter()
+            .any(|sample| *sample != Sample::SILENCE)
+    );
+
+    let invalids = [
+        oscillator_project("square", Some(0.25)),
+        oscillator_project("unknown", None),
+        oscillator_project("pulse", Some(1.0)),
+        oscillator_project("triangle", None).replace("\"value\": 440.0", "\"value\": 24000.0"),
+        oscillator_project("triangle", None).replace("\"value\": 440.0", "\"value\": 0.0000000000001"),
+        oscillator_project("triangle", None)
+            .replace("\"value\": \"48000\"", "\"value\": \"8000001\""),
+        MP2C_CHIPTUNE_FIXTURE.replace(
+            "\"frequency_hz\": {\n              \"kind\": \"parameter\",\n              \"parameter\": \"frequency_hz\"",
+            "\"frequency_hz\": {\n              \"kind\": \"parameter\",\n              \"parameter\": \"frames\"",
+        ),
+        MP2C_CHIPTUNE_FIXTURE.replace(
+            "\"waveform\": {\n              \"kind\": \"literal\",\n              \"value\": \"triangle\"",
+            "\"waveform\": {\n              \"kind\": \"parameter\",\n              \"parameter\": \"frequency_hz\"",
+        ),
+    ];
+    for invalid in invalids {
+        let (result, retained) = run_invalid(&invalid);
+        assert!(!result.status.success());
         assert_eq!(retained, b"existing-output-must-survive");
     }
 }

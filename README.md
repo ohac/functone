@@ -531,9 +531,10 @@ The remaining Reader is a restricted CLI projection. Multiple Tuning/Tempo
 Maps, Graph Instances, Graph Inputs, arbitrary Operations/Bindings, complete
 Target semantics, and WASI/browser Project CLI execution remain unsupported.
 The D1–D2 DSP Suite Runtime merge and D3 preset integration are complete. The
-Early CLI supports `harmonic_stack` plus the preset Operations documented
-below. Render the direct A440 source and the same Bach Prelude notes with a
-HarmonicStack Voice:
+Early CLI supports `harmonic_stack`, basic `oscillator` waveforms, seeded
+`noise`, and the preset Operations documented below. Render the direct A440
+source, the same Bach Prelude notes with a HarmonicStack Voice, or the MP2c
+chip-tune example:
 
 ```sh
 nix run . -- project render \
@@ -542,7 +543,15 @@ nix run . -- project render \
 nix run . -- project render \
   examples/early_cli/harmonic_stack_voice_project.json \
   --graph main --output audio -o /tmp/functone-harmonic-stack-voice.wav
+nix run . -- project render \
+  examples/early_cli/mp2c_basic_oscillator_chiptune.json \
+  --graph main --output audio -o /tmp/functone-mp2c-chiptune.wav
 ```
+
+The Project-facing `oscillator` supports `triangle`, `square`, `sawtooth`, and
+`pulse` (with `duty_cycle`). Its Sequence Voice can bind pitch, amplitude, and
+frames through existing NoteFields. See [MP2c oscillator syntax and numeric
+contract](docs/EARLY_CLI.md#mp2c-basic-oscillator).
 
 ### DSP preset catalog and Project support
 

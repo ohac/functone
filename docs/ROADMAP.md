@@ -133,6 +133,7 @@ advance H.3g.8b.2 Step 3 (not started), F-H3G8A-01 (Open), H.3g, H.3, or M5.1
 | MP1 | Per-Note GM Drum Kit Integration | M | Complete |
 | MP2a | Biquad / Compressor / Limiter Project Integration | M | Complete |
 | MP2b | Delay / Reverb Project Integration and explicit tail padding | M | Complete |
+| MP2c | Basic Oscillator Integration | S–M | Complete |
 | MP3a | Tempo Map Integration | — | Planned |
 | MP3b | Swing / Note Amplitude Ramp | — | Planned |
 | MP4 | Project Authoring (note names, Pan/Gain syntax, machine-readable catalogs) | M | Planned |
@@ -235,6 +236,19 @@ section rendering and improved Render Cache reuse are MP5 candidates. Those
 items are not part of MP2b. Explicit padding also cannot recover note release
 audio already cut off by a Voice's render extent; automatic tail detection and
 Voice tail continuation remain open design candidates.
+
+MP2c adds a Project-facing `oscillator` Operation for Triangle, Square,
+Sawtooth, and Pulse, plus the existing seeded `noise` Runtime Source in the
+bounded Early CLI. It reuses the typed Project Voice/NoteField bindings,
+Preflight dimensions, Resource Profile, Runtime AudioGraph, Render Key and
+Q4.28 samples. Basic waves use an integer phase accumulator with a
+Q32.32-Hz-rounded frequency increment; the operation is Pure. These waves are
+band-unlimited and may alias. Existing `sine` and preset implementations are
+unchanged. The short
+`examples/early_cli/mp2c_basic_oscillator_chiptune.json` fixture demonstrates a
+Triangle bass, Pulse lead, GM percussion, overlap and Sequence repeat. Native
+and WASI smoke checks share exact raw-sample vectors; browser WASM remains a
+portable-crate compile check rather than a CLI execution target.
 
 ### Reclassification of the former H/M5 plan
 

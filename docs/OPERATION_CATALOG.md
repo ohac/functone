@@ -121,6 +121,7 @@ reproducibility, Render Keys, caching, or runtime port ordering.
 | `control_source` | Source | `AudioOp::ControlSource` | Control Definition-dependent: Exact or Pure |
 | `noise` | Source | `AudioOp::Noise` / seeded `white_noise` | Exact |
 | `sine` | Synthesis | `AudioOp::Sine` / `SineSpec` | Pure |
+| `oscillator` | Synthesis | `AudioOp::Oscillator` / `OscillatorSpec` | Pure |
 | `harmonic_stack` | Synthesis | `AudioOp::HarmonicStack` / `HarmonicStackSpec` | Pure |
 | `controlled_sine` | Synthesis | `AudioOp::ControlledSine` / `ControlledSineSpec` | Pure |
 | `additive` | Synthesis | `AudioOp::Additive` / `AdditiveSpec` | Pure |
@@ -207,6 +208,42 @@ or instance identity.
 No inputs. `audio` is Audio, Runtime output 0, mono at frame 0. `SineSpec`
 stores amplitude as `Sample`; frequency and phase remain `f64`; sample rate is
 injected. Intrinsic class is Pure.
+
+#### `oscillator` (MP2c Early CLI subset)
+
+| Parameter | Project type | Default | Runtime type / constraint |
+| --- | --- | --- | --- |
+| `waveform` | enum | required | `triangle`, `square`, `sawtooth`, or `pulse`; literal only |
+| `frequency_hz` | `f64` | required | finite, positive, below Nyquist, and representable by the Q32.32-Hz phase step |
+| `amplitude` | `f64` | `1.0` | checked Q4.28 `Sample`; signed range follows `Sample` |
+| `frames` | `frame_count` | required | Early CLI output-frame/resource limit |
+| `phase_cycles` | `f64` | `0.0` | finite initial phase in cycles; reduced modulo one cycle |
+| `duty_cycle` | `f64` | `0.5` for `pulse` | pulse only; finite `(0,1)` value whose Q0.32 threshold is strictly inside `(0,1)` |
+
+No inputs. Output `audio` is mono at frame zero and uses the Project sample
+rate. Waveform phase zero starts Triangle at `-amplitude`, Square/Pulse at
+`+amplitude`, and Sawtooth at `-amplitude`. Triangle reaches its positive peak
+at half a cycle; Square and 50% Pulse are identical. Pulse is positive while
+phase is below the duty threshold and negative for the rest of the cycle.
+Waveforms are bipolar and use the existing saturating Q4.28 sample multiply.
+An integer `u64` phase accumulator advances once per frame. Frequency is first
+rounded to Q32.32 Hz with ties-to-even, then converted to a phase increment
+with integer ties-to-even division by sample rate. Initial phase and Pulse
+duty are quantized to Q0.64 and Q0.32 respectively. `oscillator` is Pure
+because frequency/phase conversion starts from `f64`; the phase loop itself
+uses deterministic integer arithmetic. These are band-unlimited discontinuous
+waves: no band-limiting or anti-alias correction is applied, so upper
+harmonics can alias below Nyquist. The existing `sine` operation is unchanged.
+
+Early CLI lowering permits NoteField/Graph Parameter bindings only for
+`frequency_hz`, `amplitude`, and `frames`; `waveform`, `phase_cycles`, and
+`duty_cycle` must be literals. The per-Note Voice form uses the normal
+`frequency_hz`, `amplitude`, and `frames` bindings and may therefore follow
+different pitches and amplitudes in one Sequence. The existing seeded `noise`
+Source is also accepted by the bounded Early CLI with required decimal-string
+`seed` and `frames`; it reuses the Runtime SplitMix64 generator and remains
+Exact. All lengths remain subject to the selected Resource Profile and fixed
+Early CLI safety limits.
 
 #### `harmonic_stack` (Early CLI subset)
 

@@ -2030,3 +2030,21 @@
   per-preset overrides, and the remaining individual DSP Operations are
   deferred. H.3g.8b.2 Step 3 and F-H3G8A-01 remain paused/Open; D3 does not
   advance them.
+
+## MP2c — basic Project oscillators
+- Keep `sine` stable and add one bounded Project `oscillator` ID with a
+  required `waveform` enum (`triangle`, `square`, `sawtooth`, `pulse`). This
+  reuses the existing NoteField and Voice lowering path without introducing
+  per-waveform Operation IDs or a new synthesis subsystem.
+- Use an integer wrapping `u64` phase accumulator and integer Q4.28 waveform
+  values. Convert finite frequency to Q32.32 Hz using ties-to-even, then
+  compute the per-frame phase increment with integer ties-to-even division.
+  Initial phase uses Q0.64; pulse duty uses a strict interior Q0.32 threshold.
+  Since the conversion begins with `f64`, classify the operation Pure rather
+  than claiming Exact. Do not add a new band-limited algorithm; document that
+  the discontinuous waves can alias.
+- Reuse the existing SplitMix64 `noise` operation with its explicit seed and
+  Exact classification. Preflight constructs validated operation metadata
+  and dimensions only; sample generation remains in Runtime render.
+- The operation is mono and starts at frame zero. No Project Format version,
+  generic registry, or preset behavior changes are part of MP2c.

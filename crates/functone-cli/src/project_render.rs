@@ -4,7 +4,9 @@ use functone_core::{
 };
 use functone_dsp::{
     AudioGraph, AudioOp, BiquadKind, BiquadSpec, CompressorSpec, ControlSignal, DelaySpec,
-    FdnReverbSpec, GraphError, HarmonicStackSpec, Knee, LimiterSpec, ReverbSpec, SineSpec,
+    FdnReverbSpec, GraphError, HarmonicStackSpec, Knee, LimiterSpec, OscillatorSpec,
+    OscillatorWaveform, ReverbSpec, SineSpec, oscillator_duty_threshold,
+    oscillator_phase_increment,
     presets::{
         ALL_EFFECT_PRESETS, ALL_SOURCE_PRESETS,
         gm::{ALL_GM_PRESETS, GmPercussionId},
@@ -507,12 +509,53 @@ fn lower_primitive_mode(
     limits: &ResourceLimits,
 ) -> Result<(AudioOp, Vec<LoweredInput>), String> {
     match node.operation.as_str() {
+        "noise" => {
+            if !node.inputs.is_empty() {
+                return Err("Noise does not accept input bindings".into());
+            }
+            if node
+                .parameters
+                .keys()
+                .any(|key| !matches!(key.as_str(), "seed" | "frames"))
+            {
+                return Err("Noise accepts only `seed` and `frames`".into());
+            }
+            let seed = match literal(node, "seed")? {
+                Some(TypedLiteral::U64(value)) => *value,
+                Some(_) => return Err("noise.seed must be a u64 decimal string".into()),
+                None => return Err("noise.seed is required".into()),
+            };
+            let frames =
+                frame_count_parameter(node, "frames")?.ok_or("noise.frames is required")?;
+            if frames > limits.output_frames {
+                return Err(format!(
+                    "Resource limit exceeded: output_frames requires {frames} (limit {})",
+                    limits.output_frames
+                ));
+            }
+            Ok((
+                AudioOp::Noise {
+                    seed,
+                    frames: FrameCount::new(frames),
+                },
+                Vec::new(),
+            ))
+        }
         "sine" => {
             if !node.inputs.is_empty() {
                 return Err("Sine does not accept input bindings".into());
             }
             Ok((
                 AudioOp::Sine(lower_sine_with_limits(node, rate, limits)?),
+                Vec::new(),
+            ))
+        }
+        "oscillator" => {
+            if !node.inputs.is_empty() {
+                return Err("Oscillator does not accept input bindings".into());
+            }
+            Ok((
+                AudioOp::Oscillator(lower_oscillator_node(node, rate, limits)?),
                 Vec::new(),
             ))
         }
@@ -1035,7 +1078,9 @@ fn validate_node_output(
     }
     if !matches!(
         primitive.operation.as_str(),
-        "sine"
+        "noise"
+            | "oscillator"
+            | "sine"
             | "harmonic_stack"
             | "source_preset"
             | "gm_instrument"
@@ -1166,6 +1211,8 @@ fn lower_gm_percussion_source_with_limits(
 pub(crate) fn source_operation_dimensions(operation: &AudioOp) -> Option<(u64, usize)> {
     let frames = match operation {
         AudioOp::Sine(spec) => spec.frames.get(),
+        AudioOp::Oscillator(spec) => spec.frames.get(),
+        AudioOp::Noise { frames, .. } => frames.get(),
         AudioOp::DampedSine(spec) => spec.frames.get(),
         AudioOp::HarmonicStack(spec) => spec.frames.get(),
         AudioOp::KarplusStrong(spec) => spec.frames.get(),
@@ -1277,6 +1324,7 @@ fn resolve_dimensions(
             }
             let (frames, channels) = match &node.operation {
                 AudioOp::Sine(spec) => (spec.frames.get(), 1),
+                AudioOp::Oscillator(spec) => (spec.frames.get(), 1),
                 AudioOp::HarmonicStack(spec) => {
                     harmonic_work = harmonic_work
                         .checked_add(
@@ -1295,6 +1343,7 @@ fn resolve_dimensions(
                     (spec.frames.get(), 1)
                 }
                 operation @ (AudioOp::DampedSine(_)
+                | AudioOp::Noise { .. }
                 | AudioOp::KarplusStrong(_)
                 | AudioOp::BowedString(_)
                 | AudioOp::FormantSynth(_)
@@ -1456,6 +1505,104 @@ fn lower_sine_with_limits(
         frames: functone_core::FrameCount::new(frames),
         sample_rate: rate,
         phase_cycles,
+    })
+}
+
+fn lower_oscillator_node(
+    node: &PrimitiveNodeDefinition,
+    rate: SampleRate,
+    limits: &ResourceLimits,
+) -> Result<OscillatorSpec, String> {
+    for key in node.parameters.keys() {
+        if !matches!(
+            key.as_str(),
+            "waveform" | "frequency_hz" | "amplitude" | "frames" | "phase_cycles" | "duty_cycle"
+        ) {
+            return Err(format!("unsupported Oscillator Parameter `{key}`"));
+        }
+    }
+    let waveform = string_parameter(node, "waveform")?
+        .ok_or("required Oscillator Parameter `waveform` is missing")?;
+    let frequency_hz = f64_parameter(node, "frequency_hz")?
+        .ok_or("required Oscillator Parameter `frequency_hz` is missing")?;
+    let amplitude = f64_parameter(node, "amplitude")?.unwrap_or(1.0);
+    let frames = frame_count_parameter(node, "frames")?
+        .ok_or("required Oscillator Parameter `frames` is missing")?;
+    let phase_cycles = f64_parameter(node, "phase_cycles")?.unwrap_or(0.0);
+    let duty_cycle = f64_parameter(node, "duty_cycle")?;
+    lower_oscillator_values(
+        waveform,
+        frequency_hz,
+        amplitude,
+        frames,
+        phase_cycles,
+        duty_cycle,
+        rate,
+        limits,
+        "oscillator",
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn lower_oscillator_values(
+    waveform: &str,
+    frequency_hz: f64,
+    amplitude: f64,
+    frames: u64,
+    phase_cycles: f64,
+    duty_cycle: Option<f64>,
+    rate: SampleRate,
+    limits: &ResourceLimits,
+    label: &str,
+) -> Result<OscillatorSpec, String> {
+    let waveform = match waveform {
+        "triangle" => OscillatorWaveform::Triangle,
+        "square" => OscillatorWaveform::Square,
+        "sawtooth" => OscillatorWaveform::Sawtooth,
+        "pulse" => OscillatorWaveform::Pulse,
+        other => return Err(format!("{label}.waveform `{other}` is unsupported")),
+    };
+    if !frequency_hz.is_finite() || frequency_hz <= 0.0 || frequency_hz >= rate.get() as f64 / 2.0 {
+        return Err(format!(
+            "{label}.frequency_hz must be finite and in (0, sample_rate / 2)"
+        ));
+    }
+    if oscillator_phase_increment(frequency_hz, rate).is_none() {
+        return Err(format!(
+            "{label}.frequency_hz is below the phase accumulator resolution"
+        ));
+    }
+    let amplitude = checked_sample(amplitude, &format!("{label}.amplitude"))?;
+    if !phase_cycles.is_finite() {
+        return Err(format!("{label}.phase_cycles must be finite"));
+    }
+    let duty_cycle = match (waveform, duty_cycle) {
+        (OscillatorWaveform::Pulse, Some(duty)) if oscillator_duty_threshold(duty).is_some() => {
+            Some(duty)
+        }
+        (OscillatorWaveform::Pulse, None) => Some(0.5),
+        (OscillatorWaveform::Pulse, _) => {
+            return Err(format!(
+                "{label}.duty_cycle must be finite and quantize to a phase threshold in (0, 1)"
+            ));
+        }
+        (_, None) => None,
+        (_, Some(_)) => return Err(format!("{label}.duty_cycle is only valid for pulse")),
+    };
+    if frames > limits.output_frames {
+        return Err(format!(
+            "Resource limit exceeded: output_frames requires {frames} (limit {})",
+            limits.output_frames
+        ));
+    }
+    Ok(OscillatorSpec {
+        waveform,
+        frequency_hz,
+        amplitude,
+        frames: FrameCount::new(frames),
+        sample_rate: rate,
+        phase_cycles,
+        duty_cycle,
     })
 }
 

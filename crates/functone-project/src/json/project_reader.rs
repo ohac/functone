@@ -2047,6 +2047,10 @@ fn validate_voice_node_parameters(
                 Some(ParameterType::F64)
             }
             ("sine", "frames") => Some(ParameterType::FrameCount),
+            ("oscillator", "frequency_hz" | "amplitude") => Some(ParameterType::F64),
+            ("oscillator", "phase_cycles" | "duty_cycle") => Some(ParameterType::F64),
+            ("oscillator", "frames") => Some(ParameterType::FrameCount),
+            ("oscillator", "waveform") => None,
             (
                 "harmonic_stack",
                 "frequency_hz" | "rolloff" | "decay_rate_per_second" | "amplitude" | "phase_cycles",
@@ -2354,7 +2358,9 @@ fn read_early_node(
     )?;
     if !matches!(
         operation.as_str(),
-        "sine"
+        "noise"
+            | "sine"
+            | "oscillator"
             | "harmonic_stack"
             | "source_preset"
             | "gm_instrument"
@@ -2404,6 +2410,10 @@ fn read_early_node(
         node.parameters.insert(parameter_id, literal);
     }
     match operation.as_str() {
+        "noise" => {
+            require_parameter(&node, "seed", path)?;
+            require_parameter(&node, "frames", path)?;
+        }
         "sine" => {
             require_parameter(&node, "frequency_hz", path)?;
             require_parameter(&node, "frames", path)?;
@@ -2420,6 +2430,11 @@ fn read_early_node(
             ] {
                 require_parameter(&node, name, path)?;
             }
+        }
+        "oscillator" => {
+            require_parameter(&node, "waveform", path)?;
+            require_parameter(&node, "frequency_hz", path)?;
+            require_parameter(&node, "frames", path)?;
         }
         "source_preset" => {
             for name in ["preset_id", "frequency_hz", "frames"] {
@@ -2498,7 +2513,13 @@ fn read_early_node(
             if !valid_input
                 || matches!(
                     operation.as_str(),
-                    "sine" | "harmonic_stack" | "source_preset" | "gm_instrument" | "gm_percussion"
+                    "noise"
+                        | "sine"
+                        | "oscillator"
+                        | "harmonic_stack"
+                        | "source_preset"
+                        | "gm_instrument"
+                        | "gm_percussion"
                 )
             {
                 return Err(EarlyProjectReadError::new(
@@ -2563,9 +2584,14 @@ fn read_early_parameter(
     allow_parameter_bindings: bool,
 ) -> Result<StaticBinding, EarlyProjectReadError> {
     let allowed = match operation {
+        "noise" => matches!(parameter, "seed" | "frames"),
         "sine" => matches!(
             parameter,
             "frequency_hz" | "amplitude" | "frames" | "phase_cycles"
+        ),
+        "oscillator" => matches!(
+            parameter,
+            "waveform" | "frequency_hz" | "amplitude" | "frames" | "phase_cycles" | "duty_cycle"
         ),
         "harmonic_stack" => matches!(
             parameter,
@@ -2620,6 +2646,9 @@ fn read_early_parameter(
                 && !matches!(parameter, "frequency_hz" | "velocity" | "frames"))
             || (operation == "gm_percussion"
                 && !matches!(parameter, "note_number" | "velocity" | "frames"))
+            || (operation == "oscillator"
+                && !matches!(parameter, "frequency_hz" | "amplitude" | "frames"))
+            || operation == "noise"
             || operation == "effect_preset"
             || matches!(
                 operation,
@@ -2658,6 +2687,9 @@ fn read_early_parameter(
                 && !matches!(parameter, "frequency_hz" | "velocity" | "frames"))
             || (operation == "gm_percussion"
                 && !matches!(parameter, "note_number" | "velocity" | "frames"))
+            || (operation == "oscillator"
+                && !matches!(parameter, "frequency_hz" | "amplitude" | "frames"))
+            || operation == "noise"
             || operation == "effect_preset"
             || matches!(
                 operation,
@@ -2701,7 +2733,8 @@ fn read_early_parameter(
     let value_id = required(document, id, "value", path)?;
     let value = match (operation, parameter) {
         (
-            "sine" | "harmonic_stack" | "source_preset" | "gm_instrument" | "gm_percussion",
+            "noise" | "sine" | "oscillator" | "harmonic_stack" | "source_preset" | "gm_instrument"
+            | "gm_percussion",
             "frames",
         ) => {
             let text = string(document, value_id, &format!("{path}.value"))?;
@@ -2711,6 +2744,13 @@ fn read_early_parameter(
         }
         ("harmonic_stack", "partials") => {
             TypedLiteral::U32(u32_number(document, value_id, &format!("{path}.value"))?)
+        }
+        ("noise", "seed") => {
+            let text = string(document, value_id, &format!("{path}.value"))?;
+            TypedLiteral::U64(
+                parse_u64_decimal(&text)
+                    .map_err(|e| EarlyProjectReadError::new(&format!("{path}.value"), e))?,
+            )
         }
         ("gm_instrument", "program_number") => {
             TypedLiteral::U32(u32_number(document, value_id, &format!("{path}.value"))?)
@@ -2736,7 +2776,7 @@ fn read_early_parameter(
         ("compressor", "external_sidechain") => {
             TypedLiteral::Bool(boolean(document, value_id, &format!("{path}.value"))?)
         }
-        ("biquad", "kind") => {
+        ("biquad", "kind") | ("oscillator", "waveform") => {
             TypedLiteral::Enum(string(document, value_id, &format!("{path}.value"))?.to_owned())
         }
         ("compressor", "knee") => TypedLiteral::Builtin(BuiltinValue::CompressorKnee(

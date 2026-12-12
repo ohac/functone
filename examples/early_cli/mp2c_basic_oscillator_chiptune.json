@@ -1,0 +1,566 @@
+{
+  "format_version": 1,
+  "metadata": {
+    "name": "MP2c Basic Waveform Chiptune"
+  },
+  "settings": {
+    "sample_rate": 48000
+  },
+  "tunings": {
+    "twelve_tet": {
+      "kind": "equal_divisions",
+      "reference_hz": 440.0,
+      "reference_degree": "69",
+      "period_ratio": {
+        "kind": "rational",
+        "value": "2/1"
+      },
+      "divisions": 12
+    }
+  },
+  "tempo_maps": {
+    "tempo": {
+      "base_bpm": "120/1",
+      "changes": []
+    }
+  },
+  "sequences": {
+    "beat": {
+      "length": "2/1",
+      "notes": [
+        {
+          "id": "kick",
+          "start": "0/1",
+          "duration": "1/2",
+          "gate": "1/2",
+          "pitch": {
+            "kind": "gm_percussion",
+            "value": 36
+          },
+          "amplitude": 0.9
+        },
+        {
+          "id": "hat_closed",
+          "start": "0/1",
+          "duration": "1/4",
+          "gate": "1/4",
+          "pitch": {
+            "kind": "gm_percussion",
+            "value": 42
+          },
+          "amplitude": 0.48
+        },
+        {
+          "id": "snare",
+          "start": "1/1",
+          "duration": "1/2",
+          "gate": "1/2",
+          "pitch": {
+            "kind": "gm_percussion",
+            "value": 38
+          },
+          "amplitude": 0.76
+        },
+        {
+          "id": "hat_open",
+          "start": "3/2",
+          "duration": "1/4",
+          "gate": "1/4",
+          "pitch": {
+            "kind": "gm_percussion",
+            "value": 46
+          },
+          "amplitude": 0.58
+        }
+      ],
+      "instances": []
+    },
+    "song": {
+      "length": "4/1",
+      "notes": [],
+      "instances": [
+        {
+          "id": "beat_repeat",
+          "sequence": "beat",
+          "start": "0/1",
+          "repeat": 2
+        }
+      ]
+    },
+    "bass_phrase": {
+      "length": "2/1",
+      "notes": [
+        {
+          "id": "bass-0",
+          "start": "0/2",
+          "duration": "1/2",
+          "gate": "1/2",
+          "pitch": {
+            "kind": "degree",
+            "value": "36"
+          },
+          "amplitude": 0.52
+        },
+        {
+          "id": "bass-1",
+          "start": "1/2",
+          "duration": "1/2",
+          "gate": "1/2",
+          "pitch": {
+            "kind": "degree",
+            "value": "43"
+          },
+          "amplitude": 0.52
+        },
+        {
+          "id": "bass-2",
+          "start": "2/2",
+          "duration": "1/2",
+          "gate": "1/2",
+          "pitch": {
+            "kind": "degree",
+            "value": "48"
+          },
+          "amplitude": 0.52
+        },
+        {
+          "id": "bass-3",
+          "start": "3/2",
+          "duration": "1/2",
+          "gate": "1/2",
+          "pitch": {
+            "kind": "degree",
+            "value": "43"
+          },
+          "amplitude": 0.52
+        }
+      ],
+      "instances": []
+    },
+    "lead_phrase": {
+      "length": "2/1",
+      "notes": [
+        {
+          "id": "lead-0",
+          "start": "0/2",
+          "duration": "1/2",
+          "gate": "1/2",
+          "pitch": {
+            "kind": "degree",
+            "value": "72"
+          },
+          "amplitude": 0.32
+        },
+        {
+          "id": "lead-1",
+          "start": "1/2",
+          "duration": "1/2",
+          "gate": "1/2",
+          "pitch": {
+            "kind": "degree",
+            "value": "76"
+          },
+          "amplitude": 0.32
+        },
+        {
+          "id": "lead-2",
+          "start": "2/2",
+          "duration": "1/2",
+          "gate": "1/2",
+          "pitch": {
+            "kind": "degree",
+            "value": "79"
+          },
+          "amplitude": 0.32
+        },
+        {
+          "id": "lead-3",
+          "start": "3/2",
+          "duration": "1/2",
+          "gate": "1/2",
+          "pitch": {
+            "kind": "degree",
+            "value": "84"
+          },
+          "amplitude": 0.32
+        }
+      ],
+      "instances": []
+    },
+    "bass_song": {
+      "length": "4/1",
+      "notes": [],
+      "instances": [
+        {
+          "id": "bass_repeat",
+          "sequence": "bass_phrase",
+          "start": "0/1",
+          "repeat": 2
+        }
+      ]
+    },
+    "lead_song": {
+      "length": "4/1",
+      "notes": [],
+      "instances": [
+        {
+          "id": "lead_repeat",
+          "sequence": "lead_phrase",
+          "start": "0/1",
+          "repeat": 2
+        }
+      ]
+    }
+  },
+  "graphs": {
+    "main": {
+      "parameters": {},
+      "inputs": {},
+      "nodes": {
+        "bass": {
+          "kind": "sequence_renderer",
+          "mode": "per_note",
+          "sequence": {
+            "kind": "literal",
+            "value": "bass_song"
+          },
+          "tuning": {
+            "kind": "literal",
+            "value": "twelve_tet"
+          },
+          "tempo_map": {
+            "kind": "literal",
+            "value": "tempo"
+          },
+          "output_channels": {
+            "kind": "literal",
+            "value": 1
+          },
+          "voice": {
+            "graph": "triangle_voice",
+            "output": "audio",
+            "arguments": {
+              "frequency_hz": {
+                "kind": "note_field",
+                "field": "frequency_hz"
+              },
+              "amplitude": {
+                "kind": "note_field",
+                "field": "amplitude"
+              },
+              "frames": {
+                "kind": "note_field",
+                "field": "gate_frames"
+              }
+            },
+            "inputs": {}
+          }
+        },
+        "drums": {
+          "kind": "sequence_renderer",
+          "mode": "per_note",
+          "sequence": {
+            "kind": "literal",
+            "value": "song"
+          },
+          "tuning": {
+            "kind": "literal",
+            "value": "twelve_tet"
+          },
+          "tempo_map": {
+            "kind": "literal",
+            "value": "tempo"
+          },
+          "output_channels": {
+            "kind": "literal",
+            "value": 1
+          },
+          "voice": {
+            "graph": "gm_drum_voice",
+            "output": "audio",
+            "arguments": {
+              "note_number": {
+                "kind": "note_field",
+                "field": "gm_percussion_note_number"
+              },
+              "velocity": {
+                "kind": "note_field",
+                "field": "amplitude"
+              },
+              "frames": {
+                "kind": "note_field",
+                "field": "gate_frames"
+              }
+            },
+            "inputs": {}
+          }
+        },
+        "lead": {
+          "kind": "sequence_renderer",
+          "mode": "per_note",
+          "sequence": {
+            "kind": "literal",
+            "value": "lead_song"
+          },
+          "tuning": {
+            "kind": "literal",
+            "value": "twelve_tet"
+          },
+          "tempo_map": {
+            "kind": "literal",
+            "value": "tempo"
+          },
+          "output_channels": {
+            "kind": "literal",
+            "value": 1
+          },
+          "voice": {
+            "graph": "pulse_voice",
+            "output": "audio",
+            "arguments": {
+              "frequency_hz": {
+                "kind": "note_field",
+                "field": "frequency_hz"
+              },
+              "amplitude": {
+                "kind": "note_field",
+                "field": "amplitude"
+              },
+              "frames": {
+                "kind": "note_field",
+                "field": "gate_frames"
+              }
+            },
+            "inputs": {}
+          }
+        },
+        "mix": {
+          "kind": "primitive",
+          "op": "mix_matrix",
+          "parameters": {
+            "matrix": {
+              "kind": "literal",
+              "value": [
+                [
+                  0.55,
+                  0.42,
+                  0.18
+                ]
+              ]
+            }
+          },
+          "inputs": {
+            "audio": [
+              {
+                "kind": "node_output",
+                "node": "bass",
+                "port": "audio"
+              },
+              {
+                "kind": "node_output",
+                "node": "lead",
+                "port": "audio"
+              },
+              {
+                "kind": "node_output",
+                "node": "drums",
+                "port": "audio"
+              }
+            ]
+          }
+        }
+      },
+      "outputs": {
+        "audio": {
+          "type": {
+            "kind": "audio"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "mix",
+            "port": "audio"
+          }
+        }
+      }
+    },
+    "gm_drum_voice": {
+      "parameters": {
+        "note_number": {
+          "type": {
+            "kind": "u32"
+          }
+        },
+        "velocity": {
+          "type": {
+            "kind": "f64"
+          }
+        },
+        "frames": {
+          "type": {
+            "kind": "frame_count"
+          }
+        }
+      },
+      "inputs": {},
+      "nodes": {
+        "hit": {
+          "kind": "primitive",
+          "op": "gm_percussion",
+          "parameters": {
+            "note_number": {
+              "kind": "parameter",
+              "parameter": "note_number"
+            },
+            "velocity": {
+              "kind": "parameter",
+              "parameter": "velocity"
+            },
+            "frames": {
+              "kind": "parameter",
+              "parameter": "frames"
+            }
+          },
+          "inputs": {}
+        }
+      },
+      "outputs": {
+        "audio": {
+          "type": {
+            "kind": "audio"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "hit",
+            "port": "audio"
+          }
+        }
+      }
+    },
+    "triangle_voice": {
+      "parameters": {
+        "frequency_hz": {
+          "type": {
+            "kind": "f64"
+          }
+        },
+        "amplitude": {
+          "type": {
+            "kind": "f64"
+          }
+        },
+        "frames": {
+          "type": {
+            "kind": "frame_count"
+          }
+        }
+      },
+      "inputs": {},
+      "nodes": {
+        "tone": {
+          "kind": "primitive",
+          "op": "oscillator",
+          "parameters": {
+            "waveform": {
+              "kind": "literal",
+              "value": "triangle"
+            },
+            "frequency_hz": {
+              "kind": "parameter",
+              "parameter": "frequency_hz"
+            },
+            "amplitude": {
+              "kind": "parameter",
+              "parameter": "amplitude"
+            },
+            "frames": {
+              "kind": "parameter",
+              "parameter": "frames"
+            },
+            "phase_cycles": {
+              "kind": "literal",
+              "value": 0.0
+            }
+          },
+          "inputs": {}
+        }
+      },
+      "outputs": {
+        "audio": {
+          "type": {
+            "kind": "audio"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "tone",
+            "port": "audio"
+          }
+        }
+      }
+    },
+    "pulse_voice": {
+      "parameters": {
+        "frequency_hz": {
+          "type": {
+            "kind": "f64"
+          }
+        },
+        "amplitude": {
+          "type": {
+            "kind": "f64"
+          }
+        },
+        "frames": {
+          "type": {
+            "kind": "frame_count"
+          }
+        }
+      },
+      "inputs": {},
+      "nodes": {
+        "tone": {
+          "kind": "primitive",
+          "op": "oscillator",
+          "parameters": {
+            "waveform": {
+              "kind": "literal",
+              "value": "pulse"
+            },
+            "frequency_hz": {
+              "kind": "parameter",
+              "parameter": "frequency_hz"
+            },
+            "amplitude": {
+              "kind": "parameter",
+              "parameter": "amplitude"
+            },
+            "frames": {
+              "kind": "parameter",
+              "parameter": "frames"
+            },
+            "phase_cycles": {
+              "kind": "literal",
+              "value": 0.0
+            },
+            "duty_cycle": {
+              "kind": "literal",
+              "value": 0.25
+            }
+          },
+          "inputs": {}
+        }
+      },
+      "outputs": {
+        "audio": {
+          "type": {
+            "kind": "audio"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "tone",
+            "port": "audio"
+          }
+        }
+      }
+    }
+  }
+}

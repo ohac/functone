@@ -28,6 +28,7 @@ pub mod karplus_strong;
 pub mod modal_plate;
 pub mod modulated_delay;
 pub mod noise_band;
+pub mod oscillator;
 pub mod paul_stretch;
 pub mod pitch_shift;
 pub mod polyphase_resampler;
@@ -74,6 +75,10 @@ pub use karplus_strong::{KarplusStrongError, KarplusStrongSpec, karplus_strong};
 pub use modal_plate::{MAX_MODAL_PLATE_MODES, ModalPlateError, ModalPlateSpec, modal_plate};
 pub use modulated_delay::{ModulatedDelayError, ModulatedDelaySpec, modulated_delay};
 pub use noise_band::{NoiseBandError, NoiseBandSpec, noise_band};
+pub use oscillator::{
+    OscillatorError, OscillatorSpec, OscillatorWaveform, oscillator, oscillator_duty_threshold,
+    oscillator_phase_increment,
+};
 pub use paul_stretch::{PaulStretchError, PaulStretchSpec, paul_stretch};
 pub use pitch_shift::{PitchShiftError, PitchShiftSpec, pitch_shift};
 pub use polyphase_resampler::{
@@ -482,6 +487,8 @@ pub enum AudioOp {
     },
     /// Fixed-frequency/fixed-amplitude mono oscillator.
     Sine(SineSpec),
+    /// Basic band-unlimited mono oscillator for triangle, square, sawtooth and pulse waves.
+    Oscillator(OscillatorSpec),
     /// Exponentially damped mono sine wave atom.
     DampedSine(DampedSineSpec),
     /// Gaussian-windowed mono sine wave (Gabor) atom.
@@ -654,6 +661,22 @@ fn op_key(op: &AudioOp, rate: SampleRate) -> (&'static str, Vec<u8>) {
             p.extend_from_slice(&s.sample_rate.get().to_le_bytes());
             p.extend_from_slice(&s.phase_cycles.to_bits().to_le_bytes());
             "dsp.sine"
+        }
+        AudioOp::Oscillator(s) => {
+            p.push(s.waveform as u8);
+            p.extend_from_slice(&s.frequency_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&s.amplitude.raw().to_le_bytes());
+            p.extend_from_slice(&s.frames.get().to_le_bytes());
+            p.extend_from_slice(&s.sample_rate.get().to_le_bytes());
+            p.extend_from_slice(&s.phase_cycles.to_bits().to_le_bytes());
+            match s.duty_cycle {
+                Some(duty) => {
+                    p.push(1);
+                    p.extend_from_slice(&duty.to_bits().to_le_bytes());
+                }
+                None => p.push(0),
+            }
+            "dsp.oscillator.basic.v1"
         }
         AudioOp::DampedSine(s) => {
             p.extend_from_slice(&s.frequency_hz.to_bits().to_le_bytes());
@@ -1150,6 +1173,7 @@ impl AudioGraph {
             AudioOp::Source(_)
             | AudioOp::SourceWithReproducibility(_, _)
             | AudioOp::Sine(_)
+            | AudioOp::Oscillator(_)
             | AudioOp::DampedSine(_)
             | AudioOp::GaborAtom(_)
             | AudioOp::ImpulseAtom(_)
@@ -1301,6 +1325,7 @@ impl AudioGraph {
             AudioOp::ControlSource(control) => control.reproducibility(),
             AudioOp::SourceWithReproducibility(_, r) => *r,
             AudioOp::Sine(_)
+            | AudioOp::Oscillator(_)
             | AudioOp::DampedSine(_)
             | AudioOp::GaborAtom(_)
             | AudioOp::ImpulseAtom(_)
@@ -1575,6 +1600,7 @@ impl AudioGraph {
                 .map(|c| c.0)
                 .unwrap_or_else(|| match &node.op {
                     AudioOp::Sine(spec) => spec.sample_rate,
+                    AudioOp::Oscillator(spec) => spec.sample_rate,
                     AudioOp::DampedSine(spec) => spec.sample_rate,
                     AudioOp::GaborAtom(spec) => spec.sample_rate,
                     AudioOp::ImpulseAtom(spec) => spec.sample_rate,
@@ -1753,6 +1779,10 @@ fn render_audio_node(op: &AudioOp, args: &[SignalValue]) -> Result<PositionedAud
         }
         AudioOp::Sine(spec) => positioned(
             sine(*spec).map_err(|_| GraphError::RenderFailure)?,
+            FramePosition::new(0),
+        ),
+        AudioOp::Oscillator(spec) => positioned(
+            oscillator(*spec).map_err(|_| GraphError::RenderFailure)?,
             FramePosition::new(0),
         ),
         AudioOp::DampedSine(spec) => positioned(
@@ -4535,6 +4565,53 @@ mod analysis_graph_tests {
 
     fn sample_rate() -> SampleRate {
         SampleRate::new(48_000).unwrap()
+    }
+
+    #[test]
+    fn basic_oscillator_is_pure_and_cache_keys_cover_waveform_parameters() {
+        let graph_for = |waveform| {
+            let mut graph = AudioGraph::default();
+            graph
+                .add_node(
+                    1,
+                    AudioOp::Oscillator(OscillatorSpec {
+                        waveform,
+                        frequency_hz: 440.0,
+                        amplitude: Sample::ONE,
+                        frames: FrameCount::new(128),
+                        sample_rate: sample_rate(),
+                        phase_cycles: 0.0,
+                        duty_cycle: (waveform == OscillatorWaveform::Pulse).then_some(0.25),
+                    }),
+                    0,
+                    1,
+                )
+                .unwrap();
+            graph
+        };
+
+        let square = graph_for(OscillatorWaveform::Square);
+        assert_eq!(
+            square.intrinsic_reproducibility(1),
+            Ok(Reproducibility::Pure)
+        );
+        let mut cache = MemoryRenderCache::default();
+        let first = square
+            .render_cached((1, 0), sample_rate(), "native", &mut cache)
+            .unwrap();
+        let first_misses = cache.stats().misses;
+        let repeated = square
+            .render_cached((1, 0), sample_rate(), "native", &mut cache)
+            .unwrap();
+        assert_eq!(*first, *repeated);
+        assert!(cache.stats().hits > 0);
+
+        let sawtooth = graph_for(OscillatorWaveform::Sawtooth);
+        let changed = sawtooth
+            .render_cached((1, 0), sample_rate(), "native", &mut cache)
+            .unwrap();
+        assert!(cache.stats().misses > first_misses);
+        assert_ne!(*first, *changed);
     }
     fn input() -> PositionedAudio {
         PositionedAudio::new(

@@ -454,7 +454,8 @@ The existing Runtime now contains its added synthesis and processing
 operations, typed source/effect presets, GM-name synthesis helpers, and the
 `functone-analysis` workspace crate. Runtime availability does not imply
 Project or CLI support: the bounded Early CLI accepts its E1–E3d subset,
-`harmonic_stack`, and the D3 preset Operations described below. Other DSP
+`harmonic_stack`, MP2c `oscillator`, seeded `noise`, and the D3 preset
+Operations described below. Other DSP
 Suite Operations remain explicitly unsupported by the Project reader/lowerer.
 
 `harmonic_stack` is a mono Pure DSP operation that sums harmonic partials.
@@ -482,7 +483,47 @@ nix run . -- project render \
 nix run . -- project render \
   examples/early_cli/harmonic_stack_voice_project.json \
   --graph main --output audio -o /tmp/functone-harmonic-stack-voice.wav
+nix run . -- project render \
+  examples/early_cli/mp2c_basic_oscillator_chiptune.json \
+  --graph main --output audio -o /tmp/functone-mp2c-chiptune.wav
 ```
+
+## MP2c Basic Oscillator
+
+The `oscillator` Operation exposes Triangle, Square, Sawtooth, and Pulse with
+one shared schema. A `waveform` enum is required; `frequency_hz` and `frames`
+are required; `amplitude` defaults to `1.0`, `phase_cycles` to `0.0`, and Pulse
+`duty_cycle` to `0.5`. The operation is mono, starts at frame zero, and uses
+the Project sample rate. See the complete parameter and numeric contract in
+[`OPERATION_CATALOG.md`](OPERATION_CATALOG.md#oscillator-mp2c-early-cli-subset).
+
+Example direct Graph Node:
+
+```json
+"triangle": {
+  "kind": "primitive",
+  "op": "oscillator",
+  "parameters": {
+    "waveform": { "kind": "literal", "value": "triangle" },
+    "frequency_hz": { "kind": "literal", "value": 110.0 },
+    "amplitude": { "kind": "literal", "value": 0.4 },
+    "frames": { "kind": "literal", "value": "48000" }
+  },
+  "inputs": {}
+}
+```
+
+Inside a Sequence Voice Graph, bind `frequency_hz`, `amplitude`, and `frames`
+to the existing NoteFields. `waveform`, phase, and duty remain Voice Graph
+literals. The `examples/early_cli/mp2c_basic_oscillator_chiptune.json` fixture
+uses a Triangle bass, a 25% Pulse lead, GM percussion, simultaneous Notes,
+and a repeated Sequence. Noise is also accepted as an existing seeded Source
+(`seed` and `frames` are decimal strings) and remains deterministic/Exact.
+Basic waves use an integer phase accumulator but derive its increment from
+Q32.32-rounded `f64` frequency, so the operation is Pure. They are deliberately
+band-unlimited; high harmonics may alias. Existing `sine` behavior and preset
+waveform implementations are unchanged. Preflight checks these values and
+frame budgets without generating samples.
 
 KarplusStrong remains available through the typed source presets described in
 D3; the separate `karplus_strong` Operation still has no general Project

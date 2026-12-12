@@ -785,9 +785,9 @@ fn lower_composition_graph(
                 let (op, mut inputs) =
                     crate::project_render::lower_primitive_with_limits(node, rate, limits)?;
                 crate::project_render::assign_control_ids(&mut inputs, &mut next_runtime_id)?;
-                if matches!(op, AudioOp::Sine(_)) {
+                if matches!(op, AudioOp::Sine(_) | AudioOp::Oscillator(_)) {
                     return Err(
-                        "top-level Sine Nodes are outside composed Sequence rendering".into(),
+                        "top-level oscillator Nodes are outside composed Sequence rendering".into(),
                     );
                 }
                 lowered_inputs.insert(node_id.clone(), inputs.clone());
@@ -965,6 +965,11 @@ fn preflight_composition_graph_dimensions(
                             AudioOp::Sine(spec) => {
                                 let frames = i64::try_from(spec.frames.get())
                                     .map_err(|_| "Sine frame extent overflow")?;
+                                Some((0, frames, 1))
+                            }
+                            AudioOp::Oscillator(spec) => {
+                                let frames = i64::try_from(spec.frames.get())
+                                    .map_err(|_| "Oscillator frame extent overflow")?;
                                 Some((0, frames, 1))
                             }
                             AudioOp::Gain(_) => {
@@ -1225,6 +1230,71 @@ fn render_voice_graph(
                     }),
                     Vec::new(),
                 )
+            }
+            "oscillator" => {
+                if !node.inputs.is_empty() {
+                    return Err(format!("Oscillator Node `{project_id}` cannot have inputs"));
+                }
+                for key in node.parameters.keys() {
+                    if !matches!(
+                        key.as_str(),
+                        "waveform"
+                            | "frequency_hz"
+                            | "amplitude"
+                            | "frames"
+                            | "phase_cycles"
+                            | "duty_cycle"
+                    ) {
+                        return Err(format!(
+                            "Oscillator Node `{project_id}` has unsupported Parameter `{key}`"
+                        ));
+                    }
+                }
+                let waveform = match voice_value(node, "waveform", &values, plan)? {
+                    Some(TypedLiteral::Enum(value)) => value,
+                    Some(_) => {
+                        return Err(format!(
+                            "Oscillator Node `{project_id}` waveform must be an enum literal"
+                        ));
+                    }
+                    None => {
+                        return Err(format!(
+                            "Oscillator Node `{project_id}` is missing waveform"
+                        ));
+                    }
+                };
+                let frequency_hz =
+                    voice_f64(node, "frequency_hz", &values, plan)?.ok_or_else(|| {
+                        format!("Oscillator Node `{project_id}` is missing frequency_hz")
+                    })?;
+                let mut frames = voice_frames_parameter(node, &values, plan)?
+                    .ok_or_else(|| format!("Oscillator Node `{project_id}` is missing frames"))?;
+                if envelope.is_some()
+                    && frames == gate_frames
+                    && sine_frames_follow_gate(node, arguments)
+                {
+                    frames = voice_frames;
+                }
+                if frames != voice_frames {
+                    return Err(format!(
+                        "Oscillator Node `{project_id}` renders {frames} frames; this Voice requires {voice_frames}"
+                    ));
+                }
+                let amplitude = voice_f64(node, "amplitude", &values, plan)?.unwrap_or(1.0);
+                let phase_cycles = voice_f64(node, "phase_cycles", &values, plan)?.unwrap_or(0.0);
+                let duty_cycle = voice_f64(node, "duty_cycle", &values, plan)?;
+                let spec = crate::project_render::lower_oscillator_values(
+                    &waveform,
+                    frequency_hz,
+                    amplitude,
+                    frames,
+                    phase_cycles,
+                    duty_cycle,
+                    rate,
+                    limits,
+                    &format!("Voice Node `{project_id}`"),
+                )?;
+                (AudioOp::Oscillator(spec), Vec::new())
             }
             "harmonic_stack" => {
                 if !node.inputs.is_empty() {
@@ -2101,7 +2171,7 @@ fn validate_pitch_voice_compatibility(
         };
         match node.operation.as_str() {
             "gm_percussion" => has_percussion = true,
-            "sine" | "harmonic_stack" | "source_preset" | "gm_instrument" => {
+            "sine" | "oscillator" | "harmonic_stack" | "source_preset" | "gm_instrument" => {
                 return Err(format!(
                     "GM percussion Note cannot be rendered by frequency-based Voice Node `{id}`"
                 ));
