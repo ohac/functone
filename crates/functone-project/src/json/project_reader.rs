@@ -407,6 +407,8 @@ pub struct EarlySequenceCompositionRenderer {
     pub voice_arguments: BTreeMap<ParameterId, StaticBinding>,
     /// Renderer amplitude scale.
     pub amplitude_scale: FiniteF64,
+    /// Explicit output channel count. Early CLI supports mono or stereo.
+    pub output_channels: u32,
     /// Optional legacy Early CLI envelope.
     pub envelope: Option<EarlySequenceEnvelope>,
 }
@@ -428,6 +430,7 @@ struct EarlySequenceRenderer {
     voice_output: OutputPortId,
     voice_arguments: BTreeMap<ParameterId, StaticBinding>,
     amplitude_scale: FiniteF64,
+    output_channels: u32,
     envelope: Option<EarlySequenceEnvelope>,
 }
 
@@ -949,7 +952,7 @@ pub fn read_early_sequence_composition_project(
                 TypedLiteral::TempoMapRef(renderer.tempo_map.clone()),
             )));
             model_node.output_channels = Some(StaticBinding::Literal(LiteralValue::Typed(
-                TypedLiteral::U32(1),
+                TypedLiteral::U32(renderer.output_channels),
             )));
             nodes.insert(node_id.clone(), model_node.into());
             renderers.insert(
@@ -960,6 +963,7 @@ pub fn read_early_sequence_composition_project(
                     voice_output: renderer.voice_output,
                     voice_arguments: renderer.voice_arguments,
                     amplitude_scale: renderer.amplitude_scale,
+                    output_channels: renderer.output_channels,
                     envelope: renderer.envelope,
                 },
             );
@@ -1297,7 +1301,15 @@ fn read_early_sequence(
             document,
             *note_id,
             &note_path,
-            &["id", "start", "duration", "gate", "pitch", "amplitude"],
+            &[
+                "id",
+                "start",
+                "duration",
+                "gate",
+                "pitch",
+                "amplitude",
+                "pan",
+            ],
         )?;
         let id_text = string(
             document,
@@ -1349,6 +1361,15 @@ fn read_early_sequence(
             required(document, *note_id, "amplitude", &note_path)?,
             &format!("{note_path}.amplitude"),
         )?;
+        let pan = optional(document, *note_id, "pan")
+            .map(|value| f64_number(document, value, &format!("{note_path}.pan")))
+            .transpose()?;
+        if pan.is_some_and(|value| !(-1.0..=1.0).contains(&value.get())) {
+            return Err(EarlyProjectReadError::new(
+                &format!("{note_path}.pan"),
+                "pan must be in [-1, 1]",
+            ));
+        }
         sequence.notes.push(NoteEvent {
             id,
             start,
@@ -1356,6 +1377,7 @@ fn read_early_sequence(
             gate,
             pitch,
             amplitude,
+            pan,
         });
     }
     let mut seen_instances = std::collections::BTreeSet::new();
@@ -2012,10 +2034,10 @@ fn read_early_renderer(
         )?,
         &format!("{path}.output_channels.value"),
     )?;
-    if channels != 1 {
+    if !matches!(channels, 1 | 2) {
         return Err(EarlyProjectReadError::new(
             &format!("{path}.output_channels"),
-            "the early Voice Graph supports one output channel",
+            "the early Sequence Renderer supports one or two output channels",
         ));
     }
     let voice = required(document, id, "voice", path)?;
@@ -2094,6 +2116,7 @@ fn read_early_renderer(
         voice_output,
         voice_arguments,
         amplitude_scale,
+        output_channels: channels,
         envelope,
     })
 }

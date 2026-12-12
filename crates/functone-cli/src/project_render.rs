@@ -1041,7 +1041,7 @@ fn reject_unknown_parameters(
     Ok(())
 }
 
-/// Equal-power mono pan. MP4b can reuse this conversion for note-level pan.
+/// Shared equal-power mono pan coefficients for Graph and Sequence Note use.
 pub(crate) fn mono_pan_matrix(pan: f64) -> Result<Vec<Vec<Sample>>, String> {
     if !pan.is_finite() || !(-1.0..=1.0).contains(&pan) {
         return Err("pan_mono.pan must be finite and in [-1, 1]".into());

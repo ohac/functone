@@ -7,7 +7,8 @@ connected Sine/Gain/Mix Graph render, and E3a's fixed-tempo Sine Sequence
 render, E3b polyphony/envelopes, and E3c multi-Node Voice Graph rendering are
 complete; E3d Sequence Composition, DSP Suite D1–D2, D3 preset integration,
 and E4a Help/Info/Validate/preflight and E4b configurable Resource Profiles are
-complete through MP4a; MP4b Per-note Stereo Positioning is the next milestone.
+complete through MP4b Per-note Stereo Positioning. MP5 Rendering Efficiency
+remains deferred.
 Completion of
 H.3g/H.3/M5.1 is not a gate. The older
 H/M5 questions below are retained as deferred design and implementation work,
@@ -21,7 +22,7 @@ Early CLI choices to revisit only when feature use requires them:
 - Whether the bounded E4b profiles and per-resource override ceilings should
   be revised after longer compositions are used in practice. E4b keeps fixed
   parser/structure limits separate and reports work units rather than bytes.
-- Which additional Graph operations and bindings users need after MP4a/MP4b.
+- Which additional Graph operations and bindings users need after MP4b.
 - Which Sequence composition workflows should guide E3d, including whether
   users need multiple Sequences, parts, or shared Voice Graphs first.
 - Whether Project v1 or the Operation Catalog should add a bounded expression

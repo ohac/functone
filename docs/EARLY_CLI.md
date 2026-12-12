@@ -1023,3 +1023,79 @@ Preflight and the rendered Mono PCM24 WAV both report 464,000 frames. The WAV
 SHA-256 is `9de3539c0f02abdd200e3eb1a858ecc7bccc2960bae721e39ef38a7da520f346`;
 sample Peak is `-5.11932923 dBFS`, RMS is `-28.75619824 dBFS`, and full-scale
 sample count is zero.
+
+## MP4b Per-note Stereo Positioning
+
+Add an optional numeric `pan` to any Note Event. It is fixed for the whole
+Note, finite, and in `[-1, 1]` (`-1` left, `0` center, `+1` right). Select
+stereo explicitly on the Sequence Renderer with `output_channels: 2`:
+
+```json
+{
+  "id": "hat",
+  "start": "1/2",
+  "duration": "1/4",
+  "gate": "1/4",
+  "pitch": { "kind": "gm_percussion", "value": 42 },
+  "amplitude": 0.45,
+  "pan": -0.4
+}
+```
+
+In a two-channel Renderer, Mono Voice output is placed per Note using the same
+equal-power coefficients as `pan_mono`:
+`left=sqrt((1-pan)/2)`, `right=sqrt((1+pan)/2)`. Thus the omitted `pan` is
+center, with each side approximately `1/sqrt(2)`. At the hard endpoints the
+opposite channel coefficient is exact digital zero. The coefficient generator
+and Q4.28 conversion are shared with MP4a; the existing `mix()` sums products
+in i128 and quantizes/saturates once per output sample after all overlapping
+Notes are summed. A single Note uses the same coefficient and Mix operation
+as `pan_mono`; overlapping Notes can differ by a few Q4.28 least-significant
+units from separately panning each Note first, because this path rounds after
+the sum rather than before it. Existing `output_channels: 1` with no Note Pan
+follows the same Mono mix path as before. Pan on that Renderer is an error.
+The bounded Early CLI Voice subset produces Mono output; two-channel Voice
+Graphs are not supported by its Voice Matrix reader. A channel mismatch fails
+rather than being folded down or duplicated. Stereo processing remains
+available after the Sequence Renderer in the composition Graph.
+
+The transform runs after Voice rendering and does not change pitch, note
+timing, duration, Gate, amplitude, swing, tempo mapping, or generated Voice
+PCM. It survives Sequence expansion, Repeat, and nested Instances. Sequence
+Renderer Preflight reports the configured output channel count and includes
+the Stereo accumulation buffer in graph channel-frame resource estimates. It
+validates Voice output channels without synthesizing during validation. Pan
+affects the final render input but not the Voice's generated audio. No
+per-note Voice Cache was introduced. This Early CLI Sequence path does not use
+RenderKey/RenderCache; Pan is an input to the final composition only, and the
+existing cache contracts elsewhere are unchanged. MP2d one-shot Sample
+placements are a distinct event type and remain unpanned in MP4b; Sample Pan
+is deferred.
+
+`mp4b_stereo_drum_kit.json` keeps Kick centered by omission, places Hi-hat
+left, Ride right, Crash left, and a Tom between center and left in one GM Drum
+Sequence/Renderer. Validate, render, and inspect with:
+
+```sh
+functone project validate examples/early_cli/mp4b_stereo_drum_kit.json --json
+functone project render examples/early_cli/mp4b_stereo_drum_kit.json
+functone info examples/early_cli/mp4b_stereo_drum_kit.wav --stats --json
+```
+
+The example's Preflight reports 14 expanded Notes, maximum Gate polyphony 3,
+138,000 output frames, two channels, and an estimated 276,000 intermediate
+channel-frames. The Nix CLI rendered PCM24 with SHA-256
+`a66249e1e3df97794fd8a15b2e7fa8d5a5c09ec9394c0508110a6c4bbc96b89a`;
+duration is 2.875 s, sample Peak -1.35333324 dBFS, RMS -20.01494508 dBFS,
+zero full-scale samples, and L/R correlation 0.92778746. Channel peaks are
+0.83958197 left and 0.85572326 right. PCM16 rendered the same 138,000 stereo
+frames with SHA-256
+`0934acbb32282d19339a3f1ef2345506dc740a6020490edb6d49f7ef97bd950f`;
+statistics match the PCM24 signal within expected integer quantization.
+
+MP4a `operations info` still provides a bounded, partial description of
+supported operations; exposing complete structured parameter detail for every
+accepted operation remains an improvement candidate. MP4b completes the
+planned Early CLI authoring usability work. MP5 efficiency work remains
+deferred. H.3g.8b.2 Step 3 is unstarted, F-H3G8A-01 remains Open, and H.3g,
+H.3, and M5.1 remain incomplete.

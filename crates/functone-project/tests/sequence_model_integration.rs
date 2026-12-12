@@ -25,6 +25,7 @@ fn note(
         gate,
         pitch,
         amplitude: FiniteF64::new(amplitude).unwrap(),
+        pan: None,
     }
 }
 

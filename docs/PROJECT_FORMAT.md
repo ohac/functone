@@ -1316,7 +1316,8 @@ ID validation, Resource Limit, or change to the hierarchy semantics above.
 ### Note Event
 
 Each Note Event is an object in the `notes` array, with required fields in
-canonical order: `id`, `start`, `duration`, `gate`, `pitch`, `amplitude`.
+canonical order: `id`, `start`, `duration`, `gate`, `pitch`, `amplitude`, and
+optional `pan`.
 `id` is a persistent ID unique within the containing Sequence Definition's
 Note Events and follows the existing ASCII ID grammar. It is required on
 input; loading never invents it. Event identity is independent of array index
@@ -1344,6 +1345,12 @@ below zero, above one, and zero are valid. Zero-amplitude notes are not
 removed during normalization. Existing finite-f64 round-trip rules, including
 negative zero, apply. Specific voice interfaces may add constraints, but
 Sequence amplitude has no general 0-to-1 restriction.
+`pan`, when present, is a finite number in `[-1, 1]`: `-1` is hard left, `0`
+is center, and `+1` is hard right. It is a fixed per-Note renderer placement
+value and does not affect pitch, timing, Gate, or the Voice's generated audio.
+Its value is retained by the Project Model; compatible Early CLI Sequence
+Renderers apply it only when explicitly configured for two output channels.
+Mono renderers reject authored Note Pan instead of ignoring it.
 
 The Project-owned Rust Model represents these tagged values as
 `model::Pitch::{Degree(i64), Hertz(FiniteF64), GmPercussion(u8)}`. This
@@ -1356,10 +1363,10 @@ nonzero Sequence Instance transpose on such a Note is a semantic error; the
 default zero transpose is valid. Pitch remains independent of Runtime Pitch
 and does not convert between degrees, frequencies, and percussion IDs.
 
-H.3e.1 adds the Project-owned `model::NoteEvent` with public fields in the
-same order as this canonical field list: `id`, `start`, `duration`, `gate`,
-`pitch`, `amplitude`. It directly reuses `NoteEventId`, `Rational`, `Pitch`,
-and `FiniteF64`, and is independent of the Runtime event type. Construction
+H.3e.1 adds the Project-owned `model::NoteEvent` with public fields for the
+required values and optional `pan`. It directly reuses `NoteEventId`,
+`Rational`, `Pitch`, and `FiniteF64`, and is independent of the Runtime event
+type. Construction
 does not validate the positive Duration/Gate or `gate <= duration` rules,
 resolve Pitch, calculate an end position, or clamp Amplitude. These remain
 validation or execution responsibilities; representable authored values are
@@ -2266,7 +2273,11 @@ must have exactly `output_channels`; no channel duplication, truncation,
 fold-down, or inference from the first Voice is performed. Empty Sequences
 still have the explicit output channel count. Mix uses existing ordered Q4.28
 Mix Matrix summation, preserving hierarchy-expansion order. No polyphony
-normalization, automatic amplitude gain, limiter, or panning is added.
+normalization, automatic amplitude gain, limiter, or automatic panning is
+added. The Early CLI explicitly applies authored Note Pan in a two-channel
+Sequence Renderer after each Mono Voice render, using the same equal-power
+Q4.28 matrix as `pan_mono`; stereo Voice outputs pass through only when Note
+Pan is absent. A one-channel Renderer rejects Note Pan.
 
 ### Output extent and empty Sequences
 

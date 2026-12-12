@@ -40,6 +40,8 @@ const GM_PERCUSSION_FIXTURE: &str =
     include_str!("../../../examples/early_cli/gm_percussion_project.json");
 const GM_PERCUSSION_SEQUENCE_FIXTURE: &str =
     include_str!("../../../examples/early_cli/gm_percussion_sequence_project.json");
+const MP4B_STEREO_DRUM_FIXTURE: &str =
+    include_str!("../../../examples/early_cli/mp4b_stereo_drum_kit.json");
 const MP2A_EFFECTS_FIXTURE: &str =
     include_str!("../../../examples/early_cli/mp2a_effects_project.json");
 const MP2B_EFFECTS_FIXTURE: &str =
@@ -1193,6 +1195,78 @@ fn sequence_renderer_selects_all_gm_percussion_notes_and_preserves_transform_con
     let (failed, retained) = run_invalid(&frequency_voice_for_drum);
     assert!(!failed.status.success());
     assert_eq!(retained, b"existing-output-must-survive");
+}
+
+#[test]
+fn sequence_renderer_pans_each_mono_note_into_explicit_stereo_output() {
+    let rendered = render_contents(MP4B_STEREO_DRUM_FIXTURE);
+    let info = inspect_wav(&rendered).unwrap();
+    assert_eq!(info.channels, 2);
+    assert_eq!(info.frames, 138_000);
+    let (audio, _, format) = decode_wav(&rendered).unwrap();
+    assert_eq!(format, PcmFormat::Pcm24);
+    let left = audio.channel(0).unwrap();
+    let right = audio.channel(1).unwrap();
+    assert!(left.iter().any(|sample| *sample != Sample::SILENCE));
+    assert!(right.iter().any(|sample| *sample != Sample::SILENCE));
+    assert_ne!(left, right);
+    assert_eq!(render_contents(MP4B_STEREO_DRUM_FIXTURE), rendered);
+
+    let hard_left = MP4B_STEREO_DRUM_FIXTURE
+        .replace(
+            "\"amplitude\": 0.9 }",
+            "\"amplitude\": 0.9, \"pan\": -1.0 }",
+        )
+        .replace(
+            "\"amplitude\": 0.76 }",
+            "\"amplitude\": 0.76, \"pan\": -1.0 }",
+        )
+        .replace("\"pan\": -0.4", "\"pan\": -1.0")
+        .replace("\"pan\": 0.6", "\"pan\": -1.0")
+        .replace("\"pan\": -0.6", "\"pan\": -1.0")
+        .replace("\"pan\": -0.3", "\"pan\": -1.0");
+    let (hard_left_audio, _, _) = decode_wav(&render_contents(&hard_left)).unwrap();
+    assert!(
+        hard_left_audio
+            .channel(0)
+            .unwrap()
+            .iter()
+            .any(|sample| *sample != Sample::SILENCE)
+    );
+    assert!(
+        hard_left_audio
+            .channel(1)
+            .unwrap()
+            .iter()
+            .all(|sample| *sample == Sample::SILENCE)
+    );
+
+    let centered = MP4B_STEREO_DRUM_FIXTURE
+        .replace("\"amplitude\": 0.9 }", "\"amplitude\": 0.9, \"pan\": 0.0 }")
+        .replace("\"pan\": -0.4", "\"pan\": 0.0")
+        .replace("\"pan\": 0.6", "\"pan\": 0.0")
+        .replace("\"pan\": -0.6", "\"pan\": 0.0")
+        .replace("\"pan\": -0.3", "\"pan\": 0.0");
+    let (centered_audio, _, _) = decode_wav(&render_contents(&centered)).unwrap();
+    assert_eq!(
+        centered_audio.channel(0).unwrap(),
+        centered_audio.channel(1).unwrap()
+    );
+
+    let mono_pan = GM_PERCUSSION_SEQUENCE_FIXTURE
+        .replace("\"amplitude\": 0.9", "\"amplitude\": 0.9, \"pan\": -0.5");
+    let (failed, retained) = run_invalid(&mono_pan);
+    assert!(!failed.status.success());
+    assert_eq!(retained, b"existing-output-must-survive");
+
+    for invalid in [
+        MP4B_STEREO_DRUM_FIXTURE.replace("\"pan\": -0.4", "\"pan\": 1.01"),
+        MP4B_STEREO_DRUM_FIXTURE.replace("\"pan\": -0.4", "\"pan\": \"left\""),
+    ] {
+        let (failed, retained) = run_invalid(&invalid);
+        assert!(!failed.status.success());
+        assert_eq!(retained, b"existing-output-must-survive");
+    }
 }
 
 #[test]

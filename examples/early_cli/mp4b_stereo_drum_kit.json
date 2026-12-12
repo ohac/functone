@@ -1,0 +1,72 @@
+{
+  "format_version": 1,
+  "metadata": { "name": "MP4b Stereo Per-Note GM Drum Kit" },
+  "settings": { "sample_rate": 48000 },
+  "tunings": {
+    "twelve_tet": {
+      "kind": "equal_divisions", "reference_hz": 440.0,
+      "reference_degree": "69", "period_ratio": { "kind": "rational", "value": "2/1" },
+      "divisions": 12
+    }
+  },
+  "tempo_maps": { "tempo": { "base_bpm": "120/1", "changes": [] } },
+  "sequences": {
+    "beat": {
+      "length": "2/1",
+      "notes": [
+        { "id": "kick", "start": "0/1", "duration": "1/2", "gate": "1/2", "pitch": { "kind": "gm_percussion", "value": 36 }, "amplitude": 0.9 },
+        { "id": "hat_closed", "start": "0/1", "duration": "1/4", "gate": "1/4", "pitch": { "kind": "gm_percussion", "value": 42 }, "amplitude": 0.48, "pan": -0.4 },
+        { "id": "snare", "start": "1/1", "duration": "1/2", "gate": "1/2", "pitch": { "kind": "gm_percussion", "value": 38 }, "amplitude": 0.76 },
+        { "id": "hat_open", "start": "3/2", "duration": "1/4", "gate": "1/4", "pitch": { "kind": "gm_percussion", "value": 46 }, "amplitude": 0.58, "pan": 0.6 },
+        { "id": "ride", "start": "2/1", "duration": "1/4", "gate": "1/4", "pitch": { "kind": "gm_percussion", "value": 51 }, "amplitude": 0.52, "pan": 0.6 },
+        { "id": "crash", "start": "3/1", "duration": "1/4", "gate": "1/4", "pitch": { "kind": "gm_percussion", "value": 49 }, "amplitude": 0.62, "pan": -0.6 },
+        { "id": "low_tom", "start": "7/2", "duration": "1/4", "gate": "1/4", "pitch": { "kind": "gm_percussion", "value": 45 }, "amplitude": 0.55, "pan": -0.3 }
+      ],
+      "instances": []
+    },
+    "song": {
+      "length": "4/1", "notes": [],
+      "instances": [ { "id": "beat_repeat", "sequence": "beat", "start": "0/1", "repeat": 2 } ]
+    }
+  },
+  "graphs": {
+    "main": {
+      "parameters": {}, "inputs": {},
+      "nodes": {
+        "drums": {
+          "kind": "sequence_renderer", "mode": "per_note",
+          "sequence": { "kind": "literal", "value": "song" },
+          "tuning": { "kind": "literal", "value": "twelve_tet" },
+          "tempo_map": { "kind": "literal", "value": "tempo" },
+          "output_channels": { "kind": "literal", "value": 2 },
+          "voice": { "graph": "gm_drum_voice", "output": "audio", "arguments": {
+            "note_number": { "kind": "note_field", "field": "gm_percussion_note_number" },
+            "velocity": { "kind": "note_field", "field": "amplitude" },
+            "frames": { "kind": "note_field", "field": "gate_frames" }
+          }, "inputs": {} }
+        }
+      },
+      "outputs": {
+        "audio": { "type": { "kind": "audio" }, "source": { "kind": "node_output", "node": "drums", "port": "audio" } }
+      }
+    },
+    "gm_drum_voice": {
+      "parameters": {
+        "note_number": { "type": { "kind": "u32" } },
+        "velocity": { "type": { "kind": "f64" } },
+        "frames": { "type": { "kind": "frame_count" } }
+      },
+      "inputs": {},
+      "nodes": {
+        "hit": { "kind": "primitive", "op": "gm_percussion", "parameters": {
+          "note_number": { "kind": "parameter", "parameter": "note_number" },
+          "velocity": { "kind": "parameter", "parameter": "velocity" },
+          "frames": { "kind": "parameter", "parameter": "frames" }
+        }, "inputs": {} }
+      },
+      "outputs": {
+        "audio": { "type": { "kind": "audio" }, "source": { "kind": "node_output", "node": "hit", "port": "audio" } }
+      }
+    }
+  }
+}

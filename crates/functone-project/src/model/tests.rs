@@ -3702,6 +3702,8 @@ fn note_event_retains_authored_fields_without_semantic_normalization() {
         gate: Rational::new(3, 2).unwrap(),
         pitch: Pitch::Degree(7),
         amplitude: FiniteF64::new(-0.25).unwrap(),
+
+        pan: None,
     };
     assert_eq!(degree_note.start, Rational::new(-3, 2).unwrap());
     assert_eq!(degree_note.duration, Rational::one());
@@ -3715,6 +3717,8 @@ fn note_event_retains_authored_fields_without_semantic_normalization() {
         gate: Rational::new(-1, 1).unwrap(),
         pitch: Pitch::Hertz(FiniteF64::new(-440.0).unwrap()),
         amplitude: FiniteF64::new(1.5).unwrap(),
+
+        pan: None,
     };
     assert_eq!(
         hertz_note.pitch,
@@ -3738,6 +3742,8 @@ fn note_event_retains_authored_fields_without_semantic_normalization() {
         gate: Rational::zero(),
         pitch: Pitch::Degree(0),
         amplitude: FiniteF64::ZERO,
+
+        pan: None,
     };
     assert_eq!(overflowing_end.start.numerator(), i64::MAX);
     assert_eq!(overflowing_end.duration.numerator(), i64::MAX);
@@ -3754,6 +3760,8 @@ fn note_event_retains_pitch_rational_and_amplitude_boundaries() {
             gate: Rational::one(),
             pitch: Pitch::Degree(degree),
             amplitude: FiniteF64::ZERO,
+
+            pan: None,
         };
         assert_eq!(note.pitch, Pitch::Degree(degree));
     }
@@ -3771,6 +3779,8 @@ fn note_event_retains_pitch_rational_and_amplitude_boundaries() {
             gate: Rational::one(),
             pitch: Pitch::Degree(index as i64),
             amplitude: FiniteF64::ZERO,
+
+            pan: None,
         };
         assert_eq!(note.start, value);
     }
@@ -3793,6 +3803,8 @@ fn note_event_retains_pitch_rational_and_amplitude_boundaries() {
             gate: Rational::one(),
             pitch: Pitch::Degree(0),
             amplitude: FiniteF64::new(value).unwrap(),
+
+            pan: None,
         };
         assert_eq!(note.amplitude.to_bits(), value.to_bits());
     }
@@ -3804,6 +3816,8 @@ fn note_event_retains_pitch_rational_and_amplitude_boundaries() {
         gate: Rational::one(),
         pitch: Pitch::Degree(0),
         amplitude: FiniteF64::ZERO,
+
+        pan: None,
     };
     let negative_zero = NoteEvent {
         amplitude: FiniteF64::NEG_ZERO,
@@ -3827,6 +3841,8 @@ fn note_event_model_equality_hash_and_clone_follow_all_fields() {
         gate: Rational::new(3, 2).unwrap(),
         pitch: Pitch::Degree(12),
         amplitude: FiniteF64::new(0.75).unwrap(),
+
+        pan: None,
     };
     let clone = base.clone();
     assert_eq!(base, clone);
@@ -3855,6 +3871,10 @@ fn note_event_model_equality_hash_and_clone_follow_all_fields() {
         },
         NoteEvent {
             amplitude: FiniteF64::ONE,
+            ..base.clone()
+        },
+        NoteEvent {
+            pan: Some(FiniteF64::new(-0.4).unwrap()),
             ..base.clone()
         },
     ];
@@ -4286,6 +4306,8 @@ fn sequence_definition_constructor_and_literal_follow_the_project_model() {
         gate: Rational::new(3, 2).unwrap(),
         pitch: Pitch::Degree(0),
         amplitude: FiniteF64::ONE,
+
+        pan: None,
     });
     sequence.instances.push(SequenceInstance::new(
         "child_use".parse().unwrap(),
@@ -4327,6 +4349,8 @@ fn sequence_definition_length_and_events_remain_independent() {
         gate: Rational::new(gate, 1).unwrap(),
         pitch: Pitch::Hertz(FiniteF64::ZERO),
         amplitude: FiniteF64::ZERO,
+
+        pan: None,
     };
     let mut sequence = SequenceDefinition::new(Rational::zero());
     sequence.notes = vec![note("negative_start", -1, 2, 3), note("past_end", 4, 3, 0)];
@@ -4374,6 +4398,8 @@ fn sequence_definition_retains_note_instance_order_and_duplicate_ids() {
         gate: Rational::one(),
         pitch: Pitch::Degree(0),
         amplitude: FiniteF64::ONE,
+
+        pan: None,
     };
     let instance = |id: &str, sequence: &str, start| {
         let mut instance = SequenceInstance::new(id.parse().unwrap(), sequence.parse().unwrap());
@@ -4491,6 +4517,7 @@ fn sequence_definition_equality_capacity_and_clone_follow_model_contents() {
             gate: Rational::one(),
             pitch: Pitch::Degree(start),
             amplitude: FiniteF64::ONE,
+            pan: None,
         }
     }
     fn make_instance(id: &str, sequence: &str, start: i64) -> SequenceInstance {
@@ -4614,6 +4641,8 @@ fn sequence_definition_hierarchy_patterns_are_id_references_not_owned_cycles() {
                 gate: Rational::one(),
                 pitch: Pitch::Degree(0),
                 amplitude: FiniteF64::ONE,
+
+                pan: None,
             })
             .collect();
         value.instances = instances
@@ -4744,6 +4773,8 @@ fn sequence_definition_ids_defaults_and_references_are_independent_across_map_en
                 gate: Rational::one(),
                 pitch: Pitch::Degree(0),
                 amplitude: FiniteF64::ONE,
+
+                pan: None,
             }],
             instances: vec![SequenceInstance::new(
                 instance_id.parse().unwrap(),
@@ -4833,6 +4864,8 @@ fn sequence_instance_repeat_does_not_expand_owned_model_storage() {
         gate: Rational::one(),
         pitch: Pitch::Degree(0),
         amplitude: FiniteF64::ONE,
+
+        pan: None,
     });
     let mut song = SequenceDefinition::new(Rational::one());
     song.instances = Vec::with_capacity(1);
@@ -4931,6 +4964,8 @@ fn sequence_provenance_fields_distinguish_shared_repeat_occurrences() {
                     gate: Rational::one(),
                     pitch: Pitch::Degree(0),
                     amplitude: FiniteF64::ONE,
+
+                    pan: None,
                 }],
                 ..SequenceDefinition::new(Rational::one())
             },
@@ -4981,6 +5016,8 @@ fn sequence_provenance_fields_distinguish_shared_repeat_occurrences() {
         gate: Rational::one(),
         pitch: Pitch::Degree(1),
         amplitude: FiniteF64::ONE,
+
+        pan: None,
     });
     assert_eq!(definitions[&root].notes[0].id.as_str(), "root_note");
 }

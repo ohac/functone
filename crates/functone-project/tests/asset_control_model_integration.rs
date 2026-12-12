@@ -392,6 +392,8 @@ fn asset_and_control_models_compose_without_runtime_resolution() {
             gate: rational(1, 1),
             pitch: Pitch::Degree(pitch),
             amplitude: finite(0.8),
+
+            pan: None,
         });
     }
     assert_eq!(phrase.notes.len(), 4);

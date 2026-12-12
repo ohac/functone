@@ -96,6 +96,8 @@ fn build(workload: Workload) -> (SequenceDefinition, usize, std::time::Duration)
             gate: Rational::one(),
             pitch: Pitch::Degree(60),
             amplitude: FiniteF64::ONE,
+
+            pan: None,
         });
     }
 

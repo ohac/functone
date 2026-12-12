@@ -18,6 +18,7 @@
 //!     gate: Rational::new(3, 4).unwrap(),
 //!     pitch: Pitch::Degree(0),
 //!     amplitude: FiniteF64::new(0.8).unwrap(),
+//!     pan: None,
 //! };
 //!
 //! note.pitch = Pitch::Hertz(FiniteF64::new(440.0).unwrap());
@@ -90,6 +91,7 @@
 //!     gate: Rational::one(),
 //!     pitch: Pitch::Degree(0),
 //!     amplitude: FiniteF64::ONE,
+//!     pan: None,
 //! });
 //! sequence.instances.push(SequenceInstance::new(
 //!     "child_use".parse::<SequenceInstanceId>().unwrap(),
@@ -125,6 +127,8 @@ pub struct NoteEvent {
     pub pitch: Pitch,
     /// Finite linear amplitude, retained without clamping or quantization.
     pub amplitude: FiniteF64,
+    /// Optional fixed stereo pan in [-1, 1], interpreted by compatible renderers.
+    pub pan: Option<FiniteF64>,
 }
 
 /// Optional musical-context references belonging to a Sequence Definition.

@@ -138,7 +138,7 @@ advance H.3g.8b.2 Step 3 (not started), F-H3G8A-01 (Open), H.3g, H.3, or M5.1
 | MP3a | Tempo Map Integration | S–M | Complete |
 | MP3b | Swing / Note Amplitude Ramp | M | Complete |
 | MP4a | Authoring and CLI usability (note names, Gain dB, Pan/Balance, operations, render stats) | M | Complete |
-| MP4b | Per-note Stereo Positioning | M | Planned |
+| MP4b | Per-note Stereo Positioning | M | Complete |
 | MP5 | Rendering Efficiency | M (provisional) | Deferred |
 
 MP2 is estimated L overall; MP3 is estimated M overall. MP5 is not advanced
@@ -343,6 +343,49 @@ frames at 48 kHz. PCM24 WAV SHA-256
 -20.99755450 dBFS, RMS -25.06883985 dBFS, no full-scale samples, and
 L/R correlation 1.0. PCM16 WAV SHA-256
 `1e64218764df2ab2a434b16c1ad9efbc648ae0d5e5de7fcde3ffd286261b207a`.
+
+MP4b adds optional Note `pan` in `[-1, 1]` and uses the existing explicit
+Sequence Renderer `output_channels` setting. A mono Voice is routed per Note
+through the shared MP4a `mono_pan_matrix`; its Q4.28 coefficients feed the
+existing i128-accumulating `mix()`. Mono output with no authored Pan retains
+the prior mix path; Pan with mono output fails validation. Explicit stereo
+output accepts Mono Voices with equal-power positioning. The bounded Early
+CLI Voice subset does not accept Stereo Voice Graph outputs. No automatic GM
+Drum panning is added. One-shot Sample placements remain unpanned because
+they use a separate event model/renderer.
+The `mp4b_stereo_drum_kit.json` example renders 138,000 stereo frames at
+48 kHz, PCM24, SHA-256
+`a66249e1e3df97794fd8a15b2e7fa8d5a5c09ec9394c0508110a6c4bbc96b89a`, with
+measured WAV statistics recorded in `EARLY_CLI.md`. The integration test checks
+deterministic output, centered left/right equality, hard-left channel silence,
+different positioned channels,
+range/type errors, and Pan rejection on a Mono Renderer. Preflight carries the
+configured output channels into graph dimensions so the Stereo accumulation
+buffer is included in channel-frame estimates; no Voice synthesis occurs
+during validation.
+The bounded Early CLI Sequence renderer does not currently use RenderKey or
+RenderCache; Pan changes the final composition inputs without changing the
+generated Voice audio. No cache behavior or Runtime key contract changed.
+
+The unchanged 32-bar Jazz fixture was rendered once with the Nix Release CLI
+and large profile. It took 18.477 s wall time, produced 3,072,000 stereo
+frames, and retained the established WAV SHA-256
+`4f84198c26700403da0e654e787327372d0ff4968e82f800ed06a25fe0b47fb3`.
+Project SHA-256 remains
+`39ea2c53b1f7aef1bd205085f5c357102d80c209c9cd4d4beb3e2a3f6fb24ad0`.
+Max RSS and concurrent background load were not measured. This is a single
+render-time observation (build time excluded) and is not evidence of a
+performance change. Historical MP0–MP4a single observations were 18.242 s,
+18.227 s, 18.12 s (MP2a), 18.220 s (MP2b), 18.110 s (MP2c), 18.238 s
+(MP2d comparison), 18.154 s (MP3a), 18.261 s (MP3b), and 18.275 s (MP4a).
+MP2d's original 18.335 s report remains a separate measurement.
+
+MP4b completes the planned MP4 work and the Early CLI roadmap. Complete
+parameter-level structured output for every supported `operations info`
+entry remains an improvement candidate. MP5 remains deferred. Note/Sample
+automation, Stereo Voice panning, Sample Pan, and broad Operation Registry
+coverage remain outside MP4b. H.3g.8b.2 Step 3 remains unstarted;
+F-H3G8A-01 remains Open; H.3g, H.3, and M5.1 remain incomplete.
 Operation inspection exposes only the 19 currently supported Early CLI
 Project operations; the broader Runtime catalog remains separate.
 

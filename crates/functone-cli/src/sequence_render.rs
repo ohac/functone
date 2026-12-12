@@ -119,6 +119,7 @@ struct ProjectScheduledNote {
     gate_end_frame: FramePosition,
     pitch: PlannedPitch,
     amplitude: f64,
+    pan: Option<f64>,
 }
 
 impl ProjectScheduledNote {
@@ -194,6 +195,11 @@ pub(crate) fn validate_project_and_samples(
             &tuning,
             rate,
         )?;
+        if renderer.output_channels == 1 && plans.iter().any(|plan| plan.pan.is_some()) {
+            return Err(format!(
+                "Sequence Renderer `{renderer_id}` Note Pan requires output_channels=2"
+            ));
+        }
         let logical_frames = tempo
             .frames_between(BeatPosition::zero(), BeatPosition::new(authored.length))
             .map_err(|error| format!("Sequence length conversion failed: {error:?}"))?
@@ -275,6 +281,7 @@ pub(crate) fn validate_project_and_samples(
                 gate,
                 voice_frames,
                 renderer.envelope,
+                renderer.output_channels as usize,
                 true,
                 limits,
             )?;
@@ -294,7 +301,7 @@ pub(crate) fn validate_project_and_samples(
                 0_i64,
                 i64::try_from(part_end)
                     .map_err(|_| "renderer output extent exceeds frame range")?,
-                1_usize,
+                renderer.output_channels as usize,
             ),
         );
         for plan in &plans {
@@ -437,6 +444,11 @@ pub(crate) fn render_project(
             &tuning,
             rate,
         )?;
+        if renderer.output_channels == 1 && plans.iter().any(|plan| plan.pan.is_some()) {
+            return Err(format!(
+                "Sequence Renderer `{renderer_id}` Note Pan requires output_channels=2"
+            ));
+        }
         let logical_frames = tempo
             .frames_between(BeatPosition::zero(), BeatPosition::new(authored.length))
             .map_err(|error| format!("Sequence length conversion failed: {error:?}"))?
@@ -540,6 +552,7 @@ pub(crate) fn render_project(
                 gate_frames,
                 voice_frames,
                 renderer.envelope,
+                renderer.output_channels as usize,
                 false,
                 limits,
             )?
@@ -585,9 +598,6 @@ pub(crate) fn render_project(
             } else {
                 audio.buffer().clone()
             };
-            if audio.channel_count() != 1 {
-                return Err("Sequence Voice output must be mono".into());
-            }
             let absolute_start = plan.start_frame.get() as i128 + audio_start.get() as i128;
             let absolute_start = i64::try_from(absolute_start)
                 .map_err(|_| "Voice Graph exceeds the frame coordinate range".to_owned())?;
@@ -596,10 +606,30 @@ pub(crate) fn render_project(
                     .ok_or_else(|| "Voice Graph exceeds the frame coordinate range".to_owned())?,
             );
         }
-        let columns = positioned.len();
-        let mut matrix = vec![vec![Sample::SILENCE; columns]; 1];
-        for column in 0..columns {
-            matrix[0][column] = Sample::ONE;
+        let input_channels = positioned.iter().try_fold(0_usize, |sum, audio| {
+            sum.checked_add(audio.buffer().channel_count())
+                .ok_or("Sequence pan Mix channel count overflow")
+        })?;
+        let output_channels = renderer.output_channels as usize;
+        let mut matrix = vec![vec![Sample::SILENCE; input_channels]; output_channels];
+        let mut column = 0;
+        for (audio, plan) in positioned.iter().zip(&plans) {
+            match (output_channels, audio.buffer().channel_count(), plan.pan) {
+                (1, 1, None) => matrix[0][column] = Sample::ONE,
+                (1, 1, Some(_)) => {
+                    return Err("Note Pan requires a stereo Sequence Renderer".into());
+                }
+                (2, 1, pan) => {
+                    let pan = crate::project_render::mono_pan_matrix(pan.unwrap_or(0.0))?;
+                    matrix[0][column] = pan[0][0];
+                    matrix[1][column] = pan[1][0];
+                }
+                (2, 2, _) => {
+                    return Err("two-channel Sequence Renderer requires a mono Voice output".into());
+                }
+                _ => return Err("Sequence Renderer Voice channel count is unsupported".into()),
+            }
+            column += audio.buffer().channel_count();
         }
         let rendered_audio = mix(&positioned, &matrix)
             .map_err(|error| format!("Sequence render mix failed: {error:?}"))?;
@@ -607,15 +637,20 @@ pub(crate) fn render_project(
             .map_err(|_| "Sequence length exceeds the supported host range".to_owned())?;
         let logical_silence = PositionedAudio::new(
             FramePosition::new(0),
-            functone_core::AudioBuffer::silence(1, logical_frames)
+            functone_core::AudioBuffer::silence(output_channels, logical_frames)
                 .map_err(|error| format!("could not allocate Sequence extent: {error:?}"))?,
         )
         .ok_or_else(|| "Sequence extent exceeds the frame coordinate range".to_owned())?;
-        let padded = mix(
-            &[rendered_audio, logical_silence],
-            &[vec![Sample::ONE, Sample::ONE]],
-        )
-        .map_err(|error| format!("Sequence extent mix failed: {error:?}"))?;
+        let extent_matrix = if output_channels == 1 {
+            vec![vec![Sample::ONE, Sample::ONE]]
+        } else {
+            vec![
+                vec![Sample::ONE, Sample::SILENCE, Sample::ONE, Sample::SILENCE],
+                vec![Sample::SILENCE, Sample::ONE, Sample::SILENCE, Sample::ONE],
+            ]
+        };
+        let padded = mix(&[rendered_audio, logical_silence], &extent_matrix)
+            .map_err(|error| format!("Sequence extent mix failed: {error:?}"))?;
         if padded.start() != FramePosition::new(0)
             || padded.buffer().frame_count() as u64 > limits.output_frames
         {
@@ -1851,6 +1886,7 @@ fn render_voice_graph(
     gate_frames: u64,
     voice_frames: u64,
     envelope: Option<EarlySequenceEnvelope>,
+    renderer_channels: usize,
     validation_only: bool,
     limits: &ResourceLimits,
 ) -> Result<Option<std::sync::Arc<functone_core::PositionedAudio>>, String> {
@@ -2454,6 +2490,16 @@ fn render_voice_graph(
     let source_id = *ids
         .get(&source.node)
         .ok_or_else(|| format!("Voice Output references missing Node `{}`", source.node))?;
+    let channels = resolve_voice_output_channels(&lowered, &source.node)?;
+    match (renderer_channels, channels, plan.pan.is_some()) {
+        (1, 1, _) => {}
+        (1, _, _) => return Err("mono Sequence Renderer requires a mono Voice output".into()),
+        (2, 1, _) => {}
+        (2, 2, _) => {
+            return Err("two-channel Sequence Renderer requires a mono Voice output".into());
+        }
+        _ => return Err("Sequence Renderer Voice channel count is unsupported".into()),
+    }
     if validation_only {
         return Ok(None);
     }
@@ -2467,6 +2513,58 @@ fn render_voice_graph(
         ));
     }
     Ok(Some(audio))
+}
+
+fn resolve_voice_output_channels(
+    nodes: &[LoweredVoiceNode],
+    output: &NodeId,
+) -> Result<usize, String> {
+    let mut channels = std::collections::BTreeMap::<NodeId, usize>::new();
+    while channels.len() < nodes.len() {
+        let previous = channels.len();
+        for node in nodes {
+            if channels.contains_key(&node.project_id) {
+                continue;
+            }
+            let Some(input_channels) = node
+                .inputs
+                .iter()
+                .map(|input| channels.get(&input.node).copied())
+                .collect::<Option<Vec<_>>>()
+            else {
+                continue;
+            };
+            let count = if let AudioOp::Mix { matrix } = &node.operation {
+                let input_count = input_channels.iter().sum::<usize>();
+                if matrix.iter().any(|row| row.len() != input_count) || matrix.is_empty() {
+                    return Err(format!(
+                        "Voice Mix `{}` has invalid channel dimensions",
+                        node.project_id
+                    ));
+                }
+                matrix.len()
+            } else if input_channels.is_empty() {
+                1
+            } else {
+                if matches!(&node.operation, AudioOp::Vocoder(_))
+                    && input_channels
+                        .iter()
+                        .any(|count| *count != input_channels[0])
+                {
+                    return Err("Vocoder Voice inputs must have matching channel counts".into());
+                }
+                input_channels[0]
+            };
+            channels.insert(node.project_id.clone(), count);
+        }
+        if channels.len() == previous {
+            return Err("Voice Graph contains an unresolved or cyclic Audio connection".into());
+        }
+    }
+    channels
+        .get(output)
+        .copied()
+        .ok_or_else(|| format!("Voice Output references missing Node `{output}`"))
 }
 
 fn resolve_note_binding(
@@ -2792,6 +2890,7 @@ fn plan_project_sequence(
                 gate_end_frame,
                 pitch,
                 amplitude,
+                pan: note.pan.map(|value| value.get()),
             })
         })
         .collect()
@@ -2926,6 +3025,45 @@ mod mp3b_tests {
 
     fn beat(numerator: i64, denominator: u64) -> Rational {
         Rational::new(numerator, denominator).unwrap()
+    }
+
+    #[test]
+    fn voice_output_channel_preflight_tracks_mix_rows_and_rejects_unresolved_graphs() {
+        let source_id: NodeId = "tone".parse().unwrap();
+        let stereo_id: NodeId = "stereo".parse().unwrap();
+        let nodes = vec![
+            LoweredVoiceNode {
+                project_id: source_id.clone(),
+                runtime_id: 0,
+                operation: AudioOp::Sine(SineSpec {
+                    frequency_hz: 440.0,
+                    amplitude: Sample::ONE,
+                    frames: FrameCount::new(16),
+                    sample_rate: SampleRate::new(48_000).unwrap(),
+                    phase_cycles: 0.0,
+                }),
+                inputs: Vec::new(),
+            },
+            LoweredVoiceNode {
+                project_id: stereo_id.clone(),
+                runtime_id: 1,
+                operation: AudioOp::Mix {
+                    matrix: vec![vec![Sample::ONE], vec![Sample::ONE]],
+                },
+                inputs: vec![NodeOutputRef {
+                    node: source_id,
+                    port: "audio".parse().unwrap(),
+                }],
+            },
+        ];
+        assert_eq!(
+            resolve_voice_output_channels(&nodes, &stereo_id).unwrap(),
+            2
+        );
+        assert_eq!(
+            resolve_voice_output_channels(&nodes[..1], &nodes[0].project_id).unwrap(),
+            1
+        );
     }
 
     #[test]
