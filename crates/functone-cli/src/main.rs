@@ -1,4 +1,6 @@
-use functone_core::{FrameCount, PcmFormat, Sample, SampleRate, encode_wav, inspect_wav};
+use functone_core::{
+    FrameCount, PcmFormat, Sample, SampleRate, WavInfo, decode_wav, encode_wav, inspect_wav,
+};
 use functone_dsp::{SineSpec, sine};
 use functone_project::reader::{EarlyProjectSummary, inspect_early_project};
 use std::{
@@ -7,7 +9,10 @@ use std::{
     process,
 };
 
+mod init;
+mod output;
 mod preset_catalog;
+mod preset_preview;
 mod project_render;
 mod resource_limits;
 mod sequence_render;
@@ -25,6 +30,14 @@ type ParsedInfoValidateOptions = (
     Option<String>,
     bool,
     ResourceLimits,
+);
+type ParsedProjectOptions = (
+    PathBuf,
+    String,
+    String,
+    Option<PathBuf>,
+    ResourceLimits,
+    PcmFormat,
 );
 
 fn limits_for_profile(profile: ResourceProfile) -> ResourceLimits {
@@ -91,11 +104,110 @@ fn diagnostic_json(message: &str, limits: &ResourceLimits) {
     );
 }
 
-fn info(path: &Path, json: bool) -> Result<(), String> {
+fn info(path: &Path, json: bool, stats: bool) -> Result<(), String> {
     let bytes = fs::read(path).map_err(|e| format!("cannot read WAV `{}`: {e}", path.display()))?;
-    let info =
-        inspect_wav(&bytes).map_err(|e| format!("invalid WAV `{}`: {e:?}", path.display()))?;
-    if json {
+    let (stats_audio, info) = if stats {
+        let (audio, sample_rate, format) =
+            decode_wav(&bytes).map_err(|e| format!("invalid WAV `{}`: {e:?}", path.display()))?;
+        let info = WavInfo {
+            sample_rate,
+            channels: audio.channel_count(),
+            frames: audio.frame_count(),
+            format,
+        };
+        (Some(audio), info)
+    } else {
+        (
+            None,
+            inspect_wav(&bytes).map_err(|e| format!("invalid WAV `{}`: {e:?}", path.display()))?,
+        )
+    };
+    if stats {
+        let audio = stats_audio.as_ref().expect("stats mode decoded audio");
+        let format = info.format;
+        let denom = (1_u64 << 28) as f64;
+        let mut channels = Vec::new();
+        let mut full_scale = 0_u64;
+        let mut zero_samples = 0_u64;
+        let mut all_zero_frames = 0_u64;
+        for frame in 0..audio.frame_count() {
+            let mut all_zero = true;
+            for channel in 0..audio.channel_count() {
+                let raw = audio.channel(channel).expect("valid channel")[frame].raw();
+                if raw != 0 {
+                    all_zero = false;
+                }
+            }
+            if all_zero {
+                all_zero_frames += 1;
+            }
+        }
+        for channel in 0..audio.channel_count() {
+            let samples = audio.channel(channel).expect("valid channel");
+            let mut peak = 0_u64;
+            let mut squares = 0.0_f64;
+            for sample in samples {
+                let raw = sample.raw();
+                peak = peak.max(raw.unsigned_abs() as u64);
+                squares += (raw as f64 / denom).powi(2);
+                if raw == 0 {
+                    zero_samples += 1;
+                }
+                let encoded = match format {
+                    PcmFormat::Pcm16 => sample.to_pcm16() as i32,
+                    PcmFormat::Pcm24 => sample.to_pcm24(),
+                };
+                let minimum = -(1_i32 << (format.bits_per_sample() - 1));
+                let maximum = (1_i32 << (format.bits_per_sample() - 1)) - 1;
+                if encoded == minimum || encoded == maximum {
+                    full_scale += 1;
+                }
+            }
+            let rms = if samples.is_empty() {
+                0.0
+            } else {
+                (squares / samples.len() as f64).sqrt()
+            };
+            let peak_linear = peak as f64 / denom;
+            channels.push((peak_linear, rms));
+        }
+        let peak_db = channels.iter().map(|v| v.0).fold(0.0_f64, f64::max);
+        let rms_db = if audio.frame_count() == 0 {
+            0.0
+        } else {
+            (channels.iter().map(|v| v.1 * v.1).sum::<f64>() / channels.len() as f64).sqrt()
+        };
+        let db = |v: f64| {
+            if v == 0.0 {
+                "null".to_owned()
+            } else {
+                format!("{:.8}", 20.0 * v.log10())
+            }
+        };
+        if json {
+            let channels_json = channels.iter().enumerate().map(|(i, (peak, rms))| format!("{{\"channel\":{},\"sample_peak\":{peak:.8},\"rms\":{rms:.8},\"peak_dbfs\":{},\"rms_dbfs\":{}}}", i, db(*peak), db(*rms))).collect::<Vec<_>>().join(",");
+            println!(
+                "{{\"sample_rate\":{},\"channels\":{},\"frames\":{},\"duration_seconds\":{:.8},\"pcm_bits\":{},\"sample_peak_dbfs\":{},\"rms_dbfs\":{},\"full_scale_sample_count\":{},\"zero_sample_count\":{},\"all_channel_zero_frames\":{},\"true_peak_measured\":false,\"channel_stats\":[{}]}}",
+                info.sample_rate.get(),
+                info.channels,
+                info.frames,
+                info.frames as f64 / f64::from(info.sample_rate.get()),
+                info.format.bits_per_sample(),
+                db(peak_db),
+                db(rms_db),
+                full_scale,
+                zero_samples,
+                all_zero_frames,
+                channels_json
+            );
+        } else {
+            println!(
+                "sample peak: {peak_db:.8} ({} dBFS)\nRMS: {rms_db:.8} ({} dBFS)\nfull-scale samples: {full_scale}\nzero samples: {zero_samples}\nall-channel zero frames: {all_zero_frames}\nTrue Peak: not measured",
+                db(peak_db),
+                db(rms_db)
+            );
+        }
+    } else if json {
         println!(
             "{{\"sample_rate\":{},\"channels\":{},\"frames\":{},\"pcm_bits\":{}}}",
             info.sample_rate.get(),
@@ -118,9 +230,12 @@ fn info(path: &Path, json: bool) -> Result<(), String> {
 fn info_command(args: &[String]) -> Result<(), String> {
     let mut file = None;
     let mut json = false;
+    let mut stats = false;
     for arg in args.iter().skip(1) {
         if arg == "--json" {
             json = true;
+        } else if arg == "--stats" {
+            stats = true;
         } else if arg == "--help" || arg == "-h" {
             print_help("info");
             return Ok(());
@@ -133,6 +248,7 @@ fn info_command(args: &[String]) -> Result<(), String> {
     info(
         file.as_deref().unwrap_or_else(|| Path::new(DEFAULT_WAV)),
         json,
+        stats,
     )
 }
 
@@ -231,7 +347,7 @@ fn project_render_command(args: &[String], alias: bool) -> Result<(), String> {
         print_help("project render");
         return Ok(());
     }
-    let (input, graph, output_id, wav, limits) = parse_project_options(rest)?;
+    let (input, graph, output_id, wav, limits, format) = parse_project_options(rest)?;
     let wav = wav.unwrap_or_else(|| input.with_extension("wav"));
     reject_same_file(&input, &wav)?;
     let bytes =
@@ -245,6 +361,7 @@ fn project_render_command(args: &[String], alias: bool) -> Result<(), String> {
         &output_id,
         wav.to_string_lossy().as_ref(),
         &limits,
+        format,
     )
 }
 
@@ -366,20 +483,19 @@ fn validate_selected_project(
     }
 }
 
-fn parse_project_options(
-    rest: &[String],
-) -> Result<(PathBuf, String, String, Option<PathBuf>, ResourceLimits), String> {
+fn parse_project_options(rest: &[String]) -> Result<ParsedProjectOptions, String> {
     let mut input = None;
     let mut graph = None;
     let mut output_id = None;
     let mut wav = None;
+    let mut format = PcmFormat::Pcm24;
     let mut profile = ResourceProfile::Standard;
     let mut seen_profile = false;
     let mut overrides = std::collections::BTreeMap::new();
     let mut i = 0;
     while i < rest.len() {
         match rest[i].as_str() {
-            "--graph" | "--output" | "-o" | "--output-file" => {
+            "--graph" | "--output" | "-o" | "--output-file" | "--format" => {
                 let key = rest[i].as_str();
                 let value = rest
                     .get(i + 1)
@@ -387,6 +503,7 @@ fn parse_project_options(
                 match key {
                     "--graph" => graph = Some(value.clone()),
                     "--output" => output_id = Some(value.clone()),
+                    "--format" => format = parse_pcm_format(value)?,
                     _ => wav = Some(PathBuf::from(value)),
                 }
                 i += 2;
@@ -435,7 +552,18 @@ fn parse_project_options(
         output_id.unwrap_or_else(|| DEFAULT_OUTPUT_ID.to_owned()),
         wav,
         limits,
+        format,
     ))
+}
+
+fn parse_pcm_format(value: &str) -> Result<PcmFormat, String> {
+    match value {
+        "pcm16" => Ok(PcmFormat::Pcm16),
+        "pcm24" => Ok(PcmFormat::Pcm24),
+        _ => Err(format!(
+            "unsupported WAV format `{value}`; choose pcm16 or pcm24"
+        )),
+    }
 }
 
 fn parse_info_validate_options(rest: &[String]) -> Result<ParsedInfoValidateOptions, String> {
@@ -926,7 +1054,7 @@ fn print_help(command: &str) {
             "Project commands\nUsage: functone project <render|info|validate> [FILE] [OPTIONS]\nDefaults: FILE=./functone.json, Graph=main, Output=audio. `info` without selection reports whole-project structure.\nExamples: functone render; functone project info --json; functone validate --json"
         }
         "project render" => {
-            "Render a selected Project Graph Output to PCM24 WAV.\nUsage: functone project render [FILE] [--graph ID] [--output ID] [-o WAV] [--profile standard|large] [--limit KEY=VALUE]...\nDefaults: FILE=./functone.json, Graph=main, Output=audio, WAV=FILE with .wav extension (functone.wav when FILE is omitted), Resource Profile=standard. Sample rate comes from the Project.\nExample: functone render song.json --profile large -o song.wav"
+            "Render a selected Project Graph Output to WAV.\nUsage: functone project render [FILE] [--graph ID] [--output ID] [-o WAV] [--format pcm16|pcm24] [--profile standard|large] [--limit KEY=VALUE]...\nDefaults: FILE=./functone.json, Graph=main, Output=audio, WAV=FILE with .wav extension (functone.wav when FILE is omitted), format=pcm24, Resource Profile=standard. Sample rate comes from the Project.\nExample: functone render song.json --format pcm16 --profile large -o song.wav"
         }
         "project info" => {
             "Inspect Project structure and, when selected, its preflight render plan.\nUsage: functone project info [FILE] [--graph ID] [--output ID] [--profile standard|large] [--limit KEY=VALUE]... [--json]\nDefault FILE=./functone.json and Resource Profile=standard. Without Graph/Output selection, reports whole-project structure. `--json` emits machine-readable JSON."
@@ -935,13 +1063,16 @@ fn print_help(command: &str) {
             "Preflight-validate a selected Early CLI render without rendering audio.\nUsage: functone project validate [FILE] [--graph ID] [--output ID] [--profile standard|large] [--limit KEY=VALUE]... [--json]\nDefaults: FILE=./functone.json, Graph=main, Output=audio, Resource Profile=standard. Successful preflight does not guarantee runtime DSP success."
         }
         "presets" => {
-            "Inspect available presets.\nUsage: functone presets <list|info> [ID] [--json]"
+            "Inspect and preview available presets.\nUsage: functone presets <list|info|preview> [ID] [OPTIONS]"
+        }
+        "init" => {
+            "Create a renderable Project in the current directory.\nUsage: functone init [--template minimal|piano|jazz]\nDefault template: minimal; destination: ./functone.json. Existing files are protected."
         }
         "info" => {
-            "Inspect WAV metadata.\nUsage: functone info [FILE] [--json]\nDefault FILE=./functone.wav."
+            "Inspect WAV metadata and optional audio statistics.\nUsage: functone info [FILE] [--stats] [--json]\nDefault FILE=./functone.wav; stats report sample peak/RMS and counts; True Peak is not measured."
         }
         "render" => {
-            "Alias for `functone project render`. Defaults to ./functone.json, Graph main, Output audio, and the input filename with .wav extension."
+            "Alias for `functone project render`. Defaults to ./functone.json, Graph main, Output audio, PCM24, and the input filename with .wav extension. Use --format pcm16|pcm24."
         }
         "validate" => {
             "Alias for `functone project validate`. Defaults to ./functone.json, Graph main, Output audio."
@@ -953,7 +1084,7 @@ fn print_help(command: &str) {
             "Render a standalone Sine to PCM24 WAV.\nUsage: functone sine HZ AMPLITUDE FRAMES RATE OUTPUT"
         }
         _ => {
-            "Functone offline audio renderer\nUsage: functone <render|validate|project|info|presets|limits|sine> [OPTIONS]\n\nDefaults: Project ./functone.json; Graph main; Output audio; WAV output uses the input filename with .wav extension; WAV info defaults to ./functone.wav. Resource Profile defaults to standard; use --profile large for longer compositions.\nTry `functone render`, `functone project info --json`, or `functone validate --json`.\nRun `functone project --help` for Project commands."
+            "Functone offline audio renderer\nUsage: functone <init|render|validate|project|info|presets|limits|sine> [OPTIONS]\n\nDefaults: Project ./functone.json; Graph main; Output audio; WAV output uses input filename with .wav extension; PCM24; info defaults to ./functone.wav. Resource Profile defaults to standard.\nQuick start: functone init; functone validate; functone render; functone info --stats.\nTry `functone init --help`, `functone presets preview --help`, or `functone info --help`."
         }
     };
     println!("{text}");
@@ -971,7 +1102,11 @@ fn run() -> Result<(), String> {
             Ok(())
         }
         Some("info") => info_command(&args),
+        Some("init") => init::run(&args),
         Some("sine") => sine_command(&args),
+        Some("presets") if args.get(1).is_some_and(|s| s == "preview") => {
+            preset_preview::run(&args)
+        }
         Some("presets") if args.iter().any(|a| a == "--help" || a == "-h") => {
             print_help("presets");
             Ok(())

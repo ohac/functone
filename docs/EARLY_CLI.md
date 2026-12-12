@@ -17,8 +17,8 @@ and unfinished work is resumed only when a concrete E milestone needs it.
 | E3c | Multi-Node Voice Graph integration | Complete |
 | E3d | Sequence composition | Complete |
 | E4a | CLI Help, Project Info, preflight Validate and resource diagnostics | Complete |
-| E4b | Explicit resource profiles and longer renders | Planned |
-| E4c | Preset preview, render feedback and possible init command | Planned |
+| E4b | Explicit resource profiles and longer renders | Complete |
+| E4c | Project init, preset preview, WAV stats, PCM format selection | Complete |
 
 ## E1 usage
 
@@ -533,10 +533,11 @@ Render Key behavior is unchanged.
 The D3 tests dispatch every GM instrument and percussion ID through the shared
 source path, render representative GM percussion through Project to PCM24 WAV,
 exercise all 13 source presets and 10 effect presets through the Project graph
-path, and verify the catalog's 198 unique IDs. `presets preview`, unrestricted
-per-operation Parameters, full Project validation, and the other DSP Suite
-Operations remain unsupported. Allocation Verification remains paused and
-F-H3G8A-01 remains Open.
+path, and verify the catalog's 198 unique IDs. E4c adds Preview dispatch for
+128 GM, 47 percussion, and 13 source presets through the bounded Project
+render paths. Effect Preview, unrestricted per-operation Parameters, full
+Project validation, and the other DSP Suite Operations remain unsupported.
+Allocation Verification remains paused and F-H3G8A-01 remains Open.
 # E4a CLI defaults and preflight
 
 E4a Help, Project Info, Project Validate, default paths, shortcut commands,
@@ -547,8 +548,7 @@ commands share the existing `project` implementations. The input defaults to
 to the input path with `.wav`; omitted WAV info input means `./functone.wav`.
 `project info` without a Graph/Output selection remains a whole-Project
 summary. Validation uses the bounded reader, Sequence/Voice preflight and
-Graph dimension checks without rendering audio. `functone init` is only a
-later E4c candidate.
+Graph dimension checks without rendering audio.
 
 # E4b Resource Profiles
 
@@ -560,3 +560,12 @@ graph limits. The same effective settings apply to Validate, selected Info,
 and Render. They govern whether work is admitted; they do not alter successful
 audio semantics or guarantee memory use. See [`E4B.md`](E4B.md) for exact
 values and the 32-bar Jazz Demo.
+
+# E4c Init, Preview, Stats, and Export
+
+`functone init` creates an exclusive `functone.json` from `minimal`, `piano`,
+or `jazz`; see [`E4C.md`](E4C.md) for templates and workflow. `presets preview`
+supports GM instruments, GM percussion, and source presets through Project
+Lowering. `info --stats [--json]` reports sample-domain WAV metrics. `render`
+and Preview support `--format pcm16|pcm24`, defaulting to PCM24. Effect
+previews, preset overrides, and a streaming stats decoder are deferred.

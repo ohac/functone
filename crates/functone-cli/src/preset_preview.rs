@@ -1,0 +1,278 @@
+//! Short, deterministic previews lowered through the Early Project runtime path.
+
+use crate::{project_render, resource_limits::ResourceLimits};
+use functone_core::{PcmFormat, inspect_wav};
+use functone_dsp::presets::{ALL_SOURCE_PRESETS, gm::ALL_GM_PRESETS};
+use std::path::Path;
+
+const RATE: u32 = 48_000;
+const FRAMES: u64 = 12_000;
+
+fn preview_project(operation: &str, preset_value: &str) -> String {
+    let op_parameters = if operation == "gm_instrument" {
+        format!(
+            r#""program_number":{{"kind":"literal","value":{preset_value}}},"frequency_hz":{{"kind":"parameter","parameter":"frequency_hz"}},"velocity":{{"kind":"parameter","parameter":"amplitude"}},"frames":{{"kind":"parameter","parameter":"frames"}}"#
+        )
+    } else {
+        format!(
+            r#""preset_id":{{"kind":"literal","value":"{preset_value}"}},"frequency_hz":{{"kind":"parameter","parameter":"frequency_hz"}},"frames":{{"kind":"parameter","parameter":"frames"}}"#
+        )
+    };
+    format!(
+        r#"{{
+      "format_version":1,"settings":{{"sample_rate":{RATE}}},
+      "tunings":{{"twelve_tet":{{"kind":"equal_divisions","name":"12-TET A440","reference_hz":440,"reference_degree":"69","period_ratio":{{"kind":"rational","value":"2/1"}},"divisions":12}}}},
+      "tempo_maps":{{"tempo":{{"base_bpm":"120/1","changes":[]}}}},
+      "sequences":{{"preview":{{"length":"1/2","notes":[{{"id":"preview-note","start":"0/1","duration":"1/2","gate":"9/20","pitch":{{"kind":"degree","value":"60"}},"amplitude":0.6}}],"instances":[]}}}},
+      "graphs":{{
+        "main":{{"parameters":{{}},"inputs":{{}},"nodes":{{"preview":{{"kind":"sequence_renderer","mode":"per_note","sequence":{{"kind":"literal","value":"preview"}},"tuning":{{"kind":"literal","value":"twelve_tet"}},"tempo_map":{{"kind":"literal","value":"tempo"}},"output_channels":{{"kind":"literal","value":1}},"voice":{{"graph":"voice","output":"audio","arguments":{{"frequency_hz":{{"kind":"note_field","field":"frequency_hz"}},"amplitude":{{"kind":"note_field","field":"amplitude"}},"frames":{{"kind":"note_field","field":"gate_frames"}}}},"inputs":{{}}}}}}}},"outputs":{{"audio":{{"type":{{"kind":"audio"}},"source":{{"kind":"node_output","node":"preview","port":"audio"}}}}}}}},
+        "voice":{{"parameters":{{"frequency_hz":{{"type":{{"kind":"f64"}}}},"amplitude":{{"type":{{"kind":"f64"}}}},"frames":{{"type":{{"kind":"frame_count"}}}}}},"inputs":{{}},"nodes":{{"tone":{{"kind":"primitive","op":"{operation}","parameters":{{{op_parameters}}},"inputs":{{}}}}}},"outputs":{{"audio":{{"type":{{"kind":"audio"}},"source":{{"kind":"node_output","node":"tone","port":"audio"}}}}}}}}
+      }}
+    }}"#
+    )
+}
+
+fn drum_project(note: u8) -> String {
+    format!(
+        r#"{{"format_version":1,"settings":{{"sample_rate":{RATE}}},"graphs":{{"main":{{"nodes":{{"hit":{{"kind":"primitive","op":"gm_percussion","parameters":{{"note_number":{{"kind":"literal","value":{note}}},"velocity":{{"kind":"literal","value":0.6}},"frames":{{"kind":"literal","value":"{FRAMES}"}}}}}}}},"outputs":{{"audio":{{"type":{{"kind":"audio"}},"source":{{"kind":"node_output","node":"hit","port":"audio"}}}}}}}}}}}}"#
+    )
+}
+
+fn default_path(id: &str) -> String {
+    let mut result = String::new();
+    for ch in id.chars() {
+        if ch.is_ascii_alphanumeric() {
+            result.push(ch.to_ascii_lowercase());
+        } else if ch == ':' {
+            result.push('-');
+        }
+    }
+    result.push_str(".wav");
+    result
+}
+
+pub(crate) fn run(args: &[String]) -> Result<(), String> {
+    if args.iter().any(|arg| arg == "--help" || arg == "-h") {
+        println!(
+            "Preview one preset to WAV.\nUsage: functone presets preview ID [-o WAV] [--format pcm16|pcm24] [--profile standard|large]\nDefaults: 48 kHz, C4, velocity 0.6, 0.25 seconds, PCM24; output is derived safely from ID."
+        );
+        return Ok(());
+    }
+    let id = args
+        .get(2)
+        .ok_or("usage: functone presets preview ID [-o WAV] [--format pcm16|pcm24]")?;
+    let mut output = None;
+    let mut format = PcmFormat::Pcm24;
+    let mut limits = ResourceLimits::standard();
+    let mut profile_seen = false;
+    let mut override_keys = std::collections::BTreeSet::new();
+    let mut i = 3;
+    while i < args.len() {
+        match args[i].as_str() {
+            "-o" | "--output" => {
+                output = Some(args.get(i + 1).ok_or("missing output path")?.clone());
+                i += 2;
+            }
+            "--format" => {
+                format = match args.get(i + 1).map(String::as_str) {
+                    Some("pcm16") => PcmFormat::Pcm16,
+                    Some("pcm24") => PcmFormat::Pcm24,
+                    _ => return Err("--format must be pcm16 or pcm24".into()),
+                };
+                i += 2;
+            }
+            "--profile" => {
+                if profile_seen {
+                    return Err("--profile may only be specified once".into());
+                }
+                profile_seen = true;
+                limits = match args.get(i + 1).map(String::as_str) {
+                    Some("standard") => ResourceLimits::standard(),
+                    Some("large") => ResourceLimits::large(),
+                    _ => return Err("--profile must be standard or large".into()),
+                };
+                i += 2;
+            }
+            "--limit" => {
+                let raw = args.get(i + 1).ok_or("missing value for --limit")?;
+                let (key, value) = raw.split_once('=').ok_or("--limit expects KEY=VALUE")?;
+                if !override_keys.insert(key.to_owned()) {
+                    return Err(format!(
+                        "Resource limit `{key}` was specified more than once"
+                    ));
+                }
+                limits.set_override(key, value.parse().map_err(|_| "invalid resource limit")?)?;
+                i += 2;
+            }
+            other => return Err(format!("unknown presets preview option: {other}")),
+        }
+    }
+    let output = output.unwrap_or_else(|| default_path(id));
+    let path = Path::new(&output);
+    let stem = path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .ok_or("output must name a file")?;
+    if stem.is_empty() || stem == "." || stem == ".." {
+        return Err("output must name a file".into());
+    }
+
+    let (bytes, count) = if let Some(value) = id.strip_prefix("gm:") {
+        let program = value
+            .parse::<u8>()
+            .ok()
+            .filter(|n| (1..=128).contains(n))
+            .ok_or_else(|| format!("unknown preset ID `{id}`"))?;
+        if !ALL_GM_PRESETS
+            .iter()
+            .any(|preset| preset.program_number() == program)
+        {
+            return Err(format!("unknown preset ID `{id}`"));
+        }
+        (
+            project_render::render_bytes(
+                preview_project("gm_instrument", &program.to_string()).as_bytes(),
+                "<preview>",
+                "main",
+                "audio",
+                &limits,
+                format,
+            )?,
+            128,
+        )
+    } else if let Some(value) = id.strip_prefix("source:") {
+        if !ALL_SOURCE_PRESETS
+            .iter()
+            .any(|preset| preset.name() == value)
+        {
+            return Err(format!("unknown preset ID `{id}`"));
+        }
+        (
+            project_render::render_bytes(
+                preview_project("source_preset", value).as_bytes(),
+                "<preview>",
+                "main",
+                "audio",
+                &limits,
+                format,
+            )?,
+            13,
+        )
+    } else if let Some(value) = id.strip_prefix("drum:") {
+        let note = value
+            .parse::<u8>()
+            .ok()
+            .filter(|n| (35..=81).contains(n))
+            .ok_or_else(|| format!("unknown preset ID `{id}`"))?;
+        let bytes = drum_project(note);
+        (
+            project_render::render_bytes(
+                bytes.as_bytes(),
+                "<preview>",
+                "main",
+                "audio",
+                &limits,
+                format,
+            )?,
+            47,
+        )
+    } else {
+        return Err(format!(
+            "preset `{id}` is not supported by preview; supported: gm:001–gm:128, drum:035–drum:081, source:<id>"
+        ));
+    };
+    let info = inspect_wav(&bytes).map_err(|e| format!("preview WAV validation failed: {e:?}"))?;
+    if info.frames == 0 || info.channels != 1 {
+        return Err("preview produced an empty or unexpected WAV".into());
+    }
+    crate::output::write_atomic(path, &bytes)?;
+    eprintln!(
+        "wrote {id} preview: {} frames, {} Hz, mono PCM{} (catalog class size {count}) -> {output}",
+        info.frames,
+        info.sample_rate.get(),
+        info.format.bits_per_sample()
+    );
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use functone_core::decode_wav;
+    use functone_dsp::presets::{
+        ALL_SOURCE_PRESETS,
+        gm::{ALL_GM_PERCUSSION_PRESETS, ALL_GM_PRESETS},
+    };
+
+    fn assert_audible_preview(wav: &[u8]) {
+        let (audio, rate, format) = decode_wav(wav).unwrap();
+        assert_eq!(rate.get(), RATE);
+        assert_eq!(format, PcmFormat::Pcm24);
+        assert!(
+            audio
+                .channel(0)
+                .unwrap()
+                .iter()
+                .any(|sample| sample.raw() != 0)
+        );
+    }
+
+    #[test]
+    fn every_supported_instrument_and_drum_dispatches_through_preview_lowering() {
+        let limits = ResourceLimits::standard();
+        let mut count = 0;
+        for preset in ALL_GM_PRESETS {
+            let project = preview_project("gm_instrument", &preset.program_number().to_string());
+            let wav = project_render::render_bytes(
+                project.as_bytes(),
+                "<test>",
+                "main",
+                "audio",
+                &limits,
+                PcmFormat::Pcm24,
+            )
+            .unwrap();
+            let info = inspect_wav(&wav).unwrap();
+            assert_eq!(info.frames, FRAMES as usize);
+            assert_eq!(info.channels, 1);
+            assert_eq!(info.format, PcmFormat::Pcm24);
+            assert_audible_preview(&wav);
+            count += 1;
+        }
+        for preset in ALL_GM_PERCUSSION_PRESETS {
+            let project = drum_project(preset.note_number());
+            let wav = project_render::render_bytes(
+                project.as_bytes(),
+                "<test>",
+                "main",
+                "audio",
+                &limits,
+                PcmFormat::Pcm24,
+            )
+            .unwrap();
+            let info = inspect_wav(&wav).unwrap();
+            assert_eq!(info.frames, FRAMES as usize);
+            assert_eq!(info.channels, 1);
+            assert_audible_preview(&wav);
+            count += 1;
+        }
+        for preset in ALL_SOURCE_PRESETS {
+            let project = preview_project("source_preset", preset.name());
+            let wav = project_render::render_bytes(
+                project.as_bytes(),
+                "<test>",
+                "main",
+                "audio",
+                &limits,
+                PcmFormat::Pcm24,
+            )
+            .unwrap();
+            let info = inspect_wav(&wav).unwrap();
+            assert_eq!(info.frames, FRAMES as usize);
+            assert_eq!(info.channels, 1);
+            assert_audible_preview(&wav);
+            count += 1;
+        }
+        assert_eq!(count, 188);
+    }
+}

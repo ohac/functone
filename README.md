@@ -339,24 +339,26 @@ completion of that pipeline.
 
 The approved E-series roadmap prioritizes an end-to-end native CLI over
 completion of the earlier H.3/M5.1 layer sequence. E0–E3d, DSP Suite
-Integration, and E4a are complete. E1 provides a deliberately narrow Project
-Format v1 reader and renderer. Copy the included fixture to the conventional
-filename and use the short commands:
+Integration, and E4a–E4c are complete. E1 provides a deliberately narrow
+Project Format v1 reader and renderer. Start a project with the short commands:
 
 ```sh
-cp examples/early_cli/sine_project.json functone.json
+nix run . -- init
+nix run . -- validate
 nix run . -- render
-nix run . -- validate --json
-nix run . -- project info --json
-nix run . -- info --json
+nix run . -- info --stats --json
+nix run . -- presets preview gm:027
 ```
 
 The defaults are `./functone.json`, Graph `main`, Output `audio`, and the
 input path with its extension changed to `.wav` (the example writes
 `functone.wav`). `functone render` aliases `functone project render`, and
 `functone validate` aliases `functone project validate`. `functone info`
-without a path inspects `./functone.wav`. Defaults are resolved only in the
-current directory; explicit values override them. The detailed form remains
+without a path inspects `./functone.wav`. `init` creates a renderable four-note
+C major Sine Project and refuses to overwrite `functone.json`. Optional
+`--template piano` and `--template jazz` select a short GM Piano melody or the
+existing 16-bar P0 Jazz Demo. Defaults are resolved only in the current
+directory; explicit values override them. The detailed form remains
 available:
 
 ```sh
@@ -369,7 +371,8 @@ Selected info and validate include a preflight render plan. Validation checks
 the supported Project subset and resource limits without rendering audio; it
 cannot guarantee that every DSP runtime operation will succeed. See
 [E4a Help, info, validate and resource reports](docs/E4A.md) and
-[E4b Resource Profiles and longer offline renders](docs/E4B.md).
+[E4b Resource Profiles and longer offline renders](docs/E4B.md), and
+[E4c init, preset preview, audio stats, and PCM export](docs/E4C.md).
 
 The default `standard` render budgets remain unchanged. For a longer
 arrangement, choose a bounded profile explicitly:
@@ -569,9 +572,10 @@ Source/effect preset internals use typed Rust defaults
 and are not independently overrideable in this bounded subset. Preset output
 is reproducible for the same Git revision and environment; future revisions
 are not promised to retain identical implementations or cross-revision cache
-identity. `presets preview`, unrestricted DSP Operation Parameters, and the
-other individual DSP Suite Operations remain unsupported. Allocation
-Verification remains paused and F-H3G8A-01 remains Open.
+identity. Unrestricted DSP Operation Parameters and the other individual DSP
+Suite Operations remain unsupported. E4c Preview supports
+GM instruments, GM percussion, and source presets; Effect Preview remains
+deferred. Allocation Verification remains paused and F-H3G8A-01 remains Open.
 
 ## Nix CLI package
 

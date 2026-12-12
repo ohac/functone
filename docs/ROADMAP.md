@@ -22,7 +22,7 @@ needed. They are not silently marked complete.
 | D3 — Parameter Collection and Preset Integration | Add stable preset/GM selection and access from Project and CLI | Complete |
 | E4a — CLI Help, Project Inspection and Preflight Validation | Add Help, structural Project info, selected-subset preflight, and resource diagnostics | Complete |
 | E4b — Configurable Resource Limits and Longer Renders | Add standard/large profiles, bounded per-resource overrides, and longer offline renders | Complete |
-| E4c — Preset Preview and Render Feedback | Consider preset preview, audio statistics, WAV options, and project initialization | Planned |
+| E4c — Project Initialization, Preset Preview and Audio Inspection | Add init templates, preset audition, WAV statistics, and PCM16/24 export | Complete |
 
 DSP Suite Integration is planned after E3d and before E4. Its purpose is to
 bring the separate DSP instruments, related processing, parameter collections,
@@ -71,8 +71,9 @@ presets through a shared Project/CLI path and a machine-readable 198-entry
 catalog. GM preset IDs use one-based program numbers (`gm:001`–`gm:128`);
 percussion uses note numbers (`drum:035`–`drum:081`). The names identify
 Functone synthesis definitions and do not promise compatibility with a
-standard sound set. `presets preview` and independent per-preset overrides
-remain deferred. D3 is complete before E4. H.3g.8b.2 Step 3 and F-H3G8A-01
+standard sound set. At D3, preset preview and independent per-preset overrides
+were deferred to a demonstrated E4 workflow. D3 is complete before E4.
+H.3g.8b.2 Step 3 and F-H3G8A-01
 remain paused/Open.
 
 E4a adds dedicated command help, `project info`, `project validate`, and
@@ -80,14 +81,22 @@ preflight Resource estimates/diagnostics for the supported Early CLI subset.
 The `render` and `validate` shortcuts and convention-based filenames are
 documented in [`E4A.md`](E4A.md). Validation plans Notes and graph dimensions
 without running the DSP renderer. Existing resource limits are unchanged.
-`functone init` is an E4c-or-later candidate only. E4b follows E4a and is now
-complete; E4 as a whole remains incomplete.
+E4b follows E4a and is complete.
 
 E4b keeps Resource settings outside Project Format v1. The default `standard`
 profile retains E4a budgets; `large` and bounded `--limit KEY=VALUE` overrides
 allow larger accepted renders without changing successful audio semantics.
 Fixed parser/structure safety bounds remain non-configurable. See
 [`E4B.md`](E4B.md) for values, ceilings, and the 32-bar P0 Jazz render.
+
+E4c completes the Early CLI workflow with an exclusive-create `functone init`
+and `minimal`, `piano`, and P0 `jazz` templates; preview for all GM, percussion,
+and source presets through existing lowering; WAV sample statistics; and
+explicit PCM16/PCM24 export with PCM24 default. The preview path uses standard
+Resource Profile by default. Audio metric definitions and E4c completion
+limits are recorded in [`E4C.md`](E4C.md). All of E4 is complete as an Early
+CLI milestone; this does not complete full Project Format v1, M5.1, H.3, or
+F-H3G8A-01. Individual effect previews remain deferred.
 
 ### Reclassification of the former H/M5 plan
 

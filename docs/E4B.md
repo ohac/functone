@@ -75,5 +75,6 @@ intermediate channel-frames. The large-profile render completed and the WAV
 header matched the preflight's 48 kHz, two-channel extent.
 
 Allocation Verification and F-H3G8A-01 remain open/deferred; no allocation or
-RSS guarantee is inferred from these budgets. `functone init`, streaming,
-chunk rendering and more profiles remain out of scope.
+RSS guarantee is inferred from these budgets. E4c adds `functone init` without
+changing these profiles. Streaming, chunk rendering and more profiles remain
+out of scope.

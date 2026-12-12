@@ -17,7 +17,7 @@ use functone_project::{
     },
     reader::{MAX_EARLY_GRAPH_NODES, inspect_early_project, read_early_graph_project},
 };
-use std::{collections::BTreeMap, fs, fs::File, io::Read};
+use std::{collections::BTreeMap, fs::File, io::Read};
 
 /// Temporary E1 safety limit. The first slice bounds render allocation to
 /// roughly 56 MiB for its mono Q4.28 buffer plus PCM24 output at 8M frames.
@@ -196,27 +196,46 @@ pub(crate) fn render_file(
     output_name: &str,
     wav_path: &str,
     limits: &ResourceLimits,
+    format: PcmFormat,
 ) -> Result<(), String> {
     let json_limits = JsonLimits::default();
     let input_file = File::open(input_path)
         .map_err(|error| format!("cannot read Project `{input_path}`: {error}"))?;
     let input = read_bounded_project(input_file, json_limits.max_input_bytes, input_path)?;
-    let sequence_error = if inspect_early_project(&input, json_limits)
+    let wav = render_bytes(&input, input_path, graph_name, output_name, limits, format)?;
+    // Do not open or truncate the destination until reading, validation and rendering have succeeded.
+    crate::output::write_atomic(std::path::Path::new(wav_path), &wav)
+}
+
+pub(crate) fn render_bytes(
+    input: &[u8],
+    input_path: &str,
+    graph_name: &str,
+    output_name: &str,
+    limits: &ResourceLimits,
+    format: PcmFormat,
+) -> Result<Vec<u8>, String> {
+    let json_limits = JsonLimits::default();
+    if input.len() > json_limits.max_input_bytes {
+        return Err(format!(
+            "Project input exceeds {} byte limit",
+            json_limits.max_input_bytes
+        ));
+    }
+    let sequence_error = if inspect_early_project(input, json_limits)
         .is_ok_and(|summary| summary.sequence_renderer_count > 0)
     {
-        match crate::sequence_render::render_project(&input, graph_name, output_name, limits) {
+        match crate::sequence_render::render_project(input, graph_name, output_name, limits, format)
+        {
             Ok(wav) => {
-                // Preserve the E1/E2 publication boundary: no output is
-                // touched before Sequence validation and rendering succeed.
-                return fs::write(wav_path, wav)
-                    .map_err(|error| format!("cannot write WAV `{wav_path}`: {error}"));
+                return Ok(wav);
             }
             Err(error) => Some(error),
         }
     } else {
         None
     };
-    let project = read_early_graph_project(&input, json_limits).map_err(|error| {
+    let project = read_early_graph_project(input, json_limits).map_err(|error| {
         let sequence_detail = sequence_error
             .as_ref()
             .map(|error| format!("; Sequence subset: {error}"))
@@ -226,10 +245,8 @@ pub(crate) fn render_file(
     let graph_id: GraphId = graph_name
         .parse()
         .map_err(|error| format!("invalid Graph ID `{graph_name}`: {error}"))?;
-    let wav = render_project(&project, &graph_id, output_name, limits)?;
-    // Do not open or truncate the destination until reading, validation and
-    // rendering have all succeeded.
-    fs::write(wav_path, wav).map_err(|error| format!("cannot write WAV `{wav_path}`: {error}"))
+    let wav = render_project(&project, &graph_id, output_name, limits, format)?;
+    Ok(wav)
 }
 
 fn read_bounded_project(
@@ -258,6 +275,7 @@ fn render_project(
     graph_id: &GraphId,
     output_name: &str,
     limits: &ResourceLimits,
+    format: PcmFormat,
 ) -> Result<Vec<u8>, String> {
     let rate = SampleRate::new(project.settings.sample_rate)
         .ok_or_else(|| "settings.sample_rate must be positive".to_owned())?;
@@ -390,7 +408,7 @@ fn render_project(
     let rendered = runtime
         .render((ids[&source.node], 0))
         .map_err(|error| format!("Runtime render failed: {error:?}"))?;
-    encode_wav(rendered.buffer(), rate, PcmFormat::Pcm24)
+    encode_wav(rendered.buffer(), rate, format)
         .map_err(|error| format!("WAV encoding failed: {error:?}"))
 }
 

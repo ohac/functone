@@ -268,6 +268,7 @@ pub(crate) fn render_project(
     graph_name: &str,
     output_name: &str,
     limits: &ResourceLimits,
+    format: PcmFormat,
 ) -> Result<Vec<u8>, String> {
     let project = read_early_sequence_composition_project(
         input,
@@ -510,7 +511,7 @@ pub(crate) fn render_project(
     {
         return Err("composed output exceeds Early CLI resource limits".into());
     }
-    encode_wav(rendered.buffer(), rate, PcmFormat::Pcm24)
+    encode_wav(rendered.buffer(), rate, format)
         .map_err(|error| format!("WAV encoding failed: {error:?}"))
 }
 
