@@ -1570,11 +1570,58 @@ fn read_early_pitch(
             }
             Ok(Pitch::GmPercussion(number))
         }
+        "note_name" => {
+            let text = string(document, value, &format!("{path}.value"))?;
+            let degree = parse_note_name(&text).ok_or_else(|| {
+                EarlyProjectReadError::new(
+                    &format!("{path}.value"),
+                    "note name must be A-G, optional # or b, and octave -1..9 (resulting degree 0..127)",
+                )
+            })?;
+            Ok(Pitch::Degree(degree))
+        }
         other => Err(EarlyProjectReadError::new(
             &format!("{path}.kind"),
             format!("unsupported Pitch kind `{other}`"),
         )),
     }
+}
+
+/// Parse scientific pitch notation using the conventional MIDI semitone index
+/// (C4 = 60). This only creates a Project degree; the selected 12-EDO Tuning
+/// remains responsible for converting that degree to frequency.
+fn parse_note_name(value: &str) -> Option<i64> {
+    let bytes = value.as_bytes();
+    if bytes.len() < 2 {
+        return None;
+    }
+    let letter = bytes[0].to_ascii_uppercase();
+    let natural = match letter {
+        b'C' => 0_i64,
+        b'D' => 2,
+        b'E' => 4,
+        b'F' => 5,
+        b'G' => 7,
+        b'A' => 9,
+        b'B' => 11,
+        _ => return None,
+    };
+    let (accidental, octave_start) = match bytes.get(1) {
+        Some(b'#') => (1_i64, 2),
+        Some(b'b') => (-1_i64, 2),
+        _ => (0_i64, 1),
+    };
+    let octave_text = value.get(octave_start..)?;
+    let octave = octave_text.parse::<i64>().ok()?;
+    if !(-1..=9).contains(&octave) {
+        return None;
+    }
+    let degree = octave
+        .checked_add(1)?
+        .checked_mul(12)?
+        .checked_add(natural)?
+        .checked_add(accidental)?;
+    (0..=127).contains(&degree).then_some(degree)
 }
 
 fn read_early_tuning(
@@ -2356,9 +2403,8 @@ fn validate_voice_node_parameters(
 ) -> Result<(), EarlyProjectReadError> {
     for (name, binding) in &node.parameters {
         let expected = match (node.operation.as_str(), name.as_str()) {
-            ("sine", "frequency_hz" | "amplitude" | "phase_cycles") | ("gain", "gain") => {
-                Some(ParameterType::F64)
-            }
+            ("sine", "frequency_hz" | "amplitude" | "phase_cycles")
+            | ("gain", "gain" | "gain_db") => Some(ParameterType::F64),
             ("sine", "frames") => Some(ParameterType::FrameCount),
             ("oscillator", "frequency_hz" | "amplitude") => Some(ParameterType::F64),
             ("oscillator", "phase_cycles" | "duty_cycle") => Some(ParameterType::F64),
@@ -2680,6 +2726,8 @@ fn read_early_node(
             | "gm_percussion"
             | "effect_preset"
             | "gain"
+            | "pan_mono"
+            | "stereo_balance"
             | "mix_matrix"
             | "biquad"
             | "compressor"
@@ -2772,6 +2820,7 @@ fn read_early_node(
         }
         "effect_preset" => require_parameter(&node, "preset_id", path)?,
         "gain" => {}
+        "pan_mono" | "stereo_balance" => {}
         "mix_matrix" => require_parameter(&node, "matrix", path)?,
         "biquad" => {
             require_parameter(&node, "kind", path)?;
@@ -2923,7 +2972,9 @@ fn read_early_parameter(
         ),
         "gm_percussion" => matches!(parameter, "note_number" | "velocity" | "frames"),
         "effect_preset" => parameter == "preset_id",
-        "gain" => parameter == "gain",
+        "gain" => matches!(parameter, "gain" | "gain_db"),
+        "pan_mono" => parameter == "pan",
+        "stereo_balance" => parameter == "balance",
         "mix_matrix" => parameter == "matrix",
         "biquad" => matches!(parameter, "kind"),
         "compressor" => matches!(
@@ -3521,6 +3572,21 @@ mod tests {
         };
         assert_eq!(node.operation.as_str(), "sine");
         assert_eq!(node.parameters.len(), 3);
+    }
+
+    #[test]
+    fn note_name_parser_uses_c4_60_and_enharmonic_semitones() {
+        assert_eq!(parse_note_name("C4"), Some(60));
+        assert_eq!(parse_note_name("g4"), Some(67));
+        assert_eq!(parse_note_name("F#4"), Some(66));
+        assert_eq!(parse_note_name("Gb4"), Some(66));
+        assert_eq!(parse_note_name("B#3"), Some(60));
+        assert_eq!(parse_note_name("Cb4"), Some(59));
+        assert_eq!(parse_note_name("C-1"), Some(0));
+        assert_eq!(parse_note_name("G9"), Some(127));
+        assert_eq!(parse_note_name("C10"), None);
+        assert_eq!(parse_note_name("C##4"), None);
+        assert_eq!(parse_note_name("H4"), None);
     }
 
     #[test]

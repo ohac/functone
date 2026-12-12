@@ -1500,6 +1500,36 @@ note outward, applying inner instance scales before outer scales. Preserve
 this order; do not reassociate floating-point multiplication. Any non-finite
 intermediate result is an error. A zero-amplitude note remains present.
 
+The Early CLI additionally accepts scientific note-name spelling in the
+existing tagged Pitch union, for example `{"kind":"note_name","value":"F#4"}`.
+It parses A–G with at most one ASCII `#` or `b`, followed by octave -1..9,
+and lowers immediately to the existing 12-equal-division degree index
+(C4 = 60, A4 = 69; resulting degree must be 0..127). Enharmonic names map to
+the same degree. This is notation for the existing degree value, not a new
+Runtime Pitch kind. The existing Project Tuning reference degree and
+reference Hz determine frequency: for a Tuning with A4/degree 69 at 442 Hz,
+degree 69 produces 442 Hz. The bounded reader already requires a 12-EDO
+octave Tuning; other tunings and double accidentals are rejected.
+
+Static Gain accepts either the existing linear `gain` or a `gain_db` sugar
+value, never both. `gain_db` is converted at the CLI boundary as
+`10^(gain_db/20)` and then checked/rounded ties-to-even into Q4.28. Zero dB
+and linear gain 1 become the same Sample coefficient and therefore the same
+Runtime input/Render Key. Non-finite, unrepresentable, or nonzero coefficients
+that underflow to Q4.28 zero are rejected. Existing linear `gain` semantics
+are unchanged.
+
+The Early CLI `pan_mono` operation lowers mono input to the existing Mix
+matrix with equal-power coefficients
+`sqrt((1-pan)/2), sqrt((1+pan)/2)` for `pan` in [-1,1] (default 0).
+The endpoints route fully left/right; center is approximately 0.70710678 on
+both outputs. `stereo_balance` requires stereo input and uses a diagonal Mix
+matrix: center is identity, positive balance attenuates right by `1-balance`,
+negative balance attenuates left by `1+balance`, with no cross-mix. Both
+convert coefficients to Q4.28 using checked rounding. Existing `mix_matrix`
+behavior is unchanged; after quantization these operations are ordinary
+Exact Mix operations.
+
 ### Deterministic hierarchy expansion and provenance
 
 The initial expansion order is: emit the containing definition's Note Events

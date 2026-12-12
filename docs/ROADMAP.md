@@ -137,7 +137,8 @@ advance H.3g.8b.2 Step 3 (not started), F-H3G8A-01 (Open), H.3g, H.3, or M5.1
 | MP2d | One-shot Sample Integration | S–M | Complete |
 | MP3a | Tempo Map Integration | S–M | Complete |
 | MP3b | Swing / Note Amplitude Ramp | M | Complete |
-| MP4 | Project Authoring (note names, Pan/Gain syntax, machine-readable catalogs) | M | Planned |
+| MP4a | Authoring and CLI usability (note names, Gain dB, Pan/Balance, operations, render stats) | M | Complete |
+| MP4b | Per-note Stereo Positioning | M | Planned |
 | MP5 | Rendering Efficiency | M (provisional) | Deferred |
 
 MP2 is estimated L overall; MP3 is estimated M overall. MP5 is not advanced
@@ -331,6 +332,19 @@ SHA-256 `4f84198c26700403da0e654e787327372d0ff4968e82f800ed06a25fe0b47fb3`.
 That is one observation, not evidence of a performance change. MP3 overall is
 complete. Continuous Tempo Ramp, Humanize, automation envelopes and nested
 non-straight Swing remain unsupported.
+
+MP4a's unchanged 32-bar Jazz Release render used the same Project and Nix
+Release CLI, took 18.275 s, and produced the same WAV SHA-256
+`4f84198c26700403da0e654e787327372d0ff4968e82f800ed06a25fe0b47fb3`.
+The MP3b record was 18.261 s. These are separate wall-time observations; no
+performance change is inferred. The MP4a sample output was 115,200 stereo
+frames at 48 kHz. PCM24 WAV SHA-256
+`197d4534321271f1c2c824ba23100f012dfa6cd824308878ff6c5a0e7aad7c71`, Peak
+-20.99755450 dBFS, RMS -25.06883985 dBFS, no full-scale samples, and
+L/R correlation 1.0. PCM16 WAV SHA-256
+`1e64218764df2ab2a434b16c1ad9efbc648ae0d5e5de7fcde3ffd286261b207a`.
+Operation inspection exposes only the 19 currently supported Early CLI
+Project operations; the broader Runtime catalog remains separate.
 
 ### Reclassification of the former H/M5 plan
 

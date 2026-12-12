@@ -746,10 +746,39 @@ fn lower_primitive_mode(
             Ok((operation, Vec::new()))
         }
         "gain" => {
-            let gain = f64_parameter(node, "gain")?.unwrap_or(1.0);
-            let gain = checked_sample(gain, "gain.gain")?;
+            reject_unknown_parameters(node, &["gain", "gain_db"], "Gain")?;
+            if node.parameters.contains_key("gain") && node.parameters.contains_key("gain_db") {
+                return Err("Gain accepts either `gain` or `gain_db`, not both".into());
+            }
+            let gain = if node.parameters.contains_key("gain_db") {
+                let db = f64_parameter(node, "gain_db")?.expect("parameter exists");
+                gain_db_sample(db, "gain.gain_db")?
+            } else {
+                checked_sample(f64_parameter(node, "gain")?.unwrap_or(1.0), "gain.gain")?
+            };
             let inputs = one_audio_input(node, "Gain")?;
             Ok((AudioOp::Gain(gain), inputs))
+        }
+        "pan_mono" => {
+            reject_unknown_parameters(node, &["pan"], "Mono Pan")?;
+            let pan = f64_parameter(node, "pan")?.unwrap_or(0.0);
+            if !(-1.0..=1.0).contains(&pan) {
+                return Err("pan_mono.pan must be in [-1, 1]".into());
+            }
+            let matrix = mono_pan_matrix(pan)?;
+            Ok((AudioOp::Mix { matrix }, one_audio_input(node, "Mono Pan")?))
+        }
+        "stereo_balance" => {
+            reject_unknown_parameters(node, &["balance"], "Stereo Balance")?;
+            let balance = f64_parameter(node, "balance")?.unwrap_or(0.0);
+            if !(-1.0..=1.0).contains(&balance) {
+                return Err("stereo_balance.balance must be in [-1, 1]".into());
+            }
+            let matrix = stereo_balance_matrix(balance)?;
+            Ok((
+                AudioOp::Mix { matrix },
+                one_audio_input(node, "Stereo Balance")?,
+            ))
         }
         "mix_matrix" => {
             let matrix = matrix_parameter(node)?;
@@ -980,6 +1009,64 @@ fn lower_primitive_mode(
         }
         operation => Err(format!("unsupported Operation `{operation}`")),
     }
+}
+
+pub(crate) fn gain_db_sample(db: f64, path: &str) -> Result<Sample, String> {
+    if !db.is_finite() {
+        return Err(format!("{path} must be finite"));
+    }
+    let linear = 10.0_f64.powf(db / 20.0);
+    if !linear.is_finite() || linear == 0.0 {
+        return Err(format!("{path} is outside the representable Q4.28 range"));
+    }
+    let sample = checked_sample(linear, path)?;
+    if sample.raw() == 0 {
+        return Err(format!("{path} underflows the Q4.28 coefficient"));
+    }
+    Ok(sample)
+}
+
+fn reject_unknown_parameters(
+    node: &PrimitiveNodeDefinition,
+    accepted: &[&str],
+    operation: &str,
+) -> Result<(), String> {
+    if let Some(key) = node
+        .parameters
+        .keys()
+        .find(|key| !accepted.contains(&key.as_str()))
+    {
+        return Err(format!("{operation} has unsupported Parameter `{key}`"));
+    }
+    Ok(())
+}
+
+/// Equal-power mono pan. MP4b can reuse this conversion for note-level pan.
+pub(crate) fn mono_pan_matrix(pan: f64) -> Result<Vec<Vec<Sample>>, String> {
+    if !pan.is_finite() || !(-1.0..=1.0).contains(&pan) {
+        return Err("pan_mono.pan must be finite and in [-1, 1]".into());
+    }
+    let left = ((1.0 - pan) * 0.5).sqrt();
+    let right = ((1.0 + pan) * 0.5).sqrt();
+    Ok(vec![
+        vec![checked_sample(left, "pan_mono.left")?],
+        vec![checked_sample(right, "pan_mono.right")?],
+    ])
+}
+
+/// Stereo balance attenuates one side without cross-mixing.
+pub(crate) fn stereo_balance_matrix(balance: f64) -> Result<Vec<Vec<Sample>>, String> {
+    if !balance.is_finite() || !(-1.0..=1.0).contains(&balance) {
+        return Err("stereo_balance.balance must be finite and in [-1, 1]".into());
+    }
+    let left = if balance > 0.0 { 1.0 - balance } else { 1.0 };
+    let right = if balance < 0.0 { 1.0 + balance } else { 1.0 };
+    let left = checked_sample(left, "stereo_balance.left")?;
+    let right = checked_sample(right, "stereo_balance.right")?;
+    Ok(vec![
+        vec![left, Sample::from_raw(0)],
+        vec![Sample::from_raw(0), right],
+    ])
 }
 
 fn one_audio_input(
@@ -1846,6 +1933,66 @@ mod tests {
         node.parameters.insert(
             key.parse().unwrap(),
             StaticBinding::Literal(LiteralValue::Typed(value)),
+        );
+    }
+
+    #[test]
+    fn authoring_mix_coefficients_follow_equal_power_pan_and_stereo_balance() {
+        let left = mono_pan_matrix(-1.0).unwrap();
+        assert_eq!(left[0][0], Sample::ONE);
+        assert_eq!(left[1][0].raw(), 0);
+        let center = mono_pan_matrix(0.0).unwrap();
+        assert_eq!(center[0][0], center[1][0]);
+        assert!((center[0][0].to_f64() - std::f64::consts::FRAC_1_SQRT_2).abs() < 1e-8);
+        let right = mono_pan_matrix(1.0).unwrap();
+        assert_eq!(right[0][0].raw(), 0);
+        assert_eq!(right[1][0], Sample::ONE);
+
+        let centered = stereo_balance_matrix(0.0).unwrap();
+        assert_eq!(
+            centered,
+            vec![
+                vec![Sample::ONE, Sample::from_raw(0)],
+                vec![Sample::from_raw(0), Sample::ONE]
+            ]
+        );
+        assert_eq!(stereo_balance_matrix(-1.0).unwrap()[1][1].raw(), 0);
+        assert_eq!(stereo_balance_matrix(-1.0).unwrap()[0][0], Sample::ONE);
+        assert_eq!(stereo_balance_matrix(1.0).unwrap()[0][0].raw(), 0);
+        assert_eq!(stereo_balance_matrix(1.0).unwrap()[1][1], Sample::ONE);
+        assert!(mono_pan_matrix(1.01).is_err());
+        assert!(stereo_balance_matrix(f64::NAN).is_err());
+    }
+
+    #[test]
+    fn gain_db_lowers_to_the_same_q4_28_coefficient_as_linear_gain() {
+        let mut gain = PrimitiveNodeDefinition::new("gain".parse().unwrap());
+        gain.inputs.insert(
+            "audio".parse().unwrap(),
+            PrimitiveInputBinding::Single(SignalBinding::NodeOutput(NodeOutputRef {
+                node: "source".parse().unwrap(),
+                port: "audio".parse().unwrap(),
+            })),
+        );
+        put(&mut gain, "gain_db", TypedLiteral::F64(FiniteF64::ZERO));
+        let operation = lower_primitive_mode(
+            &gain,
+            SampleRate::new(48_000).unwrap(),
+            true,
+            &ResourceLimits::standard(),
+        )
+        .unwrap()
+        .0;
+        assert!(matches!(operation, AudioOp::Gain(value) if value == Sample::ONE));
+        put(&mut gain, "gain", TypedLiteral::F64(FiniteF64::ONE));
+        assert!(
+            lower_primitive_mode(
+                &gain,
+                SampleRate::new(48_000).unwrap(),
+                true,
+                &ResourceLimits::standard(),
+            )
+            .is_err()
         );
     }
 }

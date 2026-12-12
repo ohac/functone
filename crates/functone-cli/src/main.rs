@@ -10,6 +10,7 @@ use std::{
 };
 
 mod init;
+mod operations;
 mod output;
 mod preset_catalog;
 mod preset_preview;
@@ -39,6 +40,7 @@ type ParsedProjectOptions = (
     Option<PathBuf>,
     ResourceLimits,
     PcmFormat,
+    bool,
 );
 
 fn limits_for_profile(profile: ResourceProfile) -> ResourceLimits {
@@ -384,7 +386,7 @@ fn project_render_command(args: &[String], alias: bool) -> Result<(), String> {
         print_help("project render");
         return Ok(());
     }
-    let (input, graph, output_id, wav, limits, format) = parse_project_options(rest)?;
+    let (input, graph, output_id, wav, limits, format, stats) = parse_project_options(rest)?;
     let wav = wav.unwrap_or_else(|| input.with_extension("wav"));
     reject_same_file(&input, &wav)?;
     let bytes =
@@ -410,7 +412,28 @@ fn project_render_command(args: &[String], alias: bool) -> Result<(), String> {
         limits: &limits,
         format,
         prepared_samples,
-    })
+    })?;
+    if stats {
+        let info =
+            inspect_wav(&fs::read(&wav).map_err(|error| {
+                format!("cannot read rendered WAV `{}`: {error}", wav.display())
+            })?)
+            .map_err(|error| format!("invalid rendered WAV `{}`: {error:?}", wav.display()))?;
+        println!(
+            "Rendered {}: {:.3}s, {} frames, {} channel(s), PCM{}",
+            wav.display(),
+            info.frames as f64 / f64::from(info.sample_rate.get()),
+            info.frames,
+            info.channels,
+            info.format.bits_per_sample()
+        );
+        info_command(&[
+            "info".to_owned(),
+            wav.to_string_lossy().into_owned(),
+            "--stats".to_owned(),
+        ])?;
+    }
+    Ok(())
 }
 
 fn project_info_command(args: &[String], alias: bool) -> Result<(), String> {
@@ -554,6 +577,7 @@ fn parse_project_options(rest: &[String]) -> Result<ParsedProjectOptions, String
     let mut output_id = None;
     let mut wav = None;
     let mut format = PcmFormat::Pcm24;
+    let mut stats = false;
     let mut profile = ResourceProfile::Standard;
     let mut seen_profile = false;
     let mut overrides = std::collections::BTreeMap::new();
@@ -581,6 +605,13 @@ fn parse_project_options(rest: &[String]) -> Result<ParsedProjectOptions, String
                 profile = ResourceProfile::parse(value)?;
                 seen_profile = true;
                 i += 2;
+            }
+            "--stats" => {
+                if stats {
+                    return Err("--stats may only be specified once".into());
+                }
+                stats = true;
+                i += 1;
             }
             "--limit" => {
                 let value = rest.get(i + 1).ok_or("missing value for --limit")?;
@@ -618,6 +649,7 @@ fn parse_project_options(rest: &[String]) -> Result<ParsedProjectOptions, String
         wav,
         limits,
         format,
+        stats,
     ))
 }
 
@@ -1130,7 +1162,7 @@ fn print_help(command: &str) {
             "Project commands\nUsage: functone project <render|info|validate> [FILE] [OPTIONS]\nDefaults: FILE=./functone.json, Graph=main, Output=audio. `info` without selection reports whole-project structure.\nExamples: functone render; functone project info --json; functone validate --json"
         }
         "project render" => {
-            "Render a selected Project Graph Output to WAV.\nUsage: functone project render [FILE] [--graph ID] [--output ID] [-o WAV] [--format pcm16|pcm24] [--profile standard|large] [--limit KEY=VALUE]...\nDefaults: FILE=./functone.json, Graph=main, Output=audio, WAV=FILE with .wav extension (functone.wav when FILE is omitted), format=pcm24, Resource Profile=standard. Sample rate comes from the Project.\nExample: functone render song.json --format pcm16 --profile large -o song.wav"
+            "Render a selected Project Graph Output to WAV.\nUsage: functone project render [FILE] [--graph ID] [--output ID] [-o WAV] [--format pcm16|pcm24] [--stats] [--profile standard|large] [--limit KEY=VALUE]...\nDefaults: FILE=./functone.json, Graph=main, Output=audio, WAV=FILE with .wav extension (functone.wav when FILE is omitted), format=pcm24, Resource Profile=standard. Sample rate comes from the Project. --stats inspects the encoded WAV after publication.\nExample: functone render song.json --format pcm16 --stats -o song.wav"
         }
         "project info" => {
             "Inspect Project structure and, when selected, its preflight render plan.\nUsage: functone project info [FILE] [--graph ID] [--output ID] [--profile standard|large] [--limit KEY=VALUE]... [--json]\nDefault FILE=./functone.json and Resource Profile=standard. Without Graph/Output selection, reports whole-project structure. `--json` emits machine-readable JSON."
@@ -1141,6 +1173,9 @@ fn print_help(command: &str) {
         "presets" => {
             "Inspect and preview available presets.\nUsage: functone presets <list|info|preview> [ID] [OPTIONS]"
         }
+        "operations" => {
+            "Inspect operations accepted by the Early CLI Project subset.\nUsage: functone operations list [--json]\n       functone operations info OPERATION [--json]"
+        }
         "init" => {
             "Create a renderable Project in the current directory.\nUsage: functone init [--template minimal|piano|jazz]\nDefault template: minimal; destination: ./functone.json. Existing files are protected."
         }
@@ -1148,7 +1183,7 @@ fn print_help(command: &str) {
             "Inspect WAV metadata and optional audio statistics.\nUsage: functone info [FILE] [--stats] [--json]\nDefault FILE=./functone.wav; stats report sample peak/RMS and counts; True Peak is not measured."
         }
         "render" => {
-            "Alias for `functone project render`. Defaults to ./functone.json, Graph main, Output audio, PCM24, and the input filename with .wav extension. Use --format pcm16|pcm24."
+            "Alias for `functone project render`. Defaults to ./functone.json, Graph main, Output audio, PCM24, and the input filename with .wav extension. Use --format pcm16|pcm24 and optional --stats."
         }
         "validate" => {
             "Alias for `functone project validate`. Defaults to ./functone.json, Graph main, Output audio."
@@ -1160,7 +1195,7 @@ fn print_help(command: &str) {
             "Render a standalone Sine to PCM24 WAV.\nUsage: functone sine HZ AMPLITUDE FRAMES RATE OUTPUT"
         }
         _ => {
-            "Functone offline audio renderer\nUsage: functone <init|render|validate|project|info|presets|limits|sine> [OPTIONS]\n\nDefaults: Project ./functone.json; Graph main; Output audio; WAV output uses input filename with .wav extension; PCM24; info defaults to ./functone.wav. Resource Profile defaults to standard.\nQuick start: functone init; functone validate; functone render; functone info --stats.\nTry `functone init --help`, `functone presets preview --help`, or `functone info --help`."
+            "Functone offline audio renderer\nUsage: functone <init|render|validate|project|info|presets|operations|limits|sine> [OPTIONS]\n\nDefaults: Project ./functone.json; Graph main; Output audio; WAV output uses input filename with .wav extension; PCM24; info defaults to ./functone.wav. Resource Profile defaults to standard.\nQuick start: functone init; functone validate; functone render --stats; functone info --stats.\nTry `functone init --help`, `functone presets preview --help`, `functone operations --help`, or `functone info --help`."
         }
     };
     println!("{text}");
@@ -1188,6 +1223,7 @@ fn run() -> Result<(), String> {
             Ok(())
         }
         Some("presets") => preset_catalog::run(&args),
+        Some("operations") => operations::run(&args),
         Some("limits") => limits_command(&args),
         Some("project") => project_command(&args, None),
         Some("render") => project_command(&args, Some("render")),

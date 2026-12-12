@@ -345,10 +345,16 @@ Project Format v1 reader and renderer. Start a project with the short commands:
 ```sh
 nix run . -- init
 nix run . -- validate
-nix run . -- render
+nix run . -- render --stats
 nix run . -- info --stats --json
 nix run . -- presets preview gm:027
 ```
+
+For Project authoring sugar and operation discovery, see
+[`docs/EARLY_CLI.md`](docs/EARLY_CLI.md) and run
+`functone operations list --json`. MP4a supports 12-EDO note names,
+`gain_db`, mono `pan_mono`, stereo `stereo_balance`, and opt-in
+`render --stats`; these lower to the existing Pitch, Gain, and Mix meanings.
 
 The defaults are `./functone.json`, Graph `main`, Output `audio`, and the
 input path with its extension changed to `.wav` (the example writes

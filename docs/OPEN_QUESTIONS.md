@@ -7,7 +7,8 @@ connected Sine/Gain/Mix Graph render, and E3a's fixed-tempo Sine Sequence
 render, E3b polyphony/envelopes, and E3c multi-Node Voice Graph rendering are
 complete; E3d Sequence Composition, DSP Suite D1–D2, D3 preset integration,
 and E4a Help/Info/Validate/preflight and E4b configurable Resource Profiles are
-complete. E4c is next. Completion of
+complete through MP4a; MP4b Per-note Stereo Positioning is the next milestone.
+Completion of
 H.3g/H.3/M5.1 is not a gate. The older
 H/M5 questions below are retained as deferred design and implementation work,
 not as prerequisites. E1 is recorded in [`EARLY_CLI.md`](EARLY_CLI.md).
@@ -20,7 +21,7 @@ Early CLI choices to revisit only when feature use requires them:
 - Whether the bounded E4b profiles and per-resource override ceilings should
   be revised after longer compositions are used in practice. E4b keeps fixed
   parser/structure limits separate and reports work units rather than bytes.
-- Which additional Graph operations and bindings users need first for E4.
+- Which additional Graph operations and bindings users need after MP4a/MP4b.
 - Which Sequence composition workflows should guide E3d, including whether
   users need multiple Sequences, parts, or shared Voice Graphs first.
 - Whether Project v1 or the Operation Catalog should add a bounded expression
@@ -32,9 +33,6 @@ Early CLI choices to revisit only when feature use requires them:
 - Whether a Project-independent resource settings file would help repeated
   workflows. E4b currently uses CLI profiles and overrides only; it does not
   read ambient or per-user configuration.
-- Whether a minimal-project `functone init` command is useful enough for E4c.
-  It should create a playable Project in the current directory and must define
-  overwrite behavior before implementation.
 - How and when paused H.3g.8 measurement work provides value; it does not gate
   native Project Graph rendering or the first Sequence CLI.
 

@@ -2332,13 +2332,28 @@ fn render_voice_graph(
                 )
             }
             "gain" => {
-                if node.parameters.keys().any(|key| key.as_str() != "gain") {
+                if node
+                    .parameters
+                    .keys()
+                    .any(|key| !matches!(key.as_str(), "gain" | "gain_db"))
+                {
                     return Err(format!(
                         "Gain Node `{project_id}` has an unsupported Parameter"
                     ));
                 }
-                let gain = voice_f64(node, "gain", &values, plan)?.unwrap_or(1.0);
-                let gain = checked_sample(gain, &format!("{project_id}.gain"))?;
+                if node.parameters.contains_key("gain") && node.parameters.contains_key("gain_db") {
+                    return Err(format!(
+                        "Gain Node `{project_id}` accepts either gain or gain_db, not both"
+                    ));
+                }
+                let gain = if node.parameters.contains_key("gain_db") {
+                    let db = voice_f64(node, "gain_db", &values, plan)?
+                        .ok_or_else(|| format!("Gain Node `{project_id}` is missing gain_db"))?;
+                    crate::project_render::gain_db_sample(db, &format!("{project_id}.gain_db"))?
+                } else {
+                    let gain = voice_f64(node, "gain", &values, plan)?.unwrap_or(1.0);
+                    checked_sample(gain, &format!("{project_id}.gain"))?
+                };
                 (AudioOp::Gain(gain), voice_single_input(node, "Gain")?)
             }
             "mix_matrix" => {

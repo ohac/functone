@@ -1,0 +1,72 @@
+{
+  "format_version": 1,
+  "metadata": { "name": "MP4a authoring sugar example" },
+  "settings": { "sample_rate": 48000 },
+  "tunings": {
+    "twelve_tet": {
+      "kind": "equal_divisions", "reference_hz": 442.0,
+      "reference_degree": "69", "period_ratio": { "kind": "rational", "value": "2/1" },
+      "divisions": 12
+    }
+  },
+  "tempo_maps": { "tempo": { "base_bpm": "100/1", "changes": [] } },
+  "sequences": {
+    "phrase": {
+      "length": "4/1",
+      "notes": [
+        { "id": "n1", "start": "0/1", "duration": "1/1", "gate": "9/10", "pitch": { "kind": "note_name", "value": "C4" }, "amplitude": 0.25 },
+        { "id": "n2", "start": "1/1", "duration": "1/1", "gate": "9/10", "pitch": { "kind": "note_name", "value": "F#4" }, "amplitude": 0.25 },
+        { "id": "n3", "start": "2/1", "duration": "1/1", "gate": "9/10", "pitch": { "kind": "note_name", "value": "Gb4" }, "amplitude": 0.25 },
+        { "id": "n4", "start": "3/1", "duration": "1/1", "gate": "9/10", "pitch": { "kind": "note_name", "value": "G4" }, "amplitude": 0.25 }
+      ],
+      "instances": []
+    }
+  },
+  "graphs": {
+    "main": {
+      "parameters": {}, "inputs": {},
+      "nodes": {
+        "melody": {
+          "kind": "sequence_renderer", "mode": "per_note",
+          "sequence": { "kind": "literal", "value": "phrase" },
+          "tuning": { "kind": "literal", "value": "twelve_tet" },
+          "tempo_map": { "kind": "literal", "value": "tempo" },
+          "output_channels": { "kind": "literal", "value": 1 },
+          "voice": { "graph": "sine_voice", "output": "audio", "arguments": {
+            "frequency_hz": { "kind": "note_field", "field": "frequency_hz" },
+            "amplitude": { "kind": "note_field", "field": "amplitude" },
+            "frames": { "kind": "note_field", "field": "gate_frames" }
+          }, "inputs": {} }
+        },
+        "level": {
+          "kind": "primitive", "op": "gain",
+          "parameters": { "gain_db": { "kind": "literal", "value": -6.0 } },
+          "inputs": { "audio": { "kind": "node_output", "node": "melody", "port": "audio" } }
+        },
+        "pan": {
+          "kind": "primitive", "op": "pan_mono",
+          "parameters": { "pan": { "kind": "literal", "value": -0.25 } },
+          "inputs": { "audio": { "kind": "node_output", "node": "level", "port": "audio" } }
+        },
+        "balance": {
+          "kind": "primitive", "op": "stereo_balance",
+          "parameters": { "balance": { "kind": "literal", "value": 0.1 } },
+          "inputs": { "audio": { "kind": "node_output", "node": "pan", "port": "audio" } }
+        }
+      },
+      "outputs": { "audio": { "type": { "kind": "audio" }, "source": { "kind": "node_output", "node": "balance", "port": "audio" } } }
+    },
+    "sine_voice": {
+      "parameters": { "frequency_hz": { "type": { "kind": "f64" } }, "amplitude": { "type": { "kind": "f64" } }, "frames": { "type": { "kind": "frame_count" } } },
+      "inputs": {},
+      "nodes": {
+        "tone": { "kind": "primitive", "op": "sine", "parameters": {
+          "frequency_hz": { "kind": "parameter", "parameter": "frequency_hz" },
+          "amplitude": { "kind": "parameter", "parameter": "amplitude" },
+          "frames": { "kind": "parameter", "parameter": "frames" }
+        }, "inputs": {} }
+      },
+      "outputs": { "audio": { "type": { "kind": "audio" }, "source": { "kind": "node_output", "node": "tone", "port": "audio" } } }
+    }
+  }
+}

@@ -387,6 +387,12 @@ ports must not be mistakenly mapped to runtime indices 0 and 1.
 | --- | --- | --- | --- |
 | `gain` | `f64` linear amplitude multiplier | `1.0`, fixed | `Sample` via checked Q4.28 quantization |
 
+The current Early CLI subset also accepts optional `gain_db` in dB as authoring
+sugar. It lowers by `10^(gain_db/20)` to the same checked Q4.28 coefficient;
+`gain` and `gain_db` are mutually exclusive. Zero dB and linear gain 1 are
+equivalent. Values that are non-finite, outside Q4.28, or underflow to zero
+are rejected. Runtime Gain and its Exact classification are unchanged.
+
 Required input 0 `audio`: Audio. Output 0 `audio`: Audio. It processes the
 buffer while preserving positioned start and extent. Intrinsic class is Exact;
 it is distinct from `control_gain`.
@@ -425,6 +431,19 @@ channel count. Matrix row count determines output channels. Empty input
 buffers are ignored when selecting the output range; if every input has zero
 frames (including no inputs), the result has zero frames at frame 0. Positioned
 Mix and Exact reproducibility semantics are retained.
+
+#### `pan_mono` and `stereo_balance` (Early CLI sugar)
+
+`pan_mono` takes one mono Audio input and optional `pan` f64 in [-1,1]
+(default 0). It lowers to `AudioOp::Mix` with rows
+`[[sqrt((1-pan)/2)], [sqrt((1+pan)/2)]]`: -1 is left, 0 is equal-power
+center, +1 is right. `stereo_balance` takes one stereo input and optional
+`balance` f64 in [-1,1] (default 0); it lowers to diagonal rows
+`[[left,0],[0,right]]`, where positive values attenuate right as `1-balance`
+and negative values attenuate left as `1+balance`. Center is identity and
+there is no cross-mix. Coefficients use checked ties-to-even Q4.28 conversion.
+Both retain the existing Mix Runtime and Exact behavior. These IDs describe
+the bounded Early CLI adapter and do not add DSP Runtime operations.
 
 #### `biquad`
 

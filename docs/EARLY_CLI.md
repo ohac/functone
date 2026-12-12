@@ -20,6 +20,49 @@ and unfinished work is resumed only when a concrete E milestone needs it.
 | E4b | Explicit resource profiles and longer renders | Complete |
 | E4c | Project init, preset preview, WAV stats, PCM format selection | Complete |
 | MP2d | One-shot Sample Asset placements | Complete |
+| MP4a | Authoring sugar, operation inspection and render statistics | Complete |
+
+## MP4a Authoring and CLI usability
+
+The bounded Early CLI Reader accepts note names in an existing tagged Pitch:
+`{"kind":"note_name","value":"F#4"}`. It maps scientific pitch names
+to the existing 12-EDO degree index (C4 = 60, A4 = 69); the Project Tuning
+still maps the selected reference degree/frequency to Hz. Sharps and flats
+are single ASCII `#`/`b` accidentals; octave text is -1 through 9 and the
+resulting degree must be 0 through 127. Enharmonic names resolve to the same
+degree. This does not add a Runtime pitch-string form or support non-12-EDO
+tunings.
+
+Static `gain` accepts either its existing linear `gain` multiplier or
+`gain_db`, never both. dB lowers through `10^(dB/20)` to a checked Q4.28
+coefficient; values outside that representable range, including nonzero values
+that quantize to zero, are rejected. `gain_db: 0` lowers to `Sample::ONE`.
+This conversion happens at the CLI boundary; the Runtime Gain remains the
+existing Exact operation and its Render Key contains the effective coefficient.
+
+`pan_mono` accepts a mono Audio input and `pan` in [-1,1] (default 0), using
+equal-power coefficients `sqrt((1-pan)/2)` and `sqrt((1+pan)/2)`. The center
+is approximately -3.0103 dB per channel. `stereo_balance` accepts stereo
+Audio and `balance` in [-1,1] (default 0); it attenuates only the opposite
+side and never cross-mixes. Both lower to the existing exact Mix operation
+with checked Q4.28 coefficients. Existing `mix_matrix` is unchanged.
+
+`functone operations list [--json]` reports the operation IDs accepted by the
+Early CLI. `functone operations info ID [--json]` distinguishes that subset
+from the broader Runtime/catalog; the full parameter contracts remain in
+[`OPERATION_CATALOG.md`](OPERATION_CATALOG.md). This is not a generated full
+Project schema or unified operation registry.
+
+`functone render --stats` prints a compact file summary and reuses
+`functone info FILE --stats` on the published WAV. It therefore measures the
+actual PCM16/PCM24 encoded output. Existing render output stays quiet unless
+the option is requested. Stereo correlation is null when undefined, including
+Mono output.
+
+Example: [`mp4a_authoring_project.json`](../examples/early_cli/mp4a_authoring_project.json)
+combines note-name spelling, a non-440 Hz A4 tuning reference, dB Gain, Mono
+Pan, and Stereo Balance. Run `functone validate examples/early_cli/mp4a_authoring_project.json`,
+then `functone render examples/early_cli/mp4a_authoring_project.json --stats`.
 
 ## E1 usage
 
