@@ -135,7 +135,7 @@ advance H.3g.8b.2 Step 3 (not started), F-H3G8A-01 (Open), H.3g, H.3, or M5.1
 | MP2b | Delay / Reverb Project Integration and explicit tail padding | M | Complete |
 | MP2c | Basic Oscillator Integration | S–M | Complete |
 | MP2d | One-shot Sample Integration | S–M | Complete |
-| MP3a | Tempo Map Integration | — | Planned |
+| MP3a | Tempo Map Integration | S–M | Complete |
 | MP3b | Swing / Note Amplitude Ramp | — | Planned |
 | MP4 | Project Authoring (note names, Pan/Gain syntax, machine-readable catalogs) | M | Planned |
 | MP5 | Rendering Efficiency | M (provisional) | Deferred |
@@ -265,7 +265,9 @@ remains the MP0 value `4f84198c26700403da0e654e787327372d0ff4968e82f800ed06a25fe
 Max RSS and background load were not collected. Available historical times
 are MP0 18.242 s, MP1 18.227 s, MP2a 18.12 s, MP2c 18.110 s, and MP2d
 18.238 s; MP2b timing is not recorded in the checked-in report. These are
-single runs and do not establish a performance change or regression.
+single runs and do not establish a performance change or regression. The
+MP2b completion report recorded 18.220 s for its 32-bar Release render using
+the same Jazz fixture and large profile.
 
 MP2c adds a Project-facing `oscillator` Operation for Triangle, Square,
 Sawtooth, and Pulse, plus the existing seeded `noise` Runtime Source in the
@@ -279,6 +281,32 @@ unchanged. The short
 Triangle bass, Pulse lead, GM percussion, overlap and Sequence repeat. Native
 and WASI smoke checks share exact raw-sample vectors; browser WASM remains a
 portable-crate compile check rather than a CLI execution target.
+
+MP3a connects existing Project `TempoMapDefinition`/`TempoChange` values to
+the Runtime's exact Rational piecewise-constant `TempoMap`. The Early CLI
+Reader accepts positive Rational BPM values and strictly ascending absolute
+beat changes; it rejects duplicates, reversed changes and unresolved or
+unsupported map selections. Note start, Duration end, Gate end, Sequence
+Instance expansion and MP2d Sample onsets share one lowered map and map each
+absolute endpoint with the existing nearest-even `frame_at()` conversion.
+Tempo changes do not affect Sample playback rate or length, and second/frame
+DSP parameters keep their units. The runnable
+`examples/early_cli/tempo_map_one_shot_project.json` demonstrates a faster
+middle and stepped ritardando with GM drums and a hashed Sample. CLI
+integration tests cover cross-change notes and samples, Rational changes,
+preflight/render extents, strict invalid-map rejection and deterministic
+output. The shipped sample Project preflights and renders 464,000 Mono frames;
+its WAV SHA-256 is `926ee6ec43b9fe8688cc49d733edea7c546556a0eded0846ea43f4d8c369b457`,
+Peak is -3.51396251 dBFS, RMS is -24.33324032 dBFS, and full-scale count is
+zero. Its 16-beat boundaries are frames 0, 96,000, 176,000, 296,000, 368,000
+and 464,000; all eight 9,600-frame Samples start at the expected tempo-mapped
+positions. The final-code Nix Release render of the unchanged 32-bar Jazz
+fixture took 18.154 s and retained the MP0 WAV SHA-256
+`4f84198c26700403da0e654e787327372d0ff4968e82f800ed06a25fe0b47fb3`. The
+MP2a–MP3a 32-bar observations are MP2a 18.12 s, MP2b 18.220 s, MP2c 18.110 s,
+MP2d 18.238 s, and MP3a 18.154 s. Each is a single observation, not evidence
+of performance change. Tempo Ramp, Swing and Note Amplitude Ramp remain MP3b
+work.
 
 ### Reclassification of the former H/M5 plan
 

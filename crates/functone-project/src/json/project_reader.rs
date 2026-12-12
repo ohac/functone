@@ -17,8 +17,8 @@ use crate::{
         ProjectDefaults, ProjectMetadata, ProjectSettings, Ratio, SampleRendererDefinition,
         SequenceDefinition, SequenceId, SequenceInstance, SequenceInstanceId,
         SequenceRendererDefinition, SequenceRendererMode, SignalBinding, StaticBinding,
-        TempoMapDefinition, TempoMapId, TuningDefinition, TuningId, TuningScale, TypedLiteral,
-        VoiceDefinition,
+        TempoChange, TempoMapDefinition, TempoMapId, TuningDefinition, TuningId, TuningScale,
+        TypedLiteral, VoiceDefinition,
     },
     parse_i64_decimal, parse_rational, parse_u64_decimal,
     types::{FiniteF64, LogicalId},
@@ -1639,11 +1639,36 @@ fn read_early_tempo_map(
         .map(|v| array(document, v, &format!("{path}.changes")))
         .transpose()?
         .unwrap_or(&[]);
-    if !changes.is_empty() {
-        return Err(EarlyProjectReadError::new(
-            &format!("{path}.changes"),
-            "Tempo Map changes are outside the fixed-tempo early subset",
-        ));
+    let mut parsed_changes = Vec::with_capacity(changes.len());
+    for (index, change) in changes.iter().enumerate() {
+        let change_path = format!("{path}.changes[{index}]");
+        fields(document, *change, &change_path, &["at", "bpm"])?;
+        let at = rational_string(
+            document,
+            required(document, *change, "at", &change_path)?,
+            &format!("{change_path}.at"),
+        )?;
+        let bpm = rational_string(
+            document,
+            required(document, *change, "bpm", &change_path)?,
+            &format!("{change_path}.bpm"),
+        )?;
+        if bpm.numerator() <= 0 {
+            return Err(EarlyProjectReadError::new(
+                &format!("{change_path}.bpm"),
+                "bpm must be positive",
+            ));
+        }
+        if parsed_changes
+            .last()
+            .is_some_and(|previous: &TempoChange| previous.at.cmp_checked(at).is_ge())
+        {
+            return Err(EarlyProjectReadError::new(
+                &format!("{change_path}.at"),
+                "Tempo Map change positions must be strictly increasing",
+            ));
+        }
+        parsed_changes.push(TempoChange { at, bpm });
     }
     Ok(TempoMapDefinition {
         name: optional(document, id, "name")
@@ -1653,7 +1678,7 @@ fn read_early_tempo_map(
             .map(|v| string(document, v, &format!("{path}.description")))
             .transpose()?,
         base_bpm,
-        changes: Vec::new(),
+        changes: parsed_changes,
     })
 }
 

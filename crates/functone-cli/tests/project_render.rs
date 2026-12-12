@@ -278,6 +278,92 @@ fn one_shot_sample_renderer_preserves_stereo_and_full_asset_extent() {
     fs::remove_dir_all(root).unwrap();
 }
 
+#[test]
+fn tempo_changes_drive_note_and_sample_timing_with_one_absolute_map() {
+    let (root, project, output) = sample_fixture_paths();
+    let fixture = MP2D_ONE_SHOT_FIXTURE.replace(
+        r#""base_bpm": "120/1", "changes": []"#,
+        r#""base_bpm": "120/1", "changes": [
+          { "at": "2/1", "bpm": "60/1" },
+          { "at": "4/1", "bpm": "180/1" }
+        ]"#,
+    );
+    fs::write(&project, fixture).unwrap();
+    let validation = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args(["project", "validate", project.to_str().unwrap(), "--json"])
+        .output()
+        .unwrap();
+    assert!(
+        validation.status.success(),
+        "{}",
+        String::from_utf8_lossy(&validation.stderr)
+    );
+    let plan = String::from_utf8_lossy(&validation.stdout);
+    assert!(plan.contains("\"output_frames\":208000"), "{plan}");
+    assert!(plan.contains("\"expanded_sample_placements\":4"), "{plan}");
+
+    let rendered = run(&project, &output);
+    assert!(
+        rendered.status.success(),
+        "{}",
+        String::from_utf8_lossy(&rendered.stderr)
+    );
+    let wav = fs::read(&output).unwrap();
+    let info = inspect_wav(&wav).unwrap();
+    assert_eq!(info.frames, 208_000);
+    assert_eq!(info.channels, 1);
+    let (audio, _, _) = decode_wav(&wav).unwrap();
+    let mono = audio.channel(0).unwrap();
+    // The first two sample placements are at 1/2 (12,000 frames) and
+    // 5/2 (72,000 frames). The latter crosses the 2-beat change at 60 BPM.
+    for start in [12_000, 72_000, 152_000, 184_000] {
+        assert!(
+            mono[start..start + 9_600]
+                .iter()
+                .any(|sample| *sample != Sample::SILENCE),
+            "no Sample audio found at expected frame {start}"
+        );
+    }
+    let rerendered = run(&project, &output);
+    assert!(rerendered.status.success());
+    assert_eq!(fs::read(&output).unwrap(), wav);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn rational_tempo_changes_map_a_crossing_note_by_absolute_endpoints() {
+    let mut fixture = ADDITIVE_VOICE_FIXTURE
+        .replace("\"length\": \"4/1\"", "\"length\": \"3/2\"")
+        .replace(
+            "\"changes\": []",
+            "\"changes\": [{\"at\":\"3/2\",\"bpm\":\"90/1\"},{\"at\":\"7/3\",\"bpm\":\"180/1\"}]",
+        );
+    let notes_start = fixture.find("\"notes\": [").unwrap() + "\"notes\": [".len();
+    let notes_end = fixture[notes_start..].find("\n      ]").unwrap() + notes_start;
+    fixture.replace_range(
+        notes_start..notes_end,
+        r#"
+        { "id": "crossing", "start": "3/2", "duration": "1/1", "gate": "1/1", "pitch": { "kind": "degree", "value": "60" }, "amplitude": 0.18 }"#,
+    );
+    let wav = render_contents(&fixture);
+    let info = inspect_wav(&wav).unwrap();
+    // Gate endpoint maps to frame 65,333; the fixture's 2,400-frame Release
+    // and explicit zero endpoint extend the rendered part to frame 67,734.
+    assert_eq!(info.frames, 67_734);
+    let (audio, _, _) = decode_wav(&wav).unwrap();
+    let samples = audio.channel(0).unwrap();
+    assert!(
+        samples[..36_000]
+            .iter()
+            .all(|sample| *sample == Sample::SILENCE)
+    );
+    assert!(
+        samples[36_000..]
+            .iter()
+            .any(|sample| *sample != Sample::SILENCE)
+    );
+}
+
 fn render_contents(contents: &str) -> Vec<u8> {
     let (project, output) = paths();
     fs::write(&project, contents).unwrap();
@@ -1579,6 +1665,22 @@ fn sequence_reader_rejects_invalid_music_and_preserves_existing_output() {
         SCALE_FIXTURE.replace("\"duration\": \"1/1\"", "\"duration\": \"0/1\""),
         SCALE_FIXTURE.replace("\"kind\": \"degree\"", "\"kind\": \"midi\""),
         SCALE_FIXTURE.replace("\"base_bpm\": \"120/1\"", "\"base_bpm\": \"0/1\""),
+        SCALE_FIXTURE.replace(
+            "\"changes\": []",
+            "\"changes\": [{\"at\":\"2/1\",\"bpm\":\"90/1\"},{\"at\":\"1/1\",\"bpm\":\"100/1\"}]",
+        ),
+        SCALE_FIXTURE.replace(
+            "\"changes\": []",
+            "\"changes\": [{\"at\":\"2/1\",\"bpm\":\"0/1\"}]",
+        ),
+        SCALE_FIXTURE.replace(
+            "\"changes\": []",
+            "\"changes\": [{\"at\":\"2/1\",\"bpm\":\"90/1\"},{\"at\":\"2/1\",\"bpm\":\"100/1\"}]",
+        ),
+        SCALE_FIXTURE.replace(
+            "\"changes\": []",
+            "\"changes\": [{\"at\":\"2/1\",\"bpm\":\"1/1000000000\"}]",
+        ),
         SCALE_FIXTURE.replace(
             "\"tuning\": { \"kind\": \"literal\", \"value\": \"twelve_tet\" }",
             "\"tuning\": { \"kind\": \"literal\", \"value\": \"missing_tuning\" }",

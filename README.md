@@ -570,6 +570,22 @@ and [the runnable Project](examples/early_cli/one_shot/functone.json). General
 Asset Nodes, resampling, looping and sample envelopes remain unsupported by
 this Early CLI subset.
 
+MP3a adds piecewise-constant Tempo Map changes to the same Sequence and
+one-shot Sample timeline. Notes and Samples share Rational beat expansion and
+absolute `TempoMap::frame_at()` conversion; WAV playback rate and frame count
+do not change with tempo. Render the GM-drum and generated-cymbal example with
+a faster middle section and stepped ritardando:
+
+```sh
+nix run . -- project validate examples/early_cli/tempo_map_one_shot_project.json --json
+nix run . -- project render examples/early_cli/tempo_map_one_shot_project.json
+nix run . -- info examples/early_cli/tempo_map_one_shot_project.wav --stats --json
+```
+
+See [MP3a Tempo Map usage and constraints](docs/EARLY_CLI.md#mp3a-tempo-maps).
+Tempo Ramp, Swing, Note Amplitude Ramp, and multiple independently selected
+Tempo Maps remain unsupported.
+
 ### DSP preset catalog and Project support
 
 The CLI catalog lists 128 Functone GM-named instrument syntheses, 47 GM

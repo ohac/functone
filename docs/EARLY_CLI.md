@@ -233,8 +233,8 @@ functone project render examples/early_cli/ode_to_joy_project.json \
   --graph main --output audio -o ode-to-joy.wav
 ```
 
-The accepted subset has one Sequence, one explicit 12-division equal tuning,
-one fixed Tempo Map, a single `sequence_renderer` Graph, and a separate
+The original E3a subset has one Sequence, one explicit 12-division equal tuning,
+one Tempo Map, a single `sequence_renderer` Graph, and a separate
 one-Sine Voice Graph. It supports degree and direct-Hz pitches, rational beat
 positions, durations and gates, authored amplitudes, and the Renderer
 amplitude scale. The first fixtures use 48 kHz, 120 BPM, A4=440 Hz, and
@@ -249,7 +249,7 @@ Current temporary CLI limits are 1,024 Notes, 8,000,000 output frames,
 Release frames count toward output, voice-frame, and overlap preflight. These
 bounds protect the current per-note render-and-mix path and are not Project
 Format constraints. Envelope-free Notes retain the E3a hard Gate and byte
-output behavior. Unsupported Sequences, tunings, tempo changes, Voice Graphs,
+output behavior. Unsupported Sequences, tunings, Voice Graphs,
 Bindings, and Nodes fail explicitly. Project CLI rendering remains
 native-only; portable crate WASI/WASM checks are retained.
 
@@ -847,3 +847,71 @@ supports GM instruments, GM percussion, and source presets through Project
 Lowering. `info --stats [--json]` reports sample-domain WAV metrics. `render`
 and Preview support `--format pcm16|pcm24`, defaulting to PCM24. Effect
 previews, preset overrides, and a streaming stats decoder are deferred.
+
+# MP3a Tempo Maps
+
+The Early CLI now lowers the Project's single shared Tempo Map, including its
+ordered piecewise-constant changes, to the existing `functone_seq::TempoMap`.
+The Project Format v1 shape is unchanged:
+
+```json
+"tempo_maps": {
+  "performance": {
+    "base_bpm": "120/1",
+    "changes": [
+      { "at": "4/1", "bpm": "144/1" },
+      { "at": "12/1", "bpm": "80/1" },
+      { "at": "14/1", "bpm": "60/1" }
+    ]
+  }
+}
+```
+
+`base_bpm` and every change `bpm` are positive Rational quarter-note BPM
+strings. Each Rational `at` is an absolute quarter-note beat; the change takes
+effect at that beat. Positions must be strictly increasing. The Early CLI
+currently resolves the renderer reference to the Project's one shared
+`tempo_maps` entry; unresolved references and multiple Tempo Map definitions
+are rejected by its bounded reader. It does not sort, merge or replace invalid
+changes.
+
+Notes map absolute start, start-plus-duration and start-plus-gate endpoints
+independently through `TempoMap::frame_at`. Sequence Instance offsets, nested
+instances, time scale and repeat are expanded in Rational beat space first,
+then mapped by the same Tempo Map. This preserves ties-to-even at absolute
+endpoints and avoids accumulating per-segment rounded frame counts. Samples
+use that same onset conversion; tempo changes do not resample or alter WAV
+playback length. Seconds-based Delay/Reverb parameters and frame-based
+`audio_pad.tail_frames` retain their existing units and meanings.
+
+Preflight and render use the same lowered Tempo Map for Note/Gate/Sample
+positions, extents and Resource estimates. Tempo changes therefore alter
+audio timing and frame ranges, which naturally changes positioned source and
+render cache identities; display names and Tempo Map IDs are not injected into
+audio keys. Hash omission for WAV Assets retains MP2d behavior: changing the
+file can change audio; specify `file_hash` for content verification and
+reproducible project inputs.
+
+The runnable [`tempo_map_one_shot_project.json`](../examples/early_cli/tempo_map_one_shot_project.json)
+combines GM drums and a hashed generated cymbal Sample. Its base tempo is 120
+BPM; it changes to 144 BPM at beat 4, then steps down to 96, 80 and 60 BPM
+through the closing section. Render and inspect it with:
+
+```sh
+functone project validate examples/early_cli/tempo_map_one_shot_project.json --json
+functone project render examples/early_cli/tempo_map_one_shot_project.json
+functone info examples/early_cli/tempo_map_one_shot_project.wav --stats --json
+```
+
+Tempo Ramp, Swing, amplitude automation and multiple independently selected
+Tempo Maps remain outside MP3a.
+
+For the included example, absolute beat boundaries map to frames `0`, `96000`
+(beat 4), `176000` (beat 8), `296000` (beat 12), `368000` (beat 14), and
+`464000` (beat 16). The eight repeated Sample placements start at frames
+`12000`, `60000`, `106000`, `146000`, `191000`, `251000`, `314000`, and
+`392000`; each source remains 9,600 frames. Validate reports 464,000 output
+frames and eight placements, matching the rendered 464,000-frame Mono PCM24
+WAV. The WAV SHA-256 is
+`926ee6ec43b9fe8688cc49d733edea7c546556a0eded0846ea43f4d8c369b457`; peak is
+`-3.51396251 dBFS`, RMS is `-24.33324032 dBFS`, and full-scale count is zero.

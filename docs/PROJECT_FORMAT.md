@@ -2943,7 +2943,7 @@ samples free of placeholder Pitch, Duration, Gate, Voice, or Tuning. Samples
 may share a Sequence with Notes, use the same Asset at many positions, overlap,
 or expand through finite child Sequence Instances and repeats.
 
-At render time, beat positions are mapped with the selected fixed Tempo Map's
+At render time, beat positions are mapped with the selected Tempo Map's
 existing `TempoMap::frame_at`, including nearest-even rounding. Instance
 `start`, `time_scale`, `repeat`, and `amplitude_scale` follow the current
 Sequence expansion rules. `time_scale` changes onset spacing only; the WAV
@@ -2979,6 +2979,50 @@ content rather than Asset ID or path. This does not make general `audio_source` 
 `asset_sampler` lowering available in the Early CLI, and does not add
 resampling, loops, envelopes, streaming, Asset management, or portable file
 access. File I/O stays in the native CLI.
+
+### MP3a Early CLI Tempo Map integration
+
+The Early CLI now accepts the existing Project v1 piecewise-constant Tempo
+Map `changes` array and lowers it to `functone_seq::TempoMap`; this does not
+add Project fields or change the model. The current bounded reader selects
+the Project's single shared Tempo Map, checks that renderer references resolve
+to it, and rejects unsupported additional definitions rather than guessing.
+
+```json
+"tempo_maps": {
+  "performance": {
+    "base_bpm": "120/1",
+    "changes": [
+      { "at": "4/1", "bpm": "144/1" },
+      { "at": "12/1", "bpm": "80/1" },
+      { "at": "14/1", "bpm": "60/1" }
+    ]
+  }
+}
+```
+
+`base_bpm` and change `bpm` values are positive Rational quarter-note BPM.
+Each change's Rational `at` is an absolute beat position, inclusive: its BPM
+applies at that position and after it, until another change. The base BPM
+applies before the first change. Negative positions remain valid under the
+existing Project and Runtime contract. Change positions must be strictly
+increasing; duplicate or reversed entries and nonpositive BPM are explicit
+errors. The reader does not sort, merge or rewrite authored changes. The
+Runtime continues to use exact Rational segment integration, maps beat zero
+to frame zero and rounds each final absolute `frame_at()` value once using
+ties-to-even.
+
+Expanded Sequence Instance offsets, repeats and time scales are resolved in
+Rational beat space before mapping. Notes map start, start-plus-Duration and
+start-plus-Gate independently; a Note crossing one or more changes therefore
+does not use only its start BPM. Sequence logical lengths, Voice extents and
+Sample onsets use the same lowered map in Preflight and render. Sample rate,
+PCM content and full decoded playback length are unchanged by Tempo Map
+changes. Seconds-based Delay/Reverb Parameters and frame-based
+`audio_pad.tail_frames` are unaffected. Preflight still checks frame overflow
+and existing Resource Profile limits without rendering DSP audio; the
+resulting positioned inputs and extents naturally participate in Render Key
+identity, without adding Tempo Map IDs or display metadata to audio keys.
 
 ### `sampler` and `asset_sampler`
 

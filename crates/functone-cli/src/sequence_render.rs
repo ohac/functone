@@ -1,4 +1,4 @@
-//! Early fixed-tempo Sequence rendering through per-Note Voice Graphs.
+//! Early piecewise-constant-tempo Sequence rendering through per-Note Voice Graphs.
 
 use crate::resource_limits::ResourceLimits;
 use crate::sample_assets::{ResolvedAsset, resolve_assets};
@@ -24,7 +24,9 @@ use functone_project::{
         read_early_sequence_composition_project,
     },
 };
-use functone_seq::{BeatDuration, BeatPosition, Bpm, Rational, TempoMap, Tuning};
+use functone_seq::{
+    BeatDuration, BeatPosition, Bpm, Rational, TempoChange as RuntimeTempoChange, TempoMap, Tuning,
+};
 
 #[derive(Debug, Clone)]
 pub(crate) struct PreflightSummary {
@@ -123,13 +125,7 @@ pub(crate) fn validate_project_and_samples(
     let rate = SampleRate::new(project.settings.sample_rate)
         .ok_or_else(|| "settings.sample_rate must be positive".to_owned())?;
     let tuning = lower_tuning(&project.tuning)?;
-    let tempo = TempoMap::new(
-        rate,
-        Bpm::new(project.tempo_map.base_bpm)
-            .map_err(|error| format!("invalid Tempo Map: {error:?}"))?,
-        Vec::new(),
-    )
-    .map_err(|error| format!("invalid Tempo Map: {error:?}"))?;
+    let tempo = lower_tempo_map(&project.tempo_map, rate)?;
     let samples = prepare_sample_renderers(&project, &tempo, project_path, rate, limits)?;
 
     let mut expanded_notes = 0_u64;
@@ -369,13 +365,7 @@ pub(crate) fn render_project(
     let rate = SampleRate::new(project.settings.sample_rate)
         .ok_or_else(|| "settings.sample_rate must be positive".to_owned())?;
     let tuning = lower_tuning(&project.tuning)?;
-    let tempo = TempoMap::new(
-        rate,
-        Bpm::new(project.tempo_map.base_bpm)
-            .map_err(|error| format!("invalid Tempo Map: {error:?}"))?,
-        Vec::new(),
-    )
-    .map_err(|error| format!("invalid Tempo Map: {error:?}"))?;
+    let tempo = lower_tempo_map(&project.tempo_map, rate)?;
     let samples = match prepared_samples {
         Some(samples) => samples,
         None => prepare_sample_renderers(&project, &tempo, project_path, rate, limits)?,
@@ -2398,6 +2388,26 @@ fn checked_sample(value: f64, path: &str) -> Result<Sample, String> {
         return Err(format!("{path} is outside the representable Q4.28 range"));
     }
     Sample::from_f64(value).ok_or_else(|| format!("{path} must be finite"))
+}
+
+fn lower_tempo_map(
+    definition: &functone_project::model::TempoMapDefinition,
+    rate: SampleRate,
+) -> Result<TempoMap, String> {
+    let base_bpm = Bpm::new(definition.base_bpm)
+        .map_err(|error| format!("invalid Tempo Map base_bpm: {error:?}"))?;
+    let changes = definition
+        .changes
+        .iter()
+        .map(|change| {
+            Ok(RuntimeTempoChange {
+                at: BeatPosition::new(change.at),
+                bpm: Bpm::new(change.bpm)
+                    .map_err(|error| format!("invalid Tempo Change BPM: {error:?}"))?,
+            })
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    TempoMap::new(rate, base_bpm, changes).map_err(|error| format!("invalid Tempo Map: {error:?}"))
 }
 
 fn lower_tuning(definition: &functone_project::model::TuningDefinition) -> Result<Tuning, String> {
