@@ -461,6 +461,45 @@ Voice Cache, stage timers, streaming, or a dependency-range/checkpoint system.
   original technical plan and progress history. Where their old sequencing
   conflicts with E0, the E-series priority above is authoritative.
 
+## AI-native authoring roadmap (approved after MP5)
+
+AI0 prepares the existing offline CLI for AI-assisted music authoring; it adds
+no Runtime or DSP feature. AI0 is complete with a real CLI inventory, concise
+authoring guides, a sample song-repository instruction, and the new
+[`examples/ai0_trial`](../examples/ai0_trial) 16-bar trial Project and record.
+The trial stayed within the standard profile after reducing an initial
+four-renderer arrangement that exceeded the intermediate channel-frame
+budget. Its Preview was useful for iteration; effect history resets at the
+Preview boundary as documented by the CLI.
+
+| Stage | Scope | Relative size | Status |
+|---|---|---:|---|
+| AI0 | Bootstrap, CLI inventory, AI authoring guides and baseline trial | S | Complete |
+| AI1 | Self-describing CLI: operation/preset details, Project Format discovery, bounded schema and valid examples | M | Planned |
+| AI2 | Structured validation: stable diagnostic code/pointer/details, resource diagnostics and render summary | M | Planned |
+| AI3 | Project inspection and semantic editing, batch edits and safe saving | M–L | Planned |
+| AI4 | Audio analysis regions, existing spectrum access and stem export | L | Planned |
+| AI5 | Voice/render cache, persistent cache and more efficient Preview Range | L–XL | Planned |
+| AI6 | Local-first AI adapter, render manifest, artifact delivery and end-to-end trial | M–L | Planned |
+
+AI0 found the current CLI already supports the core project loop: `init`,
+`validate`, `render`, `info --stats --json`, catalog/preset discovery, and
+Preview Range. Structured catalog details and exact accepted-subset/schema
+discovery belong to AI1; diagnostic codes, JSON Pointers and detailed resource
+reports belong to AI2; safe semantic inspection/editing belongs to AI3;
+region analysis and stems to AI4; voice reuse/persistent cache and improved
+range rendering to AI5; and a local stdio adapter plus manifests/delivery to
+AI6. AI0's one-run Preview/full timing is a usability observation, not a
+performance claim. This order remains the approved plan; AI0 does not start
+implementation of any later stage.
+
+Preserve the existing offline workflow, Q4.28/ties-to-even/saturation, planar
+audio and i128 mixing, Exact/Pure/Impure, Render Key/Cache semantics, typed
+DAG, Project/Runtime boundary, determinism, Preflight, Resource Profiles and
+Native/WASI/WASM portability. The AI roadmap does not change deferred status:
+H.3g.8b.2 Step 3 is unstarted; F-H3G8A-01 is Open; H.3g, H.3 and M5.1 remain
+incomplete.
+
 ## M0 — bootstrap (authorized scope for initial Codex task)
 
 1. Inspect existing directory/repository; preserve supplied docs and unrelated files.

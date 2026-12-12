@@ -1,0 +1,76 @@
+# Functone AI Quickstart
+
+Functone is an offline project-to-WAV renderer. A Project v1 JSON file describes
+Sequences (notes and instances), Voice/Effect Graphs, tuning, tempo and output.
+The native `functone` CLI validates the supported Project subset before
+rendering. Audio is written as PCM24 by default; PCM16 is also available.
+
+## Start with the installed CLI
+
+```sh
+functone --help
+functone init
+functone validate
+functone render --stats
+functone info --stats --json
+```
+
+Run `functone init --help`, `functone validate --help`, or
+`functone render --help` for command-specific options. `init` creates a
+renderable `functone.json` without replacing an existing file. Its default
+`minimal` template is a short Sine sequence; `--template piano` and
+`--template jazz` select bundled starting arrangements.
+
+## Discover sounds and supported operations
+
+```sh
+functone presets list --json
+functone presets info gm:027 --json
+functone presets preview gm:027
+functone operations list --json
+functone operations info reverb --json
+```
+
+The catalog contains GM instruments (`gm:001`–`gm:128`), percussion
+(`drum:035`–`drum:081`), 13 source presets and 10 effect presets. The names
+identify Functone's implementations, not a promise of compatibility with a
+standard sound set. `operations list` is specifically the set accepted by the
+Early CLI, not every Runtime operation. Operation details printed by the CLI
+are a compact summary; parameter contracts and the supported Project subset
+are documented in [`OPERATION_CATALOG.md`](OPERATION_CATALOG.md) and
+[`EARLY_CLI.md`](EARLY_CLI.md).
+
+## Check and render
+
+`functone validate` performs strict supported-subset checks and resource
+preflight without rendering audio. Its `--json` output is suitable for
+machine inspection. A successful render defaults to `functone.wav` and PCM24.
+`functone render --format pcm16 --stats` selects PCM16 and prints statistics
+for the encoded output. `functone info --stats --json` reports frame count,
+duration, channel/sample format, per-channel Peak/RMS and counts, and Stereo
+correlation when defined.
+
+For a fast excerpt audition:
+
+```sh
+functone render --range 8s:12s --preview -o preview.wav
+functone info preview.wav --stats --json
+```
+
+Preview skips Notes that do not overlap the range and crops output. It starts
+composition Effects with empty history at the range boundary, so it may differ
+from the same slice of a full render. `--range` without `--preview` is exact
+but renders the full Project before cropping. See
+[`AI_WORKFLOW.md`](AI_WORKFLOW.md) for the composition loop and safety notes.
+
+## More detail
+
+- [`AI_WORKFLOW.md`](AI_WORKFLOW.md): a practical, iterative authoring process.
+- [`EARLY_CLI.md`](EARLY_CLI.md): exact CLI/project subset and examples.
+- [`PROJECT_FORMAT.md`](PROJECT_FORMAT.md): Project v1 data model and timing.
+- [`OPERATION_CATALOG.md`](OPERATION_CATALOG.md): operation contracts.
+- [`ROADMAP.md`](ROADMAP.md): current AI roadmap and deferred work.
+
+The short [song-repository AGENTS.md example](AI_SONG_REPO_AGENTS.example.md)
+is for a music project repository. It is not the development instructions for
+the Functone engine.

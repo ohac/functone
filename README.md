@@ -9,6 +9,7 @@ The project name is functone. GitHub and crates.io name availability have been c
 The engine treats audio rendering as a reproducible build: compose modules, render outputs, and preserve source state in Git. No realtime constraints; recording is a separate tool. Native CLI/WebUI/API/MCP and a potential browser-only WASM subset share portable libraries.
 
 See [architecture](docs/ARCHITECTURE.md), [decisions](docs/DECISIONS.md), [reproducibility](docs/REPRODUCIBILITY.md), [open questions](docs/OPEN_QUESTIONS.md), and [roadmap](docs/ROADMAP.md).
+For AI-assisted composition with the installed CLI, start with the [AI Quickstart](docs/AI_QUICKSTART.md) and [AI workflow](docs/AI_WORKFLOW.md).
 M4.4's normative filter and dynamics equations are in [DSP_M4_4.md](docs/DSP_M4_4.md).
 M4.5's analysis definitions and resource limits are in [DSP_M4_5.md](docs/DSP_M4_5.md).
 

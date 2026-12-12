@@ -1,0 +1,90 @@
+# AI Music Authoring Workflow
+
+Use the installed CLI and Project Format examples as the interface. Start with
+[`AI_QUICKSTART.md`](AI_QUICKSTART.md); consult the detailed format/catalog
+documents only when a field or contract is unclear.
+
+## 1. Explore, then plan
+
+1. Run `functone --help`, `functone operations list --json`, and
+   `functone presets list --json`.
+2. Inspect likely choices with `functone presets info ID --json` and audition
+   them using `functone presets preview ID`.
+3. Choose tempo, form, harmony, parts and approximate density before emitting
+   JSON. Keep sample rate at the usual 48 kHz unless the Project needs another
+   supported rate.
+4. Use `functone init` to produce a known-valid baseline in a new directory,
+   or use a compact checked-in Project example as a shape reference.
+
+## 2. Build the arrangement
+
+A Project has rational beat-positioned Sequences, Graphs, and Sequence
+Renderer nodes. Notes carry pitch, duration, gate and amplitude. Sequence
+Instances reuse phrases and can repeat them. Voice Graphs connect an
+instrument/source to NoteFields such as frequency, velocity/amplitude, gate
+frames or GM percussion note number. For literal JSON shapes, refer to
+`examples/early_cli/multi_part_project.json`,
+`examples/early_cli/mp4b_stereo_drum_kit.json`, and the corresponding sections
+of `PROJECT_FORMAT.md`.
+
+Explore a preset before deciding how to construct a Voice. Use known one-based
+GM program IDs (`gm:001`–`gm:128`) or GM drum note numbers (`drum:035`–`drum:081`)
+where the preset API applies. Use a direct Project instrument node when its
+parameters need Note binding. Keep parts separate while composing, then mix
+them with Gain, `pan_mono`, `stereo_balance`, or `mix_matrix` as their channel
+contracts permit. Add supported Effects after the balance is sensible; reverb
+does not automatically compensate gain. Explicit `audio_pad` is needed to
+leave rendered frames for an effect tail.
+
+## 3. Validate and repair
+
+Run `functone validate` after creating the Project and after structural edits.
+Use `functone validate --json` when consuming diagnostics programmatically.
+Treat errors as strict contract failures: fix field names, value types,
+references, binding types, port/channel shape, time ranges or resource use.
+Do not rely on unknown fields being ignored. `functone project info --json`
+can inspect the parsed Project and selected render plan; `functone limits
+--json` reports profile budgets. Use `--profile large` or bounded `--limit`
+overrides only after checking which resource is exceeded, and keep the
+resulting Project within a reasonable budget.
+
+## 4. Iterate on sound safely
+
+Render a first full pass with `functone render --stats`. The summary and
+`functone info FILE --stats --json` describe the quantized PCM file, not the
+pre-export floating-point signal. Use Peak/RMS and full-scale counts to spot
+obvious level problems; they do not replace listening. If audio cannot be
+played in the authoring environment, do not claim an auditory assessment.
+
+Edit a small number of notes, levels, pan positions or effect parameters at a
+time. Use `functone render --range START:END --preview -o preview.wav` for a
+quick region check. Preview is intentionally not guaranteed bit-identical to
+the corresponding full-render slice: composition effect history is reset at
+the selection start, while overlapping notes begin from their authored onset.
+Use `--range START:END` without `--preview` when exact PCM is required; that
+path renders the full Project then crops and therefore does not save render
+work. Ranges are half-open and accept decimal seconds (`8s:12s`) or integer
+frames (`384000f:576000f`).
+
+For files already in use, copy the Project to a new path before editing. Keep
+source JSON and any sample assets together, use Project-relative asset paths,
+and supply the documented SHA-256 when reproducibility matters. Do not
+overwrite source material with a render; select a separate output path.
+
+## 5. Finish and save
+
+Run final `functone validate`, `functone render --stats`, and
+`functone info final.wav --stats --json`. Confirm expected duration/frame
+count, channel count, PCM format, Peak/RMS and correlation availability. Keep
+the Project, any licensed assets, and a short note of the CLI version and
+render choices in Git. Generated WAVs may be large; add them only when the
+repository intends to version rendered deliverables. Review `git diff` and
+`git status` before committing.
+
+## Current Early CLI boundaries
+
+This workflow describes the implemented Early CLI subset, not every Project
+v1 or Runtime capability. It does not provide general-purpose project editing,
+complete schema discovery, arbitrary automation, true-peak analysis, streaming
+render, or a persistent cache. `operations info` is not a complete generated
+parameter schema. See `EARLY_CLI.md` and `OPEN_QUESTIONS.md` for exact coverage.

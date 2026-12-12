@@ -3,18 +3,41 @@
 ## Active roadmap status
 
 E0 approved the Early CLI priority; E1's narrow Project v1 Sine render, E2's
-connected Sine/Gain/Mix Graph render, and E3a's fixed-tempo Sine Sequence
-render, E3b polyphony/envelopes, and E3c multi-Node Voice Graph rendering are
-complete; E3d Sequence Composition, DSP Suite D1–D2, D3 preset integration,
-and E4a Help/Info/Validate/preflight and E4b configurable Resource Profiles are
-complete through MP4b Per-note Stereo Positioning. MP5 Rendering Efficiency
-remains deferred.
+connected Sine/Gain/Mix Graph render, E3a's fixed-tempo Sine Sequence render,
+E3b polyphony/envelopes, E3c multi-Node Voice Graph rendering, E3d Sequence
+Composition, DSP Suite D1–D2, D3 preset integration, E4a Help/Info/Validate/
+preflight, E4b configurable Resource Profiles, E4c init/preset preview/WAV
+stats, MP1–MP4 Music Production, and MP5 Rendering Efficiency/Range Preview
+are complete. The AI0 bootstrap and baseline authoring trial is also complete;
+AI1–AI6 remain future work.
 Completion of
 H.3g/H.3/M5.1 is not a gate. The older
 H/M5 questions below are retained as deferred design and implementation work,
 not as prerequisites. E1 is recorded in [`EARLY_CLI.md`](EARLY_CLI.md).
-H.3g.8b.2 Step 3 Allocation Verification remains paused, and F-H3G8A-01
-remains Open.
+H.3g.8b.2 Step 3 Allocation Verification remains unstarted, and F-H3G8A-01
+remains Open. H.3g, H.3 and M5.1 remain incomplete.
+
+AI0 baseline findings to guide, but not silently implement, later stages:
+- `operations list --json` exposes 19 Early CLI operations. `operations info
+  --json` is summary-level and refers to detailed docs rather than returning a
+  complete parameter schema. Full accepted-subset discovery and schema
+  consistency are AI1 candidates.
+- `presets list --json` returns all 198 entries at once (128 GM, 47 percussion,
+  13 source, 10 effect), which is useful but verbose. Catalog filtering and
+  more complete structured details are AI1 candidates.
+- Preflight JSON and WAV-statistics JSON are useful, but validation diagnostics
+  are broad and do not consistently provide a diagnostic code plus JSON
+  Pointer/details. Structured validation and Resource diagnostics are AI2.
+- The CLI can inspect a selected Project/render plan but has no semantic edit
+  or batch-edit commands. Safe inspection/editing is AI3.
+- Current stats are whole-file only; region analysis/stems are AI4.
+- Preview Range is useful and faster in the small trial, but resets composition
+  Effect history at the range boundary; the trial's single run was 0.52 s for
+  a 4 s excerpt and 3.83 s for a 32.54 s full render, including launcher
+  overhead. Voice caching, persistent cache and broader range efficiency are
+  AI5; these timings are not a performance comparison.
+- There is no manifest/artifact lifecycle or AI adapter; these are AI6.
+  The current project-to-WAV workflow is already usable for short compositions.
 
 Early CLI choices to revisit only when feature use requires them:
 - The bounded `EarlyGraphProject` projection versus a complete Project Root
