@@ -338,16 +338,37 @@ completion of that pipeline.
 ## Early CLI: render a Project Sine Graph
 
 The approved E-series roadmap prioritizes an end-to-end native CLI over
-completion of the earlier H.3/M5.1 layer sequence. E0, E1, E2, E3a, E3b, and
-E3d is complete. E1 provides a deliberately narrow Project Format v1 reader and
-renderer. With the
-included fixture, render a mono PCM24 WAV using:
+completion of the earlier H.3/M5.1 layer sequence. E0–E3d, DSP Suite
+Integration, and E4a are complete. E1 provides a deliberately narrow Project
+Format v1 reader and renderer. Copy the included fixture to the conventional
+filename and use the short commands:
 
 ```sh
-cargo run -p functone-cli -- project render \
-  examples/early_cli/sine_project.json \
-  --graph main --output audio -o song.wav
+cp examples/early_cli/sine_project.json functone.json
+nix run . -- render
+nix run . -- validate --json
+nix run . -- project info --json
+nix run . -- info --json
 ```
+
+The defaults are `./functone.json`, Graph `main`, Output `audio`, and the
+input path with its extension changed to `.wav` (the example writes
+`functone.wav`). `functone render` aliases `functone project render`, and
+`functone validate` aliases `functone project validate`. `functone info`
+without a path inspects `./functone.wav`. Defaults are resolved only in the
+current directory; explicit values override them. The detailed form remains
+available:
+
+```sh
+nix run . -- project render song.json --graph main --output audio -o mix.wav
+nix run . -- project validate song.json --graph main --output audio --json
+```
+
+`project info` without Graph/Output selectors reports whole-Project structure.
+Selected info and validate include a preflight render plan. Validation checks
+the supported Project subset and resource limits without rendering audio; it
+cannot guarantee that every DSP runtime operation will succeed. See
+[E4a Help, info, validate and resource reports](docs/E4A.md).
 
 E1 accepts one Graph containing one `sine` Primitive, one Audio Graph Output
 bound to that Node's `audio` output, and the Catalog-defined Sine Parameters.

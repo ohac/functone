@@ -54,6 +54,31 @@ pub struct EarlyProjectReadError {
     message: String,
 }
 
+/// Bounded structural information used by the native Early CLI `project info`.
+/// This is an inspection projection, not proof that a Project is renderable.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EarlyProjectSummary {
+    pub format_version: u32,
+    pub metadata: ProjectMetadata,
+    pub sample_rate: Option<u32>,
+    pub graphs: Vec<EarlyGraphSummary>,
+    pub sequence_count: u64,
+    pub sequence_instance_count: u64,
+    pub authored_note_count: u64,
+    pub tempo_map_count: u64,
+    pub tuning_count: u64,
+    pub sequence_renderer_count: u64,
+    pub voice_graph_count: u64,
+    pub operations: Vec<String>,
+    pub preset_ids: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EarlyGraphSummary {
+    pub id: String,
+    pub outputs: Vec<String>,
+}
+
 impl EarlyProjectReadError {
     fn new(path: &str, reason: impl fmt::Display) -> Self {
         Self {
@@ -86,6 +111,187 @@ pub fn read_early_graph_project(
 ) -> Result<EarlyGraphProject, EarlyProjectReadError> {
     let document = parse_json(input, limits).map_err(parse_error)?;
     read_project(&document)
+}
+
+/// Inspect bounded JSON structure without asserting that it is renderable.
+pub fn inspect_early_project(
+    input: &[u8],
+    limits: JsonLimits,
+) -> Result<EarlyProjectSummary, EarlyProjectReadError> {
+    let document = parse_json(input, limits).map_err(parse_error)?;
+    let root = document.root();
+    let root_members = object(&document, root, "$")?;
+    let version = u32_number(
+        &document,
+        required(&document, root, "format_version", "$")?,
+        "$.format_version",
+    )?;
+    let metadata = optional(&document, root, "metadata")
+        .map(|id| read_metadata(&document, id, "$.metadata"))
+        .transpose()?
+        .unwrap_or_default();
+    let sample_rate = optional(&document, root, "settings")
+        .map(|id| {
+            optional(&document, id, "sample_rate")
+                .map(|value| u32_number(&document, value, "$.settings.sample_rate"))
+                .transpose()
+        })
+        .transpose()?
+        .flatten();
+
+    let graph_members = optional(&document, root, "graphs")
+        .map(|id| object(&document, id, "$.graphs"))
+        .transpose()?
+        .unwrap_or_default();
+    let mut graphs = Vec::with_capacity(graph_members.len());
+    let mut sequence_renderer_count = 0_u64;
+    let mut voice_graphs = std::collections::BTreeSet::new();
+    let mut operations = std::collections::BTreeSet::new();
+    let mut preset_ids = std::collections::BTreeSet::new();
+    for graph in graph_members {
+        let path = format!("$.graphs.{}", graph.key);
+        let outputs = optional(&document, graph.value, "outputs")
+            .map(|id| object(&document, id, &format!("{path}.outputs")))
+            .transpose()?
+            .unwrap_or_default()
+            .iter()
+            .map(|member| member.key.to_string())
+            .collect();
+        graphs.push(EarlyGraphSummary {
+            id: graph.key.to_string(),
+            outputs,
+        });
+        if let Some(nodes) = optional(&document, graph.value, "nodes") {
+            for node in object(&document, nodes, &format!("{path}.nodes"))? {
+                if optional(&document, node.value, "kind")
+                    .map(|id| string(&document, id, "Node kind"))
+                    .transpose()?
+                    .as_deref()
+                    == Some("sequence_renderer")
+                {
+                    sequence_renderer_count =
+                        sequence_renderer_count.checked_add(1).ok_or_else(|| {
+                            EarlyProjectReadError::new(&path, "Sequence Renderer count overflow")
+                        })?;
+                    if let Some(voice) = optional(&document, node.value, "voice") {
+                        if let Some(id) = optional(&document, voice, "graph") {
+                            voice_graphs.insert(string(&document, id, "Voice Graph ID")?);
+                        }
+                    }
+                }
+                collect_inspected_operations(
+                    &document,
+                    node.value,
+                    &mut operations,
+                    &mut preset_ids,
+                );
+            }
+        }
+    }
+
+    let sequences = optional(&document, root, "sequences")
+        .map(|id| object(&document, id, "$.sequences"))
+        .transpose()?
+        .unwrap_or_default();
+    let mut sequence_instance_count = 0_u64;
+    let mut authored_note_count = 0_u64;
+    for sequence in sequences {
+        if let Some(notes) = optional(&document, sequence.value, "notes") {
+            authored_note_count = authored_note_count
+                .checked_add(
+                    u64::try_from(array_len(&document, notes, "Sequence notes")?).map_err(
+                        |_| EarlyProjectReadError::new("$.sequences", "Note count exceeds u64"),
+                    )?,
+                )
+                .ok_or_else(|| {
+                    EarlyProjectReadError::new("$.sequences", "authored Note count overflow")
+                })?;
+        }
+        if let Some(instances) = optional(&document, sequence.value, "instances") {
+            sequence_instance_count = sequence_instance_count
+                .checked_add(
+                    u64::try_from(array_len(&document, instances, "Sequence instances")?).map_err(
+                        |_| EarlyProjectReadError::new("$.sequences", "Instance count exceeds u64"),
+                    )?,
+                )
+                .ok_or_else(|| {
+                    EarlyProjectReadError::new("$.sequences", "Sequence Instance count overflow")
+                })?;
+        }
+    }
+    let map_len = |key: &str| -> Result<u64, EarlyProjectReadError> {
+        optional(&document, root, key)
+            .map(|id| object(&document, id, &format!("$.{key}")))
+            .transpose()
+            .map(|members| members.map_or(0, |members| members.len() as u64))
+    };
+    let _ = root_members;
+    Ok(EarlyProjectSummary {
+        format_version: version,
+        metadata,
+        sample_rate,
+        graphs,
+        sequence_count: sequences.len() as u64,
+        sequence_instance_count,
+        authored_note_count,
+        tempo_map_count: map_len("tempo_maps")?,
+        tuning_count: map_len("tunings")?,
+        sequence_renderer_count,
+        voice_graph_count: voice_graphs.len() as u64,
+        operations: operations.into_iter().collect(),
+        preset_ids: preset_ids.into_iter().collect(),
+    })
+}
+
+fn array_len(
+    document: &JsonDocument<'_>,
+    id: JsonNodeId,
+    path: &str,
+) -> Result<usize, EarlyProjectReadError> {
+    match &document
+        .node(id)
+        .ok_or_else(|| EarlyProjectReadError::new(path, "invalid JSON node"))?
+        .value
+    {
+        JsonValue::Array(values) => Ok(values.len()),
+        _ => Err(EarlyProjectReadError::new(path, "expected array")),
+    }
+}
+
+fn collect_inspected_operations(
+    document: &JsonDocument<'_>,
+    id: JsonNodeId,
+    operations: &mut std::collections::BTreeSet<String>,
+    preset_ids: &mut std::collections::BTreeSet<String>,
+) {
+    let Some(node) = document.node(id) else {
+        return;
+    };
+    let JsonValue::Object(members) = &node.value else {
+        return;
+    };
+    for member in members {
+        if member.key == "op" {
+            if let Some(value) = document.node(member.value) {
+                if let JsonValue::String(value) = &value.value {
+                    operations.insert(value.to_string());
+                }
+            }
+        }
+        if member.key == "preset_id" {
+            if let Some(value_id) = document
+                .member(member.value, "value")
+                .map(|value| value.value)
+            {
+                if let Some(value) = document.node(value_id) {
+                    if let JsonValue::String(value) = &value.value {
+                        preset_ids.insert(value.to_string());
+                    }
+                }
+            }
+        }
+        collect_inspected_operations(document, member.value, operations, preset_ids);
+    }
 }
 
 fn parse_error(error: JsonParseError) -> EarlyProjectReadError {

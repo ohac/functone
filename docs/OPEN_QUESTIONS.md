@@ -5,8 +5,8 @@
 E0 approved the Early CLI priority; E1's narrow Project v1 Sine render, E2's
 connected Sine/Gain/Mix Graph render, and E3a's fixed-tempo Sine Sequence
 render, E3b polyphony/envelopes, and E3c multi-Node Voice Graph rendering are
-complete; E3d Sequence Composition, DSP Suite D1–D2, and D3 preset integration
-are complete. E4 is next. Completion of
+complete; E3d Sequence Composition, DSP Suite D1–D2, D3 preset integration,
+and E4a Help/Info/Validate/preflight are complete. E4b is next. Completion of
 H.3g/H.3/M5.1 is not a gate. The older
 H/M5 questions below are retained as deferred design and implementation work,
 not as prerequisites. E1 is recorded in [`EARLY_CLI.md`](EARLY_CLI.md).
@@ -27,8 +27,12 @@ Early CLI choices to revisit only when feature use requires them:
 - Whether the temporary paired `envelope_attack_frames` and
   `envelope_release_frames` Voice arguments should remain as compatibility
   support after a Project-level Voice Graph Control/Envelope path is defined.
-- Whether the later CLI should offer `project info` and `project validate`
-  commands after their underlying contracts become useful.
+- Whether E4b should support per-resource CLI overrides, named Resource
+  Profiles, or a Project-independent resource settings file. Existing E4a
+  estimates and diagnostics should guide that decision; no limits changed.
+- Whether a minimal-project `functone init` command is useful enough for E4c.
+  It should create a playable Project in the current directory and must define
+  overwrite behavior before implementation.
 - How and when paused H.3g.8 measurement work provides value; it does not gate
   native Project Graph rendering or the first Sequence CLI.
 

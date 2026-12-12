@@ -14,7 +14,7 @@ use functone_project::{
         GraphId, LiteralValue, NodeDefinition, NodeId, NodeOutputRef, OutputPortId, PortType,
         PrimitiveInputBinding, PrimitiveNodeDefinition, SignalBinding, StaticBinding, TypedLiteral,
     },
-    reader::{MAX_EARLY_GRAPH_NODES, read_early_graph_project},
+    reader::{MAX_EARLY_GRAPH_NODES, inspect_early_project, read_early_graph_project},
 };
 use std::{collections::BTreeMap, fs, fs::File, io::Read};
 
@@ -29,6 +29,166 @@ pub(crate) const MAX_EARLY_GRAPH_CONNECTIONS: usize = 256;
 /// Bound harmonic partial evaluations in one Project render.
 pub(crate) const MAX_EARLY_HARMONIC_PARTIAL_FRAMES: u64 = 32_000_000;
 
+pub(crate) fn validate_project(
+    input: &[u8],
+    graph_name: &str,
+    output_name: &str,
+) -> Result<crate::sequence_render::PreflightSummary, String> {
+    let project = read_early_graph_project(input, JsonLimits::default())
+        .map_err(|error| format!("cannot read Project: {error}"))?;
+    let rate = SampleRate::new(project.settings.sample_rate)
+        .ok_or_else(|| "settings.sample_rate must be positive".to_owned())?;
+    let graph_id: GraphId = graph_name
+        .parse()
+        .map_err(|error| format!("invalid Graph ID `{graph_name}`: {error}"))?;
+    let graph = project
+        .graphs
+        .get(&graph_id)
+        .ok_or_else(|| format!("Graph `{graph_name}` does not exist"))?;
+    let output_id: OutputPortId = output_name
+        .parse()
+        .map_err(|error| format!("invalid Output ID `{output_name}`: {error}"))?;
+    let output = graph
+        .outputs
+        .get(&output_id)
+        .ok_or_else(|| format!("Graph `{graph_name}` has no Output `{output_name}`"))?;
+    if output.port_type != PortType::Audio {
+        return Err("selected Graph Output is not Audio".into());
+    }
+    let Some(SignalBinding::NodeOutput(source)) = output.source.as_ref() else {
+        return Err("selected Graph Output has no supported node_output source".into());
+    };
+    if source.port.as_str() != "audio" || !graph.nodes.contains_key(&source.node) {
+        return Err(format!(
+            "Graph Output references missing or unsupported Node Output `{}:{}`",
+            source.node, source.port
+        ));
+    }
+    if graph.nodes.len() > MAX_EARLY_GRAPH_NODES {
+        return Err(format!(
+            "Resource limit exceeded: graph_nodes requires {} (limit {MAX_EARLY_GRAPH_NODES})",
+            graph.nodes.len()
+        ));
+    }
+    let ids: BTreeMap<NodeId, u32> = graph
+        .nodes
+        .keys()
+        .enumerate()
+        .map(|(index, id)| {
+            u32::try_from(index)
+                .map(|runtime_id| (id.clone(), runtime_id))
+                .map_err(|_| "Graph contains too many Nodes for Runtime IDs".to_owned())
+        })
+        .collect::<Result<_, _>>()?;
+    let mut lowered = Vec::with_capacity(graph.nodes.len());
+    let mut connections = 0usize;
+    let mut harmonic_partial_frames = 0_u64;
+    for (id, definition) in &graph.nodes {
+        let NodeDefinition::Primitive(node) = definition else {
+            return Err(format!("Node `{id}` is not a supported Primitive"));
+        };
+        let (operation, inputs) = lower_primitive_mode(node, rate, true)?;
+        if let AudioOp::HarmonicStack(spec) = &operation {
+            harmonic_partial_frames = harmonic_partial_frames
+                .checked_add(
+                    spec.frames
+                        .get()
+                        .checked_mul(spec.partials as u64)
+                        .ok_or("HarmonicStack partial-frame estimate overflow")?,
+                )
+                .ok_or("HarmonicStack partial-frame estimate overflow")?;
+            if harmonic_partial_frames > MAX_EARLY_HARMONIC_PARTIAL_FRAMES {
+                return Err(format!(
+                    "Resource limit exceeded: harmonic_stack_partial_frames requires {harmonic_partial_frames} (limit {MAX_EARLY_HARMONIC_PARTIAL_FRAMES})"
+                ));
+            }
+        }
+        for input in &inputs {
+            validate_node_output(graph.nodes.get(&input.node), input)?;
+        }
+        connections = connections
+            .checked_add(inputs.len())
+            .ok_or("Graph connection count overflow")?;
+        if connections > MAX_EARLY_GRAPH_CONNECTIONS {
+            return Err(format!(
+                "Resource limit exceeded: graph_connections requires {connections} (limit {MAX_EARLY_GRAPH_CONNECTIONS})"
+            ));
+        }
+        lowered.push(LoweredNode {
+            project_id: id.clone(),
+            runtime_id: ids[id],
+            input_count: inputs.len(),
+            operation,
+            inputs,
+        });
+    }
+    let mut runtime = AudioGraph::default();
+    for node in &lowered {
+        runtime
+            .add_node(node.runtime_id, node.operation.clone(), node.input_count, 1)
+            .map_err(|error| {
+                format!(
+                    "could not construct Runtime Node `{}`: {error:?}",
+                    node.project_id
+                )
+            })?;
+    }
+    for node in &lowered {
+        for (index, input) in node.inputs.iter().enumerate() {
+            runtime
+                .connect(
+                    ids[&input.node],
+                    0,
+                    node.runtime_id,
+                    u32::try_from(index).map_err(|_| "Node input count exceeds u32")?,
+                )
+                .map_err(|error| {
+                    format!(
+                        "invalid Graph connection at `{}`: {error:?}",
+                        node.project_id
+                    )
+                })?;
+        }
+    }
+    let dimensions = resolve_dimensions(&lowered)?;
+    let mut intermediate = 0u64;
+    for node in &lowered {
+        let (frames, channels) = dimensions[&node.project_id];
+        let samples = frames
+            .checked_mul(channels as u64)
+            .ok_or("Graph channel-frame estimate overflow")?;
+        intermediate = intermediate
+            .checked_add(samples)
+            .ok_or("Graph channel-frame estimate overflow")?;
+        if intermediate > MAX_EARLY_GRAPH_SAMPLES {
+            return Err(format!(
+                "Resource limit exceeded: intermediate_channel_frames requires {intermediate} (limit {MAX_EARLY_GRAPH_SAMPLES})"
+            ));
+        }
+    }
+    let (frames, channels) = *dimensions
+        .get(&source.node)
+        .ok_or("selected Graph Output source is unresolved")?;
+    if frames > MAX_EARLY_SINE_FRAMES {
+        return Err(format!(
+            "Resource limit exceeded: output_frames requires {frames} (limit {MAX_EARLY_SINE_FRAMES})"
+        ));
+    }
+    Ok(crate::sequence_render::PreflightSummary {
+        expanded_notes: None,
+        maximum_gate_polyphony: None,
+        renderer_count: None,
+        voice_graph_count: None,
+        output_frames: Some(frames),
+        output_channels: Some(channels),
+        renderer_output_frames: None,
+        voice_graph_node_frames: None,
+        harmonic_stack_partial_frames: Some(harmonic_partial_frames),
+        intermediate_channel_frames: Some(intermediate),
+        sample_rate: rate.get(),
+    })
+}
+
 pub(crate) fn render_file(
     input_path: &str,
     graph_name: &str,
@@ -39,9 +199,8 @@ pub(crate) fn render_file(
     let input_file = File::open(input_path)
         .map_err(|error| format!("cannot read Project `{input_path}`: {error}"))?;
     let input = read_bounded_project(input_file, limits.max_input_bytes, input_path)?;
-    let sequence_error = if input
-        .windows(b"\"sequence_renderer\"".len())
-        .any(|window| window == b"\"sequence_renderer\"")
+    let sequence_error = if inspect_early_project(&input, limits)
+        .is_ok_and(|summary| summary.sequence_renderer_count > 0)
     {
         match crate::sequence_render::render_project(&input, graph_name, output_name) {
             Ok(wav) => {
@@ -243,6 +402,21 @@ pub(crate) fn lower_primitive(
     node: &PrimitiveNodeDefinition,
     rate: SampleRate,
 ) -> Result<(AudioOp, Vec<NodeOutputRef>), String> {
+    lower_primitive_mode(node, rate, false)
+}
+
+pub(crate) fn lower_primitive_for_preflight(
+    node: &PrimitiveNodeDefinition,
+    rate: SampleRate,
+) -> Result<(AudioOp, Vec<NodeOutputRef>), String> {
+    lower_primitive_mode(node, rate, true)
+}
+
+fn lower_primitive_mode(
+    node: &PrimitiveNodeDefinition,
+    rate: SampleRate,
+    validation_only: bool,
+) -> Result<(AudioOp, Vec<NodeOutputRef>), String> {
     match node.operation.as_str() {
         "sine" => {
             if !node.inputs.is_empty() {
@@ -328,18 +502,37 @@ pub(crate) fn lower_primitive(
             }) {
                 return Err("GM Instrument has an unsupported Parameter".into());
             }
-            Ok((
-                lower_gm_source(
-                    gm_program_number(node)?,
-                    f64_parameter(node, "frequency_hz")?
-                        .ok_or("GM Instrument requires frequency_hz")?,
-                    f64_parameter(node, "velocity")?.ok_or("GM Instrument requires velocity")?,
-                    frame_count_parameter(node, "frames")?
-                        .ok_or("GM Instrument requires frames")?,
-                    rate,
-                )?,
-                Vec::new(),
-            ))
+            let program = gm_program_number(node)?;
+            let frequency = f64_parameter(node, "frequency_hz")?
+                .ok_or("GM Instrument requires frequency_hz")?;
+            let velocity =
+                f64_parameter(node, "velocity")?.ok_or("GM Instrument requires velocity")?;
+            let frames =
+                frame_count_parameter(node, "frames")?.ok_or("GM Instrument requires frames")?;
+            let operation = if validation_only {
+                if !frequency.is_finite()
+                    || frequency <= 0.0
+                    || frequency >= f64::from(rate.get()) / 2.0
+                {
+                    return Err("GM Instrument frequency is outside (0, Nyquist)".into());
+                }
+                if !velocity.is_finite() || !(0.0..=1.0).contains(&velocity) {
+                    return Err("GM Instrument velocity must be in [0, 1]".into());
+                }
+                if frames == 0 || frames > MAX_EARLY_SINE_FRAMES {
+                    return Err("GM Instrument frames exceed the Early CLI limit".into());
+                }
+                AudioOp::Sine(SineSpec {
+                    frequency_hz: frequency,
+                    amplitude: Sample::from_raw(0),
+                    frames: FrameCount::new(frames),
+                    sample_rate: rate,
+                    phase_cycles: 0.0,
+                })
+            } else {
+                lower_gm_source(program, frequency, velocity, frames, rate)?
+            };
+            Ok((operation, Vec::new()))
         }
         "gm_percussion" => {
             if !node.inputs.is_empty() {
@@ -352,16 +545,30 @@ pub(crate) fn lower_primitive(
             {
                 return Err("GM Percussion has an unsupported Parameter".into());
             }
-            Ok((
-                lower_gm_percussion_source(
-                    percussion_note_number(node)?,
-                    f64_parameter(node, "velocity")?.ok_or("GM Percussion requires velocity")?,
-                    frame_count_parameter(node, "frames")?
-                        .ok_or("GM Percussion requires frames")?,
-                    rate,
-                )?,
-                Vec::new(),
-            ))
+            let note = percussion_note_number(node)?;
+            let velocity =
+                f64_parameter(node, "velocity")?.ok_or("GM Percussion requires velocity")?;
+            let frames =
+                frame_count_parameter(node, "frames")?.ok_or("GM Percussion requires frames")?;
+            let operation = if validation_only {
+                if !velocity.is_finite() || !(0.0..=1.0).contains(&velocity) {
+                    return Err("GM Percussion velocity must be in [0, 1]".into());
+                }
+                if frames == 0 || frames > MAX_EARLY_SINE_FRAMES {
+                    return Err("GM Percussion frames exceed the Early CLI limit".into());
+                }
+                let _ = note;
+                AudioOp::Sine(SineSpec {
+                    frequency_hz: 440.0,
+                    amplitude: Sample::from_raw(0),
+                    frames: FrameCount::new(frames),
+                    sample_rate: rate,
+                    phase_cycles: 0.0,
+                })
+            } else {
+                lower_gm_percussion_source(note, velocity, frames, rate)?
+            };
+            Ok((operation, Vec::new()))
         }
         "gain" => {
             let gain = f64_parameter(node, "gain")?.unwrap_or(1.0);

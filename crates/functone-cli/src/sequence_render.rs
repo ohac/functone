@@ -32,6 +32,218 @@ const MAX_SEQUENCE_VOICE_FRAMES: u64 = 16_000_000;
 /// Bound simultaneous Sine voices while retaining useful chord support.
 const MAX_SEQUENCE_POLYPHONY: usize = 64;
 
+#[derive(Debug, Clone)]
+pub(crate) struct PreflightSummary {
+    pub expanded_notes: Option<u64>,
+    pub maximum_gate_polyphony: Option<u64>,
+    pub renderer_count: Option<u64>,
+    pub voice_graph_count: Option<u64>,
+    pub output_frames: Option<u64>,
+    pub output_channels: Option<usize>,
+    pub renderer_output_frames: Option<u64>,
+    pub voice_graph_node_frames: Option<u64>,
+    pub harmonic_stack_partial_frames: Option<u64>,
+    pub intermediate_channel_frames: Option<u64>,
+    pub sample_rate: u32,
+}
+
+struct CompositionEstimate {
+    output_frames: u64,
+    output_channels: usize,
+    intermediate_channel_frames: u64,
+    harmonic_partial_frames: u64,
+}
+
+/// Validate the renderable Early CLI subset and compute bounded render-plan
+/// estimates without invoking AudioGraph::render or allocating audio buffers.
+pub(crate) fn validate_project(
+    input: &[u8],
+    graph_name: &str,
+    output_name: &str,
+) -> Result<PreflightSummary, String> {
+    let project = read_early_sequence_composition_project(
+        input,
+        JsonLimits::default(),
+        graph_name,
+        output_name,
+    )
+    .map_err(|error| format!("cannot read Sequence Project: {error}"))?;
+    let rate = SampleRate::new(project.settings.sample_rate)
+        .ok_or_else(|| "settings.sample_rate must be positive".to_owned())?;
+    let tuning = lower_tuning(&project.tuning)?;
+    let tempo = TempoMap::new(
+        rate,
+        Bpm::new(project.tempo_map.base_bpm)
+            .map_err(|error| format!("invalid Tempo Map: {error:?}"))?,
+        Vec::new(),
+    )
+    .map_err(|error| format!("invalid Tempo Map: {error:?}"))?;
+
+    let mut expanded_notes = 0_u64;
+    let mut renderer_output_frames = 0_u64;
+    let mut voice_graph_node_frames = 0_u64;
+    let mut maximum_gate_polyphony = 0_u64;
+    let mut part_dimensions = std::collections::BTreeMap::new();
+    let mut total_harmonic_partial_frames = 0_u64;
+    let mut project_gate_events = Vec::new();
+    for (renderer_id, renderer) in &project.renderers {
+        let authored = project.sequences.get(&renderer.sequence).ok_or_else(|| {
+            format!(
+                "Sequence Renderer `{renderer_id}` references missing Sequence `{}`",
+                renderer.sequence
+            )
+        })?;
+        let expanded = expand_sequence(&project, &renderer.sequence)?;
+        expanded_notes = expanded_notes
+            .checked_add(expanded.len() as u64)
+            .ok_or_else(|| "expanded Note count overflow".to_owned())?;
+        if expanded_notes > 1024 {
+            return Err("Resource limit exceeded: expanded_notes requires more than 1024 Notes (limit 1024)".into());
+        }
+        let sequence = lower_sequence(&expanded, renderer.amplitude_scale.get())?;
+        let logical_frames = tempo
+            .frames_between(BeatPosition::zero(), BeatPosition::new(authored.length))
+            .map_err(|error| format!("Sequence length conversion failed: {error:?}"))?
+            .get();
+        if logical_frames > MAX_SEQUENCE_FRAMES {
+            return Err(format!(
+                "Resource limit exceeded: renderer_output_frames requires {logical_frames} frames (limit {MAX_SEQUENCE_FRAMES})"
+            ));
+        }
+        let plans = sequence
+            .plan(&tempo, &tuning)
+            .map_err(|error| format!("Sequence planning failed: {error:?}"))?;
+        preflight(
+            &plans,
+            renderer.envelope,
+            project
+                .voice_graphs
+                .get(&renderer.voice_graph)
+                .ok_or_else(|| format!("Voice Graph `{}` is missing", renderer.voice_graph))?
+                .nodes
+                .len(),
+        )?;
+        let voice_graph = &project.voice_graphs[&renderer.voice_graph];
+        let harmonic_partials = voice_harmonic_partials(voice_graph)?;
+        let mut part_end = logical_frames;
+        for plan in &plans {
+            if !plan.frequency_hz.is_finite()
+                || plan.frequency_hz <= 0.0
+                || plan.frequency_hz >= f64::from(rate.get()) / 2.0
+            {
+                return Err(format!(
+                    "resolved Note frequency {} Hz is outside the supported range",
+                    plan.frequency_hz
+                ));
+            }
+            let gate = plan.gate_duration_frames().get();
+            if gate == 0 {
+                return Err("Note Gate rounds to zero sample frames at this tempo".into());
+            }
+            let voice_frames = gate
+                .checked_add(renderer.envelope.map_or(0, |env| env.release_frames))
+                .and_then(|frames| frames.checked_add(u64::from(renderer.envelope.is_some())))
+                .ok_or_else(|| "Voice render length overflow".to_owned())?;
+            let end = u64::try_from(plan.start_frame.get() as i128 + voice_frames as i128)
+                .map_err(|_| "Voice end frame exceeds supported range".to_owned())?;
+            part_end = part_end.max(end);
+            voice_graph_node_frames = voice_graph_node_frames
+                .checked_add(
+                    voice_frames
+                        .checked_mul(voice_graph.nodes.len() as u64)
+                        .ok_or_else(|| "Voice Graph node-frame estimate overflow".to_owned())?,
+                )
+                .ok_or_else(|| "Voice Graph node-frame estimate overflow".to_owned())?;
+            if voice_graph_node_frames > MAX_SEQUENCE_VOICE_FRAMES {
+                return Err(format!(
+                    "Resource limit exceeded: cumulative_voice_graph_node_frames requires {voice_graph_node_frames} node-frames (limit {MAX_SEQUENCE_VOICE_FRAMES})"
+                ));
+            }
+            let harmonic_work = voice_frames
+                .checked_mul(harmonic_partials)
+                .ok_or_else(|| "HarmonicStack partial-frame estimate overflow".to_owned())?;
+            total_harmonic_partial_frames = total_harmonic_partial_frames
+                .checked_add(harmonic_work)
+                .ok_or_else(|| "HarmonicStack partial-frame estimate overflow".to_owned())?;
+            if total_harmonic_partial_frames
+                > crate::project_render::MAX_EARLY_HARMONIC_PARTIAL_FRAMES
+            {
+                return Err(format!(
+                    "Resource limit exceeded: harmonic_stack_partial_frames requires {total_harmonic_partial_frames} (limit {})",
+                    crate::project_render::MAX_EARLY_HARMONIC_PARTIAL_FRAMES
+                ));
+            }
+            let _ = render_voice_graph(
+                voice_graph,
+                &renderer.voice_arguments,
+                renderer.voice_output.as_str(),
+                plan,
+                rate,
+                gate,
+                voice_frames,
+                renderer.envelope,
+                true,
+            )?;
+        }
+        if part_end > MAX_SEQUENCE_FRAMES {
+            return Err(format!(
+                "Resource limit exceeded: renderer_output_frames requires {part_end} frames (limit {MAX_SEQUENCE_FRAMES})"
+            ));
+        }
+        renderer_output_frames = renderer_output_frames
+            .checked_add(part_end)
+            .ok_or_else(|| "aggregate renderer frame estimate overflow".to_owned())?;
+        part_dimensions.insert(
+            renderer_id.clone(),
+            (
+                0_i64,
+                i64::try_from(part_end)
+                    .map_err(|_| "renderer output extent exceeds frame range")?,
+                1_usize,
+            ),
+        );
+        for plan in &plans {
+            project_gate_events.push((plan.start_frame.get(), 1_i64));
+            project_gate_events.push((plan.gate_end_frame.get(), -1_i64));
+        }
+    }
+    project_gate_events.sort_unstable();
+    let mut active = 0_i64;
+    for (_, delta) in project_gate_events {
+        active += delta;
+        maximum_gate_polyphony = maximum_gate_polyphony.max(active as u64);
+    }
+    if renderer_output_frames > MAX_SEQUENCE_VOICE_FRAMES {
+        return Err(format!(
+            "Resource limit exceeded: renderer_output_frames_sum requires {renderer_output_frames} frames (limit {MAX_SEQUENCE_VOICE_FRAMES})"
+        ));
+    }
+    let composition = preflight_composition_graph_dimensions(&project, &part_dimensions, rate)?;
+    let harmonic_stack_partial_frames = total_harmonic_partial_frames
+        .checked_add(composition.harmonic_partial_frames)
+        .ok_or_else(|| "HarmonicStack partial-frame estimate overflow".to_owned())?;
+    if harmonic_stack_partial_frames > crate::project_render::MAX_EARLY_HARMONIC_PARTIAL_FRAMES {
+        return Err(format!(
+            "Resource limit exceeded: harmonic_stack_partial_frames requires {harmonic_stack_partial_frames} (limit {})",
+            crate::project_render::MAX_EARLY_HARMONIC_PARTIAL_FRAMES
+        ));
+    }
+    let output_frames = Some(composition.output_frames);
+    Ok(PreflightSummary {
+        expanded_notes: Some(expanded_notes),
+        maximum_gate_polyphony: Some(maximum_gate_polyphony),
+        renderer_count: Some(project.renderers.len() as u64),
+        voice_graph_count: Some(project.voice_graphs.len() as u64),
+        output_frames,
+        output_channels: Some(composition.output_channels),
+        renderer_output_frames: Some(renderer_output_frames),
+        voice_graph_node_frames: Some(voice_graph_node_frames),
+        harmonic_stack_partial_frames: Some(harmonic_stack_partial_frames),
+        intermediate_channel_frames: Some(composition.intermediate_channel_frames),
+        sample_rate: rate.get(),
+    })
+}
+
 pub(crate) fn render_project(
     input: &[u8],
     graph_name: &str,
@@ -174,7 +386,9 @@ pub(crate) fn render_project(
                     gate_frames,
                     voice_frames,
                     renderer.envelope,
-                )?;
+                    false,
+                )?
+                .ok_or_else(|| "Voice Graph produced no rendered audio".to_owned())?;
                 let audio_start = audio.start();
                 let audio = if let Some(envelope) = renderer.envelope {
                     let gate_end = i64::try_from(gate_frames)
@@ -470,7 +684,19 @@ fn lower_composition_graph(
     if sources == 0 {
         return Err("selected Graph contains no Sequence Renderer".into());
     }
-    preflight_composition_graph(project, &parts, rate)?;
+    let part_dimensions = parts
+        .iter()
+        .map(|(id, audio)| {
+            let start = audio.start().get();
+            let end = audio
+                .start()
+                .checked_add(FrameCount::new(audio.buffer().frame_count() as u64))
+                .map(|p| p.get())
+                .unwrap_or(i64::MAX);
+            (id.clone(), (start, end, audio.buffer().channel_count()))
+        })
+        .collect();
+    preflight_composition_graph_dimensions(project, &part_dimensions, rate)?;
     for (node_id, definition) in &project.graph.nodes {
         let NodeDefinition::Primitive(node) = definition else {
             continue;
@@ -531,11 +757,11 @@ fn voice_harmonic_partials(definition: &GraphDefinition) -> Result<u64, String> 
     })
 }
 
-fn preflight_composition_graph(
+fn preflight_composition_graph_dimensions(
     project: &EarlySequenceCompositionProject,
-    parts: &std::collections::BTreeMap<NodeId, std::sync::Arc<PositionedAudio>>,
+    part_dimensions: &std::collections::BTreeMap<NodeId, (i64, i64, usize)>,
     rate: SampleRate,
-) -> Result<(), String> {
+) -> Result<CompositionEstimate, String> {
     let mut dimensions = std::collections::BTreeMap::<NodeId, (i64, i64, usize)>::new();
     let mut accounted_samples = 0_u64;
     let mut accounted_harmonic_work = 0_u64;
@@ -546,17 +772,10 @@ fn preflight_composition_graph(
                 continue;
             }
             let result = match definition {
-                NodeDefinition::SequenceRenderer(_) => parts.get(id).map(|audio| {
-                    let start = audio.start().get();
-                    let end = audio
-                        .start()
-                        .checked_add(FrameCount::new(audio.buffer().frame_count() as u64))
-                        .map(|position| position.get())
-                        .unwrap_or(i64::MAX);
-                    (start, end, audio.buffer().channel_count())
-                }),
+                NodeDefinition::SequenceRenderer(_) => part_dimensions.get(id).copied(),
                 NodeDefinition::Primitive(node) => {
-                    let (operation, inputs) = crate::project_render::lower_primitive(node, rate)?;
+                    let (operation, inputs) =
+                        crate::project_render::lower_primitive_for_preflight(node, rate)?;
                     if inputs
                         .iter()
                         .any(|input| !dimensions.contains_key(&input.node))
@@ -595,6 +814,11 @@ fn preflight_composition_graph(
                                 }
                                 let frames = i64::try_from(spec.frames.get())
                                     .map_err(|_| "HarmonicStack frame extent overflow")?;
+                                Some((0, frames, 1))
+                            }
+                            AudioOp::Sine(spec) => {
+                                let frames = i64::try_from(spec.frames.get())
+                                    .map_err(|_| "Sine frame extent overflow")?;
                                 Some((0, frames, 1))
                             }
                             AudioOp::Gain(_) => {
@@ -710,7 +934,12 @@ fn preflight_composition_graph(
     {
         return Err("composed output exceeds the 16,000,000 channel-frame limit".into());
     }
-    Ok(())
+    Ok(CompositionEstimate {
+        output_frames: frames,
+        output_channels: channels,
+        intermediate_channel_frames: accounted_samples,
+        harmonic_partial_frames: accounted_harmonic_work,
+    })
 }
 
 struct LoweredVoiceNode {
@@ -730,7 +959,8 @@ fn render_voice_graph(
     gate_frames: u64,
     voice_frames: u64,
     envelope: Option<EarlySequenceEnvelope>,
-) -> Result<std::sync::Arc<functone_core::PositionedAudio>, String> {
+    validation_only: bool,
+) -> Result<Option<std::sync::Arc<functone_core::PositionedAudio>>, String> {
     if definition.nodes.is_empty() || definition.nodes.len() > 256 {
         return Err("Voice Graph must contain between 1 and 256 Nodes".into());
     }
@@ -1052,9 +1282,19 @@ fn render_voice_graph(
                     ));
                 }
                 (
-                    crate::project_render::lower_gm_source(
-                        program, frequency, velocity, frames, rate,
-                    )?,
+                    if validation_only {
+                        AudioOp::Sine(SineSpec {
+                            frequency_hz: frequency,
+                            amplitude: Sample::from_raw(0),
+                            frames: FrameCount::new(frames),
+                            sample_rate: rate,
+                            phase_cycles: 0.0,
+                        })
+                    } else {
+                        crate::project_render::lower_gm_source(
+                            program, frequency, velocity, frames, rate,
+                        )?
+                    },
                     Vec::new(),
                 )
             }
@@ -1090,9 +1330,19 @@ fn render_voice_graph(
                     ));
                 }
                 (
-                    crate::project_render::lower_gm_percussion_source(
-                        note, velocity, frames, rate,
-                    )?,
+                    if validation_only {
+                        AudioOp::Sine(SineSpec {
+                            frequency_hz: 440.0,
+                            amplitude: Sample::from_raw(0),
+                            frames: FrameCount::new(frames),
+                            sample_rate: rate,
+                            phase_cycles: 0.0,
+                        })
+                    } else {
+                        crate::project_render::lower_gm_percussion_source(
+                            note, velocity, frames, rate,
+                        )?
+                    },
                     Vec::new(),
                 )
             }
@@ -1204,6 +1454,9 @@ fn render_voice_graph(
     let source_id = *ids
         .get(&source.node)
         .ok_or_else(|| format!("Voice Output references missing Node `{}`", source.node))?;
+    if validation_only {
+        return Ok(None);
+    }
     let audio = runtime
         .render((source_id, 0))
         .map_err(|error| format!("Voice Graph render failed: {error:?}"))?;
@@ -1213,7 +1466,7 @@ fn render_voice_graph(
             audio.buffer().frame_count()
         ));
     }
-    Ok(audio)
+    Ok(Some(audio))
 }
 
 fn resolve_note_binding(

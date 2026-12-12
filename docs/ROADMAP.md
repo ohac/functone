@@ -20,7 +20,9 @@ needed. They are not silently marked complete.
 | E3d — Sequence Composition | Compose multiple Sequences, Renderers, and Voice Graphs through existing Runtime graphs | Complete |
 | DSP Suite Integration — D1–D2 | Merge the DSP runtime and analysis history, then connect HarmonicStack from Project v1 through Voice Graph rendering | Complete |
 | D3 — Parameter Collection and Preset Integration | Add stable preset/GM selection and access from Project and CLI | Complete |
-| E4 — Early CLI Integration and Stabilization | Improve user-facing errors, validation, compatibility, and packaging based on E1–E3 use | Planned |
+| E4a — CLI Help, Project Inspection and Preflight Validation | Add Help, structural Project info, selected-subset preflight, and resource diagnostics | Complete |
+| E4b — Configurable Resource Limits and Longer Renders | Revisit safe defaults and offer explicit resource profiles/settings based on real use | Planned |
+| E4c — Preset Preview and Render Feedback | Consider preset preview, audio statistics, WAV options, and project initialization | Planned |
 
 DSP Suite Integration is planned after E3d and before E4. Its purpose is to
 bring the separate DSP instruments, related processing, parameter collections,
@@ -33,8 +35,9 @@ complete; D1–D2 performed the separately authorized merge and vertical slice.
 
 E1 deliberately accepts only the documented subset in
 [`EARLY_CLI.md`](EARLY_CLI.md). It uses Project Format v1 and rejects
-unsupported content explicitly. The first CLI requires explicit Graph and
-Output IDs. The native CLI is the E1/E2 completion target; portable crates
+unsupported content explicitly. The initial E1 CLI required explicit Graph
+and Output IDs; E4a now defaults them to `main` and `audio` for rendering and
+validation. The native CLI is the E1/E2 completion target; portable crates
 must continue to pass their existing WASI/WASM checks. Allocation
 Verification, layout measurement, and memory optimization are not Early CLI
 prerequisites unless a supported workflow demonstrates the need.
@@ -71,6 +74,14 @@ Functone synthesis definitions and do not promise compatibility with a
 standard sound set. `presets preview` and independent per-preset overrides
 remain deferred. D3 is complete before E4. H.3g.8b.2 Step 3 and F-H3G8A-01
 remain paused/Open.
+
+E4a adds dedicated command help, `project info`, `project validate`, and
+preflight Resource estimates/diagnostics for the supported Early CLI subset.
+The `render` and `validate` shortcuts and convention-based filenames are
+documented in [`E4A.md`](E4A.md). Validation plans Notes and graph dimensions
+without running the DSP renderer. Existing resource limits are unchanged.
+`functone init` is an E4c-or-later candidate only. E4b is the next milestone;
+E4 is not considered complete by E4a.
 
 ### Reclassification of the former H/M5 plan
 

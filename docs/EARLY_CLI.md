@@ -16,7 +16,9 @@ and unfinished work is resumed only when a concrete E milestone needs it.
 | E3b | Polyphony and envelope improvements | Complete |
 | E3c | Multi-Node Voice Graph integration | Complete |
 | E3d | Sequence composition | Complete |
-| E4 | Integrate and stabilize the Early CLI | Planned |
+| E4a | CLI Help, Project Info, preflight Validate and resource diagnostics | Complete |
+| E4b | Explicit resource profiles and longer renders | Planned |
+| E4c | Preset preview, render feedback and possible init command | Planned |
 
 ## E1 usage
 
@@ -535,3 +537,15 @@ path, and verify the catalog's 198 unique IDs. `presets preview`, unrestricted
 per-operation Parameters, full Project validation, and the other DSP Suite
 Operations remain unsupported. Allocation Verification remains paused and
 F-H3G8A-01 remains Open.
+# E4a CLI defaults and preflight
+
+E4a Help, Project Info, Project Validate, default paths, shortcut commands,
+resource report fields, and their limits are documented in
+[`E4A.md`](E4A.md). The short `functone render` and `functone validate`
+commands share the existing `project` implementations. The input defaults to
+`./functone.json`, Graph to `main`, Output to `audio`, and the WAV destination
+to the input path with `.wav`; omitted WAV info input means `./functone.wav`.
+`project info` without a Graph/Output selection remains a whole-Project
+summary. Validation uses the bounded reader, Sequence/Voice preflight and
+Graph dimension checks without rendering audio. Existing limits are not
+changed. `functone init` is only a later E4c candidate.
