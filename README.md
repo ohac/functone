@@ -623,3 +623,25 @@ Linux systems. macOS outputs are declared but are not built in this Linux
 verification run. `nix flake check` includes the package build and its CLI
 tests. Project rendering remains a native CLI feature; packaging does not add
 WASI/browser execution or run the deferred Allocation Verification.
+
+### Practical music production example
+
+The [`P0 jazz demo`](examples/early_cli/jazz_demo_project.json) is an original
+16-bar AABA Project using GM piano, jazz guitar, acoustic bass, kick, snare,
+closed hi-hat, stereo Mix, and small-room reverb. Render it with the packaged
+CLI:
+
+```sh
+nix build .#functone
+./result/bin/functone project render \
+  examples/early_cli/jazz_demo_project.json \
+  --graph main --output audio -o /tmp/functone-jazz-demo.wav
+./result/bin/functone info /tmp/functone-jazz-demo.wav --json
+```
+
+The P0 trial record documents the composition, tested commands, WAV statistics,
+current render limits, and suggested E4 improvements in
+[`docs/P0_PRACTICAL_TRIAL.md`](docs/P0_PRACTICAL_TRIAL.md). The requested
+32-bar version exceeded the current aggregate Voice Graph render limit; the
+checked-in example is 16 bars. GM percussion selection is fixed per Voice
+Graph, so each drum sound uses its own Sequence Renderer.
