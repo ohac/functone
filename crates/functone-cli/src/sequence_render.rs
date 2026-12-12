@@ -6,7 +6,7 @@ use functone_core::{
 };
 use functone_dsp::{
     AudioGraph, AudioOp, ControlPoint, ControlSignal, Envelope, GraphError, HarmonicStackSpec,
-    Interpolation, Reproducibility, SineSpec, control_gain, mix,
+    Interpolation, SineSpec, control_gain, mix,
     presets::{ALL_EFFECT_PRESETS, ALL_SOURCE_PRESETS},
 };
 use functone_project::{
@@ -21,10 +21,7 @@ use functone_project::{
         read_early_sequence_composition_project,
     },
 };
-use functone_seq::{
-    BeatDuration, BeatPosition, Bpm, NoteEvent, NoteSequence, Pitch, Rational, RenderedVoice,
-    TempoMap, Tuning,
-};
+use functone_seq::{BeatDuration, BeatPosition, Bpm, Rational, TempoMap, Tuning};
 
 #[derive(Debug, Clone)]
 pub(crate) struct PreflightSummary {
@@ -46,6 +43,31 @@ struct CompositionEstimate {
     output_channels: usize,
     intermediate_channel_frames: u64,
     harmonic_partial_frames: u64,
+}
+
+#[derive(Clone, Copy)]
+enum PlannedPitch {
+    FrequencyHz(f64),
+    GmPercussion(u8),
+}
+
+#[derive(Clone, Copy)]
+struct ProjectScheduledNote {
+    start_frame: FramePosition,
+    note_end_frame: FramePosition,
+    gate_end_frame: FramePosition,
+    pitch: PlannedPitch,
+    amplitude: f64,
+}
+
+impl ProjectScheduledNote {
+    fn note_duration_frames(self) -> FrameCount {
+        FrameCount::new((self.note_end_frame.get() as i128 - self.start_frame.get() as i128) as u64)
+    }
+
+    fn gate_duration_frames(self) -> FrameCount {
+        FrameCount::new((self.gate_end_frame.get() as i128 - self.start_frame.get() as i128) as u64)
+    }
 }
 
 /// Validate the renderable Early CLI subset and compute bounded render-plan
@@ -108,7 +130,13 @@ pub(crate) fn validate_project(
                 limits.expanded_notes
             ));
         }
-        let sequence = lower_sequence(&expanded, renderer.amplitude_scale.get())?;
+        let plans = plan_project_sequence(
+            &expanded,
+            renderer.amplitude_scale.get(),
+            &tempo,
+            &tuning,
+            rate,
+        )?;
         let logical_frames = tempo
             .frames_between(BeatPosition::zero(), BeatPosition::new(authored.length))
             .map_err(|error| format!("Sequence length conversion failed: {error:?}"))?
@@ -119,9 +147,6 @@ pub(crate) fn validate_project(
                 limits.output_frames
             ));
         }
-        let plans = sequence
-            .plan(&tempo, &tuning)
-            .map_err(|error| format!("Sequence planning failed: {error:?}"))?;
         preflight(
             &plans,
             renderer.envelope,
@@ -137,14 +162,16 @@ pub(crate) fn validate_project(
         let harmonic_partials = voice_harmonic_partials(voice_graph)?;
         let mut part_end = logical_frames;
         for plan in &plans {
-            if !plan.frequency_hz.is_finite()
-                || plan.frequency_hz <= 0.0
-                || plan.frequency_hz >= f64::from(rate.get()) / 2.0
-            {
-                return Err(format!(
-                    "resolved Note frequency {} Hz is outside the supported range",
-                    plan.frequency_hz
-                ));
+            validate_pitch_voice_compatibility(plan, voice_graph)?;
+            if let PlannedPitch::FrequencyHz(frequency) = plan.pitch {
+                if !frequency.is_finite()
+                    || frequency <= 0.0
+                    || frequency >= f64::from(rate.get()) / 2.0
+                {
+                    return Err(format!(
+                        "resolved Note frequency {frequency} Hz is outside the supported range"
+                    ));
+                }
             }
             let gate = plan.gate_duration_frames().get();
             if gate == 0 {
@@ -319,7 +346,13 @@ pub(crate) fn render_project(
                 limits.expanded_notes
             ));
         }
-        let sequence = lower_sequence(&expanded, renderer.amplitude_scale.get())?;
+        let plans = plan_project_sequence(
+            &expanded,
+            renderer.amplitude_scale.get(),
+            &tempo,
+            &tuning,
+            rate,
+        )?;
         let logical_frames = tempo
             .frames_between(BeatPosition::zero(), BeatPosition::new(authored.length))
             .map_err(|error| format!("Sequence length conversion failed: {error:?}"))?
@@ -330,9 +363,6 @@ pub(crate) fn render_project(
                 limits.output_frames, renderer.sequence
             ));
         }
-        let plans = sequence
-            .plan(&tempo, &tuning)
-            .map_err(|error| format!("Sequence planning failed: {error:?}"))?;
         let part_end = plans.iter().try_fold(logical_frames, |end, plan| {
             let voice_frames = plan
                 .gate_duration_frames()
@@ -360,6 +390,9 @@ pub(crate) fn render_project(
             .ok_or_else(|| format!("Voice Graph `{}` is missing", renderer.voice_graph))?;
         let harmonic_partials = voice_harmonic_partials(voice_graph)?;
         preflight(&plans, renderer.envelope, voice_graph.nodes.len(), limits)?;
+        for plan in &plans {
+            validate_pitch_voice_compatibility(plan, voice_graph)?;
+        }
         for plan in &plans {
             let frames = plan
                 .gate_duration_frames()
@@ -394,88 +427,98 @@ pub(crate) fn render_project(
                 ));
             }
         }
-        let rendered = sequence
-            .render_with(&tempo, &tuning, 1, |plan| {
-                if !plan.frequency_hz.is_finite()
-                    || plan.frequency_hz <= 0.0
-                    || plan.frequency_hz >= f64::from(rate.get()) / 2.0
+        let mut positioned = Vec::with_capacity(plans.len());
+        for plan in &plans {
+            if let PlannedPitch::FrequencyHz(frequency) = plan.pitch {
+                if !frequency.is_finite()
+                    || frequency <= 0.0
+                    || frequency >= f64::from(rate.get()) / 2.0
                 {
                     return Err(format!(
-                        "resolved Note frequency {} Hz is outside the supported range",
-                        plan.frequency_hz
+                        "resolved Note frequency {frequency} Hz is outside the supported range"
                     ));
                 }
-                let gate_frames = plan.gate_duration_frames().get();
-                if gate_frames == 0 {
-                    return Err("Note Gate rounds to zero sample frames at this tempo".to_owned());
-                }
-                let voice_frames = gate_frames
-                    .checked_add(renderer.envelope.map_or(0, |value| value.release_frames))
-                    .and_then(|frames| frames.checked_add(u64::from(renderer.envelope.is_some())))
-                    .ok_or_else(|| "Voice envelope frame count overflow".to_owned())?;
-                let audio = render_voice_graph(
-                    voice_graph,
-                    &renderer.voice_arguments,
-                    renderer.voice_output.as_str(),
-                    &plan,
-                    rate,
-                    gate_frames,
-                    voice_frames,
-                    renderer.envelope,
-                    false,
-                    limits,
-                )?
-                .ok_or_else(|| "Voice Graph produced no rendered audio".to_owned())?;
-                let audio_start = audio.start();
-                let audio = if let Some(envelope) = renderer.envelope {
-                    let gate_end = i64::try_from(gate_frames)
-                        .map_err(|_| "Voice Gate exceeds the frame coordinate range".to_owned())?;
-                    let attack_end = i64::try_from(envelope.attack_frames).map_err(|_| {
-                        "Envelope Attack exceeds the frame coordinate range".to_owned()
-                    })?;
-                    let release_end = gate_end
-                        .checked_add(i64::try_from(envelope.release_frames).map_err(|_| {
-                            "Envelope Release exceeds the frame coordinate range".to_owned()
-                        })?)
-                        .ok_or_else(|| "Envelope Release frame position overflow".to_owned())?;
-                    let mut points = vec![ControlPoint {
-                        position: FramePosition::new(0),
-                        value: 0.0,
-                        interpolation: Interpolation::Linear,
-                    }];
+            }
+            let gate_frames = plan.gate_duration_frames().get();
+            if gate_frames == 0 {
+                return Err("Note Gate rounds to zero sample frames at this tempo".to_owned());
+            }
+            let voice_frames = gate_frames
+                .checked_add(renderer.envelope.map_or(0, |value| value.release_frames))
+                .and_then(|frames| frames.checked_add(u64::from(renderer.envelope.is_some())))
+                .ok_or_else(|| "Voice envelope frame count overflow".to_owned())?;
+            let audio = render_voice_graph(
+                voice_graph,
+                &renderer.voice_arguments,
+                renderer.voice_output.as_str(),
+                plan,
+                rate,
+                gate_frames,
+                voice_frames,
+                renderer.envelope,
+                false,
+                limits,
+            )?
+            .ok_or_else(|| "Voice Graph produced no rendered audio".to_owned())?;
+            let audio_start = audio.start();
+            let audio = if let Some(envelope) = renderer.envelope {
+                let gate_end = i64::try_from(gate_frames)
+                    .map_err(|_| "Voice Gate exceeds the frame coordinate range".to_owned())?;
+                let attack_end = i64::try_from(envelope.attack_frames)
+                    .map_err(|_| "Envelope Attack exceeds the frame coordinate range".to_owned())?;
+                let release_end = gate_end
+                    .checked_add(i64::try_from(envelope.release_frames).map_err(|_| {
+                        "Envelope Release exceeds the frame coordinate range".to_owned()
+                    })?)
+                    .ok_or_else(|| "Envelope Release frame position overflow".to_owned())?;
+                let mut points = vec![ControlPoint {
+                    position: FramePosition::new(0),
+                    value: 0.0,
+                    interpolation: Interpolation::Linear,
+                }];
+                points.push(ControlPoint {
+                    position: FramePosition::new(attack_end),
+                    value: 1.0,
+                    interpolation: Interpolation::Linear,
+                });
+                if attack_end < gate_end {
                     points.push(ControlPoint {
-                        position: FramePosition::new(attack_end),
+                        position: FramePosition::new(gate_end),
                         value: 1.0,
                         interpolation: Interpolation::Linear,
                     });
-                    if attack_end < gate_end {
-                        points.push(ControlPoint {
-                            position: FramePosition::new(gate_end),
-                            value: 1.0,
-                            interpolation: Interpolation::Linear,
-                        });
-                    }
-                    points.push(ControlPoint {
-                        position: FramePosition::new(release_end),
-                        value: 0.0,
-                        interpolation: Interpolation::Linear,
-                    });
-                    let curve = Envelope::new(points)
-                        .map_err(|error| format!("could not construct Note Envelope: {error:?}"))?;
-                    let control = ControlSignal::curve(curve);
-                    control_gain(audio.buffer(), audio.start(), &control)
-                        .map_err(|error| format!("Note Envelope application failed: {error:?}"))?
-                } else {
-                    audio.buffer().clone()
-                };
-                Ok::<_, String>(RenderedVoice {
-                    audio: PositionedAudio::new(audio_start, audio).ok_or_else(|| {
-                        "Voice Graph exceeds the frame coordinate range".to_owned()
-                    })?,
-                    reproducibility: Reproducibility::Pure,
-                })
-            })
-            .map_err(|error| format!("Sequence render failed: {error:?}"))?;
+                }
+                points.push(ControlPoint {
+                    position: FramePosition::new(release_end),
+                    value: 0.0,
+                    interpolation: Interpolation::Linear,
+                });
+                let curve = Envelope::new(points)
+                    .map_err(|error| format!("could not construct Note Envelope: {error:?}"))?;
+                let control = ControlSignal::curve(curve);
+                control_gain(audio.buffer(), audio.start(), &control)
+                    .map_err(|error| format!("Note Envelope application failed: {error:?}"))?
+            } else {
+                audio.buffer().clone()
+            };
+            if audio.channel_count() != 1 {
+                return Err("Sequence Voice output must be mono".into());
+            }
+            let absolute_start = plan.start_frame.get() as i128 + audio_start.get() as i128;
+            let absolute_start = i64::try_from(absolute_start)
+                .map_err(|_| "Voice Graph exceeds the frame coordinate range".to_owned())?;
+            positioned.push(
+                PositionedAudio::new(FramePosition::new(absolute_start), audio)
+                    .ok_or_else(|| "Voice Graph exceeds the frame coordinate range".to_owned())?,
+            );
+        }
+        let columns = positioned.len();
+        let mut matrix = vec![vec![Sample::SILENCE; columns]; 1];
+        for column in 0..columns {
+            matrix[0][column] = Sample::ONE;
+        }
+        let rendered_audio = mix(&positioned, &matrix)
+            .map_err(|error| format!("Sequence render mix failed: {error:?}"))?;
         let logical_frames = usize::try_from(logical_frames)
             .map_err(|_| "Sequence length exceeds the supported host range".to_owned())?;
         let logical_silence = PositionedAudio::new(
@@ -485,7 +528,7 @@ pub(crate) fn render_project(
         )
         .ok_or_else(|| "Sequence extent exceeds the frame coordinate range".to_owned())?;
         let padded = mix(
-            &[rendered.audio.clone(), logical_silence],
+            &[rendered_audio, logical_silence],
             &[vec![Sample::ONE, Sample::ONE]],
         )
         .map_err(|error| format!("Sequence extent mix failed: {error:?}"))?;
@@ -596,6 +639,15 @@ fn expand_sequence(
                         .ok_or("Sequence transpose overflow")?,
                 ),
                 ProjectPitch::Hertz(hz) => ProjectPitch::Hertz(hz),
+                ProjectPitch::GmPercussion(number) => {
+                    if transform.transpose != 0 {
+                        return Err(format!(
+                            "GM percussion Note `{}` cannot have a non-zero Sequence transpose",
+                            note.id
+                        ));
+                    }
+                    ProjectPitch::GmPercussion(number)
+                }
             };
             let mut amplitude = note.amplitude.get();
             for scale in amplitude_scales.iter().rev() {
@@ -1024,7 +1076,7 @@ fn render_voice_graph(
     definition: &GraphDefinition,
     arguments: &std::collections::BTreeMap<ParameterId, StaticBinding>,
     output_id: &str,
-    plan: &functone_seq::ScheduledNote,
+    plan: &ProjectScheduledNote,
     rate: SampleRate,
     gate_frames: u64,
     voice_frames: u64,
@@ -1409,6 +1461,11 @@ fn render_voice_graph(
                 let note = voice_u32(node, "note_number", &values, plan)?.ok_or_else(|| {
                     format!("GM Percussion Node `{project_id}` requires note_number")
                 })?;
+                if !(35..=81).contains(&note) {
+                    return Err(format!(
+                        "GM Percussion Node `{project_id}` note_number must be between 35 and 81"
+                    ));
+                }
                 let velocity =
                     voice_f64(node, "velocity", &values, plan)?.unwrap_or(plan.amplitude);
                 if !(0.0..=1.0).contains(&velocity) || !velocity.is_finite() {
@@ -1564,7 +1621,7 @@ fn render_voice_graph(
 
 fn resolve_note_binding(
     binding: &StaticBinding,
-    plan: &functone_seq::ScheduledNote,
+    plan: &ProjectScheduledNote,
 ) -> Result<TypedLiteral, String> {
     match binding {
         StaticBinding::Literal(LiteralValue::Typed(value)) => Ok(value.clone()),
@@ -1578,18 +1635,26 @@ fn resolve_note_binding(
     }
 }
 
-fn note_field_value(
-    field: NoteField,
-    plan: &functone_seq::ScheduledNote,
-) -> Result<TypedLiteral, String> {
+fn note_field_value(field: NoteField, plan: &ProjectScheduledNote) -> Result<TypedLiteral, String> {
     match field {
-        NoteField::FrequencyHz => finite_f64(plan.frequency_hz, "Note frequency"),
+        NoteField::FrequencyHz => match plan.pitch {
+            PlannedPitch::FrequencyHz(frequency) => finite_f64(frequency, "Note frequency"),
+            PlannedPitch::GmPercussion(_) => {
+                Err("Note Field `frequency_hz` is unavailable for a GM percussion Note".into())
+            }
+        },
         NoteField::Amplitude => finite_f64(plan.amplitude, "Note amplitude"),
         NoteField::DurationFrames => {
             Ok(TypedLiteral::FrameCount(plan.note_duration_frames().get()))
         }
         NoteField::GateFrames => Ok(TypedLiteral::FrameCount(plan.gate_duration_frames().get())),
         NoteField::StartFrame => Ok(TypedLiteral::FramePosition(plan.start_frame.get())),
+        NoteField::GmPercussionNoteNumber => match plan.pitch {
+            PlannedPitch::GmPercussion(number) => Ok(TypedLiteral::U32(u32::from(number))),
+            PlannedPitch::FrequencyHz(_) => {
+                Err("Note Field `gm_percussion_note_number` requires a GM percussion Note".into())
+            }
+        },
     }
 }
 
@@ -1603,7 +1668,7 @@ fn voice_value<'a>(
     node: &'a functone_project::model::PrimitiveNodeDefinition,
     name: &str,
     values: &'a std::collections::BTreeMap<ParameterId, TypedLiteral>,
-    plan: &'a functone_seq::ScheduledNote,
+    plan: &'a ProjectScheduledNote,
 ) -> Result<Option<TypedLiteral>, String> {
     let Some(binding) = node.parameters.get(name) else {
         return Ok(None);
@@ -1625,7 +1690,7 @@ fn voice_f64(
     node: &functone_project::model::PrimitiveNodeDefinition,
     name: &str,
     values: &std::collections::BTreeMap<ParameterId, TypedLiteral>,
-    plan: &functone_seq::ScheduledNote,
+    plan: &ProjectScheduledNote,
 ) -> Result<Option<f64>, String> {
     match voice_value(node, name, values, plan)? {
         Some(TypedLiteral::F64(value)) => Ok(Some(value.get())),
@@ -1637,7 +1702,7 @@ fn voice_f64(
 fn voice_frames_parameter(
     node: &functone_project::model::PrimitiveNodeDefinition,
     values: &std::collections::BTreeMap<ParameterId, TypedLiteral>,
-    plan: &functone_seq::ScheduledNote,
+    plan: &ProjectScheduledNote,
 ) -> Result<Option<u64>, String> {
     match voice_value(node, "frames", values, plan)? {
         Some(TypedLiteral::FrameCount(value)) => Ok(Some(value)),
@@ -1650,7 +1715,7 @@ fn voice_u32(
     node: &functone_project::model::PrimitiveNodeDefinition,
     name: &str,
     values: &std::collections::BTreeMap<ParameterId, TypedLiteral>,
-    plan: &functone_seq::ScheduledNote,
+    plan: &ProjectScheduledNote,
 ) -> Result<Option<u32>, String> {
     match voice_value(node, name, values, plan)? {
         Some(TypedLiteral::U32(value)) => Ok(Some(value)),
@@ -1784,19 +1849,35 @@ fn lower_tuning(definition: &functone_project::model::TuningDefinition) -> Resul
     .map_err(|error| format!("Tuning conversion failed: {error:?}"))
 }
 
-fn lower_sequence(
+fn plan_project_sequence(
     authored: &[functone_project::model::NoteEvent],
     amplitude_scale: f64,
-) -> Result<NoteSequence, String> {
+    tempo: &TempoMap,
+    tuning: &Tuning,
+    rate: SampleRate,
+) -> Result<Vec<ProjectScheduledNote>, String> {
     if !amplitude_scale.is_finite() {
         return Err("Sequence Renderer amplitude_scale must be finite".into());
     }
-    let events = authored
+    authored
         .iter()
         .map(|note| {
             let pitch = match note.pitch {
-                ProjectPitch::Degree(degree) => Pitch::ScaleDegree(degree),
-                ProjectPitch::Hertz(hertz) => Pitch::Hertz(hertz.get()),
+                ProjectPitch::Degree(degree) => PlannedPitch::FrequencyHz(
+                    tuning
+                        .frequency_for_degree(degree)
+                        .map_err(|error| format!("Sequence planning failed: {error:?}"))?,
+                ),
+                ProjectPitch::Hertz(hertz) => PlannedPitch::FrequencyHz(hertz.get()),
+                ProjectPitch::GmPercussion(number) => {
+                    if !(35..=81).contains(&number) {
+                        return Err(format!(
+                            "Note `{}` GM percussion note number must be between 35 and 81",
+                            note.id
+                        ));
+                    }
+                    PlannedPitch::GmPercussion(number)
+                }
             };
             let amplitude = note.amplitude.get() * amplitude_scale;
             if !amplitude.is_finite() {
@@ -1805,24 +1886,49 @@ fn lower_sequence(
                     note.id
                 ));
             }
-            NoteEvent::new(
-                BeatPosition::new(note.start),
-                BeatDuration::new(note.duration).map_err(|error| {
-                    format!("Note `{}` duration is invalid: {error:?}", note.id)
-                })?,
-                BeatDuration::new(note.gate)
-                    .map_err(|error| format!("Note `{}` gate is invalid: {error:?}", note.id))?,
+            let start = BeatPosition::new(note.start);
+            let duration = BeatDuration::new(note.duration)
+                .map_err(|error| format!("Note `{}` duration is invalid: {error:?}", note.id))?;
+            let gate = BeatDuration::new(note.gate)
+                .map_err(|error| format!("Note `{}` gate is invalid: {error:?}", note.id))?;
+            if gate.rational().cmp_checked(duration.rational()).is_gt() {
+                return Err(format!("Note `{}` Gate exceeds Duration", note.id));
+            }
+            let note_end = start
+                .checked_add(duration)
+                .map_err(|error| format!("Note `{}` end position is invalid: {error:?}", note.id))?;
+            let gate_end = start
+                .checked_add(gate)
+                .map_err(|error| format!("Note `{}` Gate end is invalid: {error:?}", note.id))?;
+            let start_frame = tempo
+                .frame_at(start)
+                .map_err(|error| format!("Sequence planning failed: {error:?}"))?;
+            let note_end_frame = tempo
+                .frame_at(note_end)
+                .map_err(|error| format!("Sequence planning failed: {error:?}"))?;
+            let gate_end_frame = tempo
+                .frame_at(gate_end)
+                .map_err(|error| format!("Sequence planning failed: {error:?}"))?;
+            let gate_frames = gate_end_frame.get() as i128 - start_frame.get() as i128;
+            if gate_frames < 0 || gate_frames > u64::MAX as i128 {
+                return Err(format!("Note `{}` Gate frame range is invalid", note.id));
+            }
+            if matches!(pitch, PlannedPitch::FrequencyHz(frequency) if frequency >= f64::from(rate.get()) / 2.0) {
+                return Err(format!("Note `{}` frequency is at or above Nyquist", note.id));
+            }
+            Ok(ProjectScheduledNote {
+                start_frame,
+                note_end_frame,
+                gate_end_frame,
                 pitch,
                 amplitude,
-            )
-            .map_err(|error| format!("Note `{}` is invalid: {error:?}", note.id))
+            })
         })
-        .collect::<Result<Vec<_>, _>>()?;
-    Ok(NoteSequence::new(events))
+        .collect()
 }
 
 fn preflight(
-    plans: &[functone_seq::ScheduledNote],
+    plans: &[ProjectScheduledNote],
     envelope: Option<EarlySequenceEnvelope>,
     voice_node_count: usize,
     limits: &ResourceLimits,
@@ -1909,6 +2015,37 @@ fn preflight(
                 ));
             }
         }
+    }
+    Ok(())
+}
+
+fn validate_pitch_voice_compatibility(
+    plan: &ProjectScheduledNote,
+    graph: &GraphDefinition,
+) -> Result<(), String> {
+    let PlannedPitch::GmPercussion(number) = plan.pitch else {
+        return Ok(());
+    };
+    if !(35..=81).contains(&number) {
+        return Err("GM percussion note number must be between 35 and 81".into());
+    }
+    let mut has_percussion = false;
+    for (id, definition) in &graph.nodes {
+        let NodeDefinition::Primitive(node) = definition else {
+            continue;
+        };
+        match node.operation.as_str() {
+            "gm_percussion" => has_percussion = true,
+            "sine" | "harmonic_stack" | "source_preset" | "gm_instrument" => {
+                return Err(format!(
+                    "GM percussion Note cannot be rendered by frequency-based Voice Node `{id}`"
+                ));
+            }
+            _ => {}
+        }
+    }
+    if !has_percussion {
+        return Err("GM percussion Note requires a GM Percussion Voice Node".into());
     }
     Ok(())
 }

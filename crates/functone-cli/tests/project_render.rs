@@ -38,6 +38,8 @@ const TWINKLE_GM_NYLON_FIXTURE: &str =
     include_str!("../../../examples/early_cli/twinkle_gm_nylon_project.json");
 const GM_PERCUSSION_FIXTURE: &str =
     include_str!("../../../examples/early_cli/gm_percussion_project.json");
+const GM_PERCUSSION_SEQUENCE_FIXTURE: &str =
+    include_str!("../../../examples/early_cli/gm_percussion_sequence_project.json");
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 
 fn paths() -> (PathBuf, PathBuf) {
@@ -295,6 +297,78 @@ fn gm_percussion_project_operation_generates_pcm24_wav() {
             .iter()
             .any(|sample| *sample != Sample::from_raw(0))
     );
+}
+
+#[test]
+fn sequence_renderer_selects_all_gm_percussion_notes_and_preserves_transform_contracts() {
+    let baseline = render_contents(GM_PERCUSSION_SEQUENCE_FIXTURE);
+    let info = inspect_wav(&baseline).unwrap();
+    assert_eq!(info.sample_rate, SampleRate::new(48_000).unwrap());
+    assert_eq!(info.channels, 1);
+    assert_eq!(info.frames, 96_000);
+    assert_eq!(info.format, PcmFormat::Pcm24);
+    let (audio, _, _) = decode_wav(&baseline).unwrap();
+    assert!(
+        audio
+            .channel(0)
+            .unwrap()
+            .iter()
+            .any(|sample| *sample != Sample::SILENCE)
+    );
+    assert_eq!(render_contents(GM_PERCUSSION_SEQUENCE_FIXTURE), baseline);
+
+    // Each Catalog entry is selected by a real Sequence Voice render.
+    for number in 35..=81 {
+        let project = GM_PERCUSSION_SEQUENCE_FIXTURE.replace(
+            "\"kind\": \"gm_percussion\", \"value\": 36",
+            &format!("\"kind\": \"gm_percussion\", \"value\": {number}"),
+        );
+        let rendered = render_contents(&project);
+        assert_eq!(inspect_wav(&rendered).unwrap().frames, 96_000, "{number}");
+    }
+
+    let zero_transpose = GM_PERCUSSION_SEQUENCE_FIXTURE
+        .replace("\"repeat\": 2 }", "\"repeat\": 2, \"transpose\": \"0\" }");
+    assert_eq!(render_contents(&zero_transpose), baseline);
+    let nonzero_transpose = GM_PERCUSSION_SEQUENCE_FIXTURE
+        .replace("\"repeat\": 2 }", "\"repeat\": 2, \"transpose\": \"1\" }");
+    let (failed, _) = run_invalid(&nonzero_transpose);
+    assert!(!failed.status.success());
+
+    let changed_velocity =
+        GM_PERCUSSION_SEQUENCE_FIXTURE.replace("\"amplitude\": 0.9", "\"amplitude\": 0.25");
+    assert_ne!(render_contents(&changed_velocity), baseline);
+    let changed_id =
+        GM_PERCUSSION_SEQUENCE_FIXTURE.replace("\"id\": \"kick\"", "\"id\": \"renamed_kick\"");
+    assert_eq!(render_contents(&changed_id), baseline);
+
+    for invalid in [
+        GM_PERCUSSION_SEQUENCE_FIXTURE.replace(
+            "\"kind\": \"gm_percussion\", \"value\": 36",
+            "\"kind\": \"gm_percussion\", \"value\": 82",
+        ),
+        GM_PERCUSSION_SEQUENCE_FIXTURE.replace(
+            "\"field\": \"gm_percussion_note_number\"",
+            "\"field\": \"gate_frames\"",
+        ),
+        GM_PERCUSSION_SEQUENCE_FIXTURE.replace(
+            "\"kind\": \"gm_percussion\", \"value\": 36",
+            "\"kind\": \"hertz\", \"value\": 440.0",
+        ),
+        GM_PERCUSSION_SEQUENCE_FIXTURE.replace("\"repeat\": 2 }", "\"repeat\": 512 }"),
+    ] {
+        let (failed, retained) = run_invalid(&invalid);
+        assert!(!failed.status.success());
+        assert_eq!(retained, b"existing-output-must-survive");
+    }
+
+    let frequency_voice_for_drum = TWINKLE_GM_NYLON_FIXTURE.replace(
+        "\"pitch\": {\n            \"kind\": \"degree\",\n            \"value\": \"60\"\n          }",
+        "\"pitch\": {\n            \"kind\": \"gm_percussion\",\n            \"value\": 38\n          }",
+    );
+    let (failed, retained) = run_invalid(&frequency_voice_for_drum);
+    assert!(!failed.status.success());
+    assert_eq!(retained, b"existing-output-must-survive");
 }
 
 #[test]

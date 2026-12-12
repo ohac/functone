@@ -513,14 +513,32 @@ Project Operations are `gm_instrument`, `gm_percussion`, `source_preset`, and
 `effect_preset`. GM instrument uses `program_number` (u32 1–128),
 `frequency_hz`, `velocity` (normalized [0,1]), and `frames`; a Voice may omit
 velocity to use Note amplitude as velocity. The program selection is a
-literal. GM percussion uses fixed literal `note_number` (u32 35–81), velocity,
-and frames; drum selection is independent of Note pitch and does not imply
-MIDI Channel 10. Source presets use a stable `preset_id`, frequency, and
+literal. Direct Graph use of GM percussion retains fixed literal
+`note_number` (u32 35–81), velocity, and frames. MP1 also supports a GM
+percussion `Pitch` in Sequence Notes, encoded as
+`{"kind":"gm_percussion","value":38}`. In a Sequence Voice Graph,
+`gm_percussion.note_number` may bind to the typed
+`gm_percussion_note_number` NoteField; the same Voice Graph can therefore
+render a mixed kit. This Pitch is a Catalog note number, not a frequency or
+Tuning degree; a nonzero Sequence Instance transpose is rejected. Zero
+transpose and existing fixed literal selections remain valid. The
+`gm_percussion_sequence_project.json` fixture demonstrates concurrent kick,
+snare, and hi-hat hits, Velocity from Note amplitude, and a repeated Sequence
+Instance. Drum selection does not imply MIDI Channel 10. Source presets use a
+stable `preset_id`, frequency, and
 frames. Effect presets use a stable `preset_id`
 and one audio input, except `vocoder_talking_synth`, which requires two
 ordered Audio inputs. Existing typed preset defaults, seed choices, effect
 tail, channel, and length behavior are retained. Preset internals are not
 individually overrideable in this subset.
+
+Render the practical mixed-kit example with:
+
+```sh
+nix run . -- project render \
+  examples/early_cli/gm_percussion_sequence_project.json \
+  --graph main --output audio -o /tmp/functone-drum-kit.wav
+```
 
 GM velocity is normalized intensity, not a universal equivalence between
 Project amplitude and MIDI velocity. Values outside [0,1] are rejected. GM

@@ -2013,12 +2013,16 @@ fn note_fields_have_exact_names_and_round_trip_strictly() {
         (NoteField::DurationFrames, "duration_frames"),
         (NoteField::GateFrames, "gate_frames"),
         (NoteField::StartFrame, "start_frame"),
+        (
+            NoteField::GmPercussionNoteNumber,
+            "gm_percussion_note_number",
+        ),
     ];
     assert_eq!(NoteField::ALL.len(), expected.len());
     assert_eq!(NoteField::ALL, expected.map(|(field, _)| field));
     assert_eq!(
         NoteField::ALL.iter().copied().collect::<HashSet<_>>().len(),
-        5
+        6
     );
 
     for (field, name) in expected {
@@ -2062,6 +2066,7 @@ fn note_fields_have_fixed_semantic_parameter_types() {
         (NoteField::DurationFrames, ParameterType::FrameCount),
         (NoteField::GateFrames, ParameterType::FrameCount),
         (NoteField::StartFrame, ParameterType::FramePosition),
+        (NoteField::GmPercussionNoteNumber, ParameterType::U32),
     ];
 
     for (field, parameter_type) in expected {
@@ -2070,7 +2075,7 @@ fn note_fields_have_fixed_semantic_parameter_types() {
 }
 
 #[test]
-fn note_field_type_mapping_matches_only_five_of_one_hundred_types() {
+fn note_field_type_mapping_matches_only_its_declared_types() {
     let parameter_types = vec![
         ParameterType::Bool,
         ParameterType::I32,
@@ -2099,6 +2104,7 @@ fn note_field_type_mapping_matches_only_five_of_one_hundred_types() {
         (NoteField::DurationFrames, 11),
         (NoteField::GateFrames, 11),
         (NoteField::StartFrame, 12),
+        (NoteField::GmPercussionNoteNumber, 2),
     ];
 
     for (field, accepted_index) in cases {

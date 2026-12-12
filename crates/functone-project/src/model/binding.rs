@@ -201,16 +201,19 @@ pub enum NoteField {
     GateFrames,
     /// Absolute onset on the common frame timeline; type `frame_position`.
     StartFrame,
+    /// GM percussion note number (35 through 81); type `u32`.
+    GmPercussionNoteNumber,
 }
 
 impl NoteField {
     /// All Note Fields in the Project Format vocabulary.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::FrequencyHz,
         Self::Amplitude,
         Self::DurationFrames,
         Self::GateFrames,
         Self::StartFrame,
+        Self::GmPercussionNoteNumber,
     ];
 
     /// Returns the exact Project Format field name.
@@ -221,6 +224,7 @@ impl NoteField {
             Self::DurationFrames => "duration_frames",
             Self::GateFrames => "gate_frames",
             Self::StartFrame => "start_frame",
+            Self::GmPercussionNoteNumber => "gm_percussion_note_number",
         }
     }
 
@@ -233,6 +237,7 @@ impl NoteField {
             Self::FrequencyHz | Self::Amplitude => ParameterType::F64,
             Self::DurationFrames | Self::GateFrames => ParameterType::FrameCount,
             Self::StartFrame => ParameterType::FramePosition,
+            Self::GmPercussionNoteNumber => ParameterType::U32,
         }
     }
 }

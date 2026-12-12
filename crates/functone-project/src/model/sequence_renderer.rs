@@ -61,7 +61,7 @@ impl SequenceRendererMode {
 /// exactly one Signal Binding in this Model; Primitive multiple-input
 /// bindings do not apply here.
 ///
-/// All five [`NoteField`](super::NoteField) variants may be represented as
+/// All six [`NoteField`](super::NoteField) variants may be represented as
 /// direct Argument values, subject to exact destination Parameter Type
 /// matching. In a Constant Input, only `frequency_hz` and `amplitude` are
 /// allowed by Project Format; [`SignalBinding::NoteGate`] is a separate

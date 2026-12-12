@@ -116,6 +116,86 @@ Any future work should preserve deterministic rendering, strict error
 handling, Preflight Validation, and backward compatibility. F-H3G8A-01 stays
 Open, and the deferred H-stage work remains incomplete.
 
+## Music Production roadmap (adopted after MP0)
+
+MP0 Investigation is complete. The AI-assisted 12-track production notes
+remain roadmap inputs: multi-note GM drums, per-parameter Effect Operations,
+Tempo Map/Swing/`amplitude_ramp`, Pan/Gain sugar syntax, and note-name notation.
+Audio statistics and Stereo L/R correlation are already implemented by E4c
+and its follow-up. Preserve deterministic rendering, strict error handling,
+Preflight Validation, and backward compatibility. This roadmap does not
+advance H.3g.8b.2 Step 3 (not started), F-H3G8A-01 (Open), H.3g, H.3, or M5.1
+(incomplete).
+
+| Stage | Scope | Relative size | Status |
+|---|---|---:|---|
+| MP0 | Existing implementation and performance investigation | — | Complete |
+| MP1 | Per-Note GM Drum Kit Integration | M | Complete |
+| MP2a | Biquad / Compressor / Limiter Project Integration | M | Planned |
+| MP2b | Delay / Reverb Project Integration | M | Planned |
+| MP3a | Tempo Map Integration | — | Planned |
+| MP3b | Swing / Note Amplitude Ramp | — | Planned |
+| MP4 | Project Authoring (note names, Pan/Gain syntax, machine-readable catalogs) | M | Planned |
+| MP5 | Rendering Efficiency | M (provisional) | Deferred |
+
+MP2 is estimated L overall; MP3 is estimated M overall. MP5 is not advanced
+before MP2–MP4. MP0 Release measurements on NixOS 26.11, Linux 6.18.64,
+x86_64, AMD Ryzen 9 5900X (12 cores / 24 threads), 62 GiB RAM, at commit
+`9a2ebee89cd41c2a5ce3ca904c0b44c7e7439c97`, used the Nix Release CLI and
+large Resource Profile. The 16-bar Jazz Project SHA-256 was
+`84b96363b2ad9f6b6554878be9fe03f323db9767dae520e7488749ecd367a2f5`; it
+rendered 1,536,000 frames
+in 7.375 s wall time (max RSS 138,604 KiB; WAV SHA-256
+`03f768d786275580ec9bc3371e998f86cc3af89fcabc300a6f4a0dd6aef3ce56`). The
+32-bar Project SHA-256 was
+`39ea2c53b1f7aef1bd205085f5c357102d80c209c9cd4d4beb3e2a3f6fb24ad0`; it
+rendered 3,072,000 frames in 18.242 s (272,952 KiB; WAV SHA-256
+`4f84198c26700403da0e654e787327372d0ff4968e82f800ed06a25fe0b47fb3`). A
+temporary 96-bar variant rendered 9,216,000 frames in 98.387 s (724,868 KiB;
+Project SHA-256 `cbf41224402427e8cf4232739d26330405e03a9be381bee763a83cdc0e3af4ec`,
+WAV SHA-256 `488fbaa7fa7369965bef6cbc3afa9f621db6d8bb7aed5eb9441d731f2f743bf9`).
+The growth is recorded as an observation and future investigation target; it
+does not establish a cause or performance regression. Historical E4b 96-bar
+conditions were not fully captured, and the E4c attempt stopped after more
+than eight minutes while a background process was active. These runs are not
+comparable enough to infer a regression.
+
+MP1's post-change 32-bar Release render used the same fixture, Nix package,
+machine, and large profile: 3,072,000 frames in 18.227 s wall time (17.875 s
+user, 0.202 s system), with the same WAV SHA-256 as MP0. This single repeat
+does not include a new max-RSS measurement and is a sanity comparison, not a
+performance study. A standard-profile attempt was rejected by the existing
+16,000,000 cumulative voice-node-frame limit before rendering, as expected.
+
+MP1 adds Project `Pitch` variant `{"kind":"gm_percussion","value":38}` and
+the typed `gm_percussion_note_number: u32` NoteField for a Sequence Voice's
+`gm_percussion.note_number`. Existing fixed literal note numbers remain
+supported. GM percussion numbers select Catalog entries 35–81 and never use
+the Project Tuning. Nonzero Sequence transpose is rejected; zero is allowed.
+The Early CLI still validates and renders through its existing bounded Reader,
+per-Note Voice lowering, Preflight and AudioGraph path; this does not implement
+the complete Project Reader/Validator or make every DSP Operation Project
+available. See the `gm_percussion_sequence_project.json` practical fixture.
+The fixture renders a 48 kHz mono PCM24, 96,000-frame output; its measured
+peak is approximately full scale, RMS is `0.1380`, and its output WAV SHA-256
+is `5fe1fa7e31640b0417b8de434823e6731b1a105ecb42a85cc509eda4f0c15b58`.
+The Sequence Voice path was exercised for all 47 numbers, same-input output
+was byte-identical, changing Velocity changed output, changing Note ID did not,
+and invalid number/type/transpose paths failed before replacing an existing
+output. Workspace tests, fmt, Clippy, portable WASM checks, and WASI smoke
+execution passed for MP1.
+
+MP2a and MP2b reuse existing DSP operations, typed presets, AudioGraph and
+Preflight, adding only the Project parameter forms and lowering needed for
+selected Operations. They do not imply an all-operation rollout. MP3a reuses
+Rational musical time and Runtime TempoMap; MP3b reuses Sequence Instance
+transforms and Control curves where compatible. MP4 lowers authoring sugar to
+existing pitch/tuning and Mix Matrix/Gain semantics; Pan Law and mono pan vs
+stereo balance need an explicit contract. MP5 remains a provisional efficiency
+phase; profiling first, optimization only with evidence. Detailed acceptance
+conditions and open design questions remain to be set before those stages are
+implemented.
+
 ### Reclassification of the former H/M5 plan
 
 - Completed H.1, H.2, and completed H.3 model increments remain completed as

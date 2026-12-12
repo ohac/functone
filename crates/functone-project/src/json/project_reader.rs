@@ -1306,6 +1306,22 @@ fn read_early_pitch(
             }
             Ok(Pitch::Hertz(frequency))
         }
+        "gm_percussion" => {
+            let number = u32_number(document, value, &format!("{path}.value"))?;
+            let number = u8::try_from(number).map_err(|_| {
+                EarlyProjectReadError::new(
+                    &format!("{path}.value"),
+                    "GM percussion note number must be between 35 and 81",
+                )
+            })?;
+            if !(35..=81).contains(&number) {
+                return Err(EarlyProjectReadError::new(
+                    &format!("{path}.value"),
+                    "GM percussion note number must be between 35 and 81",
+                ));
+            }
+            Ok(Pitch::GmPercussion(number))
+        }
         other => Err(EarlyProjectReadError::new(
             &format!("{path}.kind"),
             format!("unsupported Pitch kind `{other}`"),
@@ -2539,7 +2555,8 @@ fn read_early_parameter(
             || (operation == "source_preset" && !matches!(parameter, "frequency_hz" | "frames"))
             || (operation == "gm_instrument"
                 && !matches!(parameter, "frequency_hz" | "velocity" | "frames"))
-            || (operation == "gm_percussion" && !matches!(parameter, "velocity" | "frames"))
+            || (operation == "gm_percussion"
+                && !matches!(parameter, "note_number" | "velocity" | "frames"))
             || operation == "effect_preset"
         {
             return Err(EarlyProjectReadError::new(
@@ -2566,7 +2583,8 @@ fn read_early_parameter(
             || (operation == "source_preset" && !matches!(parameter, "frequency_hz" | "frames"))
             || (operation == "gm_instrument"
                 && !matches!(parameter, "frequency_hz" | "velocity" | "frames"))
-            || (operation == "gm_percussion" && !matches!(parameter, "velocity" | "frames"))
+            || (operation == "gm_percussion"
+                && !matches!(parameter, "note_number" | "velocity" | "frames"))
             || operation == "effect_preset"
         {
             return Err(EarlyProjectReadError::new(

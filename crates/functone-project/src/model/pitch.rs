@@ -21,18 +21,24 @@
 use crate::types::{FiniteF64, Rational};
 use core::cmp::Ordering;
 
-/// A Project pitch, retaining whether it was authored as a scale degree or
-/// an absolute frequency.
+/// A Project pitch, retaining whether it was authored as a scale degree, an
+/// absolute frequency, or a General MIDI percussion selector.
 ///
 /// Degree values are signed scale steps, not MIDI note numbers or semitones.
 /// Hertz values retain every finite binary64 value, including zero, negative
-/// values, signed zero, and subnormals. Musical validity is checked later.
+/// values, signed zero, and subnormals. GM percussion numbers in the 35–81
+/// range are instrument selectors, not frequencies or tuning degrees.
+/// Musical validity is checked later.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Pitch {
     /// A signed scale degree, with no implied division or tuning.
     Degree(i64),
     /// An authored absolute frequency in Hertz.
     Hertz(FiniteF64),
+    /// A General MIDI percussion note number (35 through 81 inclusive).
+    ///
+    /// This is an instrument selector, not a scale degree or frequency.
+    GmPercussion(u8),
 }
 
 /// A Project frequency ratio retaining its authored numeric representation.

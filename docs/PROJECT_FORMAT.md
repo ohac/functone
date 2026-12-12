@@ -1333,6 +1333,7 @@ explicit tag:
 ```json
 {"kind":"degree","value":"7"}
 {"kind":"hertz","value":440.0}
+{"kind":"gm_percussion","value":38}
 ```
 
 `degree.value` is a signed i64 decimal string and denotes a Scale Degree in
@@ -1345,11 +1346,15 @@ negative zero, apply. Specific voice interfaces may add constraints, but
 Sequence amplitude has no general 0-to-1 restriction.
 
 The Project-owned Rust Model represents these tagged values as
-`model::Pitch::{Degree(i64), Hertz(FiniteF64)}`. This representation preserves
-all signed degree values and finite Hertz bit patterns, including values that
-are not valid musical frequencies; semantic validation is responsible for
-the positive-Hertz rule. This Model type is independent of Runtime Pitch and
-does not convert between degrees and Hertz.
+`model::Pitch::{Degree(i64), Hertz(FiniteF64), GmPercussion(u8)}`. This
+representation preserves all signed degree values and finite Hertz bit
+patterns, including values that are not valid musical frequencies; semantic
+validation is responsible for the positive-Hertz rule. `gm_percussion.value`
+is an integer GM percussion note number from 35 through 81 and selects a
+percussion instrument; it is neither a frequency nor a tuning degree. A
+nonzero Sequence Instance transpose on such a Note is a semantic error; the
+default zero transpose is valid. Pitch remains independent of Runtime Pitch
+and does not convert between degrees, frequencies, and percussion IDs.
 
 H.3e.1 adds the Project-owned `model::NoteEvent` with public fields in the
 same order as this canonical field list: `id`, `start`, `duration`, `gate`,
@@ -1924,7 +1929,7 @@ A Tuning is required when at least one expanded Note Event has a Degree Pitch.
 An empty Sequence or a sequence containing only valid Hertz pitches does not
 require a Tuning merely for frequency resolution. A malformed explicit
 Tuning reference remains invalid even when no Degree Pitch uses it. A Hertz
-Pitch is never passed through Tuning.
+Pitch and a `gm_percussion` Pitch are never passed through Tuning.
 
 A Performance Tempo Map is required to turn beat coordinates into absolute
 time, including note positions and any Sequence Length needed to determine
@@ -2151,6 +2156,7 @@ the Voice Graph. Initially supported fields are:
 | `duration_frames` | `frame_count` | `note_end_frame - start_frame` |
 | `gate_frames` | `frame_count` | `gate_end_frame - start_frame` |
 | `start_frame` | `frame_position` | Absolute onset on the common frame timeline |
+| `gm_percussion_note_number` | `u32` | Current Note's GM percussion number; valid only for a `gm_percussion` Pitch |
 
 No numeric conversion is implicit. An allowed `f64` Note Field inside an
 explicit Voice Input `constant` Signal Binding becomes a constant Control.
