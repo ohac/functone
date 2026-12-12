@@ -68,6 +68,7 @@ dependencies = [
  "functone-dsp",
  "functone-project",
  "functone-seq",
+ "sha2",
 ]
 
 [[package]]

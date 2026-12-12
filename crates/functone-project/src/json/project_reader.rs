@@ -10,10 +10,11 @@ use crate::{
         value::{JsonDocument, JsonMember, JsonNodeId, JsonValue},
     },
     model::{
-        BuiltinValue, CompressorKnee, GraphDefinition, GraphId, LiteralValue, NodeId,
-        NodeOutputRef, NoteEvent, NoteEventId, NoteField, OperationId, OutputPortDefinition,
-        OutputPortId, ParameterDefinition, ParameterId, ParameterType, Pitch, PortType,
-        PrimitiveNodeDefinition, ProjectDefaults, ProjectMetadata, ProjectSettings, Ratio,
+        AssetDefinition, AssetId, AssetPath, AudioAssetFormat, BuiltinValue, CompressorKnee,
+        FileHash, GraphDefinition, GraphId, LiteralValue, NodeId, NodeOutputRef, NoteEvent,
+        NoteEventId, NoteField, OperationId, OutputPortDefinition, OutputPortId,
+        ParameterDefinition, ParameterId, ParameterType, Pitch, PortType, PrimitiveNodeDefinition,
+        ProjectDefaults, ProjectMetadata, ProjectSettings, Ratio, SampleRendererDefinition,
         SequenceDefinition, SequenceId, SequenceInstance, SequenceInstanceId,
         SequenceRendererDefinition, SequenceRendererMode, SignalBinding, StaticBinding,
         TempoMapDefinition, TempoMapId, TuningDefinition, TuningId, TuningScale, TypedLiteral,
@@ -29,6 +30,8 @@ pub const MAX_EARLY_GRAPH_NODES: usize = 256;
 pub const MAX_EARLY_SEQUENCE_DEFINITIONS: usize = 256;
 /// Temporary cap on Project-wide Graph Definitions in Sequence rendering.
 pub const MAX_EARLY_SEQUENCE_GRAPHS: usize = 257;
+/// Temporary cap on authored one-shot sample placements per Sequence.
+pub const MAX_EARLY_SEQUENCE_SAMPLES: usize = 1024;
 const MAX_EARLY_MIX_INPUTS: usize = 256;
 
 /// The Project fields retained by the early Graph-rendering reader.
@@ -344,6 +347,11 @@ pub struct EarlySequenceCompositionProject {
     pub settings: ProjectSettings,
     /// Sequence definitions keyed by their persistent IDs.
     pub sequences: BTreeMap<SequenceId, SequenceDefinition>,
+    /// Sample placements retained separately from pitch-bearing Note Events.
+    pub sample_placements: BTreeMap<SequenceId, Vec<EarlySequenceSamplePlacement>>,
+    /// Declared external Assets. File access and hash verification remain in
+    /// the native CLI resolver.
+    pub assets: BTreeMap<AssetId, AssetDefinition>,
     /// One shared twelve-division tuning.
     pub tuning_id: TuningId,
     /// Tuning definition.
@@ -362,6 +370,28 @@ pub struct EarlySequenceCompositionProject {
     pub voice_graphs: BTreeMap<GraphId, GraphDefinition>,
     /// Renderer execution configuration keyed by Node ID.
     pub renderers: BTreeMap<NodeId, EarlySequenceCompositionRenderer>,
+    /// One-shot Sample Sequence renderer configurations.
+    pub sample_renderers: BTreeMap<NodeId, EarlySequenceSampleRenderer>,
+}
+
+/// A one-shot external WAV placement in a Sample Sequence.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EarlySequenceSamplePlacement {
+    /// Nonnegative rational beat position relative to its containing Sequence.
+    pub start: Rational,
+    /// Project Asset reference; resolution is deferred until a render uses it.
+    pub asset: AssetId,
+}
+
+/// Narrow Sample Renderer configuration retained by the Early CLI projection.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EarlySequenceSampleRenderer {
+    /// Sequence containing Sample placements and nested Sequence Instances.
+    pub sequence: SequenceId,
+    /// Optional display name retained as authored.
+    pub name: Option<String>,
+    /// Optional description retained as authored.
+    pub description: Option<String>,
 }
 
 /// Narrow rendering fields retained for each top-level Sequence Renderer.
@@ -474,7 +504,19 @@ pub fn read_early_sequence_project(
 
     let sequences = single_map_member(&document, root, "sequences")?;
     let sequence_id = parse_id::<SequenceId>(&sequences.key, "$.sequences key")?;
-    let sequence = read_early_sequence(&document, sequences.value, "$.sequences.<id>")?;
+    let mut sample_placements = Vec::new();
+    let sequence = read_early_sequence(
+        &document,
+        sequences.value,
+        "$.sequences.<id>",
+        &mut sample_placements,
+    )?;
+    if !sample_placements.is_empty() {
+        return Err(EarlyProjectReadError::new(
+            "$.sequences.<id>.samples",
+            "one-shot Samples require the Sequence Composition reader",
+        ));
+    }
     let tunings = single_map_member(&document, root, "tunings")?;
     let tuning_id = parse_id::<TuningId>(&tunings.key, "$.tunings key")?;
     let tuning = read_early_tuning(&document, tunings.value, "$.tunings.<id>")?;
@@ -699,11 +741,12 @@ pub fn read_early_sequence_composition_project(
             "sample_rate must be positive for rendering",
         ));
     }
-    for key in ["defaults", "assets", "targets"] {
+    for key in ["defaults", "targets"] {
         if let Some(value) = optional(&document, root, key) {
             require_empty_object(&document, value, &format!("$.{key}"))?;
         }
     }
+    let assets = read_early_assets(&document, root)?;
 
     let sequences_value = required(&document, root, "sequences", "$")?;
     let sequence_members = object(&document, sequences_value, "$.sequences")?;
@@ -716,16 +759,20 @@ pub fn read_early_sequence_composition_project(
         ));
     }
     let mut sequences = BTreeMap::new();
+    let mut sample_placements = BTreeMap::new();
     for member in sequence_members {
         let id = parse_id::<SequenceId>(&member.key, "$.sequences key")?;
+        let mut placements = Vec::new();
         sequences.insert(
-            id,
+            id.clone(),
             read_early_sequence(
                 &document,
                 member.value,
                 &format!("$.sequences.{}", member.key),
+                &mut placements,
             )?,
         );
+        sample_placements.insert(id, placements);
     }
     if sequences.is_empty() {
         return Err(EarlyProjectReadError::new(
@@ -798,17 +845,30 @@ pub fn read_early_sequence_composition_project(
     }
     let mut nodes = BTreeMap::new();
     let mut renderers = BTreeMap::new();
+    let mut sample_renderers = BTreeMap::new();
     let mut voice_graphs = BTreeMap::new();
     let mut total_voice_nodes = 0_usize;
     for member in node_members {
         let node_id = parse_id::<NodeId>(&member.key, &format!("{graph_path}.nodes key"))?;
         let path = format!("{graph_path}.nodes.{}", member.key);
-        if optional(&document, member.value, "kind")
+        let node_kind = optional(&document, member.value, "kind")
             .map(|kind| string(&document, kind, "kind"))
             .transpose()?
-            .as_deref()
-            == Some("sequence_renderer")
-        {
+            .unwrap_or_default();
+        if node_kind == "sample_renderer" {
+            let renderer = read_early_sample_renderer(&document, member.value, &path)?;
+            if !sequences.contains_key(&renderer.sequence) {
+                return Err(EarlyProjectReadError::new(
+                    &format!("{path}.sequence"),
+                    "Sample Renderer Sequence reference does not resolve",
+                ));
+            }
+            let mut model_renderer = SampleRendererDefinition::new(renderer.sequence.clone());
+            model_renderer.name = renderer.name.clone();
+            model_renderer.description = renderer.description.clone();
+            nodes.insert(node_id.clone(), model_renderer.into());
+            sample_renderers.insert(node_id, renderer);
+        } else if node_kind == "sequence_renderer" {
             let renderer = read_early_renderer(&document, member.value, &path)?;
             if !sequences.contains_key(&renderer.sequence) {
                 return Err(EarlyProjectReadError::new(
@@ -975,6 +1035,8 @@ pub fn read_early_sequence_composition_project(
     Ok(EarlySequenceCompositionProject {
         settings,
         sequences,
+        sample_placements,
+        assets,
         tuning_id: tuning_member,
         tuning,
         tempo_map_id: tempo_map_member,
@@ -984,6 +1046,7 @@ pub fn read_early_sequence_composition_project(
         graph,
         voice_graphs,
         renderers,
+        sample_renderers,
     })
 }
 
@@ -1062,10 +1125,87 @@ fn single_map_member<'a>(
     Ok(&members[0])
 }
 
+fn read_early_assets(
+    document: &JsonDocument<'_>,
+    root: JsonNodeId,
+) -> Result<BTreeMap<AssetId, AssetDefinition>, EarlyProjectReadError> {
+    let Some(asset_map) = optional(document, root, "assets") else {
+        return Ok(BTreeMap::new());
+    };
+    let members = object(document, asset_map, "$.assets")?;
+    if members.len() > MAX_EARLY_SEQUENCE_DEFINITIONS {
+        return Err(EarlyProjectReadError::new(
+            "$.assets",
+            "Project exceeds the 256 Asset Definition limit",
+        ));
+    }
+    let mut assets = BTreeMap::new();
+    for member in members {
+        let path = format!("$.assets.{}", member.key);
+        fields(
+            document,
+            member.value,
+            &path,
+            &["kind", "name", "description", "path", "format", "file_hash"],
+        )?;
+        let kind = string(
+            document,
+            required(document, member.value, "kind", &path)?,
+            &format!("{path}.kind"),
+        )?;
+        if kind != "audio" {
+            return Err(EarlyProjectReadError::new(
+                &format!("{path}.kind"),
+                "only audio Assets are supported by one-shot Sample rendering",
+            ));
+        }
+        let asset_path = AssetPath::new(string(
+            document,
+            required(document, member.value, "path", &path)?,
+            &format!("{path}.path"),
+        )?)
+        .map_err(|error| EarlyProjectReadError::new(&format!("{path}.path"), error))?;
+        let format = string(
+            document,
+            required(document, member.value, "format", &path)?,
+            &format!("{path}.format"),
+        )?;
+        if format != "wav" {
+            return Err(EarlyProjectReadError::new(
+                &format!("{path}.format"),
+                "only the `wav` Asset format is supported",
+            ));
+        }
+        let file_hash = optional(document, member.value, "file_hash")
+            .map(|value| {
+                let text = string(document, value, &format!("{path}.file_hash"))?;
+                text.parse::<FileHash>().map_err(|error| {
+                    EarlyProjectReadError::new(&format!("{path}.file_hash"), error)
+                })
+            })
+            .transpose()?;
+        let asset = AssetDefinition::Audio {
+            name: optional(document, member.value, "name")
+                .map(|value| string(document, value, &format!("{path}.name")))
+                .transpose()?,
+            description: optional(document, member.value, "description")
+                .map(|value| string(document, value, &format!("{path}.description")))
+                .transpose()?,
+            path: asset_path,
+            format: AudioAssetFormat::Wav,
+            file_hash,
+        };
+        let id = parse_id::<AssetId>(&member.key, "$.assets key")?;
+        assets.insert(id, asset);
+    }
+    Ok(assets)
+}
+
 fn read_early_sequence(
     document: &JsonDocument<'_>,
     id: JsonNodeId,
     path: &str,
+    sample_placements: &mut Vec<EarlySequenceSamplePlacement>,
 ) -> Result<SequenceDefinition, EarlyProjectReadError> {
     fields(
         document,
@@ -1077,6 +1217,7 @@ fn read_early_sequence(
             "defaults",
             "length",
             "notes",
+            "samples",
             "instances",
         ],
     )?;
@@ -1098,18 +1239,49 @@ fn read_early_sequence(
         .map(|value| array(document, value, &format!("{path}.instances")))
         .transpose()?
         .unwrap_or(&[]);
-    let note_ids = optional(document, id, "notes").ok_or_else(|| {
-        EarlyProjectReadError::new(
-            &format!("{path}.notes"),
-            "required `notes` array is missing",
-        )
-    })?;
-    let authored_notes = array(document, note_ids, &format!("{path}.notes"))?;
+    let authored_notes = optional(document, id, "notes")
+        .map(|notes| array(document, notes, &format!("{path}.notes")))
+        .transpose()?
+        .unwrap_or(&[]);
+    let authored_samples = optional(document, id, "samples")
+        .map(|samples| array(document, samples, &format!("{path}.samples")))
+        .transpose()?
+        .unwrap_or(&[]);
     if authored_notes.len().saturating_add(instances.len()) > MAX_EARLY_SEQUENCE_NOTES {
         return Err(EarlyProjectReadError::new(
             &format!("{path}.notes"),
             format!("Sequence exceeds the {MAX_EARLY_SEQUENCE_NOTES} Note limit"),
         ));
+    }
+    if authored_samples.len() > MAX_EARLY_SEQUENCE_SAMPLES {
+        return Err(EarlyProjectReadError::new(
+            &format!("{path}.samples"),
+            format!("Sequence exceeds the {MAX_EARLY_SEQUENCE_SAMPLES} Sample placement limit"),
+        ));
+    }
+    for (index, sample_id) in authored_samples.iter().enumerate() {
+        let sample_path = format!("{path}.samples[{index}]");
+        fields(document, *sample_id, &sample_path, &["asset", "start"])?;
+        let asset = parse_id::<AssetId>(
+            &string(
+                document,
+                required(document, *sample_id, "asset", &sample_path)?,
+                &format!("{sample_path}.asset"),
+            )?,
+            &format!("{sample_path}.asset"),
+        )?;
+        let start = rational_string(
+            document,
+            required(document, *sample_id, "start", &sample_path)?,
+            &format!("{sample_path}.start"),
+        )?;
+        if start.numerator() < 0 {
+            return Err(EarlyProjectReadError::new(
+                &format!("{sample_path}.start"),
+                "negative Sample placements are outside the Early CLI output subset",
+            ));
+        }
+        sample_placements.push(EarlySequenceSamplePlacement { start, asset });
     }
     let mut sequence = SequenceDefinition::new(length);
     sequence.name = optional(document, id, "name")
@@ -1492,6 +1664,47 @@ fn rational_string(
 ) -> Result<Rational, EarlyProjectReadError> {
     let text = string(document, id, path)?;
     parse_rational(&text).map_err(|e| EarlyProjectReadError::new(path, e))
+}
+
+fn read_early_sample_renderer(
+    document: &JsonDocument<'_>,
+    id: JsonNodeId,
+    path: &str,
+) -> Result<EarlySequenceSampleRenderer, EarlyProjectReadError> {
+    fields(
+        document,
+        id,
+        path,
+        &["kind", "name", "description", "sequence"],
+    )?;
+    if string(
+        document,
+        required(document, id, "kind", path)?,
+        &format!("{path}.kind"),
+    )? != "sample_renderer"
+    {
+        return Err(EarlyProjectReadError::new(
+            &format!("{path}.kind"),
+            "expected sample_renderer",
+        ));
+    }
+    let sequence = parse_id::<SequenceId>(
+        &string(
+            document,
+            required(document, id, "sequence", path)?,
+            &format!("{path}.sequence"),
+        )?,
+        &format!("{path}.sequence"),
+    )?;
+    Ok(EarlySequenceSampleRenderer {
+        sequence,
+        name: optional(document, id, "name")
+            .map(|value| string(document, value, &format!("{path}.name")))
+            .transpose()?,
+        description: optional(document, id, "description")
+            .map(|value| string(document, value, &format!("{path}.description")))
+            .transpose()?,
+    })
 }
 
 fn read_early_renderer(

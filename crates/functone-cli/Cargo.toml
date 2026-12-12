@@ -10,6 +10,7 @@ functone-core = { path = "../functone-core" }
 functone-dsp = { path = "../functone-dsp" }
 functone-project = { path = "../functone-project" }
 functone-seq = { path = "../functone-seq" }
+sha2.workspace = true
 
 [[bin]]
 name = "functone"

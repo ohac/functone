@@ -22,8 +22,8 @@
 //! values.
 
 use super::{
-    GraphId, InputPortId, LiteralValue, OutputPortId, ParameterId, SignalBinding, StaticBinding,
-    TimePosition, TypedLiteral,
+    GraphId, InputPortId, LiteralValue, OutputPortId, ParameterId, SequenceId, SignalBinding,
+    StaticBinding, TimePosition, TypedLiteral,
 };
 use crate::{FiniteF64, Rational};
 use std::collections::BTreeMap;
@@ -159,6 +159,32 @@ pub struct SequenceRendererDefinition {
     pub output_channels: Option<StaticBinding>,
     /// Voice Graph and interface bindings owned by this Renderer.
     pub voice: VoiceDefinition,
+}
+
+/// A project-layer renderer that places the whole contents of a Sequence's
+/// one-shot Sample Events on the audio timeline.
+///
+/// This renderer has no pitch, gate, Voice Graph, or per-event playback-rate
+/// semantics. Its Sequence reference is resolved by the Project reader.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SampleRendererDefinition {
+    /// Sequence containing one-shot Asset placements.
+    pub sequence: SequenceId,
+    /// Optional display name retained as authored.
+    pub name: Option<String>,
+    /// Optional description retained as authored.
+    pub description: Option<String>,
+}
+
+impl SampleRendererDefinition {
+    /// Creates a Sample Renderer reference without metadata.
+    pub fn new(sequence: SequenceId) -> Self {
+        Self {
+            sequence,
+            name: None,
+            description: None,
+        }
+    }
 }
 
 impl SequenceRendererDefinition {

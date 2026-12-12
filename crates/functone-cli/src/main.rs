@@ -15,6 +15,7 @@ mod preset_catalog;
 mod preset_preview;
 mod project_render;
 mod resource_limits;
+mod sample_assets;
 mod sequence_render;
 
 use resource_limits::{ResourceLimits, ResourceProfile};
@@ -388,17 +389,28 @@ fn project_render_command(args: &[String], alias: bool) -> Result<(), String> {
     reject_same_file(&input, &wav)?;
     let bytes =
         fs::read(&input).map_err(|e| format!("cannot read Project `{}`: {e}", input.display()))?;
-    if let Err(error) = validate_selected_project(&bytes, &graph, &output_id, &limits) {
-        return Err(with_available_ids(&bytes, &graph, &output_id, error));
-    }
-    project_render::render_file(
+    let (_, prepared_samples) = match validate_selected_project(
+        &bytes,
         input.to_string_lossy().as_ref(),
         &graph,
         &output_id,
-        wav.to_string_lossy().as_ref(),
         &limits,
+    ) {
+        Ok(validation) => validation,
+        Err(error) => return Err(with_available_ids(&bytes, &graph, &output_id, error)),
+    };
+    let input_path = input.to_string_lossy();
+    let wav_path = wav.to_string_lossy();
+    project_render::render_file(project_render::RenderFileRequest {
+        input: &bytes,
+        input_path: input_path.as_ref(),
+        graph_name: &graph,
+        output_name: &output_id,
+        wav_path: wav_path.as_ref(),
+        limits: &limits,
         format,
-    )
+        prepared_samples,
+    })
 }
 
 fn project_info_command(args: &[String], alias: bool) -> Result<(), String> {
@@ -431,8 +443,14 @@ fn project_info_command(args: &[String], alias: bool) -> Result<(), String> {
     let selected = if graph.is_some() || output.is_some() {
         let graph = graph.as_deref().unwrap_or(DEFAULT_GRAPH);
         let output = output.as_deref().unwrap_or(DEFAULT_OUTPUT_ID);
-        match validate_selected_project(&bytes, graph, output, &limits) {
-            Ok(plan) => Some(plan),
+        match validate_selected_project(
+            &bytes,
+            input.to_string_lossy().as_ref(),
+            graph,
+            output,
+            &limits,
+        ) {
+            Ok((plan, _)) => Some(plan),
             Err(error) => {
                 let message = with_available_ids(&bytes, graph, output, error);
                 if json {
@@ -471,8 +489,14 @@ fn project_validate_command(args: &[String], alias: bool) -> Result<(), String> 
     };
     let graph = graph.unwrap_or_else(|| DEFAULT_GRAPH.to_owned());
     let output = output.unwrap_or_else(|| DEFAULT_OUTPUT_ID.to_owned());
-    match validate_selected_project(&bytes, &graph, &output, &limits) {
-        Ok(plan) => {
+    match validate_selected_project(
+        &bytes,
+        input.to_string_lossy().as_ref(),
+        &graph,
+        &output,
+        &limits,
+    ) {
+        Ok((plan, _)) => {
             if json {
                 print_validation_json(&plan, &limits);
             } else {
@@ -494,28 +518,33 @@ fn project_validate_command(args: &[String], alias: bool) -> Result<(), String> 
     }
 }
 
-fn has_sequence_renderer(bytes: &[u8]) -> bool {
-    inspect_early_project(bytes, functone_project::JsonLimits::default())
-        .is_ok_and(|summary| summary.sequence_renderer_count > 0)
-}
-
 fn validate_selected_project(
     bytes: &[u8],
+    project_path: &str,
     graph: &str,
     output: &str,
     limits: &ResourceLimits,
-) -> Result<sequence_render::PreflightSummary, String> {
-    if has_sequence_renderer(bytes) {
-        match sequence_render::validate_project(bytes, graph, output, limits) {
-            Ok(plan) => Ok(plan),
-            Err(sequence_error) if sequence_error.starts_with("Resource limit exceeded:") => {
-                Err(sequence_error)
-            }
-            Err(sequence_error) => project_render::validate_project(bytes, graph, output, limits)
-                .map_err(|graph_error| format!("{sequence_error}; Graph preflight: {graph_error}")),
+) -> Result<
+    (
+        sequence_render::PreflightSummary,
+        Option<sequence_render::PreparedSamples>,
+    ),
+    String,
+> {
+    match sequence_render::validate_project_and_samples(bytes, project_path, graph, output, limits)
+    {
+        Ok((plan, samples)) => Ok((plan, Some(samples))),
+        Err(sequence_error) if sequence_error.starts_with("Resource limit exceeded:") => {
+            Err(sequence_error)
         }
-    } else {
-        project_render::validate_project(bytes, graph, output, limits)
+        Err(sequence_error) => match project_render::validate_project(bytes, graph, output, limits)
+        {
+            Ok(plan) => Ok((plan, None)),
+            Err(graph_error) if graph_error.starts_with("Resource limit exceeded:") => {
+                Err(graph_error)
+            }
+            Err(graph_error) => Err(format!("{sequence_error}; Graph preflight: {graph_error}")),
+        },
     }
 }
 
@@ -832,8 +861,9 @@ fn print_project_info_json(
 
 fn print_preflight(plan: &sequence_render::PreflightSummary) {
     println!(
-        "Render plan estimate: Notes {}, max gate polyphony {}, output {} frames x {} channels, renderer output frames {}, Voice Graph node-frames {}, intermediate channel-frames {}, HarmonicStack partial-frames {}",
+        "Render plan estimate: Notes {}, Sample placements {}, max gate polyphony {}, output {} frames x {} channels, renderer output frames {}, Voice Graph node-frames {}, intermediate channel-frames {}, HarmonicStack partial-frames {}",
         opt_display(plan.expanded_notes),
+        opt_display(plan.expanded_sample_placements),
         opt_display(plan.maximum_gate_polyphony),
         plan.output_frames
             .map_or_else(|| "unknown".into(), |n| n.to_string()),
@@ -855,6 +885,15 @@ fn preflight_json(plan: &sequence_render::PreflightSummary, limits: &ResourceLim
             used,
             limits.expanded_notes,
             "notes",
+            "exact",
+        ));
+    }
+    if let Some(used) = plan.expanded_sample_placements {
+        resources.push(resource_json(
+            "expanded_sample_placements",
+            used,
+            limits.expanded_notes,
+            "placements",
             "exact",
         ));
     }
@@ -913,10 +952,11 @@ fn preflight_json(plan: &sequence_render::PreflightSummary, limits: &ResourceLim
         ));
     }
     format!(
-        "{{\"resource_profile\":{},\"sample_rate\":{},\"expanded_notes\":{},\"maximum_gate_polyphony\":{},\"renderer_count\":{},\"voice_graph_count\":{},\"output_frames\":{},\"output_channels\":{},\"renderer_output_frames_sum\":{},\"cumulative_voice_graph_node_frames\":{},\"intermediate_channel_frames\":{},\"harmonic_stack_partial_frames\":{},\"resource_limits\":{},\"resources\":[{}],\"audio_rendered\":false,\"estimates\":[\"frame counts are logical/channel-frame counts, not bytes or RSS\"]}}",
+        "{{\"resource_profile\":{},\"sample_rate\":{},\"expanded_notes\":{},\"expanded_sample_placements\":{},\"maximum_gate_polyphony\":{},\"renderer_count\":{},\"voice_graph_count\":{},\"output_frames\":{},\"output_channels\":{},\"renderer_output_frames_sum\":{},\"cumulative_voice_graph_node_frames\":{},\"intermediate_channel_frames\":{},\"harmonic_stack_partial_frames\":{},\"resource_limits\":{},\"resources\":[{}],\"audio_rendered\":false,\"estimates\":[\"frame counts are logical/channel-frame counts, not bytes or RSS\"]}}",
         json_string(limits.profile.name()),
         plan.sample_rate,
         opt_json(plan.expanded_notes),
+        opt_json(plan.expanded_sample_placements),
         opt_json(plan.maximum_gate_polyphony),
         opt_json(plan.renderer_count),
         opt_json(plan.voice_graph_count),

@@ -19,6 +19,7 @@ and unfinished work is resumed only when a concrete E milestone needs it.
 | E4a | CLI Help, Project Info, preflight Validate and resource diagnostics | Complete |
 | E4b | Explicit resource profiles and longer renders | Complete |
 | E4c | Project init, preset preview, WAV stats, PCM format selection | Complete |
+| MP2d | One-shot Sample Asset placements | Complete |
 
 ## E1 usage
 
@@ -533,6 +534,107 @@ merged modules and preset documentation.
 D0 and D1–D2 are complete, followed by D3 — Parameter Collection and Preset
 Integration. Allocation Verification remains paused; H.3g.8b.2 Step 3 is not
 advanced and F-H3G8A-01 remains Open.
+
+## MP2d One-shot WAV Samples
+
+The Early CLI accepts a narrow one-shot sample path using existing Project
+Assets and Sequence timing. Declare a WAV Asset at the Project root, then add
+`samples` entries to a Sequence; each entry has only an `asset` ID and rational
+quarter-note `start`. A `sample_renderer` Graph node selects that Sequence.
+This avoids dummy Pitch, Duration, Gate, or Voice Graph data:
+
+```json
+{
+  "assets": {
+    "cymbal": {
+      "kind": "audio",
+      "path": "assets/cymbal.wav",
+      "format": "wav",
+      "file_hash": "sha256:<64 hex digits>"
+    }
+  },
+  "sequences": {
+    "hits": {
+      "length": "4/1",
+      "notes": [],
+      "samples": [
+        { "asset": "cymbal", "start": "1/2" },
+        { "asset": "cymbal", "start": "5/2" }
+      ],
+      "instances": []
+    }
+  },
+  "graphs": {
+    "main": {
+      "nodes": {
+        "samples": { "kind": "sample_renderer", "sequence": "hits" }
+      }
+    }
+  }
+}
+```
+
+The example is a fragment; a full Project still supplies Format v1 settings,
+Tuning, Tempo Map, Graph Output, and the other required structures. Render it
+with the ordinary CLI:
+
+```sh
+functone project validate examples/early_cli/one_shot/functone.json
+functone project render examples/early_cli/one_shot/functone.json
+functone info examples/early_cli/one_shot/functone.wav --stats
+```
+
+`start` is a Rational beat position and maps through the existing Tempo Map
+`frame_at` conversion, including ties-to-even rounding. Sequence Instances
+apply their existing onset, repeat, time-scale, and amplitude-scale transforms;
+time-scale changes event spacing only, not playback speed. A WAV plays every
+decoded frame at the Project sample rate. Its extent extends the output beyond
+the Sequence's logical length if required; it is never cropped by note gate or
+Sequence length, and an invalid/overflowing extent is rejected. Simultaneous
+placements are summed by the existing Q4.28 Mix path. Use the graph's existing
+Gain and Mix Matrix nodes to change level or pan.
+
+The native CLI resolves `AssetPath` relative to the directory containing the
+Project file, not the process working directory. It reads referenced Assets
+once per render, calculates SHA-256 over raw WAV bytes, checks `file_hash` when
+present, then decodes that same byte vector. If the hash is omitted, the
+resolved decoded PCM content remains the source identity for that render; no
+hash is written back to the Project. A 64 MiB aggregate encoded-Asset limit
+and existing intermediate-channel-frame limits apply. File I/O and hashing
+stay in the native CLI; immutable decoded planar Q4.28 PCM feeds the existing
+one-shot Sampler at one-to-one rate, then uses existing Mix operations.
+Project paths and Asset IDs do not enter the audio key independently of the
+resulting PCM. The existing Sampler's `Pure` classification is preserved on
+the rendered source, and cache identity follows positioned decoded PCM
+content rather than the external path.
+
+Supported input is RIFF/WAVE integer PCM16 or PCM24, Mono or Stereo, with a
+sample rate exactly matching `settings.sample_rate`. Other rates, channels,
+formats, missing files, hash mismatches, malformed WAVs and path escapes fail
+explicitly before the output file is replaced. This Early CLI path does not
+resample, pitch-shift, time-stretch, loop, or apply an envelope. One Sequence
+may contain Notes and Samples; a Sample Renderer processes its sample events,
+while the regular Sequence Renderer processes Note Events. Separate renderers
+may feed existing Mix Matrix Nodes. The practical fixture
+[`one_shot/functone.json`](../examples/early_cli/one_shot/functone.json)
+uses an independently generated short PCM16 file and includes its SHA-256;
+it combines repeated GM Kick/Snare/Hi-hat Notes with two one-shot placements.
+The included WAV is 48 kHz Mono, 9,600 frames, PCM16, SHA-256
+`caa8c94b81eeff65d25f04ce8cc08f6fa75ee4b8af903805baf9f820b16552cf`.
+The fixture renders 192,000 frames of Mono PCM24 at 48 kHz. Its output SHA-256
+is `33101ccbda176f6472523fbd8a58ad700c28a7aa78a5839b1d81458b290ad1fa`,
+sample peak is `0.66727042` (`-3.51396251 dBFS`), RMS is `0.06672985`
+(`-23.51359711 dBFS`), full-scale count is zero, and 81,646 samples are exact
+zero. Repeated renders were byte-identical. Integration checks also cover
+Project-relative resolution when the Project is outside the process working
+directory, PCM16/PCM24 Asset decoding, hash mismatch, and preservation of an
+existing output file on error.
+
+This is a bounded Early CLI resolver, not the general Project Asset system.
+Arbitrary `audio_source` and `asset_sampler` Nodes, mixed sample rates,
+streaming decode, full Asset management and portable file resolution remain
+unsupported. Preflight reads and decodes the needed file to establish exact
+extent and resource requirements but does not render sample or effect audio.
 
 ### Preset and GM access (D3)
 

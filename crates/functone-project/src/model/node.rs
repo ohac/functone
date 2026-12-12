@@ -1,7 +1,8 @@
 //! Primitive, Graph Instance, and unified Node Definition values.
 //!
 //! The concrete structs correspond to Project Node kinds `primitive` and
-//! `graph`; [`NodeDefinition`] unifies those with the `sequence_renderer`
+//! `graph`; [`NodeDefinition`] unifies those with `sequence_renderer` and the
+//! Early CLI `sample_renderer`
 //! kind. Their `NodeId` and `kind` are supplied by the containing Graph's
 //! `nodes` map key and this enum, respectively; neither is repeated in a
 //! concrete value. Constructors preserve authored data and do not consult a
@@ -28,7 +29,7 @@
 
 use super::{
     GraphId, InputPortId, OperationId, ParameterId, PrimitiveInputBinding,
-    SequenceRendererDefinition, SignalBinding, StaticBinding,
+    SampleRendererDefinition, SequenceRendererDefinition, SignalBinding, StaticBinding,
 };
 use std::collections::BTreeMap;
 
@@ -124,7 +125,8 @@ impl GraphInstanceDefinition {
 /// One of the three closed Project Graph Node Definition kinds.
 ///
 /// `Primitive` corresponds to JSON kind `primitive`, `GraphInstance` to
-/// `graph`, and `SequenceRenderer` to `sequence_renderer`. A `NodeId` remains
+/// `graph`, `SequenceRenderer` to `sequence_renderer`, and `SampleRenderer` to
+/// `sample_renderer`. A `NodeId` remains
 /// the external key in the containing Graph's `nodes` map. The nested
 /// [`super::VoiceDefinition`] inside a Sequence Renderer is not an independent
 /// Node kind.
@@ -158,6 +160,8 @@ pub enum NodeDefinition {
     GraphInstance(GraphInstanceDefinition),
     /// Project-layer Sequence orchestration Node (`kind: "sequence_renderer"`).
     SequenceRenderer(SequenceRendererDefinition),
+    /// A project-layer Sequence of one-shot Sample placements.
+    SampleRenderer(SampleRendererDefinition),
 }
 
 impl NodeDefinition {
@@ -167,6 +171,7 @@ impl NodeDefinition {
             Self::Primitive(_) => "primitive",
             Self::GraphInstance(_) => "graph",
             Self::SequenceRenderer(_) => "sequence_renderer",
+            Self::SampleRenderer(_) => "sample_renderer",
         }
     }
 
@@ -179,6 +184,7 @@ impl NodeDefinition {
             Self::Primitive(node) => node.name.as_deref(),
             Self::GraphInstance(node) => node.name.as_deref(),
             Self::SequenceRenderer(node) => node.name.as_deref(),
+            Self::SampleRenderer(node) => node.name.as_deref(),
         }
     }
 
@@ -188,6 +194,7 @@ impl NodeDefinition {
             Self::Primitive(node) => node.description.as_deref(),
             Self::GraphInstance(node) => node.description.as_deref(),
             Self::SequenceRenderer(node) => node.description.as_deref(),
+            Self::SampleRenderer(node) => node.description.as_deref(),
         }
     }
 
@@ -199,6 +206,7 @@ impl NodeDefinition {
             Self::Primitive(node) => &mut node.name,
             Self::GraphInstance(node) => &mut node.name,
             Self::SequenceRenderer(node) => &mut node.name,
+            Self::SampleRenderer(node) => &mut node.name,
         }
     }
 
@@ -210,6 +218,7 @@ impl NodeDefinition {
             Self::Primitive(node) => &mut node.description,
             Self::GraphInstance(node) => &mut node.description,
             Self::SequenceRenderer(node) => &mut node.description,
+            Self::SampleRenderer(node) => &mut node.description,
         }
     }
 }
@@ -229,5 +238,11 @@ impl From<GraphInstanceDefinition> for NodeDefinition {
 impl From<SequenceRendererDefinition> for NodeDefinition {
     fn from(value: SequenceRendererDefinition) -> Self {
         Self::SequenceRenderer(value)
+    }
+}
+
+impl From<SampleRendererDefinition> for NodeDefinition {
+    fn from(value: SampleRendererDefinition) -> Self {
+        Self::SampleRenderer(value)
     }
 }

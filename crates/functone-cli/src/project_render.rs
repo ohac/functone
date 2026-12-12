@@ -19,9 +19,11 @@ use functone_project::{
         OutputPortId, PortType, PrimitiveInputBinding, PrimitiveNodeDefinition, SignalBinding,
         StaticBinding, TypedLiteral,
     },
-    reader::{MAX_EARLY_GRAPH_NODES, inspect_early_project, read_early_graph_project},
+    reader::{MAX_EARLY_GRAPH_NODES, read_early_graph_project},
 };
-use std::{collections::BTreeMap, fs::File, io::Read};
+use std::collections::BTreeMap;
+#[cfg(test)]
+use std::io::Read;
 
 /// Temporary E1 safety limit. The first slice bounds render allocation to
 /// roughly 56 MiB for its mono Q4.28 buffer plus PCM24 output at 8M frames.
@@ -29,6 +31,17 @@ use std::{collections::BTreeMap, fs::File, io::Read};
 const MAX_EARLY_SINE_FRAMES: u64 = 8_000_000;
 /// Temporary limit bounding Runtime connection insertion and cycle checks.
 pub(crate) const MAX_EARLY_GRAPH_CONNECTIONS: usize = 256;
+
+pub(crate) struct RenderFileRequest<'a> {
+    pub(crate) input: &'a [u8],
+    pub(crate) input_path: &'a str,
+    pub(crate) graph_name: &'a str,
+    pub(crate) output_name: &'a str,
+    pub(crate) wav_path: &'a str,
+    pub(crate) limits: &'a ResourceLimits,
+    pub(crate) format: PcmFormat,
+    pub(crate) prepared_samples: Option<crate::sequence_render::PreparedSamples>,
+}
 
 pub(crate) fn validate_project(
     input: &[u8],
@@ -191,6 +204,7 @@ pub(crate) fn validate_project(
     }
     Ok(crate::sequence_render::PreflightSummary {
         expanded_notes: None,
+        expanded_sample_placements: None,
         maximum_gate_polyphony: None,
         renderer_count: None,
         voice_graph_count: None,
@@ -204,21 +218,18 @@ pub(crate) fn validate_project(
     })
 }
 
-pub(crate) fn render_file(
-    input_path: &str,
-    graph_name: &str,
-    output_name: &str,
-    wav_path: &str,
-    limits: &ResourceLimits,
-    format: PcmFormat,
-) -> Result<(), String> {
-    let json_limits = JsonLimits::default();
-    let input_file = File::open(input_path)
-        .map_err(|error| format!("cannot read Project `{input_path}`: {error}"))?;
-    let input = read_bounded_project(input_file, json_limits.max_input_bytes, input_path)?;
-    let wav = render_bytes(&input, input_path, graph_name, output_name, limits, format)?;
+pub(crate) fn render_file(request: RenderFileRequest<'_>) -> Result<(), String> {
+    let wav = render_bytes_with_prepared(
+        request.input,
+        request.input_path,
+        request.graph_name,
+        request.output_name,
+        request.limits,
+        request.format,
+        request.prepared_samples,
+    )?;
     // Do not open or truncate the destination until reading, validation and rendering have succeeded.
-    crate::output::write_atomic(std::path::Path::new(wav_path), &wav)
+    crate::output::write_atomic(std::path::Path::new(request.wav_path), &wav)
 }
 
 pub(crate) fn render_bytes(
@@ -229,6 +240,26 @@ pub(crate) fn render_bytes(
     limits: &ResourceLimits,
     format: PcmFormat,
 ) -> Result<Vec<u8>, String> {
+    render_bytes_with_prepared(
+        input,
+        input_path,
+        graph_name,
+        output_name,
+        limits,
+        format,
+        None,
+    )
+}
+
+fn render_bytes_with_prepared(
+    input: &[u8],
+    input_path: &str,
+    graph_name: &str,
+    output_name: &str,
+    limits: &ResourceLimits,
+    format: PcmFormat,
+    prepared_samples: Option<crate::sequence_render::PreparedSamples>,
+) -> Result<Vec<u8>, String> {
     let json_limits = JsonLimits::default();
     if input.len() > json_limits.max_input_bytes {
         return Err(format!(
@@ -236,18 +267,17 @@ pub(crate) fn render_bytes(
             json_limits.max_input_bytes
         ));
     }
-    let sequence_error = if inspect_early_project(input, json_limits)
-        .is_ok_and(|summary| summary.sequence_renderer_count > 0)
-    {
-        match crate::sequence_render::render_project(input, graph_name, output_name, limits, format)
-        {
-            Ok(wav) => {
-                return Ok(wav);
-            }
-            Err(error) => Some(error),
-        }
-    } else {
-        None
+    let sequence_error = match crate::sequence_render::render_project(
+        input,
+        input_path,
+        graph_name,
+        output_name,
+        limits,
+        format,
+        prepared_samples,
+    ) {
+        Ok(wav) => return Ok(wav),
+        Err(error) => Some(error),
     };
     let project = read_early_graph_project(input, json_limits).map_err(|error| {
         let sequence_detail = sequence_error
@@ -263,6 +293,7 @@ pub(crate) fn render_bytes(
     Ok(wav)
 }
 
+#[cfg(test)]
 fn read_bounded_project(
     reader: impl Read,
     max_input_bytes: usize,

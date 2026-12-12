@@ -2,8 +2,8 @@ use functone_project::FiniteF64;
 use functone_project::model::{
     GraphId, GraphInstanceDefinition, LiteralValue, NodeDefinition, NodeId, NodeOutputRef,
     NoteField, OperationId, OutputPortId, ParameterId, PrimitiveInputBinding,
-    PrimitiveNodeDefinition, SequenceId, SequenceRendererDefinition, SequenceRendererMode,
-    SignalBinding, StaticBinding, TypedLiteral, VoiceDefinition,
+    PrimitiveNodeDefinition, SampleRendererDefinition, SequenceId, SequenceRendererDefinition,
+    SequenceRendererMode, SignalBinding, StaticBinding, TypedLiteral, VoiceDefinition,
 };
 use std::collections::BTreeMap;
 
@@ -85,25 +85,38 @@ fn renderer() -> SequenceRendererDefinition {
     node
 }
 
+fn sample_renderer() -> SampleRendererDefinition {
+    let mut value = SampleRendererDefinition::new("sample_sequence".parse::<SequenceId>().unwrap());
+    value.name = Some("sample renderer".to_owned());
+    value.description = Some("sample renderer description".to_owned());
+    value
+}
+
 #[test]
 fn variants_kind_tags_and_from_conversions_preserve_complete_payloads() {
     let primitive_value = primitive();
     let graph_value = graph_instance();
     let renderer_value = renderer();
+    let sample_renderer_value = sample_renderer();
 
     let primitive_node = NodeDefinition::from(primitive_value.clone());
     let graph_node = NodeDefinition::from(graph_value.clone());
     let renderer_node = NodeDefinition::from(renderer_value.clone());
+    let sample_renderer_node = NodeDefinition::from(sample_renderer_value.clone());
 
     assert_eq!(primitive_node.kind_name(), "primitive");
     assert_eq!(graph_node.kind_name(), "graph");
     assert_eq!(renderer_node.kind_name(), "sequence_renderer");
+    assert_eq!(sample_renderer_node.kind_name(), "sample_renderer");
     assert!(
         matches!(&primitive_node, NodeDefinition::Primitive(value) if value == &primitive_value)
     );
     assert!(matches!(&graph_node, NodeDefinition::GraphInstance(value) if value == &graph_value));
     assert!(
         matches!(&renderer_node, NodeDefinition::SequenceRenderer(value) if value == &renderer_value)
+    );
+    assert!(
+        matches!(&sample_renderer_node, NodeDefinition::SampleRenderer(value) if value == &sample_renderer_value)
     );
     assert!(matches!(&primitive_node, NodeDefinition::Primitive(value)
         if value.operation.as_str() == "not_registered_operation_candidate"
@@ -164,6 +177,9 @@ fn metadata_api_borrows_and_edits_each_concrete_payload_without_normalizing() {
             SequenceRendererMode::PerNote,
             VoiceDefinition::new("voice".parse().unwrap(), "audio".parse().unwrap()),
         )),
+        NodeDefinition::from(SampleRendererDefinition::new(
+            "sample_sequence".parse().unwrap(),
+        )),
     ];
     for node in metadata_absent {
         assert_eq!(node.name(), None);
@@ -174,11 +190,13 @@ fn metadata_api_borrows_and_edits_each_concrete_payload_without_normalizing() {
         NodeDefinition::from(primitive()),
         NodeDefinition::from(graph_instance()),
         NodeDefinition::from(renderer()),
+        NodeDefinition::from(sample_renderer()),
     ];
     let authored = [
         (Some("primitive"), Some("primitive description")),
         (Some("instance"), Some("instance description")),
         (Some("renderer"), Some("renderer description")),
+        (Some("sample renderer"), Some("sample renderer description")),
     ];
 
     for (index, node) in nodes.iter_mut().enumerate() {
@@ -238,6 +256,10 @@ fn assert_concrete_metadata(node: &NodeDefinition, name: Option<&str>, descripti
             assert_eq!(value.name.as_deref(), name);
             assert_eq!(value.description.as_deref(), description);
         }
+        NodeDefinition::SampleRenderer(value) => {
+            assert_eq!(value.name.as_deref(), name);
+            assert_eq!(value.description.as_deref(), description);
+        }
     }
 }
 
@@ -262,6 +284,15 @@ fn assert_payload_eq_except_metadata(left: &NodeDefinition, right: &NodeDefiniti
             right.description = None;
             assert_eq!(left, right);
         }
+        (NodeDefinition::SampleRenderer(left), NodeDefinition::SampleRenderer(right)) => {
+            let mut left = left.clone();
+            let mut right = right.clone();
+            left.name = None;
+            left.description = None;
+            right.name = None;
+            right.description = None;
+            assert_eq!(left, right);
+        }
         _ => panic!("metadata edit changed the Node variant"),
     }
 }
@@ -271,12 +302,18 @@ fn variant_equality_clone_and_payload_edits_remain_structural_and_independent() 
     let primitive_node = NodeDefinition::from(primitive());
     let graph_node = NodeDefinition::from(graph_instance());
     let renderer_node = NodeDefinition::from(renderer());
+    let sample_renderer_node = NodeDefinition::from(sample_renderer());
     assert_eq!(primitive_node, NodeDefinition::from(primitive()));
     assert_eq!(graph_node, NodeDefinition::from(graph_instance()));
     assert_eq!(renderer_node, NodeDefinition::from(renderer()));
+    assert_eq!(
+        sample_renderer_node,
+        NodeDefinition::from(sample_renderer())
+    );
     assert_ne!(primitive_node, graph_node);
     assert_ne!(primitive_node, renderer_node);
     assert_ne!(graph_node, renderer_node);
+    assert_ne!(sample_renderer_node, renderer_node);
 
     let primitive_payload_changed = NodeDefinition::from(PrimitiveNodeDefinition {
         operation: "another_operation".parse().unwrap(),

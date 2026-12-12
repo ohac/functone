@@ -22,8 +22,9 @@ pub mod reader {
     pub use crate::json::project_reader::{
         EarlyGraphProject, EarlyGraphSummary, EarlyProjectReadError, EarlyProjectSummary,
         EarlySequenceCompositionProject, EarlySequenceCompositionRenderer, EarlySequenceEnvelope,
-        EarlySequenceProject, MAX_EARLY_GRAPH_NODES, MAX_EARLY_SEQUENCE_DEFINITIONS,
-        MAX_EARLY_SEQUENCE_GRAPHS, MAX_EARLY_SEQUENCE_NOTES, inspect_early_project,
+        EarlySequenceProject, EarlySequenceSamplePlacement, EarlySequenceSampleRenderer,
+        MAX_EARLY_GRAPH_NODES, MAX_EARLY_SEQUENCE_DEFINITIONS, MAX_EARLY_SEQUENCE_GRAPHS,
+        MAX_EARLY_SEQUENCE_NOTES, MAX_EARLY_SEQUENCE_SAMPLES, inspect_early_project,
         read_early_graph_project, read_early_sequence_composition_project,
         read_early_sequence_project,
     };

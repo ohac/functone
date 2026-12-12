@@ -1,18 +1,21 @@
 //! Early fixed-tempo Sequence rendering through per-Note Voice Graphs.
 
 use crate::resource_limits::ResourceLimits;
+use crate::sample_assets::{ResolvedAsset, resolve_assets};
 use functone_core::{
     FrameCount, FramePosition, PcmFormat, PositionedAudio, Sample, SampleRate, encode_wav,
 };
 use functone_dsp::{
     AudioGraph, AudioOp, ControlPoint, ControlSignal, Envelope, GraphError, HarmonicStackSpec,
-    Interpolation, SineSpec, control_gain, mix,
+    Interpolation, Reproducibility, SamplerInterpolation, SamplerLoop, SamplerRange, SamplerSpec,
+    SineSpec, control_gain, mix,
     presets::{ALL_EFFECT_PRESETS, ALL_SOURCE_PRESETS},
+    sampler,
 };
 use functone_project::{
     FiniteF64, JsonLimits,
     model::{
-        GraphDefinition, LiteralValue, NodeDefinition, NodeId, NodeOutputRef,
+        AssetId, GraphDefinition, LiteralValue, NodeDefinition, NodeId, NodeOutputRef,
         NoteEvent as ProjectNoteEvent, NoteField, ParameterId, Pitch as ProjectPitch,
         PrimitiveInputBinding, SequenceId, SignalBinding, StaticBinding, TypedLiteral,
     },
@@ -26,6 +29,7 @@ use functone_seq::{BeatDuration, BeatPosition, Bpm, Rational, TempoMap, Tuning};
 #[derive(Debug, Clone)]
 pub(crate) struct PreflightSummary {
     pub expanded_notes: Option<u64>,
+    pub expanded_sample_placements: Option<u64>,
     pub maximum_gate_polyphony: Option<u64>,
     pub renderer_count: Option<u64>,
     pub voice_graph_count: Option<u64>,
@@ -43,6 +47,36 @@ struct CompositionEstimate {
     output_channels: usize,
     intermediate_channel_frames: u64,
     harmonic_partial_frames: u64,
+}
+
+#[derive(Clone)]
+struct ExpandedSample {
+    start: FramePosition,
+    asset: AssetId,
+    amplitude_scale: f64,
+}
+
+#[derive(Clone, Copy)]
+struct SampleTransform {
+    offset: Rational,
+    scale: Rational,
+    amplitude_scale: f64,
+}
+
+struct SampleRendererPlan {
+    placements: Vec<ExpandedSample>,
+    end_frame: u64,
+    channels: usize,
+}
+
+pub(crate) struct PreparedSamples {
+    assets: std::collections::BTreeMap<AssetId, ResolvedAsset>,
+    renderers: std::collections::BTreeMap<NodeId, SampleRendererPlan>,
+    dimensions: std::collections::BTreeMap<NodeId, (i64, i64, usize)>,
+    placement_count: u64,
+    decoded_channel_frames: u64,
+    placement_buffer_channel_frames: u64,
+    sample_rate: SampleRate,
 }
 
 #[derive(Clone, Copy)]
@@ -72,12 +106,13 @@ impl ProjectScheduledNote {
 
 /// Validate the renderable Early CLI subset and compute bounded render-plan
 /// estimates without invoking AudioGraph::render or allocating audio buffers.
-pub(crate) fn validate_project(
+pub(crate) fn validate_project_and_samples(
     input: &[u8],
+    project_path: &str,
     graph_name: &str,
     output_name: &str,
     limits: &ResourceLimits,
-) -> Result<PreflightSummary, String> {
+) -> Result<(PreflightSummary, PreparedSamples), String> {
     let project = read_early_sequence_composition_project(
         input,
         JsonLimits::default(),
@@ -95,6 +130,7 @@ pub(crate) fn validate_project(
         Vec::new(),
     )
     .map_err(|error| format!("invalid Tempo Map: {error:?}"))?;
+    let samples = prepare_sample_renderers(&project, &tempo, project_path, rate, limits)?;
 
     let mut expanded_notes = 0_u64;
     let mut renderer_output_frames = 0_u64;
@@ -245,6 +281,9 @@ pub(crate) fn validate_project(
             project_gate_events.push((plan.gate_end_frame.get(), -1_i64));
         }
     }
+    for (id, dimensions) in &samples.dimensions {
+        part_dimensions.insert(id.clone(), *dimensions);
+    }
     project_gate_events.sort_unstable();
     let mut active = 0_i64;
     for (_, delta) in project_gate_events {
@@ -257,6 +296,12 @@ pub(crate) fn validate_project(
             limits.maximum_gate_polyphony
         ));
     }
+    renderer_output_frames = renderer_output_frames
+        .checked_add(samples.renderers.values().try_fold(0_u64, |sum, plan| {
+            sum.checked_add(plan.end_frame)
+                .ok_or("aggregate Sample Renderer frame estimate overflow")
+        })?)
+        .ok_or("aggregate renderer frame estimate overflow")?;
     if renderer_output_frames > limits.renderer_output_frames_sum {
         return Err(format!(
             "Resource limit exceeded: renderer_output_frames_sum requires {renderer_output_frames} frames (limit {})",
@@ -265,6 +310,17 @@ pub(crate) fn validate_project(
     }
     let composition =
         preflight_composition_graph_dimensions(&project, &part_dimensions, rate, limits)?;
+    let total_intermediate = composition
+        .intermediate_channel_frames
+        .checked_add(samples.decoded_channel_frames)
+        .and_then(|count| count.checked_add(samples.placement_buffer_channel_frames))
+        .ok_or("decoded Asset intermediate frame estimate overflow")?;
+    if total_intermediate > limits.intermediate_channel_frames {
+        return Err(format!(
+            "Resource limit exceeded: intermediate_channel_frames requires {total_intermediate} (limit {})",
+            limits.intermediate_channel_frames
+        ));
+    }
     let harmonic_stack_partial_frames = total_harmonic_partial_frames
         .checked_add(composition.harmonic_partial_frames)
         .ok_or_else(|| "HarmonicStack partial-frame estimate overflow".to_owned())?;
@@ -275,27 +331,33 @@ pub(crate) fn validate_project(
         ));
     }
     let output_frames = Some(composition.output_frames);
-    Ok(PreflightSummary {
+    let summary = PreflightSummary {
         expanded_notes: Some(expanded_notes),
+        expanded_sample_placements: Some(samples.placement_count),
         maximum_gate_polyphony: Some(maximum_gate_polyphony),
-        renderer_count: Some(project.renderers.len() as u64),
+        renderer_count: Some(
+            project.renderers.len() as u64 + project.sample_renderers.len() as u64,
+        ),
         voice_graph_count: Some(project.voice_graphs.len() as u64),
         output_frames,
         output_channels: Some(composition.output_channels),
         renderer_output_frames: Some(renderer_output_frames),
         voice_graph_node_frames: Some(voice_graph_node_frames),
         harmonic_stack_partial_frames: Some(harmonic_stack_partial_frames),
-        intermediate_channel_frames: Some(composition.intermediate_channel_frames),
+        intermediate_channel_frames: Some(total_intermediate),
         sample_rate: rate.get(),
-    })
+    };
+    Ok((summary, samples))
 }
 
 pub(crate) fn render_project(
     input: &[u8],
+    project_path: &str,
     graph_name: &str,
     output_name: &str,
     limits: &ResourceLimits,
     format: PcmFormat,
+    prepared_samples: Option<PreparedSamples>,
 ) -> Result<Vec<u8>, String> {
     let project = read_early_sequence_composition_project(
         input,
@@ -314,9 +376,16 @@ pub(crate) fn render_project(
         Vec::new(),
     )
     .map_err(|error| format!("invalid Tempo Map: {error:?}"))?;
-    let mut rendered_parts = std::collections::BTreeMap::new();
+    let samples = match prepared_samples {
+        Some(samples) => samples,
+        None => prepare_sample_renderers(&project, &tempo, project_path, rate, limits)?,
+    };
+    let mut rendered_parts = render_sample_parts(&samples, limits)?;
     let mut total_voice_frames = 0_u64;
-    let mut total_part_frames = 0_u64;
+    let mut total_part_frames = samples.renderers.values().try_fold(0_u64, |sum, plan| {
+        sum.checked_add(plan.end_frame)
+            .ok_or("aggregate Sample Renderer frame count overflow")
+    })?;
     let mut total_project_notes = 0_usize;
     let mut total_harmonic_work = 0_u64;
     for (renderer_id, renderer) in &project.renderers {
@@ -748,6 +817,362 @@ fn expand_sequence(
     Ok(result)
 }
 
+fn prepare_sample_renderers(
+    project: &EarlySequenceCompositionProject,
+    tempo: &TempoMap,
+    project_path: &str,
+    rate: SampleRate,
+    limits: &ResourceLimits,
+) -> Result<PreparedSamples, String> {
+    if project.sample_renderers.is_empty() {
+        return Ok(PreparedSamples {
+            assets: Default::default(),
+            renderers: Default::default(),
+            dimensions: Default::default(),
+            placement_count: 0,
+            decoded_channel_frames: 0,
+            placement_buffer_channel_frames: 0,
+            sample_rate: rate,
+        });
+    }
+    let placement_limit = limits.expanded_notes.min(32_768);
+    let mut expanded = std::collections::BTreeMap::<NodeId, Vec<(Rational, AssetId, f64)>>::new();
+    let mut referenced = std::collections::BTreeSet::new();
+    let mut placement_count = 0_u64;
+    for (node_id, renderer) in &project.sample_renderers {
+        let mut placements = Vec::new();
+        expand_sample_sequence(
+            project,
+            &renderer.sequence,
+            SampleTransform {
+                offset: Rational::zero(),
+                scale: Rational::one(),
+                amplitude_scale: 1.0,
+            },
+            &mut Vec::new(),
+            &mut placements,
+            placement_limit.saturating_sub(placement_count),
+        )?;
+        placement_count = placement_count
+            .checked_add(placements.len() as u64)
+            .ok_or("expanded Sample placement count overflow")?;
+        if placement_count > placement_limit {
+            return Err(format!(
+                "Resource limit exceeded: expanded_sample_placements requires {placement_count} placements (limit {placement_limit})"
+            ));
+        }
+        if placements.is_empty() {
+            return Err(format!(
+                "Sample Renderer `{node_id}` has no Sample placements"
+            ));
+        }
+        referenced.extend(placements.iter().map(|(_, asset, _)| asset.clone()));
+        expanded.insert(node_id.clone(), placements);
+    }
+    let assets = resolve_assets(project_path, &project.assets, &referenced, rate)?;
+    let decoded_channel_frames = assets.values().try_fold(0_u64, |total, asset| {
+        let samples = (asset.audio.frame_count() as u64)
+            .checked_mul(asset.audio.channel_count() as u64)
+            .ok_or("decoded Asset sample count overflow")?;
+        total
+            .checked_add(samples)
+            .ok_or("decoded Asset sample count overflow")
+    })?;
+    if decoded_channel_frames > limits.intermediate_channel_frames {
+        return Err(format!(
+            "Resource limit exceeded: intermediate_channel_frames requires {decoded_channel_frames} decoded Asset channel-frames (limit {})",
+            limits.intermediate_channel_frames
+        ));
+    }
+    let mut renderers = std::collections::BTreeMap::new();
+    let mut dimensions = std::collections::BTreeMap::new();
+    let mut renderer_frames_sum = 0_u64;
+    let mut placement_buffer_channel_frames = 0_u64;
+    for (node_id, placements) in expanded {
+        let renderer = &project.sample_renderers[&node_id];
+        let sequence = project
+            .sequences
+            .get(&renderer.sequence)
+            .ok_or_else(|| format!("Sample Renderer `{node_id}` references a missing Sequence"))?;
+        let logical_frames = tempo
+            .frames_between(BeatPosition::zero(), BeatPosition::new(sequence.length))
+            .map_err(|error| format!("Sequence length conversion failed: {error:?}"))?
+            .get();
+        let mut channels = None;
+        let mut planned = Vec::with_capacity(placements.len());
+        let mut end_frame = logical_frames;
+        for (beat, asset_id, amplitude_scale) in placements {
+            let asset = assets
+                .get(&asset_id)
+                .ok_or_else(|| format!("resolved Sample Asset `{asset_id}` is missing"))?;
+            if channels.is_some_and(|value| value != asset.audio.channel_count()) {
+                return Err(format!(
+                    "Sample Renderer `{node_id}` mixes Mono and Stereo Assets; use separate renderers and a Mix Matrix"
+                ));
+            }
+            channels = Some(asset.audio.channel_count());
+            let start = tempo
+                .frame_at(BeatPosition::new(beat))
+                .map_err(|error| format!("Sample beat-to-frame conversion failed: {error:?}"))?;
+            if start.get() < 0 {
+                return Err(
+                    "expanded negative Sample positions are outside the Early CLI output subset"
+                        .into(),
+                );
+            }
+            let sample_frames = u64::try_from(asset.audio.frame_count())
+                .map_err(|_| "Sample frame count exceeds u64")?;
+            let placement_samples = sample_frames
+                .checked_mul(asset.audio.channel_count() as u64)
+                .ok_or("Sample placement channel-frame estimate overflow")?;
+            placement_buffer_channel_frames = placement_buffer_channel_frames
+                .checked_add(placement_samples)
+                .ok_or("Sample placement channel-frame estimate overflow")?;
+            if placement_buffer_channel_frames > limits.intermediate_channel_frames {
+                return Err(format!(
+                    "Resource limit exceeded: intermediate_channel_frames requires {placement_buffer_channel_frames} Sample placement channel-frames (limit {})",
+                    limits.intermediate_channel_frames
+                ));
+            }
+            let end = start
+                .checked_add(FrameCount::new(sample_frames))
+                .ok_or_else(|| format!("Sample `{asset_id}` end frame overflows"))?;
+            end_frame = end_frame.max(end.get() as u64);
+            if !amplitude_scale.is_finite() {
+                return Err("Sequence Sample amplitude transform is not finite".into());
+            }
+            planned.push(ExpandedSample {
+                start,
+                asset: asset_id,
+                amplitude_scale,
+            });
+        }
+        if end_frame > limits.output_frames {
+            return Err(format!(
+                "Resource limit exceeded: output_frames requires {end_frame} Sample frames (limit {})",
+                limits.output_frames
+            ));
+        }
+        renderer_frames_sum = renderer_frames_sum
+            .checked_add(end_frame)
+            .ok_or("aggregate Sample Renderer frame count overflow")?;
+        if renderer_frames_sum > limits.renderer_output_frames_sum {
+            return Err(format!(
+                "Resource limit exceeded: renderer_output_frames_sum requires {renderer_frames_sum} frames (limit {})",
+                limits.renderer_output_frames_sum
+            ));
+        }
+        let channels = channels.ok_or("Sample Renderer channel count was not resolved")?;
+        dimensions.insert(
+            node_id.clone(),
+            (
+                0,
+                i64::try_from(end_frame).map_err(|_| "Sample Renderer frame extent overflow")?,
+                channels,
+            ),
+        );
+        renderers.insert(
+            node_id,
+            SampleRendererPlan {
+                placements: planned,
+                end_frame,
+                channels,
+            },
+        );
+    }
+    Ok(PreparedSamples {
+        assets,
+        renderers,
+        dimensions,
+        placement_count,
+        decoded_channel_frames,
+        placement_buffer_channel_frames,
+        sample_rate: rate,
+    })
+}
+
+fn expand_sample_sequence(
+    project: &EarlySequenceCompositionProject,
+    id: &SequenceId,
+    transform: SampleTransform,
+    stack: &mut Vec<SequenceId>,
+    output: &mut Vec<(Rational, AssetId, f64)>,
+    remaining: u64,
+) -> Result<(), String> {
+    if stack.len() >= 32 {
+        return Err("Sequence Instance expansion exceeds depth limit 32".into());
+    }
+    if stack.contains(id) {
+        return Err(format!("Sequence Instance cycle detected at `{id}`"));
+    }
+    let sequence = project
+        .sequences
+        .get(id)
+        .ok_or_else(|| format!("missing Sequence `{id}`"))?;
+    stack.push(id.clone());
+    for placement in &project.sample_placements[id] {
+        if output.len() as u64 >= remaining {
+            return Err(format!(
+                "Resource limit exceeded: expanded_sample_placements exceeds {remaining} placements"
+            ));
+        }
+        let start = transform
+            .offset
+            .checked_add(
+                transform
+                    .scale
+                    .checked_mul(placement.start)
+                    .map_err(|error| format!("Sample time scale overflow: {error}"))?,
+            )
+            .map_err(|error| format!("Sample onset overflow: {error}"))?;
+        if start.numerator() < 0 {
+            return Err(
+                "expanded negative Sample positions are outside the Early CLI output subset".into(),
+            );
+        }
+        output.push((start, placement.asset.clone(), transform.amplitude_scale));
+    }
+    for instance in &sequence.instances {
+        if instance.repeat == 0 || instance.time_scale.numerator() <= 0 {
+            return Err(
+                "Sample Sequence Instance requires a positive repeat and time_scale".into(),
+            );
+        }
+        let child = project.sequences.get(&instance.sequence).ok_or_else(|| {
+            format!(
+                "Sequence Instance references missing Sequence `{}`",
+                instance.sequence
+            )
+        })?;
+        let child_scale = transform
+            .scale
+            .checked_mul(instance.time_scale)
+            .map_err(|error| format!("Sequence Instance scale overflow: {error}"))?;
+        let child_amplitude = transform.amplitude_scale * instance.amplitude_scale.get();
+        if !child_amplitude.is_finite() {
+            return Err("Sequence Sample amplitude transform is not finite".into());
+        }
+        for repeat in 0..instance.repeat {
+            let repeat_beats = child
+                .length
+                .checked_mul(
+                    Rational::new(i64::from(repeat), 1)
+                        .map_err(|error| format!("Sequence repeat conversion failed: {error}"))?,
+                )
+                .map_err(|error| format!("Sequence repeat position overflow: {error}"))?;
+            let local = instance
+                .start
+                .checked_add(
+                    instance
+                        .time_scale
+                        .checked_mul(repeat_beats)
+                        .map_err(|error| format!("Sequence repeat position overflow: {error}"))?,
+                )
+                .map_err(|error| format!("Sequence repeat position overflow: {error}"))?;
+            let child_offset = transform
+                .offset
+                .checked_add(
+                    transform
+                        .scale
+                        .checked_mul(local)
+                        .map_err(|error| format!("Sequence Instance position overflow: {error}"))?,
+                )
+                .map_err(|error| format!("Sequence Instance position overflow: {error}"))?;
+            expand_sample_sequence(
+                project,
+                &instance.sequence,
+                SampleTransform {
+                    offset: child_offset,
+                    scale: child_scale,
+                    amplitude_scale: child_amplitude,
+                },
+                stack,
+                output,
+                remaining,
+            )?;
+        }
+    }
+    stack.pop();
+    Ok(())
+}
+
+fn render_sample_parts(
+    prepared: &PreparedSamples,
+    limits: &ResourceLimits,
+) -> Result<std::collections::BTreeMap<NodeId, std::sync::Arc<PositionedAudio>>, String> {
+    let mut parts = std::collections::BTreeMap::new();
+    for (node_id, plan) in &prepared.renderers {
+        let mut positioned = Vec::with_capacity(plan.placements.len());
+        for placement in &plan.placements {
+            let asset = prepared
+                .assets
+                .get(&placement.asset)
+                .ok_or_else(|| format!("resolved Sample Asset `{}` is missing", placement.asset))?;
+            let frames = u64::try_from(asset.audio.frame_count())
+                .map_err(|_| "Sample frame count exceeds u64")?;
+            let playback = ControlSignal::constant(1.0)
+                .map_err(|error| format!("invalid one-shot playback Control: {error:?}"))?;
+            let amplitude = ControlSignal::constant(placement.amplitude_scale)
+                .map_err(|error| format!("invalid one-shot amplitude Control: {error:?}"))?;
+            let spec = SamplerSpec {
+                source_range: SamplerRange::new(0, frames).ok_or("invalid full Sample range")?,
+                initial_position: 0.0,
+                output_start: placement.start,
+                output_frames: FrameCount::new(frames),
+                source_rate: prepared.sample_rate,
+                output_rate: prepared.sample_rate,
+                interpolation: SamplerInterpolation::Linear,
+                loop_mode: SamplerLoop::OneShot,
+            };
+            positioned.push(
+                sampler(&asset.audio, &playback, &amplitude, spec)
+                    .map_err(|error| format!("one-shot Sample rendering failed: {error:?}"))?,
+            );
+        }
+        let columns = positioned
+            .len()
+            .checked_mul(plan.channels)
+            .ok_or("Sample mix input channel count overflow")?;
+        let mut matrix = vec![vec![Sample::SILENCE; columns]; plan.channels];
+        for placement_index in 0..plan.placements.len() {
+            for (channel, row) in matrix.iter_mut().enumerate() {
+                row[placement_index * plan.channels + channel] = Sample::ONE;
+            }
+        }
+        // The existing one-shot Sampler applies instance scaling per source frame;
+        // overlapping placements are combined at the Q4.28 Mix boundary.
+        let rendered = mix(&positioned, &matrix)
+            .map_err(|error| format!("Sample placement mix failed: {error:?}"))?;
+        let frames = usize::try_from(plan.end_frame)
+            .map_err(|_| "Sample Renderer extent exceeds host address space")?;
+        let silence = PositionedAudio::new(
+            FramePosition::new(0),
+            functone_core::AudioBuffer::silence(plan.channels, frames)
+                .map_err(|error| format!("could not allocate Sample Sequence extent: {error:?}"))?,
+        )
+        .ok_or("Sample Sequence extent exceeds the frame coordinate range")?;
+        let mut extent_matrix = vec![vec![Sample::SILENCE; plan.channels * 2]; plan.channels];
+        for (channel, row) in extent_matrix.iter_mut().enumerate() {
+            row[channel] = Sample::ONE;
+            row[plan.channels + channel] = Sample::ONE;
+        }
+        let padded = mix(&[rendered, silence], &extent_matrix)
+            .map_err(|error| format!("Sample Sequence extent mix failed: {error:?}"))?;
+        let sample_count = plan
+            .end_frame
+            .checked_mul(plan.channels as u64)
+            .ok_or("Sample Renderer channel-frame estimate overflow")?;
+        if sample_count > limits.intermediate_channel_frames {
+            return Err(format!(
+                "Resource limit exceeded: intermediate_channel_frames requires {sample_count} Sample renderer channel-frames (limit {})",
+                limits.intermediate_channel_frames
+            ));
+        }
+        parts.insert(node_id.clone(), std::sync::Arc::new(padded));
+    }
+    Ok(parts)
+}
+
 fn lower_composition_graph(
     project: &EarlySequenceCompositionProject,
     parts: std::collections::BTreeMap<NodeId, std::sync::Arc<PositionedAudio>>,
@@ -781,6 +1206,16 @@ fn lower_composition_graph(
                 sources += 1;
                 (AudioOp::Source(audio.clone()), 0)
             }
+            NodeDefinition::SampleRenderer(_) => {
+                let audio = parts
+                    .get(node_id)
+                    .ok_or_else(|| format!("Sample Renderer `{node_id}` was not rendered"))?;
+                sources += 1;
+                (
+                    AudioOp::SourceWithReproducibility(audio.clone(), Reproducibility::Pure),
+                    0,
+                )
+            }
             NodeDefinition::Primitive(node) => {
                 let (op, mut inputs) =
                     crate::project_render::lower_primitive_with_limits(node, rate, limits)?;
@@ -813,7 +1248,7 @@ fn lower_composition_graph(
             .map_err(|error| format!("could not create composed Node `{node_id}`: {error:?}"))?;
     }
     if sources == 0 {
-        return Err("selected Graph contains no Sequence Renderer".into());
+        return Err("selected Graph contains no rendered Sequence or Sample source".into());
     }
     let part_dimensions = parts
         .iter()
@@ -912,7 +1347,9 @@ fn preflight_composition_graph_dimensions(
                 continue;
             }
             let result = match definition {
-                NodeDefinition::SequenceRenderer(_) => part_dimensions.get(id).copied(),
+                NodeDefinition::SequenceRenderer(_) | NodeDefinition::SampleRenderer(_) => {
+                    part_dimensions.get(id).copied()
+                }
                 NodeDefinition::Primitive(node) => {
                     let (operation, inputs) =
                         crate::project_render::lower_primitive_for_preflight_with_limits(

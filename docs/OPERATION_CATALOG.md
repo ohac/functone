@@ -172,6 +172,14 @@ Project-rate audio to the in-memory source operation. A sample-rate mismatch
 is an error; there is no implicit resampling. Source/decode provenance is
 retained.
 
+The narrower MP2d Early CLI path adds a `sample_renderer` Graph source Node
+that selects a Sequence containing `samples` events. It resolves Project-
+relative PCM16/PCM24 WAV Assets and passes decoded buffers through the
+existing one-shot `SamplerSpec` and Mix behavior at one-to-one rate. See
+[MP2d one-shot Sequence placements](PROJECT_FORMAT.md#mp2d-early-cli-one-shot-sequence-placements).
+This does not expose general `audio_source` or `asset_sampler` in the Early
+CLI and does not change their catalog contracts.
+
 #### `control_source`
 
 | Parameter | Project type | Default | Lowering |

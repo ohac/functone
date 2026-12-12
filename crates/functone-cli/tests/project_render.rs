@@ -46,6 +46,10 @@ const MP2B_EFFECTS_FIXTURE: &str =
     include_str!("../../../examples/early_cli/mp2b_delay_reverb_project.json");
 const MP2C_CHIPTUNE_FIXTURE: &str =
     include_str!("../../../examples/early_cli/mp2c_basic_oscillator_chiptune.json");
+const MP2D_ONE_SHOT_FIXTURE: &str =
+    include_str!("../../../examples/early_cli/one_shot/functone.json");
+const MP2D_GENERATED_CYMBAL: &[u8] =
+    include_bytes!("../../../examples/early_cli/one_shot/assets/generated_cymbal.wav");
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 
 fn paths() -> (PathBuf, PathBuf) {
@@ -85,6 +89,193 @@ fn run_invalid(contents: &str) -> (Output, Vec<u8>) {
     let _ = fs::remove_file(project);
     let _ = fs::remove_file(output);
     (result, retained)
+}
+
+fn sample_fixture_paths() -> (PathBuf, PathBuf, PathBuf) {
+    let id = NEXT.fetch_add(1, Ordering::Relaxed);
+    let root = std::env::temp_dir().join(format!("functone-mp2d-{}-{id}", std::process::id()));
+    fs::create_dir_all(root.join("assets")).unwrap();
+    let project = root.join("song.json");
+    let output = root.join("render.wav");
+    fs::write(
+        root.join("assets/generated_cymbal.wav"),
+        MP2D_GENERATED_CYMBAL,
+    )
+    .unwrap();
+    (root, project, output)
+}
+
+#[test]
+fn one_shot_wav_assets_are_project_relative_repeatable_and_hash_checked() {
+    let (root, project, output) = sample_fixture_paths();
+    fs::write(&project, MP2D_ONE_SHOT_FIXTURE).unwrap();
+    let validation = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args(["project", "validate", project.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(
+        validation.status.success(),
+        "{}",
+        String::from_utf8_lossy(&validation.stderr)
+    );
+    assert!(String::from_utf8_lossy(&validation.stdout).contains("No audio was rendered"));
+    let first = run(&project, &output);
+    assert!(
+        first.status.success(),
+        "{}",
+        String::from_utf8_lossy(&first.stderr)
+    );
+    let first_wav = fs::read(&output).unwrap();
+    let info = inspect_wav(&first_wav).unwrap();
+    assert_eq!(info.sample_rate.get(), 48_000);
+    assert_eq!(info.channels, 1);
+    assert_eq!(info.frames, 192_000);
+    let (audio, _, format) = decode_wav(&first_wav).unwrap();
+    assert_eq!(format, PcmFormat::Pcm24);
+    let channel = audio.channel(0).unwrap();
+    assert!(
+        channel[12_000..21_600]
+            .iter()
+            .any(|sample| *sample != Sample::SILENCE)
+    );
+    assert!(
+        channel[108_000..117_600]
+            .iter()
+            .any(|sample| *sample != Sample::SILENCE)
+    );
+    assert!(
+        channel[21_600..24_000]
+            .iter()
+            .all(|sample| *sample == Sample::SILENCE)
+    );
+    let second = run(&project, &output);
+    assert!(
+        second.status.success(),
+        "{}",
+        String::from_utf8_lossy(&second.stderr)
+    );
+    assert_eq!(fs::read(&output).unwrap(), first_wav);
+
+    let mismatch = MP2D_ONE_SHOT_FIXTURE.replace(
+        "caa8c94b81eeff65d25f04ce8cc08f6fa75ee4b8af903805baf9f820b16552cf",
+        "0000000000000000000000000000000000000000000000000000000000000000",
+    );
+    fs::write(&project, mismatch).unwrap();
+    let sentinel = b"keep existing output";
+    fs::write(&output, sentinel).unwrap();
+    let failed = run(&project, &output);
+    assert!(!failed.status.success());
+    assert!(String::from_utf8_lossy(&failed.stderr).contains("SHA-256"));
+    assert_eq!(fs::read(&output).unwrap(), sentinel);
+
+    fs::write(&project, MP2D_ONE_SHOT_FIXTURE).unwrap();
+    fs::remove_file(root.join("assets/generated_cymbal.wav")).unwrap();
+    fs::write(&output, sentinel).unwrap();
+    let missing = run(&project, &output);
+    assert!(!missing.status.success());
+    assert!(String::from_utf8_lossy(&missing.stderr).contains("cannot resolve Asset"));
+    assert_eq!(fs::read(&output).unwrap(), sentinel);
+
+    let without_hash = MP2D_ONE_SHOT_FIXTURE.replace(
+        ",\n      \"file_hash\": \"sha256:caa8c94b81eeff65d25f04ce8cc08f6fa75ee4b8af903805baf9f820b16552cf\"",
+        "",
+    );
+    fs::write(&project, &without_hash).unwrap();
+    fs::write(root.join("assets/generated_cymbal.wav"), b"not a WAV").unwrap();
+    fs::write(&output, sentinel).unwrap();
+    let malformed = run(&project, &output);
+    assert!(!malformed.status.success());
+    assert!(String::from_utf8_lossy(&malformed.stderr).contains("supported PCM16/PCM24 WAV"));
+    assert_eq!(fs::read(&output).unwrap(), sentinel);
+
+    fs::write(
+        root.join("assets/generated_cymbal.wav"),
+        MP2D_GENERATED_CYMBAL,
+    )
+    .unwrap();
+    fs::write(&project, &without_hash).unwrap();
+    let no_hash = run(&project, &output);
+    assert!(
+        no_hash.status.success(),
+        "{}",
+        String::from_utf8_lossy(&no_hash.stderr)
+    );
+    assert_eq!(
+        inspect_wav(&fs::read(&output).unwrap()).unwrap().frames,
+        192_000
+    );
+
+    let wrong_rate =
+        MP2D_ONE_SHOT_FIXTURE.replacen("\"sample_rate\": 48000", "\"sample_rate\": 44100", 1);
+    fs::write(&project, wrong_rate).unwrap();
+    fs::write(&output, sentinel).unwrap();
+    let mismatched_rate = run(&project, &output);
+    assert!(!mismatched_rate.status.success());
+    assert!(
+        String::from_utf8_lossy(&mismatched_rate.stderr)
+            .contains("does not match Project sample rate")
+    );
+    assert_eq!(fs::read(&output).unwrap(), sentinel);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn one_shot_sample_renderer_preserves_stereo_and_full_asset_extent() {
+    use sha2::{Digest, Sha256};
+
+    let (root, project, output) = sample_fixture_paths();
+    let rate = SampleRate::new(48_000).unwrap();
+    let left = (0..128)
+        .map(|index| Sample::from_f64((index as f64 / 128.0) * 0.3).unwrap())
+        .collect::<Vec<_>>();
+    let right = left
+        .iter()
+        .map(|sample| Sample::from_raw(-sample.raw()))
+        .collect();
+    let stereo = functone_core::AudioBuffer::from_channels(vec![left, right]).unwrap();
+    let sample_wav = encode_wav(&stereo, rate, PcmFormat::Pcm24).unwrap();
+    let hash = Sha256::digest(&sample_wav);
+    let mut hash_text = String::with_capacity(64);
+    for byte in hash {
+        use std::fmt::Write as _;
+        write!(&mut hash_text, "{byte:02x}").unwrap();
+    }
+    fs::write(root.join("assets/generated_cymbal.wav"), sample_wav).unwrap();
+    let project_text = format!(
+        r#"{{
+  "format_version": 1,
+  "settings": {{ "sample_rate": 48000 }},
+  "assets": {{ "stereo": {{ "kind": "audio", "path": "assets/generated_cymbal.wav", "format": "wav", "file_hash": "sha256:{hash_text}" }} }},
+  "tunings": {{ "twelve_tet": {{ "kind": "equal_divisions", "reference_hz": 440.0, "reference_degree": "69", "period_ratio": {{ "kind": "rational", "value": "2/1" }}, "divisions": 12 }} }},
+  "tempo_maps": {{ "tempo": {{ "base_bpm": "137/1", "changes": [] }} }},
+  "sequences": {{ "hits": {{ "length": "1/1", "notes": [], "samples": [{{ "asset": "stereo", "start": "1/3" }}], "instances": [] }} }},
+  "graphs": {{ "main": {{ "nodes": {{ "sample": {{ "kind": "sample_renderer", "sequence": "hits" }} }}, "outputs": {{ "audio": {{ "type": {{ "kind": "audio" }}, "source": {{ "kind": "node_output", "node": "sample", "port": "audio" }} }} }} }} }}
+}}"#
+    );
+    fs::write(&project, project_text).unwrap();
+    let result = run(&project, &output);
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let wav = fs::read(&output).unwrap();
+    let info = inspect_wav(&wav).unwrap();
+    assert_eq!(info.channels, 2);
+    assert_eq!(info.frames, 21_022);
+    let (audio, _, format) = decode_wav(&wav).unwrap();
+    assert_eq!(format, PcmFormat::Pcm24);
+    assert!(
+        audio.channel(0).unwrap()[7_007..7_135]
+            .iter()
+            .any(|sample| *sample != Sample::SILENCE)
+    );
+    assert!(
+        audio.channel(1).unwrap()[7_007..7_135]
+            .iter()
+            .any(|sample| *sample != Sample::SILENCE)
+    );
+    fs::remove_dir_all(root).unwrap();
 }
 
 fn render_contents(contents: &str) -> Vec<u8> {

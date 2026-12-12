@@ -134,6 +134,7 @@ advance H.3g.8b.2 Step 3 (not started), F-H3G8A-01 (Open), H.3g, H.3, or M5.1
 | MP2a | Biquad / Compressor / Limiter Project Integration | M | Complete |
 | MP2b | Delay / Reverb Project Integration and explicit tail padding | M | Complete |
 | MP2c | Basic Oscillator Integration | S–M | Complete |
+| MP2d | One-shot Sample Integration | S–M | Complete |
 | MP3a | Tempo Map Integration | — | Planned |
 | MP3b | Swing / Note Amplitude Ramp | — | Planned |
 | MP4 | Project Authoring (note names, Pan/Gain syntax, machine-readable catalogs) | M | Planned |
@@ -236,6 +237,35 @@ section rendering and improved Render Cache reuse are MP5 candidates. Those
 items are not part of MP2b. Explicit padding also cannot recover note release
 audio already cut off by a Voice's render extent; automatic tail detection and
 Voice tail continuation remain open design candidates.
+
+MP2d adds the Early CLI's narrow one-shot placement path: Sequence `samples`
+events identify an Audio Asset and rational beat onset; a `sample_renderer`
+node expands those events through existing Sequence Instance/repeat timing,
+resolves Project-relative PCM16/PCM24 WAV files in the native CLI, verifies an
+optional SHA-256 against the same bytes it decodes, and supplies positioned
+PCM to the existing graph Source/Mix path. Source rate must equal the Project
+rate; only Mono and Stereo are accepted. Samples play to their full decoded
+length and are never cropped by Note Gate or by the Sequence's logical length.
+This is not general Project Asset resolution: arbitrary `audio_source` and
+`asset_sampler` Project Nodes, resampling and a portable Asset Resolver remain
+outside the Early CLI subset and are still future work. The generated
+`examples/early_cli/one_shot/` fixture combines a locally generated
+cymbal-like WAV with repeated GM drum notes. Path/hash verification, PCM
+decoding, start-frame conversion and extent limits are covered by Preflight;
+decoded PCM uses the existing One Shot Sampler with equal rates, full range
+and linear interpolation, then the existing Mix behavior. General Asset
+management remains deferred.
+
+The 32-bar Jazz Release sanity render after MP2d used the same Project
+(`39ea2c53b1f7aef1bd205085f5c357102d80c209c9cd4d4beb3e2a3f6fb24ad0`), Nix
+Release package, large profile, NixOS/Linux 6.18.64 x86_64, Ryzen 9 5900X,
+and 62 GiB host as the prior recorded comparison. It rendered 3,072,000 Stereo
+frames in 18.238 s wall time (17.933 s user, 0.204 s system); the WAV SHA-256
+remains the MP0 value `4f84198c26700403da0e654e787327372d0ff4968e82f800ed06a25fe0b47fb3`.
+Max RSS and background load were not collected. Available historical times
+are MP0 18.242 s, MP1 18.227 s, MP2a 18.12 s, MP2c 18.110 s, and MP2d
+18.238 s; MP2b timing is not recorded in the checked-in report. These are
+single runs and do not establish a performance change or regression.
 
 MP2c adds a Project-facing `oscillator` Operation for Triangle, Square,
 Sawtooth, and Pulse, plus the existing seeded `noise` Runtime Source in the

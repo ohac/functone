@@ -2701,9 +2701,13 @@ When a File Hash is checked, the bytes verified must be the same bytes passed
 to decoding. Asset retrieval, hash verification, decoding and Runtime-data
 construction belong to a host-side resolver boundary, not `functone-core` or
 DSP. The Project model does not depend on OS filesystem APIs, Git/Git LFS,
-browser File API, OPFS, IndexedDB, HTTP or other network clients. Resolver
-implementation is M5.2+ work; resolver traits, sync/async behavior, streaming
-and buffer ownership remain undecided.
+browser File API, OPFS, IndexedDB, HTTP or other network clients. MP2d adds a
+narrow native Early CLI resolver for Sequence one-shot placements; it reads a
+bounded Project-relative WAV path, verifies an optional SHA-256, and decodes
+the same byte vector. General Asset resolution, arbitrary `audio_source` and
+`asset_sampler` lowering, cross-rate sampling, and portable file access remain
+M5.2+ work; resolver traits, sync/async behavior, streaming and buffer
+ownership remain undecided.
 
 ### File Hash and decoded audio identity
 
@@ -2902,6 +2906,79 @@ the initial Operation Catalog:
   "targets": {}
 }
 ```
+
+### MP2d Early CLI one-shot Sequence placements
+
+MP2d adds a deliberately narrow Early CLI rendering projection that uses the
+existing root Asset map and Sequence timing without requiring a pitch-bearing
+Note. A Sequence may contain an additive `samples` array. Each item has the
+required Asset ID and Rational quarter-note `start` only:
+
+```json
+"sequences": {
+  "hits": {
+    "length": "4/1",
+    "notes": [],
+    "samples": [
+      { "asset": "cymbal", "start": "1/2" },
+      { "asset": "cymbal", "start": "5/2" }
+    ],
+    "instances": []
+  }
+},
+"graphs": {
+  "main": {
+    "nodes": {
+      "samples": { "kind": "sample_renderer", "sequence": "hits" }
+    }
+  }
+}
+```
+
+The normal Project fields, selected Graph Outputs, and other required
+definitions are omitted here for clarity. `sample_renderer` is a separate
+Graph source Node; it renders only that Sequence's Sample events. A normal
+`sequence_renderer` may render Note events from the same Sequence. This keeps
+samples free of placeholder Pitch, Duration, Gate, Voice, or Tuning. Samples
+may share a Sequence with Notes, use the same Asset at many positions, overlap,
+or expand through finite child Sequence Instances and repeats.
+
+At render time, beat positions are mapped with the selected fixed Tempo Map's
+existing `TempoMap::frame_at`, including nearest-even rounding. Instance
+`start`, `time_scale`, `repeat`, and `amplitude_scale` follow the current
+Sequence expansion rules. `time_scale` changes onset spacing only; the WAV
+plays at its native frame rate and is never pitch-shifted or time-stretched.
+The entire decoded file plays. Its end may extend past Sequence logical length;
+neither Note Gate nor Sequence length truncates it. Any frame overflow,
+negative expanded onset, unsupported channel mixture within one renderer, or
+Resource Profile excess is rejected before audio rendering. Simultaneous
+placements use the existing planar Q4.28 Mix operation and its ties-to-even
+sum quantization. Graph Gain and Mix Matrix remain the level and channel
+mapping controls.
+
+The Early CLI resolver anchors `AssetPath` to the Project file's containing
+directory, checks the canonical resolved file remains under that Project
+directory, reads each referenced Asset once per invocation within a 64 MiB
+aggregate encoded-file limit, and verifies `file_hash` over those same bytes
+before decoding. Omitted `file_hash` means the resolved file is used for this
+render without modifying the Project; decoded PCM content, not path or Asset
+ID, determines the Runtime source audio identity. Decoded unique Asset
+channel-frames, repeated placement buffers, renderer extents, and Graph
+intermediates are included in the existing channel-frame Resource bound.
+
+MP2d accepts only the existing core decoder's RIFF/WAVE integer PCM16 and
+PCM24, Mono or Stereo, with sample rate exactly equal to Project settings.
+Missing files, hash mismatch, malformed/unsupported WAV, rate mismatch and
+unsupported channels are explicit errors; atomic output publication preserves
+an existing output on failure. Decoded PCM uses the existing one-shot
+`AudioOp::Sampler` with equal source/output rates, full range, linear
+interpolation and One Shot mode; subsequent simultaneous-sample summation
+uses existing Mix. Source provenance retains the existing Sampler `Pure`
+classification, while the Source key is determined by positioned decoded PCM
+content rather than Asset ID or path. This does not make general `audio_source` or
+`asset_sampler` lowering available in the Early CLI, and does not add
+resampling, loops, envelopes, streaming, Asset management, or portable file
+access. File I/O stays in the native CLI.
 
 ### `sampler` and `asset_sampler`
 

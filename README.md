@@ -553,6 +553,23 @@ The Project-facing `oscillator` supports `triangle`, `square`, `sawtooth`, and
 frames through existing NoteFields. See [MP2c oscillator syntax and numeric
 contract](docs/EARLY_CLI.md#mp2c-basic-oscillator).
 
+MP2d adds Project-relative PCM16/PCM24 WAV one-shot placements through a
+Sequence `samples` array and `sample_renderer` node. The sample plays at the
+Project rate from its rational beat onset through its full file length; an
+optional SHA-256 detects source changes. The example combines generated
+cymbal-like WAV audio with repeated GM drums:
+
+```sh
+nix run . -- project validate examples/early_cli/one_shot/functone.json
+nix run . -- project render examples/early_cli/one_shot/functone.json
+nix run . -- info examples/early_cli/one_shot/functone.wav --stats
+```
+
+See [MP2d Asset and placement syntax](docs/EARLY_CLI.md#mp2d-one-shot-wav-samples)
+and [the runnable Project](examples/early_cli/one_shot/functone.json). General
+Asset Nodes, resampling, looping and sample envelopes remain unsupported by
+this Early CLI subset.
+
 ### DSP preset catalog and Project support
 
 The CLI catalog lists 128 Functone GM-named instrument syntheses, 47 GM
