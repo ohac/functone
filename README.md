@@ -368,7 +368,16 @@ nix run . -- project validate song.json --graph main --output audio --json
 Selected info and validate include a preflight render plan. Validation checks
 the supported Project subset and resource limits without rendering audio; it
 cannot guarantee that every DSP runtime operation will succeed. See
-[E4a Help, info, validate and resource reports](docs/E4A.md).
+[E4a Help, info, validate and resource reports](docs/E4A.md) and
+[E4b Resource Profiles and longer offline renders](docs/E4B.md).
+
+The default `standard` render budgets remain unchanged. For a longer
+arrangement, choose a bounded profile explicitly:
+
+```sh
+nix run . -- validate song.json --profile large --json
+nix run . -- render song.json --profile large -o song.wav
+```
 
 E1 accepts one Graph containing one `sine` Primitive, one Audio Graph Output
 bound to that Node's `audio` output, and the Catalog-defined Sine Parameters.

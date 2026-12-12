@@ -1,3 +1,4 @@
+use crate::resource_limits::ResourceLimits;
 use functone_core::{
     FrameCount, FramePosition, PcmFormat, PositionedAudio, Sample, SampleRate, encode_wav,
 };
@@ -20,19 +21,16 @@ use std::{collections::BTreeMap, fs, fs::File, io::Read};
 
 /// Temporary E1 safety limit. The first slice bounds render allocation to
 /// roughly 56 MiB for its mono Q4.28 buffer plus PCM24 output at 8M frames.
-pub(crate) const MAX_EARLY_SINE_FRAMES: u64 = 8_000_000;
-/// Temporary aggregate bound: at most 16 million rendered channel-frames
-/// across all early Graph Nodes, about 64 MiB of Q4.28 sample storage.
-pub(crate) const MAX_EARLY_GRAPH_SAMPLES: u64 = 16_000_000;
+#[cfg(test)]
+const MAX_EARLY_SINE_FRAMES: u64 = 8_000_000;
 /// Temporary limit bounding Runtime connection insertion and cycle checks.
 pub(crate) const MAX_EARLY_GRAPH_CONNECTIONS: usize = 256;
-/// Bound harmonic partial evaluations in one Project render.
-pub(crate) const MAX_EARLY_HARMONIC_PARTIAL_FRAMES: u64 = 32_000_000;
 
 pub(crate) fn validate_project(
     input: &[u8],
     graph_name: &str,
     output_name: &str,
+    limits: &ResourceLimits,
 ) -> Result<crate::sequence_render::PreflightSummary, String> {
     let project = read_early_graph_project(input, JsonLimits::default())
         .map_err(|error| format!("cannot read Project: {error}"))?;
@@ -87,7 +85,7 @@ pub(crate) fn validate_project(
         let NodeDefinition::Primitive(node) = definition else {
             return Err(format!("Node `{id}` is not a supported Primitive"));
         };
-        let (operation, inputs) = lower_primitive_mode(node, rate, true)?;
+        let (operation, inputs) = lower_primitive_mode(node, rate, true, limits)?;
         if let AudioOp::HarmonicStack(spec) = &operation {
             harmonic_partial_frames = harmonic_partial_frames
                 .checked_add(
@@ -97,9 +95,10 @@ pub(crate) fn validate_project(
                         .ok_or("HarmonicStack partial-frame estimate overflow")?,
                 )
                 .ok_or("HarmonicStack partial-frame estimate overflow")?;
-            if harmonic_partial_frames > MAX_EARLY_HARMONIC_PARTIAL_FRAMES {
+            if harmonic_partial_frames > limits.harmonic_stack_partial_frames {
                 return Err(format!(
-                    "Resource limit exceeded: harmonic_stack_partial_frames requires {harmonic_partial_frames} (limit {MAX_EARLY_HARMONIC_PARTIAL_FRAMES})"
+                    "Resource limit exceeded: harmonic_stack_partial_frames requires {harmonic_partial_frames} (limit {})",
+                    limits.harmonic_stack_partial_frames
                 ));
             }
         }
@@ -150,7 +149,7 @@ pub(crate) fn validate_project(
                 })?;
         }
     }
-    let dimensions = resolve_dimensions(&lowered)?;
+    let dimensions = resolve_dimensions(&lowered, limits)?;
     let mut intermediate = 0u64;
     for node in &lowered {
         let (frames, channels) = dimensions[&node.project_id];
@@ -160,18 +159,20 @@ pub(crate) fn validate_project(
         intermediate = intermediate
             .checked_add(samples)
             .ok_or("Graph channel-frame estimate overflow")?;
-        if intermediate > MAX_EARLY_GRAPH_SAMPLES {
+        if intermediate > limits.intermediate_channel_frames {
             return Err(format!(
-                "Resource limit exceeded: intermediate_channel_frames requires {intermediate} (limit {MAX_EARLY_GRAPH_SAMPLES})"
+                "Resource limit exceeded: intermediate_channel_frames requires {intermediate} (limit {})",
+                limits.intermediate_channel_frames
             ));
         }
     }
     let (frames, channels) = *dimensions
         .get(&source.node)
         .ok_or("selected Graph Output source is unresolved")?;
-    if frames > MAX_EARLY_SINE_FRAMES {
+    if frames > limits.output_frames {
         return Err(format!(
-            "Resource limit exceeded: output_frames requires {frames} (limit {MAX_EARLY_SINE_FRAMES})"
+            "Resource limit exceeded: output_frames requires {frames} (limit {})",
+            limits.output_frames
         ));
     }
     Ok(crate::sequence_render::PreflightSummary {
@@ -194,15 +195,16 @@ pub(crate) fn render_file(
     graph_name: &str,
     output_name: &str,
     wav_path: &str,
+    limits: &ResourceLimits,
 ) -> Result<(), String> {
-    let limits = JsonLimits::default();
+    let json_limits = JsonLimits::default();
     let input_file = File::open(input_path)
         .map_err(|error| format!("cannot read Project `{input_path}`: {error}"))?;
-    let input = read_bounded_project(input_file, limits.max_input_bytes, input_path)?;
-    let sequence_error = if inspect_early_project(&input, limits)
+    let input = read_bounded_project(input_file, json_limits.max_input_bytes, input_path)?;
+    let sequence_error = if inspect_early_project(&input, json_limits)
         .is_ok_and(|summary| summary.sequence_renderer_count > 0)
     {
-        match crate::sequence_render::render_project(&input, graph_name, output_name) {
+        match crate::sequence_render::render_project(&input, graph_name, output_name, limits) {
             Ok(wav) => {
                 // Preserve the E1/E2 publication boundary: no output is
                 // touched before Sequence validation and rendering succeed.
@@ -214,7 +216,7 @@ pub(crate) fn render_file(
     } else {
         None
     };
-    let project = read_early_graph_project(&input, limits).map_err(|error| {
+    let project = read_early_graph_project(&input, json_limits).map_err(|error| {
         let sequence_detail = sequence_error
             .as_ref()
             .map(|error| format!("; Sequence subset: {error}"))
@@ -224,7 +226,7 @@ pub(crate) fn render_file(
     let graph_id: GraphId = graph_name
         .parse()
         .map_err(|error| format!("invalid Graph ID `{graph_name}`: {error}"))?;
-    let wav = render_project(&project, &graph_id, output_name)?;
+    let wav = render_project(&project, &graph_id, output_name, limits)?;
     // Do not open or truncate the destination until reading, validation and
     // rendering have all succeeded.
     fs::write(wav_path, wav).map_err(|error| format!("cannot write WAV `{wav_path}`: {error}"))
@@ -255,6 +257,7 @@ fn render_project(
     project: &functone_project::reader::EarlyGraphProject,
     graph_id: &GraphId,
     output_name: &str,
+    limits: &ResourceLimits,
 ) -> Result<Vec<u8>, String> {
     let rate = SampleRate::new(project.settings.sample_rate)
         .ok_or_else(|| "settings.sample_rate must be positive".to_owned())?;
@@ -309,7 +312,7 @@ fn render_project(
         let NodeDefinition::Primitive(primitive) = definition else {
             return Err(format!("Node `{id}` is not a supported Primitive"));
         };
-        let (operation, inputs) = lower_primitive(primitive, rate)?;
+        let (operation, inputs) = lower_primitive_with_limits(primitive, rate, limits)?;
         for input in &inputs {
             validate_node_output(graph.nodes.get(&input.node), input)?;
         }
@@ -367,7 +370,7 @@ fn render_project(
                 })?;
         }
     }
-    let dimensions = resolve_dimensions(&lowered)?;
+    let dimensions = resolve_dimensions(&lowered, limits)?;
     let mut total_samples = 0_u64;
     for node in &lowered {
         let (frames, channels) = dimensions[&node.project_id];
@@ -377,9 +380,10 @@ fn render_project(
         total_samples = total_samples
             .checked_add(node_samples)
             .ok_or_else(|| "Graph render size overflows the supported range".to_owned())?;
-        if total_samples > MAX_EARLY_GRAPH_SAMPLES {
+        if total_samples > limits.intermediate_channel_frames {
             return Err(format!(
-                "Graph render exceeds the E2 limit of {MAX_EARLY_GRAPH_SAMPLES} channel-frames"
+                "Resource limit exceeded: intermediate_channel_frames requires {total_samples} (limit {})",
+                limits.intermediate_channel_frames
             ));
         }
     }
@@ -398,38 +402,44 @@ struct LoweredNode {
     input_count: usize,
 }
 
-pub(crate) fn lower_primitive(
+pub(crate) fn lower_primitive_for_preflight_with_limits(
     node: &PrimitiveNodeDefinition,
     rate: SampleRate,
+    limits: &ResourceLimits,
 ) -> Result<(AudioOp, Vec<NodeOutputRef>), String> {
-    lower_primitive_mode(node, rate, false)
+    lower_primitive_mode(node, rate, true, limits)
 }
 
-pub(crate) fn lower_primitive_for_preflight(
+pub(crate) fn lower_primitive_with_limits(
     node: &PrimitiveNodeDefinition,
     rate: SampleRate,
+    limits: &ResourceLimits,
 ) -> Result<(AudioOp, Vec<NodeOutputRef>), String> {
-    lower_primitive_mode(node, rate, true)
+    lower_primitive_mode(node, rate, false, limits)
 }
 
 fn lower_primitive_mode(
     node: &PrimitiveNodeDefinition,
     rate: SampleRate,
     validation_only: bool,
+    limits: &ResourceLimits,
 ) -> Result<(AudioOp, Vec<NodeOutputRef>), String> {
     match node.operation.as_str() {
         "sine" => {
             if !node.inputs.is_empty() {
                 return Err("Sine does not accept input bindings".into());
             }
-            Ok((AudioOp::Sine(lower_sine(node, rate)?), Vec::new()))
+            Ok((
+                AudioOp::Sine(lower_sine_with_limits(node, rate, limits)?),
+                Vec::new(),
+            ))
         }
         "harmonic_stack" => {
             if !node.inputs.is_empty() {
                 return Err("HarmonicStack does not accept input bindings".into());
             }
             Ok((
-                AudioOp::HarmonicStack(lower_harmonic_stack(node, rate)?),
+                AudioOp::HarmonicStack(lower_harmonic_stack_with_limits(node, rate, limits)?),
                 Vec::new(),
             ))
         }
@@ -453,8 +463,11 @@ fn lower_primitive_mode(
                 .ok_or("required Source Preset Parameter `frequency_hz` is missing")?;
             let frames = frame_count_parameter(node, "frames")?
                 .ok_or("required Source Preset Parameter `frames` is missing")?;
-            if frames > MAX_EARLY_SINE_FRAMES {
-                return Err("Source Preset frames exceed the Early CLI limit".into());
+            if frames > limits.output_frames {
+                return Err(format!(
+                    "Resource limit exceeded: output_frames requires {frames} frames (limit {})",
+                    limits.output_frames
+                ));
             }
             Ok((
                 preset.to_audio_op(frequency, FrameCount::new(frames), rate),
@@ -519,8 +532,11 @@ fn lower_primitive_mode(
                 if !velocity.is_finite() || !(0.0..=1.0).contains(&velocity) {
                     return Err("GM Instrument velocity must be in [0, 1]".into());
                 }
-                if frames == 0 || frames > MAX_EARLY_SINE_FRAMES {
-                    return Err("GM Instrument frames exceed the Early CLI limit".into());
+                if frames == 0 || frames > limits.output_frames {
+                    return Err(format!(
+                        "Resource limit exceeded: output_frames requires {frames} frames (limit {})",
+                        limits.output_frames
+                    ));
                 }
                 AudioOp::Sine(SineSpec {
                     frequency_hz: frequency,
@@ -530,7 +546,7 @@ fn lower_primitive_mode(
                     phase_cycles: 0.0,
                 })
             } else {
-                lower_gm_source(program, frequency, velocity, frames, rate)?
+                lower_gm_source_with_limits(program, frequency, velocity, frames, rate, limits)?
             };
             Ok((operation, Vec::new()))
         }
@@ -554,8 +570,11 @@ fn lower_primitive_mode(
                 if !velocity.is_finite() || !(0.0..=1.0).contains(&velocity) {
                     return Err("GM Percussion velocity must be in [0, 1]".into());
                 }
-                if frames == 0 || frames > MAX_EARLY_SINE_FRAMES {
-                    return Err("GM Percussion frames exceed the Early CLI limit".into());
+                if frames == 0 || frames > limits.output_frames {
+                    return Err(format!(
+                        "Resource limit exceeded: output_frames requires {frames} frames (limit {})",
+                        limits.output_frames
+                    ));
                 }
                 let _ = note;
                 AudioOp::Sine(SineSpec {
@@ -566,7 +585,7 @@ fn lower_primitive_mode(
                     phase_cycles: 0.0,
                 })
             } else {
-                lower_gm_percussion_source(note, velocity, frames, rate)?
+                lower_gm_percussion_source_with_limits(note, velocity, frames, rate, limits)?
             };
             Ok((operation, Vec::new()))
         }
@@ -690,8 +709,29 @@ pub(crate) fn lower_gm_source(
     frames: u64,
     rate: SampleRate,
 ) -> Result<AudioOp, String> {
-    if frames > MAX_EARLY_SINE_FRAMES {
-        return Err("GM Instrument frames exceed the Early CLI limit".into());
+    lower_gm_source_with_limits(
+        program_number,
+        frequency_hz,
+        velocity,
+        frames,
+        rate,
+        &ResourceLimits::standard(),
+    )
+}
+
+fn lower_gm_source_with_limits(
+    program_number: u32,
+    frequency_hz: f64,
+    velocity: f64,
+    frames: u64,
+    rate: SampleRate,
+    limits: &ResourceLimits,
+) -> Result<AudioOp, String> {
+    if frames > limits.output_frames {
+        return Err(format!(
+            "Resource limit exceeded: output_frames requires {frames} frames (limit {})",
+            limits.output_frames
+        ));
     }
     let preset = ALL_GM_PRESETS
         .iter()
@@ -712,8 +752,27 @@ pub(crate) fn lower_gm_percussion_source(
     frames: u64,
     rate: SampleRate,
 ) -> Result<AudioOp, String> {
-    if frames > MAX_EARLY_SINE_FRAMES {
-        return Err("GM Percussion frames exceed the Early CLI limit".into());
+    lower_gm_percussion_source_with_limits(
+        note_number,
+        velocity,
+        frames,
+        rate,
+        &ResourceLimits::standard(),
+    )
+}
+
+fn lower_gm_percussion_source_with_limits(
+    note_number: u32,
+    velocity: f64,
+    frames: u64,
+    rate: SampleRate,
+    limits: &ResourceLimits,
+) -> Result<AudioOp, String> {
+    if frames > limits.output_frames {
+        return Err(format!(
+            "Resource limit exceeded: output_frames requires {frames} frames (limit {})",
+            limits.output_frames
+        ));
     }
     let note = u8::try_from(note_number)
         .ok()
@@ -820,7 +879,10 @@ pub(crate) fn checked_sample(value: f64, path: &str) -> Result<Sample, String> {
     Sample::from_f64(value).ok_or_else(|| format!("{path} must be finite"))
 }
 
-fn resolve_dimensions(nodes: &[LoweredNode]) -> Result<BTreeMap<NodeId, (u64, usize)>, String> {
+fn resolve_dimensions(
+    nodes: &[LoweredNode],
+    limits: &ResourceLimits,
+) -> Result<BTreeMap<NodeId, (u64, usize)>, String> {
     let mut dimensions = BTreeMap::new();
     let mut harmonic_work = 0_u64;
     while dimensions.len() < nodes.len() {
@@ -845,9 +907,10 @@ fn resolve_dimensions(nodes: &[LoweredNode]) -> Result<BTreeMap<NodeId, (u64, us
                                 .ok_or("HarmonicStack work estimate overflow")?,
                         )
                         .ok_or("HarmonicStack work estimate overflow")?;
-                    if harmonic_work > MAX_EARLY_HARMONIC_PARTIAL_FRAMES {
+                    if harmonic_work > limits.harmonic_stack_partial_frames {
                         return Err(format!(
-                            "Graph exceeds the Early CLI limit of {MAX_EARLY_HARMONIC_PARTIAL_FRAMES} HarmonicStack partial-frames"
+                            "Resource limit exceeded: harmonic_stack_partial_frames requires {harmonic_work} (limit {})",
+                            limits.harmonic_stack_partial_frames
                         ));
                     }
                     (spec.frames.get(), 1)
@@ -925,7 +988,16 @@ fn resolve_dimensions(nodes: &[LoweredNode]) -> Result<BTreeMap<NodeId, (u64, us
     Ok(dimensions)
 }
 
+#[cfg(test)]
 fn lower_sine(node: &PrimitiveNodeDefinition, rate: SampleRate) -> Result<SineSpec, String> {
+    lower_sine_with_limits(node, rate, &ResourceLimits::standard())
+}
+
+fn lower_sine_with_limits(
+    node: &PrimitiveNodeDefinition,
+    rate: SampleRate,
+    limits: &ResourceLimits,
+) -> Result<SineSpec, String> {
     if !node.inputs.is_empty() {
         return Err("Sine inputs are unsupported and must be empty".into());
     }
@@ -944,9 +1016,10 @@ fn lower_sine(node: &PrimitiveNodeDefinition, rate: SampleRate) -> Result<SineSp
     }
     let frames = frame_count_parameter(node, "frames")?
         .ok_or_else(|| "required Sine Parameter `frames` is missing".to_owned())?;
-    if frames > MAX_EARLY_SINE_FRAMES {
+    if frames > limits.output_frames {
         return Err(format!(
-            "sine.frames exceeds the E1 render limit of {MAX_EARLY_SINE_FRAMES}"
+            "Resource limit exceeded: output_frames requires {frames} (limit {})",
+            limits.output_frames
         ));
     }
     let amplitude = f64_parameter(node, "amplitude")?.unwrap_or(1.0);
@@ -973,9 +1046,10 @@ fn lower_sine(node: &PrimitiveNodeDefinition, rate: SampleRate) -> Result<SineSp
     })
 }
 
-fn lower_harmonic_stack(
+fn lower_harmonic_stack_with_limits(
     node: &PrimitiveNodeDefinition,
     rate: SampleRate,
+    limits: &ResourceLimits,
 ) -> Result<HarmonicStackSpec, String> {
     const PARAMS: [&str; 7] = [
         "frequency_hz",
@@ -1024,17 +1098,19 @@ fn lower_harmonic_stack(
     }
     let frames = frame_count_parameter(node, "frames")?
         .ok_or("required HarmonicStack Parameter `frames` is missing")?;
-    if frames > MAX_EARLY_SINE_FRAMES {
+    if frames > limits.output_frames {
         return Err(format!(
-            "harmonic_stack.frames exceeds the Early CLI limit of {MAX_EARLY_SINE_FRAMES}"
+            "Resource limit exceeded: output_frames requires {frames} (limit {})",
+            limits.output_frames
         ));
     }
     let work = frames
         .checked_mul(u64::from(partials))
         .ok_or("HarmonicStack work estimate overflow")?;
-    if work > MAX_EARLY_HARMONIC_PARTIAL_FRAMES {
+    if work > limits.harmonic_stack_partial_frames {
         return Err(format!(
-            "HarmonicStack exceeds the Early CLI limit of {MAX_EARLY_HARMONIC_PARTIAL_FRAMES} partial-frames"
+            "Resource limit exceeded: harmonic_stack_partial_frames requires {work} (limit {})",
+            limits.harmonic_stack_partial_frames
         ));
     }
     let partials = usize::try_from(partials).map_err(|_| "HarmonicStack partial count overflow")?;

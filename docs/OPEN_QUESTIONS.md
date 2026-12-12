@@ -6,7 +6,7 @@ E0 approved the Early CLI priority; E1's narrow Project v1 Sine render, E2's
 connected Sine/Gain/Mix Graph render, and E3a's fixed-tempo Sine Sequence
 render, E3b polyphony/envelopes, and E3c multi-Node Voice Graph rendering are
 complete; E3d Sequence Composition, DSP Suite D1–D2, D3 preset integration,
-and E4a Help/Info/Validate/preflight are complete. E4b is next. Completion of
+and E4a Help/Info/Validate/preflight are complete. E4b is in progress. Completion of
 H.3g/H.3/M5.1 is not a gate. The older
 H/M5 questions below are retained as deferred design and implementation work,
 not as prerequisites. E1 is recorded in [`EARLY_CLI.md`](EARLY_CLI.md).
@@ -16,8 +16,9 @@ remains Open.
 Early CLI choices to revisit only when feature use requires them:
 - The bounded `EarlyGraphProject` projection versus a complete Project Root
   and general Reader API.
-- The temporary 8,000,000-frame per-Sine and 16,000,000 aggregate
-  channel-frame bounds, including resource-limit reporting.
+- Whether the bounded E4b profiles and per-resource override ceilings should
+  be revised after longer compositions are used in practice. E4b keeps fixed
+  parser/structure limits separate and reports work units rather than bytes.
 - Which additional Graph operations and bindings users need first for E4.
 - Which Sequence composition workflows should guide E3d, including whether
   users need multiple Sequences, parts, or shared Voice Graphs first.
@@ -27,9 +28,9 @@ Early CLI choices to revisit only when feature use requires them:
 - Whether the temporary paired `envelope_attack_frames` and
   `envelope_release_frames` Voice arguments should remain as compatibility
   support after a Project-level Voice Graph Control/Envelope path is defined.
-- Whether E4b should support per-resource CLI overrides, named Resource
-  Profiles, or a Project-independent resource settings file. Existing E4a
-  estimates and diagnostics should guide that decision; no limits changed.
+- Whether a Project-independent resource settings file would help repeated
+  workflows. E4b currently uses CLI profiles and overrides only; it does not
+  read ambient or per-user configuration.
 - Whether a minimal-project `functone init` command is useful enough for E4c.
   It should create a playable Project in the current directory and must define
   overwrite behavior before implementation.

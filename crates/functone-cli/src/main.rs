@@ -9,12 +9,30 @@ use std::{
 
 mod preset_catalog;
 mod project_render;
+mod resource_limits;
 mod sequence_render;
+
+use resource_limits::{ResourceLimits, ResourceProfile};
 
 const DEFAULT_PROJECT: &str = "functone.json";
 const DEFAULT_GRAPH: &str = "main";
 const DEFAULT_OUTPUT_ID: &str = "audio";
 const DEFAULT_WAV: &str = "functone.wav";
+
+type ParsedInfoValidateOptions = (
+    PathBuf,
+    Option<String>,
+    Option<String>,
+    bool,
+    ResourceLimits,
+);
+
+fn limits_for_profile(profile: ResourceProfile) -> ResourceLimits {
+    match profile {
+        ResourceProfile::Standard => ResourceLimits::standard(),
+        ResourceProfile::Large => ResourceLimits::large(),
+    }
+}
 
 fn fail(message: impl ToString) -> String {
     message.to_string()
@@ -37,7 +55,7 @@ fn json_string(value: &str) -> String {
     out
 }
 
-fn diagnostic_json(message: &str) {
+fn diagnostic_json(message: &str, limits: &ResourceLimits) {
     if let Some(detail) = message.strip_prefix("Resource limit exceeded: ") {
         let resource = detail
             .split_whitespace()
@@ -54,7 +72,9 @@ fn diagnostic_json(message: &str) {
                 .map_or_else(|_| "null".to_owned(), |number| number.to_string());
             let limit = limit.split(')').next().unwrap_or(limit);
             println!(
-                "{{\"schema_version\":1,\"valid\":false,\"diagnostics\":[{{\"code\":\"resource_limit_exceeded\",\"severity\":\"error\",\"resource\":{},\"used\":{},\"limit\":{},\"message\":{}}}]}}",
+                "{{\"schema_version\":1,\"valid\":false,\"resource_profile\":{},\"resource_limits\":{},\"diagnostics\":[{{\"code\":\"resource_limit_exceeded\",\"severity\":\"error\",\"resource\":{},\"used\":{},\"limit\":{},\"message\":{}}}]}}",
+                json_string(limits.profile.name()),
+                resource_limits_json(limits),
                 json_string(resource),
                 used,
                 limit,
@@ -64,7 +84,9 @@ fn diagnostic_json(message: &str) {
         }
     }
     println!(
-        "{{\"schema_version\":1,\"valid\":false,\"diagnostics\":[{{\"code\":\"preflight_failed\",\"severity\":\"error\",\"message\":{}}}]}}",
+        "{{\"schema_version\":1,\"valid\":false,\"resource_profile\":{},\"resource_limits\":{},\"diagnostics\":[{{\"code\":\"preflight_failed\",\"severity\":\"error\",\"message\":{}}}]}}",
+        json_string(limits.profile.name()),
+        resource_limits_json(limits),
         json_string(message)
     );
 }
@@ -209,12 +231,12 @@ fn project_render_command(args: &[String], alias: bool) -> Result<(), String> {
         print_help("project render");
         return Ok(());
     }
-    let (input, graph, output_id, wav) = parse_project_options(rest)?;
+    let (input, graph, output_id, wav, limits) = parse_project_options(rest)?;
     let wav = wav.unwrap_or_else(|| input.with_extension("wav"));
     reject_same_file(&input, &wav)?;
     let bytes =
         fs::read(&input).map_err(|e| format!("cannot read Project `{}`: {e}", input.display()))?;
-    if let Err(error) = validate_selected_project(&bytes, &graph, &output_id) {
+    if let Err(error) = validate_selected_project(&bytes, &graph, &output_id, &limits) {
         return Err(with_available_ids(&bytes, &graph, &output_id, error));
     }
     project_render::render_file(
@@ -222,6 +244,7 @@ fn project_render_command(args: &[String], alias: bool) -> Result<(), String> {
         &graph,
         &output_id,
         wav.to_string_lossy().as_ref(),
+        &limits,
     )
 }
 
@@ -231,13 +254,13 @@ fn project_info_command(args: &[String], alias: bool) -> Result<(), String> {
         print_help("project info");
         return Ok(());
     }
-    let (input, graph, output, json) = parse_info_validate_options(rest)?;
+    let (input, graph, output, json, limits) = parse_info_validate_options(rest)?;
     let bytes = match fs::read(&input) {
         Ok(value) => value,
         Err(error) => {
             let message = format!("cannot read Project `{}`: {error}", input.display());
             if json {
-                diagnostic_json(&message);
+                diagnostic_json(&message, &limits);
             }
             return Err(message);
         }
@@ -247,7 +270,7 @@ fn project_info_command(args: &[String], alias: bool) -> Result<(), String> {
         Err(error) => {
             let message = format!("cannot inspect Project: {error}");
             if json {
-                diagnostic_json(&message);
+                diagnostic_json(&message, &limits);
             }
             return Err(message);
         }
@@ -255,12 +278,12 @@ fn project_info_command(args: &[String], alias: bool) -> Result<(), String> {
     let selected = if graph.is_some() || output.is_some() {
         let graph = graph.as_deref().unwrap_or(DEFAULT_GRAPH);
         let output = output.as_deref().unwrap_or(DEFAULT_OUTPUT_ID);
-        match validate_selected_project(&bytes, graph, output) {
+        match validate_selected_project(&bytes, graph, output, &limits) {
             Ok(plan) => Some(plan),
             Err(error) => {
                 let message = with_available_ids(&bytes, graph, output, error);
                 if json {
-                    diagnostic_json(&message);
+                    diagnostic_json(&message, &limits);
                 }
                 return Err(message);
             }
@@ -269,9 +292,9 @@ fn project_info_command(args: &[String], alias: bool) -> Result<(), String> {
         None
     };
     if json {
-        print_project_info_json(&summary, selected.as_ref());
+        print_project_info_json(&summary, selected.as_ref(), &limits);
     } else {
-        print_project_info(&summary, selected.as_ref());
+        print_project_info(&summary, selected.as_ref(), &limits);
     }
     Ok(())
 }
@@ -282,35 +305,36 @@ fn project_validate_command(args: &[String], alias: bool) -> Result<(), String> 
         print_help("project validate");
         return Ok(());
     }
-    let (input, graph, output, json) = parse_info_validate_options(rest)?;
+    let (input, graph, output, json, limits) = parse_info_validate_options(rest)?;
     let bytes = match fs::read(&input) {
         Ok(value) => value,
         Err(error) => {
             let message = format!("cannot read Project `{}`: {error}", input.display());
             if json {
-                diagnostic_json(&message);
+                diagnostic_json(&message, &limits);
             }
             return Err(message);
         }
     };
     let graph = graph.unwrap_or_else(|| DEFAULT_GRAPH.to_owned());
     let output = output.unwrap_or_else(|| DEFAULT_OUTPUT_ID.to_owned());
-    match validate_selected_project(&bytes, &graph, &output) {
+    match validate_selected_project(&bytes, &graph, &output, &limits) {
         Ok(plan) => {
             if json {
-                print_validation_json(&plan);
+                print_validation_json(&plan, &limits);
             } else {
                 println!(
                     "Project is renderable by the current Early CLI subset. No audio was rendered."
                 );
                 print_preflight(&plan);
+                print_effective_limits(&limits);
             }
             Ok(())
         }
         Err(error) => {
             let error = with_available_ids(&bytes, &graph, &output, error);
             if json {
-                diagnostic_json(&error);
+                diagnostic_json(&error, &limits);
             }
             Err(error)
         }
@@ -326,28 +350,32 @@ fn validate_selected_project(
     bytes: &[u8],
     graph: &str,
     output: &str,
+    limits: &ResourceLimits,
 ) -> Result<sequence_render::PreflightSummary, String> {
     if has_sequence_renderer(bytes) {
-        match sequence_render::validate_project(bytes, graph, output) {
+        match sequence_render::validate_project(bytes, graph, output, limits) {
             Ok(plan) => Ok(plan),
             Err(sequence_error) if sequence_error.starts_with("Resource limit exceeded:") => {
                 Err(sequence_error)
             }
-            Err(sequence_error) => project_render::validate_project(bytes, graph, output)
+            Err(sequence_error) => project_render::validate_project(bytes, graph, output, limits)
                 .map_err(|graph_error| format!("{sequence_error}; Graph preflight: {graph_error}")),
         }
     } else {
-        project_render::validate_project(bytes, graph, output)
+        project_render::validate_project(bytes, graph, output, limits)
     }
 }
 
 fn parse_project_options(
     rest: &[String],
-) -> Result<(PathBuf, String, String, Option<PathBuf>), String> {
+) -> Result<(PathBuf, String, String, Option<PathBuf>, ResourceLimits), String> {
     let mut input = None;
     let mut graph = None;
     let mut output_id = None;
     let mut wav = None;
+    let mut profile = ResourceProfile::Standard;
+    let mut seen_profile = false;
+    let mut overrides = std::collections::BTreeMap::new();
     let mut i = 0;
     while i < rest.len() {
         match rest[i].as_str() {
@@ -363,6 +391,29 @@ fn parse_project_options(
                 }
                 i += 2;
             }
+            "--profile" => {
+                let value = rest.get(i + 1).ok_or("missing value for --profile")?;
+                if seen_profile {
+                    return Err("--profile may only be specified once".into());
+                }
+                profile = ResourceProfile::parse(value)?;
+                seen_profile = true;
+                i += 2;
+            }
+            "--limit" => {
+                let value = rest.get(i + 1).ok_or("missing value for --limit")?;
+                let (key, raw) = value.split_once('=').ok_or("--limit expects KEY=VALUE")?;
+                if overrides.contains_key(key) {
+                    return Err(format!(
+                        "Resource limit `{key}` was specified more than once"
+                    ));
+                }
+                let parsed = raw.parse::<u64>().map_err(|_| {
+                    format!("Resource limit `{key}` must be a nonnegative u64 integer")
+                })?;
+                overrides.insert(key.to_owned(), parsed);
+                i += 2;
+            }
             option if option.starts_with('-') => {
                 return Err(format!("unknown project render option: {option}"));
             }
@@ -374,27 +425,56 @@ fn parse_project_options(
             }
         }
     }
+    let mut limits = limits_for_profile(profile);
+    for (key, value) in overrides {
+        limits.set_override(&key, value)?;
+    }
     Ok((
         input.unwrap_or_else(|| PathBuf::from(DEFAULT_PROJECT)),
         graph.unwrap_or_else(|| DEFAULT_GRAPH.to_owned()),
         output_id.unwrap_or_else(|| DEFAULT_OUTPUT_ID.to_owned()),
         wav,
+        limits,
     ))
 }
 
-fn parse_info_validate_options(
-    rest: &[String],
-) -> Result<(PathBuf, Option<String>, Option<String>, bool), String> {
+fn parse_info_validate_options(rest: &[String]) -> Result<ParsedInfoValidateOptions, String> {
     let mut input = None;
     let mut graph = None;
     let mut output = None;
     let mut json = false;
+    let mut profile = ResourceProfile::Standard;
+    let mut seen_profile = false;
+    let mut overrides = std::collections::BTreeMap::new();
     let mut i = 0;
     while i < rest.len() {
         match rest[i].as_str() {
             "--json" => {
                 json = true;
                 i += 1;
+            }
+            "--profile" => {
+                let value = rest.get(i + 1).ok_or("missing value for --profile")?;
+                if seen_profile {
+                    return Err("--profile may only be specified once".into());
+                }
+                profile = ResourceProfile::parse(value)?;
+                seen_profile = true;
+                i += 2;
+            }
+            "--limit" => {
+                let value = rest.get(i + 1).ok_or("missing value for --limit")?;
+                let (key, raw) = value.split_once('=').ok_or("--limit expects KEY=VALUE")?;
+                if overrides.contains_key(key) {
+                    return Err(format!(
+                        "Resource limit `{key}` was specified more than once"
+                    ));
+                }
+                let parsed = raw.parse::<u64>().map_err(|_| {
+                    format!("Resource limit `{key}` must be a nonnegative u64 integer")
+                })?;
+                overrides.insert(key.to_owned(), parsed);
+                i += 2;
             }
             "--graph" | "--output" => {
                 let key = rest[i].as_str();
@@ -420,11 +500,16 @@ fn parse_info_validate_options(
             }
         }
     }
+    let mut limits = limits_for_profile(profile);
+    for (key, value) in overrides {
+        limits.set_override(&key, value)?;
+    }
     Ok((
         input.unwrap_or_else(|| PathBuf::from(DEFAULT_PROJECT)),
         graph,
         output,
         json,
+        limits,
     ))
 }
 
@@ -477,6 +562,7 @@ fn with_available_ids(bytes: &[u8], graph: &str, output: &str, message: String) 
 fn print_project_info(
     summary: &EarlyProjectSummary,
     selected: Option<&sequence_render::PreflightSummary>,
+    limits: &ResourceLimits,
 ) {
     println!("Project Format v{}", summary.format_version);
     if let Some(name) = &summary.metadata.name {
@@ -511,12 +597,14 @@ fn print_project_info(
     );
     if let Some(plan) = selected {
         print_preflight(plan);
+        print_effective_limits(limits);
     }
 }
 
 fn print_project_info_json(
     summary: &EarlyProjectSummary,
     selected: Option<&sequence_render::PreflightSummary>,
+    limits: &ResourceLimits,
 ) {
     let graphs = summary
         .graphs
@@ -555,8 +643,11 @@ fn print_project_info_json(
     let sample_rate = summary
         .sample_rate
         .map_or_else(|| "null".into(), |n| n.to_string());
-    print!(
-        "{{\"schema_version\":1,\"format_version\":{},\"metadata\":{{\"name\":{name},\"description\":{}}},\"sample_rate\":{sample_rate},\"graphs\":[{graphs}],\"sequence_count\":{},\"sequence_instance_count\":{},\"authored_note_count\":{},\"tempo_map_count\":{},\"tuning_count\":{},\"sequence_renderer_count\":{},\"voice_graph_count\":{},\"operations\":[{operations}],\"preset_ids\":[{presets}],\"render_plan\":",
+    let render_plan = selected
+        .map(|plan| preflight_json(plan, limits))
+        .unwrap_or_else(|| "null".to_owned());
+    println!(
+        "{{\"schema_version\":1,\"format_version\":{},\"metadata\":{{\"name\":{name},\"description\":{}}},\"sample_rate\":{sample_rate},\"graphs\":[{graphs}],\"sequence_count\":{},\"sequence_instance_count\":{},\"authored_note_count\":{},\"tempo_map_count\":{},\"tuning_count\":{},\"sequence_renderer_count\":{},\"voice_graph_count\":{},\"operations\":[{operations}],\"preset_ids\":[{presets}],\"resource_limits\":{},\"render_plan\":{render_plan}}}",
         summary.format_version,
         summary
             .metadata
@@ -570,13 +661,9 @@ fn print_project_info_json(
         summary.tempo_map_count,
         summary.tuning_count,
         summary.sequence_renderer_count,
-        summary.voice_graph_count
+        summary.voice_graph_count,
+        resource_limits_json(limits),
     );
-    match selected {
-        Some(plan) => print!("{}", preflight_json(plan)),
-        None => print!("null"),
-    }
-    println!("}}");
 }
 
 fn print_preflight(plan: &sequence_render::PreflightSummary) {
@@ -596,13 +683,13 @@ fn print_preflight(plan: &sequence_render::PreflightSummary) {
     );
 }
 
-fn preflight_json(plan: &sequence_render::PreflightSummary) -> String {
+fn preflight_json(plan: &sequence_render::PreflightSummary, limits: &ResourceLimits) -> String {
     let mut resources = Vec::new();
     if let Some(used) = plan.expanded_notes {
         resources.push(resource_json(
             "expanded_notes",
             used,
-            1024,
+            limits.expanded_notes,
             "notes",
             "exact",
         ));
@@ -611,7 +698,7 @@ fn preflight_json(plan: &sequence_render::PreflightSummary) -> String {
         resources.push(resource_json(
             "maximum_gate_polyphony",
             used,
-            64,
+            limits.maximum_gate_polyphony,
             "voices",
             "exact",
         ));
@@ -620,7 +707,7 @@ fn preflight_json(plan: &sequence_render::PreflightSummary) -> String {
         resources.push(resource_json(
             "output_frames",
             used,
-            8_000_000,
+            limits.output_frames,
             "frames",
             "estimated",
         ));
@@ -629,7 +716,7 @@ fn preflight_json(plan: &sequence_render::PreflightSummary) -> String {
         resources.push(resource_json(
             "renderer_output_frames_sum",
             used,
-            16_000_000,
+            limits.renderer_output_frames_sum,
             "frames",
             "exact",
         ));
@@ -638,7 +725,7 @@ fn preflight_json(plan: &sequence_render::PreflightSummary) -> String {
         resources.push(resource_json(
             "cumulative_voice_graph_node_frames",
             used,
-            16_000_000,
+            limits.cumulative_voice_graph_node_frames,
             "node_frames",
             "exact",
         ));
@@ -647,7 +734,7 @@ fn preflight_json(plan: &sequence_render::PreflightSummary) -> String {
         resources.push(resource_json(
             "intermediate_channel_frames",
             used,
-            16_000_000,
+            limits.intermediate_channel_frames,
             "channel_frames",
             "estimated",
         ));
@@ -656,13 +743,14 @@ fn preflight_json(plan: &sequence_render::PreflightSummary) -> String {
         resources.push(resource_json(
             "harmonic_stack_partial_frames",
             used,
-            32_000_000,
+            limits.harmonic_stack_partial_frames,
             "partial_frames",
             "estimated",
         ));
     }
     format!(
-        "{{\"sample_rate\":{},\"expanded_notes\":{},\"maximum_gate_polyphony\":{},\"renderer_count\":{},\"voice_graph_count\":{},\"output_frames\":{},\"output_channels\":{},\"renderer_output_frames_sum\":{},\"cumulative_voice_graph_node_frames\":{},\"intermediate_channel_frames\":{},\"harmonic_stack_partial_frames\":{},\"resources\":[{}],\"audio_rendered\":false,\"estimates\":[\"frame counts are logical/channel-frame counts, not bytes or RSS\"]}}",
+        "{{\"resource_profile\":{},\"sample_rate\":{},\"expanded_notes\":{},\"maximum_gate_polyphony\":{},\"renderer_count\":{},\"voice_graph_count\":{},\"output_frames\":{},\"output_channels\":{},\"renderer_output_frames_sum\":{},\"cumulative_voice_graph_node_frames\":{},\"intermediate_channel_frames\":{},\"harmonic_stack_partial_frames\":{},\"resource_limits\":{},\"resources\":[{}],\"audio_rendered\":false,\"estimates\":[\"frame counts are logical/channel-frame counts, not bytes or RSS\"]}}",
+        json_string(limits.profile.name()),
         plan.sample_rate,
         opt_json(plan.expanded_notes),
         opt_json(plan.maximum_gate_polyphony),
@@ -677,6 +765,7 @@ fn preflight_json(plan: &sequence_render::PreflightSummary) -> String {
         plan.intermediate_channel_frames
             .map_or_else(|| "null".into(), |v| v.to_string()),
         opt_json(plan.harmonic_stack_partial_frames),
+        resource_limits_json(limits),
         resources.join(",")
     )
 }
@@ -699,11 +788,136 @@ fn resource_json(id: &str, used: u64, limit: u64, unit: &str, basis: &str) -> St
     )
 }
 
-fn print_validation_json(plan: &sequence_render::PreflightSummary) {
+fn print_validation_json(plan: &sequence_render::PreflightSummary, limits: &ResourceLimits) {
     println!(
         "{{\"schema_version\":1,\"valid\":true,\"stage\":\"preflight\",\"diagnostics\":[],\"render_plan\":{}}}",
-        preflight_json(plan)
+        preflight_json(plan, limits)
     );
+}
+
+fn resource_limits_json(limits: &ResourceLimits) -> String {
+    let configurable = limits
+        .entries()
+        .iter()
+        .map(|(id, value, unit, configurable)| {
+            format!(
+                "{{\"id\":{},\"value\":{},\"unit\":{},\"configurable\":{configurable}}}",
+                json_string(id),
+                value,
+                json_string(unit),
+            )
+        })
+        .collect::<Vec<_>>();
+    let fixed = [
+        ("graph_nodes", 256_u64, "nodes"),
+        ("graph_connections", 256_u64, "connections"),
+        ("json_input_bytes", 64 * 1024 * 1024, "bytes"),
+        ("json_depth", 128, "levels"),
+        ("json_number_token_bytes", 4_096, "bytes"),
+        ("json_string_token_bytes", 8 * 1024 * 1024, "bytes"),
+        ("json_nodes", 1_000_000, "values"),
+        ("sequence_definitions", 256, "definitions"),
+        ("graph_definitions", 257, "definitions"),
+        ("authored_notes_per_sequence", 1024, "notes"),
+        ("sequence_items_per_definition", 1024, "items"),
+        ("sequence_instance_depth", 32, "levels"),
+        ("mix_output_channels", 16, "channels"),
+        ("mix_coefficients_per_row", 256, "coefficients"),
+    ]
+    .iter()
+    .map(|(id, value, unit)| {
+        format!(
+            "{{\"id\":{},\"value\":{value},\"unit\":{},\"configurable\":false}}",
+            json_string(id),
+            json_string(unit),
+        )
+    });
+    let entries = configurable
+        .into_iter()
+        .chain(fixed)
+        .collect::<Vec<_>>()
+        .join(",");
+    let overrides = limits
+        .entries()
+        .iter()
+        .filter(|(id, _, _, _)| limits.is_explicitly_overridden(id))
+        .map(|(id, value, _, _)| format!("{}:{value}", json_string(id)))
+        .collect::<Vec<_>>()
+        .join(",");
+    format!(
+        "{{\"schema_version\":1,\"profile\":{},\"overrides\":{{{overrides}}},\"limits\":[{entries}]}}",
+        json_string(limits.profile.name())
+    )
+}
+
+fn print_effective_limits(limits: &ResourceLimits) {
+    println!(
+        "Resource Profile: {}; limits: {}",
+        limits.profile.name(),
+        limits
+            .entries()
+            .iter()
+            .map(|(id, value, unit, _)| format!("{id}={value} {unit}"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
+}
+
+fn limits_command(args: &[String]) -> Result<(), String> {
+    let mut limits = ResourceLimits::standard();
+    let mut profile_seen = false;
+    let mut json = false;
+    let mut overrides = std::collections::BTreeMap::<String, u64>::new();
+    let mut i = 1;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--help" | "-h" => {
+                println!(
+                    "List effective execution budgets.\nUsage: functone limits [--profile standard|large] [--limit KEY=VALUE]... [--json]"
+                );
+                return Ok(());
+            }
+            "--json" => {
+                json = true;
+                i += 1;
+            }
+            "--profile" => {
+                let value = args.get(i + 1).ok_or("missing value for --profile")?;
+                if profile_seen {
+                    return Err("--profile may only be specified once".into());
+                }
+                limits = match ResourceProfile::parse(value)? {
+                    ResourceProfile::Standard => ResourceLimits::standard(),
+                    ResourceProfile::Large => ResourceLimits::large(),
+                };
+                profile_seen = true;
+                i += 2;
+            }
+            "--limit" => {
+                let raw = args.get(i + 1).ok_or("missing value for --limit")?;
+                let (key, value) = raw.split_once('=').ok_or("--limit expects KEY=VALUE")?;
+                let value = value.parse::<u64>().map_err(|_| {
+                    format!("Resource limit `{key}` must be a nonnegative u64 integer")
+                })?;
+                if overrides.insert(key.to_owned(), value).is_some() {
+                    return Err(format!(
+                        "Resource limit `{key}` was specified more than once"
+                    ));
+                }
+                i += 2;
+            }
+            option => return Err(format!("unknown limits option: {option}")),
+        }
+    }
+    for (key, value) in &overrides {
+        limits.set_override(key, *value)?;
+    }
+    if json {
+        println!("{}", resource_limits_json(&limits));
+    } else {
+        print_effective_limits(&limits);
+    }
+    Ok(())
 }
 
 fn print_help(command: &str) {
@@ -712,13 +926,13 @@ fn print_help(command: &str) {
             "Project commands\nUsage: functone project <render|info|validate> [FILE] [OPTIONS]\nDefaults: FILE=./functone.json, Graph=main, Output=audio. `info` without selection reports whole-project structure.\nExamples: functone render; functone project info --json; functone validate --json"
         }
         "project render" => {
-            "Render a selected Project Graph Output to PCM24 WAV.\nUsage: functone project render [FILE] [--graph ID] [--output ID] [-o WAV]\nDefaults: FILE=./functone.json, Graph=main, Output=audio, WAV=FILE with .wav extension (functone.wav when FILE is omitted). Sample rate comes from the Project.\nExample: functone render song.json -o song.wav"
+            "Render a selected Project Graph Output to PCM24 WAV.\nUsage: functone project render [FILE] [--graph ID] [--output ID] [-o WAV] [--profile standard|large] [--limit KEY=VALUE]...\nDefaults: FILE=./functone.json, Graph=main, Output=audio, WAV=FILE with .wav extension (functone.wav when FILE is omitted), Resource Profile=standard. Sample rate comes from the Project.\nExample: functone render song.json --profile large -o song.wav"
         }
         "project info" => {
-            "Inspect Project structure and, when selected, its preflight render plan.\nUsage: functone project info [FILE] [--graph ID] [--output ID] [--json]\nDefault FILE=./functone.json. Without Graph/Output selection, reports whole-project structure. `--json` emits machine-readable JSON."
+            "Inspect Project structure and, when selected, its preflight render plan.\nUsage: functone project info [FILE] [--graph ID] [--output ID] [--profile standard|large] [--limit KEY=VALUE]... [--json]\nDefault FILE=./functone.json and Resource Profile=standard. Without Graph/Output selection, reports whole-project structure. `--json` emits machine-readable JSON."
         }
         "project validate" => {
-            "Preflight-validate a selected Early CLI render without rendering audio.\nUsage: functone project validate [FILE] [--graph ID] [--output ID] [--json]\nDefaults: FILE=./functone.json, Graph=main, Output=audio. Successful preflight does not guarantee runtime DSP success."
+            "Preflight-validate a selected Early CLI render without rendering audio.\nUsage: functone project validate [FILE] [--graph ID] [--output ID] [--profile standard|large] [--limit KEY=VALUE]... [--json]\nDefaults: FILE=./functone.json, Graph=main, Output=audio, Resource Profile=standard. Successful preflight does not guarantee runtime DSP success."
         }
         "presets" => {
             "Inspect available presets.\nUsage: functone presets <list|info> [ID] [--json]"
@@ -732,11 +946,14 @@ fn print_help(command: &str) {
         "validate" => {
             "Alias for `functone project validate`. Defaults to ./functone.json, Graph main, Output audio."
         }
+        "limits" => {
+            "Show effective Resource limits.\nUsage: functone limits [--profile standard|large] [--limit KEY=VALUE]... [--json]"
+        }
         "sine" => {
             "Render a standalone Sine to PCM24 WAV.\nUsage: functone sine HZ AMPLITUDE FRAMES RATE OUTPUT"
         }
         _ => {
-            "Functone offline audio renderer\nUsage: functone <render|validate|project|info|presets|sine> [OPTIONS]\n\nDefaults: Project ./functone.json; Graph main; Output audio; WAV output uses the input filename with .wav extension; WAV info defaults to ./functone.wav.\nTry `functone render`, `functone project info --json`, or `functone validate --json`.\nRun `functone project --help` for Project commands."
+            "Functone offline audio renderer\nUsage: functone <render|validate|project|info|presets|limits|sine> [OPTIONS]\n\nDefaults: Project ./functone.json; Graph main; Output audio; WAV output uses the input filename with .wav extension; WAV info defaults to ./functone.wav. Resource Profile defaults to standard; use --profile large for longer compositions.\nTry `functone render`, `functone project info --json`, or `functone validate --json`.\nRun `functone project --help` for Project commands."
         }
     };
     println!("{text}");
@@ -760,6 +977,7 @@ fn run() -> Result<(), String> {
             Ok(())
         }
         Some("presets") => preset_catalog::run(&args),
+        Some("limits") => limits_command(&args),
         Some("project") => project_command(&args, None),
         Some("render") => project_command(&args, Some("render")),
         Some("validate") => project_command(&args, Some("validate")),

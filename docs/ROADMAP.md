@@ -21,7 +21,7 @@ needed. They are not silently marked complete.
 | DSP Suite Integration — D1–D2 | Merge the DSP runtime and analysis history, then connect HarmonicStack from Project v1 through Voice Graph rendering | Complete |
 | D3 — Parameter Collection and Preset Integration | Add stable preset/GM selection and access from Project and CLI | Complete |
 | E4a — CLI Help, Project Inspection and Preflight Validation | Add Help, structural Project info, selected-subset preflight, and resource diagnostics | Complete |
-| E4b — Configurable Resource Limits and Longer Renders | Revisit safe defaults and offer explicit resource profiles/settings based on real use | Planned |
+| E4b — Configurable Resource Limits and Longer Renders | Add standard/large profiles, bounded per-resource overrides, and longer offline renders | Complete |
 | E4c — Preset Preview and Render Feedback | Consider preset preview, audio statistics, WAV options, and project initialization | Planned |
 
 DSP Suite Integration is planned after E3d and before E4. Its purpose is to
@@ -82,6 +82,12 @@ documented in [`E4A.md`](E4A.md). Validation plans Notes and graph dimensions
 without running the DSP renderer. Existing resource limits are unchanged.
 `functone init` is an E4c-or-later candidate only. E4b is the next milestone;
 E4 is not considered complete by E4a.
+
+E4b keeps Resource settings outside Project Format v1. The default `standard`
+profile retains E4a budgets; `large` and bounded `--limit KEY=VALUE` overrides
+allow larger accepted renders without changing successful audio semantics.
+Fixed parser/structure safety bounds remain non-configurable. See
+[`E4B.md`](E4B.md) for values, ceilings, and the 32-bar P0 Jazz render.
 
 ### Reclassification of the former H/M5 plan
 

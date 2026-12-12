@@ -1,0 +1,170 @@
+//! CLI execution budgets. These limits do not change Project semantics.
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ResourceProfile {
+    Standard,
+    Large,
+}
+
+impl ResourceProfile {
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::Standard => "standard",
+            Self::Large => "large",
+        }
+    }
+
+    pub(crate) fn parse(value: &str) -> Result<Self, String> {
+        match value {
+            "standard" => Ok(Self::Standard),
+            "large" => Ok(Self::Large),
+            _ => Err(format!(
+                "unknown Resource Profile `{value}`; expected `standard` or `large`"
+            )),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct ResourceLimits {
+    pub(crate) profile: ResourceProfile,
+    pub(crate) expanded_notes: u64,
+    pub(crate) output_frames: u64,
+    pub(crate) renderer_output_frames_sum: u64,
+    pub(crate) cumulative_voice_graph_node_frames: u64,
+    pub(crate) intermediate_channel_frames: u64,
+    pub(crate) harmonic_stack_partial_frames: u64,
+    pub(crate) maximum_gate_polyphony: u64,
+    explicit_overrides: [bool; 7],
+}
+
+impl ResourceLimits {
+    pub(crate) const fn standard() -> Self {
+        Self {
+            profile: ResourceProfile::Standard,
+            expanded_notes: 1_024,
+            output_frames: 8_000_000,
+            renderer_output_frames_sum: 16_000_000,
+            cumulative_voice_graph_node_frames: 16_000_000,
+            intermediate_channel_frames: 16_000_000,
+            harmonic_stack_partial_frames: 32_000_000,
+            maximum_gate_polyphony: 64,
+            explicit_overrides: [false; 7],
+        }
+    }
+
+    pub(crate) const fn large() -> Self {
+        Self {
+            profile: ResourceProfile::Large,
+            expanded_notes: 8_192,
+            output_frames: 32_000_000,
+            renderer_output_frames_sum: 128_000_000,
+            cumulative_voice_graph_node_frames: 128_000_000,
+            intermediate_channel_frames: 128_000_000,
+            harmonic_stack_partial_frames: 256_000_000,
+            maximum_gate_polyphony: 128,
+            explicit_overrides: [false; 7],
+        }
+    }
+
+    pub(crate) fn set_override(&mut self, key: &str, value: u64) -> Result<(), String> {
+        let (target, maximum, unit, index) = match key {
+            "expanded_notes" => (&mut self.expanded_notes, 32_768, "notes", 0),
+            "output_frames" => (&mut self.output_frames, 48_000_000, "frames", 1),
+            "renderer_output_frames_sum" => (
+                &mut self.renderer_output_frames_sum,
+                256_000_000,
+                "frames",
+                2,
+            ),
+            "cumulative_voice_graph_node_frames" => (
+                &mut self.cumulative_voice_graph_node_frames,
+                256_000_000,
+                "node_frames",
+                3,
+            ),
+            "intermediate_channel_frames" => (
+                &mut self.intermediate_channel_frames,
+                128_000_000,
+                "channel_frames",
+                4,
+            ),
+            "harmonic_stack_partial_frames" => (
+                &mut self.harmonic_stack_partial_frames,
+                512_000_000,
+                "partial_frames",
+                5,
+            ),
+            "maximum_gate_polyphony" => (&mut self.maximum_gate_polyphony, 256, "voices", 6),
+            _ => {
+                return Err(format!(
+                    "unknown or fixed Resource limit `{key}`; configurable keys are expanded_notes, output_frames, renderer_output_frames_sum, cumulative_voice_graph_node_frames, intermediate_channel_frames, harmonic_stack_partial_frames, maximum_gate_polyphony"
+                ));
+            }
+        };
+        if value > maximum {
+            return Err(format!(
+                "Resource limit `{key}` value {value} {unit} exceeds the implementation safety ceiling {maximum} {unit}"
+            ));
+        }
+        *target = value;
+        self.explicit_overrides[index] = true;
+        Ok(())
+    }
+
+    pub(crate) fn is_explicitly_overridden(self, key: &str) -> bool {
+        match key {
+            "expanded_notes" => self.explicit_overrides[0],
+            "output_frames" => self.explicit_overrides[1],
+            "renderer_output_frames_sum" => self.explicit_overrides[2],
+            "cumulative_voice_graph_node_frames" => self.explicit_overrides[3],
+            "intermediate_channel_frames" => self.explicit_overrides[4],
+            "harmonic_stack_partial_frames" => self.explicit_overrides[5],
+            "maximum_gate_polyphony" => self.explicit_overrides[6],
+            _ => false,
+        }
+    }
+
+    pub(crate) fn entries(self) -> [(&'static str, u64, &'static str, bool); 7] {
+        [
+            ("expanded_notes", self.expanded_notes, "notes", true),
+            ("output_frames", self.output_frames, "frames", true),
+            (
+                "renderer_output_frames_sum",
+                self.renderer_output_frames_sum,
+                "frames",
+                true,
+            ),
+            (
+                "cumulative_voice_graph_node_frames",
+                self.cumulative_voice_graph_node_frames,
+                "node_frames",
+                true,
+            ),
+            (
+                "intermediate_channel_frames",
+                self.intermediate_channel_frames,
+                "channel_frames",
+                true,
+            ),
+            (
+                "harmonic_stack_partial_frames",
+                self.harmonic_stack_partial_frames,
+                "partial_frames",
+                true,
+            ),
+            (
+                "maximum_gate_polyphony",
+                self.maximum_gate_polyphony,
+                "voices",
+                true,
+            ),
+        ]
+    }
+}
+
+impl Default for ResourceLimits {
+    fn default() -> Self {
+        Self::standard()
+    }
+}
