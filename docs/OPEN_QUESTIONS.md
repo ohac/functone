@@ -6,7 +6,8 @@ E0 approved the Early CLI priority; E1's narrow Project v1 Sine render, E2's
 connected Sine/Gain/Mix Graph render, and E3a's fixed-tempo Sine Sequence
 render, E3b polyphony/envelopes, and E3c multi-Node Voice Graph rendering are
 complete; E3d Sequence Composition, DSP Suite D1–D2, D3 preset integration,
-and E4a Help/Info/Validate/preflight are complete. E4b is in progress. Completion of
+and E4a Help/Info/Validate/preflight and E4b configurable Resource Profiles are
+complete. E4c is next. Completion of
 H.3g/H.3/M5.1 is not a gate. The older
 H/M5 questions below are retained as deferred design and implementation work,
 not as prerequisites. E1 is recorded in [`EARLY_CLI.md`](EARLY_CLI.md).

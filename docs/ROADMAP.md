@@ -80,8 +80,8 @@ preflight Resource estimates/diagnostics for the supported Early CLI subset.
 The `render` and `validate` shortcuts and convention-based filenames are
 documented in [`E4A.md`](E4A.md). Validation plans Notes and graph dimensions
 without running the DSP renderer. Existing resource limits are unchanged.
-`functone init` is an E4c-or-later candidate only. E4b is the next milestone;
-E4 is not considered complete by E4a.
+`functone init` is an E4c-or-later candidate only. E4b follows E4a and is now
+complete; E4 as a whole remains incomplete.
 
 E4b keeps Resource settings outside Project Format v1. The default `standard`
 profile retains E4a budgets; `large` and bounded `--limit KEY=VALUE` overrides
