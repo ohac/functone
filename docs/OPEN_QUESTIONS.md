@@ -9,8 +9,8 @@ Composition, DSP Suite D1–D2, D3 preset integration, E4a Help/Info/Validate/
 preflight, E4b configurable Resource Profiles, E4c init/preset preview/WAV
 stats, MP1–MP4 Music Production, and MP5 Rendering Efficiency/Range Preview
 are complete. AI0, AI1a Operation/Preset Discovery, and AI1b Project Format
-Discovery are complete. AI1c Authoring Integration is complete; AI2–AI6 remain
-future work.
+Discovery are complete. AI1c Authoring Integration and AI2a/AI2b are complete;
+AI2c and AI3–AI6 remain future work.
 Completion of
 H.3g/H.3/M5.1 is not a gate. The older
 H/M5 questions below are retained as deferred design and implementation work,
@@ -43,11 +43,12 @@ AI0 baseline findings and AI1a follow-up:
   ID --json` adds operation linkage, contexts, channel notes, override limits,
   and a Project node fragment. The base list record shape and catalog ordering
   remain stable.
-- Preflight JSON and WAV-statistics JSON are useful. AI2a now provides stable
-  H.1 codes, source locations and Details for common parser/Reader failures;
+- Preflight JSON and WAV-statistics JSON are useful. AI2a provides stable H.1
+  codes, source locations and Details for common parser/Reader failures;
   string-based Lowering and Preflight failures remain generic and fail-fast.
-  Resource usage summaries and render summaries are AI2b; self-correction
-  integration is AI2c.
+  AI2b adds Resource headroom and render-summary JSON. Resource accounting is
+  estimated work, not observed memory, and fail-fast errors may expose only
+  the resource that stopped Preflight. AI2c is self-correction integration.
 - The CLI can inspect a selected Project/render plan but has no semantic edit
   or batch-edit commands. Safe inspection/editing is AI3.
 - Current stats are whole-file only; region analysis/stems are AI4.
@@ -70,8 +71,8 @@ AI1c Discovery-driven authoring trial:
   exceeded intermediate-channel-frame limits; combining the Sine lead within
   the piano Voice Graph brought the final three-renderer project under
   standard. Its Voice Graph node-frame and intermediate channel-frame usage
-  are close to the current standard limits; AI2 should improve the diagnostics
-  and AI3 should make localized shared-Sequence edits safer.
+  are close to the current standard limits; AI2 improved Resource headroom
+  reporting and AI3 should make localized shared-Sequence edits safer.
 - Independent Draft 2020-12 validation passed for all 19 Operation and 198
   Preset example nodes when embedded in complete Project shapes, as well as
   the new Project and public complete Projects. Existing Preflight tests

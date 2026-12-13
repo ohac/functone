@@ -6,10 +6,15 @@ use functone_project::reader::{
     EarlyProjectSummary, inspect_early_project, read_early_graph_project,
     read_early_sequence_composition_project,
 };
+use sha2::{Digest, Sha256};
 use std::{
-    env, fs,
+    env,
+    fmt::Write as _,
+    fs,
+    io::Read,
     path::{Path, PathBuf},
     process,
+    time::Instant,
 };
 
 mod capabilities;
@@ -103,6 +108,7 @@ type ParsedProjectOptions = (
     ResourceLimits,
     PcmFormat,
     bool,
+    bool,
     Option<String>,
     bool,
 );
@@ -173,6 +179,72 @@ fn diagnostic_json(message: &str, limits: &ResourceLimits) {
         resource_limits_json(limits),
         json_string(message)
     );
+}
+
+fn resource_failure_values(message: &str) -> Option<(&str, u64, u64, &'static str)> {
+    let detail = message.strip_prefix("Resource limit exceeded: ")?;
+    let resource = detail.split_whitespace().next()?.trim_end_matches(':');
+    let (used, limit) = detail.split_once("requires ")?.1.split_once(" (limit ")?;
+    let used = used.split_whitespace().next()?.parse::<u64>().ok()?;
+    let limit = limit.split(')').next()?.parse::<u64>().ok()?;
+    let unit = match resource {
+        "expanded_notes" => "notes",
+        "expanded_sample_placements" => "placements",
+        "output_frames" | "renderer_output_frames_sum" => "frames",
+        "cumulative_voice_graph_node_frames" => "node_frames",
+        "intermediate_channel_frames" => "channel_frames",
+        "harmonic_stack_partial_frames" => "partial_frames",
+        "maximum_gate_polyphony" => "voices",
+        _ => "unknown",
+    };
+    Some((resource, used, limit, unit))
+}
+
+fn failed_resource_usage_json(message: &str, limits: &ResourceLimits) -> String {
+    let failure = resource_failure_values(message);
+    let mut descriptors = limits
+        .entries()
+        .iter()
+        .map(|(id, limit, unit, _)| (*id, *limit, *unit))
+        .collect::<Vec<_>>();
+    descriptors.push((
+        "expanded_sample_placements",
+        limits.expanded_notes.min(32_768),
+        "placements",
+    ));
+    let recognized = failure
+        .is_some_and(|(failed_id, _, _, _)| descriptors.iter().any(|(id, _, _)| *id == failed_id));
+    let entries = descriptors
+        .iter()
+        .map(|(id, limit, unit)| {
+            if let Some((_, used, _, _)) = failure.filter(|(failed_id, _, _, _)| failed_id == id) {
+                let ratio = if *limit == 0 {
+                    "null".to_owned()
+                } else {
+                    format!("{:.8}", used as f64 / *limit as f64)
+                };
+                format!(
+                    "{{\"id\":{},\"unit\":{},\"used\":{},\"limit\":{},\"remaining\":{},\"excess\":{},\"usage_ratio\":{},\"exceeded\":{},\"basis\":\"estimated\",\"availability\":\"available\"}}",
+                    json_string(id), json_string(unit), used, limit,
+                    limit.saturating_sub(used), used.saturating_sub(*limit), ratio,
+                    used > *limit
+                )
+            } else {
+                format!(
+                    "{{\"id\":{},\"unit\":{},\"used\":null,\"limit\":{},\"remaining\":null,\"excess\":null,\"usage_ratio\":null,\"exceeded\":null,\"basis\":\"estimated\",\"availability\":\"not_computed\"}}",
+                    json_string(id), json_string(unit), limit
+                )
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(",");
+    let status = if recognized { "partial" } else { "unavailable" };
+    format!(
+        "{{\"resource_usage_version\":1,\"status\":{},\"resource_profile\":{},\"estimated\":true,\"measured\":false,\"resources\":[{}]}}",
+        json_string(status),
+        json_string(limits.profile.name()),
+        entries
+    )
 }
 
 fn diagnostic_value_json(value: &functone_project::DetailValue) -> String {
@@ -274,43 +346,40 @@ fn h1_diagnostic_json(
 fn validation_failure_json(error: &ValidationFailure, source: &[u8], limits: &ResourceLimits) {
     let source_text = std::str::from_utf8(source).ok();
     let structured = h1_diagnostic_json(&error.diagnostic, &error.message, source_text);
-    let legacy_resource = error.message.strip_prefix("Resource limit exceeded: ");
-    if let Some(detail) = legacy_resource {
-        let resource = detail
-            .split_whitespace()
-            .next()
-            .unwrap_or("resource")
-            .trim_end_matches(':');
-        if let Some((used, limit)) = detail
-            .split_once("requires ")
-            .and_then(|(_, rest)| rest.split_once(" (limit "))
-        {
-            let used = used
-                .split_whitespace()
-                .next()
-                .unwrap_or(used)
-                .parse::<u64>()
-                .map_or_else(|_| "null".to_owned(), |number| number.to_string());
-            let limit = limit.split(')').next().unwrap_or(limit);
-            println!(
-                "{{\"schema_version\":1,\"validation_report_version\":1,\"valid\":false,\"completion\":\"incomplete\",\"resource_profile\":{},\"resource_limits\":{},\"diagnostics\":[{{\"code\":\"resource_limit_exceeded\",\"severity\":\"error\",\"resource\":{},\"used\":{},\"limit\":{},\"message\":{},\"stage\":\"runtime\",\"pointer\":null,\"source_span\":null,\"details\":{{\"resource\":{},\"used\":{},\"limit\":{}}},\"blocked_operations\":[\"render\"]}}]}}",
-                json_string(limits.profile.name()),
-                resource_limits_json(limits),
-                json_string(resource),
-                used,
-                limit,
-                json_string(&error.message),
-                json_string(resource),
-                used,
-                limit
-            );
-            return;
-        }
+    if let Some((resource, used, limit, unit)) = resource_failure_values(&error.message) {
+        let ratio = if limit == 0 {
+            "null".to_owned()
+        } else {
+            format!("{:.8}", used as f64 / limit as f64)
+        };
+        println!(
+            "{{\"schema_version\":1,\"validation_report_version\":1,\"valid\":false,\"completion\":\"incomplete\",\"resource_profile\":{},\"resource_limits\":{},\"resource_usage\":{},\"diagnostics\":[{{\"code\":\"resource_limit_exceeded\",\"severity\":\"error\",\"resource\":{},\"used\":{},\"limit\":{},\"remaining\":{},\"excess\":{},\"usage_ratio\":{},\"unit\":{},\"message\":{},\"stage\":\"runtime\",\"pointer\":null,\"source_span\":null,\"details\":{{\"resource\":{},\"used\":{},\"limit\":{},\"remaining\":{},\"excess\":{},\"usage_ratio\":{},\"unit\":{},\"basis\":\"estimated\"}},\"blocked_operations\":[\"render\"]}}]}}",
+            json_string(limits.profile.name()),
+            resource_limits_json(limits),
+            failed_resource_usage_json(&error.message, limits),
+            json_string(resource),
+            used,
+            limit,
+            limit.saturating_sub(used),
+            used.saturating_sub(limit),
+            ratio,
+            json_string(unit),
+            json_string(&error.message),
+            json_string(resource),
+            used,
+            limit,
+            limit.saturating_sub(used),
+            used.saturating_sub(limit),
+            ratio,
+            json_string(unit)
+        );
+        return;
     }
     println!(
-        "{{\"schema_version\":1,\"validation_report_version\":1,\"valid\":false,\"completion\":\"incomplete\",\"resource_profile\":{},\"resource_limits\":{},\"diagnostics\":[{}]}}",
+        "{{\"schema_version\":1,\"validation_report_version\":1,\"valid\":false,\"completion\":\"incomplete\",\"resource_profile\":{},\"resource_limits\":{},\"resource_usage\":{},\"diagnostics\":[{}]}}",
         json_string(limits.profile.name()),
         resource_limits_json(limits),
+        failed_resource_usage_json(&error.message, limits),
         structured
     );
 }
@@ -348,128 +417,185 @@ fn lr_correlation_coefficient(audio: &functone_core::AudioBuffer) -> Option<f64>
     value.is_finite().then(|| value.clamp(-1.0, 1.0))
 }
 
-fn info(path: &Path, json: bool, stats: bool) -> Result<(), String> {
-    let bytes = fs::read(path).map_err(|e| format!("cannot read WAV `{}`: {e}", path.display()))?;
-    let (stats_audio, info) = if stats {
-        let (audio, sample_rate, format) =
-            decode_wav(&bytes).map_err(|e| format!("invalid WAV `{}`: {e:?}", path.display()))?;
-        let info = WavInfo {
-            sample_rate,
-            channels: audio.channel_count(),
-            frames: audio.frame_count(),
-            format,
-        };
-        (Some(audio), info)
-    } else {
-        (
-            None,
-            inspect_wav(&bytes).map_err(|e| format!("invalid WAV `{}`: {e:?}", path.display()))?,
-        )
-    };
-    if stats {
-        let audio = stats_audio.as_ref().expect("stats mode decoded audio");
-        let format = info.format;
-        let denom = (1_u64 << 28) as f64;
-        let mut channels = Vec::new();
-        let mut full_scale = 0_u64;
-        let mut zero_samples = 0_u64;
-        let mut all_zero_frames = 0_u64;
-        for frame in 0..audio.frame_count() {
-            let mut all_zero = true;
-            for channel in 0..audio.channel_count() {
-                let raw = audio.channel(channel).expect("valid channel")[frame].raw();
-                if raw != 0 {
-                    all_zero = false;
-                }
-            }
-            if all_zero {
-                all_zero_frames += 1;
-            }
-        }
+fn wav_stats_json(audio: &functone_core::AudioBuffer, info: WavInfo) -> String {
+    let format = info.format;
+    let denom = (1_u64 << 28) as f64;
+    let mut channels = Vec::new();
+    let mut full_scale = 0_u64;
+    let mut zero_samples = 0_u64;
+    let mut all_zero_frames = 0_u64;
+    for frame in 0..audio.frame_count() {
+        let mut all_zero = true;
         for channel in 0..audio.channel_count() {
-            let samples = audio.channel(channel).expect("valid channel");
-            let mut peak = 0_u64;
-            let mut squares = 0.0_f64;
-            for sample in samples {
-                let raw = sample.raw();
-                peak = peak.max(raw.unsigned_abs() as u64);
-                squares += (raw as f64 / denom).powi(2);
-                if raw == 0 {
-                    zero_samples += 1;
-                }
-                let encoded = match format {
-                    PcmFormat::Pcm16 => sample.to_pcm16() as i32,
-                    PcmFormat::Pcm24 => sample.to_pcm24(),
-                };
-                let minimum = -(1_i32 << (format.bits_per_sample() - 1));
-                let maximum = (1_i32 << (format.bits_per_sample() - 1)) - 1;
-                if encoded == minimum || encoded == maximum {
-                    full_scale += 1;
-                }
+            let raw = audio.channel(channel).expect("valid channel")[frame].raw();
+            if raw != 0 {
+                all_zero = false;
             }
-            let rms = if samples.is_empty() {
-                0.0
-            } else {
-                (squares / samples.len() as f64).sqrt()
-            };
-            let peak_linear = peak as f64 / denom;
-            channels.push((peak_linear, rms));
         }
-        let peak_db = channels.iter().map(|v| v.0).fold(0.0_f64, f64::max);
-        let rms_db = if audio.frame_count() == 0 {
+        if all_zero {
+            all_zero_frames += 1;
+        }
+    }
+    for channel in 0..audio.channel_count() {
+        let samples = audio.channel(channel).expect("valid channel");
+        let mut peak = 0_u64;
+        let mut squares = 0.0_f64;
+        for sample in samples {
+            let raw = sample.raw();
+            peak = peak.max(raw.unsigned_abs() as u64);
+            squares += (raw as f64 / denom).powi(2);
+            if raw == 0 {
+                zero_samples += 1;
+            }
+            let encoded = match format {
+                PcmFormat::Pcm16 => sample.to_pcm16() as i32,
+                PcmFormat::Pcm24 => sample.to_pcm24(),
+            };
+            let minimum = -(1_i32 << (format.bits_per_sample() - 1));
+            let maximum = (1_i32 << (format.bits_per_sample() - 1)) - 1;
+            if encoded == minimum || encoded == maximum {
+                full_scale += 1;
+            }
+        }
+        let rms = if samples.is_empty() {
             0.0
         } else {
-            (channels.iter().map(|v| v.1 * v.1).sum::<f64>() / channels.len() as f64).sqrt()
+            (squares / samples.len() as f64).sqrt()
         };
-        let db = |v: f64| {
-            if v == 0.0 {
-                "null".to_owned()
-            } else {
-                format!("{:.8}", 20.0 * v.log10())
-            }
-        };
-        let correlation = lr_correlation_coefficient(audio)
-            .map_or_else(|| "null".to_owned(), |value| format!("{value:.8}"));
+        let peak_linear = peak as f64 / denom;
+        channels.push((peak_linear, rms));
+    }
+    let peak_db = channels.iter().map(|v| v.0).fold(0.0_f64, f64::max);
+    let rms_db = if audio.frame_count() == 0 {
+        0.0
+    } else {
+        (channels.iter().map(|v| v.1 * v.1).sum::<f64>() / channels.len() as f64).sqrt()
+    };
+    let db = |v: f64| {
+        if v == 0.0 {
+            "null".to_owned()
+        } else {
+            format!("{:.8}", 20.0 * v.log10())
+        }
+    };
+    let correlation = lr_correlation_coefficient(audio)
+        .map_or_else(|| "null".to_owned(), |value| format!("{value:.8}"));
+    let channels_json = channels.iter().enumerate().map(|(i, (peak, rms))| format!("{{\"channel\":{},\"sample_peak\":{peak:.8},\"rms\":{rms:.8},\"peak_dbfs\":{},\"rms_dbfs\":{}}}", i, db(*peak), db(*rms))).collect::<Vec<_>>().join(",");
+    format!(
+        "{{\"sample_rate\":{},\"channels\":{},\"frames\":{},\"duration_seconds\":{:.8},\"pcm_bits\":{},\"sample_peak_dbfs\":{},\"rms_dbfs\":{},\"full_scale_sample_count\":{},\"zero_sample_count\":{},\"all_channel_zero_frames\":{},\"lr_correlation_coefficient\":{},\"true_peak_measured\":false,\"channel_stats\":[{}]}}",
+        info.sample_rate.get(),
+        info.channels,
+        info.frames,
+        info.frames as f64 / f64::from(info.sample_rate.get()),
+        info.format.bits_per_sample(),
+        db(peak_db),
+        db(rms_db),
+        full_scale,
+        zero_samples,
+        all_zero_frames,
+        correlation,
+        channels_json
+    )
+}
+
+fn wav_stats_human(audio: &functone_core::AudioBuffer, info: WavInfo) -> String {
+    // The decoder input is the already-quantized WAV written by the exporter.
+    let roundtrip = audio;
+    let denom = (1_u64 << 28) as f64;
+    let peak = (0..roundtrip.channel_count())
+        .flat_map(|channel| roundtrip.channel(channel).expect("valid channel"))
+        .map(|sample| sample.raw().unsigned_abs() as f64 / denom)
+        .fold(0.0_f64, f64::max);
+    let rms = if roundtrip.frame_count() == 0 || roundtrip.channel_count() == 0 {
+        0.0
+    } else {
+        let squares = (0..roundtrip.channel_count())
+            .flat_map(|channel| roundtrip.channel(channel).expect("valid channel"))
+            .map(|sample| (sample.raw() as f64 / denom).powi(2))
+            .sum::<f64>();
+        (squares / (roundtrip.frame_count() * roundtrip.channel_count()) as f64).sqrt()
+    };
+    let peak_db = if peak == 0.0 {
+        "null".into()
+    } else {
+        format!("{:.8}", 20.0 * peak.log10())
+    };
+    let rms_db = if rms == 0.0 {
+        "null".into()
+    } else {
+        format!("{:.8}", 20.0 * rms.log10())
+    };
+    let correlation = lr_correlation_coefficient(roundtrip)
+        .map_or_else(|| "null".to_owned(), |v| format!("{v:.8}"));
+    let mut full_scale = 0_u64;
+    let mut zeros = 0_u64;
+    let mut all_zero = 0_u64;
+    for frame in 0..roundtrip.frame_count() {
+        let mut frame_zero = true;
+        for channel in 0..roundtrip.channel_count() {
+            let sample = roundtrip.channel(channel).expect("valid channel")[frame];
+            frame_zero &= sample.raw() == 0;
+            zeros += u64::from(sample.raw() == 0);
+            let encoded = match info.format {
+                PcmFormat::Pcm16 => sample.to_pcm16() as i32,
+                PcmFormat::Pcm24 => sample.to_pcm24(),
+            };
+            let min = -(1_i32 << (info.format.bits_per_sample() - 1));
+            let max = (1_i32 << (info.format.bits_per_sample() - 1)) - 1;
+            full_scale += u64::from(encoded == min || encoded == max);
+        }
+        all_zero += u64::from(frame_zero);
+    }
+    format!(
+        "sample peak: {peak:.8} ({peak_db} dBFS)\nRMS: {rms:.8} ({rms_db} dBFS)\nfull-scale samples: {full_scale}\nzero samples: {zeros}\nall-channel zero frames: {all_zero}\nL/R correlation coefficient: {correlation}\nTrue Peak: not measured"
+    )
+}
+
+fn stats_for_wav_bytes(
+    bytes: &[u8],
+    path: &Path,
+) -> Result<(functone_core::AudioBuffer, WavInfo, String), String> {
+    let (audio, sample_rate, format) =
+        decode_wav(bytes).map_err(|e| format!("invalid WAV `{}`: {e:?}", path.display()))?;
+    let info = WavInfo {
+        sample_rate,
+        channels: audio.channel_count(),
+        frames: audio.frame_count(),
+        format,
+    };
+    let json = wav_stats_json(&audio, info);
+    Ok((audio, info, json))
+}
+
+fn info(path: &Path, json: bool, stats: bool) -> Result<(), String> {
+    let bytes = fs::read(path).map_err(|e| format!("cannot read WAV `{}`: {e}", path.display()))?;
+    if stats {
+        let (audio, info, stats_json) = stats_for_wav_bytes(&bytes, path)?;
         if json {
-            let channels_json = channels.iter().enumerate().map(|(i, (peak, rms))| format!("{{\"channel\":{},\"sample_peak\":{peak:.8},\"rms\":{rms:.8},\"peak_dbfs\":{},\"rms_dbfs\":{}}}", i, db(*peak), db(*rms))).collect::<Vec<_>>().join(",");
+            println!("{stats_json}");
+        } else {
+            println!("{}", wav_stats_human(&audio, info));
+        }
+    } else {
+        let info =
+            inspect_wav(&bytes).map_err(|e| format!("invalid WAV `{}`: {e:?}", path.display()))?;
+        if json {
             println!(
-                "{{\"sample_rate\":{},\"channels\":{},\"frames\":{},\"duration_seconds\":{:.8},\"pcm_bits\":{},\"sample_peak_dbfs\":{},\"rms_dbfs\":{},\"full_scale_sample_count\":{},\"zero_sample_count\":{},\"all_channel_zero_frames\":{},\"lr_correlation_coefficient\":{},\"true_peak_measured\":false,\"channel_stats\":[{}]}}",
+                "{{\"sample_rate\":{},\"channels\":{},\"frames\":{},\"pcm_bits\":{}}}",
                 info.sample_rate.get(),
                 info.channels,
                 info.frames,
-                info.frames as f64 / f64::from(info.sample_rate.get()),
-                info.format.bits_per_sample(),
-                db(peak_db),
-                db(rms_db),
-                full_scale,
-                zero_samples,
-                all_zero_frames,
-                correlation,
-                channels_json
+                info.format.bits_per_sample()
             );
         } else {
             println!(
-                "sample peak: {peak_db:.8} ({} dBFS)\nRMS: {rms_db:.8} ({} dBFS)\nfull-scale samples: {full_scale}\nzero samples: {zero_samples}\nall-channel zero frames: {all_zero_frames}\nL/R correlation coefficient: {correlation}\nTrue Peak: not measured",
-                db(peak_db),
-                db(rms_db)
+                "sample rate: {} Hz\nchannels: {}\nframes: {}\nformat: PCM{}",
+                info.sample_rate.get(),
+                info.channels,
+                info.frames,
+                info.format.bits_per_sample()
             );
         }
-    } else if json {
-        println!(
-            "{{\"sample_rate\":{},\"channels\":{},\"frames\":{},\"pcm_bits\":{}}}",
-            info.sample_rate.get(),
-            info.channels,
-            info.frames,
-            info.format.bits_per_sample()
-        );
-    } else {
-        println!(
-            "sample rate: {} Hz\nchannels: {}\nframes: {}\nformat: PCM{}",
-            info.sample_rate.get(),
-            info.channels,
-            info.frames,
-            info.format.bits_per_sample()
-        );
     }
     Ok(())
 }
@@ -594,7 +720,10 @@ fn project_render_command(args: &[String], alias: bool) -> Result<(), String> {
         print_help("project render");
         return Ok(());
     }
-    let (input, graph, output_id, wav, limits, format, stats, range_spec, preview) =
+    if rest.iter().any(|arg| arg == "--json") {
+        return project_render_json_command(rest);
+    }
+    let (input, graph, output_id, wav, limits, format, stats, _, range_spec, preview) =
         parse_project_options(rest)?;
     if preview && range_spec.is_none() {
         return Err("--preview requires --range START:END".into());
@@ -682,6 +811,282 @@ fn project_render_command(args: &[String], alias: bool) -> Result<(), String> {
             "--stats".to_owned(),
         ])?;
     }
+    Ok(())
+}
+
+fn sha256_file(path: &Path) -> Result<String, String> {
+    let mut file = fs::File::open(path)
+        .map_err(|error| format!("cannot read rendered WAV `{}`: {error}", path.display()))?;
+    let mut hasher = Sha256::new();
+    let mut buffer = [0_u8; 64 * 1024];
+    loop {
+        let count = file
+            .read(&mut buffer)
+            .map_err(|error| format!("cannot hash rendered WAV `{}`: {error}", path.display()))?;
+        if count == 0 {
+            break;
+        }
+        hasher.update(&buffer[..count]);
+    }
+    let digest = hasher.finalize();
+    let mut hex = String::with_capacity(64);
+    for byte in digest {
+        write!(&mut hex, "{byte:02x}").expect("writing to String cannot fail");
+    }
+    Ok(hex)
+}
+
+struct RenderFailureContext<'a> {
+    input: Option<&'a Path>,
+    graph: Option<&'a str>,
+    output: Option<&'a str>,
+    limits: &'a ResourceLimits,
+    started: Instant,
+    source: Option<&'a [u8]>,
+    diagnostic: Option<&'a functone_project::Diagnostic>,
+}
+
+fn render_failure_json(message: &str, context: RenderFailureContext<'_>) {
+    let RenderFailureContext {
+        input,
+        graph,
+        output,
+        limits,
+        started,
+        source,
+        diagnostic,
+    } = context;
+    let diagnostic = if let Some((resource, used, limit, unit)) = resource_failure_values(message) {
+        format!(
+            "{{\"code\":\"resource_limit_exceeded\",\"severity\":\"error\",\"stage\":\"preflight\",\"message\":{},\"pointer\":null,\"source_span\":null,\"details\":{{\"resource\":{},\"used\":{},\"limit\":{},\"remaining\":{},\"excess\":{},\"usage_ratio\":{},\"unit\":{},\"basis\":\"estimated\"}},\"blocked_operations\":[\"render\"]}}",
+            json_string(message),
+            json_string(resource),
+            used,
+            limit,
+            limit.saturating_sub(used),
+            used.saturating_sub(limit),
+            if limit == 0 {
+                "null".to_owned()
+            } else {
+                format!("{:.8}", used as f64 / limit as f64)
+            },
+            json_string(unit),
+        )
+    } else if let Some(diagnostic) = diagnostic {
+        h1_diagnostic_json(
+            diagnostic,
+            message,
+            source.and_then(|bytes| std::str::from_utf8(bytes).ok()),
+        )
+    } else if let Some(source) = source {
+        let failure = ValidationFailure::generic(message.to_owned());
+        h1_diagnostic_json(
+            &failure.diagnostic,
+            message,
+            std::str::from_utf8(source).ok(),
+        )
+    } else {
+        let failure = ValidationFailure::generic(message.to_owned());
+        h1_diagnostic_json(&failure.diagnostic, message, None)
+    };
+    let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
+    println!(
+        "{{\"render_report_version\":1,\"status\":\"failed\",\"input\":{{\"project\":{}}},\"selection\":{{\"graph\":{},\"output\":{},\"resource_profile\":{}}},\"output\":null,\"mode\":null,\"range\":null,\"timing\":{{\"elapsed_ms\":{elapsed_ms:.3},\"scope\":\"CLI render command; excludes process and Nix launcher startup\"}},\"diagnostics\":[{}]}}",
+        input.map_or_else(
+            || "null".to_owned(),
+            |path| json_string(&path.to_string_lossy())
+        ),
+        graph.map_or_else(|| "null".to_owned(), json_string),
+        output.map_or_else(|| "null".to_owned(), json_string),
+        json_string(limits.profile.name()),
+        diagnostic
+    );
+}
+
+fn project_render_json_command(rest: &[String]) -> Result<(), String> {
+    let started = Instant::now();
+    let (input, graph, output_id, wav, limits, format, stats, _json, range_spec, preview) =
+        match parse_project_options(rest) {
+            Ok(options) => options,
+            Err(error) => {
+                let limits = ResourceLimits::standard();
+                render_failure_json(
+                    &error,
+                    RenderFailureContext {
+                        input: None,
+                        graph: None,
+                        output: None,
+                        limits: &limits,
+                        started,
+                        source: None,
+                        diagnostic: None,
+                    },
+                );
+                return Err(error);
+            }
+        };
+    let fail = |message: &str, source: Option<&[u8]>| {
+        render_failure_json(
+            message,
+            RenderFailureContext {
+                input: Some(&input),
+                graph: Some(&graph),
+                output: Some(&output_id),
+                limits: &limits,
+                started,
+                source,
+                diagnostic: None,
+            },
+        );
+        Err(message.to_owned())
+    };
+    if preview && range_spec.is_none() {
+        return fail("--preview requires --range START:END", None);
+    }
+    let wav = wav.unwrap_or_else(|| input.with_extension("wav"));
+    if let Err(error) = reject_same_file(&input, &wav) {
+        return fail(&error, None);
+    }
+    let bytes = match fs::read(&input) {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            return fail(
+                &format!("cannot read Project `{}`: {error}", input.display()),
+                None,
+            );
+        }
+    };
+    let (plan, prepared_samples) = match validate_selected_project(
+        &bytes,
+        input.to_string_lossy().as_ref(),
+        &graph,
+        &output_id,
+        &limits,
+    ) {
+        Ok(validation) => validation,
+        Err(error) => {
+            let message = with_available_ids(&bytes, &graph, &output_id, error.message.clone());
+            render_failure_json(
+                &message,
+                RenderFailureContext {
+                    input: Some(&input),
+                    graph: Some(&graph),
+                    output: Some(&output_id),
+                    limits: &limits,
+                    started,
+                    source: Some(&bytes),
+                    diagnostic: Some(&error.diagnostic),
+                },
+            );
+            return Err(message);
+        }
+    };
+    let range = match range_spec
+        .as_deref()
+        .map(|value| parse_frame_range(value, plan.sample_rate))
+        .transpose()
+    {
+        Ok(range) => range,
+        Err(error) => return fail(&error, Some(&bytes)),
+    };
+    if let Some(range) = range {
+        let Some(output_frames) = plan.output_frames else {
+            return fail(
+                "selected Project has no finite output frame estimate",
+                Some(&bytes),
+            );
+        };
+        if range.end > output_frames {
+            return fail(
+                &format!(
+                    "render range ends at frame {} beyond Project output extent {output_frames}",
+                    range.end
+                ),
+                Some(&bytes),
+            );
+        }
+    }
+    let input_path = input.to_string_lossy();
+    let wav_path = wav.to_string_lossy();
+    if let Err(error) = project_render::render_file(project_render::RenderFileRequest {
+        input: &bytes,
+        input_path: input_path.as_ref(),
+        graph_name: &graph,
+        output_name: &output_id,
+        wav_path: wav_path.as_ref(),
+        limits: &limits,
+        format,
+        prepared_samples,
+        range,
+        preview,
+    }) {
+        return fail(&error, Some(&bytes));
+    }
+    let file_hash = match sha256_file(&wav) {
+        Ok(hash) => hash,
+        Err(error) => return fail(&error, Some(&bytes)),
+    };
+    let frames = range
+        .map(|range| range.end - range.start)
+        .or(plan.output_frames);
+    let frames_json = frames.map_or_else(|| "null".to_owned(), |frames| frames.to_string());
+    let channels_json = plan
+        .output_channels
+        .map_or_else(|| "null".to_owned(), |channels| channels.to_string());
+    let duration_json = frames.map_or_else(
+        || "null".to_owned(),
+        |frames| format!("{:.8}", frames as f64 / f64::from(plan.sample_rate)),
+    );
+    let mode = match (range, preview) {
+        (None, _) => "full",
+        (Some(_), true) => "preview",
+        (Some(_), false) => "exact_range",
+    };
+    let range_json = range.map_or_else(
+        || format!("{{\"start_frame\":0,\"end_frame\":{},\"frames\":{}}}", plan.output_frames.map_or_else(|| "null".to_owned(), |v| v.to_string()), plan.output_frames.map_or_else(|| "null".to_owned(), |v| v.to_string())),
+        |range| format!("{{\"requested\":{},\"start_frame\":{},\"end_frame\":{},\"frames\":{},\"full_render_then_crop\":{}}}", range_spec.as_deref().map_or_else(|| "null".into(), json_string), range.start, range.end, range.end - range.start, !preview),
+    );
+    let stats_json = if stats {
+        let rendered = match fs::read(&wav) {
+            Ok(bytes) => bytes,
+            Err(error) => {
+                return fail(
+                    &format!("cannot read rendered WAV `{}`: {error}", wav.display()),
+                    Some(&bytes),
+                );
+            }
+        };
+        match stats_for_wav_bytes(&rendered, &wav) {
+            Ok((_, _, json)) => Some(json),
+            Err(error) => return fail(&error, Some(&bytes)),
+        }
+    } else {
+        None
+    };
+    let constraints = if preview {
+        "[\"composition_effect_history_resets_at_range_start\",\"Preview is not guaranteed to match the corresponding Full Render slice\"]"
+    } else {
+        "[]"
+    };
+    let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
+    println!(
+        "{{\"render_report_version\":1,\"status\":\"success\",\"input\":{{\"project\":{}}},\"selection\":{{\"graph\":{},\"output\":{},\"resource_profile\":{}}},\"output\":{{\"path\":{},\"sample_rate\":{},\"channels\":{},\"frames\":{},\"duration_seconds\":{},\"encoding\":{},\"sha256\":{}}},\"mode\":{},\"range\":{},\"timing\":{{\"elapsed_ms\":{elapsed_ms:.3},\"scope\":\"CLI render command; includes Project read, Preflight, render, WAV write, SHA-256 and optional statistics; excludes process and Nix launcher startup\"}},\"statistics\":{},\"constraints\":{},\"diagnostics\":[]}}",
+        json_string(&input.to_string_lossy()),
+        json_string(&graph),
+        json_string(&output_id),
+        json_string(limits.profile.name()),
+        json_string(&wav.to_string_lossy()),
+        plan.sample_rate,
+        channels_json,
+        frames_json,
+        duration_json,
+        json_string(&format!("PCM{}", format.bits_per_sample())),
+        json_string(&file_hash),
+        json_string(mode),
+        range_json,
+        stats_json.unwrap_or_else(|| "null".into()),
+        constraints
+    );
     Ok(())
 }
 
@@ -865,6 +1270,7 @@ fn parse_project_options(rest: &[String]) -> Result<ParsedProjectOptions, String
     let mut wav = None;
     let mut format = PcmFormat::Pcm24;
     let mut stats = false;
+    let mut json = false;
     let mut range = None;
     let mut preview = false;
     let mut profile = ResourceProfile::Standard;
@@ -906,6 +1312,13 @@ fn parse_project_options(rest: &[String]) -> Result<ParsedProjectOptions, String
                     return Err("--stats may only be specified once".into());
                 }
                 stats = true;
+                i += 1;
+            }
+            "--json" => {
+                if json {
+                    return Err("--json may only be specified once".into());
+                }
+                json = true;
                 i += 1;
             }
             "--preview" => {
@@ -952,6 +1365,7 @@ fn parse_project_options(rest: &[String]) -> Result<ParsedProjectOptions, String
         limits,
         format,
         stats,
+        json,
         range,
         preview,
     ))
@@ -1371,6 +1785,114 @@ fn preflight_json(plan: &sequence_render::PreflightSummary, limits: &ResourceLim
     )
 }
 
+fn resource_usage_summary_json(
+    plan: &sequence_render::PreflightSummary,
+    limits: &ResourceLimits,
+) -> String {
+    let used = [
+        ("expanded_notes", plan.expanded_notes),
+        (
+            "expanded_sample_placements",
+            plan.expanded_sample_placements,
+        ),
+        ("output_frames", plan.output_frames),
+        ("renderer_output_frames_sum", plan.renderer_output_frames),
+        (
+            "cumulative_voice_graph_node_frames",
+            plan.voice_graph_node_frames,
+        ),
+        (
+            "intermediate_channel_frames",
+            plan.intermediate_channel_frames,
+        ),
+        (
+            "harmonic_stack_partial_frames",
+            plan.harmonic_stack_partial_frames,
+        ),
+        ("maximum_gate_polyphony", plan.maximum_gate_polyphony),
+    ];
+    let mut descriptors = limits
+        .entries()
+        .iter()
+        .map(|(id, limit, unit, _)| (*id, *limit, *unit))
+        .collect::<Vec<_>>();
+    // Sample placements use the existing expanded_notes budget, capped by the
+    // fixed 32,768 placement ceiling in sample preflight.
+    descriptors.push((
+        "expanded_sample_placements",
+        limits.expanded_notes.min(32_768),
+        "placements",
+    ));
+    let entries = descriptors
+        .iter()
+        .map(|(id, limit, unit)| {
+            let value = used
+                .iter()
+                .find(|(resource_id, _)| resource_id == id)
+                .and_then(|(_, value)| *value);
+            let basis = match *id {
+                "output_frames" | "intermediate_channel_frames" | "harmonic_stack_partial_frames" => "estimated",
+                _ => "exact",
+            };
+            let (used_json, remaining, excess, ratio, exceeded, availability) =
+                match value {
+                    Some(value) => {
+                let remaining = limit.saturating_sub(value);
+                let excess = value.saturating_sub(*limit);
+                let ratio = if *limit == 0 {
+                            "null".to_owned()
+                        } else {
+                            format!("{:.8}", value as f64 / *limit as f64)
+                        };
+                        (
+                            value.to_string(),
+                            remaining.to_string(),
+                            excess.to_string(),
+                            ratio,
+                            (value > *limit).to_string(),
+                            "available",
+                        )
+                    }
+                    None => (
+                        "null".to_owned(),
+                        "null".to_owned(),
+                        "null".to_owned(),
+                        "null".to_owned(),
+                        "null".to_owned(),
+                        "not_computed",
+                    ),
+                };
+            format!(
+                "{{\"id\":{},\"unit\":{},\"used\":{},\"limit\":{},\"remaining\":{},\"excess\":{},\"usage_ratio\":{},\"exceeded\":{},\"basis\":{},\"availability\":{}}}",
+                json_string(id),
+                json_string(unit),
+                used_json,
+                limit,
+                remaining,
+                excess,
+                ratio,
+                exceeded,
+                json_string(basis),
+                json_string(availability),
+            )
+        })
+        .collect::<Vec<_>>();
+    let known = used.iter().filter(|(_, value)| value.is_some()).count();
+    let status = if known == used.len() {
+        "complete"
+    } else if known == 0 {
+        "unavailable"
+    } else {
+        "partial"
+    };
+    format!(
+        "{{\"resource_usage_version\":1,\"status\":{},\"resource_profile\":{},\"estimated\":true,\"measured\":false,\"resources\":[{}]}}",
+        json_string(status),
+        json_string(limits.profile.name()),
+        entries.join(",")
+    )
+}
+
 fn opt_json(value: Option<u64>) -> String {
     value.map_or_else(|| "null".into(), |n| n.to_string())
 }
@@ -1391,7 +1913,8 @@ fn resource_json(id: &str, used: u64, limit: u64, unit: &str, basis: &str) -> St
 
 fn print_validation_json(plan: &sequence_render::PreflightSummary, limits: &ResourceLimits) {
     println!(
-        "{{\"schema_version\":1,\"validation_report_version\":1,\"valid\":true,\"completion\":\"complete\",\"stage\":\"preflight\",\"diagnostics\":[],\"render_plan\":{}}}",
+        "{{\"schema_version\":1,\"validation_report_version\":1,\"valid\":true,\"completion\":\"complete\",\"stage\":\"preflight\",\"diagnostics\":[],\"resource_usage\":{},\"render_plan\":{}}}",
+        resource_usage_summary_json(plan, limits),
         preflight_json(plan, limits)
     );
 }
@@ -1527,7 +2050,7 @@ fn print_help(command: &str) {
             "Project commands\nUsage: functone project <render|info|validate> [FILE] [OPTIONS]\nDefaults: FILE=./functone.json, Graph=main, Output=audio. `info` without selection reports whole-project structure.\nExamples: functone render; functone project info --json; functone validate --json"
         }
         "project render" => {
-            "Render a selected Project Graph Output to WAV.\nUsage: functone project render [FILE] [--graph ID] [--output ID] [-o WAV] [--format pcm16|pcm24] [--stats] [--range START:END] [--preview] [--profile standard|large] [--limit KEY=VALUE]...\nDefaults: FILE=./functone.json, Graph=main, Output=audio, WAV=FILE with .wav extension (functone.wav when FILE is omitted), format=pcm24, Resource Profile=standard. Range endpoints use exact decimal seconds (`45s:60s`) or frames (`2160000f:2880000f`); the interval is half-open and endpoints round ties-to-even. --range alone uses an Exact full-render-then-crop fallback. --preview skips non-overlapping Notes and crops Samples, but resets composition Effect history at the range boundary.\nExample: functone render song.json --range 45s:60s --preview -o preview.wav"
+            "Render a selected Project Graph Output to WAV.\nUsage: functone project render [FILE] [--graph ID] [--output ID] [-o WAV] [--format pcm16|pcm24] [--stats] [--json] [--range START:END] [--preview] [--profile standard|large] [--limit KEY=VALUE]...\nDefaults: FILE=./functone.json, Graph=main, Output=audio, WAV=FILE with .wav extension (functone.wav when FILE is omitted), format=pcm24, Resource Profile=standard. --json emits a versioned Render Summary; --stats includes quantized WAV statistics. Range endpoints use exact decimal seconds (`45s:60s`) or frames (`2160000f:2880000f`); the interval is half-open and endpoints round ties-to-even. --range alone uses an Exact full-render-then-crop fallback. --preview skips non-overlapping Notes and crops Samples, but resets composition Effect history at the range boundary.\nExample: functone render song.json --range 45s:60s --preview --stats --json -o preview.wav"
         }
         "project info" => {
             "Inspect Project structure and, when selected, its preflight render plan.\nUsage: functone project info [FILE] [--graph ID] [--output ID] [--profile standard|large] [--limit KEY=VALUE]... [--json]\nDefault FILE=./functone.json and Resource Profile=standard. Without Graph/Output selection, reports whole-project structure. `--json` emits machine-readable JSON."
@@ -1557,7 +2080,7 @@ fn print_help(command: &str) {
             "Inspect WAV metadata and optional audio statistics.\nUsage: functone info [FILE] [--stats] [--json]\nDefault FILE=./functone.wav; stats report sample peak/RMS and counts; True Peak is not measured."
         }
         "render" => {
-            "Alias for `functone project render`. Defaults to ./functone.json, Graph main, Output audio, PCM24, and the input filename with .wav extension. Use --format pcm16|pcm24, --stats, or `--range START:END [--preview]`."
+            "Alias for `functone project render`. Defaults to ./functone.json, Graph main, Output audio, PCM24, and the input filename with .wav extension. Use --format pcm16|pcm24, --stats, --json, or `--range START:END [--preview]`."
         }
         "validate" => {
             "Alias for `functone project validate`. Defaults to ./functone.json, Graph main, Output audio."

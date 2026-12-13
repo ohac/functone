@@ -479,7 +479,7 @@ Preview boundary as documented by the CLI.
 | AI1b | Project Format Discovery and bounded schema/examples | M | Complete |
 | AI1c | Authoring Integration | S | Complete |
 | AI2a | Structured Diagnostics for Early CLI validation | M–L | Complete |
-| AI2b | Resource Diagnostics and Render Summary | M | Planned |
+| AI2b | Resource Diagnostics and Render Summary | M | Complete |
 | AI2c | Self-correction Integration | S | Planned |
 | AI3 | Project inspection and semantic editing, batch edits and safe saving | M–L | Planned |
 | AI4 | Audio analysis regions, existing spectrum access and stem export | L | Planned |
@@ -505,13 +505,18 @@ required fields, type mismatches, unknown fields, invalid Note/Instance IDs,
 and unsupported Operations. `validate --json` adds a versioned report marker,
 completion status, H.1 code/stage/location/details and blocked operations
 while retaining the existing Resource fields. Lowering/Preflight paths that
-still return strings remain generic and fail-fast; richer Resource usage and
-render summaries are AI2b, and self-correction guidance is AI2c. Safe semantic
+still return strings remain generic and fail-fast. AI2b adds versioned
+Resource usage records to validation JSON and a versioned render JSON report
+with output metadata, streamed WAV SHA-256, elapsed command time, and optional
+quantized-WAV statistics. Missing Preflight measurements remain null, and
+work-unit estimates are not memory measurements. Exact Range remains
+full-render-then-crop; Preview still resets composition Effect history.
+Self-correction guidance is AI2c. Safe semantic
 inspection/editing belongs to AI3; region analysis and stems to AI4; voice
 reuse/persistent cache and improved range rendering to AI5; and a local stdio
 adapter plus manifests/delivery to AI6. AI0 and AI1c timings are
-single-project observations, not performance comparisons. AI1 and AI2a are
-complete; AI2b is the next approved AI2 stage. This does not advance deferred
+single-project observations, not performance comparisons. AI1 and AI2a/AI2b
+are complete; AI2c is the next approved AI2 stage. This does not advance deferred
 H.3g/H.3/M5.1 work.
 
 AI1a deliberately keeps the operation descriptors in the CLI crate: there is

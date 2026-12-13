@@ -22,6 +22,7 @@ and unfinished work is resumed only when a concrete E milestone needs it.
 | MP2d | One-shot Sample Asset placements | Complete |
 | MP4a | Authoring sugar, operation inspection and render statistics | Complete |
 | AI2a | Structured Diagnostics for Early CLI validation | Complete |
+| AI2b | Resource Diagnostics and Render Summary | Complete |
 
 ## MP4a Authoring and CLI usability
 
@@ -95,6 +96,53 @@ Use `diagnostics[0].code` for classification, `pointer` to locate a value,
 and `details` for fields such as `expected_type`, `actual_type`,
 `operation_id`, `field_name`, or the ID grammar constraint. Prefer these
 fields over parsing the human-readable `message`.
+
+## AI2b Resource and Render Reports
+
+`validate FILE --json` retains its AI2a fields and adds a top-level
+`resource_usage` object (`resource_usage_version: 1`). It reports the selected
+profile and each configured Preflight resource with `used`, `limit`,
+`remaining`, `excess`, `usage_ratio`, `exceeded`, `unit`, `basis`, and
+`availability`. `estimated: true` and `measured: false` distinguish these
+Preflight work estimates from observed memory use. `remaining` and `excess`
+are clamped at zero; `usage_ratio` is `used / limit`, or null when the limit
+is zero. Unknown usage is `used: null` and all dependent fields are null,
+with `availability: "not_computed"`; it is never treated as zero. A partial
+failure report includes the resource value that caused the stop when the
+existing Preflight error exposes it, and marks the summary `partial`.
+Sample placements are listed separately; their effective cap is the existing
+`expanded_notes` profile budget, capped at the fixed 32,768-placement safety
+ceiling.
+Resource units such as `node_frames` and `channel_frames` are work units, not
+bytes or RSS. These figures do not perform Allocation Verification.
+
+`render --json` returns a `render_report_version: 1` object for successful
+renders and the main Project/render failures. `--stats` adds the same
+quantized-WAV statistics object returned by `info FILE --stats --json`.
+Reports include the published WAV path, PCM encoding, duration/frame/channel
+metadata, whole-file WAV SHA-256, render mode, output frame range, and
+`elapsed_ms`. The timer begins in the CLI render command and includes Project
+read, Preflight, rendering, WAV writing, hashing, and optional statistics; it
+does not include process or Nix launcher startup. Hashing reads the completed
+file in chunks. Timing is observational and is not part of the render key or
+audio determinism contract.
+
+`mode` is `full`, `exact_range`, or `preview`. Exact Range still renders the
+full Project and crops it (`full_render_then_crop: true`). Preview reports
+that composition Effect history resets at the range boundary and is not
+guaranteed to match the equivalent Full Render slice. Range endpoints are
+half-open frame positions resolved by the existing ties-to-even conversion.
+Failed render reports have `status: "failed"` and no output artifact summary;
+argument parsing and operating-system errors may have null input/selection
+fields. Human-readable render output remains unchanged unless `--json` is
+requested.
+
+```sh
+functone validate song.json --json
+functone render song.json --json
+functone render song.json --stats --json
+functone render song.json --range 8s:12s --preview --stats --json
+```
 
 ## E1 usage
 
@@ -875,8 +923,9 @@ Reader/Preflight acceptance. Those fragments are not complete standalone
 Projects, and structural Schema conformance does not replace Preflight. The
 trial's current-agent authoring limitation, validation iterations, standard
 Resource use, hashes and one-run timings are recorded with the Project.
-AI2–AI6 remain unstarted. H.3g.8b.2 Step 3 remains unstarted, F-H3G8A-01
-remains Open, and H.3g, H.3 and M5.1 remain incomplete.
+AI2a and AI2b are complete; AI2c and AI3–AI6 remain unstarted.
+H.3g.8b.2 Step 3 remains unstarted, F-H3G8A-01 remains Open, and H.3g,
+H.3 and M5.1 remain incomplete.
 
 # MP2a Biquad, Compressor, and Limiter
 

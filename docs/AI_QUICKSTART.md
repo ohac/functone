@@ -12,7 +12,7 @@ functone capabilities --json
 functone examples list --json
 functone examples show arrangement > new-project.json
 functone validate new-project.json --json
-functone render new-project.json --stats -o new-project.wav
+functone render new-project.json --stats --json -o new-project.wav
 functone info new-project.wav --stats --json
 ```
 
@@ -91,8 +91,9 @@ Reader and Preflight. See [`EARLY_CLI.md`](EARLY_CLI.md),
 `functone validate` performs strict supported-subset checks and resource
 preflight without rendering audio. Its `--json` output is suitable for
 machine inspection. A successful render defaults to `functone.wav` and PCM24.
-`functone render --format pcm16 --stats` selects PCM16 and prints statistics
-for the encoded output. `functone info --stats --json` reports frame count,
+`functone render --json` returns a versioned machine-readable render report;
+adding `--stats` includes quantized WAV statistics, and
+`--format pcm16` selects PCM16 output. `functone info --stats --json` reports frame count,
 duration, channel/sample format, per-channel Peak/RMS and counts, and Stereo
 correlation when defined.
 

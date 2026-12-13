@@ -53,7 +53,9 @@ leave rendered frames for an effect tail.
 ## 3. Validate and repair
 
 Run `functone validate` after creating the Project and after structural edits.
-Use `functone validate --json` when consuming diagnostics programmatically.
+Use `functone validate --json` when consuming diagnostics or Resource usage
+programmatically. `resource_usage.resources[]` gives estimated work, limit,
+remaining, excess and ratio; it is Preflight accounting, not peak memory.
 Classify failures by `diagnostics[].code`, use `pointer` to find the authored
 JSON value, and inspect `details` for typed values such as expected/actual
 JSON type, missing field name, Operation ID, or ID constraints. A null Pointer
@@ -70,7 +72,9 @@ resulting Project within a reasonable budget.
 
 ## 4. Iterate on sound safely
 
-Render a first full pass with `functone render --stats`. The summary and
+Render a first full pass with `functone render --stats --json` for the
+structured report, or `functone render --stats` for the existing human output.
+The report and
 `functone info FILE --stats --json` describe the quantized PCM file, not the
 pre-export floating-point signal. Use Peak/RMS and full-scale counts to spot
 obvious level problems; they do not replace listening. If audio cannot be
@@ -93,7 +97,7 @@ overwrite source material with a render; select a separate output path.
 
 ## 5. Finish and save
 
-Run final `functone validate`, `functone render --stats`, and
+Run final `functone validate`, `functone render --stats --json`, and
 `functone info final.wav --stats --json`. Confirm expected duration/frame
 count, channel count, PCM format, Peak/RMS and correlation availability. Keep
 the Project, any licensed assets, and a short note of the CLI version and
