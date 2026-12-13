@@ -484,7 +484,7 @@ Preview boundary as documented by the CLI.
 | AI3a | Project Structure Inspection (read-only definitions and direct references) | M | Complete |
 | AI3b | Musical Timeline Inspection and occurrence/range queries | M–L | Complete |
 | AI3c | Semantic Project Editing and safe localized changes | L | Complete |
-| AI3d | Editing Integration | S | Planned |
+| AI3d | Editing Integration | S | Complete |
 | AI4 | Audio analysis regions, existing spectrum access and stem export | L | Planned |
 | AI5 | Voice/render cache, persistent cache and more efficient Preview Range | L–XL | Planned |
 | AI6 | Local-first AI adapter, render manifest, artifact delivery and end-to-end trial | M–L | Planned |
@@ -527,11 +527,15 @@ reference lookup without Preflight. AI3b adds bounded read-only Note timeline
 occurrences with source pointers and range/Renderer/Sequence filters, using
 the renderer's expansion and beat-to-frame conversion. Sample Placement
 occurrences remain unsupported. AI3c adds bounded semantic Definition edits
-and safe Sequence detach/clone; editing integration belongs to AI3d. Region analysis and stems belong to AI4; voice reuse/persistent cache and improved
+and safe Sequence detach/clone; AI3d integrated these in the eight-case trial
+recorded in [`examples/ai3_trials`](../examples/ai3_trials/README.md). Region
+analysis and stems belong to AI4; voice reuse/persistent cache and improved
 range rendering to AI5; and a local stdio
 adapter plus manifests/delivery to AI6. AI0 and AI1c timings are
 single-project observations, not performance comparisons. AI1 and AI2 are
-complete; AI3a–AI3c are complete, with AI3d next. This does not advance deferred
+complete; AI3a–AI3d and AI3 are complete for the bounded Early CLI workflow.
+Editing trials confirmed safe but limited Definition-scoped semantics; Repeat
+occurrence editing remains unsupported. This does not advance deferred
 H.3g/H.3/M5.1 work.
 
 AI1a deliberately keeps the operation descriptors in the CLI crate: there is

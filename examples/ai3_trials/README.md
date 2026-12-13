@@ -184,3 +184,87 @@ failure atomicity, no-clobber output, source immutability, and a Sequence
 clone/Instance detach whose before/after rendered WAV bytes are identical.
 Occurrence edits and Repeat splitting are explicitly rejected/deferred. The
 trial does not establish independent user evaluation or a complete serializer.
+
+## AI3d Editing Integration trial
+
+This was a same-agent integration exercise, not an independent or blind AI
+evaluation. The agent had prior knowledge of AI3c's implementation. The trial
+started from the public Quickstart/Workflow and installed CLI, used existing
+Projects copied to `/tmp` where edits were saved, and left repository fixtures
+unchanged. No Rust source or internal design document was consulted during the
+command-driven edit steps. The Swing fixture needed its relative `one_shot`
+asset copied alongside the temporary Project. No listening evaluation was
+performed.
+
+| Case | Result | Evidence |
+|---|---|---|
+| T01 Bass transpose | Passed | `mp2c_basic_oscillator_chiptune.json`, `bass_phrase/bass-0` through the `bass` Renderer, -12 semitones. Frequency 65.4063913 → 32.7031957 Hz; timing stayed fixed and other bass notes were unchanged. Candidate validated. |
+| T02 Snare amplitude | Passed | `gm_percussion_sequence_project.json`, `beat/snare`, factor 0.8. GM note 38 stayed fixed; amplitude 0.76 → 0.608; kick and hats were unchanged. Candidate validated. |
+| T03 Piano Pan | Passed | Frequency of Blue `piano_phrase/n0`, Pan -0.25 → -0.4; frame range, pitch and amplitude stayed fixed. Direct reference report contained 4 references, so the Definition edit applies to every use. Candidate validated. |
+| T04 Rational shift | Passed | Swing/ramp fixture, `pattern/hat`, +`1/8`. Authored beat 1/1 → 9/8; post-Swing beat 1/1 → 7/6; start frame 24,000 → 28,000; duration stayed 8,000 frames. Pitch/Pan stayed fixed. Effective amplitude changed as expected because the amplitude ramp is time-dependent; no effective value was written back. Candidate validated. |
+| T05 Shared Sequence detach | Passed | `multi_part_project.json` showed two direct references to `phrase`. Detaching Instance `phrase_b` to `phrase_b_detached` preserved the full WAV byte-for-byte. A subsequent batch detached and transposed `p1` by -12; Dry Run and saved candidate hashes matched; candidate validated. |
+| T06 Batch edit | Passed | Frequency of Blue: bass `n0` amplitude ×0.9 and piano `n0` Pan -0.35. Dry Run/saved Project SHA-256: `944d4bb909a79b26c346fd0d1ac3e937cc08ab876e300b10a3f5c237f18feb07`. Candidate validated under `standard`: 456 notes, voice-node frames 15,849,600/16,000,000 (150,400 remaining), intermediate channel frames 15,360,000/16,000,000 (640,000 remaining), max gate polyphony 12. |
+| T07 Failure protection | Passed | Invalid Pan, unknown Note ID, stale `input_sha256`, last operation failure, and existing destination produced `edit_rejected`, `input_hash_mismatch`, or `output_exists`. No failed candidate was published; source hash and pre-existing output bytes were unchanged. |
+| T08 One Repeat occurrence | Safely rejected | The swing/ramp Project request with `selection.kind: "occurrence"` failed with `edit_request_invalid` and “Occurrence edits are not supported; selection.kind must be `definition`”. No Definition-wide substitute or fallback split was attempted. |
+
+The edit actions, with the common outer shape `{"edit_version":1,"operations":[...]}`, were:
+
+```json
+[
+  {"action":"transpose_notes","selection":{"sequence_id":"bass_phrase","note_ids":["bass-0"]},"semitones":-12},
+  {"action":"scale_note_amplitude","selection":{"sequence_id":"beat","note_ids":["snare"]},"factor":0.8},
+  {"action":"set_note_pan","selection":{"sequence_id":"piano_phrase","note_ids":["n0"]},"pan":-0.4},
+  {"action":"shift_notes","selection":{"sequence_id":"pattern","note_ids":["hat"]},"beats":"1/8"},
+  {"action":"detach_instance","parent_sequence_id":"song","instance_id":"phrase_b","new_sequence_id":"phrase_b_detached"},
+  {"action":"scale_note_amplitude","selection":{"sequence_id":"bass_phrase","note_ids":["n0"]},"factor":0.9},
+  {"action":"set_note_pan","selection":{"sequence_id":"piano_phrase","note_ids":["n0"]},"pan":-0.35}
+]
+```
+
+For T05, the batch was `detach_instance` followed by
+`transpose_notes(selection.sequence_id="phrase_b_detached", note_ids=["p1"],
+semitones=-12)`. T07 varied Pan, Note ID, and `input_sha256`, then used a batch
+whose final action selected an unknown Note; each request failed atomically.
+T08 used `transpose_notes` with `selection.kind="occurrence"` and was rejected.
+
+Source Project SHA-256 values were: bass oscillator fixture
+`0515462e8f0499c5583a4365fd75fc6aac25205d6ada7b3e5cde24c6180aa504`, GM
+percussion fixture `81077c2c35e2f657d66c94f8c0b8c93bbf48cd96e86df82538c8983475b48b61`,
+Frequency of Blue `d5f3fa1038e0fd4f0dc5c9fcec5f5e04941bf817bce60ee67b2c69a76b142dc5`,
+swing/ramp fixture `dff4811c30fdf8241382ae54b693ad4fc29f52deeafae465b930d635adcb2574`,
+and multi-part fixture `32016ba267a3029c901252ce9f1e025aa6b4fcf1db090490dd8f435473cd4d2c`.
+T06 was repeated with the same source and Edit Request into a second output;
+its Project hash again matched
+`944d4bb909a79b26c346fd0d1ac3e937cc08ab876e300b10a3f5c237f18feb07`.
+
+The T06 saved Project rendered to 1,536,000 stereo frames at 48 kHz, PCM24.
+Full WAV SHA-256 was
+`368911c54960cb63ce562f7f20b3ee64e350cde854ade29fa26b0a7663cd0127`; single
+CLI invocation timing was 1,294.523 ms. Peak was -14.8464 dBFS, RMS
+-30.6547 dBFS, full-scale count 0, and L/R correlation 0.982708. Its 8–12 s
+Preview contained 192,000 frames, hash
+`ef036e5796657e3ddf999a403ea51dd2255d4a0cd573bd35a7af9552f4d2ec65`, and
+reported 171.965 ms. These are single-run observations, not a performance
+comparison; Preview resets composition Effect history. `info --stats --json`
+statistics matched the Full Render report, and an external SHA-256 matched the
+reported file hash.
+
+Baseline PCM24 renders were unchanged:
+
+| Project | Expected and observed WAV SHA-256 |
+|---|---|
+| 32-bar Jazz Fixture | `4f84198c26700403da0e654e787327372d0ff4968e82f800ed06a25fe0b47fb3` |
+| Afterglow | `dfc3a6a3c0a58f2548eca11e4f2f06e4fcb2c1f3e47249a07fe5c061d01ca600` |
+| Frequency of Blue | `e03cbc1d07f950cc5c2b0051e5c99770db058135f0d3cae2dda4b817c92ff7d6` |
+| Frequency Preview 8–12 s | `9e1de783217769b12605f5aa9a3d613cba058924912ea28452e23d9753c65d59` |
+
+All edits were Definition-scoped. Inspection + references found sharing before
+editing; Timeline verified selected values and frames. The semantic CLI handled
+precise supported note changes, source hashing, dry-run parity, validation,
+Resource checks, and no-clobber save. No generic JSON edit was needed.
+One-occurrence Repeat editing remains unsupported; a hand-authored split was
+not attempted because swing and ramp semantics make an unverified rewrite
+unsafe. The trial confirms the current AI3 workflow, not general musical
+quality or independent usability. AI4 is the next roadmap item; no AI4
+implementation was performed. H.3g.8b.2 Step 3 is still unstarted,
+F-H3G8A-01 remains Open, and H.3g, H.3 and M5.1 remain incomplete.

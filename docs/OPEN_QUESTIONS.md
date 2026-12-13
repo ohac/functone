@@ -10,8 +10,9 @@ preflight, E4b configurable Resource Profiles, E4c init/preset preview/WAV
 stats, MP1–MP4 Music Production, and MP5 Rendering Efficiency/Range Preview
 are complete. AI0, AI1a Operation/Preset Discovery, and AI1b Project Format
 Discovery are complete. AI1c Authoring Integration and AI2a–AI2c are complete.
-AI3a Project Structure Inspection, AI3b Musical Timeline Inspection, and AI3c
-Semantic Project Editing are complete; AI3d and AI4–AI6 remain future work.
+AI3a Project Structure Inspection, AI3b Musical Timeline Inspection, AI3c
+Semantic Project Editing, and AI3d Editing Integration are complete; AI4–AI6
+remain future work.
 Completion of
 H.3g/H.3/M5.1 is not a gate. The older
 H/M5 questions below are retained as deferred design and implementation work,
@@ -65,10 +66,14 @@ AI0 baseline findings and AI1a follow-up:
   renderer output extents are not reported. AI3c adds limited semantic
   Definition edits and explicit Sequence clone/Instance detach. Occurrence
   selection, Repeat splitting, and nested shared-parent detachment remain
-  unsupported; AI3d owns integrated editing trials. Inspection does not
-  establish renderability. The AI3c edit batch, Frequency of Blue candidate,
-  resource report, and render observations are recorded in
-  [`examples/ai3_trials`](../examples/ai3_trials/README.md).
+  unsupported. AI3d exercised natural-language edit requests through the
+  inspect/reference/timeline/dry-run/save/render loop. It confirmed that
+  supported Definition edits, hashing, file protection and validation compose
+  correctly, while Repeat occurrence editing remains an explicit rejection.
+  Inspection does not establish renderability. The AI3c and AI3d trial records
+  are in [`examples/ai3_trials`](../examples/ai3_trials/README.md). AI3 is
+  complete for the current Early CLI subset; Repeat splitting and nested
+  shared-parent detachment remain future candidates, not AI4 gates.
 - Current stats are whole-file only; region analysis/stems are AI4.
 - Preview Range is useful and faster in the small trial, but resets composition
   Effect history at the range boundary; the trial's single run was 0.52 s for

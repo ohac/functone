@@ -165,8 +165,8 @@ integration demonstration, not a blind or independent AI evaluation. No
 Production code changed. AI2 is complete as an Early CLI self-correction
 workflow, not as a complete M5.1 Validator: generic string fallbacks and
 fail-fast validation remain known limits. AI3a Project Structure, AI3b Musical
-Timeline Inspection, and AI3c Semantic Project Editing are complete; AI3d and
-AI4–AI6 remain future work.
+Timeline Inspection, AI3c Semantic Project Editing, and AI3d Editing
+Integration are complete; AI4–AI6 remain future work.
 
 ## E1 usage
 
@@ -948,8 +948,9 @@ Projects, and structural Schema conformance does not replace Preflight. The
 trial's current-agent authoring limitation, validation iterations, standard
 Resource use, hashes and one-run timings are recorded with the Project.
 AI2a–AI2c and AI2 are complete. AI3a Project Structure, AI3b Musical
-Timeline Inspection, and AI3c Semantic Project Editing are complete; AI3d and
-AI4–AI6 remain future work. H.3g.8b.2 Step 3
+Timeline Inspection, AI3c Semantic Project Editing, AI3d Editing Integration,
+and AI3 are complete for the bounded Early CLI workflow; AI4–AI6 remain future
+work. H.3g.8b.2 Step 3
 remains unstarted, F-H3G8A-01 remains Open, and H.3g, H.3 and M5.1 remain
 incomplete.
 
@@ -1047,7 +1048,8 @@ versioned report in JSON mode. `project inspect` remains the Definition view;
 `project references` reports direct references; `project timeline` is the
 bounded performance-time view. None guarantees successful rendering.
 
-AI3a–AI3c are complete; AI3d remains planned for integrated editing trials.
+AI3a–AI3d and AI3 are complete for the bounded Early CLI workflow. AI4–AI6
+remain planned.
 H.3g.8b.2 Step 3 remains unstarted, F-H3G8A-01 remains Open, and H.3g,
 H.3, and M5.1 remain incomplete.
 
@@ -1104,11 +1106,35 @@ under `--profile standard|large`. Asset Projects must be written beside the
 source so relative paths retain meaning. Publication uses atomic no-clobber
 file creation. Reports do not imply unsupported edits or a complete M5.1
 Serializer. For arbitrary JSON fields, use a general JSON editor and then
-validate. AI3c is complete; AI3d remains planned. H.3g.8b.2 Step 3 remains
+validate. AI3c and AI3d are complete. H.3g.8b.2 Step 3 remains
 unstarted, F-H3G8A-01 remains Open, and H.3g, H.3, and M5.1 remain incomplete.
-AI3d should exercise AI-driven edits from Timeline selections and address the
-currently unsupported single-repeat-occurrence split and shared-parent
-detach cases before claiming occurrence-level editing.
+AI3d exercised natural-language edits through Inspection, References, Timeline,
+Edit Request dry-run/save, validation and rendering. The trial confirmed the
+current one-repeat-occurrence and shared-parent detach limits; neither is
+silently converted into a broader Definition edit. See the AI3d trial record
+in `examples/ai3_trials/README.md`. These limits remain future improvements,
+not claims of completed occurrence-level editing.
+
+# AI3d Editing Integration
+
+AI3d completed an integration trial of the existing Inspection, References,
+Timeline, semantic Edit Request, Validation/Preflight, Resource Summary and
+Render Summary commands. The eight cases covered transpose, percussion
+amplitude, Pan, rational time shift, shared Instance detach, batch edit,
+failure/file protection, and a one-Repeat-occurrence request. Supported edits
+were applied to new files and validated; the unsupported occurrence request
+was explicitly rejected instead of widened to a Definition edit. A detached
+shared Sequence rendered byte-identically before any musical edit. Full
+commands, hashes, Resource figures and limitations are recorded in
+[`examples/ai3_trials/README.md`](../examples/ai3_trials/README.md).
+
+The trial used the same agent that knew the implementation, so it is not an
+independent or blind usability evaluation. It required no Rust source or
+detailed design document during CLI trial steps. No listening assessment was
+performed. AI3 is complete for the bounded Early CLI feature set; this does
+not add Repeat splitting, nested shared-parent detachment, or arbitrary
+Occurrence editing. AI4 remains the next stage. H.3g.8b.2 Step 3 remains
+unstarted, F-H3G8A-01 remains Open, and H.3g, H.3 and M5.1 remain incomplete.
 
 # MP2a Biquad, Compressor, and Limiter
 

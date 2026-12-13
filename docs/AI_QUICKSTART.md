@@ -62,6 +62,16 @@ the candidate with the normal Reader and Preflight; it does not implement a
 general JSON serializer. See the AI3c section in [`EARLY_CLI.md`](EARLY_CLI.md)
 for Tuning, inherited-value, sharing, and Repeat limitations.
 
+For a natural-language change, locate its authored Definition with `project
+inspect`, check who references a Sequence with `project references`, and use
+`project timeline` when the request names a performance-time occurrence. Then
+build a Definition-scoped Edit Request, preferably with `input_sha256`, dry-run
+it, and save to a new path. Reinspect the changed timeline and validate/render
+the saved Project. Never widen a one-repeat-occurrence request into an edit of
+the shared Definition. Occurrence editing and Repeat splitting are unsupported;
+decline or use a carefully validated general JSON transformation when its
+musical invariants can be proven.
+
 Use `project timeline` when you need repeat-expanded Note occurrences. It
 shares the renderer's bounded Sequence expansion and Tempo Map frame mapping,
 returns source Definition pointers and nested Instance/repeat paths, and does

@@ -133,6 +133,28 @@ Occurrence edits and Repeat splitting are not supported; use a general JSON
 tool for other changes, then run `validate`. Reinspect and render the saved
 Project to verify the intended result.
 
+For a natural-language edit request, translate it into a checklist of target
+part, authored Definition, desired field/value, and invariants to preserve.
+Use `project inspect FILE --sequence ID` for authored values,
+`project references FILE --sequence ID` to detect shared Definitions, and
+`project timeline FILE` to map a requested performance-time event back to its
+Source Note, Instance Path and Repeat Index. Timeline values can include
+Transpose, Swing, Defaults, or Amplitude Ramp; do not write an effective value
+back as an authored value. Use the matching semantic action when supported:
+`transpose_notes`, `scale_note_amplitude`, `set_note_pan`, `shift_notes`,
+`clone_sequence`, or `detach_instance`. Add `input_sha256`, run `--dry-run`,
+review selected IDs, candidate validation and Resource headroom, then save to a
+new file. Compare the edited Timeline against the invariants and render a full
+or preview result as appropriate. Preview resets composition Effect history.
+
+If a request targets only one Repeat occurrence, stop: current semantic editing
+does not support Occurrence selection or Repeat splitting. Do not substitute a
+Definition edit. A general JSON transformation is an option only when the
+resulting references, Repeat counts, timing, tempo/swing/ramp behavior and
+out-of-scope occurrences can all be checked. Otherwise explain the limit and
+leave the Project unchanged. Keep the source and any relative-path Assets
+together; the editor protects the input and refuses an existing output.
+
 For files already in use, copy the Project to a new path before editing. Keep
 source JSON and any sample assets together, use Project-relative asset paths,
 and supply the documented SHA-256 when reproducibility matters. Do not

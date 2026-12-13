@@ -20,6 +20,10 @@
   validates the complete candidate and never overwrites an existing file.
   Edits are Definition-scoped; occurrence edits and Repeat splitting are not
   supported. Use jq/Python for other JSON changes, followed by `validate`.
+- For a request about one performance occurrence, use `project timeline` to
+  identify its Source Definition, Instance Path, and zero-based Repeat Index.
+  Do not edit the whole Definition as a substitute for an unsupported
+  one-occurrence change. Check Timeline invariants after a supported edit.
 - Run `functone validate`, then render and inspect the WAV with
   `functone info --stats --json` before calling a change complete.
 - On validation failure, use the diagnostic `code`, `pointer`, and `details`
