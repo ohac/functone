@@ -140,6 +140,22 @@ struct ProjectScheduledNote {
     pan: Option<f64>,
 }
 
+#[derive(Clone)]
+struct ExpandedProjectNote {
+    note: ProjectNoteEvent,
+    source_sequence: SequenceId,
+    authored_start: Rational,
+    instance_path: Vec<SequenceOccurrencePathStep>,
+}
+
+#[derive(Clone)]
+struct SequenceOccurrencePathStep {
+    parent_sequence: SequenceId,
+    instance_id: String,
+    sequence_id: SequenceId,
+    repeat_index: u32,
+}
+
 impl ProjectScheduledNote {
     fn note_duration_frames(self) -> FrameCount {
         FrameCount::new((self.note_end_frame.get() as i128 - self.start_frame.get() as i128) as u64)
@@ -207,7 +223,10 @@ pub(crate) fn validate_project_and_samples(
             ));
         }
         let plans = plan_project_sequence(
-            &expanded,
+            &expanded
+                .iter()
+                .map(|item| item.note.clone())
+                .collect::<Vec<_>>(),
             renderer.amplitude_scale.get(),
             &tempo,
             &tuning,
@@ -467,7 +486,10 @@ pub(crate) fn render_project(
             ));
         }
         let plans = plan_project_sequence(
-            &expanded,
+            &expanded
+                .iter()
+                .map(|item| item.note.clone())
+                .collect::<Vec<_>>(),
             renderer.amplitude_scale.get(),
             &tempo,
             &tuning,
@@ -866,7 +888,7 @@ fn expand_sequence(
     remaining_notes: u64,
     previously_expanded: u64,
     total_note_limit: u64,
-) -> Result<Vec<ProjectNoteEvent>, String> {
+) -> Result<Vec<ExpandedProjectNote>, String> {
     #[derive(Clone, Copy)]
     struct Transform {
         offset: Rational,
@@ -881,13 +903,15 @@ fn expand_sequence(
         total_limit: u64,
     }
 
+    #[allow(clippy::too_many_arguments)] // Recursive expansion carries independent transform, provenance, budget, and output state.
     fn walk(
         project: &EarlySequenceCompositionProject,
         id: &SequenceId,
         transform: Transform,
         amplitude_transforms: &mut Vec<AmplitudeTransform>,
         stack: &mut Vec<SequenceId>,
-        output: &mut Vec<ProjectNoteEvent>,
+        instance_path: &mut Vec<SequenceOccurrencePathStep>,
+        output: &mut Vec<ExpandedProjectNote>,
         budget: NoteBudget,
     ) -> Result<(), String> {
         if stack.len() >= 32 {
@@ -913,6 +937,7 @@ fn expand_sequence(
                     budget.total_limit
                 ));
             }
+            let authored_start = note.start;
             let start = transform
                 .offset
                 .checked_add(
@@ -989,7 +1014,12 @@ fn expand_sequence(
             transformed.gate = gate;
             transformed.pitch = pitch;
             transformed.amplitude = amp;
-            output.push(transformed);
+            output.push(ExpandedProjectNote {
+                note: transformed,
+                source_sequence: id.clone(),
+                authored_start,
+                instance_path: instance_path.clone(),
+            });
         }
         for instance in &seq.instances {
             let child = project.sequences.get(&instance.sequence).ok_or_else(|| {
@@ -1067,6 +1097,12 @@ fn expand_sequence(
                 }
                 amplitude_transforms
                     .push(AmplitudeTransform::Scale(instance.amplitude_scale.get()));
+                instance_path.push(SequenceOccurrencePathStep {
+                    parent_sequence: id.clone(),
+                    instance_id: instance.id.to_string(),
+                    sequence_id: instance.sequence.clone(),
+                    repeat_index: repeat,
+                });
                 let result = walk(
                     project,
                     &instance.sequence,
@@ -1081,9 +1117,11 @@ fn expand_sequence(
                     },
                     amplitude_transforms,
                     stack,
+                    instance_path,
                     output,
                     budget,
                 );
+                instance_path.pop();
                 amplitude_transforms.pop();
                 if ramp_context.is_some() {
                     amplitude_transforms.pop();
@@ -1106,6 +1144,7 @@ fn expand_sequence(
         },
         &mut Vec::new(),
         &mut Vec::new(),
+        &mut Vec::new(),
         &mut result,
         NoteBudget {
             remaining: remaining_notes,
@@ -1114,6 +1153,249 @@ fn expand_sequence(
         },
     )?;
     Ok(result)
+}
+
+#[allow(clippy::too_many_arguments)] // This bounded CLI query passes selectors without introducing a generic query framework.
+pub(crate) fn timeline_report(
+    input: &[u8],
+    graph_id: &str,
+    output_id: &str,
+    limits: &ResourceLimits,
+    renderer_filter: Option<&str>,
+    sequence_filter: Option<&str>,
+    frame_range: Option<FrameRange>,
+    beat_range: Option<(Rational, Rational)>,
+    onset_only: bool,
+    include_occurrences: bool,
+    occurrence_limit: usize,
+) -> Result<String, String> {
+    let project =
+        read_early_sequence_composition_project(input, JsonLimits::default(), graph_id, output_id)
+            .map_err(|error| format!("cannot read Timeline Project: {error}"))?;
+    let rate = SampleRate::new(project.settings.sample_rate)
+        .ok_or_else(|| "settings.sample_rate must be positive".to_owned())?;
+    let tempo = lower_tempo_map(&project.tempo_map, rate)?;
+    let tuning = lower_tuning(&project.tuning)?;
+    let pointers =
+        functone_project::reader::early_note_source_pointers(input, JsonLimits::default())
+            .map_err(|error| format!("cannot map Timeline Note sources: {error}"))?
+            .into_iter()
+            .map(|source| ((source.sequence_id, source.note_id), source.pointer))
+            .collect::<std::collections::BTreeMap<_, _>>();
+    if let Some(sequence_id) = sequence_filter {
+        if !project
+            .sequences
+            .keys()
+            .any(|id| id.as_str() == sequence_id)
+        {
+            return Err(format!("unknown Sequence `{sequence_id}`"));
+        }
+    }
+    if let Some(renderer_id) = renderer_filter {
+        if !project
+            .renderers
+            .keys()
+            .any(|id| id.as_str() == renderer_id)
+        {
+            if project
+                .sample_renderers
+                .keys()
+                .any(|id| id.as_str() == renderer_id)
+            {
+                return Err(format!(
+                    "Sample Renderer `{renderer_id}` is not included in Timeline occurrences"
+                ));
+            }
+            return Err(format!("unknown Sequence Renderer `{renderer_id}`"));
+        }
+    }
+    let mut renderer_reports = Vec::new();
+    let mut occurrence_reports = Vec::<(u64, String)>::new();
+    let mut matched_occurrences = 0usize;
+    let mut notes_via_instances = 0_u64;
+    let mut max_music_end = 0_u64;
+    let mut max_note_end = 0_u64;
+    let mut output_channels = 0_u32;
+    let mut total_expanded = 0_u64;
+    for (renderer_id, renderer) in &project.renderers {
+        if renderer_filter.is_some_and(|selected| selected != renderer_id.as_str()) {
+            continue;
+        }
+        let sequence = project
+            .sequences
+            .get(&renderer.sequence)
+            .ok_or_else(|| format!("Renderer `{renderer_id}` references missing Sequence"))?;
+        let remaining = limits.expanded_notes.checked_sub(total_expanded)
+            .ok_or_else(|| format!("Resource limit exceeded: expanded_notes requires more than {} Notes (limit {})", total_expanded, limits.expanded_notes))?;
+        let expanded = expand_sequence(
+            &project,
+            &renderer.sequence,
+            remaining,
+            total_expanded,
+            limits.expanded_notes,
+        )?;
+        total_expanded = total_expanded
+            .checked_add(expanded.len() as u64)
+            .ok_or_else(|| "expanded Note count overflow".to_owned())?;
+        if total_expanded > limits.expanded_notes {
+            return Err(format!(
+                "Resource limit exceeded: expanded_notes requires {total_expanded} Notes (limit {})",
+                limits.expanded_notes
+            ));
+        }
+        let notes = expanded
+            .iter()
+            .map(|item| item.note.clone())
+            .collect::<Vec<_>>();
+        let plans = plan_project_sequence(
+            &notes,
+            renderer.amplitude_scale.get(),
+            &tempo,
+            &tuning,
+            rate,
+        )?;
+        let logical_end = tempo
+            .frames_between(BeatPosition::zero(), BeatPosition::new(sequence.length))
+            .map_err(|error| format!("Sequence length conversion failed: {error:?}"))?
+            .get();
+        max_music_end = max_music_end.max(logical_end);
+        for plan in &plans {
+            if let Ok(end) = u64::try_from(plan.note_end_frame.get()) {
+                max_note_end = max_note_end.max(end);
+            }
+        }
+        output_channels = output_channels.max(renderer.output_channels);
+        let renderer_notes = expanded.len();
+        notes_via_instances = notes_via_instances
+            .checked_add(
+                expanded
+                    .iter()
+                    .filter(|item| !item.instance_path.is_empty())
+                    .count() as u64,
+            )
+            .ok_or("Timeline Instance occurrence count overflow")?;
+        renderer_reports.push(format!(
+            "{{\"id\":{},\"sequence_id\":{},\"voice_graph_id\":{},\"output_channels\":{},\"expanded_note_count\":{}}}",
+            crate::main_json_string(renderer_id.as_str()), crate::main_json_string(renderer.sequence.as_str()),
+            crate::main_json_string(renderer.voice_graph.as_str()), renderer.output_channels, renderer_notes
+        ));
+        if include_occurrences {
+            for (item, plan) in expanded.iter().zip(plans.iter()) {
+                if sequence_filter.is_some_and(|id| item.source_sequence.as_str() != id) {
+                    continue;
+                }
+                let start_frame = u64::try_from(plan.start_frame.get())
+                    .map_err(|_| "negative Note frame in Timeline")?;
+                let end_frame = u64::try_from(plan.note_end_frame.get())
+                    .map_err(|_| "negative Note end frame in Timeline")?;
+                let frame_match = frame_range.is_none_or(|range| {
+                    if onset_only {
+                        start_frame >= range.start && start_frame < range.end
+                    } else {
+                        start_frame < range.end && end_frame > range.start
+                    }
+                });
+                let beat_start = item.note.start;
+                let beat_end = beat_start
+                    .checked_add(item.note.duration)
+                    .map_err(|error| format!("Timeline beat endpoint overflow: {error}"))?;
+                let beat_match = beat_range.is_none_or(|(start, end)| {
+                    if onset_only {
+                        beat_start.cmp_checked(start).is_ge() && beat_start.cmp_checked(end).is_lt()
+                    } else {
+                        beat_start.cmp_checked(end).is_lt() && beat_end.cmp_checked(start).is_gt()
+                    }
+                });
+                if !frame_match || !beat_match {
+                    continue;
+                }
+                matched_occurrences = matched_occurrences
+                    .checked_add(1)
+                    .ok_or("Timeline match count overflow")?;
+                if occurrence_reports.len() >= occurrence_limit {
+                    continue;
+                }
+                let note_id = item.note.id.to_string();
+                let source_pointer = pointers
+                    .get(&(item.source_sequence.to_string(), note_id.clone()))
+                    .map_or("null".to_owned(), |pointer| {
+                        crate::main_json_string(pointer)
+                    });
+                let path = item.instance_path.iter().map(|step| format!("{{\"parent_sequence_id\":{},\"instance_id\":{},\"sequence_id\":{},\"repeat_index\":{}}}", crate::main_json_string(step.parent_sequence.as_str()), crate::main_json_string(&step.instance_id), crate::main_json_string(step.sequence_id.as_str()), step.repeat_index)).collect::<Vec<_>>().join(",");
+                let (pitch_kind, pitch_value) = match plan.pitch {
+                    PlannedPitch::FrequencyHz(value) => ("frequency_hz", format!("{value:.12}")),
+                    PlannedPitch::GmPercussion(number) => {
+                        ("gm_percussion_note", number.to_string())
+                    }
+                };
+                occurrence_reports.push((start_frame, format!(
+                    "{{\"renderer_id\":{},\"source\":{{\"sequence_id\":{},\"note_id\":{},\"json_pointer\":{}}},\"instance_path\":[{}],\"time\":{{\"authored_relative_start_beat\":{},\"effective_start_beat\":{},\"duration_beats\":{},\"gate_beats\":{},\"start_frame\":{},\"end_frame\":{},\"gate_end_frame\":{},\"duration_frames\":{}}},\"effective\":{{\"pitch_kind\":{},\"pitch\":{},\"amplitude\":{:.12},\"pan\":{}}}}}",
+                    crate::main_json_string(renderer_id.as_str()), crate::main_json_string(item.source_sequence.as_str()), crate::main_json_string(&note_id), source_pointer, path,
+                    crate::main_json_string(&rational_text(item.authored_start)), crate::main_json_string(&rational_text(item.note.start)), crate::main_json_string(&rational_text(item.note.duration)), crate::main_json_string(&rational_text(item.note.gate)), start_frame, end_frame, plan.gate_end_frame.get(), end_frame.saturating_sub(start_frame),
+                    crate::main_json_string(pitch_kind), pitch_value, plan.amplitude, plan.pan.map_or("null".to_owned(), |value| format!("{value:.12}"))
+                )));
+            }
+        }
+    }
+    occurrence_reports.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+    let truncated = include_occurrences && matched_occurrences > occurrence_reports.len();
+    let report_status = if truncated { "partial" } else { "complete" };
+    let resolved_range = if let Some(range) = frame_range {
+        Some(range)
+    } else if let Some((start, end)) = beat_range {
+        let start = tempo
+            .frame_at(BeatPosition::new(start))
+            .map_err(|error| format!("Beat range start conversion failed: {error:?}"))?;
+        let end = tempo
+            .frame_at(BeatPosition::new(end))
+            .map_err(|error| format!("Beat range end conversion failed: {error:?}"))?;
+        Some(FrameRange {
+            start: u64::try_from(start.get()).map_err(|_| "negative Beat range frame")?,
+            end: u64::try_from(end.get()).map_err(|_| "negative Beat range frame")?,
+        })
+    } else {
+        None
+    };
+    let range_json = resolved_range.map_or("null".to_owned(), |range| {
+        format!(
+            "{{\"start_frame\":{},\"end_frame\":{},\"interval\":\"[start,end)\"}}",
+            range.start, range.end
+        )
+    });
+    let beat_json = beat_range.map_or("null".to_owned(), |(start,end)| format!("{{\"start\":{},\"end\":{},\"basis\":\"post_swing_musical_beats\",\"interval\":\"[start,end)\"}}", crate::main_json_string(&rational_text(start)), crate::main_json_string(&rational_text(end))));
+    Ok(format!(
+        "{{\"timeline_report_version\":1,\"status\":{},\"renderability\":\"not_assessed\",\"preflight_run\":false,\"audio_rendered\":false,\"scope\":{{\"graph_id\":{},\"output_id\":{},\"resource_profile\":{},\"sample_rate\":{},\"renderer_filter\":{},\"source_sequence_filter\":{}}},\"summary\":{{\"logical_sequence_end_frame\":{},\"latest_note_end_frame\":{},\"logical_duration_seconds\":{:.9},\"renderer_count\":{},\"expanded_note_count\":{},\"expanded_note_count_scope\":\"selected renderers before query filters\",\"note_occurrences_via_instances\":{},\"maximum_output_channels\":{},\"rendered_output_extent\":null}},\"query\":{{\"frame_range\":{},\"beat_range\":{},\"match\":{},\"occurrence_limit\":{},\"matching_occurrence_count\":{},\"truncated\":{},\"expansion_strategy\":\"full expansion of selected Renderer within Resource Profile\"}},\"renderers\":[{}],\"occurrences\":[{}],\"sample_placements\":{{\"status\":\"not_supported\",\"count\":null}}}}",
+        crate::main_json_string(report_status),
+        crate::main_json_string(graph_id),
+        crate::main_json_string(output_id),
+        crate::main_json_string(limits.profile.name()),
+        rate.get(),
+        renderer_filter.map_or("null".to_owned(), crate::main_json_string),
+        sequence_filter.map_or("null".to_owned(), crate::main_json_string),
+        max_music_end,
+        max_note_end,
+        max_music_end as f64 / f64::from(rate.get()),
+        renderer_reports.len(),
+        total_expanded,
+        notes_via_instances,
+        output_channels,
+        range_json,
+        beat_json,
+        crate::main_json_string(if onset_only { "onset" } else { "overlap" }),
+        occurrence_limit,
+        matched_occurrences,
+        truncated,
+        renderer_reports.join(","),
+        occurrence_reports
+            .iter()
+            .map(|(_, json)| json.as_str())
+            .collect::<Vec<_>>()
+            .join(",")
+    ))
+}
+
+fn rational_text(value: Rational) -> String {
+    format!("{}/{}", value.numerator(), value.denominator())
 }
 
 fn prepare_sample_renderers(

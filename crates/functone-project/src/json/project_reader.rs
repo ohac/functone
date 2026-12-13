@@ -132,6 +132,63 @@ pub struct EarlyProjectInspectionReport {
     pub json: String,
 }
 
+/// Source location for an authored Note definition in the bounded Early CLI
+/// subset. This is a Definition pointer; repeat expansion is intentionally
+/// performed by the CLI renderer layer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EarlyNoteSourcePointer {
+    pub sequence_id: String,
+    pub note_id: String,
+    pub pointer: String,
+}
+
+/// Return exact input JSON pointers for authored Note definitions without
+/// lowering, Preflight, or rendering.
+pub fn early_note_source_pointers(
+    input: &[u8],
+    limits: JsonLimits,
+) -> Result<Vec<EarlyNoteSourcePointer>, EarlyProjectReadError> {
+    let document = parse_json(input, limits).map_err(parse_error)?;
+    let root = document.root();
+    let sequences = required(&document, root, "sequences", "$")?;
+    let sequences = object(&document, sequences, "$.sequences")?;
+    let mut result = Vec::new();
+    for sequence in sequences {
+        let notes = optional(&document, sequence.value, "notes");
+        let Some(notes) = notes else { continue };
+        let values = match &document.node(notes).expect("parsed node").value {
+            JsonValue::Array(values) => values,
+            _ => {
+                return Err(EarlyProjectReadError::new(
+                    "$.sequences",
+                    "notes must be an array",
+                ));
+            }
+        };
+        for (index, note) in values.iter().enumerate() {
+            let note_id = document
+                .member(*note, "id")
+                .and_then(|member| document.node(member.value))
+                .and_then(|node| match &node.value {
+                    JsonValue::String(value) => Some(value.to_string()),
+                    _ => None,
+                });
+            let Some(note_id) = note_id else {
+                return Err(EarlyProjectReadError::new(
+                    "$.sequences.notes",
+                    "Note definition has no string ID",
+                ));
+            };
+            result.push(EarlyNoteSourcePointer {
+                sequence_id: sequence.key.to_string(),
+                note_id,
+                pointer: format!("/sequences/{}/notes/{index}", pointer_escape(&sequence.key)),
+            });
+        }
+    }
+    Ok(result)
+}
+
 /// Inspect one Project definition without running Preflight, lowering, or DSP.
 /// The returned document is a versioned JSON report containing authored
 /// definitions and direct references only; it never expands Sequence

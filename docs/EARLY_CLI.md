@@ -164,8 +164,8 @@ The trial used the same agent to prepare and repair the cases; it is an
 integration demonstration, not a blind or independent AI evaluation. No
 Production code changed. AI2 is complete as an Early CLI self-correction
 workflow, not as a complete M5.1 Validator: generic string fallbacks and
-fail-fast validation remain known limits. AI3a Project Structure Inspection
-is complete; AI3b–AI3d and AI4–AI6 remain future work.
+fail-fast validation remain known limits. AI3a Project Structure and AI3b
+Musical Timeline Inspection are complete; AI3c–AI3d and AI4–AI6 remain future work.
 
 ## E1 usage
 
@@ -946,8 +946,8 @@ Reader/Preflight acceptance. Those fragments are not complete standalone
 Projects, and structural Schema conformance does not replace Preflight. The
 trial's current-agent authoring limitation, validation iterations, standard
 Resource use, hashes and one-run timings are recorded with the Project.
-AI2a–AI2c and AI2 are complete. AI3a Project Structure Inspection is
-implemented; AI3b–AI3d and AI4–AI6 remain future work. H.3g.8b.2 Step 3
+AI2a–AI2c and AI2 are complete. AI3a Project Structure and AI3b Musical
+Timeline Inspection are complete; AI3c–AI3d and AI4–AI6 remain future work. H.3g.8b.2 Step 3
 remains unstarted, F-H3G8A-01 remains Open, and H.3g, H.3 and M5.1 remain
 incomplete.
 
@@ -1006,12 +1006,48 @@ for `piano_phrase` Sequence, and 858 for its direct References. For the
 (`piano_a` Sequence), and 665 (direct references to `piano_a`). Byte counts
 include raw source whitespace retained in selected authored definitions.
 
-AI3a is read-only Project Structure Inspection. AI3b will address expanded
-timeline Occurrences and time-range queries; AI3c will define semantic edits;
-AI3d will integrate that editing workflow. H.3g.8b.2 Step 3 remains
-unstarted, F-H3G8A-01 remains Open, and H.3g, H.3, and M5.1 remain incomplete.
-H.3g.8b.2 Step 3 remains unstarted, F-H3G8A-01 remains Open, and H.3g,
-H.3 and M5.1 remain incomplete.
+# AI3b Musical Timeline Inspection
+
+`project timeline` performs bounded read-only expansion of Note occurrences
+using the same Sequence expansion, Swing, amplitude transform, Tuning, and
+Tempo Map conversion used by rendering. It does not run Preflight, DSP, or
+write files; `renderability` remains `not_assessed`. Without selectors it
+returns a summary. Add a range, Renderer, Sequence, or `--all` to return Note
+occurrences:
+
+```sh
+functone project timeline song.json --json
+functone project timeline song.json --range 8s:12s --renderer bass --json
+functone project timeline song.json --beats 16:24 --sequence bass_phrase --json
+functone project timeline song.json --renderer drums --all --limit 512 --json
+```
+
+Seconds/frame ranges reuse render's half-open `[start,end)` conversion and
+ties-to-even endpoint rounding. `--beats` accepts integer or Rational
+quarter-note beat endpoints, is also half-open, and filters post-Swing
+musical positions. `--match overlap` is the default; `--match onset` selects
+Notes whose start lies in the range. Occurrence start/end are never clipped to
+the query range. `--limit` defaults to 256 and is capped at 8,192; Sequence
+expansion additionally remains bounded by the selected Resource Profile's
+expanded-note limit. A truncated result has `status: "partial"`, the exact
+matching count, and `truncated: true`.
+
+Each Note occurrence includes its source Sequence/Note IDs and exact source
+JSON Pointer, the nested Instance path, zero-based `repeat_index`, authored
+relative onset, post-transform onset/duration/gate beats, frame endpoints,
+and effective frequency or GM percussion number, amplitude, and pan. The
+path identifies repeat occurrences within the current Project; it is not a
+persistent ID. The summary reports logical Sequence extent and latest Note
+duration endpoint separately; it does not claim actual output length including
+release tails, effects, or Samples. Sample Placement occurrence listing is
+not yet supported. Inspection errors stop expansion and return a failed
+versioned report in JSON mode. `project inspect` remains the Definition view;
+`project references` reports direct references; `project timeline` is the
+bounded performance-time view. None guarantees successful rendering.
+
+AI3b is complete. AI3c will define semantic edits and AI3d will integrate
+editing. H.3g.8b.2 Step 3 remains unstarted, F-H3G8A-01 remains Open, and
+H.3g, H.3, and M5.1 remain incomplete.
 
 # MP2a Biquad, Compressor, and Limiter
 

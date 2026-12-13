@@ -1,4 +1,4 @@
-# AI3a Project Structure Inspection Trial
+# AI3a Project Structure and AI3b Musical Timeline Inspection Trial
 
 AI3a adds read-only structure queries for the supported Early CLI Project
 subset. The trial used `examples/ai1c_trials/frequency_of_blue.json` and the
@@ -70,6 +70,61 @@ into an authoring context at once.
 - This check does not claim complete inspection of malformed JSON or semantic
   portions that the bounded summary reader cannot structurally traverse.
 
-AI3b should add time-coordinate Occurrence inspection without changing these
-authored-definition and direct-reference reports. AI3c/AI3d remain responsible
-for safe semantic editing and its authoring workflow.
+## AI3b Timeline lookup exercise
+
+The implementation agent used the installed development CLI to query the
+same Frequency of Blue Project and the 32-bar Jazz fixture. This was not an
+independent or blind AI test; repository familiarity remained. No Project was
+edited and no audio was rendered for these lookups.
+
+```sh
+functone project timeline examples/ai1c_trials/frequency_of_blue.json --json
+functone project timeline examples/ai1c_trials/frequency_of_blue.json --range 8s:12s --renderer bass --json
+functone project timeline examples/ai1c_trials/frequency_of_blue.json --beats 16:24 --sequence bass_phrase --json
+functone project timeline examples/early_cli/jazz_demo_32bars_project.json --profile large --json
+```
+
+Timeline output shares the renderer's Sequence expansion and absolute Tempo
+Map frame conversion. The Frequency of Blue summary reports 456 expanded
+Notes, three Sequence Renderers, and a 1,536,000-frame logical sequence end at
+48 kHz. The Bass range query includes source Note pointers, Instance IDs,
+zero-based Repeat indices, post-Swing beat positions, effective pitch,
+amplitude and pan. It does not list Sample Placement occurrences or estimate
+the final rendered output extent including release tails/effects. Renderer
+range queries still expand that selected Renderer in full under the Profile's
+note budget; the time-range filter limits returned results, not expansion
+work. A summary query also expands bounded Notes to count them.
+
+The 32-bar Jazz Project has six sequence Renderers and the Timeline reports
+832 expanded pitch-bearing Note occurrences in those Sequence Renderers;
+Sample placements are excluded. The default response is a summary; selecting
+one Renderer limits the expansion scope. An explicit result
+limit marks truncation rather than presenting a partial list as complete.
+Sample Renderer occurrences remain a known gap for one-shot arrangements.
+
+Measured output sizes and single in-process wall observations from the
+development Debug binary (stdout UTF-8 bytes include the newline):
+
+| Query | Bytes | Time | Expanded Notes | Returned |
+|---|---:|---:|---:|---:|
+| Frequency summary | 1,270 | 0.0117 s | 456 | 0 |
+| Frequency 8s:12s | 36,439 | 0.0118 s | 456 | 62 |
+| Frequency Bass 8s:12s | 10,240 | 0.0101 s | 128 | 16 |
+| Frequency bass_phrase beats 16:24 | 10,568 | 0.0114 s | 456 | 16 |
+| Jazz summary, large Profile | 1,635 | 0.0183 s | 832 | 0 |
+| Jazz piano 8s:12s, large | 17,020 | 0.0168 s | 384 | 24 |
+| Jazz piano_a 8s:12s, large | 17,620 | 0.0185 s | 832 | 24 |
+
+These timings are single observations on the local development machine; they
+exclude compilation and Nix launcher startup and are not performance
+benchmarks. Python parsed each stdout report as JSON. The Frequency of Blue
+Project SHA-256s were checked before and after the queries and were unchanged:
+Frequency of Blue `d5f3fa1038e0fd4f0dc5c9fcec5f5e04941bf817bce60ee67b2c69a76b142dc5`,
+Jazz `39ea2c53b1f7aef1bd205085f5c357102d80c209c9cd4d4beb3e2a3f6fb24ad0`.
+No `functone.wav` or other output was created.
+
+The trial reused existing CLI expansion, transforms and Tempo Map mapping.
+The agent executing the queries also implemented the feature, so this is a
+functional integration check, not an independent authoring evaluation. No
+semantic Project edits were attempted; AI3c/AI3d remain responsible for safe
+editing. AI4 can use occurrence Frame ranges to align later audio analysis.

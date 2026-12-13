@@ -78,6 +78,13 @@ is an RFC 6901 location in the current input file, not a durable ID. `functone l
 overrides only after checking which resource is exceeded, and keep the
 resulting Project within a reasonable budget.
 
+For performance-time Notes, use `project timeline`. Start with its summary,
+then select a Renderer, source Sequence, or half-open frame/seconds/beat range.
+It expands Notes under the Resource Profile's expansion limit and reports
+source pointers plus nested Instance IDs and zero-based Repeat indices. Beat
+queries use post-Swing positions. The report is not a DSP render or Preflight,
+and does not list Sample Placement occurrences or effect tails.
+
 For a failed report, read `code` first, use a non-null `pointer` for the exact
 input field, and treat `details` as the typed repair context. A null Pointer
 means no reliable source location was retained. Some Reader/Lowering/Preflight

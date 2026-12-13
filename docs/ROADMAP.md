@@ -482,7 +482,7 @@ Preview boundary as documented by the CLI.
 | AI2b | Resource Diagnostics and Render Summary | M | Complete |
 | AI2c | Self-correction Integration | S | Complete |
 | AI3a | Project Structure Inspection (read-only definitions and direct references) | M | Complete |
-| AI3b | Musical Timeline Inspection and occurrence/range queries | M–L | Planned |
+| AI3b | Musical Timeline Inspection and occurrence/range queries | M–L | Complete |
 | AI3c | Semantic Project Editing and safe localized changes | L | Planned |
 | AI3d | Editing Integration | S | Planned |
 | AI4 | Audio analysis regions, existing spectrum access and stem export | L | Planned |
@@ -523,13 +523,15 @@ same agent prepared and repaired the cases, so this is not an independent or
 blind evaluation. See [`examples/ai2_trials`](../examples/ai2_trials/README.md).
 AI2 is complete for the current Early CLI workflow; this does not imply a
 complete M5.1 Validator. AI3a adds read-only structure inspection and direct
-reference lookup without Preflight or occurrence expansion. Timeline
-inspection belongs to AI3b, semantic editing to AI3c, and editing integration
-to AI3d. Region analysis and stems belong to AI4; voice reuse/persistent cache and improved
+reference lookup without Preflight. AI3b adds bounded read-only Note timeline
+occurrences with source pointers and range/Renderer/Sequence filters, using
+the renderer's expansion and beat-to-frame conversion. Sample Placement
+occurrences remain unsupported. Semantic editing belongs to AI3c, and editing
+integration to AI3d. Region analysis and stems belong to AI4; voice reuse/persistent cache and improved
 range rendering to AI5; and a local stdio
 adapter plus manifests/delivery to AI6. AI0 and AI1c timings are
 single-project observations, not performance comparisons. AI1 and AI2 are
-complete; AI3a is complete and AI3b is next. This does not advance deferred
+complete; AI3a and AI3b are complete, with AI3c next. This does not advance deferred
 H.3g/H.3/M5.1 work.
 
 AI1a deliberately keeps the operation descriptors in the CLI crate: there is
