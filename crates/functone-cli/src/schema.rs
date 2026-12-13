@@ -96,10 +96,35 @@ const STEM_REQUEST: &str = r##"{
   "examples":[{"stem_request_version":1,"graph_id":"main","stems":[{"id":"piano","node_id":"piano","port_id":"audio"},{"id":"bass","node_id":"bass","port_id":"audio"}]}]
 }"##;
 
+const STEM_ANALYSIS_MANIFEST: &str = r##"{
+  "$schema":"https://json-schema.org/draft/2020-12/schema",
+  "$id":"https://functone.dev/schema/stem-analysis-manifest-v1.json",
+  "title":"Functone Stem Analysis Manifest v1",
+  "description":"CLI-generated analysis artifact index. WAV-local frame coordinates remain local; timeline_mapping maps them to Node-local frames. It does not assert Stem-to-Mix contribution.",
+  "type":"object",
+  "required":["stem_analysis_manifest_version","source_stem_manifest_sha256","graph_id","analysis_domain","records","summary","diagnostics"],
+  "properties":{
+    "stem_analysis_manifest_version":{"const":1},
+    "source_stem_manifest_sha256":{"type":"string","pattern":"^[0-9a-f]{64}$"},
+    "source_project_sha256_recorded":{"type":"string","pattern":"^[0-9a-fA-F]{64}$"},
+    "graph_id":{"type":"string"},
+    "analysis_domain":{"enum":["pcm_wav","internal_q4_28","both"]},
+    "analysis_settings":{"type":"object"},
+    "stem_selection":{"type":"array","items":{"type":"string"}},
+    "analysis_range":{},
+    "timeline_mapping":{},
+    "records":{"type":"array","items":{"type":"object","required":["stem_id","node_id","port_id","domain","source_wav_sha256","analysis_report_path","analysis_report_sha256","file_size_bytes","sample_rate","channels","frame_count","range","timeline_mapping"],"properties":{"stem_id":{"type":"string"},"node_id":{"type":"string"},"port_id":{"type":"string"},"domain":{"enum":["pcm_wav","internal_q4_28"]},"source_wav_sha256":{"type":["string","null"]},"analysis_report_path":{"type":"string"},"analysis_report_sha256":{"type":"string","pattern":"^[0-9a-f]{64}$"},"file_size_bytes":{"type":"integer","minimum":0},"sample_rate":{"type":"integer","minimum":1},"channels":{"type":"integer","minimum":1},"frame_count":{"type":"integer","minimum":1},"range":{"type":"object"},"timeline_mapping":{"type":"object"}},"additionalProperties":true}},
+    "summary":{"type":"object"},
+    "resource_summary":{"type":"object"},
+    "diagnostics":{"type":"array"}
+  },
+  "additionalProperties":true
+}"##;
+
 pub(crate) fn run(args: &[String]) -> Result<(), String> {
     if args.iter().any(|value| value == "--help" || value == "-h") {
         println!(
-            "Retrieve offline JSON Schema for the supported Early CLI subset.\nUsage: functone schema list [--json]\n       functone schema project|graph|sequence|stem-request"
+            "Retrieve offline JSON Schema for the supported Early CLI subset.\nUsage: functone schema list [--json]\n       functone schema project|graph|sequence|stem-request|stem-analysis-manifest"
         );
         return Ok(());
     }
@@ -113,23 +138,26 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
             }
             if json {
                 println!(
-                    "[{{\"id\":\"project\",\"purpose\":\"Supported Project root structure\",\"scope\":\"Early CLI subset; semantic checks require validate\"}},{{\"id\":\"graph\",\"purpose\":\"Graph structure\",\"scope\":\"Node and Port structure; topology and Context checks require validate\"}},{{\"id\":\"sequence\",\"purpose\":\"Sequence, Note, Sample placement, and Instance structure\",\"scope\":\"Tempo, reference, and resource checks require validate\"}},{{\"id\":\"stem-request\",\"purpose\":\"Versioned multi-output Node Tap render request\",\"scope\":\"CLI request only; strict semantic and path checks are applied at render time\"}}]"
+                    "[{{\"id\":\"project\",\"purpose\":\"Supported Project root structure\",\"scope\":\"Early CLI subset; semantic checks require validate\"}},{{\"id\":\"graph\",\"purpose\":\"Graph structure\",\"scope\":\"Node and Port structure; topology and Context checks require validate\"}},{{\"id\":\"sequence\",\"purpose\":\"Sequence, Note, Sample placement, and Instance structure\",\"scope\":\"Tempo, reference, and resource checks require validate\"}},{{\"id\":\"stem-request\",\"purpose\":\"Versioned multi-output Node Tap render request\",\"scope\":\"CLI request only; strict semantic and path checks are applied at render time\"}},{{\"id\":\"stem-analysis-manifest\",\"purpose\":\"Generated Stem Analysis artifact index v1\",\"scope\":\"CLI output; report details are in referenced files\"}}]"
                 );
             } else {
                 println!("project  Supported Project Format v1 root (Early CLI subset)");
                 println!("graph    Graph Node and Output structure");
                 println!("sequence Sequence, Note, Sample placement, and Instance structure");
                 println!("stem-request Versioned multi-output Node Tap request (CLI only)");
+                println!("stem-analysis-manifest Generated Stem Analysis index (CLI output)");
                 println!("Dialect: JSON Schema Draft 2020-12; schemas are embedded and offline.");
             }
             Ok(())
         }
-        Some(id @ ("project" | "graph" | "sequence" | "stem-request")) if args.len() == 2 => {
+        Some(
+            id @ ("project" | "graph" | "sequence" | "stem-request" | "stem-analysis-manifest"),
+        ) if args.len() == 2 => {
             print!("{}", schema(id));
             Ok(())
         }
         Some(id) => Err(format!(
-            "unknown Schema `{id}`; choose project, graph, sequence, or stem-request"
+            "unknown Schema `{id}`; choose project, graph, sequence, stem-request, or stem-analysis-manifest"
         )),
         None => {
             Err("usage: functone schema <list [--json]|project|graph|sequence|stem-request>".into())
@@ -140,6 +168,9 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
 fn schema(id: &str) -> String {
     if id == "stem-request" {
         return STEM_REQUEST.to_owned();
+    }
+    if id == "stem-analysis-manifest" {
+        return STEM_ANALYSIS_MANIFEST.to_owned();
     }
     let operations = DESCRIPTORS
         .iter()
@@ -245,7 +276,12 @@ mod tests {
         for descriptor in crate::operation_descriptors::DESCRIPTORS {
             assert!(project.contains(&format!("\"{}\"", descriptor.id)));
         }
-        for id in ["graph", "sequence"] {
+        for id in [
+            "graph",
+            "sequence",
+            "stem-request",
+            "stem-analysis-manifest",
+        ] {
             assert!(super::schema(id).contains("draft/2020-12/schema"));
         }
     }

@@ -69,6 +69,255 @@ pub struct EarlyStemSelection {
     pub port_id: String,
 }
 
+/// Validated subset of a completed Stem Manifest v1 used by the analysis CLI.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EarlyStemManifest {
+    pub project_sha256: String,
+    pub graph_id: String,
+    pub pcm_encoding: String,
+    pub stems: Vec<EarlyStemManifestRecord>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EarlyStemManifestRecord {
+    pub id: String,
+    pub node_id: String,
+    pub port_id: String,
+    pub file: String,
+    pub wav_sha256: String,
+    pub file_size_bytes: u64,
+    pub sample_rate: u32,
+    pub channels: usize,
+    pub native_frames: u64,
+    pub origin_frame: u64,
+    pub start_frame: u64,
+    pub end_frame: u64,
+    pub output_frames: u64,
+    pub pcm_out_of_range_count: u64,
+}
+
+/// Parse the strict fields required to validate and analyze Stem Manifest v1.
+/// Unknown fields are rejected so misspelled provenance cannot be ignored.
+pub fn parse_early_stem_manifest(
+    input: &[u8],
+    limits: JsonLimits,
+) -> Result<EarlyStemManifest, String> {
+    let document = parse_json(input, limits)
+        .map_err(|error| format!("invalid Stem Manifest JSON: {}", error.diagnostic().message))?;
+    let root = document.root();
+    expect_object(&document, root, "Stem Manifest")?;
+    check_fields(
+        &document,
+        root,
+        &[
+            "stem_manifest_version",
+            "project_sha256",
+            "request_sha256",
+            "graph_id",
+            "render_mode",
+            "resource_profile",
+            "pcm_encoding",
+            "range",
+            "stems",
+            "resource_usage",
+            "evaluation",
+            "reconstruction",
+            "diagnostics",
+            "constraints",
+        ],
+        "Stem Manifest",
+    )?;
+    let version = field(&document, root, "stem_manifest_version")
+        .ok_or("Stem Manifest is missing stem_manifest_version")?;
+    if unsigned(&document, version, "stem_manifest_version")? != 1 {
+        return Err("unsupported Stem Manifest version (expected 1)".into());
+    }
+    let project_sha256 = text(
+        &document,
+        field(&document, root, "project_sha256")
+            .ok_or("Stem Manifest is missing project_sha256")?,
+        "project_sha256",
+    )?;
+    if project_sha256.len() != 64 || !project_sha256.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err("Stem Manifest project_sha256 must be a 64-character SHA-256".into());
+    }
+    let request_sha256 = text(
+        &document,
+        field(&document, root, "request_sha256")
+            .ok_or("Stem Manifest is missing request_sha256")?,
+        "request_sha256",
+    )?;
+    if request_sha256.len() != 64 || !request_sha256.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err("Stem Manifest request_sha256 must be a 64-character SHA-256".into());
+    }
+    let graph_id = text(
+        &document,
+        field(&document, root, "graph_id").ok_or("Stem Manifest is missing graph_id")?,
+        "graph_id",
+    )?;
+    if graph_id.is_empty() {
+        return Err("Stem Manifest graph_id must not be empty".into());
+    }
+    let pcm_encoding = text(
+        &document,
+        field(&document, root, "pcm_encoding").ok_or("Stem Manifest is missing pcm_encoding")?,
+        "pcm_encoding",
+    )?;
+    if !matches!(pcm_encoding.as_str(), "pcm16" | "pcm24") {
+        return Err("Stem Manifest pcm_encoding must be pcm16 or pcm24".into());
+    }
+    let render_mode = text(
+        &document,
+        field(&document, root, "render_mode").ok_or("Stem Manifest is missing render_mode")?,
+        "render_mode",
+    )?;
+    if !matches!(render_mode.as_str(), "full" | "exact_range") {
+        return Err("Stem Manifest render_mode must be full or exact_range".into());
+    }
+    let profile = text(
+        &document,
+        field(&document, root, "resource_profile")
+            .ok_or("Stem Manifest is missing resource_profile")?,
+        "resource_profile",
+    )?;
+    if !matches!(profile.as_str(), "standard" | "large") {
+        return Err("Stem Manifest resource_profile must be standard or large".into());
+    }
+    for key in ["resource_usage", "evaluation", "reconstruction"] {
+        let value =
+            field(&document, root, key).ok_or_else(|| format!("Stem Manifest is missing {key}"))?;
+        expect_object(&document, value, key)?;
+    }
+    for key in ["diagnostics", "constraints"] {
+        let value =
+            field(&document, root, key).ok_or_else(|| format!("Stem Manifest is missing {key}"))?;
+        if !matches!(
+            document.node(value).map(|node| &node.value),
+            Some(JsonValue::Array(_))
+        ) {
+            return Err(format!("Stem Manifest {key} must be an array"));
+        }
+    }
+    let stems_id = field(&document, root, "stems").ok_or("Stem Manifest is missing stems")?;
+    let JsonValue::Array(entries) = &document.node(stems_id).ok_or("invalid stems array")?.value
+    else {
+        return Err("Stem Manifest stems must be an array".into());
+    };
+    if entries.is_empty() || entries.len() > 32 {
+        return Err("Stem Manifest must contain 1..=32 stems".into());
+    }
+    let mut stems = Vec::with_capacity(entries.len());
+    let mut ids = std::collections::BTreeSet::new();
+    for (index, entry) in entries.iter().enumerate() {
+        let name = format!("stems[{index}]");
+        expect_object(&document, *entry, &name)?;
+        check_fields(
+            &document,
+            *entry,
+            &[
+                "id",
+                "kind",
+                "node_id",
+                "port_id",
+                "node_kind",
+                "operation_id",
+                "file",
+                "wav_sha256",
+                "file_size_bytes",
+                "sample_rate",
+                "channels",
+                "native_frames",
+                "origin_frame",
+                "start_frame",
+                "end_frame",
+                "output_frames",
+                "internal_sample_peak",
+                "pcm_out_of_range_count",
+                "statistics",
+            ],
+            &name,
+        )?;
+        let get_text = |key: &str| -> Result<String, String> {
+            text(
+                &document,
+                field(&document, *entry, key).ok_or_else(|| format!("{name} is missing {key}"))?,
+                key,
+            )
+        };
+        let get_u64 = |key: &str| -> Result<u64, String> {
+            unsigned(
+                &document,
+                field(&document, *entry, key).ok_or_else(|| format!("{name} is missing {key}"))?,
+                key,
+            )
+        };
+        if get_text("kind")? != "node_tap" {
+            return Err(format!("{name}.kind must be node_tap"));
+        }
+        let id = get_text("id")?;
+        if id.is_empty()
+            || id.len() > 64
+            || !id.is_ascii()
+            || !id
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
+            || !ids.insert(id.clone())
+        {
+            return Err(format!(
+                "Stem Manifest has an invalid or duplicate Stem ID `{id}`"
+            ));
+        }
+        if get_text("node_id")?.is_empty() || get_text("port_id")?.is_empty() {
+            return Err(format!("{name} node_id and port_id must not be empty"));
+        }
+        let hash = get_text("wav_sha256")?;
+        if hash.len() != 64 || !hash.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            return Err(format!("{name}.wav_sha256 must be a 64-character SHA-256"));
+        }
+        let sample_rate = u32::try_from(get_u64("sample_rate")?)
+            .map_err(|_| format!("{name}.sample_rate exceeds u32"))?;
+        let channels = usize::try_from(get_u64("channels")?)
+            .map_err(|_| format!("{name}.channels exceeds usize"))?;
+        let native_frames = get_u64("native_frames")?;
+        let origin_frame = get_u64("origin_frame")?;
+        let start_frame = get_u64("start_frame")?;
+        let end_frame = get_u64("end_frame")?;
+        let output_frames = get_u64("output_frames")?;
+        if sample_rate == 0
+            || channels == 0
+            || start_frame > end_frame
+            || end_frame > native_frames
+            || end_frame - start_frame != output_frames
+        {
+            return Err(format!(
+                "{name} has inconsistent audio shape or frame range"
+            ));
+        }
+        stems.push(EarlyStemManifestRecord {
+            id,
+            node_id: get_text("node_id")?,
+            port_id: get_text("port_id")?,
+            file: get_text("file")?,
+            wav_sha256: hash,
+            file_size_bytes: get_u64("file_size_bytes")?,
+            sample_rate,
+            channels,
+            native_frames,
+            origin_frame,
+            start_frame,
+            end_frame,
+            output_frames,
+            pcm_out_of_range_count: get_u64("pcm_out_of_range_count")?,
+        });
+    }
+    Ok(EarlyStemManifest {
+        project_sha256,
+        graph_id,
+        pcm_encoding,
+        stems,
+    })
+}
+
 /// Parse the strict Version 1 multi-output request. The Project format remains
 /// independent; unknown request fields and duplicate JSON keys are rejected.
 pub fn parse_early_stem_request(
@@ -936,7 +1185,7 @@ fn json_string(value: &str) -> String {
 
 #[cfg(test)]
 mod stem_request_tests {
-    use super::parse_early_stem_request;
+    use super::{parse_early_stem_manifest, parse_early_stem_request};
     use crate::JsonLimits;
 
     #[test]
@@ -962,5 +1211,24 @@ mod stem_request_tests {
         ] {
             assert!(parse_early_stem_request(request, JsonLimits::default()).is_err());
         }
+    }
+
+    #[test]
+    fn validates_stem_manifest_shape_hash_and_duplicate_keys() {
+        let manifest = br#"{"stem_manifest_version":1,"project_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","request_sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","graph_id":"main","render_mode":"full","resource_profile":"standard","pcm_encoding":"pcm24","range":null,"stems":[{"id":"piano","kind":"node_tap","node_id":"piano","port_id":"audio","node_kind":"primitive","operation_id":"gain","file":"piano.wav","wav_sha256":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","file_size_bytes":100,"sample_rate":48000,"channels":2,"native_frames":1000,"origin_frame":0,"start_frame":0,"end_frame":1000,"output_frames":1000,"internal_sample_peak":0.5,"pcm_out_of_range_count":0,"statistics":null}],"resource_usage":{},"evaluation":{"graph_lowerings":1,"cache_hits":0,"cache_misses":1,"cache_renders":1},"reconstruction":{"status":"not_guaranteed","reason":"arbitrary_node_taps"},"diagnostics":[],"constraints":[]}"#;
+        let parsed = parse_early_stem_manifest(manifest, JsonLimits::default()).unwrap();
+        assert_eq!(parsed.graph_id, "main");
+        assert_eq!(parsed.pcm_encoding, "pcm24");
+        assert_eq!(parsed.stems[0].output_frames, 1000);
+
+        let duplicate = br#"{"stem_manifest_version":1,"stem_manifest_version":1}"#;
+        assert!(parse_early_stem_manifest(duplicate, JsonLimits::default()).is_err());
+        let mut bad_version = manifest.to_vec();
+        let version_index = bad_version
+            .windows(b"\"stem_manifest_version\":1".len())
+            .position(|window| window == b"\"stem_manifest_version\":1")
+            .unwrap();
+        bad_version[version_index + b"\"stem_manifest_version\":".len()] = b'2';
+        assert!(parse_early_stem_manifest(&bad_version, JsonLimits::default()).is_err());
     }
 }

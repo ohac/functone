@@ -491,7 +491,7 @@ Preview boundary as documented by the CLI.
 | AI4b.3 | Loudness and True Peak | M | Complete |
 | AI4c.1 | DAG Node Output Render | M–L | Complete |
 | AI4c.2 | Stem Semantics and Multi-output Render | M | Complete |
-| AI4c.3 | Stem Manifest and Analysis | S–M | Planned |
+| AI4c.3 | Stem Manifest and Analysis | S–M | Complete |
 | AI4d | Analysis-driven Editing | S–M | Planned |
 | AI5 | Voice/render cache, persistent cache and more efficient Preview Range | L–XL | Planned |
 | AI6 | Local-first AI adapter, render manifest, artifact delivery and end-to-end trial | M–L | Planned |
@@ -570,8 +570,16 @@ Output, so exact reconstruction is not presumed. AI4c.3 adds Manifest-aware
 Stem analysis. AI4d uses verified analysis for editing assistance. AI4b.1
 reuses bounded WAV reading and the analysis crate while keeping Matching
 Pursuit out of the CLI feature set. AI4a and AI4b.1–AI4b.3 are complete as
-bounded WAV-analysis stages; AI4c.1 and AI4c.2 are complete, while AI4c.3, AI4d
-and AI4 overall remain planned.
+bounded WAV-analysis stages; AI4c.1–AI4c.3 are complete, while AI4d and AI4
+remain planned. AI4c.3 adds `stems analyze` for validating and
+batch-analyzing completed Manifest v1 artifacts, plus opt-in Render-time WAV,
+internal Q4.28, or both-domain Analysis Reports. PCM WAV analysis reuses the
+existing `analyze` pipeline in-process. Internal time-domain and spectral
+measurements run directly on Runtime buffers without PCM conversion; internal
+Loudness and True Peak currently fail explicitly because the meter's accepted
+input range has not been established for values above 1.0. Analysis Manifest
+v1 links reports and compact summaries to the source Render Manifest. AI4c is
+complete for this bounded implementation; AI4d and AI4 remain planned.
 Loudness uses the pinned Rust meter for mono/stereo at supported rates; True
 Peak uses its versioned polyphase estimate. This does not claim complete EBU
 conformity. Contracts and measurements are
@@ -583,6 +591,8 @@ AI4c.1 scope, limitations, and Node Output observations are in
 [`AI4C1_COMPLETION.md`](AI4C1_COMPLETION.md).
 AI4c.2 scope and multi-output verification are in
 [`AI4C2_COMPLETION.md`](AI4C2_COMPLETION.md).
+AI4c.3 scope and verification are in
+[`AI4C3_COMPLETION.md`](AI4C3_COMPLETION.md).
 
 AI1a deliberately keeps the operation descriptors in the CLI crate: there is
 not yet a shared Runtime/Project Operation Registry. Preset IDs are still

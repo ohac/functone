@@ -13,15 +13,19 @@ Discovery are complete. AI1c Authoring Integration and AI2a–AI2c are complete.
 AI3a Project Structure Inspection, AI3b Musical Timeline Inspection, AI3c
 Semantic Project Editing, and AI3d Editing Integration are complete. AI4a
 Time-domain WAV Analysis and AI4b.1–AI4b.3 analysis are complete. AI4c.1
-DAG Node Output Render and AI4c.2 multi-output Node Tap rendering are complete;
-AI4c.3, AI4d, and AI5–AI6 remain
-future work.
+DAG Node Output Render, AI4c.2 multi-output Node Tap rendering, and AI4c.3
+Stem Manifest Analysis are complete. AI4d and AI5–AI6 remain future work.
 Completion of
 H.3g/H.3/M5.1 is not a gate. The older
 H/M5 questions below are retained as deferred design and implementation work,
 not as prerequisites. E1 is recorded in [`EARLY_CLI.md`](EARLY_CLI.md).
 H.3g.8b.2 Step 3 Allocation Verification remains unstarted, and F-H3G8A-01
 remains Open. H.3g, H.3 and M5.1 remain incomplete.
+
+AI4c.3 intentionally rejects internal Q4.28 Loudness and True Peak until the
+meter contract is validated for values outside the PCM amplitude range. The
+existing decoded PCM measurement path remains supported. AI4b.3's formal EBU
+Test Set conformance work is still open. AI4d is not required for either item.
 
 AI0 baseline findings and AI1a follow-up:
 - `operations list --json` exposes 19 Early CLI operations. `operations info

@@ -69,6 +69,14 @@
   rejects Preview. Outputs are Node Taps, not Solo Renders or Mix
   Contributions; do not assume they sum to the final mix. The Manifest is the
   completion marker and is published last. Use `functone analyze` on each WAV.
+- To compare these artifacts, use `functone stems analyze DIR/manifest.json
+  --output-dir NEW_DIRECTORY --json`; use repeated `--stem ID` and WAV-local
+  `--range` to limit detail. The command verifies each selected file against
+  the Manifest and writes an Analysis Manifest plus detail reports. For
+  Render-time measurement, request `--analyze --analysis-domain wav|internal|both`.
+  Internal means unclamped pre-PCM Q4.28. Internal Loudness/True Peak currently
+  fail explicitly; use the WAV domain. Do not interpret tap power or LUFS as
+  final-mix contribution or a musical-quality score.
 - Keep Projects, licensed source assets, and useful render notes under version
   control. Avoid committing temporary preview files or large WAVs unless they
   are intentional deliverables.

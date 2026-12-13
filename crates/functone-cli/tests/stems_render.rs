@@ -1,3 +1,4 @@
+use sha2::Digest;
 use std::{
     fs,
     path::PathBuf,
@@ -247,6 +248,115 @@ fn sequence_composition_roots_share_preparation_and_exact_range_matches_independ
             fs::read(independent).unwrap()
         );
     }
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn stem_render_can_analyze_wav_and_internal_domains_and_manifest_wavs_can_be_reanalyzed() {
+    let root = root();
+    let project = root.join("song.json");
+    let request = root.join("request.json");
+    let output = root.join("analyzed-stems");
+    let reanalysis = root.join("reanalysis");
+    fs::write(&project, PROJECT).unwrap();
+    fs::write(&request, r#"{"stem_request_version":1,"graph_id":"main","stems":[{"id":"tone","node_id":"tone","port_id":"audio"},{"id":"level","node_id":"level","port_id":"audio"}]}"#).unwrap();
+    let rendered = cli(&[
+        "stems",
+        "render",
+        project.to_str().unwrap(),
+        "--request",
+        request.to_str().unwrap(),
+        "--output-dir",
+        output.to_str().unwrap(),
+        "--analyze",
+        "--analysis-domain",
+        "both",
+        "--spectral",
+        "--spectral-features",
+        "--json",
+    ]);
+    assert!(
+        rendered.status.success(),
+        "{}",
+        String::from_utf8_lossy(&rendered.stdout)
+    );
+    let output_report = String::from_utf8(rendered.stdout).unwrap();
+    assert!(
+        output_report.contains("analysis_manifest_sha256"),
+        "{output_report}"
+    );
+    for file in [
+        "tone.wav-analysis.json",
+        "tone.internal-analysis.json",
+        "level.wav-analysis.json",
+        "level.internal-analysis.json",
+        "analysis-manifest.json",
+        "manifest.json",
+    ] {
+        assert!(output.join(file).is_file(), "missing {file}");
+    }
+    let internal = fs::read_to_string(output.join("tone.internal-analysis.json")).unwrap();
+    assert!(internal.contains("\"analysis_domain\":\"internal_q4_28\""));
+    assert!(internal.contains("\"full_scale_count\":null"));
+    let render_manifest_bytes = fs::read(output.join("manifest.json")).unwrap();
+    let render_manifest_hash = format!("{:x}", sha2::Sha256::digest(&render_manifest_bytes));
+    let render_analysis_manifest =
+        fs::read_to_string(output.join("analysis-manifest.json")).unwrap();
+    assert!(render_analysis_manifest.contains(&format!(
+        "\"source_stem_manifest_sha256\":\"{render_manifest_hash}\""
+    )));
+    assert!(render_analysis_manifest.contains("\"records\":[{\"stem_id\":\"tone\""));
+    assert!(render_analysis_manifest.contains("\"domain\":\"pcm_wav\""));
+    assert!(render_analysis_manifest.contains("\"domain\":\"internal_q4_28\""));
+    let reanalyzed = cli(&[
+        "stems",
+        "analyze",
+        output.join("manifest.json").to_str().unwrap(),
+        "--output-dir",
+        reanalysis.to_str().unwrap(),
+        "--spectral",
+        "--spectral-features",
+        "--json",
+    ]);
+    assert!(
+        reanalyzed.status.success(),
+        "{}",
+        String::from_utf8_lossy(&reanalyzed.stdout)
+    );
+    let reanalysis_report = String::from_utf8(reanalyzed.stdout).unwrap();
+    assert!(reanalysis_report.contains("\"analysis_domain\":\"pcm_wav\""));
+    let analysis_manifest = fs::read_to_string(reanalysis.join("analysis-manifest.json")).unwrap();
+    assert!(analysis_manifest.contains("\"stem_analysis_manifest_version\":1"));
+    assert!(analysis_manifest.contains("tone.wav-analysis.json"));
+    assert!(analysis_manifest.contains("\"records\":[{\"stem_id\":\"tone\""));
+    assert!(analysis_manifest.contains("\"analysis_report_path\":\"tone.wav-analysis.json\""));
+    assert!(analysis_manifest.contains("\"summary\":{\"columns\":["));
+    assert!(analysis_manifest.contains("\"rows\":[{\"stem_id\":\"tone\""));
+    let detail = fs::read(reanalysis.join("tone.wav-analysis.json")).unwrap();
+    let detail_hash = format!("{:x}", sha2::Sha256::digest(&detail));
+    assert!(analysis_manifest.contains(&format!("\"analysis_report_sha256\":\"{detail_hash}\"")));
+    let ranged_analysis = root.join("ranged-analysis");
+    let ranged = cli(&[
+        "stems",
+        "analyze",
+        output.join("manifest.json").to_str().unwrap(),
+        "--output-dir",
+        ranged_analysis.to_str().unwrap(),
+        "--stem",
+        "tone",
+        "--range",
+        "10f:20f",
+        "--json",
+    ]);
+    assert!(
+        ranged.status.success(),
+        "{}",
+        String::from_utf8_lossy(&ranged.stdout)
+    );
+    let ranged_detail = fs::read_to_string(ranged_analysis.join("tone.wav-analysis.json")).unwrap();
+    assert!(ranged_detail.contains("\"start_frame\":10,\"end_frame\":20,\"frame_count\":10"));
+    assert!(ranged_detail.contains("\"node_start_frame\":10,\"node_end_frame\":20"));
+    assert_eq!(fs::read(&project).unwrap(), PROJECT.as_bytes());
     fs::remove_dir_all(root).unwrap();
 }
 

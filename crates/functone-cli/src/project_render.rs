@@ -511,7 +511,7 @@ pub(crate) fn render_node_outputs<F>(
     String,
 >
 where
-    F: FnMut(Vec<u8>, NodeOutputSummary) -> Result<(), String>,
+    F: FnMut(Vec<u8>, NodeOutputSummary, &functone_core::AudioBuffer) -> Result<(), String>,
 {
     let NodeOutputsRequest {
         input,
@@ -700,6 +700,7 @@ where
                 pcm_out_of_range_count,
                 resource_usage_json: crate::resource_usage_summary_json(&plan, limits),
             },
+            audio.buffer(),
         )?;
     }
     Ok((plan, cache_stats))

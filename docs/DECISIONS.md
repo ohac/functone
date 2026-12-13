@@ -2207,3 +2207,28 @@
   half-open range semantics, and Resource Profile accounting aligned with
   AI4c.1. Count repeated requests as repeated output artifacts even when the
   Runtime shares their evaluation.
+
+## AI4c.3 — analyze Stem artifacts and internal taps
+
+- Keep Render Manifest v1 immutable. A new bounded parser accepts its known
+  generated fields, rejects duplicate keys and unknown fields, and verifies
+  selected WAV size, SHA-256, encoding, rate, channel count, and frame count
+  before analyzing the same in-memory bytes.
+- Reuse the existing WAV analyzer and its report fields in-process. Internal
+  analysis reads the selected Runtime Q4.28 buffer directly for time-domain
+  and spectral measurements; it does not encode, clamp, normalize, or re-render
+  the signal. PCM-dependent full-scale count is null/not applicable. Internal
+  Loudness and True Peak are rejected until their meter input-range contract
+  is established.
+- Use `pcm_wav` and `internal_q4_28` as report domains. In `both`, create two
+  independent reports per Stem. Source project hashes copied from a Render
+  Manifest are recorded provenance, not validation of the Project or external
+  assets.
+- Write detail reports and a separate Analysis Manifest into a new output
+  directory; the Analysis Manifest is published last as completion marker.
+  This protects existing destinations and ordinary failures, but does not
+  claim crash-atomic durability or protection against concurrent replacement
+  of source files between filesystem checks and reads.
+- Keep WAV-local analysis positions and add explicit Node-local frame mapping
+  from the Render Manifest range. Effects and tails do not establish causal
+  Note timing. Stem measurements describe Node Taps, not Mix Contribution.

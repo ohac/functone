@@ -35,6 +35,7 @@ mod sample_assets;
 mod schema;
 mod sequence_render;
 mod stems;
+mod stems_analysis;
 
 use resource_limits::{ResourceLimits, ResourceProfile};
 
@@ -2266,6 +2267,11 @@ fn resource_limits_json(limits: &ResourceLimits) -> String {
         ("stem_id_bytes", 64, "bytes"),
         ("stem_output_channel_frames", 64_000_000, "channel_frames"),
         ("stem_output_wav_bytes", 256 * 1024 * 1024, "bytes"),
+        ("stem_analysis_manifest_bytes", 4 * 1024 * 1024, "bytes"),
+        ("stem_analysis_json_bytes", 32 * 1024 * 1024, "bytes"),
+        ("stem_analysis_channel_frames", 64_000_000, "channel_frames"),
+        ("stem_analysis_spectral_work", 1_000_000_000, "work_units"),
+        ("stem_analysis_spectrum_bins", 65_536, "bins"),
     ]
     .iter()
     .map(|(id, value, unit)| {
@@ -2439,6 +2445,7 @@ fn run() -> Result<(), String> {
         Some("schema") => schema::run(&args),
         Some("examples") => examples::run(&args),
         Some("sine") => sine_command(&args),
+        Some("stems") if args.get(1).is_some_and(|s| s == "analyze") => stems_analysis::run(&args),
         Some("stems") => stems::run(&args),
         Some("presets") if args.get(1).is_some_and(|s| s == "preview") => {
             preset_preview::run(&args)

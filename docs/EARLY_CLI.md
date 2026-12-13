@@ -168,8 +168,8 @@ fail-fast validation remain known limits. AI3a Project Structure, AI3b Musical
 Timeline Inspection, AI3c Semantic Project Editing, and AI3d Editing
 Integration are complete; AI4a Time-domain WAV Analysis and AI4b.1–AI4b.3
 Spectral/Loudness Analysis are complete. AI4c.1 Node Output Render and AI4c.2
-multi-output Node Tap rendering are complete; AI4c.3–AI4d and AI5–AI6 remain
-future work.
+multi-output Node Tap rendering and AI4c.3 Stem Manifest Analysis are
+complete; AI4d and AI5–AI6 remain future work.
 
 ## E1 usage
 
@@ -953,8 +953,8 @@ Resource use, hashes and one-run timings are recorded with the Project.
 AI2a–AI2c and AI2 are complete. AI3a Project Structure, AI3b Musical
 Timeline Inspection, AI3c Semantic Project Editing, AI3d Editing Integration,
 and AI3 are complete for the bounded Early CLI workflow. AI4a time-domain WAV
-analysis and AI4b.1–AI4b.3 analysis are complete; AI4c.1–AI4c.2 are complete,
-while AI4c.3–AI4d and AI5–AI6 remain future work.
+analysis and AI4b.1–AI4b.3 analysis are complete; AI4c.1–AI4c.3 are complete,
+while AI4d and AI5–AI6 remain future work.
 H.3g.8b.2 Step 3 remains unstarted, F-H3G8A-01 remains Open, and H.3g,
 H.3 and M5.1 remain incomplete.
 
@@ -1053,8 +1053,8 @@ versioned report in JSON mode. `project inspect` remains the Definition view;
 bounded performance-time view. None guarantees successful rendering.
 
 AI3a–AI3d and AI3 are complete for the bounded Early CLI workflow. AI4a
-time-domain WAV analysis and AI4b.1–AI4b.3 analysis are complete; AI4c.1–AI4c.2
-are complete, while AI4c.3–AI4d and AI5–AI6 remain planned.
+time-domain WAV analysis and AI4b.1–AI4b.3 analysis are complete; AI4c.1–AI4c.3
+are complete, while AI4d and AI5–AI6 remain planned.
 H.3g.8b.2 Step 3 remains unstarted, F-H3G8A-01 remains Open, and H.3g,
 H.3, and M5.1 remain incomplete.
 
@@ -1290,8 +1290,8 @@ time-domain Full-scale Count and does not indicate prior DSP saturation.
 Node Output and final Output WAVs need not sum back to the mix: downstream
 effects, nonlinear processing, shared dependencies, fixed-point arithmetic,
 and PCM conversion affect their relationship. This milestone adds no fixed
-Track model. Multiple outputs, shared-work semantics and manifests remain
-AI4c.3. Full details and measurements are in
+Track model. Multiple outputs, shared-work semantics and manifests are AI4c.2.
+Full details and measurements are in
 [`AI4C1_COMPLETION.md`](AI4C1_COMPLETION.md).
 
 ## AI4c.2 Multi-output Node Tap Render
@@ -1327,6 +1327,58 @@ The Manifest marks reconstruction `not_guaranteed`: arbitrary Node Taps may
 overlap, include shared effects or dependencies, and undergo nonlinear DSP,
 fixed-point quantization, saturation, and PCM conversion. A stem ID or Node
 name does not imply musical role.
+
+## AI4c.3 Stem Manifest Analysis
+
+Analyze completed `manifest.json` artifacts into a new directory. The command
+validates the strict Manifest v1 structure and, for each selected WAV, verifies
+its Manifest-relative filename, file size, SHA-256, PCM encoding, sample rate,
+channel count, and frame count before passing the same bytes to the existing
+analysis pipeline. `--stem` may be repeated; results follow Manifest order.
+Unselected WAV files are not opened or hash-checked. Analysis Range coordinates
+remain WAV-local. Each report separately records the corresponding Node-local
+range using the source Stem Manifest's `start_frame`; effect delay and tail do
+not identify the originating Note.
+
+```sh
+functone stems analyze stems-output/manifest.json \
+  --output-dir stem-analysis --spectral --spectral-features \
+  --loudness --true-peak --json
+functone stems analyze stems-output/manifest.json --stem piano --stem bass \
+  --range 8s:12s --spectral --spectral-window 0.1s \
+  --output-dir stem-analysis-range --json
+functone schema stem-analysis-manifest
+functone stems render song.json --request stems.json \
+  --output-dir stems-with-analysis --analyze --analysis-domain both \
+  --spectral --spectral-features --json
+```
+
+Standalone `stems analyze` defaults to the same time-domain measurements as
+`analyze FILE`; FFT, Loudness and True Peak remain opt-in. Render-time analysis
+defaults to `wav`, which measures the encoded PCM artifact after decoding. The
+`internal` domain analyzes the selected pre-PCM Q4.28 Node Output directly and
+preserves values above 1.0; it never clamps or normalizes. `both` writes two
+separate reports. Internal `full_scale_count` is null because no PCM encoding
+is involved. Internal Loudness and True Peak are rejected explicitly until the
+meter range contract is validated for out-of-PCM-range input. Existing WAV
+Loudness and True Peak behavior is unchanged.
+
+Analysis Manifest v1 references each detailed report by relative path, byte
+size, and SHA-256, and includes compact measured summaries and source Manifest
+hash. Its own file is the completion marker for `stems analyze`; render-time
+analysis publishes it before the final Render Manifest. WAV Domain reports can
+be compared with ordinary `analyze` outputs; the additional Stem/provenance
+and timeline metadata do not alter measured values. Stem measurements are
+observations of arbitrary DAG taps, not Mix Contribution or percentages of
+Final Output. Power ratios, LUFS, and other measurements do not determine
+musical quality or justify an automatic EQ/Gain correction.
+
+Analysis uses a 4 MiB Manifest input limit, 64 MiB per WAV, 32 Stem maximum,
+64,000,000 selected decoded channel-frames cumulatively for standalone Stem
+analysis, and 32 MiB cumulative report output. Render-time reports are limited
+to 32 MiB. Publication uses a new-only destination, staged files, no-replace
+hard links, and a final Manifest completion marker. This protects ordinary
+failures, but does not promise crash durability or whole-directory atomicity.
 
 # AI3c Semantic Project Editing
 

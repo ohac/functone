@@ -191,7 +191,30 @@ invocation. It retains each Node's own channel count and length, and does not
 pad or resample outputs to align them. It supports Full and common Exact Range
 only; Preview is rejected. `manifest.json` appears last as the completion
 marker. Node Taps are not Solo Renders or Mix Contributions and are not
-generally additive. Analyze each WAV with the existing `analyze` command.
+generally additive. Analyze each WAV with the existing `analyze` command, or
+batch them through the Manifest-aware command:
+
+```sh
+functone stems analyze stems-output/manifest.json --output-dir summary --json
+functone stems analyze stems-output/manifest.json --stem bass --range 8s:12s \
+  --spectral --spectral-features --output-dir bass-range --json
+functone stems render song.json --request stems.json --output-dir stems-new \
+  --analyze --analysis-domain both --spectral --loudness --json
+```
+
+Standalone `stems analyze` verifies selected WAV hashes and declared shapes,
+then calls the same Analysis Core as `analyze FILE`. WAV frame positions stay
+WAV-local; a separate mapping identifies their Node-local frames from the
+Render Manifest. Effect delay and tail do not identify a Note's performance
+position. `wav` Render-time analysis measures encoded PCM after decoding;
+`internal` measures pre-PCM Q4.28 without clamp or normalization and can report
+values above 0 dBFS. `both` writes distinct reports. Internal Loudness and True
+Peak currently fail explicitly because the meter's supported input range has
+not been validated for such values. Compare Stems with matching sample rate,
+channel count, range, Domain and analysis settings. Arbitrary Node Tap power or
+LUFS is not a Final Mix contribution estimate or musical-quality judgment.
+The Analysis Manifest is the completion marker. See
+[`AI4C3_COMPLETION.md`](AI4C3_COMPLETION.md).
 
 Edit a small number of notes, levels, pan positions or effect parameters at a
 time. Use `functone render --range START:END --preview -o preview.wav` for a
@@ -262,7 +285,9 @@ repository intends to version rendered deliverables. Review `git diff` and
 
 This workflow describes the implemented Early CLI subset, not every Project
 v1 or Runtime capability. It does not provide general-purpose project editing,
-complete M5.1 schema discovery, arbitrary automation, true-peak analysis,
-streaming render, or a persistent cache. Operation descriptors cover the bounded Early
+complete M5.1 schema discovery, arbitrary automation, streaming render, or a
+persistent cache. Internal Q4.28 Loudness and True Peak are explicitly
+unsupported pending validation of the meter input range; WAV Loudness and True
+Peak are available through `analyze`. Operation descriptors cover the bounded Early
 CLI subset but do not replace Reader/Preflight validation or describe every
 Runtime operation. See `EARLY_CLI.md` and `OPEN_QUESTIONS.md` for exact coverage.

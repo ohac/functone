@@ -71,7 +71,18 @@ the final mix.
 functone schema stem-request
 functone stems render song.json --request stems.json --output-dir stems-output --json
 functone analyze stems-output/piano.wav --spectral --loudness --true-peak --json
+functone stems analyze stems-output/manifest.json --output-dir stem-analysis --spectral --spectral-features --json
+functone stems render song.json --request stems.json --output-dir stems-with-analysis --analyze --analysis-domain both --spectral --json
 ```
+
+`stems analyze` verifies each selected Manifest WAV hash/shape and writes
+per-Stem reports plus `analysis-manifest.json`. Use `--stem ID` to narrow the
+selection and the existing `analyze` options to request extra measurements.
+For Render-time reports, `wav` measures the actual PCM file, `internal` measures
+the unclamped Q4.28 signal, and `both` keeps these domains separate. Internal
+Loudness/True Peak currently return an explicit unsupported error. A Stem Tap
+is not a Mix Contribution; do not infer its percentage of the final mix from
+RMS, LUFS, or band power. See [`AI4C3_COMPLETION.md`](AI4C3_COMPLETION.md).
 
 For supported musical changes, use a versioned semantic Edit Request and
 write to a new Project path. Definition edits affect every Instance that uses

@@ -834,3 +834,30 @@ files are hard-linked into that directory without replacement, and
 clean up files created by the command. This does not promise a crash-atomic
 directory swap, durable publication, or concurrent-writer atomicity for the
 whole collection. See [`AI4C2_COMPLETION.md`](AI4C2_COMPLETION.md).
+
+## AI4c.3 Stem analysis boundary
+
+`stems analyze` treats a completed Stem Manifest as a bounded artifact index.
+The Project Reader's strict JSON parser validates its version, duplicate keys,
+field types and declared audio shape. Selected `<id>.wav` artifacts are opened
+without following symlinks, read once within the WAV byte limit, hash-checked,
+shape-checked and passed in memory to the existing `analyze` pipeline. Unselected
+WAV artifacts are not read. Reports and their Analysis Manifest are staged in a
+new-only output directory; `analysis-manifest.json` is linked last.
+
+Render-time `--analyze` hooks after each Node Tap has been evaluated. WAV
+Domain receives the encoded artifact bytes. Internal Domain receives the
+selected Q4.28 Runtime AudioBuffer directly, with no PCM conversion, clamp or
+normalization. Time-domain and Spectral cores support this raw signal domain;
+PCM full-scale counts are null/not applicable. The current EBU meter's accepted
+input range has not been verified for out-of-range Q4.28 amplitudes, so internal
+Loudness and True Peak return an explicit error. `both` does not blend values:
+it writes independent reports for each domain.
+
+Analysis Report v1 is reused. Stem/domain/provenance and WAV-local to Node-local
+mapping metadata are added to the reports; report source hashes identify the
+actual WAV bytes only for WAV Domain. The Analysis Manifest records the
+completed Render Manifest hash and per-report hashes. Project SHA-256 copied
+from that Manifest is recorded provenance, not revalidation of Project or
+external Assets. Summary rows are descriptive measurements of Node Taps, not
+Mix Contribution estimates. See [`AI4C3_COMPLETION.md`](AI4C3_COMPLETION.md).

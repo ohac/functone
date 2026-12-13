@@ -28,6 +28,9 @@ struct StemOptions {
     range: Option<String>,
     stats: bool,
     json: bool,
+    analyze: bool,
+    analysis_domain: String,
+    analysis_args: Vec<String>,
 }
 
 #[derive(Clone)]
@@ -49,6 +52,26 @@ struct StemRecord {
     pcm_out_of_range_count: u64,
     statistics: Option<String>,
 }
+
+struct StemAnalysisRecord {
+    stem_id: String,
+    node_id: String,
+    port_id: String,
+    domain: &'static str,
+    file: String,
+    sha256: String,
+    bytes: u64,
+    measurements: String,
+    start_frame: u64,
+    end_frame: u64,
+    sample_rate: u32,
+    channels: usize,
+}
+
+const MAX_STEM_ANALYSIS_JSON_BYTES: u64 = 32 * 1024 * 1024;
+const MAX_STEM_ANALYSIS_CHANNEL_FRAMES: u64 = 64_000_000;
+const MAX_STEM_ANALYSIS_SPECTRAL_WORK: u64 = 1_000_000_000;
+const MAX_STEM_ANALYSIS_SPECTRUM_BINS: u64 = 65_536;
 
 struct CreatedDirectory {
     path: PathBuf,
@@ -101,7 +124,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
         return Ok(());
     }
     if args.get(1).map(String::as_str) != Some("render") {
-        return Err("usage: functone stems render FILE --request REQUEST.json --output-dir DIRECTORY [--range START:END] [--format pcm16|pcm24] [--profile standard|large] [--stats] [--json]".into());
+        return Err("usage: functone stems <render|analyze> ...".into());
     }
     let options = match parse_options(args) {
         Ok(options) => options,
@@ -137,6 +160,9 @@ fn parse_options(args: &[String]) -> Result<StemOptions, String> {
     let mut format = PcmFormat::Pcm24;
     let mut range = None;
     let mut stats = false;
+    let mut analyze = false;
+    let mut analysis_domain = "wav".to_owned();
+    let mut analysis_args = Vec::new();
     let mut json = false;
     let mut seen = BTreeSet::new();
     let mut i = 2;
@@ -144,7 +170,12 @@ fn parse_options(args: &[String]) -> Result<StemOptions, String> {
         let arg = args[i].as_str();
         if matches!(
             arg,
-            "--request" | "--output-dir" | "--range" | "--format" | "--profile"
+            "--request"
+                | "--output-dir"
+                | "--range"
+                | "--format"
+                | "--profile"
+                | "--analysis-domain"
         ) {
             if !seen.insert(arg) {
                 return Err(format!("{arg} may only be specified once"));
@@ -166,6 +197,12 @@ fn parse_options(args: &[String]) -> Result<StemOptions, String> {
                 "--profile" => {
                     profile = crate::resource_limits::ResourceProfile::parse(value)?;
                 }
+                "--analysis-domain" => {
+                    analysis_domain = value.clone();
+                    if !matches!(analysis_domain.as_str(), "wav" | "internal" | "both") {
+                        return Err("--analysis-domain must be wav, internal, or both".into());
+                    }
+                }
                 _ => unreachable!(),
             }
             i += 2;
@@ -174,6 +211,35 @@ fn parse_options(args: &[String]) -> Result<StemOptions, String> {
                 return Err("--stats may only be specified once".into());
             }
             stats = true;
+            i += 1;
+        } else if arg == "--analyze" {
+            if analyze {
+                return Err("--analyze may only be specified once".into());
+            }
+            analyze = true;
+            i += 1;
+        } else if matches!(
+            arg,
+            "--window"
+                | "--silence-threshold-dbfs"
+                | "--min-silence-duration"
+                | "--fft-size"
+                | "--fft-hop"
+                | "--spectral-peaks"
+                | "--spectral-window"
+                | "--spectral-detail"
+                | "--loudness-step"
+        ) {
+            let value = args
+                .get(i + 1)
+                .ok_or_else(|| format!("{arg} requires a value"))?;
+            analysis_args.extend([arg.to_owned(), value.clone()]);
+            i += 2;
+        } else if matches!(
+            arg,
+            "--spectral" | "--spectrum-bins" | "--spectral-features" | "--loudness" | "--true-peak"
+        ) {
+            analysis_args.push(arg.to_owned());
             i += 1;
         } else if arg == "--preview" {
             return Err(
@@ -194,6 +260,9 @@ fn parse_options(args: &[String]) -> Result<StemOptions, String> {
             i += 1;
         }
     }
+    if !analyze && (!analysis_args.is_empty() || seen.contains("--analysis-domain")) {
+        return Err("analysis options and --analysis-domain require --analyze".into());
+    }
     Ok(StemOptions {
         project: project.ok_or("stems render requires an input Project path")?,
         request: request.ok_or("stems render requires --request REQUEST.json")?,
@@ -203,6 +272,9 @@ fn parse_options(args: &[String]) -> Result<StemOptions, String> {
         range,
         stats,
         json,
+        analyze,
+        analysis_domain,
+        analysis_args,
     })
 }
 
@@ -303,6 +375,11 @@ fn render(options: StemOptions) -> Result<(), (String, bool, Option<PathBuf>, Op
     let mut records = Vec::with_capacity(request.stems.len());
     let mut total_channel_frames = 0_u64;
     let mut total_file_bytes = 0_u64;
+    let mut analysis_records = Vec::<StemAnalysisRecord>::new();
+    let mut total_analysis_bytes = 0_u64;
+    let mut total_analysis_channel_frames = 0_u64;
+    let mut total_spectral_work = 0_u64;
+    let mut total_spectrum_bins = 0_u64;
     let (plan, cache_stats) = match crate::project_render::render_node_outputs(
         crate::project_render::NodeOutputsRequest {
             input: &project_bytes,
@@ -314,7 +391,7 @@ fn render(options: StemOptions) -> Result<(), (String, bool, Option<PathBuf>, Op
             format: options.format,
             range,
         },
-        |wav, node| {
+        |wav, node, internal_audio| {
             let stem = &request.stems[records.len()];
             let out_frames = node.end_frame - node.start_frame;
             let channel_frames = out_frames
@@ -348,6 +425,110 @@ fn render(options: StemOptions) -> Result<(), (String, bool, Option<PathBuf>, Op
             } else {
                 (sha256(&wav), None)
             };
+            if options.analyze {
+                let domain_count = analysis_domains(&options.analysis_domain).len() as u64;
+                let analysis_frames = channel_frames
+                    .checked_mul(domain_count)
+                    .ok_or("Resource limit exceeded: analysis_channel_frames overflows u64")?;
+                total_analysis_channel_frames = total_analysis_channel_frames
+                    .checked_add(analysis_frames)
+                    .ok_or("Resource limit exceeded: analysis_channel_frames overflows u64")?;
+                if total_analysis_channel_frames > MAX_STEM_ANALYSIS_CHANNEL_FRAMES {
+                    return Err(format!(
+                        "Resource limit exceeded: analysis_channel_frames requires {total_analysis_channel_frames} (limit {MAX_STEM_ANALYSIS_CHANNEL_FRAMES})"
+                    ));
+                }
+                if let Some((work, bins)) = crate::analyze::spectral_batch_cost(
+                    out_frames,
+                    node.sample_rate,
+                    node.channels,
+                    &options.analysis_args,
+                )? {
+                    let multiplied_work = work
+                        .checked_mul(domain_count)
+                        .ok_or("Resource limit exceeded: spectral_work_estimate overflows u64")?;
+                    total_spectral_work = total_spectral_work
+                        .checked_add(multiplied_work)
+                        .ok_or("Resource limit exceeded: spectral_work_estimate overflows u64")?;
+                    if total_spectral_work > MAX_STEM_ANALYSIS_SPECTRAL_WORK {
+                        return Err(format!(
+                            "Resource limit exceeded: cumulative_spectral_work requires {total_spectral_work} (limit {MAX_STEM_ANALYSIS_SPECTRAL_WORK})"
+                        ));
+                    }
+                    total_spectrum_bins =
+                        total_spectrum_bins
+                            .checked_add(bins.checked_mul(domain_count).ok_or(
+                                "Resource limit exceeded: spectrum_output_bins overflows u64",
+                            )?)
+                            .ok_or("Resource limit exceeded: spectrum_output_bins overflows u64")?;
+                    if total_spectrum_bins > MAX_STEM_ANALYSIS_SPECTRUM_BINS {
+                        return Err(format!(
+                            "Resource limit exceeded: cumulative_spectrum_bins requires {total_spectrum_bins} (limit {MAX_STEM_ANALYSIS_SPECTRUM_BINS})"
+                        ));
+                    }
+                }
+                for domain in analysis_domains(&options.analysis_domain) {
+                    let mut analysis = match domain {
+                        "wav" => {
+                            crate::analyze::analyze_wav_bytes(&path, &wav, &options.analysis_args)?
+                        }
+                        "internal" => crate::analyze::analyze_internal_buffer(
+                            internal_audio,
+                            node.sample_rate,
+                            0,
+                            node.start_frame..node.end_frame,
+                            &options.analysis_args,
+                        )?,
+                        _ => unreachable!(),
+                    };
+                    decorate_render_analysis(
+                        &mut analysis,
+                        domain,
+                        &stem.id,
+                        &stem.node_id,
+                        &stem.port_id,
+                        &project_hash,
+                        &request_hash,
+                    );
+                    total_analysis_bytes = total_analysis_bytes
+                        .checked_add(analysis.len() as u64)
+                        .ok_or("Analysis report byte count overflow")?;
+                    if total_analysis_bytes > MAX_STEM_ANALYSIS_JSON_BYTES {
+                        return Err(format!(
+                            "Resource limit exceeded: analysis_json_bytes requires {total_analysis_bytes} (limit {MAX_STEM_ANALYSIS_JSON_BYTES})"
+                        ));
+                    }
+                    let suffix = if domain == "wav" {
+                        "wav-analysis"
+                    } else {
+                        "internal-analysis"
+                    };
+                    let analysis_file = format!("{}.{}.json", stem.id, suffix);
+                    crate::output::write_atomic_new(
+                        &stage.path.join(&analysis_file),
+                        analysis.as_bytes(),
+                    )?;
+                    stage.track(analysis_file.clone());
+                    analysis_records.push(StemAnalysisRecord {
+                        stem_id: stem.id.clone(),
+                        node_id: stem.node_id.clone(),
+                        port_id: stem.port_id.clone(),
+                        domain: if domain == "wav" {
+                            "pcm_wav"
+                        } else {
+                            "internal_q4_28"
+                        },
+                        file: analysis_file,
+                        sha256: sha256(analysis.as_bytes()),
+                        bytes: analysis.len() as u64,
+                        measurements: crate::stems_analysis::summary_json(&analysis),
+                        start_frame: node.start_frame,
+                        end_frame: node.end_frame,
+                        sample_rate: node.sample_rate,
+                        channels: node.channels,
+                    });
+                }
+            }
             records.push(StemRecord {
                 id: stem.id.clone(),
                 node_id: stem.node_id.clone(),
@@ -393,15 +574,73 @@ fn render(options: StemOptions) -> Result<(), (String, bool, Option<PathBuf>, Op
         return fail(error);
     }
     stage.track("manifest.json".into());
+    let analysis_manifest = if options.analyze {
+        let report_records = analysis_records.iter().map(|record| format!("{{\"stem_id\":{},\"node_id\":{},\"port_id\":{},\"domain\":{},\"source_wav_sha256\":{},\"analysis_report_path\":{},\"analysis_report_sha256\":{},\"file_size_bytes\":{},\"sample_rate\":{},\"channels\":{},\"frame_count\":{},\"range\":{{\"start_frame\":{},\"end_frame\":{},\"half_open\":true}},\"timeline_mapping\":{{\"node_start_frame\":{},\"node_end_frame\":{}}}}}", q(&record.stem_id), q(&record.node_id), q(&record.port_id), q(record.domain), if record.domain == "pcm_wav" { q(records.iter().find(|stem| stem.id == record.stem_id).map(|stem| stem.wav_sha256.as_str()).unwrap_or("")) } else { "null".to_owned() }, q(&record.file), q(&record.sha256), record.bytes, record.sample_rate, record.channels, record.end_frame-record.start_frame, record.start_frame, record.end_frame, record.start_frame, record.end_frame)).collect::<Vec<_>>().join(",");
+        let summary_records = analysis_records.iter().map(|record| format!("{{\"stem_id\":{},\"node_id\":{},\"port_id\":{},\"domain\":{},\"measurements\":{}}}", q(&record.stem_id), q(&record.node_id), q(&record.port_id), q(record.domain), record.measurements)).collect::<Vec<_>>().join(",");
+        let stem_selection = request
+            .stems
+            .iter()
+            .map(|stem| q(&stem.id))
+            .collect::<Vec<_>>()
+            .join(",");
+        let manifest = format!(
+            "{{\"stem_analysis_manifest_version\":1,\"source_stem_manifest_sha256\":{},\"source_project_sha256_recorded\":{},\"graph_id\":{},\"analysis_domain\":{},\"analysis_settings\":{{\"options\":[{}]}},\"stem_selection\":[{}],\"analysis_range\":{{\"coordinate\":\"node_local_frames\",\"basis\":\"each emitted Stem range\"}},\"timeline_mapping\":\"Each Report is WAV-local for pcm_wav and Node-local for internal_q4_28; Effect delay/tail is not Note timing\",\"records\":[{}],\"summary\":{{\"records\":[{}]}},\"resource_summary\":{{\"analyzed_channel_frames\":{},\"spectral_work_estimate\":{},\"spectrum_output_bins\":{},\"analysis_report_bytes\":{}}},\"diagnostics\":[]}}",
+            q(&manifest_hash),
+            q(&project_hash),
+            q(&request.graph_id),
+            q(analysis_domain_id(&options.analysis_domain)),
+            options
+                .analysis_args
+                .iter()
+                .map(|arg| q(arg))
+                .collect::<Vec<_>>()
+                .join(","),
+            stem_selection,
+            report_records,
+            summary_records,
+            total_analysis_channel_frames,
+            total_spectral_work,
+            total_spectrum_bins,
+            total_analysis_bytes
+        );
+        let Some(analysis_bytes) = total_analysis_bytes.checked_add(manifest.len() as u64) else {
+            return fail("Analysis artifact byte count overflow".into());
+        };
+        if analysis_bytes > MAX_STEM_ANALYSIS_JSON_BYTES {
+            return fail(format!(
+                "Resource limit exceeded: analysis_json_bytes requires {analysis_bytes} (limit {MAX_STEM_ANALYSIS_JSON_BYTES})"
+            ));
+        }
+        if let Err(error) = crate::output::write_atomic_new(
+            &stage.path.join("analysis-manifest.json"),
+            manifest.as_bytes(),
+        ) {
+            return fail(error);
+        }
+        stage.track("analysis-manifest.json".into());
+        Some((sha256(manifest.as_bytes()), analysis_bytes))
+    } else {
+        None
+    };
 
     // Exclusive directory creation prevents replacing an existing destination.
-    // WAV hard-links are published first; the Manifest is the completion marker.
+    // WAV and reports are published first; Manifest is the completion marker.
     let mut publication = match CreatedDirectory::new(options.output_dir.clone()) {
         Ok(directory) => directory,
         Err(error) => return fail(error),
     };
     for record in &records {
         if let Err(error) = publish_link(&stage.path, &mut publication, &record.file) {
+            return fail(error);
+        }
+    }
+    for record in &analysis_records {
+        if let Err(error) = publish_link(&stage.path, &mut publication, &record.file) {
+            return fail(error);
+        }
+    }
+    if analysis_manifest.is_some() {
+        if let Err(error) = publish_link(&stage.path, &mut publication, "analysis-manifest.json") {
             return fail(error);
         }
     }
@@ -415,10 +654,16 @@ fn render(options: StemOptions) -> Result<(), (String, bool, Option<PathBuf>, Op
     let report = success_report(
         &options,
         &manifest_hash,
-        total_file_bytes.saturating_add(manifest.len() as u64),
+        total_file_bytes
+            .saturating_add(manifest.len() as u64)
+            .saturating_add(total_analysis_bytes)
+            .saturating_add(analysis_manifest.as_ref().map_or(0, |(_, bytes)| *bytes)),
         &records,
         &crate::resource_usage_summary_json(&plan, &limits),
         cache_stats,
+        analysis_manifest
+            .as_ref()
+            .map(|(hash, bytes)| (hash.as_str(), *bytes, analysis_records.len())),
     );
     if options.json {
         println!("{report}");
@@ -614,10 +859,12 @@ fn success_report(
     records: &[StemRecord],
     resources: &str,
     cache: functone_dsp::CacheStats,
+    analysis: Option<(&str, u64, usize)>,
 ) -> String {
     let outputs = records.iter().map(|r| format!("{{\"id\":{},\"file\":{},\"wav_sha256\":{},\"file_size_bytes\":{},\"statistics\":{}}}", q(&r.id), q(&r.file), q(&r.wav_sha256), r.file_size_bytes, r.statistics.as_deref().unwrap_or("null"))).collect::<Vec<_>>().join(",");
+    let analysis_json = analysis.map_or_else(String::new, |(hash, bytes, count)| format!(",\"analysis\":{{\"analysis_manifest_path\":{},\"analysis_manifest_sha256\":{},\"analysis_report_count\":{},\"analysis_artifact_bytes\":{}}}", q(&options.output_dir.join("analysis-manifest.json").to_string_lossy()), q(hash), count, bytes));
     format!(
-        "{{\"stems_render_report_version\":1,\"status\":\"success\",\"output_dir\":{},\"manifest_path\":{},\"manifest_sha256\":{},\"stem_count\":{},\"artifact_output_total_bytes\":{},\"outputs\":[{}],\"resource_usage\":{},\"evaluation\":{{\"graph_lowerings\":1,\"cache_hits\":{},\"cache_misses\":{},\"cache_renders\":{}}},\"diagnostics\":[]}}",
+        "{{\"stems_render_report_version\":1,\"status\":\"success\",\"output_dir\":{},\"manifest_path\":{},\"manifest_sha256\":{},\"stem_count\":{},\"artifact_output_total_bytes\":{},\"outputs\":[{}],\"resource_usage\":{},\"evaluation\":{{\"graph_lowerings\":1,\"cache_hits\":{},\"cache_misses\":{},\"cache_renders\":{}}},\"diagnostics\":[]{} }}",
         q(&options.output_dir.to_string_lossy()),
         q(&options.output_dir.join("manifest.json").to_string_lossy()),
         q(manifest_hash),
@@ -627,7 +874,8 @@ fn success_report(
         resources,
         cache.hits,
         cache.misses,
-        cache.renders
+        cache.renders,
+        analysis_json
     )
 }
 
@@ -700,6 +948,52 @@ fn q(value: &str) -> String {
     crate::main_json_string(value)
 }
 
+fn analysis_domains(value: &str) -> Vec<&'static str> {
+    match value {
+        "wav" => vec!["wav"],
+        "internal" => vec!["internal"],
+        "both" => vec!["wav", "internal"],
+        _ => Vec::new(),
+    }
+}
+
+fn analysis_domain_id(value: &str) -> &'static str {
+    match value {
+        "wav" => "pcm_wav",
+        "internal" => "internal_q4_28",
+        "both" => "both",
+        _ => "unknown",
+    }
+}
+
+fn decorate_render_analysis(
+    report: &mut String,
+    domain: &str,
+    stem_id: &str,
+    node_id: &str,
+    port_id: &str,
+    project_hash: &str,
+    request_hash: &str,
+) {
+    if !report.starts_with('{') {
+        return;
+    }
+    let domain_field = if domain == "internal" {
+        String::new()
+    } else {
+        "\"analysis_domain\":\"pcm_wav\",".to_owned()
+    };
+    let prefix = format!(
+        "{{{domain_field}\"stem\":{{\"id\":{},\"node_id\":{},\"port_id\":{}}},\"render_provenance\":{{\"project_sha256\":{},\"request_sha256\":{},\"kind\":\"node_tap\"}},",
+        q(stem_id),
+        q(node_id),
+        q(port_id),
+        q(project_hash),
+        q(request_hash)
+    );
+    report.replace_range(..1, &prefix);
+}
+
 pub(crate) fn usage() -> &'static str {
-    "Render several top-level Audio Node Taps with shared Project preparation and Runtime Cache.\nUsage: functone stems render FILE --request REQUEST.json --output-dir NEW_DIRECTORY [--range START:END] [--format pcm16|pcm24] [--profile standard|large] [--stats] [--json]\nFull render is default. --range is a common exact half-open frame range and uses full render then crop. Preview is unsupported. Outputs are node_tap observations, not Solo Render or Mix Contribution. The directory is new-only; manifest.json is written last as the completion marker."
+    "Render and analyze several top-level Audio Node Taps with shared Project preparation and Runtime Cache.\nUsage: functone stems render FILE --request REQUEST.json --output-dir NEW_DIRECTORY [--range START:END] [--format pcm16|pcm24] [--profile standard|large] [--stats] [--analyze [--analysis-domain wav|internal|both] [analysis options]] [--json]\nFull render is default. --range is a common exact half-open frame range and uses full render then crop. Preview is unsupported. Outputs are node_tap observations, not Solo Render or Mix Contribution. --analyze is opt-in; wav is the default domain. Internal Loudness/True Peak currently return an explicit unsupported error. The directory is new-only; manifests are completion markers."
 }

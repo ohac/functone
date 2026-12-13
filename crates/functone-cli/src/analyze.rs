@@ -490,7 +490,215 @@ fn analyze_file(options: Options) -> Result<String, Failure> {
             MAX_WAV_INPUT_BYTES,
         ));
     }
-    let info = inspect_wav(&bytes).map_err(wav_failure)?;
+    analyze_bytes(options, &bytes)
+}
+
+/// Run the existing WAV analysis pipeline against already-read, bounded bytes.
+/// This is shared by `analyze` and the stem analysis workflow so the latter
+/// does not need to spawn one CLI process per artifact.
+pub(crate) fn analyze_wav_bytes(
+    path: &Path,
+    bytes: &[u8],
+    analysis_args: &[String],
+) -> Result<String, String> {
+    let mut args = vec!["analyze".to_owned(), path.to_string_lossy().into_owned()];
+    args.extend(analysis_args.iter().cloned());
+    let options = parse_options(&args).map_err(|failure| failure.message)?;
+    analyze_bytes(options, bytes).map_err(|failure| failure.message)
+}
+
+/// Analyze an unencoded Q4.28 Node Tap. Values are passed straight to the
+/// time-domain and spectral cores; no PCM clamp or normalization is applied.
+pub(crate) fn analyze_internal_buffer(
+    audio: &functone_core::AudioBuffer,
+    sample_rate_hz: u32,
+    origin_frame: u64,
+    selected: std::ops::Range<u64>,
+    options_args: &[String],
+) -> Result<String, String> {
+    if options_args.iter().any(|arg| {
+        matches!(
+            arg.as_str(),
+            "--loudness" | "--true-peak" | "--loudness-step"
+        )
+    }) {
+        return Err("internal_q4_28 Loudness and True Peak are unsupported: the current meter contract is validated for decoded PCM-range inputs; no clamping is performed".into());
+    }
+    if options_args.iter().any(|arg| arg == "--range") {
+        return Err("stems render analysis uses the rendered output range; an additional analysis --range is not supported".into());
+    }
+    let mut args = vec!["analyze".to_owned(), "<internal-node-output>".to_owned()];
+    args.extend(options_args.iter().cloned());
+    let options = parse_options(&args).map_err(|e| e.message)?;
+    let total_frames = audio.frame_count() as u64;
+    let channels = audio.channel_count();
+    if selected.start >= selected.end || selected.end > total_frames {
+        return Err(format!(
+            "internal analysis range [{}, {}) is outside the Node Output of {total_frames} frames",
+            selected.start, selected.end
+        ));
+    }
+    let frames = selected.end - selected.start;
+    let channel_frames = frames
+        .checked_mul(channels as u64)
+        .ok_or("internal channel-frame count overflow")?;
+    if channels > MAX_ANALYSIS_CHANNELS {
+        return Err(format!(
+            "Resource limit exceeded: analysis_channels requires {channels} (limit {MAX_ANALYSIS_CHANNELS})"
+        ));
+    }
+    if channel_frames > MAX_ANALYSIS_CHANNEL_FRAMES {
+        return Err(format!(
+            "Resource limit exceeded: analysis_channel_frames requires {channel_frames} (limit {MAX_ANALYSIS_CHANNEL_FRAMES})"
+        ));
+    }
+    let range = selected.clone();
+    let window_frames = options
+        .window
+        .as_deref()
+        .map(|v| crate::parse_range_endpoint(v, sample_rate_hz).map_err(|m| m.to_owned()))
+        .transpose()?;
+    if window_frames == Some(0) {
+        return Err("window length resolves to zero frames".into());
+    }
+    let min_frames = options
+        .minimum_duration
+        .as_deref()
+        .map(|v| parse_minimum_duration(v, sample_rate_hz).map_err(|e| e.message))
+        .transpose()?
+        .unwrap_or(u64::from(sample_rate_hz).div_ceil(10));
+    let analysis = analyze_time_domain(
+        audio,
+        PcmFormat::Pcm24,
+        range.clone(),
+        window_frames,
+        options.silence_threshold_dbfs,
+        min_frames,
+    )
+    .map_err(|e| analysis_failure(e).message)?;
+    let spectral = if options.spectral {
+        let size = options.fft_size.unwrap_or(DEFAULT_FFT_SIZE);
+        let spectral_options = SpectralOptions {
+            fft_size: size,
+            hop_frames: options.fft_hop.unwrap_or(size / 2),
+            peak_count: options.spectral_peaks.unwrap_or(DEFAULT_PEAK_COUNT),
+            include_bins: options.spectrum_bins,
+        };
+        let work = estimate_spectral_work(frames, sample_rate_hz, channels, spectral_options)
+            .map_err(|error| spectral_failure(error).message)?;
+        if work.work_estimate > 250_000_000 {
+            return Err(format!(
+                "Resource limit exceeded: spectral_work_estimate requires {} (limit 250000000)",
+                work.work_estimate
+            ));
+        }
+        if let Some(interval) = options.spectral_window.as_deref() {
+            let interval = crate::parse_range_endpoint(interval, sample_rate_hz)?;
+            if interval == 0 {
+                return Err("spectral interval must resolve to at least one frame".into());
+            }
+            estimate_temporal_report(
+                frames,
+                channels,
+                interval,
+                work.fft_window_count,
+                size,
+                options.spectral_detail,
+            )
+            .map_err(|error| spectral_failure(error).message)?;
+        }
+        Some(
+            analyze_spectral_extended(
+                audio,
+                range.clone(),
+                sample_rate_hz,
+                spectral_options,
+                SpectralExtras {
+                    include_features: options.spectral_features
+                        || options.spectral_window.is_some(),
+                    temporal_interval_frames: options
+                        .spectral_window
+                        .as_deref()
+                        .map(|v| crate::parse_range_endpoint(v, sample_rate_hz))
+                        .transpose()
+                        .map_err(|e| e.to_owned())?,
+                    temporal_detail: options.spectral_detail,
+                },
+            )
+            .map_err(|e| spectral_failure(e).message)?,
+        )
+    } else {
+        None
+    };
+    let mut summary_json = audio_statistics_json(&analysis.statistics);
+    let mut channels_json = channel_statistics_json(&analysis.statistics);
+    replace_json_number_with_null(&mut summary_json, "full_scale_count");
+    replace_json_number_with_null(&mut channels_json, "full_scale_count");
+    let node_start = origin_frame
+        .checked_add(selected.start)
+        .ok_or("internal frame mapping overflow")?;
+    let node_end = origin_frame
+        .checked_add(selected.end)
+        .ok_or("internal frame mapping overflow")?;
+    let minimum_text = options
+        .minimum_duration
+        .as_deref()
+        .unwrap_or("100ms (default)");
+    let report = format!(
+        "{{\"analysis_report_version\":1,\"status\":\"success\",\"analysis_domain\":\"internal_q4_28\",\"source\":{{\"kind\":\"internal_q4_28\",\"sample_rate\":{sample_rate_hz},\"channel_count\":{channels},\"total_frames\":{total_frames},\"origin_frame\":{origin_frame},\"wav_sha256\":null}},\"selection\":{{\"start_frame\":{},\"end_frame\":{},\"frame_count\":{frames},\"start_seconds\":{},\"end_seconds\":{}}},\"timeline_mapping\":{{\"node_start_frame\":{node_start},\"node_end_frame\":{node_end},\"half_open\":true}},\"method\":{{\"method_version\":1,\"sample_domain\":\"signed_q4_28_raw\",\"normalized_reference\":\"Q28_SCALE equals 1.0; values above 1.0 remain unclamped and may exceed 0 dBFS\",\"window_frames\":{},\"window_partition\":\"non-overlapping from range start; final partial window uses available frames without zero padding\",\"silence_threshold_dbfs\":{},\"silence_threshold_raw_q4_28\":{},\"silence_threshold_effective_linear\":{},\"silence_threshold_rounding\":\"nearest ties-to-even Q4.28 magnitude\",\"minimum_silence_duration_requested\":{},\"minimum_silence_frames\":{},\"full_scale_count\":null,\"full_scale_count_status\":\"not_applicable_without_pcm_encoding\"}},\"summary\":{},\"channels\":{},\"silence\":{{\"exact_regions\":{},\"threshold_regions\":{}}},\"windows\":{}{} ,\"diagnostics\":[]}}",
+        selected.start,
+        selected.end,
+        json_number(selected.start as f64 / f64::from(sample_rate_hz)),
+        json_number(selected.end as f64 / f64::from(sample_rate_hz)),
+        window_frames.map_or_else(|| "null".into(), |v| v.to_string()),
+        json_number(options.silence_threshold_dbfs),
+        analysis.silence_threshold_raw,
+        json_number(analysis.silence_threshold_linear),
+        crate::json_string(minimum_text),
+        analysis.minimum_silence_frames,
+        summary_json,
+        channels_json,
+        regions_json(&analysis.exact_silence, sample_rate_hz),
+        regions_json(&analysis.threshold_silence, sample_rate_hz),
+        windows_json(&analysis.windows, sample_rate_hz),
+        spectral.map_or_else(String::new, |value| format!(
+            ",\"spectral\":{}",
+            spectral_json(&value, sample_rate_hz)
+        ))
+    );
+    // Keep a stable non-WAV source identity; the internal signal has no PCM
+    // encoding or WAV content hash to report.
+    if !(node_start as f64 / f64::from(sample_rate_hz)).is_finite() {
+        return Err("internal frame mapping is not finite".into());
+    }
+    Ok(report)
+}
+
+fn replace_json_number_with_null(json: &mut String, key: &str) {
+    let token = format!("\"{key}\":");
+    let mut search = 0;
+    while let Some(relative) = json[search..].find(&token) {
+        let start = search + relative + token.len();
+        let mut end = start;
+        while end < json.len()
+            && (json.as_bytes()[end].is_ascii_digit() || json.as_bytes()[end] == b'.')
+        {
+            end += 1;
+        }
+        json.replace_range(start..end, "null");
+        search = start + 4;
+    }
+}
+
+fn analyze_bytes(options: Options, bytes: &[u8]) -> Result<String, Failure> {
+    if bytes.len() as u64 > MAX_WAV_INPUT_BYTES {
+        return Err(Failure::resource(
+            "wav_input_bytes",
+            bytes.len() as u64,
+            MAX_WAV_INPUT_BYTES,
+        ));
+    }
+    let info = inspect_wav(bytes).map_err(wav_failure)?;
     if info.channels > MAX_ANALYSIS_CHANNELS {
         return Err(Failure::resource(
             "analysis_channels",
@@ -691,7 +899,7 @@ fn analyze_file(options: Options) -> Result<String, Failure> {
         ));
     }
     // Header and requested-output limits are checked before the planar PCM allocation.
-    let (audio, _, format) = decode_wav(&bytes).map_err(wav_failure)?;
+    let (audio, _, format) = decode_wav(bytes).map_err(wav_failure)?;
     let analysis = analyze_time_domain(
         &audio,
         format,
@@ -726,7 +934,7 @@ fn analyze_file(options: Options) -> Result<String, Failure> {
             .map_err(loudness_failure)
         })
         .transpose()?;
-    let digest = format!("{:x}", Sha256::digest(&bytes));
+    let digest = format!("{:x}", Sha256::digest(bytes));
     Ok(success_report(SuccessReportInput {
         path: &options.path,
         sha256: &digest,
@@ -739,6 +947,53 @@ fn analyze_file(options: Options) -> Result<String, Failure> {
         spectral: spectral_analysis.as_ref(),
         loudness_true_peak: loudness_true_peak.as_ref(),
     }))
+}
+
+/// Return the requested spectral work estimate and explicit-bin output size
+/// before a batch analysis begins. Single-report limits remain enforced by the
+/// existing analyzer.
+pub(crate) fn spectral_batch_cost(
+    frames: u64,
+    sample_rate_hz: u32,
+    channels: usize,
+    args: &[String],
+) -> Result<Option<(u64, u64)>, String> {
+    if !args.iter().any(|arg| arg == "--spectral") {
+        return Ok(None);
+    }
+    let value = |name: &str| {
+        args.windows(2)
+            .find(|pair| pair[0] == name)
+            .map(|pair| pair[1].as_str())
+    };
+    let fft_size = value("--fft-size")
+        .map(|raw| raw.parse::<usize>().map_err(|_| "invalid --fft-size"))
+        .transpose()?
+        .unwrap_or(DEFAULT_FFT_SIZE);
+    let hop_frames = value("--fft-hop")
+        .map(|raw| raw.parse::<usize>().map_err(|_| "invalid --fft-hop"))
+        .transpose()?
+        .unwrap_or(fft_size / 2);
+    let options = SpectralOptions {
+        fft_size,
+        hop_frames,
+        peak_count: value("--spectral-peaks")
+            .map(|raw| raw.parse::<usize>().map_err(|_| "invalid --spectral-peaks"))
+            .transpose()?
+            .unwrap_or(DEFAULT_PEAK_COUNT),
+        include_bins: args.iter().any(|arg| arg == "--spectrum-bins"),
+    };
+    let estimate = estimate_spectral_work(frames, sample_rate_hz, channels, options)
+        .map_err(|error| spectral_failure(error).message)?;
+    let output_bins = if options.include_bins {
+        u64::try_from(options.fft_size / 2 + 1)
+            .ok()
+            .and_then(|bins| bins.checked_mul(channels as u64 + 1))
+            .ok_or("spectrum output-bin estimate overflow")?
+    } else {
+        0
+    };
+    Ok(Some((estimate.work_estimate, output_bins)))
 }
 
 fn parse_minimum_duration(value: &str, sample_rate: u32) -> Result<u64, Failure> {
@@ -1566,7 +1821,8 @@ fn failure_report(
 
 #[cfg(test)]
 mod tests {
-    use super::parse_minimum_duration;
+    use super::{analyze_internal_buffer, parse_minimum_duration};
+    use functone_core::{AudioBuffer, Q28_SCALE, Sample};
 
     #[test]
     fn minimum_duration_seconds_round_up_and_frame_counts_are_exact() {
@@ -1574,5 +1830,18 @@ mod tests {
         assert_eq!(parse_minimum_duration("48000f", 48_000).unwrap(), 48_000);
         assert!(parse_minimum_duration("-1s", 48_000).is_err());
         assert!(parse_minimum_duration("1", 48_000).is_err());
+    }
+
+    #[test]
+    fn internal_q4_28_analysis_keeps_values_above_pcm_range_unclamped() {
+        let audio =
+            AudioBuffer::from_channels(vec![vec![Sample::from_raw(Q28_SCALE as i32 * 2); 4]])
+                .unwrap();
+        let report = analyze_internal_buffer(&audio, 48_000, 0, 0..4, &[]).unwrap();
+        assert!(report.contains("\"analysis_domain\":\"internal_q4_28\""));
+        assert!(report.contains("\"maximum\":2"), "{report}");
+        assert!(report.contains("\"peak_dbfs\":6.0205999133"), "{report}");
+        assert!(report.contains("\"full_scale_count\":null"));
+        assert!(analyze_internal_buffer(&audio, 48_000, 0, 0..4, &["--loudness".into()]).is_err());
     }
 }
