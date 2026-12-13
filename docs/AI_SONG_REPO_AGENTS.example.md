@@ -2,10 +2,18 @@
 
 - Use Functone's installed `functone` CLI and `docs/AI_QUICKSTART.md` as the
   authoring interface; this is a song repository, not the Functone engine.
+- Begin with `functone capabilities --json` and `functone examples list --json`.
+  Copy a suitable complete Project with `examples show ID`; query only the
+  needed Operation/Preset details and partial Schema instead of loading every
+  catalog entry or the entire Project Schema.
 - Preserve existing Projects and assets. Make edits in a copy or a new branch,
   and never replace a source asset with a rendered WAV.
 - Run `functone validate`, then render and inspect the WAV with
   `functone info --stats --json` before calling a change complete.
+- Check `functone limits --json` and keep the Project within the selected
+  Resource Profile. Use `render --range START:END --preview` for iteration;
+  Preview resets composition Effect history, while Exact Range renders the
+  full Project and crops it.
 - Keep Projects, licensed source assets, and useful render notes under version
   control. Avoid committing temporary preview files or large WAVs unless they
   are intentional deliverables.

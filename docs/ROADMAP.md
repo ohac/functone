@@ -477,7 +477,7 @@ Preview boundary as documented by the CLI.
 | AI0 | Bootstrap, CLI inventory, AI authoring guides and baseline trial | S | Complete |
 | AI1a | Operation and Preset Discovery for the implemented Early CLI subset | M | Complete |
 | AI1b | Project Format Discovery and bounded schema/examples | M | Complete |
-| AI1c | Authoring Integration | S | Planned |
+| AI1c | Authoring Integration | S | Complete |
 | AI2 | Structured validation: stable diagnostic code/pointer/details, resource diagnostics and render summary | M | Planned |
 | AI3 | Project inspection and semantic editing, batch edits and safe saving | M–L | Planned |
 | AI4 | Audio analysis regions, existing spectrum access and stem export | L | Planned |
@@ -492,13 +492,19 @@ discovery and bounded schema/examples are AI1b; AI1b now exposes compact
 Capabilities, offline Draft 2020-12 schemas for Project/Graph/Sequence, and
 eight embedded renderable Project examples. The schema is an authoring aid for
 the bounded Early CLI subset; validate remains authoritative for semantics and
-Preflight. Focused authoring integration is AI1c. Diagnostic codes, JSON Pointers and detailed resource
-reports belong to AI2; safe semantic inspection/editing belongs to AI3;
-region analysis and stems to AI4; voice reuse/persistent cache and improved
-range rendering to AI5; and a local stdio adapter plus manifests/delivery to
-AI6. AI0's one-run Preview/full timing is a usability observation, not a
-performance claim. This order remains the approved plan; AI0 does not start
-implementation of any later stage.
+Preflight. AI1c completed a Discovery-driven 16-bar composition and verified
+all 19 Operation and 198 Preset examples against the supported Project
+Schema. It found the full Project Schema unnecessary for normal authoring;
+Example-first discovery with selective Descriptors and partial Schemas kept
+the workflow focused. See [`examples/ai1c_trials`](../examples/ai1c_trials/README.md)
+for the Project, validation iterations, measurements and AI0 comparison.
+Diagnostic codes, JSON Pointers and detailed Resource reports belong to AI2;
+safe semantic inspection/editing belongs to AI3; region analysis and stems to
+AI4; voice reuse/persistent cache and improved range rendering to AI5; and a
+local stdio adapter plus manifests/delivery to AI6. AI0 and AI1c timings are
+single-project observations, not performance comparisons. AI1 is complete;
+AI2 remains the next approved stage and has not started. This does not advance
+deferred H.3g/H.3/M5.1 work.
 
 AI1a deliberately keeps the operation descriptors in the CLI crate: there is
 not yet a shared Runtime/Project Operation Registry. Preset IDs are still

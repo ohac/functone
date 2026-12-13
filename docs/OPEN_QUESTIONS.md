@@ -9,7 +9,8 @@ Composition, DSP Suite D1–D2, D3 preset integration, E4a Help/Info/Validate/
 preflight, E4b configurable Resource Profiles, E4c init/preset preview/WAV
 stats, MP1–MP4 Music Production, and MP5 Rendering Efficiency/Range Preview
 are complete. AI0, AI1a Operation/Preset Discovery, and AI1b Project Format
-Discovery are complete. AI1c and AI2–AI6 remain future work.
+Discovery are complete. AI1c Authoring Integration is complete; AI2–AI6 remain
+future work.
 Completion of
 H.3g/H.3/M5.1 is not a gate. The older
 H/M5 questions below are retained as deferred design and implementation work,
@@ -25,12 +26,14 @@ AI0 baseline findings and AI1a follow-up:
   preflight every descriptor example and therefore check concrete examples,
   not every possible field constraint. AI1b adds capabilities, an offline
   Draft 2020-12 schema for the Early CLI subset, and embedded complete examples;
-  AI1c owns integrated authoring trials and polish.
+  AI1c's integrated authoring trial is complete and recorded below.
 - `schema project|graph|sequence` is intentionally an authoring aid rather than
   a complete M5.1 Schema. Schema structure does not resolve IDs, validate
   topology/contextual bindings/assets, or establish Preflight/Render success.
   The three Early CLI read paths accept different subsets, so `validate` remains
-  the final authority. AI1c may assess gaps from an integrated authoring trial.
+  the final authority. AI1c's integrated trial is recorded below; its current
+  boundary remains a deliberate limitation rather than an unresolved AI1c
+  blocker.
 - `examples list --json` exposes eight embedded, self-contained Projects.
   Example metadata lists the Operations used and the profile expectation; all
   examples are validated/rendered in AI1b tests. Sample/Asset example discovery
@@ -53,6 +56,29 @@ AI0 baseline findings and AI1a follow-up:
   AI5; these timings are not a performance comparison.
 - There is no manifest/artifact lifecycle or AI adapter; these are AI6.
   The current project-to-WAV workflow is already usable for short compositions.
+
+AI1c Discovery-driven authoring trial:
+- `examples/ai1c_trials/frequency_of_blue.json` is a new 16-bar jazz-funk
+  composition. The CLI supplied useful Examples and filtered Preset discovery;
+  retrieving every descriptor or the full Project Schema up front was
+  unnecessary. The complete Project Schema was 56,865 bytes and the Graph
+  Schema 51,608 bytes in the tested CLI build.
+- `validate --json` exposed invalid logical IDs and standard-profile resource
+  overruns clearly enough for manual correction. One four-renderer draft
+  exceeded intermediate-channel-frame limits; combining the Sine lead within
+  the piano Voice Graph brought the final three-renderer project under
+  standard. Its Voice Graph node-frame and intermediate channel-frame usage
+  are close to the current standard limits; AI2 should improve the diagnostics
+  and AI3 should make localized shared-Sequence edits safer.
+- Independent Draft 2020-12 validation passed for all 19 Operation and 198
+  Preset example nodes when embedded in complete Project shapes, as well as
+  the new Project and public complete Projects. Existing Preflight tests
+  independently cover semantic acceptance of the 217 fragments. This does
+  not establish semantic correctness from Schema conformance alone.
+- The trial used the current agent with limited sources, not an independent
+  AI session, and did not include audio playback. Recorded one-run timings are
+  not performance evidence. Region analysis, Cache and artifact manifests
+  remain AI4, AI5 and AI6 work respectively.
 
 Early CLI choices to revisit only when feature use requires them:
 - The bounded `EarlyGraphProject` projection versus a complete Project Root

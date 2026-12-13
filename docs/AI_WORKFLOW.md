@@ -6,19 +6,25 @@ documents only when a field or contract is unclear.
 
 ## 1. Explore, then plan
 
-1. Run `functone capabilities --json` for the short implemented-feature
-   inventory. Then use `functone schema list --json` and
-   `functone examples list --json` to discover supported Project shapes and
-   complete examples. `functone operations list --json` and
-   `functone presets list --kind gm --search piano --json` discover sounds (or
-   omit filters to list all 198 presets).
-2. Inspect likely choices with `functone operations info ID --json` and
-   `functone presets info ID --json`, then audition them using
-   `functone presets preview ID`.
-3. Choose tempo, form, harmony, parts and approximate density before emitting
+1. Run `functone capabilities --json` for the compact implemented-feature
+   inventory, then use `functone examples list --json` to find a complete
+   Project close to the intended arrangement. Fetch one with
+   `functone examples show ID`. Do not load every Schema or Operation
+   Descriptor at the start.
+2. Search likely sounds with a narrow filter, such as
+   `functone presets list --kind gm --search electric --json`. Inspect only
+   selected records with `presets info ID --json`; use `operations info ID
+   --json` when a Parameter or Binding is unclear. Preview a likely sound
+   with `functone presets preview ID` when useful.
+3. Retrieve `schema sequence` or `schema graph` only for an unresolved shape
+   question. Use `schema project` when the complete supported structure is
+   needed. Schemas are structural guidance; `validate` remains the semantic
+   and Resource Preflight authority. Check `functone limits --json` before
+   choosing arrangement density.
+4. Choose tempo, form, harmony, parts and approximate density before emitting
    JSON. Keep sample rate at the usual 48 kHz unless the Project needs another
    supported rate.
-4. Use `functone init` or `functone examples show minimal` to produce a
+5. Use `functone init` or `functone examples show minimal` to produce a
    known-valid baseline in a new directory. Use another discovered example as
    a complete shape reference. When redirecting `examples show`, choose a new
    filename so the shell does not replace an existing file.
@@ -29,13 +35,11 @@ A Project has rational beat-positioned Sequences, Graphs, and Sequence
 Renderer nodes. Notes carry pitch, duration, gate and amplitude. Sequence
 Instances reuse phrases and can repeat them. Voice Graphs connect an
 instrument/source to NoteFields such as frequency, velocity/amplitude, gate
-frames or GM percussion note number. For literal JSON shapes, refer to
-`examples/early_cli/multi_part_project.json`,
-`examples/early_cli/mp4b_stereo_drum_kit.json`, and the corresponding sections
-of `PROJECT_FORMAT.md`. Retrieve the offline Draft 2020-12 structural schema
-with `functone schema project` (or `graph` / `sequence`). Schemas cover only
-the Early CLI subset. `validate` remains responsible for references, Graph
-topology, Binding context, Asset contents, Preflight and Resource limits.
+frames or GM percussion note number. Use a CLI Example as the literal JSON
+shape reference; fetch a partial schema only if that Example leaves a
+structural question unanswered. Schemas cover only the Early CLI subset.
+`validate` remains responsible for references, Graph topology, Binding
+context, Asset contents, Preflight and Resource limits.
 
 Explore a preset before deciding how to construct a Voice. Use known one-based
 GM program IDs (`gm:001`–`gm:128`) or GM drum note numbers (`drum:035`–`drum:081`)

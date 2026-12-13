@@ -8,27 +8,40 @@ rendering. Audio is written as PCM24 by default; PCM16 is also available.
 ## Start with the installed CLI
 
 ```sh
-functone --help
 functone capabilities --json
-functone schema list --json
 functone examples list --json
-functone operations list --json
-functone presets list --kind gm --search piano --json
-functone limits --json
-functone examples show minimal > new-project.json
-functone validate new-project.json
-functone render new-project.json --stats
+functone examples show arrangement > new-project.json
+functone validate new-project.json --json
+functone render new-project.json --stats -o new-project.wav
 functone info new-project.wav --stats --json
 ```
 
-`capabilities` is the compact inventory. Schema files are embedded in the CLI
-and work offline: `functone schema project > project.schema.json` prints a
-standard Draft 2020-12 Schema. The schemas describe the supported Early CLI
-subset, not the full M5.1 Project Format. A Schema match does not resolve
-references, run Preflight, or guarantee a successful Render; always run
-`validate`. `examples show ID` prints a complete JSON Project. Use a new
-destination with shell redirection because the shell may overwrite an existing
-file before Functone runs.
+`capabilities` is the compact inventory. Start from a complete Example and
+inspect only the operations and presets needed for the piece:
+
+```sh
+functone operations info reverb --json
+functone presets list --kind gm --search electric --json
+functone presets info gm:005 --json
+functone limits --json
+```
+
+Do not load every descriptor or every Schema by default. Retrieve a relevant
+part when an Example does not answer a structural question:
+
+```sh
+functone schema list --json
+functone schema sequence
+# Retrieve the full supported Project shape only when needed.
+functone schema project
+```
+
+Schema files are embedded in the CLI and work offline. They describe the
+supported Early CLI subset, not the full M5.1 Project Format. A Schema match
+does not resolve references, run Preflight, or guarantee a successful Render;
+always run `validate`. `examples show ID` prints a complete JSON Project. Use
+a new destination with shell redirection because the shell may overwrite an
+existing file before Functone runs.
 
 Example IDs include `minimal`, `melody`, `polyphonic`, `arrangement`,
 `percussion`, `effects`, `tempo`, and `afterglow`.
@@ -89,6 +102,10 @@ For a fast excerpt audition:
 functone render --range 8s:12s --preview -o preview.wav
 functone info preview.wav --stats --json
 ```
+
+For a Discovery-first authoring loop and the AI1c trial observations, see
+[`AI_WORKFLOW.md`](AI_WORKFLOW.md) and the
+[`AI1c trial record`](../examples/ai1c_trials/README.md).
 
 Preview skips Notes that do not overlap the range and crops output. It starts
 composition Effects with empty history at the range boundary, so it may differ

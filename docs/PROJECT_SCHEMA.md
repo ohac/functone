@@ -53,3 +53,13 @@ the 32-bar Jazz fixture is
 `4f84198c26700403da0e654e787327372d0ff4968e82f800ed06a25fe0b47fb3`, and the
 Afterglow trial is
 `dfc3a6a3c0a58f2548eca11e4f2f06e4fcb2c1f3e47249a07fe5c061d01ca600`.
+
+AI1c reused the same independent Validator and unchanged Project Schema. It
+accepted the new `examples/ai1c_trials/frequency_of_blue.json`, all eight
+CLI-discovered complete Projects, Afterglow and the 32-bar Jazz fixture. It
+also accepted 217 complete Project wrappers containing, one at a time, every
+AI1a Operation example (19) and Preset example (198). Existing AI1a Rust tests
+separately send those node fragments through actual Early CLI Preflight. This
+adds structural coverage without treating a fragment as a complete Project
+or conflating Schema with semantic validation. AI1b's existing negative tests
+and metaschema checks were reused; AI1c did not alter the Schema or Reader.
