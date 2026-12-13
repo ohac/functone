@@ -47,6 +47,21 @@ into the input file. References are direct inbound edges only. Use the pointer
 for the current file version; it is not a persistent object ID. Unknown or
 ambiguous selectors fail explicitly. The Project is never rewritten.
 
+To inspect an intermediate Audio signal, discover its top-level Node ID and
+Operation ID first, then render the Node Output into a new WAV and analyze that
+artifact:
+
+```sh
+functone project inspect examples/ai1c_trials/frequency_of_blue.json --graph main --json
+functone render examples/ai1c_trials/frequency_of_blue.json --graph main --node piano --port audio -o piano-node.wav --stats --json
+functone analyze piano-node.wav --spectral --spectral-features --loudness --true-peak --json
+```
+
+Node Output preserves the original DAG's required upstream dependencies; it is
+not Solo Render or Source Separation. It does not include downstream effects.
+Use `--range START:END` for an exact full-render-then-crop interval. Preview is
+unsupported for Node Outputs. Current top-level audio ports use ID `audio`.
+
 For supported musical changes, use a versioned semantic Edit Request and
 write to a new Project path. Definition edits affect every Instance that uses
 the selected Sequence; inspect direct references first. Run dry-run before
@@ -277,6 +292,8 @@ Operation/Preset Discovery record, and do not invent a Pointer.
   resource limits, baseline regressions and observed report sizes/timings.
 - [`AI4B1_COMPLETION.md`](AI4B1_COMPLETION.md): spectral analysis contract,
   FFT resource bounds, test results and baseline measurements.
+- [`AI4C1_COMPLETION.md`](AI4C1_COMPLETION.md): DAG Node Output selection,
+  dependency semantics, resource handling, and render verification.
 
 The short [song-repository AGENTS.md example](AI_SONG_REPO_AGENTS.example.md)
 is for a music project repository. It is not the development instructions for

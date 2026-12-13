@@ -14,6 +14,8 @@ M4.4's normative filter and dynamics equations are in [DSP_M4_4.md](docs/DSP_M4_
 M4.5's analysis definitions and resource limits are in [DSP_M4_5.md](docs/DSP_M4_5.md).
 AI4b.3 Loudness and True Peak scope and measurements are recorded in
 [AI4B3_COMPLETION.md](docs/AI4B3_COMPLETION.md).
+AI4c.1's bounded DAG Node Output Render contract and verification are recorded
+in [AI4C1_COMPLETION.md](docs/AI4C1_COMPLETION.md).
 
 License intent: MIT. Copyright holder/year must be confirmed before public release.
 

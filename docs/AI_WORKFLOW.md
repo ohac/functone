@@ -154,6 +154,29 @@ channel layout for comparisons. Loudness is not RMS; these observations alone
 do not establish a mix defect, clipping event, or preferred normalization
 target. See [`AI4B3_COMPLETION.md`](AI4B3_COMPLETION.md).
 
+## Observe an existing DAG signal
+
+Use `project inspect FILE --graph ID --json` to discover top-level Nodes and
+their Operation IDs. Render one Audio Output to a new WAV, then pass that WAV
+to the existing analysis CLI:
+
+```sh
+functone project inspect examples/ai1c_trials/frequency_of_blue.json --graph main --json
+functone render examples/ai1c_trials/frequency_of_blue.json --graph main --node piano --port audio -o piano-node.wav --stats --json
+functone analyze piano-node.wav --spectral --spectral-features --loudness --true-peak --json
+```
+
+The selected Node is evaluated as a Root with its upstream DAG dependencies.
+It is not Solo Render, Source Separation, or a fixed Track. Downstream effects
+are not included. The bounded Early CLI currently exposes top-level Primitive,
+Sequence Renderer, and Sample Renderer Audio Outputs as port `audio`; use the
+IDs returned by Inspection. `--preview` is unsupported. Exact `--range` fully
+renders that Node Output and crops the requested half-open Frame range. WAV
+statistics describe the quantized file; the Render Report's internal Q4.28
+peak and PCM rail-overrun count describe the signal before encoding. These
+values do not establish a mix defect or prior DSP saturation. See
+[`AI4C1_COMPLETION.md`](AI4C1_COMPLETION.md) for scope and limitations.
+
 Edit a small number of notes, levels, pan positions or effect parameters at a
 time. Use `functone render --range START:END --preview -o preview.wav` for a
 quick region check. Preview is intentionally not guaranteed bit-identical to

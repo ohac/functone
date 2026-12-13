@@ -2,9 +2,7 @@
 
 use crate::resource_limits::ResourceLimits;
 use crate::sample_assets::{ResolvedAsset, resolve_assets};
-use functone_core::{
-    FrameCount, FramePosition, PcmFormat, PositionedAudio, Sample, SampleRate, encode_wav,
-};
+use functone_core::{FrameCount, FramePosition, PcmFormat, PositionedAudio, Sample, SampleRate};
 use functone_dsp::{
     AudioGraph, AudioOp, ControlPoint, ControlSignal, Envelope, GraphError, HarmonicStackSpec,
     Interpolation, Reproducibility, SamplerInterpolation, SamplerLoop, SamplerRange, SamplerSpec,
@@ -55,6 +53,7 @@ pub(crate) struct SequenceRenderOptions {
     pub(crate) format: PcmFormat,
     pub(crate) prepared_samples: Option<PreparedSamples>,
     pub(crate) preview_range: Option<FrameRange>,
+    pub(crate) node_output: Option<(String, String)>,
 }
 
 impl FrameRange {
@@ -175,6 +174,51 @@ pub(crate) fn validate_project_and_samples(
     output_name: &str,
     limits: &ResourceLimits,
 ) -> Result<(PreflightSummary, PreparedSamples), String> {
+    validate_project_selection_and_samples(
+        input,
+        project_path,
+        graph_name,
+        output_name,
+        None,
+        limits,
+    )
+}
+
+pub(crate) fn validate_node_output_and_samples(
+    input: &[u8],
+    project_path: &str,
+    graph_name: &str,
+    output_name: &str,
+    node_name: &str,
+    port_name: &str,
+    limits: &ResourceLimits,
+) -> Result<(PreflightSummary, PreparedSamples), String> {
+    if port_name != "audio" {
+        return Err(format!(
+            "Node Output Port `{port_name}` is unavailable or not Audio"
+        ));
+    }
+    let node_id: NodeId = node_name
+        .parse()
+        .map_err(|error| format!("invalid Node ID `{node_name}`: {error}"))?;
+    validate_project_selection_and_samples(
+        input,
+        project_path,
+        graph_name,
+        output_name,
+        Some(node_id),
+        limits,
+    )
+}
+
+fn validate_project_selection_and_samples(
+    input: &[u8],
+    project_path: &str,
+    graph_name: &str,
+    output_name: &str,
+    selected_node: Option<NodeId>,
+    limits: &ResourceLimits,
+) -> Result<(PreflightSummary, PreparedSamples), String> {
     let project = read_early_sequence_composition_project(
         input,
         JsonLimits::default(),
@@ -182,6 +226,18 @@ pub(crate) fn validate_project_and_samples(
         output_name,
     )
     .map_err(|error| format!("cannot read Sequence Project: {error}"))?;
+    if let Some(node_id) = &selected_node {
+        let definition = project
+            .graph
+            .nodes
+            .get(node_id)
+            .ok_or_else(|| format!("Graph `{graph_name}` has no Node `{node_id}`"))?;
+        if matches!(definition, NodeDefinition::GraphInstance(_)) {
+            return Err(format!(
+                "Node `{node_id}` is unsupported in the Early CLI composition subset"
+            ));
+        }
+    }
     let rate = SampleRate::new(project.settings.sample_rate)
         .ok_or_else(|| "settings.sample_rate must be positive".to_owned())?;
     let tuning = lower_tuning(&project.tuning)?;
@@ -373,8 +429,13 @@ pub(crate) fn validate_project_and_samples(
             limits.renderer_output_frames_sum
         ));
     }
-    let composition =
-        preflight_composition_graph_dimensions(&project, &part_dimensions, rate, limits)?;
+    let composition = preflight_composition_graph_dimensions(
+        &project,
+        &part_dimensions,
+        rate,
+        limits,
+        selected_node.as_ref(),
+    )?;
     let total_intermediate = composition
         .intermediate_channel_frames
         .checked_add(samples.decoded_channel_frames)
@@ -422,11 +483,12 @@ pub(crate) fn render_project(
     output_name: &str,
     limits: &ResourceLimits,
     options: SequenceRenderOptions,
-) -> Result<Vec<u8>, String> {
+) -> Result<(std::sync::Arc<PositionedAudio>, SampleRate), String> {
     let SequenceRenderOptions {
         format,
         prepared_samples,
         preview_range,
+        node_output,
     } = options;
     let project = read_early_sequence_composition_project(
         input,
@@ -728,7 +790,13 @@ pub(crate) fn render_project(
         }
         rendered_parts.insert(renderer_id.clone(), std::sync::Arc::new(padded));
     }
-    let rendered = lower_composition_graph(&project, rendered_parts, rate, limits)?;
+    let rendered = lower_composition_graph(
+        &project,
+        rendered_parts,
+        rate,
+        limits,
+        node_output.as_ref().map(|(node, _)| node.as_str()),
+    )?;
     if rendered.start() != FramePosition::new(0) {
         return Err("composed Project output must begin at frame zero".into());
     }
@@ -740,8 +808,8 @@ pub(crate) fn render_project(
     {
         return Err("composed output exceeds Early CLI resource limits".into());
     }
-    encode_wav(rendered.buffer(), rate, format)
-        .map_err(|error| format!("WAV encoding failed: {error:?}"))
+    let _ = format;
+    Ok((rendered, rate))
 }
 
 fn instance_swing_context(
@@ -1820,6 +1888,7 @@ fn lower_composition_graph(
     parts: std::collections::BTreeMap<NodeId, std::sync::Arc<PositionedAudio>>,
     rate: SampleRate,
     limits: &ResourceLimits,
+    selected_node: Option<&str>,
 ) -> Result<std::sync::Arc<PositionedAudio>, String> {
     let mut runtime = AudioGraph::default();
     let ids = project
@@ -1904,7 +1973,7 @@ fn lower_composition_graph(
             (id.clone(), (start, end, audio.buffer().channel_count()))
         })
         .collect();
-    preflight_composition_graph_dimensions(project, &part_dimensions, rate, limits)?;
+    preflight_composition_graph_dimensions(project, &part_dimensions, rate, limits, None)?;
     for (node_id, definition) in &project.graph.nodes {
         let NodeDefinition::Primitive(_) = definition else {
             continue;
@@ -1936,16 +2005,48 @@ fn lower_composition_graph(
                 })?;
         }
     }
-    let output = project
-        .graph
-        .outputs
-        .get(&project.output_id)
-        .ok_or("selected Graph Output disappeared")?;
-    let Some(SignalBinding::NodeOutput(source)) = output.source.as_ref() else {
-        return Err("Graph Output must reference a Node Output".into());
+    let (node, port) = if let Some(node_name) = selected_node {
+        let node: NodeId = node_name
+            .parse()
+            .map_err(|e| format!("invalid Node ID: {e}"))?;
+        if !project.graph.nodes.contains_key(&node) {
+            return Err(format!(
+                "Graph `{}` has no Node `{node_name}`",
+                project.graph_id
+            ));
+        }
+        let port = project
+            .graph
+            .nodes
+            .get(&node)
+            .and_then(|definition| match definition {
+                NodeDefinition::SequenceRenderer(_)
+                | NodeDefinition::SampleRenderer(_)
+                | NodeDefinition::Primitive(_) => Some("audio"),
+                NodeDefinition::GraphInstance(_) => None,
+            })
+            .ok_or_else(|| {
+                format!("Node `{node_name}` is unsupported in the Early CLI composition subset")
+            })?;
+        (node, port.to_owned())
+    } else {
+        let output = project
+            .graph
+            .outputs
+            .get(&project.output_id)
+            .ok_or("selected Graph Output disappeared")?;
+        let Some(SignalBinding::NodeOutput(source)) = output.source.as_ref() else {
+            return Err("Graph Output must reference a Node Output".into());
+        };
+        (source.node.clone(), source.port.to_string())
     };
+    if port != "audio" {
+        return Err(format!(
+            "Node Output Port `{port}` is unavailable or not Audio"
+        ));
+    }
     runtime
-        .render((ids[&source.node], 0))
+        .render((ids[&node], 0))
         .map_err(|error| format!("composed Graph render failed: {error:?}"))
 }
 
@@ -1978,6 +2079,7 @@ fn preflight_composition_graph_dimensions(
     part_dimensions: &std::collections::BTreeMap<NodeId, (i64, i64, usize)>,
     rate: SampleRate,
     limits: &ResourceLimits,
+    selected_node: Option<&NodeId>,
 ) -> Result<CompositionEstimate, String> {
     let mut dimensions = std::collections::BTreeMap::<NodeId, (i64, i64, usize)>::new();
     let mut accounted_samples = 0_u64;
@@ -2176,19 +2278,29 @@ fn preflight_composition_graph_dimensions(
             return Err("composed Graph contains a cycle or unresolved connection".into());
         }
     }
-    let output = project
-        .graph
-        .outputs
-        .get(&project.output_id)
-        .ok_or("selected output is missing")?;
-    let Some(SignalBinding::NodeOutput(source)) = output.source.as_ref() else {
-        return Err("selected Graph Output must use a node_output binding".into());
+    let target_node = if let Some(node_id) = selected_node {
+        node_id.clone()
+    } else {
+        let output = project
+            .graph
+            .outputs
+            .get(&project.output_id)
+            .ok_or("selected output is missing")?;
+        let Some(SignalBinding::NodeOutput(source)) = output.source.as_ref() else {
+            return Err("selected Graph Output must use a node_output binding".into());
+        };
+        if source.port.as_str() != "audio" {
+            return Err("selected Graph Output must be audio".into());
+        }
+        source.node.clone()
     };
     let (start, end, channels) = *dimensions
-        .get(&source.node)
-        .ok_or("selected Graph Output references unresolved Node")?;
-    if source.port.as_str() != "audio" || start != 0 {
-        return Err("selected Graph Output must be audio and begin at frame zero".into());
+        .get(&target_node)
+        .ok_or_else(|| format!("selected Audio Node `{target_node}` is unresolved"))?;
+    if start != 0 {
+        return Err(format!(
+            "selected Audio Node `{target_node}` does not begin at frame zero"
+        ));
     }
     let frames =
         u64::try_from(end as i128 - start as i128).map_err(|_| "output frame range overflow")?;

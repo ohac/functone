@@ -2163,3 +2163,27 @@
 - Opt-in report sections preserve Analysis Report v1 when the new flags are
   absent. Resource work is bounded before analysis; requests are rejected
   rather than silently changing rates, channels, or temporal output density.
+
+## AI4c.1 — observe one existing DAG Audio Output
+
+- Add one Node/Port selection to the native render CLI, using Project Graph,
+  Node, and Output Port IDs. Resolve those IDs through the bounded Project
+  reader/lowering path and use the existing Runtime graph root evaluation.
+  Do not add a durable Project Output, fixed Track model, Solo mode, or Runtime
+  numeric ID to the public interface.
+- Keep upstream Audio, Control, Sidechain, and shared-node dependencies in
+  the selected root's evaluation. The selected output is the signal of that
+  node in the existing DAG, not an isolated source or an estimate of mix
+  contribution. Downstream nodes are not evaluated into the selected signal.
+- Retain the selected node's native sample rate, channels, frame extent and
+  supported frame-zero origin. Use the existing PCM16/PCM24 encoder. Report
+  internal Q4.28 peak and pre-clamp PCM-rail excess count separately from
+  encoded-WAV statistics.
+- Keep the current composition Preflight's full resource accounting, even
+  though source preparation may materialize configured renderers not needed
+  by a particular root. Do not under-report work or bypass Resource Profile
+  guards to obtain a partial signal.
+- Exact Range is a full Node render followed by a checked half-open crop.
+  Preview is rejected for Node Output until its effect-history and time-origin
+  semantics can be guaranteed. Multi-output work sharing and Stem
+  reconstruction semantics remain AI4c.2 decisions.

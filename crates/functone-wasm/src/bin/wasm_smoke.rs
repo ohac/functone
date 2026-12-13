@@ -49,6 +49,7 @@ fn main() {
     assert_eq!(audio.channel(0).unwrap()[0], Sample::ONE);
     assert_eq!(audio.frame_count(), 8);
     let input = AudioBuffer::from_channels(vec![vec![Sample::ONE, Sample::NEG_ONE]]).unwrap();
+    let expected_input = input.clone();
     assert_eq!(gain(&input, Sample::ONE).unwrap(), input);
     assert_eq!(
         reverse(&input).unwrap().channel(0).unwrap(),
@@ -71,6 +72,9 @@ fn main() {
         graph.effective_reproducibility((2, 0)),
         Ok(Reproducibility::Exact)
     );
+    let node_output = graph.render((2, 0)).unwrap();
+    assert_eq!(node_output.start().get(), -2);
+    assert_eq!(node_output.buffer(), &expected_input);
 }
 
 fn verify_portable_loudness_true_peak() {

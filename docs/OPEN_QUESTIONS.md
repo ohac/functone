@@ -12,8 +12,9 @@ are complete. AI0, AI1a Operation/Preset Discovery, and AI1b Project Format
 Discovery are complete. AI1c Authoring Integration and AI2a–AI2c are complete.
 AI3a Project Structure Inspection, AI3b Musical Timeline Inspection, AI3c
 Semantic Project Editing, and AI3d Editing Integration are complete. AI4a
-Time-domain WAV Analysis and AI4b.1–AI4b.3 analysis are complete; AI4c, AI4d
-and AI5–AI6 remain future work.
+Time-domain WAV Analysis and AI4b.1–AI4b.3 analysis are complete. AI4c.1
+DAG Node Output Render is complete; AI4c.2–AI4c.3, AI4d, and AI5–AI6 remain
+future work.
 Completion of
 H.3g/H.3/M5.1 is not a gate. The older
 H/M5 questions below are retained as deferred design and implementation work,
@@ -453,10 +454,13 @@ AI4a provides bounded time-domain measures and AI4b.1 adds opt-in average
 one-sided FFT bin Power, fixed frequency bands and local Peaks for standalone
 PCM16/PCM24 WAV. AI4b.2 adds average-spectrum descriptors and bounded temporal
 power/Flux summaries. None maps WAV frames to Project frames or judges musical
-quality. Loudness/True Peak is implemented in AI4b.3; Stems and analysis
-caching remain planned in AI4c–AI4d. AI4c must observe Audio
-Outputs in the existing DAG rather than assume a fixed Track model; Pre-effect,
-Post-effect, Node Tap, Solo Render and Mix Contribution are distinct meanings.
-Nonlinear effects and fixed-point/PCM quantization mean that Stem sums are not
-guaranteed to reproduce a Final Output. Solo Render scope remains an AI4c
-design decision.
+quality. Loudness/True Peak is implemented in AI4b.3. AI4c.1 can render one
+top-level Audio Node Output by its Project Graph/Node/Port IDs. It evaluates
+the selected DAG Root with its upstream dependencies and is not Solo Render.
+The bounded Sequence path still materializes all configured Sequence/Sample
+sources before Root evaluation. AI4c.2 must define multi-output execution,
+shared dependency handling, and Stem semantics; AI4c.3 adds Manifest and
+analysis integration. Pre-effect, Post-effect, Node Tap, Solo Render and Mix
+Contribution remain distinct meanings. Nonlinear effects and fixed-point/PCM
+quantization mean that Stem sums are not guaranteed to reproduce a Final
+Output. Details are in [`AI4C1_COMPLETION.md`](AI4C1_COMPLETION.md).

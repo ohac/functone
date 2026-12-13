@@ -115,6 +115,8 @@ type ParsedProjectOptions = (
     bool,
     Option<String>,
     bool,
+    Option<String>,
+    Option<String>,
 );
 
 fn limits_for_profile(profile: ResourceProfile) -> ResourceLimits {
@@ -730,8 +732,13 @@ fn project_render_command(args: &[String], alias: bool) -> Result<(), String> {
     if rest.iter().any(|arg| arg == "--json") {
         return project_render_json_command(rest);
     }
-    let (input, graph, output_id, wav, limits, format, stats, _, range_spec, preview) =
+    let (input, graph, output_id, wav, limits, format, stats, _, range_spec, preview, node, port) =
         parse_project_options(rest)?;
+    if node.is_some() || port.is_some() {
+        return project_node_render_human(
+            input, graph, output_id, wav, limits, format, stats, range_spec, preview, node, port,
+        );
+    }
     if preview && range_spec.is_none() {
         return Err("--preview requires --range START:END".into());
     }
@@ -910,28 +917,305 @@ fn render_failure_json(message: &str, context: RenderFailureContext<'_>) {
     );
 }
 
+#[allow(clippy::too_many_arguments)]
+fn project_node_render_human(
+    input: PathBuf,
+    graph: String,
+    output_id: String,
+    wav: Option<PathBuf>,
+    limits: ResourceLimits,
+    format: PcmFormat,
+    stats: bool,
+    range_spec: Option<String>,
+    preview: bool,
+    node: Option<String>,
+    port: Option<String>,
+) -> Result<(), String> {
+    let wav = wav.ok_or("Node Output rendering requires an explicit -o WAV path")?;
+    let node = node.ok_or("Node Output selection requires --node ID")?;
+    let port = port.ok_or("Node Output selection requires --port ID")?;
+    if preview {
+        return Err("Node Output rendering does not support --preview".into());
+    }
+    reject_same_file(&input, &wav)?;
+    let file = fs::File::open(&input)
+        .map_err(|error| format!("cannot read Project `{}`: {error}", input.display()))?;
+    let bytes = project_render::read_bounded_project(
+        file,
+        functone_project::JsonLimits::default().max_input_bytes,
+        &input.to_string_lossy(),
+    )?;
+    let project_summary = inspect_early_project(&bytes, functone_project::JsonLimits::default())
+        .map_err(|error| format!("cannot inspect Project: {error}"))?;
+    let sample_rate = project_summary
+        .sample_rate
+        .ok_or("Project sample rate is unavailable")?;
+    let range = range_spec
+        .as_deref()
+        .map(|value| parse_frame_range(value, sample_rate))
+        .transpose()?;
+    let (rendered, _) = project_render::render_node_output(
+        &bytes,
+        input.to_string_lossy().as_ref(),
+        &graph,
+        &output_id,
+        project_render::NodeOutputSelection {
+            node_name: &node,
+            port_name: &port,
+        },
+        &limits,
+        format,
+        range,
+    )?;
+    output::write_atomic(&wav, &rendered)?;
+    let info =
+        inspect_wav(&rendered).map_err(|error| format!("invalid rendered WAV: {error:?}"))?;
+    println!(
+        "Rendered Node Output {graph}/{node}:{port} to {}: {} frames, {} channel(s), PCM{}",
+        wav.display(),
+        info.frames,
+        info.channels,
+        info.format.bits_per_sample()
+    );
+    if stats {
+        info_command(&[
+            "info".into(),
+            wav.to_string_lossy().into_owned(),
+            "--stats".into(),
+        ])?;
+    }
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn project_node_render_json(
+    input: PathBuf,
+    graph: String,
+    output_id: String,
+    wav: Option<PathBuf>,
+    limits: ResourceLimits,
+    format: PcmFormat,
+    stats: bool,
+    range_spec: Option<String>,
+    preview: bool,
+    node: Option<String>,
+    port: Option<String>,
+    started: Instant,
+) -> Result<(), String> {
+    let node = node.unwrap_or_default();
+    let port = port.unwrap_or_default();
+    let Some(wav) = wav else {
+        return node_render_failure(
+            "Node Output rendering requires an explicit -o WAV path",
+            &input,
+            &graph,
+            &node,
+            &port,
+            &limits,
+            started,
+            None,
+        );
+    };
+    let fail = |message: &str, source: Option<&[u8]>| {
+        node_render_failure(
+            message, &input, &graph, &node, &port, &limits, started, source,
+        )
+    };
+    if preview {
+        return fail("Node Output rendering does not support --preview", None);
+    }
+    if let Err(error) = reject_same_file(&input, &wav) {
+        return fail(&error, None);
+    }
+    let bytes = match fs::File::open(&input)
+        .map_err(|error| format!("cannot read Project `{}`: {error}", input.display()))
+        .and_then(|file| {
+            project_render::read_bounded_project(
+                file,
+                functone_project::JsonLimits::default().max_input_bytes,
+                &input.to_string_lossy(),
+            )
+        }) {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            return fail(
+                &format!("cannot read Project `{}`: {error}", input.display()),
+                None,
+            );
+        }
+    };
+    let project_summary =
+        match inspect_early_project(&bytes, functone_project::JsonLimits::default()) {
+            Ok(value) => value,
+            Err(error) => return fail(&format!("cannot inspect Project: {error}"), Some(&bytes)),
+        };
+    let Some(sample_rate) = project_summary.sample_rate else {
+        return fail("Project sample rate is unavailable", Some(&bytes));
+    };
+    let range = match range_spec
+        .as_deref()
+        .map(|value| parse_frame_range(value, sample_rate))
+        .transpose()
+    {
+        Ok(value) => value,
+        Err(error) => return fail(&error, Some(&bytes)),
+    };
+    let (rendered, node_summary) = match project_render::render_node_output(
+        &bytes,
+        input.to_string_lossy().as_ref(),
+        &graph,
+        &output_id,
+        project_render::NodeOutputSelection {
+            node_name: &node,
+            port_name: &port,
+        },
+        &limits,
+        format,
+        range,
+    ) {
+        Ok(value) => value,
+        Err(error) => return fail(&error, Some(&bytes)),
+    };
+    if let Err(error) = output::write_atomic(&wav, &rendered) {
+        return fail(&error, Some(&bytes));
+    }
+    let file_hash = match sha256_file(&wav) {
+        Ok(value) => value,
+        Err(error) => return fail(&error, Some(&bytes)),
+    };
+    let wav_info = match inspect_wav(&rendered) {
+        Ok(info) => info,
+        Err(error) => return fail(&format!("invalid rendered WAV: {error:?}"), Some(&bytes)),
+    };
+    let stats_json = if stats {
+        match stats_for_wav_bytes(&rendered, &wav) {
+            Ok((_, _, json)) => Some(json),
+            Err(error) => return fail(&error, Some(&bytes)),
+        }
+    } else {
+        None
+    };
+    let mode = if range.is_some() {
+        "exact_range"
+    } else {
+        "full"
+    };
+    let range_json = range.map_or_else(
+        || format!("{{\"requested\":null,\"start_frame\":0,\"end_frame\":{},\"frames\":{},\"full_render_then_crop\":false}}", node_summary.native_frames, node_summary.native_frames),
+        |resolved| format!("{{\"requested\":{},\"start_frame\":{},\"end_frame\":{},\"frames\":{},\"full_render_then_crop\":true}}", range_spec.as_deref().map_or_else(|| "null".to_owned(), json_string), resolved.start, resolved.end, resolved.end-resolved.start),
+    );
+    let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
+    let operation_json = node_summary
+        .operation_id
+        .as_deref()
+        .map_or_else(|| "null".to_owned(), json_string);
+    let node_json = format!(
+        "{{\"node_kind\":{},\"operation_id\":{},\"sample_rate\":{},\"channels\":{},\"native_frames\":{},\"start_frame\":{},\"end_frame\":{},\"time_origin_frame\":0,\"time_origin_known\":true,\"internal_sample_peak\":{:.10},\"pcm_out_of_range_count\":{},\"pcm_out_of_range_basis\":\"ties_to_even_encoded_integer_before rail clamp\"}}",
+        json_string(node_summary.node_kind),
+        operation_json,
+        node_summary.sample_rate,
+        node_summary.channels,
+        node_summary.native_frames,
+        node_summary.start_frame,
+        node_summary.end_frame,
+        node_summary.internal_sample_peak,
+        node_summary.pcm_out_of_range_count
+    );
+    println!(
+        "{{\"render_report_version\":1,\"status\":\"success\",\"input\":{{\"project\":{}}},\"selection\":{{\"kind\":\"node_output\",\"graph_id\":{},\"node_id\":{},\"port_id\":{},\"resource_profile\":{}}},\"node_output\":{},\"output\":{{\"path\":{},\"sample_rate\":{},\"channels\":{},\"frames\":{},\"duration_seconds\":{:.8},\"encoding\":{},\"sha256\":{}}},\"mode\":{},\"range\":{},\"resource_usage\":{},\"timing\":{{\"elapsed_ms\":{:.3},\"scope\":\"CLI render command; includes Project read, Preflight, render, WAV write, SHA-256 and optional statistics; excludes process and Nix launcher startup\"}},\"statistics\":{},\"constraints\":[\"Node Output is the original DAG signal with its required upstream dependencies; this is not Solo Render or Source Separation\",\"Node Output time origin is frame zero; downstream effects are excluded\"],\"diagnostics\":[]}}",
+        json_string(&input.to_string_lossy()),
+        json_string(&graph),
+        json_string(&node),
+        json_string(&port),
+        json_string(limits.profile.name()),
+        node_json,
+        json_string(&wav.to_string_lossy()),
+        wav_info.sample_rate.get(),
+        wav_info.channels,
+        wav_info.frames,
+        wav_info.frames as f64 / f64::from(wav_info.sample_rate.get()),
+        json_string(&format!("PCM{}", wav_info.format.bits_per_sample())),
+        json_string(&file_hash),
+        json_string(mode),
+        range_json,
+        node_summary.resource_usage_json,
+        elapsed_ms,
+        stats_json.unwrap_or_else(|| "null".into())
+    );
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn node_render_failure(
+    message: &str,
+    input: &Path,
+    graph: &str,
+    node: &str,
+    port: &str,
+    limits: &ResourceLimits,
+    started: Instant,
+    source: Option<&[u8]>,
+) -> Result<(), String> {
+    let failure = ValidationFailure::generic(message.to_owned());
+    let diagnostic = h1_diagnostic_json(
+        &failure.diagnostic,
+        message,
+        source.and_then(|bytes| std::str::from_utf8(bytes).ok()),
+    );
+    let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
+    println!(
+        "{{\"render_report_version\":1,\"status\":\"failed\",\"input\":{{\"project\":{}}},\"selection\":{{\"kind\":\"node_output\",\"graph_id\":{},\"node_id\":{},\"port_id\":{},\"resource_profile\":{}}},\"node_output\":null,\"output\":null,\"mode\":null,\"range\":null,\"resource_usage\":{},\"timing\":{{\"elapsed_ms\":{elapsed_ms:.3}}},\"statistics\":null,\"diagnostics\":[{}]}}",
+        json_string(&input.to_string_lossy()),
+        json_string(graph),
+        json_string(node),
+        json_string(port),
+        json_string(limits.profile.name()),
+        failed_resource_usage_json(message, limits),
+        diagnostic
+    );
+    Err(message.to_owned())
+}
+
 fn project_render_json_command(rest: &[String]) -> Result<(), String> {
     let started = Instant::now();
-    let (input, graph, output_id, wav, limits, format, stats, _json, range_spec, preview) =
-        match parse_project_options(rest) {
-            Ok(options) => options,
-            Err(error) => {
-                let limits = ResourceLimits::standard();
-                render_failure_json(
-                    &error,
-                    RenderFailureContext {
-                        input: None,
-                        graph: None,
-                        output: None,
-                        limits: &limits,
-                        started,
-                        source: None,
-                        diagnostic: None,
-                    },
-                );
-                return Err(error);
-            }
-        };
+    let (
+        input,
+        graph,
+        output_id,
+        wav,
+        limits,
+        format,
+        stats,
+        _json,
+        range_spec,
+        preview,
+        node,
+        port,
+    ) = match parse_project_options(rest) {
+        Ok(options) => options,
+        Err(error) => {
+            let limits = ResourceLimits::standard();
+            render_failure_json(
+                &error,
+                RenderFailureContext {
+                    input: None,
+                    graph: None,
+                    output: None,
+                    limits: &limits,
+                    started,
+                    source: None,
+                    diagnostic: None,
+                },
+            );
+            return Err(error);
+        }
+    };
+    if node.is_some() || port.is_some() {
+        return project_node_render_json(
+            input, graph, output_id, wav, limits, format, stats, range_spec, preview, node, port,
+            started,
+        );
+    }
     let fail = |message: &str, source: Option<&[u8]>| {
         render_failure_json(
             message,
@@ -1274,6 +1558,8 @@ fn parse_project_options(rest: &[String]) -> Result<ParsedProjectOptions, String
     let mut input = None;
     let mut graph = None;
     let mut output_id = None;
+    let mut node_id = None;
+    let mut port_id = None;
     let mut wav = None;
     let mut format = PcmFormat::Pcm24;
     let mut stats = false;
@@ -1286,7 +1572,8 @@ fn parse_project_options(rest: &[String]) -> Result<ParsedProjectOptions, String
     let mut i = 0;
     while i < rest.len() {
         match rest[i].as_str() {
-            "--graph" | "--output" | "-o" | "--output-file" | "--format" | "--range" => {
+            "--graph" | "--output" | "--node" | "--port" | "-o" | "--output-file" | "--format"
+            | "--range" => {
                 let key = rest[i].as_str();
                 let value = rest
                     .get(i + 1)
@@ -1294,6 +1581,8 @@ fn parse_project_options(rest: &[String]) -> Result<ParsedProjectOptions, String
                 match key {
                     "--graph" => graph = Some(value.clone()),
                     "--output" => output_id = Some(value.clone()),
+                    "--node" => node_id = Some(value.clone()),
+                    "--port" => port_id = Some(value.clone()),
                     "--format" => format = parse_pcm_format(value)?,
                     "--range" => {
                         if range.replace(value.clone()).is_some() {
@@ -1364,6 +1653,18 @@ fn parse_project_options(rest: &[String]) -> Result<ParsedProjectOptions, String
     for (key, value) in overrides {
         limits.set_override(&key, value)?;
     }
+    if node_id.is_some() != port_id.is_some() {
+        return Err("Node Output selection requires both --node ID and --port ID".into());
+    }
+    if node_id.is_some() && output_id.is_some() {
+        return Err("--node/--port and Graph Output --output are mutually exclusive".into());
+    }
+    if node_id.is_some() && wav.is_none() {
+        return Err("Node Output rendering requires an explicit -o WAV path".into());
+    }
+    if node_id.is_some() && preview {
+        return Err("Node Output rendering does not support --preview".into());
+    }
     Ok((
         input.unwrap_or_else(|| PathBuf::from(DEFAULT_PROJECT)),
         graph.unwrap_or_else(|| DEFAULT_GRAPH.to_owned()),
@@ -1375,6 +1676,8 @@ fn parse_project_options(rest: &[String]) -> Result<ParsedProjectOptions, String
         json,
         range,
         preview,
+        node_id,
+        port_id,
     ))
 }
 
@@ -2060,7 +2363,7 @@ fn print_help(command: &str) {
             "Project commands\nUsage: functone project <render|info|validate|inspect|references|timeline|edit> [FILE] [OPTIONS]\nDefaults: FILE=./functone.json, Graph=main, Output=audio. `info` reports counts and optional render preflight; `inspect` reads authored definitions without Preflight; `timeline` expands bounded Note occurrences without DSP; `edit` applies versioned semantic Edit Requests to a new output Project.\nExamples: functone project info --json; functone project inspect song.json --sequence melody --json; functone project references song.json --sequence melody --json; functone project timeline song.json --range 8s:12s --json; functone project edit song.json --edits changes.json --dry-run --json"
         }
         "project render" => {
-            "Render a selected Project Graph Output to WAV.\nUsage: functone project render [FILE] [--graph ID] [--output ID] [-o WAV] [--format pcm16|pcm24] [--stats] [--json] [--range START:END] [--preview] [--profile standard|large] [--limit KEY=VALUE]...\nDefaults: FILE=./functone.json, Graph=main, Output=audio, WAV=FILE with .wav extension (functone.wav when FILE is omitted), format=pcm24, Resource Profile=standard. --json emits a versioned Render Summary; --stats includes quantized WAV statistics. Range endpoints use exact decimal seconds (`45s:60s`) or frames (`2160000f:2880000f`); the interval is half-open and endpoints round ties-to-even. --range alone uses an Exact full-render-then-crop fallback. --preview skips non-overlapping Notes and crops Samples, but resets composition Effect history at the range boundary.\nExample: functone render song.json --range 45s:60s --preview --stats --json -o preview.wav"
+            "Render a selected Project Graph Output or top-level Audio Node Output to WAV.\nUsage: functone project render [FILE] [--graph ID] [--output ID | --node ID --port ID] [-o WAV] [--format pcm16|pcm24] [--stats] [--json] [--range START:END] [--preview] [--profile standard|large] [--limit KEY=VALUE]...\nDefaults: FILE=./functone.json, Graph=main, Output=audio, WAV=FILE with .wav extension (functone.wav when FILE is omitted), format=pcm24, Resource Profile=standard. Node Output requires --graph, both --node and --port, an explicit -o WAV path, and supports Audio Port `audio` only; it preserves the DAG's required upstream dependencies and is not Solo Render. Node Output does not support --preview. --json emits a versioned Render Summary; --stats includes quantized WAV statistics. Range endpoints use exact decimal seconds (`45s:60s`) or frames (`2160000f:2880000f`); the interval is half-open and endpoints round ties-to-even. --range alone uses an Exact full-render-then-crop fallback. --preview skips non-overlapping Notes and crops Samples, but resets composition Effect history at the range boundary.\nExample: functone render song.json --graph main --node piano --port audio -o piano.wav --stats --json"
         }
         "project info" => {
             "Inspect Project structure and, when selected, its preflight render plan.\nUsage: functone project info [FILE] [--graph ID] [--output ID] [--profile standard|large] [--limit KEY=VALUE]... [--json]\nDefault FILE=./functone.json and Resource Profile=standard. Without Graph/Output selection, reports whole-project structure. `--json` emits machine-readable JSON."

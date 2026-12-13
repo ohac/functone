@@ -64,6 +64,352 @@ fn paths() -> (PathBuf, PathBuf) {
     )
 }
 
+#[test]
+fn node_output_render_matches_graph_output_and_exact_range_is_pcm_slice() {
+    let (project, node_wav) = paths();
+    let final_wav = node_wav.with_extension("final.wav");
+    let range_wav = node_wav.with_extension("range.wav");
+    fs::write(&project, FIXTURE).unwrap();
+
+    let node = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args([
+            "render",
+            project.to_str().unwrap(),
+            "--graph",
+            "main",
+            "--node",
+            "tone",
+            "--port",
+            "audio",
+            "-o",
+            node_wav.to_str().unwrap(),
+            "--stats",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        node.status.success(),
+        "{}",
+        String::from_utf8_lossy(&node.stderr)
+    );
+    let report = String::from_utf8(node.stdout).unwrap();
+    assert!(report.contains("\"kind\":\"node_output\""), "{report}");
+    assert!(report.contains("\"node_id\":\"tone\""), "{report}");
+    assert!(report.contains("\"operation_id\":\"sine\""), "{report}");
+    assert!(report.contains("\"internal_sample_peak\":"), "{report}");
+    assert!(report.contains("\"pcm_out_of_range_count\":0"), "{report}");
+    assert!(report.contains("\"statistics\":{"), "{report}");
+
+    let final_output = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args([
+            "project",
+            "render",
+            project.to_str().unwrap(),
+            "--graph",
+            "main",
+            "--output",
+            "audio",
+            "-o",
+            final_wav.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        final_output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&final_output.stderr)
+    );
+    assert_eq!(fs::read(&node_wav).unwrap(), fs::read(&final_wav).unwrap());
+
+    let range = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args([
+            "render",
+            project.to_str().unwrap(),
+            "--graph",
+            "main",
+            "--node",
+            "tone",
+            "--port",
+            "audio",
+            "--range",
+            "480f:960f",
+            "-o",
+            range_wav.to_str().unwrap(),
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        range.status.success(),
+        "{}",
+        String::from_utf8_lossy(&range.stderr)
+    );
+    let (whole, rate, format) = decode_wav(&fs::read(&node_wav).unwrap()).unwrap();
+    let (slice, _, _) = decode_wav(&fs::read(&range_wav).unwrap()).unwrap();
+    assert_eq!(slice.frame_count(), 480);
+    assert_eq!(
+        slice.channel(0).unwrap(),
+        &whole.channel(0).unwrap()[480..960]
+    );
+    assert_eq!(rate, SampleRate::new(48_000).unwrap());
+    assert_eq!(format, PcmFormat::Pcm24);
+
+    let sentinel = b"existing output retained";
+    fs::write(&range_wav, sentinel).unwrap();
+    let rejected = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args([
+            "render",
+            project.to_str().unwrap(),
+            "--graph",
+            "main",
+            "--node",
+            "tone",
+            "--port",
+            "control",
+            "-o",
+            range_wav.to_str().unwrap(),
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(!rejected.status.success());
+    assert!(String::from_utf8_lossy(&rejected.stdout).contains("\"status\":\"failed\""));
+    assert_eq!(fs::read(&range_wav).unwrap(), sentinel);
+
+    for path in [project, node_wav, final_wav, range_wav] {
+        let _ = fs::remove_file(path);
+    }
+}
+
+#[test]
+fn node_output_render_observes_pre_and_post_gain_roots() {
+    let (project, source_wav) = paths();
+    let level_wav = source_wav.with_extension("level.wav");
+    fs::write(&project, GAIN_FIXTURE).unwrap();
+
+    for (node, output) in [("tone", &source_wav), ("level", &level_wav)] {
+        let rendered = Command::new(env!("CARGO_BIN_EXE_functone"))
+            .args([
+                "render",
+                project.to_str().unwrap(),
+                "--graph",
+                "main",
+                "--node",
+                node,
+                "--port",
+                "audio",
+                "-o",
+                output.to_str().unwrap(),
+            ])
+            .output()
+            .unwrap();
+        assert!(
+            rendered.status.success(),
+            "{}",
+            String::from_utf8_lossy(&rendered.stderr)
+        );
+    }
+
+    let (source, _, _) = decode_wav(&fs::read(&source_wav).unwrap()).unwrap();
+    let (level, _, _) = decode_wav(&fs::read(&level_wav).unwrap()).unwrap();
+    assert_eq!(source.frame_count(), 48_000);
+    assert_eq!(level.frame_count(), source.frame_count());
+    let source_peak = source
+        .channel(0)
+        .unwrap()
+        .iter()
+        .map(|sample| sample.raw().unsigned_abs())
+        .max()
+        .unwrap();
+    let level_peak = level
+        .channel(0)
+        .unwrap()
+        .iter()
+        .map(|sample| sample.raw().unsigned_abs())
+        .max()
+        .unwrap();
+    assert!(level_peak.abs_diff(source_peak / 2) <= 2);
+    assert_ne!(source.channel(0).unwrap(), level.channel(0).unwrap());
+
+    for path in [project, source_wav, level_wav] {
+        let _ = fs::remove_file(path);
+    }
+}
+
+#[test]
+fn node_output_report_counts_internal_samples_outside_pcm_rails() {
+    let (project, output) = paths();
+    let over_range = GAIN_FIXTURE.replace("\"value\": 0.5", "\"value\": 1.5");
+    assert_ne!(over_range, GAIN_FIXTURE);
+    fs::write(&project, over_range).unwrap();
+    let rendered = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args([
+            "render",
+            project.to_str().unwrap(),
+            "--graph",
+            "main",
+            "--node",
+            "level",
+            "--port",
+            "audio",
+            "--format",
+            "pcm16",
+            "-o",
+            output.to_str().unwrap(),
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        rendered.status.success(),
+        "{}",
+        String::from_utf8_lossy(&rendered.stderr)
+    );
+    let report = String::from_utf8(rendered.stdout).unwrap();
+    assert!(report.contains("\"internal_sample_peak\":1."), "{report}");
+    let count = report
+        .split("\"pcm_out_of_range_count\":")
+        .nth(1)
+        .unwrap()
+        .split(',')
+        .next()
+        .unwrap()
+        .parse::<u64>()
+        .unwrap();
+    assert!(count > 0, "{report}");
+    let (audio, _, format) = decode_wav(&fs::read(&output).unwrap()).unwrap();
+    assert_eq!(format, PcmFormat::Pcm16);
+    assert!(
+        audio
+            .channel(0)
+            .unwrap()
+            .iter()
+            .any(|sample| sample.raw() == i16::MAX as i32 * (1 << 13))
+    );
+    for path in [project, output] {
+        let _ = fs::remove_file(path);
+    }
+}
+
+#[test]
+fn node_output_render_supports_sequence_renderer_and_effect_nodes() {
+    let (project, renderer_wav) = paths();
+    let effect_wav = renderer_wav.with_extension("effect.wav");
+    fs::write(&project, MP2A_EFFECTS_FIXTURE).unwrap();
+
+    for (node, output) in [("drums", &renderer_wav), ("eq", &effect_wav)] {
+        let rendered = Command::new(env!("CARGO_BIN_EXE_functone"))
+            .args([
+                "render",
+                project.to_str().unwrap(),
+                "--graph",
+                "main",
+                "--node",
+                node,
+                "--port",
+                "audio",
+                "-o",
+                output.to_str().unwrap(),
+                "--json",
+            ])
+            .output()
+            .unwrap();
+        assert!(
+            rendered.status.success(),
+            "{}",
+            String::from_utf8_lossy(&rendered.stderr)
+        );
+        let report = String::from_utf8(rendered.stdout).unwrap();
+        assert!(report.contains("\"status\":\"success\""), "{report}");
+        assert!(report.contains("\"channels\":1"), "{report}");
+        assert!(report.contains("\"native_frames\":96000"), "{report}");
+        if node == "drums" {
+            assert!(report.contains("\"node_kind\":\"sequence_renderer\""));
+        } else {
+            assert!(report.contains("\"operation_id\":\"biquad\""));
+        }
+    }
+
+    let (renderer, _, _) = decode_wav(&fs::read(&renderer_wav).unwrap()).unwrap();
+    let (effect, _, _) = decode_wav(&fs::read(&effect_wav).unwrap()).unwrap();
+    assert_eq!(renderer.channel_count(), 1);
+    assert_eq!(effect.channel_count(), 1);
+    assert_eq!(renderer.frame_count(), 96_000);
+    assert_eq!(effect.frame_count(), 96_000);
+
+    for path in [project, renderer_wav, effect_wav] {
+        let _ = fs::remove_file(path);
+    }
+}
+
+#[test]
+fn node_output_render_preserves_external_sidechain_dependency() {
+    let (project, node_wav) = paths();
+    let graph_wav = node_wav.with_extension("graph.wav");
+    let fixture = MP2A_EFFECTS_FIXTURE
+        .replace(
+            "\"ratio\": {",
+            "\"external_sidechain\": {\"kind\": \"literal\", \"value\": true},\n            \"ratio\": {",
+        )
+        .replace(
+            "\"node\": \"eq\",\n              \"port\": \"audio\"\n            },",
+            "\"node\": \"eq\",\n              \"port\": \"audio\"\n            },\n            \"sidechain\": {\n              \"kind\": \"node_output\",\n              \"node\": \"drums\",\n              \"port\": \"audio\"\n            },",
+        )
+        .replace(
+            "\"node\": \"limit\",\n            \"port\": \"audio\"",
+            "\"node\": \"compress\",\n            \"port\": \"audio\"",
+        );
+    assert!(fixture.contains("\"external_sidechain\": {\"kind\": \"literal\", \"value\": true}"));
+    assert!(fixture.contains("\"sidechain\": {"));
+    fs::write(&project, fixture).unwrap();
+
+    let node_render = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args([
+            "render",
+            project.to_str().unwrap(),
+            "--graph",
+            "main",
+            "--node",
+            "compress",
+            "--port",
+            "audio",
+            "-o",
+            node_wav.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        node_render.status.success(),
+        "{}",
+        String::from_utf8_lossy(&node_render.stderr)
+    );
+    let graph_render = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args([
+            "project",
+            "render",
+            project.to_str().unwrap(),
+            "--graph",
+            "main",
+            "--output",
+            "audio",
+            "-o",
+            graph_wav.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        graph_render.status.success(),
+        "{}",
+        String::from_utf8_lossy(&graph_render.stderr)
+    );
+    assert_eq!(fs::read(&node_wav).unwrap(), fs::read(&graph_wav).unwrap());
+
+    for path in [project, node_wav, graph_wav] {
+        let _ = fs::remove_file(path);
+    }
+}
+
 fn run(project: &std::path::Path, output: &std::path::Path) -> Output {
     Command::new(env!("CARGO_BIN_EXE_functone"))
         .args([

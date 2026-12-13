@@ -167,7 +167,8 @@ workflow, not as a complete M5.1 Validator: generic string fallbacks and
 fail-fast validation remain known limits. AI3a Project Structure, AI3b Musical
 Timeline Inspection, AI3c Semantic Project Editing, and AI3d Editing
 Integration are complete; AI4a Time-domain WAV Analysis and AI4b.1–AI4b.3
-Spectral/Loudness Analysis are complete. AI4c–AI4d and AI5–AI6 remain future work.
+Spectral/Loudness Analysis are complete. AI4c.1 Node Output Render is complete;
+AI4c.2–AI4d and AI5–AI6 remain future work.
 
 ## E1 usage
 
@@ -951,8 +952,8 @@ Resource use, hashes and one-run timings are recorded with the Project.
 AI2a–AI2c and AI2 are complete. AI3a Project Structure, AI3b Musical
 Timeline Inspection, AI3c Semantic Project Editing, AI3d Editing Integration,
 and AI3 are complete for the bounded Early CLI workflow. AI4a time-domain WAV
-analysis and AI4b.1–AI4b.3 analysis are complete; AI4c–AI4d and AI5–AI6
-remain future work.
+analysis and AI4b.1–AI4b.3 analysis are complete; AI4c.1 is complete, while
+AI4c.2–AI4d and AI5–AI6 remain future work.
 H.3g.8b.2 Step 3 remains unstarted, F-H3G8A-01 remains Open, and H.3g,
 H.3 and M5.1 remain incomplete.
 
@@ -1051,8 +1052,8 @@ versioned report in JSON mode. `project inspect` remains the Definition view;
 bounded performance-time view. None guarantees successful rendering.
 
 AI3a–AI3d and AI3 are complete for the bounded Early CLI workflow. AI4a
-time-domain WAV analysis and AI4b.1–AI4b.3 analysis are complete; AI4c–AI4d
-and AI5–AI6 remain planned.
+time-domain WAV analysis and AI4b.1–AI4b.3 analysis are complete; AI4c.1 is
+complete, while AI4c.2–AI4d and AI5–AI6 remain planned.
 H.3g.8b.2 Step 3 remains unstarted, F-H3G8A-01 remains Open, and H.3g,
 H.3, and M5.1 remain incomplete.
 
@@ -1248,6 +1249,49 @@ proxy, not an instruction or memory measurement. Requests fail rather than
 silently reducing channels, changing Sample Rate or coarsening the report.
 Full numeric, interoperability and standards-scope evidence is in
 [`AI4B3_COMPLETION.md`](AI4B3_COMPLETION.md).
+
+## AI4c.1 DAG Node Output Render
+
+Render one top-level Audio Node Output by its Project Graph, Node, and Output
+Port IDs. Use `project inspect` to discover these IDs and Operation IDs without
+rendering first. The current Early CLI Audio Output Port ID is `audio`.
+
+```sh
+functone project inspect examples/ai1c_trials/frequency_of_blue.json --graph main --json
+functone render examples/ai1c_trials/frequency_of_blue.json --graph main --node piano --port audio -o piano-node.wav --stats --json
+functone render examples/ai1c_trials/frequency_of_blue.json --graph main --node piano --port audio --range 8s:12s -o piano-node-range.wav --json
+functone analyze piano-node.wav --spectral --spectral-features --loudness --true-peak --json
+```
+
+Node selection requires both `--node` and `--port`, conflicts with Graph
+`--output`, requires an explicit new `-o` destination, and rejects `--preview`.
+Full and Exact Range are supported; Exact Range evaluates the Node Output in
+full and crops the half-open Frame interval, after checking the Node's own
+extent. The exact slice uses the same PCM encoding as the full output. The
+output keeps the Node's Sample Rate, channel count and native Frame extent;
+there is no format conversion to match the final Graph Output. Current
+top-level Primitive, Sequence Renderer and Sample Renderer Audio Outputs are
+available as `audio`; Graph Instance and non-Audio taps are outside the Early
+CLI subset.
+
+The Runtime evaluates the selected node as a DAG Root, retaining the upstream
+Audio/Control/Sidechain dependencies. This observes the graph's signal; it is
+not Solo Render, Source Separation, or Mix Contribution. The Sequence path
+materializes the configured Sequence/Sample source buffers before Root
+evaluation, and reports the existing full Project Preflight Resource plan.
+Node Output time origin is frame zero in this subset. Output statistics from
+`--stats` describe the encoded WAV. `node_output.internal_sample_peak` and
+`pcm_out_of_range_count` describe the pre-encoding Q4.28 samples for the actual
+output range. The latter counts samples whose ties-to-even PCM conversion
+would exceed a PCM rail before the existing encoder's clamp; it is not the
+time-domain Full-scale Count and does not indicate prior DSP saturation.
+
+Node Output and final Output WAVs need not sum back to the mix: downstream
+effects, nonlinear processing, shared dependencies, fixed-point arithmetic,
+and PCM conversion affect their relationship. This milestone adds no fixed
+Track model. Multiple outputs, shared-work semantics and manifests remain
+AI4c.2/AI4c.3. Full details and measurements are in
+[`AI4C1_COMPLETION.md`](AI4C1_COMPLETION.md).
 
 # AI3c Semantic Project Editing
 

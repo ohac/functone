@@ -19,10 +19,11 @@ use functone_project::{
         OutputPortId, PortType, PrimitiveInputBinding, PrimitiveNodeDefinition, SignalBinding,
         StaticBinding, TypedLiteral,
     },
-    reader::{MAX_EARLY_GRAPH_NODES, read_early_graph_project},
+    reader::{
+        MAX_EARLY_GRAPH_NODES, read_early_graph_project, read_early_sequence_composition_project,
+    },
 };
 use std::collections::BTreeMap;
-#[cfg(test)]
 use std::io::Read;
 
 /// Temporary E1 safety limit. The first slice bounds render allocation to
@@ -45,6 +46,26 @@ pub(crate) struct RenderFileRequest<'a> {
     pub(crate) preview: bool,
 }
 
+#[derive(Clone, Debug)]
+pub(crate) struct NodeOutputSelection<'a> {
+    pub(crate) node_name: &'a str,
+    pub(crate) port_name: &'a str,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct NodeOutputSummary {
+    pub(crate) operation_id: Option<String>,
+    pub(crate) node_kind: &'static str,
+    pub(crate) sample_rate: u32,
+    pub(crate) channels: usize,
+    pub(crate) native_frames: u64,
+    pub(crate) start_frame: u64,
+    pub(crate) end_frame: u64,
+    pub(crate) internal_sample_peak: f64,
+    pub(crate) pcm_out_of_range_count: u64,
+    pub(crate) resource_usage_json: String,
+}
+
 struct RenderSettings {
     format: PcmFormat,
     prepared_samples: Option<crate::sequence_render::PreparedSamples>,
@@ -58,6 +79,32 @@ pub(crate) fn validate_project(
     output_name: &str,
     limits: &ResourceLimits,
 ) -> Result<crate::sequence_render::PreflightSummary, String> {
+    validate_project_selection(input, graph_name, Some(output_name), None, limits)
+}
+
+pub(crate) fn validate_node_output_project(
+    input: &[u8],
+    graph_name: &str,
+    node_name: &str,
+    port_name: &str,
+    limits: &ResourceLimits,
+) -> Result<crate::sequence_render::PreflightSummary, String> {
+    validate_project_selection(
+        input,
+        graph_name,
+        None,
+        Some((node_name, port_name)),
+        limits,
+    )
+}
+
+fn validate_project_selection(
+    input: &[u8],
+    graph_name: &str,
+    output_name: Option<&str>,
+    node_selection: Option<(&str, &str)>,
+    limits: &ResourceLimits,
+) -> Result<crate::sequence_render::PreflightSummary, String> {
     let project = read_early_graph_project(input, JsonLimits::default())
         .map_err(|error| format!("cannot read Project: {error}"))?;
     let rate = SampleRate::new(project.settings.sample_rate)
@@ -69,25 +116,52 @@ pub(crate) fn validate_project(
         .graphs
         .get(&graph_id)
         .ok_or_else(|| format!("Graph `{graph_name}` does not exist"))?;
-    let output_id: OutputPortId = output_name
-        .parse()
-        .map_err(|error| format!("invalid Output ID `{output_name}`: {error}"))?;
-    let output = graph
-        .outputs
-        .get(&output_id)
-        .ok_or_else(|| format!("Graph `{graph_name}` has no Output `{output_name}`"))?;
-    if output.port_type != PortType::Audio {
-        return Err("selected Graph Output is not Audio".into());
-    }
-    let Some(SignalBinding::NodeOutput(source)) = output.source.as_ref() else {
-        return Err("selected Graph Output has no supported node_output source".into());
+    let target_node = if let Some((node_name, port_name)) = node_selection {
+        let node_id: NodeId = node_name
+            .parse()
+            .map_err(|error| format!("invalid Node ID `{node_name}`: {error}"))?;
+        let port_id: OutputPortId = port_name
+            .parse()
+            .map_err(|error| format!("invalid Output Port ID `{port_name}`: {error}"))?;
+        let definition = graph
+            .nodes
+            .get(&node_id)
+            .ok_or_else(|| format!("Graph `{graph_name}` has no Node `{node_name}`"))?;
+        if !matches!(definition, NodeDefinition::Primitive(_)) {
+            return Err(format!(
+                "Node `{node_name}` is not supported by the primitive Graph renderer"
+            ));
+        }
+        if port_id.as_str() != "audio" {
+            return Err(format!(
+                "Node Output Port `{port_name}` is unavailable or not Audio"
+            ));
+        }
+        let _ = port_id;
+        node_id
+    } else {
+        let output_name = output_name.ok_or("Graph Output selection is missing")?;
+        let output_id: OutputPortId = output_name
+            .parse()
+            .map_err(|error| format!("invalid Output ID `{output_name}`: {error}"))?;
+        let output = graph
+            .outputs
+            .get(&output_id)
+            .ok_or_else(|| format!("Graph `{graph_name}` has no Output `{output_name}`"))?;
+        if output.port_type != PortType::Audio {
+            return Err("selected Graph Output is not Audio".into());
+        }
+        let Some(SignalBinding::NodeOutput(source)) = output.source.as_ref() else {
+            return Err("selected Graph Output has no supported node_output source".into());
+        };
+        if source.port.as_str() != "audio" || !graph.nodes.contains_key(&source.node) {
+            return Err(format!(
+                "Graph Output references missing or unsupported Node Output `{}:{}`",
+                source.node, source.port
+            ));
+        }
+        source.node.clone()
     };
-    if source.port.as_str() != "audio" || !graph.nodes.contains_key(&source.node) {
-        return Err(format!(
-            "Graph Output references missing or unsupported Node Output `{}:{}`",
-            source.node, source.port
-        ));
-    }
     if graph.nodes.len() > MAX_EARLY_GRAPH_NODES {
         return Err(format!(
             "Resource limit exceeded: graph_nodes requires {} (limit {MAX_EARLY_GRAPH_NODES})",
@@ -203,7 +277,7 @@ pub(crate) fn validate_project(
         }
     }
     let (frames, channels) = *dimensions
-        .get(&source.node)
+        .get(&target_node)
         .ok_or("selected Graph Output source is unresolved")?;
     if frames > limits.output_frames {
         return Err(format!(
@@ -243,6 +317,193 @@ pub(crate) fn render_file(request: RenderFileRequest<'_>) -> Result<(), String> 
     )?;
     // Do not open or truncate the destination until reading, validation and rendering have succeeded.
     crate::output::write_atomic(std::path::Path::new(request.wav_path), &wav)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn render_node_output(
+    input: &[u8],
+    input_path: &str,
+    graph_name: &str,
+    output_name: &str,
+    selection: NodeOutputSelection<'_>,
+    limits: &ResourceLimits,
+    format: PcmFormat,
+    range: Option<crate::sequence_render::FrameRange>,
+) -> Result<(Vec<u8>, NodeOutputSummary), String> {
+    let NodeOutputSelection {
+        node_name,
+        port_name,
+    } = selection;
+    if port_name != "audio" {
+        return Err(format!(
+            "Node Output Port `{port_name}` is unavailable or not Audio"
+        ));
+    }
+    let (plan, audio, rate, node_kind, operation_id) =
+        match crate::sequence_render::validate_node_output_and_samples(
+            input,
+            input_path,
+            graph_name,
+            output_name,
+            node_name,
+            port_name,
+            limits,
+        ) {
+            Ok((plan, prepared_samples)) => {
+                let project = read_early_sequence_composition_project(
+                    input,
+                    JsonLimits::default(),
+                    graph_name,
+                    output_name,
+                )
+                .map_err(|error| format!("cannot read Sequence Project: {error}"))?;
+                let node_id: NodeId = node_name
+                    .parse()
+                    .map_err(|error| format!("invalid Node ID `{node_name}`: {error}"))?;
+                let definition = project
+                    .graph
+                    .nodes
+                    .get(&node_id)
+                    .ok_or_else(|| format!("Graph `{graph_name}` has no Node `{node_name}`"))?;
+                let (node_kind, operation_id) = node_operation_id(definition);
+                let (audio, rate) = crate::sequence_render::render_project(
+                    input,
+                    input_path,
+                    graph_name,
+                    output_name,
+                    limits,
+                    crate::sequence_render::SequenceRenderOptions {
+                        format,
+                        prepared_samples: Some(prepared_samples),
+                        preview_range: None,
+                        node_output: Some((node_name.to_owned(), port_name.to_owned())),
+                    },
+                )?;
+                (plan, audio, rate, node_kind, operation_id)
+            }
+            Err(sequence_error) => {
+                let plan =
+                    validate_node_output_project(input, graph_name, node_name, port_name, limits)
+                        .map_err(|graph_error| {
+                        format!("{graph_error}; Sequence subset: {sequence_error}")
+                    })?;
+                let project = read_early_graph_project(input, JsonLimits::default())
+                    .map_err(|error| format!("cannot read Project: {error}"))?;
+                let graph_id: GraphId = graph_name
+                    .parse()
+                    .map_err(|error| format!("invalid Graph ID `{graph_name}`: {error}"))?;
+                let graph = project
+                    .graphs
+                    .get(&graph_id)
+                    .ok_or_else(|| format!("Graph `{graph_name}` does not exist"))?;
+                let node_id: NodeId = node_name
+                    .parse()
+                    .map_err(|error| format!("invalid Node ID `{node_name}`: {error}"))?;
+                let definition = graph
+                    .nodes
+                    .get(&node_id)
+                    .ok_or_else(|| format!("Graph `{graph_name}` has no Node `{node_name}`"))?;
+                let (node_kind, operation_id) = node_operation_id(definition);
+                let (audio, rate) = render_project(
+                    &project,
+                    &graph_id,
+                    output_name,
+                    limits,
+                    Some((node_name, port_name)),
+                )?;
+                (plan, audio, rate, node_kind, operation_id)
+            }
+        };
+    let native_frames = audio.buffer().frame_count() as u64;
+    let native_channels = audio.buffer().channel_count();
+    if audio.start().get() != 0 {
+        return Err(format!(
+            "selected Node Output has nonzero time origin {}; this output path requires frame-zero origin",
+            audio.start().get()
+        ));
+    }
+    let (start, end) = range.map_or((0_u64, native_frames), |range| (range.start, range.end));
+    if start >= end || end > native_frames {
+        return Err(format!(
+            "render range [{start}, {end}) is outside selected Node Output of {native_frames} frames"
+        ));
+    }
+    let start_index =
+        usize::try_from(start).map_err(|_| "range start exceeds host address space")?;
+    let end_index = usize::try_from(end).map_err(|_| "range end exceeds host address space")?;
+    let channels = (0..native_channels)
+        .map(|index| {
+            audio
+                .buffer()
+                .channel(index)
+                .map(|samples| samples[start_index..end_index].to_vec())
+                .ok_or("selected Node Output has an invalid channel")
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let buffer = functone_core::AudioBuffer::from_channels(channels)
+        .map_err(|error| format!("invalid selected Node Output buffer: {error:?}"))?;
+    let mut peak_raw = 0_u64;
+    let mut pcm_out_of_range_count = 0_u64;
+    for sample in (0..buffer.channel_count())
+        .flat_map(|channel| buffer.channel(channel).unwrap_or(&[]).iter())
+    {
+        peak_raw = peak_raw.max(sample.raw().unsigned_abs() as u64);
+        let divisor = match format {
+            PcmFormat::Pcm16 => 1_i128 << 13,
+            PcmFormat::Pcm24 => 1_i128 << 5,
+        };
+        let encoded_rounded = round_div_even(sample.raw() as i128, divisor);
+        let (minimum, maximum) = match format {
+            PcmFormat::Pcm16 => (i16::MIN as i128, i16::MAX as i128),
+            PcmFormat::Pcm24 => (-8_388_608_i128, 8_388_607_i128),
+        };
+        if encoded_rounded < minimum || encoded_rounded > maximum {
+            pcm_out_of_range_count = pcm_out_of_range_count
+                .checked_add(1)
+                .ok_or("PCM out-of-range count overflow")?;
+        }
+    }
+    let internal_sample_peak = peak_raw as f64 / functone_core::Q28_SCALE as f64;
+    let wav = encode_wav(&buffer, rate, format)
+        .map_err(|error| format!("WAV encoding failed: {error:?}"))?;
+    let end_plan = start
+        .checked_add(buffer.frame_count() as u64)
+        .ok_or("output range overflow")?;
+    Ok((
+        wav,
+        NodeOutputSummary {
+            operation_id,
+            node_kind,
+            sample_rate: rate.get(),
+            channels: native_channels,
+            native_frames,
+            start_frame: start,
+            end_frame: end_plan,
+            internal_sample_peak,
+            pcm_out_of_range_count,
+            resource_usage_json: crate::resource_usage_summary_json(&plan, limits),
+        },
+    ))
+}
+
+fn node_operation_id(definition: &NodeDefinition) -> (&'static str, Option<String>) {
+    match definition {
+        NodeDefinition::Primitive(node) => ("primitive", Some(node.operation.to_string())),
+        NodeDefinition::GraphInstance(_) => ("graph_instance", None),
+        NodeDefinition::SequenceRenderer(_) => ("sequence_renderer", None),
+        NodeDefinition::SampleRenderer(_) => ("sample_renderer", None),
+    }
+}
+
+fn round_div_even(n: i128, d: i128) -> i128 {
+    let q = n / d;
+    let r = n % d;
+    let twice = r.abs() * 2;
+    if twice > d || (twice == d && q & 1 != 0) {
+        q + if n < 0 { -1 } else { 1 }
+    } else {
+        q
+    }
 }
 
 pub(crate) fn render_bytes(
@@ -299,9 +560,12 @@ fn render_bytes_with_prepared(
             format,
             prepared_samples,
             preview_range: if preview { range } else { None },
+            node_output: None,
         },
     ) {
-        Ok(wav) => {
+        Ok((audio, rate)) => {
+            let wav = encode_wav(audio.buffer(), rate, format)
+                .map_err(|error| format!("WAV encoding failed: {error:?}"))?;
             if preview {
                 return Ok(wav);
             }
@@ -323,7 +587,9 @@ fn render_bytes_with_prepared(
     let graph_id: GraphId = graph_name
         .parse()
         .map_err(|error| format!("invalid Graph ID `{graph_name}`: {error}"))?;
-    let wav = render_project(&project, &graph_id, output_name, limits, format)?;
+    let (rendered, rate) = render_project(&project, &graph_id, output_name, limits, None)?;
+    let wav = encode_wav(rendered.buffer(), rate, format)
+        .map_err(|error| format!("WAV encoding failed: {error:?}"))?;
     let wav = if preview {
         wav
     } else if let Some(range) = range {
@@ -363,8 +629,7 @@ fn crop_wav_frames(
         .map_err(|error| format!("cropped WAV encoding failed: {error:?}"))
 }
 
-#[cfg(test)]
-fn read_bounded_project(
+pub(crate) fn read_bounded_project(
     reader: impl Read,
     max_input_bytes: usize,
     input_path: &str,
@@ -390,42 +655,55 @@ fn render_project(
     graph_id: &GraphId,
     output_name: &str,
     limits: &ResourceLimits,
-    format: PcmFormat,
-) -> Result<Vec<u8>, String> {
+    node_selection: Option<(&str, &str)>,
+) -> Result<(std::sync::Arc<PositionedAudio>, SampleRate), String> {
     let rate = SampleRate::new(project.settings.sample_rate)
         .ok_or_else(|| "settings.sample_rate must be positive".to_owned())?;
     let graph = project
         .graphs
         .get(graph_id)
         .ok_or_else(|| format!("Graph `{graph_id}` does not exist"))?;
-    let output_id: OutputPortId = output_name
-        .parse()
-        .map_err(|error| format!("invalid Output ID `{output_name}`: {error}"))?;
-    let output = graph
-        .outputs
-        .get(&output_id)
-        .ok_or_else(|| format!("Graph `{graph_id}` has no Output `{output_name}`"))?;
-    if output.port_type != PortType::Audio {
-        return Err("selected Graph Output is not Audio".into());
-    }
+    let target = if let Some((node_name, port_name)) = node_selection {
+        let node: NodeId = node_name
+            .parse()
+            .map_err(|error| format!("invalid Node ID `{node_name}`: {error}"))?;
+        let port: OutputPortId = port_name
+            .parse()
+            .map_err(|error| format!("invalid Output Port ID `{port_name}`: {error}"))?;
+        if !graph.nodes.contains_key(&node) {
+            return Err(format!("Graph `{graph_id}` has no Node `{node_name}`"));
+        }
+        if port.as_str() != "audio" {
+            return Err(format!(
+                "Node Output Port `{port_name}` is unavailable or not Audio"
+            ));
+        }
+        (node, port)
+    } else {
+        let output_id: OutputPortId = output_name
+            .parse()
+            .map_err(|error| format!("invalid Output ID `{output_name}`: {error}"))?;
+        let output = graph
+            .outputs
+            .get(&output_id)
+            .ok_or_else(|| format!("Graph `{graph_id}` has no Output `{output_name}`"))?;
+        if output.port_type != PortType::Audio {
+            return Err("selected Graph Output is not Audio".into());
+        }
+        let Some(SignalBinding::NodeOutput(source)) = output.source.as_ref() else {
+            return Err("selected Graph Output has no supported node_output source".into());
+        };
+        if source.port.as_str() != "audio" {
+            return Err(format!(
+                "Graph Output Port `{}` is unsupported",
+                source.port
+            ));
+        }
+        (source.node.clone(), source.port.clone())
+    };
     if graph.nodes.len() > MAX_EARLY_GRAPH_NODES {
         return Err(format!(
             "Graph exceeds the E2 limit of {MAX_EARLY_GRAPH_NODES} Nodes"
-        ));
-    }
-    let Some(SignalBinding::NodeOutput(source)) = output.source.as_ref() else {
-        return Err("selected Graph Output has no supported node_output source".into());
-    };
-    if source.port.as_str() != "audio" {
-        return Err(format!(
-            "Graph Output Port `{}` is unsupported",
-            source.port
-        ));
-    }
-    if !graph.nodes.contains_key(&source.node) {
-        return Err(format!(
-            "Graph Output references missing Node `{}`",
-            source.node
         ));
     }
 
@@ -530,10 +808,9 @@ fn render_project(
         }
     }
     let rendered = runtime
-        .render((ids[&source.node], 0))
+        .render((ids[&target.0], 0))
         .map_err(|error| format!("Runtime render failed: {error:?}"))?;
-    encode_wav(rendered.buffer(), rate, format)
-        .map_err(|error| format!("WAV encoding failed: {error:?}"))
+    Ok((rendered, rate))
 }
 
 struct LoweredNode {

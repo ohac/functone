@@ -51,6 +51,13 @@
 - After validation succeeds, inspect `resource_usage` headroom and use
   `functone render --stats --json` to verify the output artifact, hash, and
   quantized WAV statistics.
+- To inspect an intermediate signal, use `project inspect FILE --graph ID
+  --json` to discover the Node and Operation IDs, then render its Audio Output
+  with `functone render FILE --graph ID --node NODE --port audio -o NEW.wav
+  --stats --json`. This retains the selected Node's upstream dependencies;
+  it is not Solo Render and excludes downstream effects. Analyze the resulting
+  WAV with `functone analyze`. Node Output `--preview` is unsupported; Exact
+  `--range` renders the full Node signal then crops it.
 - Check `functone limits --json` and keep the Project within the selected
   Resource Profile. Use `render --range START:END --preview` for iteration;
   Preview resets composition Effect history, while Exact Range renders the

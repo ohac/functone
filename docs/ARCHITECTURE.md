@@ -802,3 +802,18 @@ PCM24 WAV encoder writes the result. Runtime types remain out of
 or Runtime contracts and is not the general Graph Resolver, Validator,
 Lowering layer, Target model, or WASI/WASM Project CLI. See
 [`EARLY_CLI.md`](EARLY_CLI.md) for exact fields, constraints, and command.
+
+## AI4c.1 DAG Node Output observation
+
+The bounded native CLI can select one top-level Audio Node Output by Project
+Graph, Node, and Output Port IDs. It resolves the Project Node ID to the
+existing lowered Runtime node, then asks `AudioGraph` to evaluate that node as
+the requested root. Its upstream Audio, Control, and Sidechain dependencies
+remain part of evaluation; downstream nodes are not part of the observed
+signal. Sequence compositions retain their existing source preparation and
+composition lowering path. This is an observation of an existing DAG signal,
+not Solo Render or Source Separation. Node Output WAV conversion continues to
+use the existing PCM encoder and does not add a Project Output definition.
+The bounded implementation and equivalence evidence are recorded in
+[`AI4C1_COMPLETION.md`](AI4C1_COMPLETION.md); multiple-output sharing and Stem
+semantics remain AI4c.2 work.
