@@ -40,6 +40,10 @@
   `--range` before requesting short intervals. Flux is not onset detection,
   and interval assignment by FFT center does not imply interval-limited sample
   coverage.
+- Request `--loudness` and `--true-peak` only when needed. Loudness supports
+  mono/stereo at 44.1/48/88.2/96 kHz; `--loudness-step` changes report rows on
+  the 100 ms grid, not the meter. Treat LUFS and FIR True Peak as objective
+  estimates, not musical judgments or formal conformance claims.
 - On validation failure, use the diagnostic `code`, `pointer`, and `details`
   when present. If the Pointer is null, use the message and targeted Operation
   or Preset Discovery; do not guess a source location. Revalidate after each

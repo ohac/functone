@@ -488,7 +488,7 @@ Preview boundary as documented by the CLI.
 | AI4a | Time-domain WAV Analysis | M | Complete |
 | AI4b.1 | FFT and Band Energy | M | Complete |
 | AI4b.2 | Spectral Features and Temporal Spectrum | S–M | Complete |
-| AI4b.3 | Loudness and True Peak | M | Planned |
+| AI4b.3 | Loudness and True Peak | M | Complete |
 | AI4c.1 | DAG Node Output Render | M–L | Planned |
 | AI4c.2 | Stem Semantics and Multi-output Render | M | Planned |
 | AI4c.3 | Stem Manifest and Analysis | S–M | Planned |
@@ -562,11 +562,15 @@ saturation, and PCM conversion can prevent Stem sums from matching the Final
 Output, so exact reconstruction is not presumed. Solo Render scope is deferred
 to AI4c design. AI4d uses verified analysis for editing assistance. AI4b.1
 reuses bounded WAV reading and the analysis crate while keeping Matching
-Pursuit out of the CLI feature set. AI4a, AI4b.1 and AI4b.2 are complete;
-AI4b.3–AI4d and AI4 overall remain planned. Contracts and measurements are
+Pursuit out of the CLI feature set. AI4a and AI4b.1–AI4b.3 are complete as
+bounded WAV-analysis stages; AI4c, AI4d and AI4 overall remain planned.
+Loudness uses the pinned Rust meter for mono/stereo at supported rates; True
+Peak uses its versioned polyphase estimate. This does not claim complete EBU
+conformity. Contracts and measurements are
 recorded in [`AI4A_COMPLETION.md`](AI4A_COMPLETION.md),
 [`AI4B1_COMPLETION.md`](AI4B1_COMPLETION.md) and
-[`AI4B2_COMPLETION.md`](AI4B2_COMPLETION.md).
+[`AI4B2_COMPLETION.md`](AI4B2_COMPLETION.md), and
+[`AI4B3_COMPLETION.md`](AI4B3_COMPLETION.md).
 
 AI1a deliberately keeps the operation descriptors in the CLI crate: there is
 not yet a shared Runtime/Project Operation Registry. Preset IDs are still

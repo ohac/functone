@@ -12,6 +12,8 @@ See [architecture](docs/ARCHITECTURE.md), [decisions](docs/DECISIONS.md), [repro
 For AI-assisted composition with the installed CLI, start with the [AI Quickstart](docs/AI_QUICKSTART.md) and [AI workflow](docs/AI_WORKFLOW.md).
 M4.4's normative filter and dynamics equations are in [DSP_M4_4.md](docs/DSP_M4_4.md).
 M4.5's analysis definitions and resource limits are in [DSP_M4_5.md](docs/DSP_M4_5.md).
+AI4b.3 Loudness and True Peak scope and measurements are recorded in
+[AI4B3_COMPLETION.md](docs/AI4B3_COMPLETION.md).
 
 License intent: MIT. Copyright holder/year must be confirmed before public release.
 
@@ -144,8 +146,10 @@ cargo run -p functone-dsp --example m4_5_analysis -- ./m4_5_output
 The example requires no external audio. Analysis is offline and does not draw
 waveforms or spectrograms. Loudness reports Integrated, Momentary,
 Short-term, and Loudness Range separately; True Peak is explicitly marked as
-not measured. FFT and loudness results are Pure and not promised bit-identical
-across execution environments.
+not measured by that graph Analysis Node. The standalone WAV `analyze` CLI adds
+opt-in Integrated/Momentary/Short-term loudness and an estimated True Peak in
+AI4b.3; these measurements do not alter Project rendering. FFT and analysis
+results are Pure and not promised bit-identical across execution environments.
 
 M4.6 provides Standard MIDI File Format 0/1 import and export at the
 `functone-seq` boundary. It preserves track/channel provenance and maps MIDI
@@ -342,8 +346,8 @@ The approved E-series roadmap prioritizes an end-to-end native CLI over
 completion of the earlier H.3/M5.1 layer sequence. E0–E3d, DSP Suite
 Integration, E4, MP0–MP5, and AI0–AI3 are complete. AI4a adds standalone
 time-domain WAV analysis, AI4b.1 adds opt-in FFT/band-power analysis, and
-AI4b.2 adds spectral descriptors and bounded temporal summaries; AI4b.3–AI4d
-remain planned. E1 provides a
+AI4b.2 adds spectral descriptors and bounded temporal summaries; AI4b.3 adds
+opt-in Loudness and True Peak analysis. AI4c–AI4d remain planned. E1 provides a
 deliberately narrow Project Format v1 reader and renderer. Start a project
 with the short commands:
 

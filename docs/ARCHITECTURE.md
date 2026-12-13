@@ -742,6 +742,16 @@ records the actual sample hull and may overlap interval boundaries. Compact
 reports retain only overall interval values; detailed reports add per-channel
 values. Both interval and output-cell limits are checked before FFT work.
 
+AI4b.3 adds an independent optional `loudness` feature backed by the pinned
+safe-Rust `ebur128` API; the CLI and WASI smoke target enable it without
+enabling Matching Pursuit. It shares the existing decoded planar Q4.28 input,
+keeps meter state and JSON outside unrelated Runtime/DSP processing, and does
+not alter the M4.5 Analysis Node or render output. Mono/stereo loudness,
+per-channel True Peak, and their work bounds live in `functone-analysis`;
+standalone WAV I/O, bounded range selection and Report v1 serialization stay
+in the CLI. The dependency's True Peak method is implementation-defined and
+the current report names its exact crate version and limitations.
+
 ## Graph Project Model boundary (H.3g.1)
 
 The H.3g Graph Model design reuses the Project-owned typed IDs, Parameter

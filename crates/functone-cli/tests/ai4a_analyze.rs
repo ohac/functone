@@ -110,6 +110,111 @@ fn analyze_spectral_is_opt_in_reports_power_bands_peaks_bins_and_is_repeatable()
 }
 
 #[test]
+fn loudness_true_peak_are_opt_in_versioned_and_support_temporal_measurements() {
+    let cwd = dir();
+    let values: Vec<_> = (0..48_000)
+        .map(|index| {
+            let phase = 2.0 * core::f64::consts::PI * 997.0 * index as f64 / 48_000.0;
+            Sample::from_f64(0.5 * phase.sin()).unwrap().raw()
+        })
+        .collect();
+    save_wav_rate(
+        &cwd.join("tone.wav"),
+        vec![values.clone()],
+        PcmFormat::Pcm24,
+        48_000,
+    );
+    save_wav_rate(
+        &cwd.join("tone16.wav"),
+        vec![values],
+        PcmFormat::Pcm16,
+        48_000,
+    );
+    let before = fs::read(cwd.join("tone.wav")).unwrap();
+
+    let legacy = cli(&cwd, &["analyze", "tone.wav", "--json"]);
+    assert!(legacy.status.success());
+    let legacy = String::from_utf8(legacy.stdout).unwrap();
+    assert!(!legacy.contains("\"loudness\""));
+    assert!(!legacy.contains("\"true_peak\""));
+
+    let measured = cli(
+        &cwd,
+        &[
+            "analyze",
+            "tone.wav",
+            "--loudness",
+            "--true-peak",
+            "--loudness-step",
+            "0.2s",
+            "--json",
+        ],
+    );
+    assert!(
+        measured.status.success(),
+        "{}",
+        String::from_utf8_lossy(&measured.stderr)
+    );
+    let report = String::from_utf8(measured.stdout).unwrap();
+    assert!(
+        report.contains("\"loudness_method_version\"") || report.contains("\"method_version\":1")
+    );
+    assert!(report.contains("\"integrated_status\":\"measured\""));
+    assert!(report.contains("\"total_block_count\":7"));
+    assert!(report.contains("\"relative_gate_lufs\":"));
+    assert!(report.contains("\"true_peak_dbtp\":"));
+    assert!(report.contains("\"oversampling_factor\":4"));
+    assert!(report.contains("\"step_frames\":9600"));
+    assert!(report.contains("\"end_frame\":9600"));
+    assert!(report.contains("\"end_frame\":48000"));
+    assert_eq!(fs::read(cwd.join("tone.wav")).unwrap(), before);
+
+    let pcm16 = cli(
+        &cwd,
+        &[
+            "analyze",
+            "tone16.wav",
+            "--loudness",
+            "--true-peak",
+            "--json",
+        ],
+    );
+    assert!(
+        pcm16.status.success(),
+        "{}",
+        String::from_utf8_lossy(&pcm16.stderr)
+    );
+    let pcm16_report = String::from_utf8(pcm16.stdout).unwrap();
+    assert!(pcm16_report.contains("\"encoding\":\"PCM16\""));
+    assert!(pcm16_report.contains("\"integrated_lufs\":"));
+    assert!(pcm16_report.contains("\"true_peak_dbtp\":"));
+
+    for (args, diagnostic) in [
+        (
+            vec!["analyze", "tone.wav", "--loudness-step", "1s", "--json"],
+            "analysis_loudness_step_requires_loudness",
+        ),
+        (
+            vec![
+                "analyze",
+                "tone.wav",
+                "--loudness",
+                "--loudness-step",
+                "0.15s",
+                "--json",
+            ],
+            "analysis_invalid_loudness_step",
+        ),
+    ] {
+        let output = cli(&cwd, &args);
+        assert!(!output.status.success());
+        let report = String::from_utf8(output.stdout).unwrap();
+        assert!(report.contains(diagnostic), "{report}");
+    }
+    let _ = fs::remove_dir_all(cwd);
+}
+
+#[test]
 fn spectral_features_and_temporal_spectrum_are_opt_in_and_detail_modes_agree() {
     let cwd = dir();
     let values: Vec<_> = (0..512)

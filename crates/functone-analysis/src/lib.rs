@@ -6,6 +6,8 @@
 
 #[cfg(feature = "matching-pursuit")]
 pub mod atom;
+#[cfg(feature = "loudness")]
+pub mod loudness;
 #[cfg(feature = "matching-pursuit")]
 pub mod matching_pursuit;
 #[cfg(feature = "matching-pursuit")]

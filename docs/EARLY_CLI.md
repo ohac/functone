@@ -166,8 +166,8 @@ Production code changed. AI2 is complete as an Early CLI self-correction
 workflow, not as a complete M5.1 Validator: generic string fallbacks and
 fail-fast validation remain known limits. AI3a Project Structure, AI3b Musical
 Timeline Inspection, AI3c Semantic Project Editing, and AI3d Editing
-Integration are complete; AI4a Time-domain WAV Analysis and AI4b.1–AI4b.2
-Spectral Analysis are complete. AI4b.3–AI4d and AI5–AI6 remain future work.
+Integration are complete; AI4a Time-domain WAV Analysis and AI4b.1–AI4b.3
+Spectral/Loudness Analysis are complete. AI4c–AI4d and AI5–AI6 remain future work.
 
 ## E1 usage
 
@@ -951,8 +951,8 @@ Resource use, hashes and one-run timings are recorded with the Project.
 AI2a–AI2c and AI2 are complete. AI3a Project Structure, AI3b Musical
 Timeline Inspection, AI3c Semantic Project Editing, AI3d Editing Integration,
 and AI3 are complete for the bounded Early CLI workflow. AI4a time-domain WAV
-analysis and AI4b.1–AI4b.2 spectral analysis are complete; AI4b.3–AI4d and
-AI5–AI6 remain future work.
+analysis and AI4b.1–AI4b.3 analysis are complete; AI4c–AI4d and AI5–AI6
+remain future work.
 H.3g.8b.2 Step 3 remains unstarted, F-H3G8A-01 remains Open, and H.3g,
 H.3 and M5.1 remain incomplete.
 
@@ -1051,8 +1051,8 @@ versioned report in JSON mode. `project inspect` remains the Definition view;
 bounded performance-time view. None guarantees successful rendering.
 
 AI3a–AI3d and AI3 are complete for the bounded Early CLI workflow. AI4a
-time-domain WAV analysis and AI4b.1–AI4b.2 spectral analysis are complete;
-AI4b.3–AI4d and AI5–AI6 remain planned.
+time-domain WAV analysis and AI4b.1–AI4b.3 analysis are complete; AI4c–AI4d
+and AI5–AI6 remain planned.
 H.3g.8b.2 Step 3 remains unstarted, F-H3G8A-01 remains Open, and H.3g,
 H.3, and M5.1 remain incomplete.
 
@@ -1194,6 +1194,60 @@ arrays are returned. Feature values describe spectra; they do not identify
 pitch, instruments, brightness as perceived, or musical quality. Align Sample
 Rate, range, FFT size and Hop for comparisons. Full contracts and measurements
 are in [`AI4B2_COMPLETION.md`](AI4B2_COMPLETION.md).
+
+## AI4b.3 Loudness and True Peak
+
+The native `analyze` command adds opt-in `--loudness`, `--true-peak`, and
+`--loudness-step LENGTH`. Existing reports do not gain either section unless
+the corresponding option is requested. The selected decoded PCM16/PCM24 WAV
+range is analyzed independently with filter/interpolator state initialized at
+the range start; samples outside the half-open range are not supplied to the
+meter.
+
+```sh
+functone analyze mix.wav --loudness --json
+functone analyze mix.wav --true-peak --json
+functone analyze mix.wav --loudness --true-peak --json
+functone analyze mix.wav --loudness --loudness-step 1s --json
+functone analyze mix.wav --range 8s:12s --loudness --true-peak --json
+```
+
+Loudness supports mono or stereo only; multichannel layout is not guessed.
+Supported Sample Rates are 44.1, 48, 88.2 and 96 kHz. `--loudness-step` must
+be an integer multiple of the 100 ms measurement grid. It changes output row
+boundaries only; Integrated gating, complete 400 ms Momentary windows,
+complete 3-second Short-term windows, and summary maxima use the same
+internal grid. No partial loudness window is padded. Temporal positions are
+WAV-local exclusive end frames; rows are emitted only at complete requested
+steps inside the selected range.
+
+The implementation pins Rust `ebur128` 0.1.11 (MIT, safe Rust API, C API
+feature disabled) as an optional `functone-analysis` feature. It computes
+Integrated, Momentary, Short-term, sample peak and a custom 48-tap polyphase
+True Peak estimate. The meter exposes the final relative-gate passing block
+count, but not the number passing only the absolute gate; that field is null
+with an explicit explanation. The meter recalculates K-weighting for the
+selected supported rate. True Peak uses 4x oversampling below 96 kHz and 2x at
+88.2/96 kHz; its interpolation coefficients and arithmetic are f32, its
+filter state and edge treatment are library-defined, and it exposes no
+defensible peak position. The returned peak is at least the decoded sample
+peak. This estimate is not a mathematical continuous-peak guarantee.
+
+Report v1 adds `loudness` and/or `true_peak` only on request. Nulls distinguish
+undefined values from measured zero. Loudness status distinguishes too-short
+Integrated input from a range with complete blocks but no finite Integrated
+result. Momentary/Short-term maxima are sampled on the 100 ms grid. The meter
+does not expose absolute-gate passing block count, which remains null rather
+than being inferred from a message or final pass count.
+
+Resource checks retain AI4a's 64 MiB input, 64-channel and 16,000,000
+decoded channel-frame limits. Loudness temporal output is capped at 4,096
+records. True Peak work is estimated as channel-frames × oversampling factor
+× 12 taps, capped at 1,000,000,000 work units. This is an algorithmic work
+proxy, not an instruction or memory measurement. Requests fail rather than
+silently reducing channels, changing Sample Rate or coarsening the report.
+Full numeric, interoperability and standards-scope evidence is in
+[`AI4B3_COMPLETION.md`](AI4B3_COMPLETION.md).
 
 # AI3c Semantic Project Editing
 

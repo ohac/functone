@@ -134,6 +134,26 @@ onset detection. Keep Sample Rate, channels, range, FFT size and Hop aligned
 when comparing. Do not infer artistic quality or a required mix correction
 from these measurements alone.
 
+When loudness or inter-sample peaks need inspection, request only those
+measurements:
+
+```sh
+functone analyze mix.wav --loudness --json
+functone analyze mix.wav --true-peak --json
+functone analyze mix.wav --loudness --true-peak --loudness-step 1s --json
+```
+
+Loudness requires mono/stereo and 44.1/48/88.2/96 kHz. Its 100 ms internal
+measurement grid is independent of report `--loudness-step`. Integrated uses
+gated K-weighted blocks; Momentary and Short-term use complete 400 ms and
+3-second windows without gating. The selected meter exposes the final
+relative-gate pass count but not the absolute-gate pass count; the latter is
+null with an explanation. True Peak is the pinned meter's 4x/2x FIR estimate,
+not a guaranteed continuous-wave maximum. Align Sample Rate, range and
+channel layout for comparisons. Loudness is not RMS; these observations alone
+do not establish a mix defect, clipping event, or preferred normalization
+target. See [`AI4B3_COMPLETION.md`](AI4B3_COMPLETION.md).
+
 Edit a small number of notes, levels, pan positions or effect parameters at a
 time. Use `functone render --range START:END --preview -o preview.wav` for a
 quick region check. Preview is intentionally not guaranteed bit-identical to

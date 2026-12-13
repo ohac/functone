@@ -10,6 +10,7 @@ mod m4_5_vectors;
 mod m4_vectors;
 #[path = "../../../functone-dsp/tests/mp2c_vectors.rs"]
 mod mp2c_vectors;
+use functone_analysis::loudness::analyze as analyze_loudness_true_peak;
 use functone_analysis::spectral::{
     SpectralExtras, SpectralOptions, TemporalDetail, analyze_spectral_extended,
 };
@@ -27,6 +28,7 @@ fn main() {
     mp2c_vectors::verify_mp2c_oscillator_vectors();
     m4_2_vectors::verify_m4_2_exact_vectors();
     verify_portable_spectral_analysis();
+    verify_portable_loudness_true_peak();
     let hash_audio = AudioBuffer::silence(1, 1).unwrap();
     assert_eq!(
         content_hash(&hash_audio, SampleRate::new(48_000).unwrap()),
@@ -69,6 +71,27 @@ fn main() {
         graph.effective_reproducibility((2, 0)),
         Ok(Reproducibility::Exact)
     );
+}
+
+fn verify_portable_loudness_true_peak() {
+    let rate = 48_000;
+    let audio = AudioBuffer::from_channels(vec![
+        (0..rate)
+            .map(|frame| {
+                Sample::from_f64(
+                    0.25 * (2.0 * core::f64::consts::PI * 997.0 * f64::from(frame)
+                        / f64::from(rate))
+                    .sin(),
+                )
+                .unwrap()
+            })
+            .collect(),
+    ])
+    .unwrap();
+    let measured =
+        analyze_loudness_true_peak(&audio, 0..u64::from(rate), rate, true, true, None).unwrap();
+    assert!(measured.loudness.unwrap().integrated_lufs.is_some());
+    assert!(measured.true_peak.unwrap().maximum_true_peak > 0.0);
 }
 
 fn verify_portable_spectral_analysis() {

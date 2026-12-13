@@ -1,3 +1,8 @@
+use functone_analysis::loudness::{
+    AnalysisResult as LoudnessTruePeakAnalysis, LoudnessResult, LoudnessStatus,
+    MAX_TEMPORAL_LOUDNESS_RECORDS, MAX_TRUE_PEAK_WORK_ESTIMATE, SUPPORTED_SAMPLE_RATES,
+    analyze as analyze_loudness_true_peak, estimate_temporal_rows, estimate_true_peak_work,
+};
 use functone_analysis::spectral::{
     BandPower, ChannelSpectrum, DEFAULT_FFT_SIZE, DEFAULT_PEAK_COUNT, MAX_FFT_SIZE, MAX_PEAK_COUNT,
     MIN_FFT_SIZE, SpectralAnalysis, SpectralError, SpectralExtras, SpectralFeatureAnalysis,
@@ -37,6 +42,9 @@ struct Options {
     spectral_features: bool,
     spectral_window: Option<String>,
     spectral_detail: TemporalDetail,
+    loudness: bool,
+    true_peak: bool,
+    loudness_step: Option<String>,
 }
 
 #[derive(Debug)]
@@ -56,6 +64,7 @@ struct SuccessReportInput<'a> {
     window_frames: Option<u64>,
     analysis: &'a TimeDomainAnalysis,
     spectral: Option<&'a SpectralAnalysis>,
+    loudness_true_peak: Option<&'a LoudnessTruePeakAnalysis>,
 }
 
 impl Failure {
@@ -89,6 +98,8 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
     }
     let json = args.iter().any(|arg| arg == "--json");
     let spectral_requested = args.iter().any(|arg| arg == "--spectral");
+    let loudness_requested = args.iter().any(|arg| arg == "--loudness");
+    let true_peak_requested = args.iter().any(|arg| arg == "--true-peak");
     match parse_options(args).and_then(analyze_file) {
         Ok(report) => {
             println!("{report}");
@@ -96,7 +107,15 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
         }
         Err(error) => {
             if json {
-                println!("{}", failure_report(&error, spectral_requested));
+                println!(
+                    "{}",
+                    failure_report(
+                        &error,
+                        spectral_requested,
+                        loudness_requested,
+                        true_peak_requested
+                    )
+                );
             }
             Err(error.message)
         }
@@ -105,7 +124,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
 
 fn print_help() {
     println!(
-        "Analyze a PCM16/PCM24 WAV without modifying it.\nUsage: functone analyze FILE [--range START:END] [--window LENGTH] [--silence-threshold-dbfs DB] [--min-silence-duration LENGTH] [--spectral [--fft-size N] [--fft-hop N] [--spectral-peaks N] [--spectrum-bins] [--spectral-features] [--spectral-window LENGTH [--spectral-detail compact|detailed]]] [--json]\nRange endpoints and lengths use decimal seconds (`1s`, `0.1s`) or integer frames (`48000f`). Ranges are half-open, use ties-to-even frame conversion, and must be inside the WAV. Time-domain --window and spectral --spectral-window are independent. Temporal Spectrum uses the same periodic-Hann FFT windows and one-sided bin power as --spectral."
+        "Analyze a PCM16/PCM24 WAV without modifying it.\nUsage: functone analyze FILE [--range START:END] [--window LENGTH] [--silence-threshold-dbfs DB] [--min-silence-duration LENGTH] [--spectral [--fft-size N] [--fft-hop N] [--spectral-peaks N] [--spectrum-bins] [--spectral-features] [--spectral-window LENGTH [--spectral-detail compact|detailed]]] [--loudness [--loudness-step LENGTH]] [--true-peak] [--json]\nRange endpoints and lengths use decimal seconds (`1s`, `0.1s`) or integer frames (`48000f`). Ranges are half-open, use ties-to-even frame conversion, and must be inside the WAV. Time-domain --window, spectral --spectral-window, and loudness --loudness-step are independent. Loudness and True Peak support 44.1/48/88.2/96 kHz; Loudness requires mono or stereo."
     );
 }
 
@@ -130,6 +149,9 @@ fn parse_options(args: &[String]) -> Result<Options, Failure> {
     let mut spectral_features = false;
     let mut spectral_window = None;
     let mut spectral_detail = None;
+    let mut loudness = false;
+    let mut true_peak = false;
+    let mut loudness_step = None;
     let mut i = 1;
     while i < args.len() {
         match args[i].as_str() {
@@ -291,6 +313,36 @@ fn parse_options(args: &[String]) -> Result<Options, Failure> {
                 }
                 i += 2;
             }
+            "--loudness" => {
+                if loudness {
+                    return Err(Failure::new(
+                        "analysis_invalid_arguments",
+                        "--loudness may only be specified once",
+                    ));
+                }
+                loudness = true;
+                i += 1;
+            }
+            "--true-peak" => {
+                if true_peak {
+                    return Err(Failure::new(
+                        "analysis_invalid_arguments",
+                        "--true-peak may only be specified once",
+                    ));
+                }
+                true_peak = true;
+                i += 1;
+            }
+            "--loudness-step" => {
+                let value = option_value(args, i, "--loudness-step")?;
+                if loudness_step.replace(value.to_owned()).is_some() {
+                    return Err(Failure::new(
+                        "analysis_invalid_arguments",
+                        "--loudness-step may only be specified once",
+                    ));
+                }
+                i += 2;
+            }
             option if option.starts_with('-') => {
                 return Err(Failure::new(
                     "analysis_invalid_arguments",
@@ -332,6 +384,12 @@ fn parse_options(args: &[String]) -> Result<Options, Failure> {
         return Err(Failure::new(
             "analysis_spectral_detail_requires_window",
             "--spectral-detail requires --spectral-window",
+        ));
+    }
+    if loudness_step.is_some() && !loudness {
+        return Err(Failure::new(
+            "analysis_loudness_step_requires_loudness",
+            "--loudness-step requires --loudness",
         ));
     }
     if fft_size.is_some_and(|size| {
@@ -376,6 +434,9 @@ fn parse_options(args: &[String]) -> Result<Options, Failure> {
         spectral_features,
         spectral_window,
         spectral_detail: spectral_detail.unwrap_or(TemporalDetail::Compact),
+        loudness,
+        true_peak,
+        loudness_step,
     })
 }
 
@@ -472,6 +533,59 @@ fn analyze_file(options: Options) -> Result<String, Failure> {
         }
         None => 0..total_frames,
     };
+    let loudness_step_frames = options
+        .loudness_step
+        .as_deref()
+        .map(|value| {
+            let frames = crate::parse_range_endpoint(value, sample_rate_hz)
+                .map_err(|message| Failure::new("analysis_invalid_loudness_step", message))?;
+            if frames == 0 {
+                return Err(Failure::new(
+                    "analysis_invalid_loudness_step",
+                    "loudness step must resolve to a positive frame count",
+                ));
+            }
+            Ok(frames)
+        })
+        .transpose()?;
+    if (options.loudness || options.true_peak) && !SUPPORTED_SAMPLE_RATES.contains(&sample_rate_hz)
+    {
+        return Err(Failure::new(
+            "analysis_unsupported_loudness_sample_rate",
+            format!(
+                "Loudness/True Peak support sample rates {SUPPORTED_SAMPLE_RATES:?}; WAV is {sample_rate_hz} Hz"
+            ),
+        ));
+    }
+    if options.loudness && !matches!(info.channels, 1 | 2) {
+        return Err(Failure::new(
+            "analysis_unsupported_loudness_channel_layout",
+            "Loudness requires mono or stereo; multichannel WAV layout is not inferred",
+        ));
+    }
+    if let Some(step) = loudness_step_frames {
+        let range_frames = range.end - range.start;
+        let rows = estimate_temporal_rows(range_frames, sample_rate_hz, Some(step))
+            .map_err(loudness_failure)?;
+        if rows > MAX_TEMPORAL_LOUDNESS_RECORDS {
+            return Err(Failure::resource(
+                "loudness_temporal_records",
+                rows,
+                MAX_TEMPORAL_LOUDNESS_RECORDS,
+            ));
+        }
+    }
+    if options.true_peak {
+        let work = estimate_true_peak_work(range.end - range.start, info.channels, sample_rate_hz)
+            .map_err(loudness_failure)?;
+        if work > MAX_TRUE_PEAK_WORK_ESTIMATE {
+            return Err(Failure::resource(
+                "true_peak_work_estimate",
+                work,
+                MAX_TRUE_PEAK_WORK_ESTIMATE,
+            ));
+        }
+    }
     let window_frames = options
         .window
         .as_deref()
@@ -599,6 +713,19 @@ fn analyze_file(options: Options) -> Result<String, Failure> {
             .map_err(spectral_failure)
         })
         .transpose()?;
+    let loudness_true_peak = (options.loudness || options.true_peak)
+        .then(|| {
+            analyze_loudness_true_peak(
+                &audio,
+                range.clone(),
+                sample_rate_hz,
+                options.loudness,
+                options.true_peak,
+                loudness_step_frames,
+            )
+            .map_err(loudness_failure)
+        })
+        .transpose()?;
     let digest = format!("{:x}", Sha256::digest(&bytes));
     Ok(success_report(SuccessReportInput {
         path: &options.path,
@@ -610,6 +737,7 @@ fn analyze_file(options: Options) -> Result<String, Failure> {
         window_frames,
         analysis: &analysis,
         spectral: spectral_analysis.as_ref(),
+        loudness_true_peak: loudness_true_peak.as_ref(),
     }))
 }
 
@@ -779,6 +907,42 @@ fn spectral_failure(error: SpectralError) -> Failure {
     }
 }
 
+fn loudness_failure(error: functone_analysis::loudness::AnalysisError) -> Failure {
+    use functone_analysis::loudness::AnalysisError as E;
+    match error {
+        E::InvalidRange => Failure::new(
+            "analysis_invalid_loudness_step",
+            "loudness analysis range or step is invalid",
+        ),
+        E::InvalidSampleRate | E::UnsupportedSampleRate => Failure::new(
+            "analysis_unsupported_loudness_sample_rate",
+            "Loudness/True Peak support 44.1, 48, 88.2, and 96 kHz",
+        ),
+        E::InvalidChannelLayout => Failure::new(
+            "analysis_unsupported_loudness_channel_layout",
+            "Loudness requires mono or stereo; True Peak supports up to 64 independent channels",
+        ),
+        E::TooManyTemporalRecords { used, limit } => {
+            Failure::resource("loudness_temporal_records", used, limit)
+        }
+        E::TooMuchTruePeakWork { used, limit } => {
+            Failure::resource("true_peak_work_estimate", used, limit)
+        }
+        E::ArithmeticOverflow => Failure::new(
+            "analysis_resource_overflow",
+            "Loudness/True Peak dimensions overflow",
+        ),
+        E::MeterFailure => Failure::new(
+            "analysis_loudness_meter_failure",
+            "Loudness/True Peak meter could not process the selected audio",
+        ),
+        E::NonFiniteResult => Failure::new(
+            "analysis_loudness_non_finite",
+            "Loudness/True Peak calculation produced a non-finite value",
+        ),
+    }
+}
+
 fn success_report(report: SuccessReportInput<'_>) -> String {
     let SuccessReportInput {
         path,
@@ -790,13 +954,14 @@ fn success_report(report: SuccessReportInput<'_>) -> String {
         window_frames,
         analysis,
         spectral,
+        loudness_true_peak,
     } = report;
     let sample_rate = info.sample_rate.get();
     let start_seconds = range.start as f64 / f64::from(sample_rate);
     let end_seconds = range.end as f64 / f64::from(sample_rate);
     let stats = &analysis.statistics;
     format!(
-        "{{\"analysis_report_version\":1,\"status\":\"success\",\"source\":{{\"kind\":\"wav\",\"path\":{},\"sha256\":{},\"sample_rate\":{},\"channel_count\":{},\"encoding\":{},\"total_frames\":{}}},\"selection\":{{\"start_frame\":{},\"end_frame\":{},\"frame_count\":{},\"start_seconds\":{},\"end_seconds\":{}}},\"method\":{{\"method_version\":1,\"sample_domain\":\"decoded_q4_28\",\"normalized_reference\":\"1.0 equals 0 dBFS; values above 1.0 are reported above 0 dBFS\",\"window_frames\":{},\"window_partition\":\"non-overlapping from range start; final partial window uses available frames without zero padding\",\"silence_threshold_dbfs\":{},\"silence_threshold_raw_q4_28\":{},\"silence_threshold_effective_linear\":{},\"silence_threshold_rounding\":\"nearest ties-to-even Q4.28 magnitude\",\"minimum_silence_duration_requested\":{},\"minimum_silence_frames\":{},\"minimum_silence_seconds_rounding\":\"ceil to avoid accepting a region shorter than requested\",\"silence_minimum_applies_to\":[\"exact\",\"threshold\"]}},\"summary\":{},\"channels\":{},\"silence\":{{\"exact_regions\":{},\"threshold_regions\":{}}},\"windows\":{}{} ,\"diagnostics\":[]}}",
+        "{{\"analysis_report_version\":1,\"status\":\"success\",\"source\":{{\"kind\":\"wav\",\"path\":{},\"sha256\":{},\"sample_rate\":{},\"channel_count\":{},\"encoding\":{},\"total_frames\":{}}},\"selection\":{{\"start_frame\":{},\"end_frame\":{},\"frame_count\":{},\"start_seconds\":{},\"end_seconds\":{}}},\"method\":{{\"method_version\":1,\"sample_domain\":\"decoded_q4_28\",\"normalized_reference\":\"1.0 equals 0 dBFS; values above 1.0 are reported above 0 dBFS\",\"window_frames\":{},\"window_partition\":\"non-overlapping from range start; final partial window uses available frames without zero padding\",\"silence_threshold_dbfs\":{},\"silence_threshold_raw_q4_28\":{},\"silence_threshold_effective_linear\":{},\"silence_threshold_rounding\":\"nearest ties-to-even Q4.28 magnitude\",\"minimum_silence_duration_requested\":{},\"minimum_silence_frames\":{},\"minimum_silence_seconds_rounding\":\"ceil to avoid accepting a region shorter than requested\",\"silence_minimum_applies_to\":[\"exact\",\"threshold\"]}},\"summary\":{},\"channels\":{},\"silence\":{{\"exact_regions\":{},\"threshold_regions\":{}}},\"windows\":{}{}{} ,\"diagnostics\":[]}}",
         crate::json_string(&path.to_string_lossy()),
         crate::json_string(sha256),
         info.sample_rate.get(),
@@ -826,7 +991,101 @@ fn success_report(report: SuccessReportInput<'_>) -> String {
             ",\"spectral\":{}",
             spectral_json(value, sample_rate)
         )),
+        loudness_true_peak.map_or_else(String::new, |value| loudness_true_peak_json(
+            value,
+            sample_rate
+        )),
     )
+}
+
+fn loudness_true_peak_json(result: &LoudnessTruePeakAnalysis, sample_rate: u32) -> String {
+    let mut output = String::new();
+    if let Some(loudness) = &result.loudness {
+        output.push_str(&format!(
+            ",\"loudness\":{}",
+            loudness_json(loudness, sample_rate)
+        ));
+    }
+    if let Some(true_peak) = &result.true_peak {
+        let channels = true_peak.channels.iter().map(|channel| {
+            format!(
+                "{{\"channel\":{},\"true_peak\":{},\"true_peak_dbtp\":{},\"sample_peak\":{},\"sample_peak_dbfs\":{},\"true_peak_minus_sample_peak_db\":{}}}",
+                channel.channel,
+                json_number(channel.true_peak),
+                json_optional(channel.true_peak_dbtp),
+                json_number(channel.sample_peak),
+                json_optional(channel.sample_peak_dbfs),
+                json_optional(channel.true_peak_minus_sample_peak_db),
+            )
+        }).collect::<Vec<_>>().join(",");
+        output.push_str(&format!(
+            ",\"true_peak\":{{\"method\":{{\"method_version\":1,\"standard_reference\":\"ITU-R BS.1770-5 Annex 2 guidance; implementation-specific approximation\",\"implementation\":\"ebur128 0.1.11 custom 48-tap polyphase FIR; f32 interpolation coefficients and arithmetic\",\"oversampling_factor\":{},\"output_rate_hz\":{},\"sample_domain\":\"decoded_q4_28 normalized to 1.0 = 0 dBFS\",\"range_boundary\":\"selected range starts from zero filter state; no out-of-range samples; library-defined FIR edge handling\",\"peak_position\":\"not exposed by the meter\",\"limitation\":\"oversampled peak estimates the continuous-time peak and is not a mathematical guarantee\"}},\"summary\":{{\"true_peak\":{},\"true_peak_dbtp\":{},\"sample_peak\":{},\"sample_peak_dbfs\":{},\"true_peak_minus_sample_peak_db\":{}}},\"channels\":[{}]}}",
+            true_peak.oversampling_factor,
+            sample_rate.saturating_mul(u32::from(true_peak.oversampling_factor)),
+            json_number(true_peak.maximum_true_peak),
+            json_optional(true_peak.maximum_true_peak_dbtp),
+            json_number(true_peak.maximum_sample_peak),
+            json_optional(true_peak.maximum_sample_peak_dbfs),
+            json_optional(true_peak.maximum_true_peak_minus_sample_peak_db),
+            channels,
+        ));
+    }
+    output
+}
+
+fn loudness_json(loudness: &LoudnessResult, sample_rate: u32) -> String {
+    let mut output = format!(
+        "{{\"method\":{{\"method_version\":1,\"standard_references\":[\"ITU-R BS.1770-5 Annex 1\",\"EBU Tech 3341 Version 4\"],\"meter\":\"ebur128 0.1.11\",\"sample_rate_hz\":{},\"channel_layout\":\"mono or stereo only; mono/stereo channels have weight 1\",\"sample_domain\":\"decoded_q4_28 normalized to 1.0 = 0 dBFS\",\"k_weighting\":\"ebur128 coefficient calculation for selected sample rate; filter state begins at zero at range start\",\"range_boundary\":\"range is measured independently; no samples outside selected half-open range\",\"integrated_block_frames\":{},\"integrated_hop_frames\":{},\"momentary_window_frames\":{},\"short_term_window_frames\":{},\"temporal_grid_frames\":{},\"temporal_grid_note\":\"100 ms measurement updates; maxima are sampled on this grid\"}},\"summary\":{{\"integrated_lufs\":{},\"integrated_status\":{},\"total_block_count\":{},\"maximum_momentary_lufs\":{},\"maximum_momentary_end_frame\":{},\"momentary_status\":{},\"momentary_measurement_count\":{},\"maximum_short_term_lufs\":{},\"maximum_short_term_end_frame\":{},\"short_term_status\":{},\"short_term_measurement_count\":{}}},\"gating\":{{\"absolute_gate_lufs\":-70,\"absolute_gate_pass_block_count\":null,\"absolute_gate_pass_count_status\":\"not exposed by selected meter API\",\"relative_gate_lu\":-10,\"relative_gate_lufs\":{},\"final_pass_block_count\":{},\"incomplete_final_block\":\"discarded by meter\"}}",
+        sample_rate,
+        sample_rate * 4 / 10,
+        sample_rate / 10,
+        sample_rate * 4 / 10,
+        sample_rate * 3,
+        sample_rate / 10,
+        json_optional(loudness.integrated_lufs),
+        crate::json_string(loudness.integrated_status.as_str()),
+        loudness.total_block_count,
+        json_optional(loudness.maximum_momentary_lufs),
+        json_option(loudness.maximum_momentary_end_frame),
+        crate::json_string(if loudness.momentary_measurement_count == 0 {
+            LoudnessStatus::TooShort.as_str()
+        } else if loudness.maximum_momentary_lufs.is_none() {
+            LoudnessStatus::Silence.as_str()
+        } else {
+            LoudnessStatus::Measured.as_str()
+        }),
+        loudness.momentary_measurement_count,
+        json_optional(loudness.maximum_short_term_lufs),
+        json_option(loudness.maximum_short_term_end_frame),
+        crate::json_string(if loudness.short_term_measurement_count == 0 {
+            LoudnessStatus::TooShort.as_str()
+        } else if loudness.maximum_short_term_lufs.is_none() {
+            LoudnessStatus::Silence.as_str()
+        } else {
+            LoudnessStatus::Measured.as_str()
+        }),
+        loudness.short_term_measurement_count,
+        json_optional(loudness.relative_gate_lufs),
+        loudness
+            .final_pass_block_count
+            .map_or_else(|| "null".to_owned(), |count| count.to_string())
+    );
+    if let Some(rows) = &loudness.temporal_rows {
+        let records = rows.iter().map(|row| format!(
+            "{{\"end_frame\":{},\"momentary_lufs\":{},\"momentary_status\":{},\"short_term_lufs\":{},\"short_term_status\":{}}}",
+            row.end_frame,
+            json_optional(row.momentary_lufs),
+            crate::json_string(row.momentary_status.as_str()),
+            json_optional(row.short_term_lufs),
+            crate::json_string(row.short_term_status.as_str()),
+        )).collect::<Vec<_>>().join(",");
+        output.push_str(&format!(
+            ",\"temporal\":{{\"method\":\"100ms internal grid; output reports the latest grid measurement at each selected-relative step boundary\",\"step_frames\":{},\"rows\":[{}]}}",
+            json_option(loudness.temporal_step_frames), records
+        ));
+    }
+    output.push('}');
+    output
 }
 
 fn audio_statistics_json(stats: &AudioStatistics) -> String {
@@ -1268,7 +1527,12 @@ fn json_number(value: f64) -> String {
     text
 }
 
-fn failure_report(error: &Failure, spectral_requested: bool) -> String {
+fn failure_report(
+    error: &Failure,
+    spectral_requested: bool,
+    loudness_requested: bool,
+    true_peak_requested: bool,
+) -> String {
     let details = match error.resource {
         Some((resource, used, limit)) => format!(
             "{{\"resource\":{},\"used\":{},\"limit\":{}}}",
@@ -1279,9 +1543,19 @@ fn failure_report(error: &Failure, spectral_requested: bool) -> String {
         None => "{}".to_owned(),
     };
     format!(
-        "{{\"analysis_report_version\":1,\"status\":\"failed\",\"source\":null,\"selection\":null,\"method\":null,\"summary\":null,\"channels\":[],\"silence\":null,\"windows\":[]{} ,\"diagnostics\":[{{\"code\":{},\"severity\":\"error\",\"stage\":\"input\",\"message\":{},\"details\":{details}}}]}}",
+        "{{\"analysis_report_version\":1,\"status\":\"failed\",\"source\":null,\"selection\":null,\"method\":null,\"summary\":null,\"channels\":[],\"silence\":null,\"windows\":[]{}{}{} ,\"diagnostics\":[{{\"code\":{},\"severity\":\"error\",\"stage\":\"input\",\"message\":{},\"details\":{details}}}]}}",
         if spectral_requested {
             ",\"spectral\":null"
+        } else {
+            ""
+        },
+        if loudness_requested {
+            ",\"loudness\":null"
+        } else {
+            ""
+        },
+        if true_peak_requested {
+            ",\"true_peak\":null"
         } else {
             ""
         },

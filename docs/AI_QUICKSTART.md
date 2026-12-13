@@ -216,6 +216,27 @@ do not replace listening or establish musical quality. See
 [`EARLY_CLI.md`](EARLY_CLI.md#ai4a-time-domain-wav-analysis) for report fields,
 rounding and resource bounds.
 
+For perceptual loudness or inter-sample peaks, opt in separately:
+
+```sh
+functone analyze new-project.wav --loudness --json
+functone analyze new-project.wav --true-peak --json
+functone analyze new-project.wav --range 8s:12s --loudness --true-peak --json
+functone analyze new-project.wav --loudness --loudness-step 1s --json
+```
+
+Loudness is limited to mono/stereo PCM at 44.1, 48, 88.2 or 96 kHz. It reports
+Integrated and 100 ms-grid Momentary/Short-term summaries plus optional
+temporal rows. `--loudness-step` is an output interval and must be a multiple
+of 100 ms; it does not change loudness windows or Integrated gating. True Peak
+uses a pinned polyphase estimate and identifies its implementation. These
+values do not imply formal standards conformance, a normalization target, or
+musical-quality judgment. RMS is not LUFS; Sample Peak is not True Peak; a
+reported value above 0 dBTP does not prove that a DAC or earlier DSP stage
+clipped. The selected range starts with fresh filter state, so a range result
+can differ from that portion of a full-WAV analysis. See
+[`AI4B3_COMPLETION.md`](AI4B3_COMPLETION.md).
+
 For a Discovery-first authoring loop and the AI1c trial observations, see
 [`AI_WORKFLOW.md`](AI_WORKFLOW.md) and the
 [`AI1c trial record`](../examples/ai1c_trials/README.md).

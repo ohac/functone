@@ -2137,3 +2137,29 @@
   and dimensions only; sample generation remains in Runtime render.
 - The operation is mono and starts at frame zero. No Project Format version,
   generic registry, or preset behavior changes are part of MP2c.
+
+## AI4b.3 — Loudness and True Peak analysis
+
+- Keep Loudness and True Peak in the optional `functone-analysis` `loudness`
+  feature, implemented through the pinned safe-Rust `ebur128` API. The CLI and
+  WASI smoke target enable this feature without enabling Matching Pursuit.
+- Analyze the selected PCM16/PCM24 range as a fresh measurement: K-weighting
+  and interpolation state start at the range boundary, and samples outside
+  the selection are not read. Loudness is restricted to mono/stereo and the
+  implemented rates 44.1, 48, 88.2 and 96 kHz; True Peak can inspect up to 64
+  channels at those rates. No channel-layout inference or implicit resampling
+  is performed.
+- Use BS.1770-style integrated gating and EBU momentary/short-term windows via
+  `ebur128`; publish only values and gate details the API exposes. In
+  particular, the independent absolute-gate pass count is null because the
+  dependency does not expose it. This implementation has synthetic and
+  integration coverage but is not a claim of full BS.1770/EBU conformance or
+  certification.
+- Use the dependency's implementation-defined 48-tap polyphase True Peak
+  estimator and report its 4x (<96 kHz) or 2x (88.2/96 kHz) oversampling,
+  f32 coefficient/arithmetic and boundary caveats. This is an estimate, not a
+  guaranteed continuous-time maximum. Preserve exact decoded sample peak as a
+  lower bound and do not invent peak positions.
+- Opt-in report sections preserve Analysis Report v1 when the new flags are
+  absent. Resource work is bounded before analysis; requests are rejected
+  rather than silently changing rates, channels, or temporal output density.

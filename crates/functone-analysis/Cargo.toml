@@ -10,11 +10,13 @@ default = ["matching-pursuit", "time-domain"]
 matching-pursuit = ["dep:functone-dsp"]
 time-domain = []
 spectral = ["dep:rustfft"]
+loudness = ["dep:ebur128"]
 
 [dependencies]
 functone-core = { path = "../functone-core" }
 functone-dsp = { path = "../functone-dsp", optional = true }
 rustfft = { workspace = true, optional = true }
+ebur128 = { version = "=0.1.11", default-features = false, optional = true }
 
 [lints]
 workspace = true
