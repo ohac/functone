@@ -43,9 +43,11 @@ AI0 baseline findings and AI1a follow-up:
   ID --json` adds operation linkage, contexts, channel notes, override limits,
   and a Project node fragment. The base list record shape and catalog ordering
   remain stable.
-- Preflight JSON and WAV-statistics JSON are useful, but validation diagnostics
-  are broad and do not consistently provide a diagnostic code plus JSON
-  Pointer/details. Structured validation and Resource diagnostics are AI2.
+- Preflight JSON and WAV-statistics JSON are useful. AI2a now provides stable
+  H.1 codes, source locations and Details for common parser/Reader failures;
+  string-based Lowering and Preflight failures remain generic and fail-fast.
+  Resource usage summaries and render summaries are AI2b; self-correction
+  integration is AI2c.
 - The CLI can inspect a selected Project/render plan but has no semantic edit
   or batch-edit commands. Safe inspection/editing is AI3.
 - Current stats are whole-file only; region analysis/stems are AI4.

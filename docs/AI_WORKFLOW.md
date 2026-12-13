@@ -54,6 +54,12 @@ leave rendered frames for an effect tail.
 
 Run `functone validate` after creating the Project and after structural edits.
 Use `functone validate --json` when consuming diagnostics programmatically.
+Classify failures by `diagnostics[].code`, use `pointer` to find the authored
+JSON value, and inspect `details` for typed values such as expected/actual
+JSON type, missing field name, Operation ID, or ID constraints. A null Pointer
+means the failing stage did not retain a reliable source location; do not
+guess one from the internal Reader path or expand the human message. An
+`incomplete` report means validation stopped at its first blocking failure.
 Treat errors as strict contract failures: fix field names, value types,
 references, binding types, port/channel shape, time ranges or resource use.
 Do not rely on unknown fields being ignored. `functone project info --json`

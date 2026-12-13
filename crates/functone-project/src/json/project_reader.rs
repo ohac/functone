@@ -4,7 +4,7 @@
 use std::{collections::BTreeMap, fmt, str::FromStr};
 
 use crate::{
-    JsonLimits, Rational,
+    Code, DetailValue, Diagnostic, JsonLimits, JsonPointer, Location, Rational, Stage,
     json::{
         parser::{JsonParseError, parse_json},
         value::{JsonDocument, JsonMember, JsonNodeId, JsonValue},
@@ -56,6 +56,7 @@ pub struct EarlyGraphProject {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EarlyProjectReadError {
     message: String,
+    diagnostic: Diagnostic,
 }
 
 /// Bounded structural information used by the native Early CLI `project info`.
@@ -85,9 +86,27 @@ pub struct EarlyGraphSummary {
 
 impl EarlyProjectReadError {
     fn new(path: &str, reason: impl fmt::Display) -> Self {
+        let message = format!("{path}: {reason}");
+        let diagnostic = Diagnostic::new(
+            Code::EarlyCliValidationFailed,
+            Stage::Structure,
+            message.clone(),
+        )
+        .with_detail("reader_path", DetailValue::String(path.to_owned()));
         Self {
-            message: format!("{path}: {reason}"),
+            message,
+            diagnostic,
         }
+    }
+
+    fn with_diagnostic(mut self, diagnostic: Diagnostic) -> Self {
+        self.diagnostic = diagnostic;
+        self
+    }
+
+    /// Return the H.1 Diagnostic retained by this Early CLI reader failure.
+    pub fn diagnostic(&self) -> &Diagnostic {
+        &self.diagnostic
     }
 }
 
@@ -300,6 +319,7 @@ fn collect_inspected_operations(
 
 fn parse_error(error: JsonParseError) -> EarlyProjectReadError {
     EarlyProjectReadError::new("JSON", format!("parse failed ({:?})", error.kind))
+        .with_diagnostic(error.diagnostic())
 }
 
 /// A deliberately narrow Project v1 projection for the first Sequence CLI.
@@ -1316,11 +1336,16 @@ fn read_early_sequence(
             required(document, *note_id, "id", &note_path)?,
             &format!("{note_path}.id"),
         )?;
-        let id = parse_id::<NoteEventId>(&id_text, &format!("{note_path}.id"))?;
+        let id_value = required(document, *note_id, "id", &note_path)?;
+        let id =
+            parse_id_at::<NoteEventId>(document, id_value, &id_text, &format!("{note_path}.id"))?;
         if !seen.insert(id.clone()) {
-            return Err(EarlyProjectReadError::new(
+            return Err(duplicate_id_error(
+                document,
+                id_value,
                 &format!("{note_path}.id"),
-                "duplicate Note Event ID",
+                &id_text,
+                "note_event",
             ));
         }
         let start = rational_string(
@@ -1401,18 +1426,21 @@ fn read_early_sequence(
                 "amplitude_ramp",
             ],
         )?;
-        let id = parse_id::<SequenceInstanceId>(
-            &string(
-                document,
-                required(document, *instance_id, "id", &instance_path)?,
-                &format!("{instance_path}.id"),
-            )?,
+        let id_value = required(document, *instance_id, "id", &instance_path)?;
+        let id_text = string(document, id_value, &format!("{instance_path}.id"))?;
+        let id = parse_id_at::<SequenceInstanceId>(
+            document,
+            id_value,
+            &id_text,
             &format!("{instance_path}.id"),
         )?;
         if !seen_instances.insert(id.clone()) {
-            return Err(EarlyProjectReadError::new(
+            return Err(duplicate_id_error(
+                document,
+                id_value,
                 &format!("{instance_path}.id"),
-                "duplicate Sequence Instance ID",
+                &id_text,
+                "sequence_instance",
             ));
         }
         let sequence_id = parse_id::<SequenceId>(
@@ -2733,11 +2761,8 @@ fn read_early_node(
             "only Primitive Nodes are supported",
         ));
     }
-    let operation = string(
-        document,
-        required(document, id, "op", path)?,
-        &format!("{path}.op"),
-    )?;
+    let operation_node = required(document, id, "op", path)?;
+    let operation = string(document, operation_node, &format!("{path}.op"))?;
     if !matches!(
         operation.as_str(),
         "noise"
@@ -2760,10 +2785,15 @@ fn read_early_node(
             | "fdn_reverb"
             | "audio_pad"
     ) {
+        let message = format!("{path}.op: unsupported Operation `{operation}`");
+        let diagnostic = Diagnostic::new(Code::UnknownOperation, Stage::Structure, message)
+            .with_location(node_location(document, operation_node, None))
+            .with_detail("operation_id", DetailValue::String(operation.clone()));
         return Err(EarlyProjectReadError::new(
             &format!("{path}.op"),
             format!("unsupported Operation `{operation}`"),
-        ));
+        )
+        .with_diagnostic(diagnostic));
     }
     let operation_id = parse_id::<OperationId>(&operation, &format!("{path}.op"))?;
     let mut node = PrimitiveNodeDefinition::new(operation_id);
@@ -3012,17 +3042,20 @@ fn read_early_parameter(
         _ => false,
     };
     if !allowed {
+        let message = format!("{path}: unsupported `{operation}` Parameter `{parameter}`");
+        let diagnostic = Diagnostic::new(Code::UnknownParameter, Stage::Structure, message)
+            .with_location(node_location(document, id, None))
+            .with_detail("operation_id", DetailValue::String(operation.to_owned()))
+            .with_detail("parameter_id", DetailValue::String(parameter.to_owned()));
         return Err(EarlyProjectReadError::new(
             path,
             format!("unsupported `{operation}` Parameter `{parameter}`"),
-        ));
+        )
+        .with_diagnostic(diagnostic));
     }
     fields(document, id, path, &["kind", "value", "parameter"])?;
-    let kind = string(
-        document,
-        required(document, id, "kind", path)?,
-        &format!("{path}.kind"),
-    )?;
+    let kind_node = required(document, id, "kind", path)?;
+    let kind = string(document, kind_node, &format!("{path}.kind"))?;
     if kind == "parameter" {
         if !allow_parameter_bindings
             || operation == "mix_matrix"
@@ -3048,8 +3081,13 @@ fn read_early_parameter(
                     | "audio_pad"
             )
         {
-            return Err(EarlyProjectReadError::new(
+            return Err(binding_context_error(
+                document,
+                kind_node,
                 path,
+                &kind,
+                operation,
+                parameter,
                 "Graph Parameter references are supported only by early Voice scalar Parameters",
             ));
         }
@@ -3089,8 +3127,13 @@ fn read_early_parameter(
                     | "audio_pad"
             )
         {
-            return Err(EarlyProjectReadError::new(
+            return Err(binding_context_error(
+                document,
+                kind_node,
                 path,
+                &kind,
+                operation,
+                parameter,
                 "Note Field bindings are supported only by early Voice scalar Parameters",
             ));
         }
@@ -3106,16 +3149,34 @@ fn read_early_parameter(
         ));
     }
     if kind != "literal" {
+        let message = format!(
+            "{path}.kind: only literal Parameters are supported; `{kind}` is outside this Early CLI context"
+        );
+        let diagnostic = Diagnostic::new(Code::UnknownVariant, Stage::Structure, message)
+            .with_location(node_location(document, kind_node, None))
+            .with_detail("variant", DetailValue::String(kind.clone()))
+            .with_detail(
+                "context",
+                DetailValue::String("parameter_binding".to_owned()),
+            );
         return Err(EarlyProjectReadError::new(
             path,
             "only literal Parameters are supported; Graph Parameter references are outside the early Graph subset",
-        ));
+        )
+        .with_diagnostic(diagnostic));
     }
     if optional(document, id, "parameter").is_some() {
+        let message = format!("{path}: a literal Binding cannot contain `parameter`");
+        let diagnostic =
+            Diagnostic::new(Code::InvalidParameterCombination, Stage::Structure, message)
+                .with_location(node_location(document, id, None))
+                .with_detail("operation_id", DetailValue::String(operation.to_owned()))
+                .with_detail("parameter_id", DetailValue::String(parameter.to_owned()));
         return Err(EarlyProjectReadError::new(
             path,
             "a literal Binding cannot contain `parameter`",
-        ));
+        )
+        .with_diagnostic(diagnostic));
     }
     let value_id = required(document, id, "value", path)?;
     let value = match (operation, parameter) {
@@ -3218,6 +3279,24 @@ fn require_parameter(
     }
 }
 
+fn binding_context_error(
+    document: &JsonDocument<'_>,
+    kind_node: JsonNodeId,
+    path: &str,
+    binding_kind: &str,
+    operation: &str,
+    parameter: &str,
+    reason: &str,
+) -> EarlyProjectReadError {
+    let message = format!("{path}.kind: {reason}");
+    let diagnostic = Diagnostic::new(Code::InvalidBindingContext, Stage::Structure, message)
+        .with_location(node_location(document, kind_node, None))
+        .with_detail("binding_kind", DetailValue::String(binding_kind.to_owned()))
+        .with_detail("operation_id", DetailValue::String(operation.to_owned()))
+        .with_detail("parameter_id", DetailValue::String(parameter.to_owned()));
+    EarlyProjectReadError::new(path, reason).with_diagnostic(diagnostic)
+}
+
 fn read_node_output_binding(
     document: &JsonDocument<'_>,
     id: JsonNodeId,
@@ -3230,10 +3309,15 @@ fn read_node_output_binding(
         &format!("{path}.kind"),
     )?;
     if kind != "node_output" {
-        return Err(EarlyProjectReadError::new(
-            path,
-            "only `node_output` bindings are supported",
-        ));
+        let kind_node = required(document, id, "kind", path)?;
+        let message = format!("{path}: only `node_output` bindings are supported");
+        let diagnostic = Diagnostic::new(Code::InvalidBindingContext, Stage::Structure, message)
+            .with_location(node_location(document, kind_node, None))
+            .with_detail("binding_kind", DetailValue::String(kind));
+        return Err(
+            EarlyProjectReadError::new(path, "only `node_output` bindings are supported")
+                .with_diagnostic(diagnostic),
+        );
     }
     let node = string(
         document,
@@ -3400,12 +3484,86 @@ fn required(
     path: &str,
 ) -> Result<JsonNodeId, EarlyProjectReadError> {
     optional(document, object, key).ok_or_else(|| {
+        let message = format!("{path}: required field `{key}` is missing");
+        let diagnostic = Diagnostic::new(Code::MissingField, Stage::Structure, message.clone())
+            .with_location(node_location(document, object, None))
+            .with_detail("field_name", DetailValue::String(key.to_owned()));
         EarlyProjectReadError::new(path, format!("required field `{key}` is missing"))
+            .with_diagnostic(diagnostic)
     })
 }
 
 fn optional(document: &JsonDocument<'_>, object: JsonNodeId, key: &str) -> Option<JsonNodeId> {
     document.member(object, key).map(|member| member.value)
+}
+
+fn type_mismatch(
+    document: &JsonDocument<'_>,
+    id: JsonNodeId,
+    path: &str,
+    expected: &str,
+    actual: &str,
+) -> EarlyProjectReadError {
+    let message = format!("{path}: expected {expected}, found {actual}");
+    let diagnostic = Diagnostic::new(Code::InvalidValueType, Stage::Structure, message)
+        .with_location(node_location(document, id, None))
+        .with_detail("expected_type", DetailValue::String(expected.to_owned()))
+        .with_detail("actual_type", DetailValue::String(actual.to_owned()));
+    EarlyProjectReadError::new(path, format!("expected {expected}, found {actual}"))
+        .with_diagnostic(diagnostic)
+}
+
+fn json_type(value: &JsonValue<'_>) -> &'static str {
+    match value {
+        JsonValue::Null => "null",
+        JsonValue::Bool(_) => "boolean",
+        JsonValue::Number(_) => "number",
+        JsonValue::String(_) => "string",
+        JsonValue::Array(_) => "array",
+        JsonValue::Object(_) => "object",
+    }
+}
+
+fn node_location(
+    document: &JsonDocument<'_>,
+    id: JsonNodeId,
+    source_span: Option<crate::SourceSpan>,
+) -> Location {
+    let mut location = pointer_for_node(document, id)
+        .map(Location::at_pointer)
+        .unwrap_or_default();
+    if let Some(span) = source_span.or_else(|| document.node(id).map(|node| node.span)) {
+        location = location.with_source_span(span);
+    }
+    location
+}
+
+fn pointer_for_node(document: &JsonDocument<'_>, target: JsonNodeId) -> Option<JsonPointer> {
+    fn visit(
+        document: &JsonDocument<'_>,
+        current: JsonNodeId,
+        target: JsonNodeId,
+        pointer: JsonPointer,
+    ) -> Option<JsonPointer> {
+        if current == target {
+            return Some(pointer);
+        }
+        match &document.node(current)?.value {
+            JsonValue::Object(members) => members.iter().find_map(|member| {
+                visit(
+                    document,
+                    member.value,
+                    target,
+                    pointer.clone().with_key(member.key.to_string()),
+                )
+            }),
+            JsonValue::Array(values) => values.iter().enumerate().find_map(|(index, value)| {
+                visit(document, *value, target, pointer.clone().with_index(index))
+            }),
+            _ => None,
+        }
+    }
+    visit(document, document.root(), target, JsonPointer::root())
 }
 
 fn fields(
@@ -3416,10 +3574,15 @@ fn fields(
 ) -> Result<(), EarlyProjectReadError> {
     for member in object(document, id, path)? {
         if !allowed.contains(&member.key.as_ref()) {
-            return Err(EarlyProjectReadError::new(
-                &format!("{path}.{}", member.key),
-                "unsupported field",
-            ));
+            let member_path = format!("{path}.{}", member.key);
+            let message = format!("{member_path}: unsupported field");
+            let diagnostic = Diagnostic::new(Code::UnknownField, Stage::Structure, message)
+                .with_location(node_location(document, member.value, Some(member.key_span)))
+                .with_detail("field_name", DetailValue::String(member.key.to_string()));
+            return Err(
+                EarlyProjectReadError::new(&member_path, "unsupported field")
+                    .with_diagnostic(diagnostic),
+            );
         }
     }
     Ok(())
@@ -3436,7 +3599,13 @@ fn object<'doc, 'source>(
         .value
     {
         JsonValue::Object(members) => Ok(members),
-        _ => Err(EarlyProjectReadError::new(path, "expected an object")),
+        value => Err(type_mismatch(
+            document,
+            id,
+            path,
+            "object",
+            json_type(value),
+        )),
     }
 }
 
@@ -3451,7 +3620,7 @@ fn array<'doc>(
         .value
     {
         JsonValue::Array(values) => Ok(values),
-        _ => Err(EarlyProjectReadError::new(path, "expected an array")),
+        value => Err(type_mismatch(document, id, path, "array", json_type(value))),
     }
 }
 
@@ -3481,7 +3650,13 @@ fn string(
         .value
     {
         JsonValue::String(value) => Ok(value.to_string()),
-        _ => Err(EarlyProjectReadError::new(path, "expected a string")),
+        value => Err(type_mismatch(
+            document,
+            id,
+            path,
+            "string",
+            json_type(value),
+        )),
     }
 }
 
@@ -3496,7 +3671,13 @@ fn boolean(
         .value
     {
         JsonValue::Bool(value) => Ok(*value),
-        _ => Err(EarlyProjectReadError::new(path, "expected a boolean")),
+        value => Err(type_mismatch(
+            document,
+            id,
+            path,
+            "boolean",
+            json_type(value),
+        )),
     }
 }
 
@@ -3513,9 +3694,12 @@ fn u32_number(
         JsonValue::Number(value) => value
             .to_u32()
             .map_err(|e| EarlyProjectReadError::new(path, e)),
-        _ => Err(EarlyProjectReadError::new(
+        value => Err(type_mismatch(
+            document,
+            id,
             path,
-            "expected a u32 JSON integer",
+            "u32 integer",
+            json_type(value),
         )),
     }
 }
@@ -3533,9 +3717,12 @@ fn f64_number(
         JsonValue::Number(value) => value
             .to_finite_f64()
             .map_err(|e| EarlyProjectReadError::new(path, e)),
-        _ => Err(EarlyProjectReadError::new(
+        value => Err(type_mismatch(
+            document,
+            id,
             path,
-            "expected a finite JSON number",
+            "finite number",
+            json_type(value),
         )),
     }
 }
@@ -3545,8 +3732,73 @@ where
     T: FromStr,
     T::Err: fmt::Display,
 {
-    LogicalId::validate(value).map_err(|e| EarlyProjectReadError::new(path, e))?;
-    T::from_str(value).map_err(|e| EarlyProjectReadError::new(path, e))
+    LogicalId::validate(value).map_err(|error| invalid_id_error(path, value, None, error))?;
+    T::from_str(value).map_err(|error| invalid_id_error(path, value, None, error))
+}
+
+fn parse_id_at<T>(
+    document: &JsonDocument<'_>,
+    value_node: JsonNodeId,
+    value: &str,
+    path: &str,
+) -> Result<T, EarlyProjectReadError>
+where
+    T: FromStr,
+    T::Err: fmt::Display,
+{
+    LogicalId::validate(value).map_err(|error| {
+        invalid_id_error(
+            path,
+            value,
+            Some(node_location(document, value_node, None)),
+            error,
+        )
+    })?;
+    T::from_str(value).map_err(|error| {
+        invalid_id_error(
+            path,
+            value,
+            Some(node_location(document, value_node, None)),
+            error,
+        )
+    })
+}
+
+fn invalid_id_error(
+    path: &str,
+    value: &str,
+    location: Option<Location>,
+    error: impl fmt::Display,
+) -> EarlyProjectReadError {
+    let reason = error.to_string();
+    let message = format!("{path}: {reason}");
+    let mut diagnostic = Diagnostic::new(Code::InvalidId, Stage::Structure, message.clone())
+        .with_detail("value", DetailValue::String(value.to_owned()))
+        .with_detail(
+            "constraint",
+            DetailValue::String(
+                "must be a nonempty ASCII identifier beginning with a lowercase letter and continuing with lowercase letters, digits, '_' or '-'".to_owned(),
+            ),
+        );
+    if let Some(location) = location {
+        diagnostic = diagnostic.with_location(location);
+    }
+    EarlyProjectReadError::new(path, reason).with_diagnostic(diagnostic)
+}
+
+fn duplicate_id_error(
+    document: &JsonDocument<'_>,
+    value_node: JsonNodeId,
+    path: &str,
+    value: &str,
+    id_kind: &str,
+) -> EarlyProjectReadError {
+    let message = format!("{path}: duplicate {id_kind} ID");
+    let diagnostic = Diagnostic::new(Code::DuplicateId, Stage::Structure, message)
+        .with_location(node_location(document, value_node, None))
+        .with_detail("id_kind", DetailValue::String(id_kind.to_owned()))
+        .with_detail("value", DetailValue::String(value.to_owned()));
+    EarlyProjectReadError::new(path, format!("duplicate {id_kind} ID")).with_diagnostic(diagnostic)
 }
 
 #[cfg(test)]

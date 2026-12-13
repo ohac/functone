@@ -2,7 +2,10 @@ use functone_core::{
     FrameCount, PcmFormat, Sample, SampleRate, WavInfo, decode_wav, encode_wav, inspect_wav,
 };
 use functone_dsp::{SineSpec, sine};
-use functone_project::reader::{EarlyProjectSummary, inspect_early_project};
+use functone_project::reader::{
+    EarlyProjectSummary, inspect_early_project, read_early_graph_project,
+    read_early_sequence_composition_project,
+};
 use std::{
     env, fs,
     path::{Path, PathBuf},
@@ -24,6 +27,61 @@ mod schema;
 mod sequence_render;
 
 use resource_limits::{ResourceLimits, ResourceProfile};
+
+/// A validation failure that retains H.1 information when the Reader provides it.
+#[derive(Debug)]
+struct ValidationFailure {
+    message: String,
+    diagnostic: functone_project::Diagnostic,
+}
+
+impl ValidationFailure {
+    fn reader(
+        message: impl Into<String>,
+        error: functone_project::reader::EarlyProjectReadError,
+    ) -> Self {
+        let mut diagnostic = error.diagnostic().clone();
+        if diagnostic.severity == functone_project::Severity::Error {
+            diagnostic
+                .blocks
+                .insert(functone_project::Operation::Render);
+        }
+        Self {
+            message: message.into(),
+            diagnostic,
+        }
+    }
+
+    fn with_message(mut self, message: impl Into<String>) -> Self {
+        self.message = message.into();
+        self
+    }
+
+    fn generic(message: impl Into<String>) -> Self {
+        message.into().into()
+    }
+}
+
+impl From<String> for ValidationFailure {
+    fn from(message: String) -> Self {
+        let diagnostic = functone_project::Diagnostic::new(
+            functone_project::Code::EarlyCliValidationFailed,
+            functone_project::Stage::Semantic,
+            message.clone(),
+        )
+        .with_block(functone_project::Operation::Render);
+        Self {
+            message,
+            diagnostic,
+        }
+    }
+}
+
+impl From<&str> for ValidationFailure {
+    fn from(message: &str) -> Self {
+        message.to_owned().into()
+    }
+}
 
 const DEFAULT_PROJECT: &str = "functone.json";
 const DEFAULT_GRAPH: &str = "main";
@@ -114,6 +172,146 @@ fn diagnostic_json(message: &str, limits: &ResourceLimits) {
         json_string(limits.profile.name()),
         resource_limits_json(limits),
         json_string(message)
+    );
+}
+
+fn diagnostic_value_json(value: &functone_project::DetailValue) -> String {
+    use functone_project::DetailValue;
+    match value {
+        DetailValue::Null => "null".to_owned(),
+        DetailValue::Bool(value) => value.to_string(),
+        DetailValue::I64(value) => value.to_string(),
+        DetailValue::U64(value) => value.to_string(),
+        DetailValue::NumberToken(value) => value.clone(),
+        DetailValue::String(value) => json_string(value),
+        DetailValue::Array(values) => format!(
+            "[{}]",
+            values
+                .iter()
+                .map(diagnostic_value_json)
+                .collect::<Vec<_>>()
+                .join(",")
+        ),
+        DetailValue::Object(values) => format!(
+            "{{{}}}",
+            values
+                .iter()
+                .map(|(key, value)| format!(
+                    "{}:{}",
+                    json_string(key),
+                    diagnostic_value_json(value)
+                ))
+                .collect::<Vec<_>>()
+                .join(",")
+        ),
+        _ => "null".to_owned(),
+    }
+}
+
+fn h1_diagnostic_json(
+    diagnostic: &functone_project::Diagnostic,
+    message: &str,
+    source: Option<&str>,
+) -> String {
+    let pointer = diagnostic
+        .location
+        .as_ref()
+        .and_then(|location| location.pointer.as_ref())
+        .map(|pointer| json_string(&pointer.to_pointer_string()))
+        .unwrap_or_else(|| "null".to_owned());
+    let span = diagnostic
+        .location
+        .as_ref()
+        .and_then(|location| location.source_span)
+        .map(|span| {
+            let positions = source.and_then(|source| span.positions(source));
+            let (start_line, start_column, end_line, end_column) = positions.map_or(
+                ("null".to_owned(), "null".to_owned(), "null".to_owned(), "null".to_owned()),
+                |(start, end)| (
+                    start.line.to_string(),
+                    start.column.to_string(),
+                    end.line.to_string(),
+                    end.column.to_string(),
+                ),
+            );
+            format!(
+                "{{\"byte_start\":{},\"byte_end\":{},\"start_line\":{},\"start_column\":{},\"end_line\":{},\"end_column\":{}}}",
+                span.start(), span.end(), start_line, start_column, end_line, end_column
+            )
+        })
+        .unwrap_or_else(|| "null".to_owned());
+    let details = format!(
+        "{{{}}}",
+        diagnostic
+            .details
+            .iter()
+            .map(|(key, value)| format!("{}:{}", json_string(key), diagnostic_value_json(value)))
+            .collect::<Vec<_>>()
+            .join(",")
+    );
+    let blocks = format!(
+        "[{}]",
+        diagnostic
+            .blocks
+            .iter()
+            .map(|operation| json_string(operation.id()))
+            .collect::<Vec<_>>()
+            .join(",")
+    );
+    format!(
+        "{{\"code\":{},\"severity\":{},\"stage\":{},\"message\":{},\"pointer\":{},\"source_span\":{},\"details\":{},\"blocked_operations\":{}}}",
+        json_string(diagnostic.code.id()),
+        json_string(diagnostic.severity.id()),
+        json_string(diagnostic.stage.id()),
+        json_string(message),
+        pointer,
+        span,
+        details,
+        blocks
+    )
+}
+
+fn validation_failure_json(error: &ValidationFailure, source: &[u8], limits: &ResourceLimits) {
+    let source_text = std::str::from_utf8(source).ok();
+    let structured = h1_diagnostic_json(&error.diagnostic, &error.message, source_text);
+    let legacy_resource = error.message.strip_prefix("Resource limit exceeded: ");
+    if let Some(detail) = legacy_resource {
+        let resource = detail
+            .split_whitespace()
+            .next()
+            .unwrap_or("resource")
+            .trim_end_matches(':');
+        if let Some((used, limit)) = detail
+            .split_once("requires ")
+            .and_then(|(_, rest)| rest.split_once(" (limit "))
+        {
+            let used = used
+                .split_whitespace()
+                .next()
+                .unwrap_or(used)
+                .parse::<u64>()
+                .map_or_else(|_| "null".to_owned(), |number| number.to_string());
+            let limit = limit.split(')').next().unwrap_or(limit);
+            println!(
+                "{{\"schema_version\":1,\"validation_report_version\":1,\"valid\":false,\"completion\":\"incomplete\",\"resource_profile\":{},\"resource_limits\":{},\"diagnostics\":[{{\"code\":\"resource_limit_exceeded\",\"severity\":\"error\",\"resource\":{},\"used\":{},\"limit\":{},\"message\":{},\"stage\":\"runtime\",\"pointer\":null,\"source_span\":null,\"details\":{{\"resource\":{},\"used\":{},\"limit\":{}}},\"blocked_operations\":[\"render\"]}}]}}",
+                json_string(limits.profile.name()),
+                resource_limits_json(limits),
+                json_string(resource),
+                used,
+                limit,
+                json_string(&error.message),
+                json_string(resource),
+                used,
+                limit
+            );
+            return;
+        }
+    }
+    println!(
+        "{{\"schema_version\":1,\"validation_report_version\":1,\"valid\":false,\"completion\":\"incomplete\",\"resource_profile\":{},\"resource_limits\":{},\"diagnostics\":[{}]}}",
+        json_string(limits.profile.name()),
+        resource_limits_json(limits),
+        structured
     );
 }
 
@@ -413,7 +611,14 @@ fn project_render_command(args: &[String], alias: bool) -> Result<(), String> {
         &limits,
     ) {
         Ok(validation) => validation,
-        Err(error) => return Err(with_available_ids(&bytes, &graph, &output_id, error)),
+        Err(error) => {
+            return Err(with_available_ids(
+                &bytes,
+                &graph,
+                &output_id,
+                error.message,
+            ));
+        }
     };
     let range = range_spec
         .as_deref()
@@ -519,7 +724,7 @@ fn project_info_command(args: &[String], alias: bool) -> Result<(), String> {
         ) {
             Ok((plan, _)) => Some(plan),
             Err(error) => {
-                let message = with_available_ids(&bytes, graph, output, error);
+                let message = with_available_ids(&bytes, graph, output, error.message);
                 if json {
                     diagnostic_json(&message, &limits);
                 }
@@ -576,11 +781,12 @@ fn project_validate_command(args: &[String], alias: bool) -> Result<(), String> 
             Ok(())
         }
         Err(error) => {
-            let error = with_available_ids(&bytes, &graph, &output, error);
+            let message = with_available_ids(&bytes, &graph, &output, error.message.clone());
+            let error = error.with_message(message);
             if json {
-                diagnostic_json(&error, &limits);
+                validation_failure_json(&error, &bytes, &limits);
             }
-            Err(error)
+            Err(error.message)
         }
     }
 }
@@ -596,21 +802,58 @@ fn validate_selected_project(
         sequence_render::PreflightSummary,
         Option<sequence_render::PreparedSamples>,
     ),
-    String,
+    ValidationFailure,
 > {
     match sequence_render::validate_project_and_samples(bytes, project_path, graph, output, limits)
     {
         Ok((plan, samples)) => Ok((plan, Some(samples))),
         Err(sequence_error) if sequence_error.starts_with("Resource limit exceeded:") => {
-            Err(sequence_error)
+            Err(ValidationFailure::generic(sequence_error))
         }
         Err(sequence_error) => match project_render::validate_project(bytes, graph, output, limits)
         {
             Ok(plan) => Ok((plan, None)),
             Err(graph_error) if graph_error.starts_with("Resource limit exceeded:") => {
-                Err(graph_error)
+                Err(ValidationFailure::generic(graph_error))
             }
-            Err(graph_error) => Err(format!("{sequence_error}; Graph preflight: {graph_error}")),
+            Err(graph_error) => {
+                let sequence_project =
+                    inspect_early_project(bytes, functone_project::JsonLimits::default())
+                        .is_ok_and(|summary| {
+                            summary.sequence_count > 0 || summary.sequence_renderer_count > 0
+                        });
+                if sequence_project {
+                    if let Err(reader_error) = read_early_sequence_composition_project(
+                        bytes,
+                        functone_project::JsonLimits::default(),
+                        graph,
+                        output,
+                    ) {
+                        if reader_error.diagnostic().code
+                            != functone_project::Code::EarlyCliValidationFailed
+                        {
+                            return Err(ValidationFailure::reader(
+                                format!("cannot read Sequence Project: {reader_error}"),
+                                reader_error,
+                            ));
+                        }
+                    }
+                } else if let Err(reader_error) =
+                    read_early_graph_project(bytes, functone_project::JsonLimits::default())
+                {
+                    if reader_error.diagnostic().code
+                        != functone_project::Code::EarlyCliValidationFailed
+                    {
+                        return Err(ValidationFailure::reader(
+                            format!("cannot read Project: {reader_error}"),
+                            reader_error,
+                        ));
+                    }
+                }
+                Err(ValidationFailure::generic(format!(
+                    "{sequence_error}; Graph preflight: {graph_error}"
+                )))
+            }
         },
     }
 }
@@ -1148,7 +1391,7 @@ fn resource_json(id: &str, used: u64, limit: u64, unit: &str, basis: &str) -> St
 
 fn print_validation_json(plan: &sequence_render::PreflightSummary, limits: &ResourceLimits) {
     println!(
-        "{{\"schema_version\":1,\"valid\":true,\"stage\":\"preflight\",\"diagnostics\":[],\"render_plan\":{}}}",
+        "{{\"schema_version\":1,\"validation_report_version\":1,\"valid\":true,\"completion\":\"complete\",\"stage\":\"preflight\",\"diagnostics\":[],\"render_plan\":{}}}",
         preflight_json(plan, limits)
     );
 }

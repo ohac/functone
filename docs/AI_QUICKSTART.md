@@ -113,6 +113,16 @@ from the same slice of a full render. `--range` without `--preview` is exact
 but renders the full Project before cropping. See
 [`AI_WORKFLOW.md`](AI_WORKFLOW.md) for the composition loop and safety notes.
 
+For machine-readable validation failures, inspect the first item in
+`diagnostics` and prefer its stable `code`, RFC 6901 `pointer`, and structured
+`details` over parsing `message`. `source_span` contains zero-based half-open
+UTF-8 byte offsets and one-based line/Unicode-scalar columns when the parser
+or Reader knows the source location. `completion: "incomplete"` means
+validation stopped at a blocking error; later Project content was not
+validated. Some Lowering and Preflight errors still use the generic
+`early_cli_validation_failed` code without a Pointer. See
+[`EARLY_CLI.md`](EARLY_CLI.md) for the current diagnostic coverage.
+
 ## More detail
 
 - [`AI_WORKFLOW.md`](AI_WORKFLOW.md): a practical, iterative authoring process.

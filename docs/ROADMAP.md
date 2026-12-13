@@ -478,7 +478,9 @@ Preview boundary as documented by the CLI.
 | AI1a | Operation and Preset Discovery for the implemented Early CLI subset | M | Complete |
 | AI1b | Project Format Discovery and bounded schema/examples | M | Complete |
 | AI1c | Authoring Integration | S | Complete |
-| AI2 | Structured validation: stable diagnostic code/pointer/details, resource diagnostics and render summary | M | Planned |
+| AI2a | Structured Diagnostics for Early CLI validation | M–L | Complete |
+| AI2b | Resource Diagnostics and Render Summary | M | Planned |
+| AI2c | Self-correction Integration | S | Planned |
 | AI3 | Project inspection and semantic editing, batch edits and safe saving | M–L | Planned |
 | AI4 | Audio analysis regions, existing spectrum access and stem export | L | Planned |
 | AI5 | Voice/render cache, persistent cache and more efficient Preview Range | L–XL | Planned |
@@ -498,13 +500,19 @@ Schema. It found the full Project Schema unnecessary for normal authoring;
 Example-first discovery with selective Descriptors and partial Schemas kept
 the workflow focused. See [`examples/ai1c_trials`](../examples/ai1c_trials/README.md)
 for the Project, validation iterations, measurements and AI0 comparison.
-Diagnostic codes, JSON Pointers and detailed Resource reports belong to AI2;
-safe semantic inspection/editing belongs to AI3; region analysis and stems to
-AI4; voice reuse/persistent cache and improved range rendering to AI5; and a
-local stdio adapter plus manifests/delivery to AI6. AI0 and AI1c timings are
-single-project observations, not performance comparisons. AI1 is complete;
-AI2 remains the next approved stage and has not started. This does not advance
-deferred H.3g/H.3/M5.1 work.
+AI2a connects H.1 Diagnostics to the Early CLI Reader for parser errors,
+required fields, type mismatches, unknown fields, invalid Note/Instance IDs,
+and unsupported Operations. `validate --json` adds a versioned report marker,
+completion status, H.1 code/stage/location/details and blocked operations
+while retaining the existing Resource fields. Lowering/Preflight paths that
+still return strings remain generic and fail-fast; richer Resource usage and
+render summaries are AI2b, and self-correction guidance is AI2c. Safe semantic
+inspection/editing belongs to AI3; region analysis and stems to AI4; voice
+reuse/persistent cache and improved range rendering to AI5; and a local stdio
+adapter plus manifests/delivery to AI6. AI0 and AI1c timings are
+single-project observations, not performance comparisons. AI1 and AI2a are
+complete; AI2b is the next approved AI2 stage. This does not advance deferred
+H.3g/H.3/M5.1 work.
 
 AI1a deliberately keeps the operation descriptors in the CLI crate: there is
 not yet a shared Runtime/Project Operation Registry. Preset IDs are still

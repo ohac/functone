@@ -21,6 +21,7 @@ and unfinished work is resumed only when a concrete E milestone needs it.
 | E4c | Project init, preset preview, WAV stats, PCM format selection | Complete |
 | MP2d | One-shot Sample Asset placements | Complete |
 | MP4a | Authoring sugar, operation inspection and render statistics | Complete |
+| AI2a | Structured Diagnostics for Early CLI validation | Complete |
 
 ## MP4a Authoring and CLI usability
 
@@ -63,6 +64,37 @@ Example: [`mp4a_authoring_project.json`](../examples/early_cli/mp4a_authoring_pr
 combines note-name spelling, a non-440 Hz A4 tuning reference, dB Gain, Mono
 Pan, and Stereo Balance. Run `functone validate examples/early_cli/mp4a_authoring_project.json`,
 then `functone render examples/early_cli/mp4a_authoring_project.json --stats`.
+
+## AI2a Structured Validation Diagnostics
+
+`functone validate FILE --json` retains the existing `schema_version`,
+`valid`, `resource_profile`, `resource_limits`, `diagnostics`, and successful
+`render_plan` fields. It adds `validation_report_version: 1` and a
+`completion` value (`complete` for successful Preflight, `incomplete` when a
+failure stops validation). Each failure diagnostic includes the stable H.1
+`code`, `severity`, `stage`, `message`, `pointer`, `source_span`, `details`,
+and `blocked_operations`. `pointer` and `source_span` are JSON null when the
+available error does not identify an input location. Source spans use
+zero-based half-open UTF-8 byte offsets and one-based Unicode-scalar line and
+column positions.
+
+Parser Diagnostics, required fields, JSON type mismatches, unknown fields,
+invalid Note/Sequence Instance IDs, and unsupported Operations preserve typed
+H.1 Codes and input locations. Reader/Lowering/Preflight paths that still
+return strings use `early_cli_validation_failed` without a fabricated Pointer;
+validation stops at the first blocking error and reports `incomplete`.
+Existing Resource failure fields (`resource`, `used`, `limit`) remain available.
+Schema checks describe structure only; `validate` resolves references and
+performs the bounded CLI Preflight. This is not the complete M5.1 Validator.
+
+```sh
+functone validate song.json --json
+```
+
+Use `diagnostics[0].code` for classification, `pointer` to locate a value,
+and `details` for fields such as `expected_type`, `actual_type`,
+`operation_id`, `field_name`, or the ID grammar constraint. Prefer these
+fields over parsing the human-readable `message`.
 
 ## E1 usage
 

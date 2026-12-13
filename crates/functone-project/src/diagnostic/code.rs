@@ -84,6 +84,7 @@ define_codes! {
     InactiveInputPort => ("inactive_input_port", Error, false, [Semantic], "A known Input Port is inactive for the selected condition."),
     UnresolvedPortType => ("unresolved_port_type", Error, false, [Semantic, Resolve], "A Port type cannot be resolved."),
     InvalidMatrixShape => ("invalid_matrix_shape", Error, false, [Semantic, Runtime], "A Mix Matrix shape does not match its inputs."),
+    EarlyCliValidationFailed => ("early_cli_validation_failed", Error, false, [Parse, Structure, Semantic, Resolve, Runtime], "The Project could not be validated by the bounded Early CLI reader or preflight."),
     AssetNotFound => ("asset_not_found", Error, false, [Runtime], "An Asset file is missing."),
     AssetHashMismatch => ("asset_hash_mismatch", Error, false, [Runtime], "An Asset File Hash does not match."),
     ResourceLimitExceeded => ("resource_limit_exceeded", Error, false, [Parse, Structure, Runtime], "A resource limit was exceeded."),
