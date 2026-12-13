@@ -14,6 +14,7 @@ functone examples show arrangement > new-project.json
 functone validate new-project.json --json
 functone render new-project.json --stats --json -o new-project.wav
 functone info new-project.wav --stats --json
+functone analyze new-project.wav --json
 ```
 
 `capabilities` is the compact inventory. Start from a complete Example and
@@ -157,6 +158,31 @@ functone render --range 8s:12s --preview -o preview.wav
 functone info preview.wav --stats --json
 ```
 
+For objective time-domain inspection, analyze the rendered WAV directly. Begin
+with whole-file statistics or coarse windows, then narrow only the region that
+needs attention:
+
+```sh
+functone analyze new-project.wav --json
+functone analyze new-project.wav --window 1s --json
+functone analyze new-project.wav --range 8s:12s --window 0.1s --json
+```
+
+Analysis accepts standalone PCM16/PCM24 WAV and does not resample. Range is a
+half-open interval in that WAV's own frames; seconds use ties-to-even frame
+conversion, and integer frames use the `f` suffix. Window lengths accept the
+same syntax. Exact/threshold silence defaults to -60 dBFS and a 100 ms minimum.
+The optional windows partition the selected range without overlap or padding.
+Preview WAVs start at their own frame zero; analysis does not map these frames
+to Project time.
+
+Interpret the measurements narrowly: RMS is not LUFS, Sample Peak is not True
+Peak, and full-scale sample count is not a clipping count. Silence and stereo
+imbalance are observations, not automatic musical defects. Signal statistics
+do not replace listening or establish musical quality. See
+[`EARLY_CLI.md`](EARLY_CLI.md#ai4a-time-domain-wav-analysis) for report fields,
+rounding and resource bounds.
+
 For a Discovery-first authoring loop and the AI1c trial observations, see
 [`AI_WORKFLOW.md`](AI_WORKFLOW.md) and the
 [`AI1c trial record`](../examples/ai1c_trials/README.md).
@@ -193,6 +219,8 @@ Operation/Preset Discovery record, and do not invent a Pointer.
 - [`PROJECT_FORMAT.md`](PROJECT_FORMAT.md): Project v1 data model and timing.
 - [`OPERATION_CATALOG.md`](OPERATION_CATALOG.md): operation contracts.
 - [`ROADMAP.md`](ROADMAP.md): current AI roadmap and deferred work.
+- [`AI4A_COMPLETION.md`](AI4A_COMPLETION.md): time-domain analysis contract,
+  resource limits, baseline regressions and observed report sizes/timings.
 
 The short [song-repository AGENTS.md example](AI_SONG_REPO_AGENTS.example.md)
 is for a music project repository. It is not the development instructions for

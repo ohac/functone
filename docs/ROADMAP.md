@@ -485,7 +485,14 @@ Preview boundary as documented by the CLI.
 | AI3b | Musical Timeline Inspection and occurrence/range queries | M–L | Complete |
 | AI3c | Semantic Project Editing and safe localized changes | L | Complete |
 | AI3d | Editing Integration | S | Complete |
-| AI4 | Audio analysis regions, existing spectrum access and stem export | L | Planned |
+| AI4a | Time-domain WAV Analysis | M | Complete |
+| AI4b.1 | FFT and Band Energy | M | Planned |
+| AI4b.2 | Spectral Features and Temporal Spectrum | S–M | Planned |
+| AI4b.3 | Loudness and True Peak | M | Planned |
+| AI4c.1 | DAG Node Output Render | M–L | Planned |
+| AI4c.2 | Stem Semantics and Multi-output Render | M | Planned |
+| AI4c.3 | Stem Manifest and Analysis | S–M | Planned |
+| AI4d | Analysis-driven Editing | S–M | Planned |
 | AI5 | Voice/render cache, persistent cache and more efficient Preview Range | L–XL | Planned |
 | AI6 | Local-first AI adapter, render manifest, artifact delivery and end-to-end trial | M–L | Planned |
 
@@ -537,6 +544,24 @@ complete; AI3a–AI3d and AI3 are complete for the bounded Early CLI workflow.
 Editing trials confirmed safe but limited Definition-scoped semantics; Repeat
 occurrence editing remains unsupported. This does not advance deferred
 H.3g/H.3/M5.1 work.
+
+### AI4 Audio Analysis & Stems
+
+AI4a adds bounded, read-only time-domain analysis of standalone PCM16/PCM24
+WAV files. It reports decoded-sample Peak, RMS, DC offset, crest factor,
+channel statistics, stereo correlation/balance, optional non-overlapping
+window envelopes, and exact/threshold silence regions. It does not infer
+musical defects, listen to audio, or map WAV frame positions back to Project
+time. AI4b adds spectral and loudness analyses in separate increments. AI4c
+observes existing DAG Audio Outputs rather than adding a fixed Track model;
+Pre-effect, Post-effect, Node Tap, Solo Render, and Mix Contribution are
+distinct observation meanings. Nonlinear effects, fixed-point quantization,
+saturation, and PCM conversion can prevent Stem sums from matching the Final
+Output, so exact reconstruction is not presumed. Solo Render scope is deferred
+to AI4c design. AI4d uses verified analysis for editing assistance. Only AI4a
+is authorized in the current milestone; completing it does not complete AI4.
+The AI4a CLI contract, resource limits, regression hashes and measured report
+sizes/timings are recorded in [`AI4A_COMPLETION.md`](AI4A_COMPLETION.md).
 
 AI1a deliberately keeps the operation descriptors in the CLI crate: there is
 not yet a shared Runtime/Project Operation Registry. Preset IDs are still

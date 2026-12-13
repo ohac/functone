@@ -166,7 +166,8 @@ Production code changed. AI2 is complete as an Early CLI self-correction
 workflow, not as a complete M5.1 Validator: generic string fallbacks and
 fail-fast validation remain known limits. AI3a Project Structure, AI3b Musical
 Timeline Inspection, AI3c Semantic Project Editing, and AI3d Editing
-Integration are complete; AI4–AI6 remain future work.
+Integration are complete; AI4a Time-domain WAV Analysis is complete. AI4b.1–
+AI4d and AI5–AI6 remain future work.
 
 ## E1 usage
 
@@ -949,10 +950,10 @@ trial's current-agent authoring limitation, validation iterations, standard
 Resource use, hashes and one-run timings are recorded with the Project.
 AI2a–AI2c and AI2 are complete. AI3a Project Structure, AI3b Musical
 Timeline Inspection, AI3c Semantic Project Editing, AI3d Editing Integration,
-and AI3 are complete for the bounded Early CLI workflow; AI4–AI6 remain future
-work. H.3g.8b.2 Step 3
-remains unstarted, F-H3G8A-01 remains Open, and H.3g, H.3 and M5.1 remain
-incomplete.
+and AI3 are complete for the bounded Early CLI workflow. AI4a time-domain WAV
+analysis is complete; AI4b.1–AI4d and AI5–AI6 remain future work.
+H.3g.8b.2 Step 3 remains unstarted, F-H3G8A-01 remains Open, and H.3g,
+H.3 and M5.1 remain incomplete.
 
 # AI3a Project Structure Inspection
 
@@ -1048,10 +1049,51 @@ versioned report in JSON mode. `project inspect` remains the Definition view;
 `project references` reports direct references; `project timeline` is the
 bounded performance-time view. None guarantees successful rendering.
 
-AI3a–AI3d and AI3 are complete for the bounded Early CLI workflow. AI4–AI6
-remain planned.
+AI3a–AI3d and AI3 are complete for the bounded Early CLI workflow. AI4a
+time-domain WAV analysis is complete; AI4b.1–AI4d and AI5–AI6 remain planned.
 H.3g.8b.2 Step 3 remains unstarted, F-H3G8A-01 remains Open, and H.3g,
 H.3, and M5.1 remain incomplete.
+
+## AI4a Time-domain WAV Analysis
+
+`functone analyze FILE` reads one standalone PCM16 or PCM24 RIFF WAV without
+changing it. It does not require a Project, decode another WAV format, or
+resample. JSON mode returns `analysis_report_version: 1`, the SHA-256 of the
+whole input WAV, its metadata, the selected half-open WAV-frame range,
+decoded-Q4.28 measurements, silence regions, and optional windows. Whole-file
+statistics are calculated over all channels and samples (not a mono downmix).
+Peak positions are absolute frame offsets in the input WAV; ties select the
+earliest frame, then the lowest channel index. Full-scale count means samples
+that encode back to a PCM rail; it is not a clipping diagnosis.
+
+```sh
+functone analyze song.wav --json
+functone analyze song.wav --window 1s --json
+functone analyze song.wav --range 8s:12s --window 0.1s --json
+functone analyze song.wav --range 384000f:576000f --window 4800f \
+  --silence-threshold-dbfs -50 --min-silence-duration 0.2s --json
+```
+
+Range endpoints and lengths accept decimal seconds with `s` or nonnegative
+integer frame counts with `f`. Range is `[start,end)` and must fit the WAV;
+endpoint seconds use the existing ties-to-even conversion. Windows are
+contiguous, non-overlapping and anchored at the selected range start; a short
+last window uses its actual frames without padding. `--window` omitted means
+`windows: []`. Exact and threshold silence share a minimum duration (default
+100 ms, rounded upward to frames). Threshold defaults to -60 dBFS and is
+converted to the decoded Q4.28 magnitude using nearest ties-to-even. Silence
+regions are clipped to the selected range and remain observations, not
+diagnostics or musical judgments.
+
+Analysis is bounded to 64 MiB of WAV input, 64 channels, 16,000,000 aggregate
+channel-frames, 4,096 windows and 4,096 regions of each silence kind; window
+channel-statistics records are capped at 32,768. Limits are rejected, never
+silently truncated. `functone analyze` reports WAV-local frames only; a
+Preview WAV begins at its own frame zero, and no Project-time mapping is
+inferred. RMS is not LUFS, Sample Peak is not True Peak, and full-scale count
+is not clipping. Numeric analysis alone is not a listening assessment. The
+full report contract, bounds, tests and baseline measurements are in
+[`AI4A_COMPLETION.md`](AI4A_COMPLETION.md).
 
 # AI3c Semantic Project Editing
 

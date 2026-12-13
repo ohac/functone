@@ -340,8 +340,10 @@ completion of that pipeline.
 
 The approved E-series roadmap prioritizes an end-to-end native CLI over
 completion of the earlier H.3/M5.1 layer sequence. E0–E3d, DSP Suite
-Integration, E4, and MP0–MP5 are complete. E1 provides a deliberately narrow
-Project Format v1 reader and renderer. Start a project with the short commands:
+Integration, E4, MP0–MP5, and AI0–AI3 are complete. AI4a adds standalone
+time-domain WAV analysis; AI4b.1–AI4d remain planned. E1 provides a
+deliberately narrow Project Format v1 reader and renderer. Start a project
+with the short commands:
 
 ```sh
 nix run . -- init
@@ -349,6 +351,7 @@ nix run . -- validate
 nix run . -- render --stats
 nix run . -- info --stats --json
 nix run . -- presets preview gm:027
+nix run . -- analyze mix.wav --window 1s --json
 ```
 
 For Project authoring sugar and operation discovery, see
@@ -380,6 +383,25 @@ cannot guarantee that every DSP runtime operation will succeed. See
 [E4a Help, info, validate and resource reports](docs/E4A.md) and
 [E4b Resource Profiles and longer offline renders](docs/E4B.md), and
 [E4c init, preset preview, audio stats, and PCM export](docs/E4C.md).
+
+AI4a adds standalone, read-only PCM16/PCM24 WAV analysis. Start with a full
+file or coarse windows, then analyze only a region that needs closer review:
+
+```sh
+functone analyze mix.wav --json
+functone analyze mix.wav --window 1s --json
+functone analyze mix.wav --range 8s:12s --window 0.1s --json
+```
+
+The report measures decoded sample-domain peak, RMS, DC offset, stereo
+correlation/balance, envelope windows and silence regions. RMS is not LUFS,
+Sample Peak is not True Peak, and full-scale sample count does not prove
+clipping. WAV-local frames are not automatically Project frames. These
+measurements support investigation; they do not substitute for listening or
+establish musical quality. See [AI_QUICKSTART](docs/AI_QUICKSTART.md) and
+[EARLY_CLI](docs/EARLY_CLI.md) for the complete contract.
+Implementation boundaries, test results and baseline WAV measurements are in
+[`docs/AI4A_COMPLETION.md`](docs/AI4A_COMPLETION.md).
 
 The default `standard` render budgets remain unchanged. For a longer
 arrangement, choose a bounded profile explicitly:

@@ -105,6 +105,18 @@ pre-export floating-point signal. Use Peak/RMS and full-scale counts to spot
 obvious level problems; they do not replace listening. If audio cannot be
 played in the authoring environment, do not claim an auditory assessment.
 
+For time-domain detail, use `functone analyze FILE --json` on the WAV itself.
+Start with a whole-file report or `--window 1s`, then use
+`--range 8s:12s --window 0.1s` only for a region that warrants closer review.
+The report includes sample peak/RMS, DC offset, channel statistics,
+correlation/balance, and exact/threshold silence regions. It reads PCM16/PCM24
+without resampling; all positions are relative to the WAV file. A standalone
+Preview WAV begins at its own frame zero, which need not equal the source
+Project frame. Keep sample rate, channels, range and analysis method aligned
+when comparing results. RMS is not LUFS, Sample Peak is not True Peak, and a
+PCM rail count is not proof of clipping. Do not infer an artistic problem from
+silence or channel balance alone.
+
 Edit a small number of notes, levels, pan positions or effect parameters at a
 time. Use `functone render --range START:END --preview -o preview.wav` for a
 quick region check. Preview is intentionally not guaranteed bit-identical to

@@ -1234,6 +1234,35 @@
   3342 v4 (Nov 2023); document links and implementation caveats are in
   `DSP_M4_5.md`.
 
+## AI4a — Time-domain WAV Analysis
+
+- Keep standalone file access, CLI parsing and JSON construction outside
+  `functone-analysis`. Its `time_domain` API consumes decoded planar Q4.28
+  samples and returns typed measurements. The CLI reuses the existing PCM16/
+  PCM24 WAV parser/decoder and render Range endpoint conversion; it hashes the
+  exact bounded file bytes it analyzes.
+- Measurements cover the selected half-open WAV-frame range. Aggregate RMS
+  divides the sum of squares of every channel sample by the total sample count;
+  it is not a downmix. Peak ties are resolved by earliest absolute frame, then
+  lowest channel index. Full-scale count is the count of samples that re-encode
+  to either selected PCM rail, not a clipping diagnosis. Undefined dB and
+  correlation results serialize as null.
+- Windows are non-overlapping from range start and never padded. Exact and
+  threshold silence are separate observations over the range, independent of
+  windows; the same minimum duration applies to both. Silence threshold is
+  quantized once to unsigned Q4.28 magnitude with nearest ties-to-even;
+  minimum duration is rounded upward to frames.
+- Bound WAV bytes at 64 MiB, channels at 64, decoded channel-frames at
+  16,000,000, windows and each silence-region set at 4,096, and emitted window
+  channel-statistics records at 32,768. Reject over-limit results rather than
+  truncating. The CLI's time-domain-only dependency feature avoids compiling
+  the Analysis crate's unrelated Matching Pursuit API into this binary.
+- AI4a does not add FFT, loudness, True Peak, Stems, Project-time mapping or
+  automatic musical judgments. AI4c must observe existing DAG Outputs rather
+  than assume fixed Tracks, define Pre/Post-effect and Node Tap semantics,
+  and not promise that Stems reconstruct Final Output in the presence of
+  nonlinear processing or quantization.
+
 ## M5.1 — Sequence Renderer and Voice Graph integration
 
 - The Project Node `sequence_renderer` has a single Audio output and an

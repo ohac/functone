@@ -716,6 +716,15 @@ True Peak is tagged NotMeasured. No image generation, generic tensors,
 surround guessing, filesystem access, persistent cache or M4.6 MIDI behavior
 is introduced.
 
+AI4a also adds a separate native CLI observation path: `functone analyze`
+reads standalone PCM16/PCM24 WAV files and uses the portable
+`functone-analysis::time_domain` Core. This is not a Project Analysis Node,
+does not render or modify a Project, and does not map WAV frames to Project
+time. The Core has no file I/O or serialization; the CLI owns bounded file
+reading, hashing, argument parsing and JSON output. CLI dependency features
+exclude the unrelated Matching Pursuit modules while the analysis crate's
+existing default feature remains compatible.
+
 ## Graph Project Model boundary (H.3g.1)
 
 The H.3g Graph Model design reuses the Project-owned typed IDs, Parameter

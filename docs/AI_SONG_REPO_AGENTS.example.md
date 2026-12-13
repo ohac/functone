@@ -26,6 +26,11 @@
   one-occurrence change. Check Timeline invariants after a supported edit.
 - Run `functone validate`, then render and inspect the WAV with
   `functone info --stats --json` before calling a change complete.
+- For objective time-domain inspection, start with
+  `functone analyze mix.wav --json` or `--window 1s`, then analyze a shorter
+  `--range` only when needed. Analysis is over decoded PCM16/PCM24 in WAV-local
+  frames; it does not map Preview frames to Project time. RMS is not LUFS,
+  Sample Peak is not True Peak, and full-scale count is not a clipping verdict.
 - On validation failure, use the diagnostic `code`, `pointer`, and `details`
   when present. If the Pointer is null, use the message and targeted Operation
   or Preset Discovery; do not guess a source location. Revalidate after each

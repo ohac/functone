@@ -11,8 +11,9 @@ stats, MP1–MP4 Music Production, and MP5 Rendering Efficiency/Range Preview
 are complete. AI0, AI1a Operation/Preset Discovery, and AI1b Project Format
 Discovery are complete. AI1c Authoring Integration and AI2a–AI2c are complete.
 AI3a Project Structure Inspection, AI3b Musical Timeline Inspection, AI3c
-Semantic Project Editing, and AI3d Editing Integration are complete; AI4–AI6
-remain future work.
+Semantic Project Editing, and AI3d Editing Integration are complete. AI4a
+Time-domain WAV Analysis is complete; AI4b.1–AI4d and AI5–AI6 remain future
+work.
 Completion of
 H.3g/H.3/M5.1 is not a gate. The older
 H/M5 questions below are retained as deferred design and implementation work,
@@ -445,3 +446,15 @@ is provisional and can be revisited with evidence.
 
 H.3g.8b.2 Step 3 Allocation Verification remains paused. F-H3G8A-01 remains
 Open and is not an Early CLI or D1–D2 completion dependency.
+
+## AI4 follow-up
+
+AI4a provides bounded whole-file, range and window time-domain measurements
+for standalone PCM16/PCM24 WAV. It does not map WAV frames to Project frames,
+assess musical quality, or provide spectral, loudness, true-peak, stem or
+analysis-cache behavior. AI4b.1–AI4d remain planned. AI4c must observe Audio
+Outputs in the existing DAG rather than assume a fixed Track model; Pre-effect,
+Post-effect, Node Tap, Solo Render and Mix Contribution are distinct meanings.
+Nonlinear effects and fixed-point/PCM quantization mean that Stem sums are not
+guaranteed to reproduce a Final Output. Solo Render scope remains an AI4c
+design decision.

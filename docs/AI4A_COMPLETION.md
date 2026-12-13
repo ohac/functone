@@ -1,0 +1,142 @@
+# AI4a — Time-domain WAV Analysis Completion
+
+## Scope and implementation
+
+AI4a adds the native, read-only `functone analyze FILE` command for standalone
+RIFF PCM16 and PCM24 WAV files. It requires no Project and does not resample,
+write files, render audio, or map WAV frames to Project positions. Its portable
+Core is `functone-analysis::time_domain`, which consumes decoded planar Q4.28
+samples. The CLI owns bounded WAV reading, SHA-256, Range/Window parsing, and
+the Version 1 JSON report. The existing `functone-analysis` crate remains a
+workspace member excluded from `default-members`; `cargo test --workspace`
+includes its tests. The CLI enables only the crate's `time-domain` feature, so
+the unrelated Matching Pursuit module is not enabled through this dependency.
+Existing crate defaults continue to include Matching Pursuit.
+
+The Analysis Report has `analysis_report_version: 1` and contains source WAV
+metadata and whole-file SHA-256, a half-open selection, method/quantization
+details, aggregate and per-channel signal statistics, exact and threshold
+silence regions, optional windows, and structured failure Diagnostics. JSON
+non-finite or undefined values serialize as `null`. Failure reports go to
+stdout only with `--json`; the CLI also writes the human error to stderr and
+returns a failure exit status.
+
+Statistics are computed from decoded Q4.28 samples. Aggregate RMS divides the
+sum of squares of every channel sample by the total sample count. Peak ties
+choose the first absolute frame and then the lowest channel index. Full-scale
+count is the count of decoded samples that encode back to either rail of the
+selected PCM format; it is not a clipping count. Pearson L/R correlation
+retains the existing centered definition. Undefined dB values, correlation,
+or L/R balance are null. Positive L/R balance means Left RMS is stronger.
+
+Ranges are half-open absolute WAV frame intervals and out-of-file ranges fail
+instead of clamping. Seconds use the existing ties-to-even render endpoint
+conversion; integer frame values use the `f` suffix. Windows are continuous,
+non-overlapping, anchored at the selected start, and not padded; the final
+window uses its actual frame count. Omitting `--window` returns `windows: []`.
+Default silence settings are -60 dBFS and 100 ms. The dB threshold converts to
+an unsigned Q4.28 magnitude using nearest ties-to-even; minimum duration rounds
+up to whole frames. Both Exact Silence and Threshold Silence apply the same
+minimum duration and remain independent of Window boundaries.
+
+Limits reject rather than downsample, enlarge windows, or truncate regions:
+
+- WAV input bytes: 64 MiB.
+- Channels: 64.
+- Aggregate decoded channel-frames: 16,000,000.
+- Windows: 4,096.
+- Exact and threshold silence regions: 4,096 of each kind.
+- Window/channel statistic records: 32,768.
+
+WAV header and report-size bounds are checked before allocating planar decoded
+samples. The existing Core WAV parser is shared; `inspect_wav` now parses
+metadata without decoding/allocating the complete AudioBuffer, while
+`decode_wav` retains PCM16/PCM24 acceptance and data validation.
+
+## Verification
+
+The current Nix development shell supplied Rust 1.85.1. The main checks passed:
+
+```text
+nix develop -c cargo fmt --all -- --check
+nix develop -c cargo test --workspace --locked
+nix develop -c cargo clippy --workspace --all-targets --locked -- -D warnings
+nix develop -c cargo check -p functone-analysis --no-default-features --features time-domain --target wasm32-unknown-unknown --locked
+nix develop -c cargo check -p functone-analysis --no-default-features --features time-domain --target wasm32-wasip1 --locked
+nix develop -c cargo build --target wasm32-wasip1 --release -p functone-wasm --bin wasm-smoke --locked
+nix develop -c wasmtime run target/wasm32-wasip1/release/wasm-smoke.wasm
+nix build .#functone
+git diff --check
+```
+
+The Analysis crate's default-feature test run passed 26 tests, including its
+existing Matching Pursuit coverage; the time-domain-only configuration passed
+12 tests. Four CLI integration tests cover PCM16/PCM24, absolute Range/Window
+positions, silence regions, exact file hashing and input immutability,
+zero-frame WAVs, invalid/unsupported WAVs, structured errors, and output-size
+limits. `inspect_wav` no longer allocates decoded samples; existing Core WAV
+round-trip and malformed-input tests passed in the workspace run. Capabilities
+and analysis reports were parsed as strict JSON (non-finite JSON constants
+rejected), and report statistics matched `info --stats --json` at its 8-digit
+display precision, including full-scale count and stereo correlation.
+
+WASI Core compilation and the existing smoke module passed. A Nix CLI package
+build passed. Native CLI execution is the supported analysis interface; a
+WASI CLI binary or browser-WASM analysis API is not part of AI4a.
+
+## Baseline WAV regression and measurements
+
+The four WAVs were generated by the Release Nix CLI under `/tmp` and their
+hashes matched the pre-AI4a records. All were 48 kHz Stereo PCM24:
+
+| WAV | Frames | SHA-256 | Peak / RMS dBFS | L/R correlation | Default threshold-silence regions |
+|---|---:|---|---:|---:|---:|
+| 32-bar Jazz | 3,072,000 | `4f84198c26700403da0e654e787327372d0ff4968e82f800ed06a25fe0b47fb3` | -20.91277691 / -36.25728378 | 0.98810129 | 0 |
+| Afterglow | 1,562,034 | `dfc3a6a3c0a58f2548eca11e4f2f06e4fcb2c1f3e47249a07fe5c061d01ca600` | -18.59764286 / -36.62202367 | 0.99551996 | 16 |
+| Frequency of Blue | 1,536,000 | `e03cbc1d07f950cc5c2b0051e5c99770db058135f0d3cae2dda4b817c92ff7d6` | -14.76215038 / -30.65216058 | 0.98380163 | 8 |
+| Frequency Preview 8–12 s (standalone file) | 192,000 | `9e1de783217769b12605f5aa9a3d613cba058924912ea28452e23d9753c65d59` | -15.22750540 / -29.67017127 | 0.99218477 | 0 |
+
+The full Jazz Render took 10.670 s, Afterglow 3.708 s, Frequency of Blue
+1.285 s, and the Preview Render 0.171 s. These are single render observations
+from the current environment, not engine performance comparisons. Analysis
+was then timed once per mode using the packaged Release binary directly;
+timings include process startup but exclude Nix launcher startup:
+
+| Analysis | Frames selected | Windows | JSON bytes | Elapsed |
+|---|---:|---:|---:|---:|
+| Jazz full | 3,072,000 | 0 | 2,578 | 0.1542 s |
+| Afterglow full | 1,562,034 | 0 | 5,040 | 0.0790 s |
+| Frequency of Blue full | 1,536,000 | 0 | 3,781 | 0.0771 s |
+| Frequency of Blue, 1 s Window | 1,536,000 | 32 | 52,011 | 0.1185 s |
+| Frequency of Blue, 8–12 s, 100 ms Window | 192,000 | 40 | 62,565 | 0.0408 s |
+| Preview WAV as a standalone file | 192,000 | 0 | 2,574 | 0.0112 s |
+
+Window-count results matched the 32-second / 48 kHz and 4-second / 48 kHz
+expectations. Preview-file analysis starts at its own WAV frame 0 and is not
+the same operation as selecting frames 384,000–576,000 from the full WAV.
+No RSS measurement or repeated-run distribution was collected. Numeric
+statistics are objective signal observations, not a listening assessment or
+musical-quality judgment.
+
+## AI4 design and handoff
+
+The roadmap records AI4a, AI4b.1 FFT/Band Energy, AI4b.2 Spectral Features and
+Temporal Spectrum, AI4b.3 Loudness/True Peak, AI4c.1 DAG Node Output Render,
+AI4c.2 Stem Semantics/Multi-output Render, AI4c.3 Stem Manifest/Analysis,
+and AI4d Analysis-driven Editing. Only AI4a is complete. AI5 Iterative
+Rendering & Cache and AI6 AI Integration & Delivery remain planned. The
+deferred M5.1/H.3g status is unchanged.
+
+AI4c must observe audio Outputs in the existing DAG; it must not impose a
+fixed Track model. Pre-effect, Post-effect, Node Tap, Solo Render and Mix
+Contribution are distinct semantics. Nonlinear Effects, Q4.28 quantization,
+saturation and PCM conversion can make Stem sums differ from final output, so
+perfect reconstruction must not be promised. Solo Render scope remains an
+AI4c design decision. AI4b.1 can reuse the bounded WAV reading and this Core's
+selected-range/window measurements, while adding FFT-specific window/hop and
+frequency-domain resource bounds separately.
+
+Not implemented: FFT/spectral analysis, LUFS/True Peak, RMS-based or
+hysteretic silence, analysis cache, Stem Render/Export, automatic musical
+judgment or editing, Project-frame mapping, sample-rate conversion, and WASI/
+browser CLI analysis.

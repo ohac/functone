@@ -492,8 +492,7 @@ pub fn encode_wav(
     Ok(out)
 }
 
-/// Decodes PCM16/24 RIFF WAV bytes into planar samples.
-pub fn decode_wav(bytes: &[u8]) -> Result<(AudioBuffer, SampleRate, PcmFormat), WavError> {
+fn parse_wav(bytes: &[u8]) -> Result<(WavInfo, &[u8]), WavError> {
     if bytes.get(0..4) != Some(b"RIFF") || bytes.get(8..12) != Some(b"WAVE") {
         return Err(WavError::InvalidData);
     }
@@ -548,16 +547,36 @@ pub fn decode_wav(bytes: &[u8]) -> Result<(AudioBuffer, SampleRate, PcmFormat), 
         _ => return Err(WavError::UnsupportedFormat),
     };
     let sample_bytes = (bits / 8) as usize;
-    let stride = sample_bytes * channels as usize;
+    let stride = sample_bytes
+        .checked_mul(channels as usize)
+        .ok_or(WavError::LengthOverflow)?;
     if raw.len() % stride != 0 {
         return Err(WavError::InvalidData);
     }
     let frames = raw.len() / stride;
-    let mut planes = vec![Vec::with_capacity(frames); channels as usize];
-    for frame in 0..frames {
+    Ok((
+        WavInfo {
+            sample_rate: SampleRate::new(rate).ok_or(WavError::InvalidSampleRate)?,
+            channels: channels as usize,
+            frames,
+            format,
+        },
+        raw,
+    ))
+}
+
+/// Decodes PCM16/24 RIFF WAV bytes into planar samples.
+pub fn decode_wav(bytes: &[u8]) -> Result<(AudioBuffer, SampleRate, PcmFormat), WavError> {
+    let (info, raw) = parse_wav(bytes)?;
+    let sample_bytes = (info.format.bits_per_sample() / 8) as usize;
+    let stride = sample_bytes
+        .checked_mul(info.channels)
+        .ok_or(WavError::LengthOverflow)?;
+    let mut planes = vec![Vec::with_capacity(info.frames); info.channels];
+    for frame in 0..info.frames {
         for (ch, plane) in planes.iter_mut().enumerate() {
             let i = frame * stride + ch * sample_bytes;
-            let s = if bits == 16 {
+            let s = if info.format == PcmFormat::Pcm16 {
                 Sample::from_pcm16(i16::from_le_bytes(raw[i..i + 2].try_into().unwrap()))
             } else {
                 let x = [
@@ -573,19 +592,13 @@ pub fn decode_wav(bytes: &[u8]) -> Result<(AudioBuffer, SampleRate, PcmFormat), 
     }
     Ok((
         AudioBuffer::from_channels(planes).map_err(|_| WavError::InvalidData)?,
-        SampleRate::new(rate).ok_or(WavError::InvalidSampleRate)?,
-        format,
+        info.sample_rate,
+        info.format,
     ))
 }
 
 pub fn inspect_wav(bytes: &[u8]) -> Result<WavInfo, WavError> {
-    let (buffer, sample_rate, format) = decode_wav(bytes)?;
-    Ok(WavInfo {
-        sample_rate,
-        channels: buffer.channel_count(),
-        frames: buffer.frame_count(),
-        format,
-    })
+    parse_wav(bytes).map(|(info, _)| info)
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

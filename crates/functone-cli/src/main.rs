@@ -17,6 +17,7 @@ use std::{
     time::Instant,
 };
 
+mod analyze;
 mod capabilities;
 mod examples;
 mod init;
@@ -1392,7 +1393,7 @@ pub(crate) fn parse_frame_range(
     Ok(sequence_render::FrameRange { start, end })
 }
 
-fn parse_range_endpoint(value: &str, sample_rate: u32) -> Result<u64, String> {
+pub(crate) fn parse_range_endpoint(value: &str, sample_rate: u32) -> Result<u64, String> {
     if let Some(frames) = value.strip_suffix('f') {
         return frames
             .parse::<u64>()
@@ -2067,6 +2068,9 @@ fn print_help(command: &str) {
         "project validate" => {
             "Preflight-validate a selected Early CLI render without rendering audio.\nUsage: functone project validate [FILE] [--graph ID] [--output ID] [--profile standard|large] [--limit KEY=VALUE]... [--json]\nDefaults: FILE=./functone.json, Graph=main, Output=audio, Resource Profile=standard. Successful preflight does not guarantee runtime DSP success."
         }
+        "analyze" => {
+            "Analyze a standalone PCM16/PCM24 WAV without modifying it.\nUsage: functone analyze FILE [--range START:END] [--window LENGTH] [--silence-threshold-dbfs DB] [--min-silence-duration LENGTH] [--json]\nRange endpoints and lengths accept decimal seconds (`8s`, `0.1s`) or integer frames (`48000f`). Ranges are half-open and must fit inside the WAV. Windows are non-overlapping from range start; the last may be shorter. Silence defaults to -60 dBFS and 100 ms. `--json` emits a versioned Time-domain Analysis Report."
+        }
         "presets" => {
             "Inspect and preview available presets.\nUsage: functone presets list [--kind gm|percussion|source|effect] [--search TEXT] [--json]\n       functone presets info ID [--json]\n       functone presets preview ID [OPTIONS]"
         }
@@ -2101,7 +2105,7 @@ fn print_help(command: &str) {
             "Render a standalone Sine to PCM24 WAV.\nUsage: functone sine HZ AMPLITUDE FRAMES RATE OUTPUT"
         }
         _ => {
-            "Functone offline audio renderer\nUsage: functone <capabilities|schema|examples|init|render|validate|project|info|presets|operations|limits|sine> [OPTIONS]\n\nDefaults: Project ./functone.json; Graph main; Output audio; WAV output uses input filename with .wav extension; PCM24; info defaults to ./functone.wav. Resource Profile defaults to standard.\nQuick start: functone capabilities; functone examples show minimal; functone validate; functone render --stats; functone info --stats.\nTry `functone capabilities --help`, `functone schema --help`, `functone examples --help`, or `functone operations --help`."
+            "Functone offline audio renderer\nUsage: functone <capabilities|schema|examples|init|render|validate|project|info|analyze|presets|operations|limits|sine> [OPTIONS]\n\nDefaults: Project ./functone.json; Graph main; Output audio; WAV output uses input filename with .wav extension; PCM24; info defaults to ./functone.wav. Resource Profile defaults to standard.\nQuick start: functone capabilities; functone examples show minimal; functone validate; functone render --stats; functone info --stats; functone analyze song.wav --window 1s --json.\nTry `functone capabilities --help`, `functone schema --help`, `functone examples --help`, or `functone operations --help`."
         }
     };
     println!("{text}");
@@ -2119,6 +2123,7 @@ fn run() -> Result<(), String> {
             Ok(())
         }
         Some("info") => info_command(&args),
+        Some("analyze") => analyze::run(&args),
         Some("init") => init::run(&args),
         Some("capabilities") => capabilities::run(&args),
         Some("schema") => schema::run(&args),

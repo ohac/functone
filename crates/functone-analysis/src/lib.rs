@@ -4,18 +4,27 @@
 //! pure in-memory computation with no filesystem I/O, wall-clock access, or
 //! implicit entropy.
 
+#[cfg(feature = "matching-pursuit")]
 pub mod atom;
+#[cfg(feature = "matching-pursuit")]
 pub mod matching_pursuit;
+#[cfg(feature = "matching-pursuit")]
 pub mod mixed_dictionary;
+#[cfg(feature = "matching-pursuit")]
 pub mod noise_layer;
+#[cfg(feature = "time-domain")]
+pub mod time_domain;
 
+#[cfg(feature = "matching-pursuit")]
 pub use atom::{Atom, PlacedAtom, RenderError, render_atoms};
+#[cfg(feature = "matching-pursuit")]
 pub use matching_pursuit::{
     AnalysisError, DampedSineCandidate, DampedSineGridSpec, DampedSineRefiner, GridSpacing,
     LocalDampedSineRefiner, LocalRefinerConfig, MatchingPursuitConfig, MatchingPursuitResult,
     NoopRefiner, matching_pursuit_damped_sine, matching_pursuit_damped_sine_with_refiner,
     project_damped_sine,
 };
+#[cfg(feature = "matching-pursuit")]
 pub use mixed_dictionary::{
     ChirpletCandidate, ChirpletGridSpec, GaborCandidate, GaborGridSpec, ImpulseCandidate,
     ImpulseGridSpec, LocalChirpletRefinerConfig, LocalGaborRefinerConfig,
@@ -24,13 +33,14 @@ pub use mixed_dictionary::{
     matching_pursuit_mixed_with_refiner, project_chirplet, project_gabor_atom,
     project_impulse_atom,
 };
+#[cfg(feature = "matching-pursuit")]
 pub use noise_layer::{
     NoiseBandEnvelope, NoiseLayerError, NoiseLayerSpec, NoiseMeasureConfig, compute_residual,
     measure_mp_noise_layer, measure_noise_layer, render_atoms_and_noise, render_noise_layer,
     signal_snr_db,
 };
 
-#[cfg(test)]
+#[cfg(all(test, feature = "matching-pursuit"))]
 mod tests {
     use super::*;
     use functone_core::{AudioBuffer, FrameCount, Sample, SampleRate};
