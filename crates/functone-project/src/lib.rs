@@ -31,8 +31,9 @@ pub mod reader {
         read_early_sequence_project,
     };
     pub use crate::json::semantic_edit::{
-        EarlyProjectEdit, EarlyProjectEditRequest, EarlyProjectEditResult,
-        apply_early_project_edits, parse_early_project_edit_request,
+        EarlyProjectEdit, EarlyProjectEditRequest, EarlyProjectEditResult, EarlyStemRequest,
+        EarlyStemSelection, apply_early_project_edits, parse_early_project_edit_request,
+        parse_early_stem_request,
     };
 }
 

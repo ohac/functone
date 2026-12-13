@@ -62,6 +62,13 @@
   Resource Profile. Use `render --range START:END --preview` for iteration;
   Preview resets composition Effect history, while Exact Range renders the
   full Project and crops it.
+- For several existing top-level Audio Outputs, request `functone schema
+  stem-request` and use `functone stems render FILE --request REQUEST.json
+  --output-dir NEW_DIRECTORY --json`. Request order is preserved. The command
+  shares preparation and Runtime cache, supports Full/common Exact Range, and
+  rejects Preview. Outputs are Node Taps, not Solo Renders or Mix
+  Contributions; do not assume they sum to the final mix. The Manifest is the
+  completion marker and is published last. Use `functone analyze` on each WAV.
 - Keep Projects, licensed source assets, and useful render notes under version
   control. Avoid committing temporary preview files or large WAVs unless they
   are intentional deliverables.

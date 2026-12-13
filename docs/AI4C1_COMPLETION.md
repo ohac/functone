@@ -167,11 +167,11 @@ The four established full-render regressions are:
 | Frequency of Blue Preview 8–12 s | `9e1de783217769b12605f5aa9a3d613cba058924912ea28452e23d9753c65d59` | match |
 
 The test suite also covers pre-existing Render, Range, resource, Discovery,
-Inspection, Timeline, Analysis and Editing paths. Only AI4c.1 is complete;
-AI4c.2/AI4c.3, AI4d and AI4 as a whole remain planned. M5.1 and Allocation
-Verification remain deferred. AI4c.2 should define multi-output shared-work
-behavior and distinguish Node Tap, pre/post-effect output, Solo Render, and
-Mix Contribution before promising Stem alignment or additive reconstruction.
+Inspection, Timeline, Analysis and Editing paths. At the time this milestone
+was recorded, only AI4c.1 was complete; AI4c.2/AI4c.3, AI4d and AI4 overall
+were planned. AI4c.2's later decisions and evidence are in
+[`AI4C2_COMPLETION.md`](AI4C2_COMPLETION.md). M5.1 and Allocation Verification
+remain deferred.
 
 Final verification commands passed:
 

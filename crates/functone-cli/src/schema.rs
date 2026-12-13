@@ -80,10 +80,26 @@ const SEQUENCE: &str = r##"{
   }
 }"##;
 
+const STEM_REQUEST: &str = r##"{
+  "$schema":"https://json-schema.org/draft/2020-12/schema",
+  "$id":"https://functone.dev/schema/stem-request-v1.json",
+  "title":"Functone Stem Request v1",
+  "description":"CLI-only request for observing top-level Audio Node Taps. This is not a Project Format definition, Solo Render, Mix Contribution, or a reconstruction guarantee.",
+  "type":"object",
+  "required":["stem_request_version","graph_id","stems"],
+  "properties":{
+    "stem_request_version":{"const":1},
+    "graph_id":{"type":"string","minLength":1},
+    "stems":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"object","required":["id","node_id","port_id"],"properties":{"id":{"type":"string","pattern":"^[A-Za-z0-9_-]{1,64}$","description":"Must also avoid duplicate case-insensitive names and Windows reserved device names."},"node_id":{"type":"string","minLength":1},"port_id":{"type":"string","const":"audio"}},"additionalProperties":false}}
+  },
+  "additionalProperties":false,
+  "examples":[{"stem_request_version":1,"graph_id":"main","stems":[{"id":"piano","node_id":"piano","port_id":"audio"},{"id":"bass","node_id":"bass","port_id":"audio"}]}]
+}"##;
+
 pub(crate) fn run(args: &[String]) -> Result<(), String> {
     if args.iter().any(|value| value == "--help" || value == "-h") {
         println!(
-            "Retrieve offline JSON Schema for the supported Early CLI subset.\nUsage: functone schema list [--json]\n       functone schema project|graph|sequence"
+            "Retrieve offline JSON Schema for the supported Early CLI subset.\nUsage: functone schema list [--json]\n       functone schema project|graph|sequence|stem-request"
         );
         return Ok(());
     }
@@ -97,28 +113,34 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
             }
             if json {
                 println!(
-                    "[{{\"id\":\"project\",\"purpose\":\"Supported Project root structure\",\"scope\":\"Early CLI subset; semantic checks require validate\"}},{{\"id\":\"graph\",\"purpose\":\"Graph structure\",\"scope\":\"Node and Port structure; topology and Context checks require validate\"}},{{\"id\":\"sequence\",\"purpose\":\"Sequence, Note, Sample placement, and Instance structure\",\"scope\":\"Tempo, reference, and resource checks require validate\"}}]"
+                    "[{{\"id\":\"project\",\"purpose\":\"Supported Project root structure\",\"scope\":\"Early CLI subset; semantic checks require validate\"}},{{\"id\":\"graph\",\"purpose\":\"Graph structure\",\"scope\":\"Node and Port structure; topology and Context checks require validate\"}},{{\"id\":\"sequence\",\"purpose\":\"Sequence, Note, Sample placement, and Instance structure\",\"scope\":\"Tempo, reference, and resource checks require validate\"}},{{\"id\":\"stem-request\",\"purpose\":\"Versioned multi-output Node Tap render request\",\"scope\":\"CLI request only; strict semantic and path checks are applied at render time\"}}]"
                 );
             } else {
                 println!("project  Supported Project Format v1 root (Early CLI subset)");
                 println!("graph    Graph Node and Output structure");
                 println!("sequence Sequence, Note, Sample placement, and Instance structure");
+                println!("stem-request Versioned multi-output Node Tap request (CLI only)");
                 println!("Dialect: JSON Schema Draft 2020-12; schemas are embedded and offline.");
             }
             Ok(())
         }
-        Some(id @ ("project" | "graph" | "sequence")) if args.len() == 2 => {
+        Some(id @ ("project" | "graph" | "sequence" | "stem-request")) if args.len() == 2 => {
             print!("{}", schema(id));
             Ok(())
         }
         Some(id) => Err(format!(
-            "unknown Schema `{id}`; choose project, graph, or sequence"
+            "unknown Schema `{id}`; choose project, graph, sequence, or stem-request"
         )),
-        None => Err("usage: functone schema <list [--json]|project|graph|sequence>".into()),
+        None => {
+            Err("usage: functone schema <list [--json]|project|graph|sequence|stem-request>".into())
+        }
     }
 }
 
 fn schema(id: &str) -> String {
+    if id == "stem-request" {
+        return STEM_REQUEST.to_owned();
+    }
     let operations = DESCRIPTORS
         .iter()
         .map(|descriptor| {

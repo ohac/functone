@@ -13,7 +13,8 @@ Discovery are complete. AI1c Authoring Integration and AI2a–AI2c are complete.
 AI3a Project Structure Inspection, AI3b Musical Timeline Inspection, AI3c
 Semantic Project Editing, and AI3d Editing Integration are complete. AI4a
 Time-domain WAV Analysis and AI4b.1–AI4b.3 analysis are complete. AI4c.1
-DAG Node Output Render is complete; AI4c.2–AI4c.3, AI4d, and AI5–AI6 remain
+DAG Node Output Render and AI4c.2 multi-output Node Tap rendering are complete;
+AI4c.3, AI4d, and AI5–AI6 remain
 future work.
 Completion of
 H.3g/H.3/M5.1 is not a gate. The older
@@ -458,9 +459,14 @@ quality. Loudness/True Peak is implemented in AI4b.3. AI4c.1 can render one
 top-level Audio Node Output by its Project Graph/Node/Port IDs. It evaluates
 the selected DAG Root with its upstream dependencies and is not Solo Render.
 The bounded Sequence path still materializes all configured Sequence/Sample
-sources before Root evaluation. AI4c.2 must define multi-output execution,
-shared dependency handling, and Stem semantics; AI4c.3 adds Manifest and
-analysis integration. Pre-effect, Post-effect, Node Tap, Solo Render and Mix
+sources before Root evaluation. AI4c.2 evaluates multiple top-level Node Taps
+after shared Project preparation and with a shared Runtime Cache. Its CLI-only
+Request and completion Manifest preserve request order; publication writes the
+Manifest last but does not claim crash-atomic directory publication. Each tap
+retains its own shape, and outputs may have different lengths. Pre-effect,
+Post-effect, Node Tap, Solo Render and Mix
 Contribution remain distinct meanings. Nonlinear effects and fixed-point/PCM
 quantization mean that Stem sums are not guaranteed to reproduce a Final
-Output. Details are in [`AI4C1_COMPLETION.md`](AI4C1_COMPLETION.md).
+Output. Arbitrary tap sums remain `not_guaranteed`. Details are in
+[`AI4C1_COMPLETION.md`](AI4C1_COMPLETION.md) and
+[`AI4C2_COMPLETION.md`](AI4C2_COMPLETION.md).

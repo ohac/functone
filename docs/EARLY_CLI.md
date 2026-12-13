@@ -167,8 +167,9 @@ workflow, not as a complete M5.1 Validator: generic string fallbacks and
 fail-fast validation remain known limits. AI3a Project Structure, AI3b Musical
 Timeline Inspection, AI3c Semantic Project Editing, and AI3d Editing
 Integration are complete; AI4a Time-domain WAV Analysis and AI4b.1–AI4b.3
-Spectral/Loudness Analysis are complete. AI4c.1 Node Output Render is complete;
-AI4c.2–AI4d and AI5–AI6 remain future work.
+Spectral/Loudness Analysis are complete. AI4c.1 Node Output Render and AI4c.2
+multi-output Node Tap rendering are complete; AI4c.3–AI4d and AI5–AI6 remain
+future work.
 
 ## E1 usage
 
@@ -952,8 +953,8 @@ Resource use, hashes and one-run timings are recorded with the Project.
 AI2a–AI2c and AI2 are complete. AI3a Project Structure, AI3b Musical
 Timeline Inspection, AI3c Semantic Project Editing, AI3d Editing Integration,
 and AI3 are complete for the bounded Early CLI workflow. AI4a time-domain WAV
-analysis and AI4b.1–AI4b.3 analysis are complete; AI4c.1 is complete, while
-AI4c.2–AI4d and AI5–AI6 remain future work.
+analysis and AI4b.1–AI4b.3 analysis are complete; AI4c.1–AI4c.2 are complete,
+while AI4c.3–AI4d and AI5–AI6 remain future work.
 H.3g.8b.2 Step 3 remains unstarted, F-H3G8A-01 remains Open, and H.3g,
 H.3 and M5.1 remain incomplete.
 
@@ -1052,8 +1053,8 @@ versioned report in JSON mode. `project inspect` remains the Definition view;
 bounded performance-time view. None guarantees successful rendering.
 
 AI3a–AI3d and AI3 are complete for the bounded Early CLI workflow. AI4a
-time-domain WAV analysis and AI4b.1–AI4b.3 analysis are complete; AI4c.1 is
-complete, while AI4c.2–AI4d and AI5–AI6 remain planned.
+time-domain WAV analysis and AI4b.1–AI4b.3 analysis are complete; AI4c.1–AI4c.2
+are complete, while AI4c.3–AI4d and AI5–AI6 remain planned.
 H.3g.8b.2 Step 3 remains unstarted, F-H3G8A-01 remains Open, and H.3g,
 H.3, and M5.1 remain incomplete.
 
@@ -1290,8 +1291,42 @@ Node Output and final Output WAVs need not sum back to the mix: downstream
 effects, nonlinear processing, shared dependencies, fixed-point arithmetic,
 and PCM conversion affect their relationship. This milestone adds no fixed
 Track model. Multiple outputs, shared-work semantics and manifests remain
-AI4c.2/AI4c.3. Full details and measurements are in
+AI4c.3. Full details and measurements are in
 [`AI4C1_COMPLETION.md`](AI4C1_COMPLETION.md).
+
+## AI4c.2 Multi-output Node Tap Render
+
+Submit an offline, versioned Stem Request to evaluate several top-level Audio
+Node Outputs within one CLI invocation. Project preparation, Composition
+source buffers, graph lowering, and Runtime cache are shared where applicable.
+Request order determines output and Manifest order. Each result is a `node_tap`
+of the original DAG, not Solo Render, Mix Contribution, or a fixed Track.
+
+```sh
+functone schema stem-request
+functone stems render examples/ai1c_trials/frequency_of_blue.json \
+  --request stems.json --output-dir stems-output --format pcm24 --stats --json
+functone stems render examples/ai1c_trials/frequency_of_blue.json \
+  --request stems.json --range 8s:12s --output-dir stems-range --json
+functone analyze stems-output/piano.wav --spectral --loudness --true-peak --json
+```
+
+The Request schema is CLI-only and is not part of Project Format. IDs are
+restricted to 1–64 ASCII letters, digits, underscore, or hyphen; paths are
+derived as `<id>.wav`. Output directories must be new. The command supports
+Full or common Exact Range renders, PCM16/PCM24, standard/large profiles, and
+optional encoded-WAV statistics. Preview is rejected. A Version 1
+`manifest.json` records request order, hashes, output shapes, internal Q4.28
+peak and pre-clamp PCM out-of-range counts. It is published last as the
+completion marker. This prevents ordinary failed runs from appearing complete,
+but does not claim whole-directory crash atomicity or durable publication.
+
+Outputs retain each Node's channel count and frame extent. They may differ in
+length; no padding, resampling, alignment, gain, or normalization is applied.
+The Manifest marks reconstruction `not_guaranteed`: arbitrary Node Taps may
+overlap, include shared effects or dependencies, and undergo nonlinear DSP,
+fixed-point quantization, saturation, and PCM conversion. A stem ID or Node
+name does not imply musical role.
 
 # AI3c Semantic Project Editing
 

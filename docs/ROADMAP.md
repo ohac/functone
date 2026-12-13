@@ -490,7 +490,7 @@ Preview boundary as documented by the CLI.
 | AI4b.2 | Spectral Features and Temporal Spectrum | S–M | Complete |
 | AI4b.3 | Loudness and True Peak | M | Complete |
 | AI4c.1 | DAG Node Output Render | M–L | Complete |
-| AI4c.2 | Stem Semantics and Multi-output Render | M | Planned |
+| AI4c.2 | Stem Semantics and Multi-output Render | M | Complete |
 | AI4c.3 | Stem Manifest and Analysis | S–M | Planned |
 | AI4d | Analysis-driven Editing | S–M | Planned |
 | AI5 | Voice/render cache, persistent cache and more efficient Preview Range | L–XL | Planned |
@@ -554,20 +554,23 @@ AI4b.2 adds power-weighted Spectral Features, normalized-power total-variation
 Flux, and bounded compact/detailed temporal summaries that reuse the same FFT
 pass. These tools analyze decoded PCM and do not infer musical defects, listen
 to audio, or map WAV frame positions back to Project time. AI4b.3 loudness/true
-peak remains separate. AI4c.1 now observes a selected top-level Audio Node
+peak remains separate. AI4c.1 observes a selected top-level Audio Node
 Output from the existing DAG rather than adding a fixed Track model; the
 Runtime evaluates the requested Root with its upstream dependencies. This is
 not Solo Render. The bounded Early CLI still pre-renders configured Sequence
 and Sample sources before evaluating the selected composition Root. AI4c.2
-will address multiple outputs, shared work, and Stem semantics;
-Pre-effect, Post-effect, Node Tap, Solo Render, and Mix Contribution are
-distinct observation meanings. Nonlinear effects, fixed-point quantization,
+renders multiple top-level Node Taps through one prepared Project and shared
+Runtime Cache, with a versioned Request and Manifest. The Manifest is
+published last as a completion marker; crash-atomic directory publication is
+not claimed. Its outputs are observations of the original DAG, not Solo
+Renders or Mix Contributions. Pre-effect, Post-effect, Node Tap, Solo Render,
+and Mix Contribution are distinct observation meanings. Nonlinear effects, fixed-point quantization,
 saturation, and PCM conversion can prevent Stem sums from matching the Final
-Output, so exact reconstruction is not presumed. AI4c.3 adds Manifest and
-analysis integration. AI4d uses verified analysis for editing assistance. AI4b.1
+Output, so exact reconstruction is not presumed. AI4c.3 adds Manifest-aware
+Stem analysis. AI4d uses verified analysis for editing assistance. AI4b.1
 reuses bounded WAV reading and the analysis crate while keeping Matching
 Pursuit out of the CLI feature set. AI4a and AI4b.1–AI4b.3 are complete as
-bounded WAV-analysis stages; AI4c.1 is complete, while AI4c.2, AI4c.3, AI4d
+bounded WAV-analysis stages; AI4c.1 and AI4c.2 are complete, while AI4c.3, AI4d
 and AI4 overall remain planned.
 Loudness uses the pinned Rust meter for mono/stereo at supported rates; True
 Peak uses its versioned polyphase estimate. This does not claim complete EBU
@@ -578,6 +581,8 @@ recorded in [`AI4A_COMPLETION.md`](AI4A_COMPLETION.md),
 [`AI4B3_COMPLETION.md`](AI4B3_COMPLETION.md).
 AI4c.1 scope, limitations, and Node Output observations are in
 [`AI4C1_COMPLETION.md`](AI4C1_COMPLETION.md).
+AI4c.2 scope and multi-output verification are in
+[`AI4C2_COMPLETION.md`](AI4C2_COMPLETION.md).
 
 AI1a deliberately keeps the operation descriptors in the CLI crate: there is
 not yet a shared Runtime/Project Operation Registry. Preset IDs are still

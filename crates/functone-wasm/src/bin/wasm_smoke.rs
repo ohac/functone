@@ -17,7 +17,9 @@ use functone_analysis::spectral::{
 use functone_core::{
     AudioBuffer, FrameCount, FramePosition, PositionedAudio, Sample, SampleRate, content_hash,
 };
-use functone_dsp::{AudioGraph, AudioOp, Reproducibility, SineSpec, gain, mix, reverse, sine};
+use functone_dsp::{
+    AudioGraph, AudioOp, MemoryRenderCache, Reproducibility, SineSpec, gain, mix, reverse, sine,
+};
 use std::sync::Arc;
 
 fn main() {
@@ -68,13 +70,36 @@ fn main() {
         .unwrap();
     graph.add_node(2, AudioOp::Gain(Sample::ONE), 1, 1).unwrap();
     graph.connect(1, 0, 2, 0).unwrap();
+    graph.add_node(3, AudioOp::Gain(Sample::ONE), 1, 1).unwrap();
+    graph.connect(1, 0, 3, 0).unwrap();
     assert_eq!(
         graph.effective_reproducibility((2, 0)),
         Ok(Reproducibility::Exact)
     );
-    let node_output = graph.render((2, 0)).unwrap();
+    let mut cache = MemoryRenderCache::default();
+    let node_output = graph
+        .render_cached(
+            (2, 0),
+            SampleRate::new(48_000).unwrap(),
+            "wasm-smoke",
+            &mut cache,
+        )
+        .unwrap();
+    let second_root = graph
+        .render_cached(
+            (3, 0),
+            SampleRate::new(48_000).unwrap(),
+            "wasm-smoke",
+            &mut cache,
+        )
+        .unwrap();
     assert_eq!(node_output.start().get(), -2);
     assert_eq!(node_output.buffer(), &expected_input);
+    assert_eq!(second_root.buffer(), &expected_input);
+    assert!(
+        cache.stats().hits > 0,
+        "shared multi-root evaluation should reuse the Source node"
+    );
 }
 
 fn verify_portable_loudness_true_peak() {

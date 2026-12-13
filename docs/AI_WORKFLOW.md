@@ -177,6 +177,22 @@ peak and PCM rail-overrun count describe the signal before encoding. These
 values do not establish a mix defect or prior DSP saturation. See
 [`AI4C1_COMPLETION.md`](AI4C1_COMPLETION.md) for scope and limitations.
 
+To collect several existing Audio Node Taps in one invocation, retrieve the
+CLI-only Request schema, list each Project Node Output explicitly, and render
+to a new directory:
+
+```sh
+functone schema stem-request
+functone stems render song.json --request stems.json --output-dir stems-output --range 8s:12s --format pcm24 --stats --json
+```
+
+The multi-output path shares Project preparation and Runtime cache within the
+invocation. It retains each Node's own channel count and length, and does not
+pad or resample outputs to align them. It supports Full and common Exact Range
+only; Preview is rejected. `manifest.json` appears last as the completion
+marker. Node Taps are not Solo Renders or Mix Contributions and are not
+generally additive. Analyze each WAV with the existing `analyze` command.
+
 Edit a small number of notes, levels, pan positions or effect parameters at a
 time. Use `functone render --range START:END --preview -o preview.wav` for a
 quick region check. Preview is intentionally not guaranteed bit-identical to

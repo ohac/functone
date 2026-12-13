@@ -1,0 +1,705 @@
+//! Bounded multi-output Node Tap rendering for native CLI users.
+
+use std::{
+    collections::BTreeSet,
+    fs,
+    io::Read,
+    path::{Path, PathBuf},
+    sync::atomic::{AtomicU64, Ordering},
+};
+
+use functone_core::PcmFormat;
+use functone_project::{JsonLimits, reader::parse_early_stem_request};
+use sha2::{Digest, Sha256};
+
+const MAX_REQUEST_BYTES: usize = 1024 * 1024;
+const MAX_STEMS: usize = 32;
+const MAX_ID_BYTES: usize = 64;
+const MAX_OUTPUT_CHANNEL_FRAMES: u64 = 64_000_000;
+const MAX_OUTPUT_BYTES: u64 = 256 * 1024 * 1024;
+static NEXT_TEMP: AtomicU64 = AtomicU64::new(0);
+
+struct StemOptions {
+    project: PathBuf,
+    request: PathBuf,
+    output_dir: PathBuf,
+    profile: crate::resource_limits::ResourceProfile,
+    format: PcmFormat,
+    range: Option<String>,
+    stats: bool,
+    json: bool,
+}
+
+#[derive(Clone)]
+struct StemRecord {
+    id: String,
+    node_id: String,
+    port_id: String,
+    node_kind: &'static str,
+    operation_id: Option<String>,
+    file: String,
+    wav_sha256: String,
+    file_size_bytes: u64,
+    sample_rate: u32,
+    channels: usize,
+    native_frames: u64,
+    start_frame: u64,
+    end_frame: u64,
+    internal_sample_peak: f64,
+    pcm_out_of_range_count: u64,
+    statistics: Option<String>,
+}
+
+struct CreatedDirectory {
+    path: PathBuf,
+    files: Vec<String>,
+    keep: bool,
+}
+
+impl CreatedDirectory {
+    fn new(path: PathBuf) -> Result<Self, String> {
+        fs::create_dir(&path).map_err(|error| {
+            format!(
+                "cannot create new output directory `{}`: {error}",
+                path.display()
+            )
+        })?;
+        Ok(Self {
+            path,
+            files: Vec::new(),
+            keep: false,
+        })
+    }
+
+    fn track(&mut self, name: String) {
+        self.files.push(name);
+    }
+
+    fn preserve(&mut self) {
+        self.keep = true;
+    }
+}
+
+impl Drop for CreatedDirectory {
+    fn drop(&mut self) {
+        if self.keep {
+            return;
+        }
+        for name in &self.files {
+            let path = self.path.join(name);
+            if fs::symlink_metadata(&path).is_ok_and(|metadata| metadata.file_type().is_file()) {
+                let _ = fs::remove_file(path);
+            }
+        }
+        let _ = fs::remove_dir(&self.path);
+    }
+}
+
+pub(crate) fn run(args: &[String]) -> Result<(), String> {
+    if args.iter().any(|arg| arg == "--help" || arg == "-h") {
+        println!("{}", usage());
+        return Ok(());
+    }
+    if args.get(1).map(String::as_str) != Some("render") {
+        return Err("usage: functone stems render FILE --request REQUEST.json --output-dir DIRECTORY [--range START:END] [--format pcm16|pcm24] [--profile standard|large] [--stats] [--json]".into());
+    }
+    let options = match parse_options(args) {
+        Ok(options) => options,
+        Err(error) => {
+            if args.iter().any(|arg| arg == "--json") {
+                println!("{}", failure_report(None, None, &error));
+                return Err("Stem render failed; see JSON report".into());
+            }
+            return Err(error);
+        }
+    };
+    match render(options) {
+        Ok(()) => Ok(()),
+        Err((message, json, project, output)) => {
+            if json {
+                println!(
+                    "{}",
+                    failure_report(project.as_deref(), output.as_deref(), &message)
+                );
+                Err("Stem render failed; see JSON report".into())
+            } else {
+                Err(message)
+            }
+        }
+    }
+}
+
+fn parse_options(args: &[String]) -> Result<StemOptions, String> {
+    let mut project = None;
+    let mut request = None;
+    let mut output_dir = None;
+    let mut profile = crate::resource_limits::ResourceProfile::Standard;
+    let mut format = PcmFormat::Pcm24;
+    let mut range = None;
+    let mut stats = false;
+    let mut json = false;
+    let mut seen = BTreeSet::new();
+    let mut i = 2;
+    while i < args.len() {
+        let arg = args[i].as_str();
+        if matches!(
+            arg,
+            "--request" | "--output-dir" | "--range" | "--format" | "--profile"
+        ) {
+            if !seen.insert(arg) {
+                return Err(format!("{arg} may only be specified once"));
+            }
+            let value = args
+                .get(i + 1)
+                .ok_or_else(|| format!("{arg} requires a value"))?;
+            match arg {
+                "--request" => request = Some(PathBuf::from(value)),
+                "--output-dir" => output_dir = Some(PathBuf::from(value)),
+                "--range" => range = Some(value.clone()),
+                "--format" => {
+                    format = match value.as_str() {
+                        "pcm16" => PcmFormat::Pcm16,
+                        "pcm24" => PcmFormat::Pcm24,
+                        _ => return Err("--format must be pcm16 or pcm24".into()),
+                    }
+                }
+                "--profile" => {
+                    profile = crate::resource_limits::ResourceProfile::parse(value)?;
+                }
+                _ => unreachable!(),
+            }
+            i += 2;
+        } else if arg == "--stats" {
+            if stats {
+                return Err("--stats may only be specified once".into());
+            }
+            stats = true;
+            i += 1;
+        } else if arg == "--preview" {
+            return Err(
+                "stems render does not support --preview; use --range for an Exact Range".into(),
+            );
+        } else if arg == "--json" {
+            if json {
+                return Err("--json may only be specified once".into());
+            }
+            json = true;
+            i += 1;
+        } else if arg.starts_with('-') {
+            return Err(format!("unknown stems render option `{arg}`"));
+        } else {
+            if project.replace(PathBuf::from(arg)).is_some() {
+                return Err("stems render accepts one Project path".into());
+            }
+            i += 1;
+        }
+    }
+    Ok(StemOptions {
+        project: project.ok_or("stems render requires an input Project path")?,
+        request: request.ok_or("stems render requires --request REQUEST.json")?,
+        output_dir: output_dir.ok_or("stems render requires --output-dir DIRECTORY")?,
+        profile,
+        format,
+        range,
+        stats,
+        json,
+    })
+}
+
+fn render(options: StemOptions) -> Result<(), (String, bool, Option<PathBuf>, Option<PathBuf>)> {
+    let fail = |error: String| {
+        Err((
+            error,
+            options.json,
+            Some(options.project.clone()),
+            Some(options.output_dir.clone()),
+        ))
+    };
+    if fs::symlink_metadata(&options.output_dir).is_ok() {
+        return fail(format!(
+            "output directory `{}` already exists; refusing to replace it",
+            options.output_dir.display()
+        ));
+    }
+    let parent = options
+        .output_dir
+        .parent()
+        .filter(|path| !path.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    if !parent.is_dir() {
+        return fail(format!(
+            "output parent `{}` is not a directory",
+            parent.display()
+        ));
+    }
+    let request_bytes = match read_limited(&options.request, MAX_REQUEST_BYTES) {
+        Ok(bytes) => bytes,
+        Err(error) => return fail(error),
+    };
+    let request = match parse_early_stem_request(
+        &request_bytes,
+        JsonLimits {
+            max_input_bytes: MAX_REQUEST_BYTES,
+            ..JsonLimits::default()
+        },
+    ) {
+        Ok(request) => request,
+        Err(error) => return fail(format!("invalid Stem Request: {error}")),
+    };
+    if request.stems.len() > MAX_STEMS {
+        return fail("Resource limit exceeded: stems requires more than 32 (limit 32)".into());
+    }
+    if let Err(error) = validate_stem_ids(&request.stems) {
+        return fail(error);
+    }
+    let project_bytes = match read_limited(&options.project, JsonLimits::default().max_input_bytes)
+    {
+        Ok(bytes) => bytes,
+        Err(error) => return fail(error),
+    };
+    let project_hash = sha256(&project_bytes);
+    let request_hash = sha256(&request_bytes);
+    let summary = match functone_project::reader::inspect_early_project(
+        &project_bytes,
+        JsonLimits::default(),
+    ) {
+        Ok(summary) => summary,
+        Err(error) => return fail(format!("cannot inspect Project: {error}")),
+    };
+    let Some(sample_rate) = summary.sample_rate else {
+        return fail("Project sample rate is unavailable".into());
+    };
+    let range = match options
+        .range
+        .as_deref()
+        .map(|range| crate::parse_frame_range(range, sample_rate))
+        .transpose()
+    {
+        Ok(range) => range,
+        Err(error) => return fail(error),
+    };
+    let selections = request
+        .stems
+        .iter()
+        .map(|stem| (stem.node_id.clone(), stem.port_id.clone()))
+        .collect::<Vec<_>>();
+    let limits = match options.profile {
+        crate::resource_limits::ResourceProfile::Standard => {
+            crate::resource_limits::ResourceLimits::standard()
+        }
+        crate::resource_limits::ResourceProfile::Large => {
+            crate::resource_limits::ResourceLimits::large()
+        }
+    };
+    let stage_path = match create_unique_sibling(parent, "functone-stems-stage") {
+        Ok(path) => path,
+        Err(error) => return fail(error),
+    };
+    let mut stage = CreatedDirectory {
+        path: stage_path,
+        files: Vec::new(),
+        keep: false,
+    };
+    let mut records = Vec::with_capacity(request.stems.len());
+    let mut total_channel_frames = 0_u64;
+    let mut total_file_bytes = 0_u64;
+    let (plan, cache_stats) = match crate::project_render::render_node_outputs(
+        crate::project_render::NodeOutputsRequest {
+            input: &project_bytes,
+            input_path: &options.project.to_string_lossy(),
+            graph_name: &request.graph_id,
+            output_name: "audio",
+            selections: &selections,
+            limits: &limits,
+            format: options.format,
+            range,
+        },
+        |wav, node| {
+            let stem = &request.stems[records.len()];
+            let out_frames = node.end_frame - node.start_frame;
+            let channel_frames = out_frames
+                .checked_mul(node.channels as u64)
+                .ok_or("Resource limit exceeded: output_channel_frames overflows u64")?;
+            total_channel_frames = total_channel_frames
+                .checked_add(channel_frames)
+                .ok_or("Resource limit exceeded: output_channel_frames overflows u64")?;
+            if total_channel_frames > MAX_OUTPUT_CHANNEL_FRAMES {
+                return Err(format!(
+                    "Resource limit exceeded: output_channel_frames requires {total_channel_frames} (limit {MAX_OUTPUT_CHANNEL_FRAMES})"
+                ));
+            }
+            let size = u64::try_from(wav.len()).map_err(|_| "WAV size exceeds u64")?;
+            total_file_bytes = total_file_bytes
+                .checked_add(size)
+                .ok_or("Resource limit exceeded: output_wav_bytes overflows u64")?;
+            if total_file_bytes > MAX_OUTPUT_BYTES {
+                return Err(format!(
+                    "Resource limit exceeded: output_wav_bytes requires {total_file_bytes} (limit {MAX_OUTPUT_BYTES})"
+                ));
+            }
+            let file = format!("{}.wav", stem.id);
+            let path = stage.path.join(&file);
+            crate::output::write_atomic_new(&path, &wav)?;
+            stage.track(file.clone());
+            let (hash, stats_json) = if options.stats {
+                let (_, _, stats) =
+                    crate::stats_for_wav_bytes(&wav, &path).map_err(|error| error.to_string())?;
+                (sha256(&wav), Some(stats))
+            } else {
+                (sha256(&wav), None)
+            };
+            records.push(StemRecord {
+                id: stem.id.clone(),
+                node_id: stem.node_id.clone(),
+                port_id: stem.port_id.clone(),
+                node_kind: node.node_kind,
+                operation_id: node.operation_id,
+                file,
+                wav_sha256: hash,
+                file_size_bytes: size,
+                sample_rate: node.sample_rate,
+                channels: node.channels,
+                native_frames: node.native_frames,
+                start_frame: node.start_frame,
+                end_frame: node.end_frame,
+                internal_sample_peak: node.internal_sample_peak,
+                pcm_out_of_range_count: node.pcm_out_of_range_count,
+                statistics: stats_json,
+            });
+            Ok(())
+        },
+    ) {
+        Ok(result) => result,
+        Err(error) => return fail(error),
+    };
+    if records.len() != request.stems.len() {
+        return fail("multi-output render did not produce every requested artifact".into());
+    }
+    let resources = crate::resource_usage_summary_json(&plan, &limits);
+    let manifest = manifest_json(ManifestInput {
+        project_hash: &project_hash,
+        request_hash: &request_hash,
+        graph_id: &request.graph_id,
+        options: &options,
+        range,
+        records: &records,
+        resources: &resources,
+        cache: cache_stats,
+    });
+    let manifest_hash = sha256(manifest.as_bytes());
+    if let Err(error) =
+        crate::output::write_atomic_new(&stage.path.join("manifest.json"), manifest.as_bytes())
+    {
+        return fail(error);
+    }
+    stage.track("manifest.json".into());
+
+    // Exclusive directory creation prevents replacing an existing destination.
+    // WAV hard-links are published first; the Manifest is the completion marker.
+    let mut publication = match CreatedDirectory::new(options.output_dir.clone()) {
+        Ok(directory) => directory,
+        Err(error) => return fail(error),
+    };
+    for record in &records {
+        if let Err(error) = publish_link(&stage.path, &mut publication, &record.file) {
+            return fail(error);
+        }
+    }
+    if let Err(error) = publish_link(&stage.path, &mut publication, "manifest.json") {
+        return fail(error);
+    }
+    publication.preserve();
+    stage.preserve();
+    cleanup_stage(&mut stage);
+
+    let report = success_report(
+        &options,
+        &manifest_hash,
+        total_file_bytes.saturating_add(manifest.len() as u64),
+        &records,
+        &crate::resource_usage_summary_json(&plan, &limits),
+        cache_stats,
+    );
+    if options.json {
+        println!("{report}");
+    } else {
+        println!(
+            "Rendered {} Node Tap(s) into {} ({} WAV bytes, Manifest SHA-256 {})",
+            records.len(),
+            options.output_dir.display(),
+            total_file_bytes,
+            manifest_hash
+        );
+        if options.stats {
+            for record in &records {
+                println!(
+                    "{}: {}",
+                    record.id,
+                    record.statistics.as_deref().unwrap_or("stats unavailable")
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+fn publish_link(stage: &Path, output: &mut CreatedDirectory, name: &str) -> Result<(), String> {
+    fs::hard_link(stage.join(name), output.path.join(name)).map_err(|error| {
+        format!("cannot publish `{name}` without replacing an existing file: {error}")
+    })?;
+    output.track(name.to_owned());
+    Ok(())
+}
+
+fn cleanup_stage(stage: &mut CreatedDirectory) {
+    for name in &stage.files {
+        let path = stage.path.join(name);
+        if fs::symlink_metadata(&path).is_ok_and(|metadata| metadata.file_type().is_file()) {
+            let _ = fs::remove_file(path);
+        }
+    }
+    stage.files.clear();
+    let _ = fs::remove_dir(&stage.path);
+    stage.keep = true;
+}
+
+fn create_unique_sibling(parent: &Path, prefix: &str) -> Result<PathBuf, String> {
+    for _ in 0..32 {
+        let id = NEXT_TEMP.fetch_add(1, Ordering::Relaxed);
+        let candidate = parent.join(format!(".{prefix}-{}-{id}", std::process::id()));
+        match fs::create_dir(&candidate) {
+            Ok(()) => return Ok(candidate),
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(format!("cannot create temporary render directory: {error}")),
+        }
+    }
+    Err("could not allocate a unique temporary render directory".into())
+}
+
+fn validate_stem_ids(stems: &[functone_project::reader::EarlyStemSelection]) -> Result<(), String> {
+    if stems.is_empty() {
+        return Err("stems must not be empty".into());
+    }
+    if stems.len() > MAX_STEMS {
+        return Err("Resource limit exceeded: stems requires 33 (limit 32)".into());
+    }
+    let mut ids = BTreeSet::new();
+    let mut folded = BTreeSet::new();
+    for stem in stems {
+        let id = stem.id.as_str();
+        if id.is_empty()
+            || id.len() > MAX_ID_BYTES
+            || !id.is_ascii()
+            || !id
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
+        {
+            return Err(format!(
+                "invalid Stem ID `{id}`: use 1..={MAX_ID_BYTES} ASCII letters, digits, `_`, or `-`"
+            ));
+        }
+        if !ids.insert(id) {
+            return Err(format!("duplicate Stem ID `{id}`"));
+        }
+        if !folded.insert(id.to_ascii_lowercase()) {
+            return Err(format!(
+                "Stem IDs collide on a case-insensitive filesystem: `{id}`"
+            ));
+        }
+        let upper = id.to_ascii_uppercase();
+        if matches!(upper.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+            || (upper.len() == 4
+                && (upper.starts_with("COM") || upper.starts_with("LPT"))
+                && matches!(upper.as_bytes()[3], b'1'..=b'9'))
+        {
+            return Err(format!("Stem ID `{id}` is a reserved Windows device name"));
+        }
+    }
+    Ok(())
+}
+
+fn read_limited(path: &Path, limit: usize) -> Result<Vec<u8>, String> {
+    let file = fs::File::open(path)
+        .map_err(|error| format!("cannot read `{}`: {error}", path.display()))?;
+    let mut bytes = Vec::new();
+    file.take(limit as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|error| format!("cannot read `{}`: {error}", path.display()))?;
+    if bytes.len() > limit {
+        return Err(format!(
+            "Resource limit exceeded: input_bytes requires more than {limit} (limit {limit}); input `{}`",
+            path.display()
+        ));
+    }
+    Ok(bytes)
+}
+
+fn sha256(bytes: &[u8]) -> String {
+    let digest = Sha256::digest(bytes);
+    let mut output = String::with_capacity(64);
+    for byte in digest {
+        use std::fmt::Write as _;
+        write!(&mut output, "{byte:02x}").expect("String write");
+    }
+    output
+}
+
+struct ManifestInput<'a> {
+    project_hash: &'a str,
+    request_hash: &'a str,
+    graph_id: &'a str,
+    options: &'a StemOptions,
+    range: Option<crate::sequence_render::FrameRange>,
+    records: &'a [StemRecord],
+    resources: &'a str,
+    cache: functone_dsp::CacheStats,
+}
+
+fn manifest_json(input: ManifestInput<'_>) -> String {
+    let ManifestInput {
+        project_hash,
+        request_hash,
+        graph_id,
+        options,
+        range,
+        records,
+        resources,
+        cache,
+    } = input;
+    let stems = records.iter().map(|record| {
+        format!(
+            "{{\"id\":{},\"kind\":\"node_tap\",\"node_id\":{},\"port_id\":{},\"node_kind\":{},\"operation_id\":{},\"file\":{},\"wav_sha256\":{},\"file_size_bytes\":{},\"sample_rate\":{},\"channels\":{},\"native_frames\":{},\"origin_frame\":0,\"start_frame\":{},\"end_frame\":{},\"output_frames\":{},\"internal_sample_peak\":{},\"pcm_out_of_range_count\":{},\"statistics\":{}}}",
+            q(&record.id), q(&record.node_id), q(&record.port_id), q(record.node_kind),
+            record.operation_id.as_deref().map(q).unwrap_or_else(|| "null".into()),
+            q(&record.file), q(&record.wav_sha256), record.file_size_bytes, record.sample_rate,
+            record.channels, record.native_frames, record.start_frame, record.end_frame,
+            record.end_frame - record.start_frame, record.internal_sample_peak,
+            record.pcm_out_of_range_count, record.statistics.as_deref().unwrap_or("null")
+        )
+    }).collect::<Vec<_>>().join(",");
+    format!(
+        "{{\"stem_manifest_version\":1,\"project_sha256\":{},\"request_sha256\":{},\"graph_id\":{},\"render_mode\":{},\"resource_profile\":{},\"pcm_encoding\":{},\"range\":{},\"stems\":[{}],\"resource_usage\":{},\"evaluation\":{{\"graph_lowerings\":1,\"cache_hits\":{},\"cache_misses\":{},\"cache_renders\":{}}},\"reconstruction\":{{\"status\":\"not_guaranteed\",\"reason\":\"arbitrary_node_taps\"}},\"diagnostics\":[],\"constraints\":[\"node_tap is not Solo Render or Mix Contribution\",\"Project hash does not identify external Asset contents\",\"WAV outputs may not be additively reconstructible\"]}}",
+        q(project_hash),
+        q(request_hash),
+        q(graph_id),
+        q(if range.is_some() {
+            "exact_range"
+        } else {
+            "full"
+        }),
+        q(options.profile.name()),
+        q(match options.format {
+            PcmFormat::Pcm16 => "pcm16",
+            PcmFormat::Pcm24 => "pcm24",
+        }),
+        range.map_or_else(
+            || "null".into(),
+            |range| format!(
+                "{{\"start_frame\":{},\"end_frame\":{},\"half_open\":true}}",
+                range.start, range.end
+            )
+        ),
+        stems,
+        resources,
+        cache.hits,
+        cache.misses,
+        cache.renders
+    )
+}
+
+fn success_report(
+    options: &StemOptions,
+    manifest_hash: &str,
+    bytes: u64,
+    records: &[StemRecord],
+    resources: &str,
+    cache: functone_dsp::CacheStats,
+) -> String {
+    let outputs = records.iter().map(|r| format!("{{\"id\":{},\"file\":{},\"wav_sha256\":{},\"file_size_bytes\":{},\"statistics\":{}}}", q(&r.id), q(&r.file), q(&r.wav_sha256), r.file_size_bytes, r.statistics.as_deref().unwrap_or("null"))).collect::<Vec<_>>().join(",");
+    format!(
+        "{{\"stems_render_report_version\":1,\"status\":\"success\",\"output_dir\":{},\"manifest_path\":{},\"manifest_sha256\":{},\"stem_count\":{},\"artifact_output_total_bytes\":{},\"outputs\":[{}],\"resource_usage\":{},\"evaluation\":{{\"graph_lowerings\":1,\"cache_hits\":{},\"cache_misses\":{},\"cache_renders\":{}}},\"diagnostics\":[]}}",
+        q(&options.output_dir.to_string_lossy()),
+        q(&options.output_dir.join("manifest.json").to_string_lossy()),
+        q(manifest_hash),
+        records.len(),
+        bytes,
+        outputs,
+        resources,
+        cache.hits,
+        cache.misses,
+        cache.renders
+    )
+}
+
+fn failure_report(project: Option<&Path>, output: Option<&Path>, message: &str) -> String {
+    let (code, fields) = if let Some(detail) = message.strip_prefix("Resource limit exceeded: ") {
+        let resource = detail
+            .split_whitespace()
+            .next()
+            .unwrap_or("resource")
+            .trim_end_matches(':');
+        let required = detail
+            .split_once("requires ")
+            .map(|(_, tail)| tail)
+            .unwrap_or("");
+        if let Some((used, rest)) = required.split_once(" (limit ") {
+            let used = used
+                .split_whitespace()
+                .next()
+                .unwrap_or(used)
+                .parse::<u64>()
+                .ok();
+            let limit = rest
+                .split(')')
+                .next()
+                .and_then(|value| value.parse::<u64>().ok());
+            (
+                "resource_limit_exceeded",
+                format!(
+                    ",\"resource\":{},\"used\":{},\"limit\":{}",
+                    q(resource),
+                    used.map_or_else(|| "null".into(), |v| v.to_string()),
+                    limit.map_or_else(|| "null".into(), |v| v.to_string())
+                ),
+            )
+        } else {
+            (
+                "resource_limit_exceeded",
+                format!(",\"resource\":{}", q(resource)),
+            )
+        }
+    } else if message.contains("already exists") || message.contains("without replacing") {
+        ("output_conflict", String::new())
+    } else if message.starts_with("invalid Stem Request")
+        || message.starts_with("unsupported Stem Request")
+        || message.starts_with("unknown Stem Request")
+        || message.contains("Stem ID")
+        || message.contains("stems must")
+    {
+        ("invalid_stem_request", String::new())
+    } else if message.contains("does not exist")
+        || message.contains("has no Node")
+        || message.contains("Node Output Port")
+        || message.contains("not supported by the primitive Graph renderer")
+    {
+        ("invalid_node_output_selection", String::new())
+    } else {
+        ("stem_render_failed", String::new())
+    };
+    format!(
+        "{{\"stems_render_report_version\":1,\"status\":\"failed\",\"input_project\":{},\"output_dir\":{},\"manifest_path\":null,\"stem_count\":0,\"artifact_output_total_bytes\":0,\"diagnostics\":[{{\"code\":{},\"severity\":\"error\",\"message\":{}{}}}]}}",
+        project.map_or_else(|| "null".into(), |path| q(&path.to_string_lossy())),
+        output.map_or_else(|| "null".into(), |path| q(&path.to_string_lossy())),
+        q(code),
+        q(message),
+        fields
+    )
+}
+
+fn q(value: &str) -> String {
+    crate::main_json_string(value)
+}
+
+pub(crate) fn usage() -> &'static str {
+    "Render several top-level Audio Node Taps with shared Project preparation and Runtime Cache.\nUsage: functone stems render FILE --request REQUEST.json --output-dir NEW_DIRECTORY [--range START:END] [--format pcm16|pcm24] [--profile standard|large] [--stats] [--json]\nFull render is default. --range is a common exact half-open frame range and uses full render then crop. Preview is unsupported. Outputs are node_tap observations, not Solo Render or Mix Contribution. The directory is new-only; manifest.json is written last as the completion marker."
+}

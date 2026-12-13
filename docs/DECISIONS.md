@@ -2187,3 +2187,23 @@
   Preview is rejected for Node Output until its effect-history and time-origin
   semantics can be guaranteed. Multi-output work sharing and Stem
   reconstruction semantics remain AI4c.2 decisions.
+
+## AI4c.2 — bounded multi-output Node Tap render
+
+- Use a strict CLI-only Stem Request v1 with one Graph and an ordered list of
+  `{id,node_id,port_id}` selections. Keep Project Format unchanged and expose
+  the Request Schema independently through `functone schema stem-request`.
+- Evaluate all selected top-level Audio roots in one prepared Project and one
+  lowered graph. Reuse the Runtime `MemoryRenderCache` across roots; retain the
+  existing full Composition preflight and source preparation semantics.
+- Treat every result as a `node_tap`, not Solo Render or Mix Contribution. Do
+  not infer role from the Stem ID and do not promise additive reconstruction.
+- Derive filenames as `<id>.wav` after strict portable-name validation. Allow
+  only a new destination directory. Stage WAVs and the Manifest, then publish
+  hard links and publish `manifest.json` last. This is a completion marker and
+  ordinary-failure cleanup policy, not crash-atomic directory publication or
+  a durable transaction.
+- Keep output PCM16/PCM24 conversion, internal Q4.28 measurements, exact
+  half-open range semantics, and Resource Profile accounting aligned with
+  AI4c.1. Count repeated requests as repeated output artifacts even when the
+  Runtime shares their evaluation.

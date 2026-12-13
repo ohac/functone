@@ -815,5 +815,22 @@ composition lowering path. This is an observation of an existing DAG signal,
 not Solo Render or Source Separation. Node Output WAV conversion continues to
 use the existing PCM encoder and does not add a Project Output definition.
 The bounded implementation and equivalence evidence are recorded in
-[`AI4C1_COMPLETION.md`](AI4C1_COMPLETION.md); multiple-output sharing and Stem
-semantics remain AI4c.2 work.
+[`AI4C1_COMPLETION.md`](AI4C1_COMPLETION.md).
+
+## AI4c.2 bounded multi-output Node Taps
+
+The native `stems render` command accepts a separate, strict Version 1
+Stem Request and observes several top-level Audio Node Outputs in request
+order. It reuses Project inspection, Composition source preparation, lowering,
+and one Runtime Cache for root evaluation. Each output retains its own Audio
+shape and is encoded one at a time. The Request remains CLI-only; no fixed
+Track or Project Stem model is introduced. Taps are not Solo Renders or Mix
+Contributions, and arbitrary collections are not guaranteed to reconstruct a
+final mix.
+
+Output WAVs are staged before a new-only output directory is created. Staged
+files are hard-linked into that directory without replacement, and
+`manifest.json` is linked last as the completion marker. Ordinary failures
+clean up files created by the command. This does not promise a crash-atomic
+directory swap, durable publication, or concurrent-writer atomicity for the
+whole collection. See [`AI4C2_COMPLETION.md`](AI4C2_COMPLETION.md).

@@ -55,6 +55,90 @@ pub struct EarlyProjectEditResult {
     pub generated_id: Option<String>,
 }
 
+/// A bounded CLI request for observing several top-level Audio Node Outputs.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EarlyStemRequest {
+    pub graph_id: String,
+    pub stems: Vec<EarlyStemSelection>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EarlyStemSelection {
+    pub id: String,
+    pub node_id: String,
+    pub port_id: String,
+}
+
+/// Parse the strict Version 1 multi-output request. The Project format remains
+/// independent; unknown request fields and duplicate JSON keys are rejected.
+pub fn parse_early_stem_request(
+    input: &[u8],
+    limits: JsonLimits,
+) -> Result<EarlyStemRequest, String> {
+    let document = parse_json(input, limits)
+        .map_err(|error| format!("invalid Stem Request JSON: {}", error.diagnostic().message))?;
+    let root = document.root();
+    expect_object(&document, root, "Stem Request")?;
+    check_fields(
+        &document,
+        root,
+        &["stem_request_version", "graph_id", "stems"],
+        "Stem Request",
+    )?;
+    let version = field(&document, root, "stem_request_version")
+        .ok_or("Stem Request is missing stem_request_version")?;
+    if unsigned(&document, version, "stem_request_version")? != 1 {
+        return Err("unsupported Stem Request version (expected 1)".into());
+    }
+    let graph_id = text(
+        &document,
+        field(&document, root, "graph_id").ok_or("Stem Request is missing graph_id")?,
+        "graph_id",
+    )?;
+    let stems_id = field(&document, root, "stems").ok_or("Stem Request is missing stems")?;
+    let JsonValue::Array(entries) = &document.node(stems_id).ok_or("invalid stems array")?.value
+    else {
+        return Err("stems must be an array".into());
+    };
+    if entries.is_empty() {
+        return Err("stems must not be empty".into());
+    }
+    if entries.len() > 32 {
+        return Err("Resource limit exceeded: stems requires 33 (limit 32)".into());
+    }
+    let mut stems = Vec::with_capacity(entries.len());
+    for (index, entry) in entries.iter().enumerate() {
+        expect_object(&document, *entry, &format!("stems[{index}]"))?;
+        check_fields(
+            &document,
+            *entry,
+            &["id", "node_id", "port_id"],
+            &format!("stems[{index}]"),
+        )?;
+        stems.push(EarlyStemSelection {
+            id: text(
+                &document,
+                field(&document, *entry, "id")
+                    .ok_or_else(|| format!("stems[{index}] is missing id"))?,
+                "stem id",
+            )?,
+            node_id: text(
+                &document,
+                field(&document, *entry, "node_id")
+                    .ok_or_else(|| format!("stems[{index}] is missing node_id"))?,
+                "node_id",
+            )?,
+            port_id: text(
+                &document,
+                field(&document, *entry, "port_id")
+                    .ok_or_else(|| format!("stems[{index}] is missing port_id"))?,
+                "port_id",
+            )?,
+        });
+    }
+    Ok(EarlyStemRequest { graph_id, stems })
+}
+
 /// Parse the deliberately small, versioned semantic Edit Request.
 pub fn parse_early_project_edit_request(
     input: &[u8],
@@ -848,4 +932,35 @@ fn json_string(value: &str) -> String {
     }
     output.push('"');
     output
+}
+
+#[cfg(test)]
+mod stem_request_tests {
+    use super::parse_early_stem_request;
+    use crate::JsonLimits;
+
+    #[test]
+    fn parses_strict_stem_request_and_rejects_duplicate_or_unknown_fields() {
+        let request = br#"{"stem_request_version":1,"graph_id":"main","stems":[{"id":"piano","node_id":"room","port_id":"audio"}]}"#;
+        let parsed = parse_early_stem_request(request, JsonLimits::default()).unwrap();
+        assert_eq!(parsed.graph_id, "main");
+        assert_eq!(parsed.stems.len(), 1);
+        assert_eq!(parsed.stems[0].node_id, "room");
+
+        let duplicate = br#"{"stem_request_version":1,"graph_id":"main","graph_id":"other","stems":[{"id":"p","node_id":"n","port_id":"audio"}]}"#;
+        assert!(parse_early_stem_request(duplicate, JsonLimits::default()).is_err());
+        let unknown = br#"{"stem_request_version":1,"graph_id":"main","stems":[],"extra":true}"#;
+        assert!(parse_early_stem_request(unknown, JsonLimits::default()).is_err());
+    }
+
+    #[test]
+    fn rejects_unsupported_versions_bad_types_and_empty_stem_arrays() {
+        for request in [
+            br#"{"stem_request_version":2,"graph_id":"main","stems":[{"id":"p","node_id":"n","port_id":"audio"}]}"#.as_slice(),
+            br#"{"stem_request_version":1,"graph_id":"main","stems":[]}"#,
+            br#"{"stem_request_version":"1","graph_id":"main","stems":[{"id":"p","node_id":"n","port_id":"audio"}]}"#,
+        ] {
+            assert!(parse_early_stem_request(request, JsonLimits::default()).is_err());
+        }
+    }
 }

@@ -16,6 +16,8 @@ AI4b.3 Loudness and True Peak scope and measurements are recorded in
 [AI4B3_COMPLETION.md](docs/AI4B3_COMPLETION.md).
 AI4c.1's bounded DAG Node Output Render contract and verification are recorded
 in [AI4C1_COMPLETION.md](docs/AI4C1_COMPLETION.md).
+AI4c.2's bounded multi-output Node Tap contract and verification are recorded
+in [AI4C2_COMPLETION.md](docs/AI4C2_COMPLETION.md).
 
 License intent: MIT. Copyright holder/year must be confirmed before public release.
 
@@ -349,7 +351,8 @@ completion of the earlier H.3/M5.1 layer sequence. E0–E3d, DSP Suite
 Integration, E4, MP0–MP5, and AI0–AI3 are complete. AI4a adds standalone
 time-domain WAV analysis, AI4b.1 adds opt-in FFT/band-power analysis, and
 AI4b.2 adds spectral descriptors and bounded temporal summaries; AI4b.3 adds
-opt-in Loudness and True Peak analysis. AI4c–AI4d remain planned. E1 provides a
+opt-in Loudness and True Peak analysis. AI4c.1 and AI4c.2 are complete;
+AI4c.3 and AI4d remain planned. E1 provides a
 deliberately narrow Project Format v1 reader and renderer. Start a project
 with the short commands:
 

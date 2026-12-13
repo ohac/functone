@@ -62,6 +62,17 @@ not Solo Render or Source Separation. It does not include downstream effects.
 Use `--range START:END` for an exact full-render-then-crop interval. Preview is
 unsupported for Node Outputs. Current top-level audio ports use ID `audio`.
 
+For several top-level Audio Node Taps, use the strict CLI-only Stem Request
+Schema and render to a new directory. Request order determines output order;
+the Manifest records each tap and does not guarantee that the outputs sum to
+the final mix.
+
+```sh
+functone schema stem-request
+functone stems render song.json --request stems.json --output-dir stems-output --json
+functone analyze stems-output/piano.wav --spectral --loudness --true-peak --json
+```
+
 For supported musical changes, use a versioned semantic Edit Request and
 write to a new Project path. Definition edits affect every Instance that uses
 the selected Sequence; inspect direct references first. Run dry-run before

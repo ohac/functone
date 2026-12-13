@@ -32,6 +32,7 @@ use std::io::Read;
 const MAX_EARLY_SINE_FRAMES: u64 = 8_000_000;
 /// Temporary limit bounding Runtime connection insertion and cycle checks.
 pub(crate) const MAX_EARLY_GRAPH_CONNECTIONS: usize = 256;
+pub(crate) const MAX_STEM_OUTPUT_CHANNEL_FRAMES: u64 = 64_000_000;
 
 pub(crate) struct RenderFileRequest<'a> {
     pub(crate) input: &'a [u8],
@@ -64,6 +65,17 @@ pub(crate) struct NodeOutputSummary {
     pub(crate) internal_sample_peak: f64,
     pub(crate) pcm_out_of_range_count: u64,
     pub(crate) resource_usage_json: String,
+}
+
+pub(crate) struct NodeOutputsRequest<'a> {
+    pub(crate) input: &'a [u8],
+    pub(crate) input_path: &'a str,
+    pub(crate) graph_name: &'a str,
+    pub(crate) output_name: &'a str,
+    pub(crate) selections: &'a [(String, String)],
+    pub(crate) limits: &'a ResourceLimits,
+    pub(crate) format: PcmFormat,
+    pub(crate) range: Option<crate::sequence_render::FrameRange>,
 }
 
 struct RenderSettings {
@@ -486,6 +498,213 @@ pub(crate) fn render_node_output(
     ))
 }
 
+/// Resolve, prepare and lower a set of top-level Audio outputs once, then
+/// evaluate every root in the same Runtime graph and cache context.
+pub(crate) fn render_node_outputs<F>(
+    request: NodeOutputsRequest<'_>,
+    mut emit: F,
+) -> Result<
+    (
+        crate::sequence_render::PreflightSummary,
+        functone_dsp::CacheStats,
+    ),
+    String,
+>
+where
+    F: FnMut(Vec<u8>, NodeOutputSummary) -> Result<(), String>,
+{
+    let NodeOutputsRequest {
+        input,
+        input_path,
+        graph_name,
+        output_name,
+        selections,
+        limits,
+        format,
+        range,
+    } = request;
+    let (first_node, first_port) = selections
+        .first()
+        .ok_or("multi-output render requires at least one Node Output")?;
+    if selections.iter().any(|(_, port)| port != "audio") {
+        let port = selections
+            .iter()
+            .find(|(_, port)| port != "audio")
+            .unwrap()
+            .1
+            .as_str();
+        return Err(format!(
+            "Node Output Port `{port}` is unavailable or not Audio"
+        ));
+    }
+    let path = input_path;
+    let (plan, audio_outputs, rate, definitions, cache_stats) =
+        match crate::sequence_render::validate_node_output_and_samples(
+            input,
+            path,
+            graph_name,
+            output_name,
+            first_node,
+            first_port,
+            limits,
+        ) {
+            Ok((plan, prepared_samples)) => {
+                let project = read_early_sequence_composition_project(
+                    input,
+                    JsonLimits::default(),
+                    graph_name,
+                    output_name,
+                )
+                .map_err(|error| format!("cannot read Sequence Project: {error}"))?;
+                let definitions = selections
+                    .iter()
+                    .map(|(node_name, _)| {
+                        let node_id: NodeId = node_name
+                            .parse()
+                            .map_err(|error| format!("invalid Node ID `{node_name}`: {error}"))?;
+                        let definition = project.graph.nodes.get(&node_id).ok_or_else(|| {
+                            format!("Graph `{graph_name}` has no Node `{node_name}`")
+                        })?;
+                        Ok(node_operation_id(definition))
+                    })
+                    .collect::<Result<Vec<_>, String>>()?;
+                let (audio, rate, cache_stats) = crate::sequence_render::render_project_multi(
+                    input,
+                    path,
+                    graph_name,
+                    output_name,
+                    limits,
+                    crate::sequence_render::SequenceRenderOptions {
+                        format,
+                        prepared_samples: Some(prepared_samples),
+                        preview_range: None,
+                        node_output: None,
+                    },
+                    selections,
+                )?;
+                (plan, audio, rate, definitions, cache_stats)
+            }
+            Err(sequence_error) => {
+                let plan =
+                    validate_node_output_project(input, graph_name, first_node, first_port, limits)
+                        .map_err(|graph_error| {
+                            format!("{graph_error}; Sequence subset: {sequence_error}")
+                        })?;
+                let project = read_early_graph_project(input, JsonLimits::default())
+                    .map_err(|error| format!("cannot read Project: {error}"))?;
+                let graph_id: GraphId = graph_name
+                    .parse()
+                    .map_err(|error| format!("invalid Graph ID `{graph_name}`: {error}"))?;
+                let graph = project
+                    .graphs
+                    .get(&graph_id)
+                    .ok_or_else(|| format!("Graph `{graph_name}` does not exist"))?;
+                let definitions = selections
+                .iter()
+                .map(|(node_name, _)| {
+                    let node_id: NodeId = node_name
+                        .parse()
+                        .map_err(|error| format!("invalid Node ID `{node_name}`: {error}"))?;
+                    let definition = graph.nodes.get(&node_id).ok_or_else(|| {
+                        format!("Graph `{graph_name}` has no Node `{node_name}`")
+                    })?;
+                    if !matches!(definition, NodeDefinition::Primitive(_)) {
+                        return Err(format!(
+                            "Node `{node_name}` is not supported by the primitive Graph renderer"
+                        ));
+                    }
+                    Ok(node_operation_id(definition))
+                })
+                .collect::<Result<Vec<_>, String>>()?;
+                let (audio, rate, cache_stats) =
+                    render_project_multi(&project, &graph_id, limits, selections)?;
+                (plan, audio, rate, definitions, cache_stats)
+            }
+        };
+    if audio_outputs.len() != selections.len() || definitions.len() != selections.len() {
+        return Err("multi-output Runtime returned a mismatched result count".into());
+    }
+    for (((node_name, _), audio), (node_kind, operation_id)) in
+        selections.iter().zip(audio_outputs).zip(definitions)
+    {
+        if audio.start().get() != 0 {
+            return Err(format!(
+                "selected Node Output `{node_name}` has nonzero time origin {}; this output path requires frame-zero origin",
+                audio.start().get()
+            ));
+        }
+        let native_frames = audio.buffer().frame_count() as u64;
+        let channels = audio.buffer().channel_count();
+        let (start, end) = range.map_or((0, native_frames), |range| (range.start, range.end));
+        if start >= end || end > native_frames {
+            return Err(format!(
+                "render range [{start}, {end}) is outside selected Node Output `{node_name}` of {native_frames} frames"
+            ));
+        }
+        let start_index =
+            usize::try_from(start).map_err(|_| "range start exceeds host address space")?;
+        let end_index = usize::try_from(end).map_err(|_| "range end exceeds host address space")?;
+        let mut peak_raw = 0_u64;
+        let mut pcm_out_of_range_count = 0_u64;
+        let divisor = match format {
+            PcmFormat::Pcm16 => 1_i128 << 13,
+            PcmFormat::Pcm24 => 1_i128 << 5,
+        };
+        let (minimum, maximum) = match format {
+            PcmFormat::Pcm16 => (i16::MIN as i128, i16::MAX as i128),
+            PcmFormat::Pcm24 => (-8_388_608_i128, 8_388_607_i128),
+        };
+        for channel in 0..channels {
+            let samples = audio
+                .buffer()
+                .channel(channel)
+                .ok_or("selected Node Output has an invalid channel")?;
+            for sample in &samples[start_index..end_index] {
+                peak_raw = peak_raw.max(u64::from(sample.raw().unsigned_abs()));
+                let rounded = round_div_even(sample.raw() as i128, divisor);
+                if rounded < minimum || rounded > maximum {
+                    pcm_out_of_range_count = pcm_out_of_range_count
+                        .checked_add(1)
+                        .ok_or("PCM out-of-range count overflow")?;
+                }
+            }
+        }
+        let wav = if start == 0 && end == native_frames {
+            encode_wav(audio.buffer(), rate, format)
+        } else {
+            let data = (0..channels)
+                .map(|channel| {
+                    audio
+                        .buffer()
+                        .channel(channel)
+                        .map(|samples| samples[start_index..end_index].to_vec())
+                        .ok_or("selected Node Output has an invalid channel")
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            let buffer = functone_core::AudioBuffer::from_channels(data)
+                .map_err(|error| format!("invalid selected Node Output buffer: {error:?}"))?;
+            encode_wav(&buffer, rate, format)
+        }
+        .map_err(|error| format!("WAV encoding failed: {error:?}"))?;
+        emit(
+            wav,
+            NodeOutputSummary {
+                operation_id,
+                node_kind,
+                sample_rate: rate.get(),
+                channels,
+                native_frames,
+                start_frame: start,
+                end_frame: end,
+                internal_sample_peak: peak_raw as f64 / functone_core::Q28_SCALE as f64,
+                pcm_out_of_range_count,
+                resource_usage_json: crate::resource_usage_summary_json(&plan, limits),
+            },
+        )?;
+    }
+    Ok((plan, cache_stats))
+}
+
 fn node_operation_id(definition: &NodeDefinition) -> (&'static str, Option<String>) {
     match definition {
         NodeDefinition::Primitive(node) => ("primitive", Some(node.operation.to_string())),
@@ -657,28 +876,74 @@ fn render_project(
     limits: &ResourceLimits,
     node_selection: Option<(&str, &str)>,
 ) -> Result<(std::sync::Arc<PositionedAudio>, SampleRate), String> {
+    let selections = node_selection.map(|(node, port)| vec![(node.to_owned(), port.to_owned())]);
+    let (mut outputs, rate, _) = render_project_outputs(
+        project,
+        graph_id,
+        output_name,
+        limits,
+        selections.as_deref(),
+    )?;
+    Ok((outputs.remove(0), rate))
+}
+
+pub(crate) fn render_project_multi(
+    project: &functone_project::reader::EarlyGraphProject,
+    graph_id: &GraphId,
+    limits: &ResourceLimits,
+    selections: &[(String, String)],
+) -> Result<
+    (
+        Vec<std::sync::Arc<PositionedAudio>>,
+        SampleRate,
+        functone_dsp::CacheStats,
+    ),
+    String,
+> {
+    render_project_outputs(project, graph_id, "audio", limits, Some(selections))
+}
+
+fn render_project_outputs(
+    project: &functone_project::reader::EarlyGraphProject,
+    graph_id: &GraphId,
+    output_name: &str,
+    limits: &ResourceLimits,
+    selections: Option<&[(String, String)]>,
+) -> Result<
+    (
+        Vec<std::sync::Arc<PositionedAudio>>,
+        SampleRate,
+        functone_dsp::CacheStats,
+    ),
+    String,
+> {
     let rate = SampleRate::new(project.settings.sample_rate)
         .ok_or_else(|| "settings.sample_rate must be positive".to_owned())?;
     let graph = project
         .graphs
         .get(graph_id)
         .ok_or_else(|| format!("Graph `{graph_id}` does not exist"))?;
-    let target = if let Some((node_name, port_name)) = node_selection {
-        let node: NodeId = node_name
-            .parse()
-            .map_err(|error| format!("invalid Node ID `{node_name}`: {error}"))?;
-        let port: OutputPortId = port_name
-            .parse()
-            .map_err(|error| format!("invalid Output Port ID `{port_name}`: {error}"))?;
-        if !graph.nodes.contains_key(&node) {
-            return Err(format!("Graph `{graph_id}` has no Node `{node_name}`"));
-        }
-        if port.as_str() != "audio" {
-            return Err(format!(
-                "Node Output Port `{port_name}` is unavailable or not Audio"
-            ));
-        }
-        (node, port)
+    let targets = if let Some(selections) = selections {
+        selections
+            .iter()
+            .map(|(node_name, port_name)| {
+                let node: NodeId = node_name
+                    .parse()
+                    .map_err(|error| format!("invalid Node ID `{node_name}`: {error}"))?;
+                let port: OutputPortId = port_name
+                    .parse()
+                    .map_err(|error| format!("invalid Output Port ID `{port_name}`: {error}"))?;
+                if !graph.nodes.contains_key(&node) {
+                    return Err(format!("Graph `{graph_id}` has no Node `{node_name}`"));
+                }
+                if port.as_str() != "audio" {
+                    return Err(format!(
+                        "Node Output Port `{port_name}` is unavailable or not Audio"
+                    ));
+                }
+                Ok((node, port))
+            })
+            .collect::<Result<Vec<_>, String>>()?
     } else {
         let output_id: OutputPortId = output_name
             .parse()
@@ -699,8 +964,11 @@ fn render_project(
                 source.port
             ));
         }
-        (source.node.clone(), source.port.clone())
+        vec![(source.node.clone(), source.port.clone())]
     };
+    if targets.is_empty() {
+        return Err("multi-output render requires at least one Node Output".into());
+    }
     if graph.nodes.len() > MAX_EARLY_GRAPH_NODES {
         return Err(format!(
             "Graph exceeds the E2 limit of {MAX_EARLY_GRAPH_NODES} Nodes"
@@ -807,10 +1075,40 @@ fn render_project(
             ));
         }
     }
-    let rendered = runtime
-        .render((ids[&target.0], 0))
+    let mut rendered = Vec::with_capacity(targets.len());
+    let mut cache = functone_dsp::MemoryRenderCache::default();
+    let target_count = targets.len();
+    let mut selected_root_channel_frames = 0_u64;
+    for (node, _) in targets {
+        let audio = if target_count == 1 {
+            runtime.render((ids[&node], 0))
+        } else {
+            runtime.render_cached(
+                (ids[&node], 0),
+                rate,
+                "functone-multi-node-output-v1",
+                &mut cache,
+            )
+        }
         .map_err(|error| format!("Runtime render failed: {error:?}"))?;
-    Ok((rendered, rate))
+        let root_channel_frames = (audio.buffer().frame_count() as u64)
+            .checked_mul(audio.buffer().channel_count() as u64)
+            .ok_or_else(|| {
+                "Resource limit exceeded: selected_root_channel_frames overflows u64".to_owned()
+            })?;
+        selected_root_channel_frames = selected_root_channel_frames
+            .checked_add(root_channel_frames)
+            .ok_or_else(|| {
+                "Resource limit exceeded: selected_root_channel_frames overflows u64".to_owned()
+            })?;
+        if target_count > 1 && selected_root_channel_frames > MAX_STEM_OUTPUT_CHANNEL_FRAMES {
+            return Err(format!(
+                "Resource limit exceeded: selected_root_channel_frames requires {selected_root_channel_frames} (limit {MAX_STEM_OUTPUT_CHANNEL_FRAMES})"
+            ));
+        }
+        rendered.push(audio);
+    }
+    Ok((rendered, rate, cache.stats()))
 }
 
 struct LoweredNode {
