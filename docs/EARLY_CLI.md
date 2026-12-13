@@ -164,7 +164,8 @@ The trial used the same agent to prepare and repair the cases; it is an
 integration demonstration, not a blind or independent AI evaluation. No
 Production code changed. AI2 is complete as an Early CLI self-correction
 workflow, not as a complete M5.1 Validator: generic string fallbacks and
-fail-fast validation remain known limits. AI3–AI6 remain future work.
+fail-fast validation remain known limits. AI3a Project Structure Inspection
+is complete; AI3b–AI3d and AI4–AI6 remain future work.
 
 ## E1 usage
 
@@ -945,7 +946,70 @@ Reader/Preflight acceptance. Those fragments are not complete standalone
 Projects, and structural Schema conformance does not replace Preflight. The
 trial's current-agent authoring limitation, validation iterations, standard
 Resource use, hashes and one-run timings are recorded with the Project.
-AI2a–AI2c and AI2 are complete; AI3–AI6 remain unstarted.
+AI2a–AI2c and AI2 are complete. AI3a Project Structure Inspection is
+implemented; AI3b–AI3d and AI4–AI6 remain future work. H.3g.8b.2 Step 3
+remains unstarted, F-H3G8A-01 remains Open, and H.3g, H.3 and M5.1 remain
+incomplete.
+
+# AI3a Project Structure Inspection
+
+`project info` remains the compact Project summary and optional selected
+render-plan/Preflight view. The new inspection commands are read-only queries
+over the bounded JSON parser. They do not lower a Runtime Graph, execute DSP,
+run Preflight, modify the input, or guarantee that the Project can render.
+
+```sh
+functone project inspect song.json --json
+functone project inspect song.json --graph composition --json
+functone project inspect song.json --graph composition --node reverb --json
+functone project inspect song.json --sequence melody --json
+functone project references song.json --sequence melody --json
+functone project references song.json --node chorus --json
+```
+
+Reports use `inspection_report_version: 1`; reference queries use
+`reference_report_version: 1`. Project reports list Definition IDs and
+Pointers with counts, plus authored metadata/settings/defaults. Graph reports
+include input/output JSON and Node IDs/kinds; a selected Node additionally
+includes its authored definition and explicit fields, without applying
+Operation defaults. Sequence reports include the authored `length`, `defaults`,
+and Note/Instance/Sample definitions in source order. These are Definitions,
+not repeat-expanded musical-time Occurrences. No implicit transpose, tempo,
+swing, ramp, or repeat expansion is applied.
+
+`project references` reports direct incoming references for Graph, Node,
+Sequence, Asset, Tempo Map, or Tuning targets. Supported direct links are
+Sequence Instance and Sequence Renderer links to Sequences, Sample placements
+to Assets, Renderer links to Voice Graphs/Tempo Maps/Tunings, and Graph
+Node-output links. It does not enumerate transitive dependencies or expanded
+Occurrences. Duplicate Node IDs across Graph scopes cause an ambiguity error;
+select a Node within its Graph with `project inspect --graph ID --node ID`.
+
+Pointers are RFC 6901 locations in the current input JSON, including escaped
+keys and array indices. They are navigation aids for the current file, not
+persistent IDs. Unknown selectors and incompatible selector combinations
+fail explicitly. A structurally readable Project with unresolved references
+or excessive render work may still be inspected; the report explicitly says
+`renderability: "not_assessed"` and `preflight_run: false`. Parser/structure
+errors return an H.1 Diagnostic where available. Inspection does not attempt
+recovery after malformed JSON or a malformed required summary structure.
+
+Only the bounded Early CLI Project root is inspected. Reference discovery
+currently scans recognized reference field names in that structure; it is not
+a general-purpose Project graph query language. Project overview omits full
+definitions; request a Graph, Node, or Sequence separately to limit output.
+The Frequency of Blue report sizes in the development build were 1,257 bytes
+for Project overview, 876 for `main` Graph, 2,073 for `main/room` Node, 16,255
+for `piano_phrase` Sequence, and 858 for its direct References. For the
+32-bar Jazz fixture, the corresponding selected reports were 2,176 bytes
+(overview), 1,114 (`main` Graph), 3,151 (`main/piano` Node), 14,395
+(`piano_a` Sequence), and 665 (direct references to `piano_a`). Byte counts
+include raw source whitespace retained in selected authored definitions.
+
+AI3a is read-only Project Structure Inspection. AI3b will address expanded
+timeline Occurrences and time-range queries; AI3c will define semantic edits;
+AI3d will integrate that editing workflow. H.3g.8b.2 Step 3 remains
+unstarted, F-H3G8A-01 remains Open, and H.3g, H.3, and M5.1 remain incomplete.
 H.3g.8b.2 Step 3 remains unstarted, F-H3G8A-01 remains Open, and H.3g,
 H.3 and M5.1 remain incomplete.
 

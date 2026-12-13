@@ -26,6 +26,24 @@ functone presets info gm:005 --json
 functone limits --json
 ```
 
+For an existing Project, use the read-only structure commands to fetch only
+the required definition. `project info` remains the summary/preflight view;
+`project inspect` does not run Preflight and does not establish renderability.
+
+```sh
+functone project inspect examples/ai1c_trials/frequency_of_blue.json --json
+functone project inspect examples/ai1c_trials/frequency_of_blue.json --graph main --json
+functone project inspect examples/ai1c_trials/frequency_of_blue.json --graph main --node room --json
+functone project inspect examples/ai1c_trials/frequency_of_blue.json --sequence piano_phrase --json
+functone project references examples/ai1c_trials/frequency_of_blue.json --sequence piano_phrase --json
+```
+
+Inspection returns authored Definitions and direct References, not expanded
+musical-time Occurrences. Definition arrays include RFC 6901 JSON Pointers
+into the input file. References are direct inbound edges only. Use the pointer
+for the current file version; it is not a persistent object ID. Unknown or
+ambiguous selectors fail explicitly. The Project is never rewritten.
+
 Do not load every descriptor or every Schema by default. Retrieve a relevant
 part when an Example does not answer a structural question:
 

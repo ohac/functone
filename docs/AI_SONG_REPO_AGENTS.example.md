@@ -8,6 +8,12 @@
   catalog entry or the entire Project Schema.
 - Preserve existing Projects and assets. Make edits in a copy or a new branch,
   and never replace a source asset with a rendered WAV.
+- Before editing an existing arrangement, inspect the authored Definition with
+  `functone project inspect FILE --sequence ID --json` or
+  `functone project inspect FILE --graph ID --node ID --json`, then check
+  direct users with `functone project references FILE --sequence ID --json`.
+  Inspection is read-only, does not run Preflight, and does not expand
+  repeat/nested Sequence occurrences.
 - Run `functone validate`, then render and inspect the WAV with
   `functone info --stats --json` before calling a change complete.
 - On validation failure, use the diagnostic `code`, `pointer`, and `details`

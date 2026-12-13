@@ -65,7 +65,15 @@ convert an internal Reader path or message text into a JSON Pointer. An
 Treat errors as strict contract failures: fix field names, value types,
 references, binding types, port/channel shape, time ranges or resource use.
 Do not rely on unknown fields being ignored. `functone project info --json`
-can inspect the parsed Project and selected render plan; `functone limits
+reports definition counts, and a selected graph/output additionally runs
+Preflight. For targeted, read-only structure lookup use `functone project
+inspect FILE --json`, then add `--graph ID`, `--graph ID --node ID`, or
+`--sequence ID`. Use `functone project references FILE --sequence ID --json`
+to list direct incoming references. `project inspect` does not run Preflight
+or assert that the Project is renderable; it can report parseable definitions
+even when a reference is unresolved or render resources would exceed a
+profile. It does not expand repeat/nested Sequence occurrences. Each pointer
+is an RFC 6901 location in the current input file, not a durable ID. `functone limits
 --json` reports profile budgets. Use `--profile large` or bounded `--limit`
 overrides only after checking which resource is exceeded, and keep the
 resulting Project within a reasonable budget.
@@ -106,6 +114,11 @@ the Render Report's `status`, output metadata, SHA-256 and statistics. A
 failed `render --json` report has `status: "failed"` and does not claim an
 output artifact. The Render Report timing is one CLI invocation's elapsed
 time, not an engine benchmark.
+
+When editing an existing arrangement, inspect only the target Definition and
+its direct references before changing it. Recheck shared Sequence references
+after local edits; use `validate` and render reports for semantic and runtime
+verification. Inspection output is not an editing or occurrence-query API.
 
 For files already in use, copy the Project to a new path before editing. Keep
 source JSON and any sample assets together, use Project-relative asset paths,

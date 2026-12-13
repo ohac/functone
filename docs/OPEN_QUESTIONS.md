@@ -9,8 +9,9 @@ Composition, DSP Suite D1–D2, D3 preset integration, E4a Help/Info/Validate/
 preflight, E4b configurable Resource Profiles, E4c init/preset preview/WAV
 stats, MP1–MP4 Music Production, and MP5 Rendering Efficiency/Range Preview
 are complete. AI0, AI1a Operation/Preset Discovery, and AI1b Project Format
-Discovery are complete. AI1c Authoring Integration and AI2a–AI2c are complete;
-AI3–AI6 remain future work.
+Discovery are complete. AI1c Authoring Integration and AI2a–AI2c are complete.
+AI3a Project Structure Inspection is complete; AI3b–AI3d and AI4–AI6 remain
+future work.
 Completion of
 H.3g/H.3/M5.1 is not a gate. The older
 H/M5 questions below are retained as deferred design and implementation work,
@@ -56,8 +57,12 @@ AI0 baseline findings and AI1a follow-up:
   was a same-agent integration exercise, not an independent or blind test.
   AI2 is complete for the current Early CLI workflow; full error aggregation
   and typed coverage remain open rather than implied by this completion.
-- The CLI can inspect a selected Project/render plan but has no semantic edit
-  or batch-edit commands. Safe inspection/editing is AI3.
+- AI3a adds read-only Project/Graph/Node/Sequence Definition inspection and
+  direct-reference lookup without running Preflight. It does not expand
+  Sequence occurrences or provide semantic edits. AI3b owns timeline
+  occurrence/range queries; AI3c/AI3d own semantic edits and their authoring
+  integration. Inspection remains limited to the bounded Early CLI reader
+  structure and returns `renderability: not_assessed`.
 - Current stats are whole-file only; region analysis/stems are AI4.
 - Preview Range is useful and faster in the small trial, but resets composition
   Effect history at the range boundary; the trial's single run was 0.52 s for

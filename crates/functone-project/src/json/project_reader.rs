@@ -84,6 +84,528 @@ pub struct EarlyGraphSummary {
     pub outputs: Vec<String>,
 }
 
+/// Read-only selection for the bounded Early CLI structure inspection report.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EarlyInspectionSelection {
+    Project,
+    Graph {
+        graph_id: String,
+        node_id: Option<String>,
+    },
+    Sequence {
+        sequence_id: String,
+    },
+    References {
+        kind: EarlyReferenceKind,
+        id: String,
+    },
+}
+
+/// Definition kinds whose direct incoming references can be inspected.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EarlyReferenceKind {
+    Graph,
+    Node,
+    Sequence,
+    Asset,
+    TempoMap,
+    Tuning,
+}
+
+impl EarlyReferenceKind {
+    pub const fn id(self) -> &'static str {
+        match self {
+            Self::Graph => "graph",
+            Self::Node => "node",
+            Self::Sequence => "sequence",
+            Self::Asset => "asset",
+            Self::TempoMap => "tempo_map",
+            Self::Tuning => "tuning",
+        }
+    }
+}
+
+/// Result of a single bounded, read-only structure query, encoded as a stable
+/// Inspection Report JSON document. It does not run Preflight or rendering.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EarlyProjectInspectionReport {
+    pub json: String,
+}
+
+/// Inspect one Project definition without running Preflight, lowering, or DSP.
+/// The returned document is a versioned JSON report containing authored
+/// definitions and direct references only; it never expands Sequence
+/// occurrences.
+pub fn inspect_early_project_report(
+    input: &[u8],
+    limits: JsonLimits,
+    selection: EarlyInspectionSelection,
+) -> Result<EarlyProjectInspectionReport, EarlyProjectReadError> {
+    let summary = inspect_early_project(input, limits)?;
+    let document = parse_json(input, limits).map_err(parse_error)?;
+    let root = document.root();
+    let report = match selection {
+        EarlyInspectionSelection::Project => inspection_project_json(&document, root, &summary)?,
+        EarlyInspectionSelection::Graph { graph_id, node_id } => {
+            inspection_graph_json(&document, root, &graph_id, node_id.as_deref())?
+        }
+        EarlyInspectionSelection::Sequence { sequence_id } => {
+            inspection_sequence_json(&document, root, &sequence_id)?
+        }
+        EarlyInspectionSelection::References { kind, id } => {
+            inspection_references_json(&document, root, kind, &id)?
+        }
+    };
+    Ok(EarlyProjectInspectionReport { json: report })
+}
+
+fn inspection_project_json(
+    document: &JsonDocument<'_>,
+    root: JsonNodeId,
+    summary: &EarlyProjectSummary,
+) -> Result<String, EarlyProjectReadError> {
+    let definitions = ["graphs", "sequences", "assets", "tempo_maps", "tunings"]
+        .iter()
+        .map(|kind| inspection_definition_list(document, root, kind))
+        .collect::<Result<Vec<_>, _>>()?;
+    let settings = optional(document, root, "settings");
+    let metadata = optional(document, root, "metadata");
+    let defaults = optional(document, root, "defaults");
+    Ok(format!(
+        "{{\"inspection_report_version\":1,\"status\":\"complete\",\"renderability\":\"not_assessed\",\"preflight_run\":false,\"selection\":\"project\",\"project\":{{\"format_version\":{},\"metadata\":{},\"settings\":{},\"defaults\":{},\"definition_counts\":{{\"graphs\":{},\"sequences\":{},\"authored_notes\":{},\"instances\":{},\"tempo_maps\":{},\"tunings\":{},\"sequence_renderers\":{},\"voice_graphs\":{}}},\"definitions\":{{{}}}}}}}",
+        summary.format_version,
+        raw_or_null(document, metadata),
+        raw_or_null(document, settings),
+        raw_or_null(document, defaults),
+        summary.graphs.len(),
+        summary.sequence_count,
+        summary.authored_note_count,
+        summary.sequence_instance_count,
+        summary.tempo_map_count,
+        summary.tuning_count,
+        summary.sequence_renderer_count,
+        summary.voice_graph_count,
+        definitions.join(",")
+    ))
+}
+
+fn inspection_definition_list(
+    document: &JsonDocument<'_>,
+    root: JsonNodeId,
+    kind: &str,
+) -> Result<String, EarlyProjectReadError> {
+    let entries = optional(document, root, kind)
+        .map(|id| object(document, id, kind))
+        .transpose()?
+        .unwrap_or_default();
+    let path = format!("/{kind}");
+    let values = entries
+        .iter()
+        .map(|member| {
+            format!(
+                "{{\"id\":{},\"pointer\":{}}}",
+                quote_json(&member.key),
+                quote_json(&format!("{}/{}", path, pointer_escape(&member.key)))
+            )
+        })
+        .collect::<Vec<_>>();
+    Ok(format!(
+        "\"{}\":{{\"count\":{},\"definitions\":[{}]}}",
+        kind,
+        values.len(),
+        values.join(",")
+    ))
+}
+
+fn inspection_graph_json(
+    document: &JsonDocument<'_>,
+    root: JsonNodeId,
+    graph_id: &str,
+    node_id: Option<&str>,
+) -> Result<String, EarlyProjectReadError> {
+    let graphs = optional(document, root, "graphs")
+        .ok_or_else(|| EarlyProjectReadError::new("/graphs", "Graph definitions are missing"))?;
+    let graph = document.member(graphs, graph_id).ok_or_else(|| {
+        EarlyProjectReadError::new("/graphs", format!("unknown Graph `{graph_id}`"))
+    })?;
+    let graph_path = format!("/graphs/{}", pointer_escape(graph_id));
+    let nodes = optional(document, graph.value, "nodes")
+        .map(|id| object(document, id, "Graph nodes"))
+        .transpose()?
+        .unwrap_or_default();
+    let inputs = optional(document, graph.value, "inputs")
+        .map(|id| raw(document, id))
+        .unwrap_or_else(|| "{}".to_owned());
+    let outputs = optional(document, graph.value, "outputs")
+        .map(|id| raw(document, id))
+        .unwrap_or_else(|| "{}".to_owned());
+    let node_summaries = nodes
+        .iter()
+        .map(|node| {
+            let kind = optional(document, node.value, "kind")
+                .map(|id| raw(document, id))
+                .unwrap_or_else(|| "null".to_owned());
+            let operation = optional(document, node.value, "op")
+                .map(|id| format!(",\"operation_id\":{}", raw(document, id)))
+                .unwrap_or_default();
+            format!(
+                "{{\"id\":{},\"kind\":{}{},\"pointer\":{}}}",
+                quote_json(&node.key),
+                kind,
+                operation,
+                quote_json(&format!(
+                    "{}/nodes/{}",
+                    graph_path,
+                    pointer_escape(&node.key)
+                ))
+            )
+        })
+        .collect::<Vec<_>>();
+    let selected_node = if let Some(node_id) = node_id {
+        let node = nodes
+            .iter()
+            .find(|node| node.key == node_id)
+            .ok_or_else(|| {
+                EarlyProjectReadError::new(
+                    "/graphs",
+                    format!("unknown Node `{node_id}` in Graph `{graph_id}`"),
+                )
+            })?;
+        let node_pointer = format!("{}/nodes/{}", graph_path, pointer_escape(node_id));
+        let kind = optional(document, node.value, "kind")
+            .map(|id| raw(document, id))
+            .unwrap_or_else(|| "null".to_owned());
+        let fields = object(document, node.value, "Node")?;
+        let explicit = fields
+            .iter()
+            .filter(|field| field.key != "kind" && field.key != "id")
+            .map(|field| format!("{}:{}", quote_json(&field.key), raw(document, field.value)))
+            .collect::<Vec<_>>()
+            .join(",");
+        format!(
+            ",\"selected_node\":{{\"id\":{},\"kind\":{},\"pointer\":{},\"explicit_fields\":{{{}}},\"definition\":{}}}",
+            quote_json(node_id),
+            kind,
+            quote_json(&node_pointer),
+            explicit,
+            raw(document, node.value)
+        )
+    } else {
+        String::new()
+    };
+    Ok(format!(
+        "{{\"inspection_report_version\":1,\"status\":\"complete\",\"renderability\":\"not_assessed\",\"preflight_run\":false,\"selection\":{},\"graph\":{{\"id\":{},\"pointer\":{},\"inputs\":{},\"outputs\":{},\"node_count\":{},\"nodes\":[{}]{} }}}}",
+        quote_json(if node_id.is_some() { "node" } else { "graph" }),
+        quote_json(graph_id),
+        quote_json(&graph_path),
+        inputs,
+        outputs,
+        node_summaries.len(),
+        node_summaries.join(","),
+        selected_node
+    ))
+}
+
+fn inspection_sequence_json(
+    document: &JsonDocument<'_>,
+    root: JsonNodeId,
+    sequence_id: &str,
+) -> Result<String, EarlyProjectReadError> {
+    let sequences = optional(document, root, "sequences").ok_or_else(|| {
+        EarlyProjectReadError::new("/sequences", "Sequence definitions are missing")
+    })?;
+    let sequence = document.member(sequences, sequence_id).ok_or_else(|| {
+        EarlyProjectReadError::new("/sequences", format!("unknown Sequence `{sequence_id}`"))
+    })?;
+    let path = format!("/sequences/{}", pointer_escape(sequence_id));
+    let mut fields = Vec::new();
+    for key in ["length", "defaults"] {
+        if let Some(id) = optional(document, sequence.value, key) {
+            fields.push(format!("{}:{}", quote_json(key), raw(document, id)));
+        }
+    }
+    for key in ["notes", "instances", "samples"] {
+        if let Some(id) = optional(document, sequence.value, key) {
+            let entries = match &document.node(id).expect("parsed node id").value {
+                JsonValue::Array(items) => items
+                    .iter()
+                    .enumerate()
+                    .map(|(index, item)| {
+                        format!(
+                            "{{\"pointer\":{},\"definition\":{}}}",
+                            quote_json(&format!("{}/{key}/{index}", path)),
+                            raw(document, *item)
+                        )
+                    })
+                    .collect::<Vec<_>>()
+                    .join(","),
+                _ => {
+                    return Err(EarlyProjectReadError::new(
+                        &path,
+                        format!("Sequence `{key}` must be an array"),
+                    ));
+                }
+            };
+            fields.push(format!("{}:[{}]", quote_json(key), entries));
+        }
+    }
+    Ok(format!(
+        "{{\"inspection_report_version\":1,\"status\":\"complete\",\"renderability\":\"not_assessed\",\"preflight_run\":false,\"selection\":\"sequence\",\"sequence\":{{\"id\":{},\"pointer\":{},\"definition\":{{{}}}}}}}",
+        quote_json(sequence_id),
+        quote_json(&path),
+        fields.join(",")
+    ))
+}
+
+fn inspection_references_json(
+    document: &JsonDocument<'_>,
+    root: JsonNodeId,
+    kind: EarlyReferenceKind,
+    id: &str,
+) -> Result<String, EarlyProjectReadError> {
+    let root_key = match kind {
+        EarlyReferenceKind::Graph | EarlyReferenceKind::Node => "graphs",
+        EarlyReferenceKind::Sequence => "sequences",
+        EarlyReferenceKind::Asset => "assets",
+        EarlyReferenceKind::TempoMap => "tempo_maps",
+        EarlyReferenceKind::Tuning => "tunings",
+    };
+    let definitions = optional(document, root, root_key)
+        .map(|value| object(document, value, root_key))
+        .transpose()?
+        .unwrap_or_default();
+    let exists = if kind == EarlyReferenceKind::Node {
+        let matches = definitions
+            .iter()
+            .filter(|graph| {
+                optional(document, graph.value, "nodes")
+                    .and_then(|nodes| document.member(nodes, id))
+                    .is_some()
+            })
+            .count();
+        if matches > 1 {
+            return Err(EarlyProjectReadError::new(
+                "/graphs",
+                format!("Node ID `{id}` is ambiguous across {matches} Graphs"),
+            ));
+        }
+        matches == 1
+    } else {
+        definitions.iter().any(|entry| entry.key == id)
+    };
+    let mut refs = Vec::new();
+    collect_direct_references(document, root, kind, id, "/", &mut refs)?;
+    let reference_count = refs.len();
+    let refs = refs.join(",");
+    Ok(format!(
+        "{{\"reference_report_version\":1,\"status\":\"complete\",\"scope\":\"direct\",\"target\":{{\"kind\":{},\"id\":{},\"exists\":{}}},\"references\":[{}],\"reference_count\":{}}}",
+        quote_json(kind.id()),
+        quote_json(id),
+        exists,
+        refs,
+        reference_count
+    ))
+}
+
+fn collect_direct_references(
+    document: &JsonDocument<'_>,
+    current: JsonNodeId,
+    kind: EarlyReferenceKind,
+    target: &str,
+    pointer: &str,
+    result: &mut Vec<String>,
+) -> Result<(), EarlyProjectReadError> {
+    let value = &document
+        .node(current)
+        .ok_or_else(|| EarlyProjectReadError::new(pointer, "invalid JSON node"))?
+        .value;
+    match value {
+        JsonValue::Object(members) => {
+            for member in members {
+                let child_pointer = format!(
+                    "{}/{}",
+                    pointer.trim_end_matches('/'),
+                    pointer_escape(&member.key)
+                );
+                let direct_key = match kind {
+                    EarlyReferenceKind::Graph => {
+                        member.key == "graph" || member.key == "voice_graph"
+                    }
+                    EarlyReferenceKind::Sequence => member.key == "sequence",
+                    EarlyReferenceKind::Asset => member.key == "asset",
+                    EarlyReferenceKind::TempoMap => member.key == "tempo_map",
+                    EarlyReferenceKind::Tuning => member.key == "tuning",
+                    EarlyReferenceKind::Node => member.key == "node",
+                };
+                let reference_value =
+                    document
+                        .node(member.value)
+                        .and_then(|node| match &node.value {
+                            JsonValue::String(value) => Some((value.as_ref(), false)),
+                            JsonValue::Object(_)
+                                if matches!(
+                                    kind,
+                                    EarlyReferenceKind::Sequence
+                                        | EarlyReferenceKind::TempoMap
+                                        | EarlyReferenceKind::Tuning
+                                ) =>
+                            {
+                                let binding_kind = document
+                                    .member(member.value, "kind")
+                                    .and_then(|item| document.node(item.value));
+                                let is_literal = matches!(
+                                    binding_kind.map(|node| &node.value),
+                                    Some(JsonValue::String(value)) if value.as_ref() == "literal"
+                                );
+                                if is_literal {
+                                    document
+                                        .member(member.value, "value")
+                                        .and_then(|item| document.node(item.value))
+                                        .and_then(|node| match &node.value {
+                                            JsonValue::String(value) => {
+                                                Some((value.as_ref(), true))
+                                            }
+                                            _ => None,
+                                        })
+                                } else {
+                                    None
+                                }
+                            }
+                            _ => None,
+                        });
+                let supported_pointer = reference_value.map(|(_, literal)| {
+                    if literal {
+                        format!("{child_pointer}/value")
+                    } else {
+                        child_pointer.clone()
+                    }
+                });
+                if direct_key
+                    && supported_pointer
+                        .as_deref()
+                        .is_some_and(|pointer| reference_path_is_supported(kind, pointer))
+                    && reference_value.is_some_and(|(value, _)| value == target)
+                {
+                    let (reference_id, literal_binding) = reference_value.expect("checked above");
+                    let source_pointer = if literal_binding {
+                        format!("{child_pointer}/value")
+                    } else {
+                        child_pointer.clone()
+                    };
+                    result.push(format!("{{\"kind\":{},\"source_pointer\":{},\"source_definition_pointer\":{},\"target_id\":{}}}", quote_json(member.key.as_ref()), quote_json(&source_pointer), quote_json(pointer.trim_end_matches('/')), quote_json(reference_id)));
+                }
+                collect_direct_references(
+                    document,
+                    member.value,
+                    kind,
+                    target,
+                    &child_pointer,
+                    result,
+                )?;
+            }
+        }
+        JsonValue::Array(items) => {
+            for (index, item) in items.iter().enumerate() {
+                collect_direct_references(
+                    document,
+                    *item,
+                    kind,
+                    target,
+                    &format!("{}/{index}", pointer.trim_end_matches('/')),
+                    result,
+                )?;
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+fn reference_path_is_supported(kind: EarlyReferenceKind, pointer: &str) -> bool {
+    let parts = pointer.split('/').skip(1).collect::<Vec<_>>();
+    match kind {
+        EarlyReferenceKind::Graph => {
+            parts.len() == 6
+                && parts[0] == "graphs"
+                && parts[2] == "nodes"
+                && parts[4] == "voice"
+                && parts[5] == "graph"
+        }
+        EarlyReferenceKind::Sequence => {
+            (parts.len() == 5
+                && parts[0] == "sequences"
+                && parts[2] == "instances"
+                && parts[4] == "sequence")
+                || (parts.len() == 6
+                    && parts[0] == "graphs"
+                    && parts[2] == "nodes"
+                    && parts[4] == "sequence"
+                    && parts[5] == "value")
+        }
+        EarlyReferenceKind::Asset => {
+            parts.len() == 5
+                && parts[0] == "sequences"
+                && parts[2] == "samples"
+                && parts[4] == "asset"
+        }
+        EarlyReferenceKind::TempoMap | EarlyReferenceKind::Tuning => {
+            parts.len() == 6
+                && parts[0] == "graphs"
+                && parts[2] == "nodes"
+                && parts[4]
+                    == if kind == EarlyReferenceKind::TempoMap {
+                        "tempo_map"
+                    } else {
+                        "tuning"
+                    }
+                && parts[5] == "value"
+        }
+        EarlyReferenceKind::Node => {
+            (parts.len() == 6
+                && parts[0] == "graphs"
+                && parts[2] == "outputs"
+                && parts[4] == "source"
+                && parts[5] == "node")
+                || (parts.len() >= 6
+                    && parts[0] == "graphs"
+                    && parts[2] == "nodes"
+                    && parts[4] == "inputs"
+                    && parts.last() == Some(&"node"))
+        }
+    }
+}
+
+fn raw_or_null(document: &JsonDocument<'_>, id: Option<JsonNodeId>) -> String {
+    id.map(|id| raw(document, id))
+        .unwrap_or_else(|| "null".to_owned())
+}
+
+fn raw(document: &JsonDocument<'_>, id: JsonNodeId) -> String {
+    let node = document.node(id).expect("parser node id is valid");
+    document.source()[node.span.start()..node.span.end()].to_owned()
+}
+
+fn pointer_escape(value: &str) -> String {
+    value.replace('~', "~0").replace('/', "~1")
+}
+
+fn quote_json(value: &str) -> String {
+    let mut result = String::from("\"");
+    for ch in value.chars() {
+        match ch {
+            '"' => result.push_str("\\\""),
+            '\\' => result.push_str("\\\\"),
+            '\n' => result.push_str("\\n"),
+            '\r' => result.push_str("\\r"),
+            '\t' => result.push_str("\\t"),
+            c if c < ' ' => result.push_str(&format!("\\u{:04x}", c as u32)),
+            c => result.push(c),
+        }
+    }
+    result.push('"');
+    result
+}
+
 impl EarlyProjectReadError {
     fn new(path: &str, reason: impl fmt::Display) -> Self {
         let message = format!("{path}: {reason}");

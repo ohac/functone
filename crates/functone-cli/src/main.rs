@@ -25,6 +25,7 @@ mod operations;
 mod output;
 mod preset_catalog;
 mod preset_preview;
+mod project_inspection;
 mod project_render;
 mod resource_limits;
 mod sample_assets;
@@ -280,7 +281,7 @@ fn diagnostic_value_json(value: &functone_project::DetailValue) -> String {
     }
 }
 
-fn h1_diagnostic_json(
+pub(crate) fn h1_diagnostic_json(
     diagnostic: &functone_project::Diagnostic,
     message: &str,
     source: Option<&str>,
@@ -702,6 +703,7 @@ fn project_command(args: &[String], alias: Option<&str>) -> Result<(), String> {
         Some("render") => project_render_command(args, alias.is_some()),
         Some("info") => project_info_command(args, alias.is_some()),
         Some("validate") => project_validate_command(args, alias.is_some()),
+        Some("inspect" | "references") => project_inspection::run(args),
         Some("--help" | "-h") => {
             print_help("project");
             Ok(())
@@ -2047,7 +2049,7 @@ fn limits_command(args: &[String]) -> Result<(), String> {
 fn print_help(command: &str) {
     let text = match command {
         "project" => {
-            "Project commands\nUsage: functone project <render|info|validate> [FILE] [OPTIONS]\nDefaults: FILE=./functone.json, Graph=main, Output=audio. `info` without selection reports whole-project structure.\nExamples: functone render; functone project info --json; functone validate --json"
+            "Project commands\nUsage: functone project <render|info|validate|inspect|references> [FILE] [OPTIONS]\nDefaults: FILE=./functone.json, Graph=main, Output=audio. `info` reports counts and optional render preflight; `inspect` reads authored definitions without Preflight.\nExamples: functone project info --json; functone project inspect song.json --sequence melody --json; functone project references song.json --sequence melody --json"
         }
         "project render" => {
             "Render a selected Project Graph Output to WAV.\nUsage: functone project render [FILE] [--graph ID] [--output ID] [-o WAV] [--format pcm16|pcm24] [--stats] [--json] [--range START:END] [--preview] [--profile standard|large] [--limit KEY=VALUE]...\nDefaults: FILE=./functone.json, Graph=main, Output=audio, WAV=FILE with .wav extension (functone.wav when FILE is omitted), format=pcm24, Resource Profile=standard. --json emits a versioned Render Summary; --stats includes quantized WAV statistics. Range endpoints use exact decimal seconds (`45s:60s`) or frames (`2160000f:2880000f`); the interval is half-open and endpoints round ties-to-even. --range alone uses an Exact full-render-then-crop fallback. --preview skips non-overlapping Notes and crops Samples, but resets composition Effect history at the range boundary.\nExample: functone render song.json --range 45s:60s --preview --stats --json -o preview.wav"
