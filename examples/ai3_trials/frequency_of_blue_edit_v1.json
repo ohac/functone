@@ -1,0 +1,15 @@
+{
+  "edit_version": 1,
+  "operations": [
+    {
+      "action": "scale_note_amplitude",
+      "selection": {"sequence_id": "bass_phrase", "note_ids": ["n0"]},
+      "factor": 0.9
+    },
+    {
+      "action": "set_note_pan",
+      "selection": {"sequence_id": "piano_phrase", "note_ids": ["n0"]},
+      "pan": -0.35
+    }
+  ]
+}

@@ -46,6 +46,22 @@ into the input file. References are direct inbound edges only. Use the pointer
 for the current file version; it is not a persistent object ID. Unknown or
 ambiguous selectors fail explicitly. The Project is never rewritten.
 
+For supported musical changes, use a versioned semantic Edit Request and
+write to a new Project path. Definition edits affect every Instance that uses
+the selected Sequence; inspect direct references first. Run dry-run before
+saving. Occurrence edits and Repeat splitting are not currently supported.
+
+```sh
+functone project edit song.json --edits changes.json --dry-run --json
+functone project edit song.json --edits changes.json --output song-edited.json --json
+```
+
+Edit Request v1 supports Definition-scoped Note transpose, amplitude scaling,
+Pan, Rational beat shifting, Sequence clone and Instance detach. It validates
+the candidate with the normal Reader and Preflight; it does not implement a
+general JSON serializer. See the AI3c section in [`EARLY_CLI.md`](EARLY_CLI.md)
+for Tuning, inherited-value, sharing, and Repeat limitations.
+
 Use `project timeline` when you need repeat-expanded Note occurrences. It
 shares the renderer's bounded Sequence expansion and Tempo Map frame mapping,
 returns source Definition pointers and nested Instance/repeat paths, and does

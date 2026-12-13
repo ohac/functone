@@ -6,6 +6,7 @@ pub(crate) mod limits;
 pub(crate) mod number;
 pub(crate) mod parser;
 pub(crate) mod project_reader;
+pub(crate) mod semantic_edit;
 mod string;
 mod token;
 pub(crate) mod value;

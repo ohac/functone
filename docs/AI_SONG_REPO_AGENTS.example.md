@@ -14,6 +14,12 @@
   direct users with `functone project references FILE --sequence ID --json`.
   Inspection is read-only, does not run Preflight, and does not expand
   repeat/nested Sequence occurrences.
+- For supported musical changes, prepare a Version 1 Edit Request, inspect
+  direct Sequence references, run `project edit FILE --edits REQUEST
+  --dry-run --json`, then save to a new path with `--output`. The command
+  validates the complete candidate and never overwrites an existing file.
+  Edits are Definition-scoped; occurrence edits and Repeat splitting are not
+  supported. Use jq/Python for other JSON changes, followed by `validate`.
 - Run `functone validate`, then render and inspect the WAV with
   `functone info --stats --json` before calling a change complete.
 - On validation failure, use the diagnostic `code`, `pointer`, and `details`

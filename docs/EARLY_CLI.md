@@ -164,8 +164,9 @@ The trial used the same agent to prepare and repair the cases; it is an
 integration demonstration, not a blind or independent AI evaluation. No
 Production code changed. AI2 is complete as an Early CLI self-correction
 workflow, not as a complete M5.1 Validator: generic string fallbacks and
-fail-fast validation remain known limits. AI3a Project Structure and AI3b
-Musical Timeline Inspection are complete; AI3c–AI3d and AI4–AI6 remain future work.
+fail-fast validation remain known limits. AI3a Project Structure, AI3b Musical
+Timeline Inspection, and AI3c Semantic Project Editing are complete; AI3d and
+AI4–AI6 remain future work.
 
 ## E1 usage
 
@@ -946,8 +947,9 @@ Reader/Preflight acceptance. Those fragments are not complete standalone
 Projects, and structural Schema conformance does not replace Preflight. The
 trial's current-agent authoring limitation, validation iterations, standard
 Resource use, hashes and one-run timings are recorded with the Project.
-AI2a–AI2c and AI2 are complete. AI3a Project Structure and AI3b Musical
-Timeline Inspection are complete; AI3c–AI3d and AI4–AI6 remain future work. H.3g.8b.2 Step 3
+AI2a–AI2c and AI2 are complete. AI3a Project Structure, AI3b Musical
+Timeline Inspection, and AI3c Semantic Project Editing are complete; AI3d and
+AI4–AI6 remain future work. H.3g.8b.2 Step 3
 remains unstarted, F-H3G8A-01 remains Open, and H.3g, H.3 and M5.1 remain
 incomplete.
 
@@ -1045,9 +1047,68 @@ versioned report in JSON mode. `project inspect` remains the Definition view;
 `project references` reports direct references; `project timeline` is the
 bounded performance-time view. None guarantees successful rendering.
 
-AI3b is complete. AI3c will define semantic edits and AI3d will integrate
-editing. H.3g.8b.2 Step 3 remains unstarted, F-H3G8A-01 remains Open, and
-H.3g, H.3, and M5.1 remain incomplete.
+AI3a–AI3c are complete; AI3d remains planned for integrated editing trials.
+H.3g.8b.2 Step 3 remains unstarted, F-H3G8A-01 remains Open, and H.3g,
+H.3, and M5.1 remain incomplete.
+
+# AI3c Semantic Project Editing
+
+`project edit` applies a versioned Edit Request to a bounded Early CLI Project.
+It preserves untouched JSON source text by patching only selected value spans
+or inserting a copied definition; it is not a general serializer. Dry run
+executes the same edit and Reader/Preflight checks without writing either the
+input or the requested output. A saved edit requires a new, non-existing
+destination. Batch edits are sequential and atomic at the output-file level:
+any operation or final validation failure publishes no candidate.
+
+```sh
+functone project edit song.json --edits changes.json --dry-run --json
+functone project edit song.json --edits changes.json --output song-edited.json --json
+```
+
+Edit Request Version 1 supports `transpose_notes`, `scale_note_amplitude`,
+`set_note_pan`, `shift_notes`, `clone_sequence`, and `detach_instance`. Note
+selection is Definition-scoped using a `sequence_id` and optional `note_ids`;
+omitting `note_ids` selects every authored Note in that Sequence. The report
+lists selected Note IDs, action parameters, generated IDs, input/candidate
+SHA-256, and candidate Preflight Resource use.
+
+```json
+{
+  "edit_version": 1,
+  "operations": [
+    {"action":"transpose_notes","selection":{"sequence_id":"bass_phrase","note_ids":["n0"]},"semitones":-12},
+    {"action":"set_note_pan","selection":{"sequence_id":"piano_phrase","note_ids":["n1"]},"pan":0.25}
+  ]
+}
+```
+
+Transpose currently supports degree Pitch in equal 12-division tuning only;
+GM percussion, Hertz Pitch, and ratio tunings are rejected. Amplitude scaling
+requires an explicit authored Note amplitude and keeps the result in [0,1];
+it does not materialize inherited defaults or adjust an Amplitude Ramp. Pan
+uses the existing [-1,1] Note Pan contract. `shift_notes` takes an exact
+Rational string in quarter-note beats and modifies the authored start before
+Swing. Clone is shallow: nested Sequence references remain shared. Detach
+copies the referenced Sequence and retargets one authored Instance, preserving
+the original definition and its other references; it refuses to detach when
+the parent Sequence is itself shared. This action targets the Instance
+Definition, not one repeat occurrence. Occurrence selection and Repeat
+splitting are not supported; no Timeline effective value is written back as
+an authored value.
+
+The Edit Request may include `input_sha256` as a stale-source precondition.
+Operations apply in array order, each resolving against the preceding
+candidate. The final candidate must pass the existing Reader and Preflight
+under `--profile standard|large`. Asset Projects must be written beside the
+source so relative paths retain meaning. Publication uses atomic no-clobber
+file creation. Reports do not imply unsupported edits or a complete M5.1
+Serializer. For arbitrary JSON fields, use a general JSON editor and then
+validate. AI3c is complete; AI3d remains planned. H.3g.8b.2 Step 3 remains
+unstarted, F-H3G8A-01 remains Open, and H.3g, H.3, and M5.1 remain incomplete.
+AI3d should exercise AI-driven edits from Timeline selections and address the
+currently unsupported single-repeat-occurrence split and shared-parent
+detach cases before claiming occurrence-level editing.
 
 # MP2a Biquad, Compressor, and Limiter
 

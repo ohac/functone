@@ -1,0 +1,1337 @@
+{
+  "format_version": 1,
+  "metadata": {
+    "name": "Frequency of Blue",
+    "description": "A new 16-bar jazz-funk sketch in F minor: electric piano, fingered bass, sine lead and GM drums, with swung sections, level ramps and room reverb."
+  },
+  "settings": {
+    "sample_rate": 48000
+  },
+  "tunings": {
+    "twelve_tet": {
+      "kind": "equal_divisions",
+      "reference_hz": 440.0,
+      "reference_degree": "69",
+      "period_ratio": {
+        "kind": "rational",
+        "value": "2/1"
+      },
+      "divisions": 12
+    }
+  },
+  "tempo_maps": {
+    "tempo": {
+      "base_bpm": "120/1",
+      "changes": []
+    }
+  },
+  "sequences": {
+    "piano_phrase": {
+      "length": "16/1",
+      "notes": [
+        {
+          "id": "n0",
+          "start": "0/1",
+          "duration": "7/4",
+          "gate": "3/2",
+          "pitch": {
+            "kind": "note_name",
+            "value": "F3"
+          },
+          "amplitude": 0.095,
+          "pan": -0.35
+        },
+        {
+          "id": "n1",
+          "start": "0/1",
+          "duration": "7/4",
+          "gate": "3/2",
+          "pitch": {
+            "kind": "note_name",
+            "value": "Ab3"
+          },
+          "amplitude": 0.08,
+          "pan": -0.08
+        },
+        {
+          "id": "n2",
+          "start": "0/1",
+          "duration": "7/4",
+          "gate": "3/2",
+          "pitch": {
+            "kind": "note_name",
+            "value": "C4"
+          },
+          "amplitude": 0.085,
+          "pan": 0.08
+        },
+        {
+          "id": "n3",
+          "start": "0/1",
+          "duration": "7/4",
+          "gate": "3/2",
+          "pitch": {
+            "kind": "note_name",
+            "value": "Eb4"
+          },
+          "amplitude": 0.08,
+          "pan": 0.14
+        },
+        {
+          "id": "n4",
+          "start": "0/1",
+          "duration": "7/4",
+          "gate": "3/2",
+          "pitch": {
+            "kind": "note_name",
+            "value": "G4"
+          },
+          "amplitude": 0.06,
+          "pan": 0.2
+        },
+        {
+          "id": "n5",
+          "start": "5/2",
+          "duration": "3/4",
+          "gate": "2/3",
+          "pitch": {
+            "kind": "note_name",
+            "value": "F3"
+          },
+          "amplitude": 0.11,
+          "pan": -0.14
+        },
+        {
+          "id": "n6",
+          "start": "5/2",
+          "duration": "3/4",
+          "gate": "2/3",
+          "pitch": {
+            "kind": "note_name",
+            "value": "Ab3"
+          },
+          "amplitude": 0.08,
+          "pan": -0.08
+        },
+        {
+          "id": "n7",
+          "start": "5/2",
+          "duration": "3/4",
+          "gate": "2/3",
+          "pitch": {
+            "kind": "note_name",
+            "value": "C4"
+          },
+          "amplitude": 0.085,
+          "pan": 0.08
+        },
+        {
+          "id": "n8",
+          "start": "5/2",
+          "duration": "3/4",
+          "gate": "2/3",
+          "pitch": {
+            "kind": "note_name",
+            "value": "Eb4"
+          },
+          "amplitude": 0.08,
+          "pan": 0.14
+        },
+        {
+          "id": "n9",
+          "start": "5/2",
+          "duration": "3/4",
+          "gate": "2/3",
+          "pitch": {
+            "kind": "note_name",
+            "value": "G4"
+          },
+          "amplitude": 0.06,
+          "pan": 0.2
+        },
+        {
+          "id": "n10",
+          "start": "4/1",
+          "duration": "7/4",
+          "gate": "3/2",
+          "pitch": {
+            "kind": "note_name",
+            "value": "Db3"
+          },
+          "amplitude": 0.105,
+          "pan": -0.14
+        },
+        {
+          "id": "n11",
+          "start": "4/1",
+          "duration": "7/4",
+          "gate": "3/2",
+          "pitch": {
+            "kind": "note_name",
+            "value": "F3"
+          },
+          "amplitude": 0.08,
+          "pan": -0.08
+        },
+        {
+          "id": "n12",
+          "start": "4/1",
+          "duration": "7/4",
+          "gate": "3/2",
+          "pitch": {
+            "kind": "note_name",
+            "value": "Ab3"
+          },
+          "amplitude": 0.085,
+          "pan": 0.08
+        },
+        {
+          "id": "n13",
+          "start": "4/1",
+          "duration": "7/4",
+          "gate": "3/2",
+          "pitch": {
+            "kind": "note_name",
+            "value": "C4"
+          },
+          "amplitude": 0.075,
+          "pan": 0.14
+        },
+        {
+          "id": "n14",
+          "start": "4/1",
+          "duration": "7/4",
+          "gate": "3/2",
+          "pitch": {
+            "kind": "note_name",
+            "value": "Eb4"
+          },
+          "amplitude": 0.055,
+          "pan": 0.2
+        },
+        {
+          "id": "n15",
+          "start": "9/2",
+          "duration": "3/4",
+          "gate": "2/3",
+          "pitch": {
+            "kind": "note_name",
+            "value": "Db3"
+          },
+          "amplitude": 0.105,
+          "pan": -0.14
+        },
+        {
+          "id": "n16",
+          "start": "9/2",
+          "duration": "3/4",
+          "gate": "2/3",
+          "pitch": {
+            "kind": "note_name",
+            "value": "F3"
+          },
+          "amplitude": 0.08,
+          "pan": -0.08
+        },
+        {
+          "id": "n17",
+          "start": "9/2",
+          "duration": "3/4",
+          "gate": "2/3",
+          "pitch": {
+            "kind": "note_name",
+            "value": "Ab3"
+          },
+          "amplitude": 0.085,
+          "pan": 0.08
+        },
+        {
+          "id": "n18",
+          "start": "9/2",
+          "duration": "3/4",
+          "gate": "2/3",
+          "pitch": {
+            "kind": "note_name",
+            "value": "C4"
+          },
+          "amplitude": 0.075,
+          "pan": 0.14
+        },
+        {
+          "id": "n19",
+          "start": "9/2",
+          "duration": "3/4",
+          "gate": "2/3",
+          "pitch": {
+            "kind": "note_name",
+            "value": "Eb4"
+          },
+          "amplitude": 0.055,
+          "pan": 0.2
+        },
+        {
+          "id": "n20",
+          "start": "8/1",
+          "duration": "7/4",
+          "gate": "3/2",
+          "pitch": {
+            "kind": "note_name",
+            "value": "G3"
+          },
+          "amplitude": 0.105,
+          "pan": -0.14
+        },
+        {
+          "id": "n21",
+          "start": "8/1",
+          "duration": "7/4",
+          "gate": "3/2",
+          "pitch": {
+            "kind": "note_name",
+            "value": "Bb3"
+          },
+          "amplitude": 0.08,
+          "pan": -0.08
+        },
+        {
+          "id": "n22",
+          "start": "8/1",
+          "duration": "7/4",
+          "gate": "3/2",
+          "pitch": {
+            "kind": "note_name",
+            "value": "Db4"
+          },
+          "amplitude": 0.08,
+          "pan": 0.08
+        },
+        {
+          "id": "n23",
+          "start": "8/1",
+          "duration": "7/4",
+          "gate": "3/2",
+          "pitch": {
+            "kind": "note_name",
+            "value": "F4"
+          },
+          "amplitude": 0.07,
+          "pan": 0.14
+        },
+        {
+          "id": "n24",
+          "start": "13/2",
+          "duration": "3/4",
+          "gate": "2/3",
+          "pitch": {
+            "kind": "note_name",
+            "value": "G3"
+          },
+          "amplitude": 0.105,
+          "pan": -0.14
+        },
+        {
+          "id": "n25",
+          "start": "13/2",
+          "duration": "3/4",
+          "gate": "2/3",
+          "pitch": {
+            "kind": "note_name",
+            "value": "Bb3"
+          },
+          "amplitude": 0.08,
+          "pan": -0.08
+        },
+        {
+          "id": "n26",
+          "start": "13/2",
+          "duration": "3/4",
+          "gate": "2/3",
+          "pitch": {
+            "kind": "note_name",
+            "value": "Db4"
+          },
+          "amplitude": 0.08,
+          "pan": 0.08
+        },
+        {
+          "id": "n27",
+          "start": "13/2",
+          "duration": "3/4",
+          "gate": "2/3",
+          "pitch": {
+            "kind": "note_name",
+            "value": "F4"
+          },
+          "amplitude": 0.07,
+          "pan": 0.14
+        },
+        {
+          "id": "n28",
+          "start": "12/1",
+          "duration": "7/4",
+          "gate": "3/2",
+          "pitch": {
+            "kind": "note_name",
+            "value": "C3"
+          },
+          "amplitude": 0.11,
+          "pan": -0.14
+        },
+        {
+          "id": "n29",
+          "start": "12/1",
+          "duration": "7/4",
+          "gate": "3/2",
+          "pitch": {
+            "kind": "note_name",
+            "value": "E3"
+          },
+          "amplitude": 0.08,
+          "pan": -0.08
+        },
+        {
+          "id": "n30",
+          "start": "12/1",
+          "duration": "7/4",
+          "gate": "3/2",
+          "pitch": {
+            "kind": "note_name",
+            "value": "Bb3"
+          },
+          "amplitude": 0.08,
+          "pan": 0.08
+        },
+        {
+          "id": "n31",
+          "start": "12/1",
+          "duration": "7/4",
+          "gate": "3/2",
+          "pitch": {
+            "kind": "note_name",
+            "value": "D4"
+          },
+          "amplitude": 0.07,
+          "pan": 0.14
+        },
+        {
+          "id": "n32",
+          "start": "12/1",
+          "duration": "7/4",
+          "gate": "3/2",
+          "pitch": {
+            "kind": "note_name",
+            "value": "G4"
+          },
+          "amplitude": 0.05,
+          "pan": 0.2
+        },
+        {
+          "id": "n33",
+          "start": "17/2",
+          "duration": "3/4",
+          "gate": "2/3",
+          "pitch": {
+            "kind": "note_name",
+            "value": "C3"
+          },
+          "amplitude": 0.11,
+          "pan": -0.14
+        },
+        {
+          "id": "n34",
+          "start": "17/2",
+          "duration": "3/4",
+          "gate": "2/3",
+          "pitch": {
+            "kind": "note_name",
+            "value": "E3"
+          },
+          "amplitude": 0.08,
+          "pan": -0.08
+        },
+        {
+          "id": "n35",
+          "start": "17/2",
+          "duration": "3/4",
+          "gate": "2/3",
+          "pitch": {
+            "kind": "note_name",
+            "value": "Bb3"
+          },
+          "amplitude": 0.08,
+          "pan": 0.08
+        },
+        {
+          "id": "n36",
+          "start": "17/2",
+          "duration": "3/4",
+          "gate": "2/3",
+          "pitch": {
+            "kind": "note_name",
+            "value": "D4"
+          },
+          "amplitude": 0.07,
+          "pan": 0.14
+        },
+        {
+          "id": "n37",
+          "start": "17/2",
+          "duration": "3/4",
+          "gate": "2/3",
+          "pitch": {
+            "kind": "note_name",
+            "value": "G4"
+          },
+          "amplitude": 0.05,
+          "pan": 0.2
+        },
+        {
+          "id": "n38",
+          "start": "0/1",
+          "duration": "3/4",
+          "gate": "2/3",
+          "pitch": {
+            "kind": "note_name",
+            "value": "C5"
+          },
+          "amplitude": 0.13,
+          "pan": 0.32
+        },
+        {
+          "id": "n39",
+          "start": "3/2",
+          "duration": "3/4",
+          "gate": "2/3",
+          "pitch": {
+            "kind": "note_name",
+            "value": "Eb5"
+          },
+          "amplitude": 0.105,
+          "pan": 0.32
+        },
+        {
+          "id": "n40",
+          "start": "3/1",
+          "duration": "3/4",
+          "gate": "2/3",
+          "pitch": {
+            "kind": "note_name",
+            "value": "F5"
+          },
+          "amplitude": 0.105,
+          "pan": 0.32
+        },
+        {
+          "id": "n41",
+          "start": "4/1",
+          "duration": "3/4",
+          "gate": "2/3",
+          "pitch": {
+            "kind": "note_name",
+            "value": "Ab5"
+          },
+          "amplitude": 0.13,
+          "pan": 0.32
+        },
+        {
+          "id": "n42",
+          "start": "11/2",
+          "duration": "3/4",
+          "gate": "2/3",
+          "pitch": {
+            "kind": "note_name",
+            "value": "G5"
+          },
+          "amplitude": 0.105,
+          "pan": 0.32
+        },
+        {
+          "id": "n43",
+          "start": "7/1",
+          "duration": "3/4",
+          "gate": "2/3",
+          "pitch": {
+            "kind": "note_name",
+            "value": "F5"
+          },
+          "amplitude": 0.105,
+          "pan": 0.32
+        },
+        {
+          "id": "n44",
+          "start": "8/1",
+          "duration": "3/4",
+          "gate": "2/3",
+          "pitch": {
+            "kind": "note_name",
+            "value": "Eb5"
+          },
+          "amplitude": 0.13,
+          "pan": 0.32
+        },
+        {
+          "id": "n45",
+          "start": "19/2",
+          "duration": "3/4",
+          "gate": "2/3",
+          "pitch": {
+            "kind": "note_name",
+            "value": "C5"
+          },
+          "amplitude": 0.105,
+          "pan": 0.32
+        },
+        {
+          "id": "n46",
+          "start": "11/1",
+          "duration": "3/4",
+          "gate": "2/3",
+          "pitch": {
+            "kind": "note_name",
+            "value": "Bb4"
+          },
+          "amplitude": 0.105,
+          "pan": 0.32
+        },
+        {
+          "id": "n47",
+          "start": "12/1",
+          "duration": "3/4",
+          "gate": "2/3",
+          "pitch": {
+            "kind": "note_name",
+            "value": "C5"
+          },
+          "amplitude": 0.13,
+          "pan": 0.32
+        },
+        {
+          "id": "n48",
+          "start": "27/2",
+          "duration": "3/4",
+          "gate": "2/3",
+          "pitch": {
+            "kind": "note_name",
+            "value": "Eb5"
+          },
+          "amplitude": 0.105,
+          "pan": 0.32
+        },
+        {
+          "id": "n49",
+          "start": "15/1",
+          "duration": "3/4",
+          "gate": "2/3",
+          "pitch": {
+            "kind": "note_name",
+            "value": "G5"
+          },
+          "amplitude": 0.105,
+          "pan": 0.32
+        }
+      ],
+      "instances": []
+    },
+    "piano_song": {
+      "length": "64/1",
+      "notes": [],
+      "instances": [
+        {
+          "id": "piano_a",
+          "sequence": "piano_phrase",
+          "start": "0/1",
+          "repeat": 1,
+          "amplitude_ramp": {
+            "start": 0.82,
+            "end": 1.08
+          }
+        },
+        {
+          "id": "piano_b",
+          "sequence": "piano_phrase",
+          "start": "16/1",
+          "repeat": 1,
+          "amplitude_ramp": {
+            "start": 1.08,
+            "end": 0.94
+          }
+        },
+        {
+          "id": "piano_a2",
+          "sequence": "piano_phrase",
+          "start": "32/1",
+          "repeat": 1,
+          "amplitude_ramp": {
+            "start": 0.94,
+            "end": 1.12
+          }
+        },
+        {
+          "id": "piano_turn",
+          "sequence": "piano_phrase",
+          "start": "48/1",
+          "repeat": 1,
+          "amplitude_ramp": {
+            "start": 1.12,
+            "end": 0.74
+          }
+        }
+      ]
+    },
+    "bass_phrase": {
+      "length": "4/1",
+      "notes": [
+        {
+          "id": "n0",
+          "start": "0/2",
+          "duration": "1/3",
+          "gate": "3/10",
+          "pitch": {
+            "kind": "note_name",
+            "value": "F2"
+          },
+          "amplitude": 0.279,
+          "pan": -0.08
+        },
+        {
+          "id": "n1",
+          "start": "1/2",
+          "duration": "1/3",
+          "gate": "3/10",
+          "pitch": {
+            "kind": "note_name",
+            "value": "C3"
+          },
+          "amplitude": 0.2,
+          "pan": 0.08
+        },
+        {
+          "id": "n2",
+          "start": "2/2",
+          "duration": "1/3",
+          "gate": "3/10",
+          "pitch": {
+            "kind": "note_name",
+            "value": "Eb2"
+          },
+          "amplitude": 0.28,
+          "pan": -0.08
+        },
+        {
+          "id": "n3",
+          "start": "3/2",
+          "duration": "1/3",
+          "gate": "3/10",
+          "pitch": {
+            "kind": "note_name",
+            "value": "F2"
+          },
+          "amplitude": 0.22,
+          "pan": 0.08
+        },
+        {
+          "id": "n4",
+          "start": "4/2",
+          "duration": "1/3",
+          "gate": "3/10",
+          "pitch": {
+            "kind": "note_name",
+            "value": "Db2"
+          },
+          "amplitude": 0.3,
+          "pan": -0.08
+        },
+        {
+          "id": "n5",
+          "start": "5/2",
+          "duration": "1/3",
+          "gate": "3/10",
+          "pitch": {
+            "kind": "note_name",
+            "value": "Ab2"
+          },
+          "amplitude": 0.2,
+          "pan": 0.08
+        },
+        {
+          "id": "n6",
+          "start": "6/2",
+          "duration": "1/3",
+          "gate": "3/10",
+          "pitch": {
+            "kind": "note_name",
+            "value": "C3"
+          },
+          "amplitude": 0.26,
+          "pan": -0.08
+        },
+        {
+          "id": "n7",
+          "start": "7/2",
+          "duration": "1/3",
+          "gate": "3/10",
+          "pitch": {
+            "kind": "note_name",
+            "value": "Eb2"
+          },
+          "amplitude": 0.21,
+          "pan": 0.08
+        }
+      ],
+      "instances": []
+    },
+    "bass_song": {
+      "length": "64/1",
+      "notes": [],
+      "instances": [
+        {
+          "id": "bass_groove",
+          "sequence": "bass_phrase",
+          "start": "0/1",
+          "repeat": 16,
+          "swing": {
+            "subdivision": "eighth",
+            "ratio": "2/3"
+          },
+          "amplitude_ramp": {
+            "start": 0.92,
+            "end": 1.0
+          }
+        }
+      ]
+    },
+    "drum_bar": {
+      "length": "4/1",
+      "notes": [
+        {
+          "id": "n0",
+          "start": "0/1",
+          "duration": "1/4",
+          "gate": "1/4",
+          "pitch": {
+            "kind": "gm_percussion",
+            "value": 36
+          },
+          "amplitude": 0.64
+        },
+        {
+          "id": "n1",
+          "start": "1/2",
+          "duration": "1/4",
+          "gate": "1/4",
+          "pitch": {
+            "kind": "gm_percussion",
+            "value": 42
+          },
+          "amplitude": 0.36
+        },
+        {
+          "id": "n2",
+          "start": "1/1",
+          "duration": "1/4",
+          "gate": "1/4",
+          "pitch": {
+            "kind": "gm_percussion",
+            "value": 42
+          },
+          "amplitude": 0.32
+        },
+        {
+          "id": "n3",
+          "start": "3/2",
+          "duration": "1/4",
+          "gate": "1/4",
+          "pitch": {
+            "kind": "gm_percussion",
+            "value": 38
+          },
+          "amplitude": 0.58
+        },
+        {
+          "id": "n4",
+          "start": "2/1",
+          "duration": "1/4",
+          "gate": "1/4",
+          "pitch": {
+            "kind": "gm_percussion",
+            "value": 42
+          },
+          "amplitude": 0.34
+        },
+        {
+          "id": "n5",
+          "start": "5/2",
+          "duration": "1/4",
+          "gate": "1/4",
+          "pitch": {
+            "kind": "gm_percussion",
+            "value": 36
+          },
+          "amplitude": 0.48
+        },
+        {
+          "id": "n6",
+          "start": "3/1",
+          "duration": "1/4",
+          "gate": "1/4",
+          "pitch": {
+            "kind": "gm_percussion",
+            "value": 42
+          },
+          "amplitude": 0.35
+        },
+        {
+          "id": "n7",
+          "start": "7/2",
+          "duration": "1/4",
+          "gate": "1/4",
+          "pitch": {
+            "kind": "gm_percussion",
+            "value": 46
+          },
+          "amplitude": 0.38
+        }
+      ],
+      "instances": []
+    },
+    "drum_song": {
+      "length": "64/1",
+      "notes": [],
+      "instances": [
+        {
+          "id": "kit_16_bars",
+          "sequence": "drum_bar",
+          "start": "0/1",
+          "repeat": 16,
+          "swing": {
+            "subdivision": "eighth",
+            "ratio": "2/3"
+          }
+        }
+      ]
+    }
+  },
+  "graphs": {
+    "main": {
+      "parameters": {},
+      "inputs": {},
+      "nodes": {
+        "piano": {
+          "kind": "sequence_renderer",
+          "mode": "per_note",
+          "sequence": {
+            "kind": "literal",
+            "value": "piano_song"
+          },
+          "tuning": {
+            "kind": "literal",
+            "value": "twelve_tet"
+          },
+          "tempo_map": {
+            "kind": "literal",
+            "value": "tempo"
+          },
+          "output_channels": {
+            "kind": "literal",
+            "value": 2
+          },
+          "voice": {
+            "graph": "piano_voice",
+            "output": "audio",
+            "arguments": {
+              "frequency_hz": {
+                "kind": "note_field",
+                "field": "frequency_hz"
+              },
+              "amplitude": {
+                "kind": "note_field",
+                "field": "amplitude"
+              },
+              "frames": {
+                "kind": "note_field",
+                "field": "gate_frames"
+              }
+            },
+            "inputs": {}
+          }
+        },
+        "bass": {
+          "kind": "sequence_renderer",
+          "mode": "per_note",
+          "sequence": {
+            "kind": "literal",
+            "value": "bass_song"
+          },
+          "tuning": {
+            "kind": "literal",
+            "value": "twelve_tet"
+          },
+          "tempo_map": {
+            "kind": "literal",
+            "value": "tempo"
+          },
+          "output_channels": {
+            "kind": "literal",
+            "value": 2
+          },
+          "voice": {
+            "graph": "bass_voice",
+            "output": "audio",
+            "arguments": {
+              "frequency_hz": {
+                "kind": "note_field",
+                "field": "frequency_hz"
+              },
+              "amplitude": {
+                "kind": "note_field",
+                "field": "amplitude"
+              },
+              "frames": {
+                "kind": "note_field",
+                "field": "gate_frames"
+              }
+            },
+            "inputs": {}
+          }
+        },
+        "drums": {
+          "kind": "sequence_renderer",
+          "mode": "per_note",
+          "sequence": {
+            "kind": "literal",
+            "value": "drum_song"
+          },
+          "tuning": {
+            "kind": "literal",
+            "value": "twelve_tet"
+          },
+          "tempo_map": {
+            "kind": "literal",
+            "value": "tempo"
+          },
+          "output_channels": {
+            "kind": "literal",
+            "value": 2
+          },
+          "voice": {
+            "graph": "drum_voice",
+            "output": "audio",
+            "arguments": {
+              "note_number": {
+                "kind": "note_field",
+                "field": "gm_percussion_note_number"
+              },
+              "velocity": {
+                "kind": "note_field",
+                "field": "amplitude"
+              },
+              "frames": {
+                "kind": "note_field",
+                "field": "gate_frames"
+              }
+            },
+            "inputs": {}
+          }
+        },
+        "balance": {
+          "kind": "primitive",
+          "op": "mix_matrix",
+          "parameters": {
+            "matrix": {
+              "kind": "literal",
+              "value": [
+                [
+                  0.7,
+                  0.0,
+                  0.0,
+                  0.2,
+                  0.0,
+                  0.18
+                ],
+                [
+                  0.0,
+                  0.7,
+                  0.2,
+                  0.0,
+                  0.18,
+                  0.0
+                ]
+              ]
+            }
+          },
+          "inputs": {
+            "audio": [
+              {
+                "kind": "node_output",
+                "node": "piano",
+                "port": "audio"
+              },
+              {
+                "kind": "node_output",
+                "node": "bass",
+                "port": "audio"
+              },
+              {
+                "kind": "node_output",
+                "node": "drums",
+                "port": "audio"
+              }
+            ]
+          }
+        },
+        "room": {
+          "kind": "primitive",
+          "op": "reverb",
+          "parameters": {
+            "room_size": {
+              "kind": "literal",
+              "value": 0.28
+            },
+            "damping": {
+              "kind": "literal",
+              "value": 0.62
+            },
+            "mix": {
+              "kind": "literal",
+              "value": 0.16
+            }
+          },
+          "inputs": {
+            "audio": {
+              "kind": "node_output",
+              "node": "balance",
+              "port": "audio"
+            }
+          }
+        }
+      },
+      "outputs": {
+        "audio": {
+          "type": {
+            "kind": "audio"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "room",
+            "port": "audio"
+          }
+        }
+      }
+    },
+    "piano_voice": {
+      "parameters": {
+        "frequency_hz": {
+          "type": {
+            "kind": "f64"
+          }
+        },
+        "amplitude": {
+          "type": {
+            "kind": "f64"
+          }
+        },
+        "frames": {
+          "type": {
+            "kind": "frame_count"
+          }
+        }
+      },
+      "inputs": {},
+      "nodes": {
+        "tone": {
+          "kind": "primitive",
+          "op": "gm_instrument",
+          "parameters": {
+            "program_number": {
+              "kind": "literal",
+              "value": 5
+            },
+            "frequency_hz": {
+              "kind": "parameter",
+              "parameter": "frequency_hz"
+            },
+            "velocity": {
+              "kind": "parameter",
+              "parameter": "amplitude"
+            },
+            "frames": {
+              "kind": "parameter",
+              "parameter": "frames"
+            }
+          },
+          "inputs": {}
+        },
+        "spark": {
+          "kind": "primitive",
+          "op": "sine",
+          "parameters": {
+            "frequency_hz": {
+              "kind": "parameter",
+              "parameter": "frequency_hz"
+            },
+            "amplitude": {
+              "kind": "parameter",
+              "parameter": "amplitude"
+            },
+            "frames": {
+              "kind": "parameter",
+              "parameter": "frames"
+            }
+          },
+          "inputs": {}
+        },
+        "blend": {
+          "kind": "primitive",
+          "op": "mix_matrix",
+          "parameters": {
+            "matrix": {
+              "kind": "literal",
+              "value": [
+                [
+                  0.78,
+                  0.22
+                ]
+              ]
+            }
+          },
+          "inputs": {
+            "audio": [
+              {
+                "kind": "node_output",
+                "node": "tone",
+                "port": "audio"
+              },
+              {
+                "kind": "node_output",
+                "node": "spark",
+                "port": "audio"
+              }
+            ]
+          }
+        }
+      },
+      "outputs": {
+        "audio": {
+          "type": {
+            "kind": "audio"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "blend",
+            "port": "audio"
+          }
+        }
+      }
+    },
+    "bass_voice": {
+      "parameters": {
+        "frequency_hz": {
+          "type": {
+            "kind": "f64"
+          }
+        },
+        "amplitude": {
+          "type": {
+            "kind": "f64"
+          }
+        },
+        "frames": {
+          "type": {
+            "kind": "frame_count"
+          }
+        }
+      },
+      "inputs": {},
+      "nodes": {
+        "tone": {
+          "kind": "primitive",
+          "op": "gm_instrument",
+          "parameters": {
+            "program_number": {
+              "kind": "literal",
+              "value": 34
+            },
+            "frequency_hz": {
+              "kind": "parameter",
+              "parameter": "frequency_hz"
+            },
+            "velocity": {
+              "kind": "parameter",
+              "parameter": "amplitude"
+            },
+            "frames": {
+              "kind": "parameter",
+              "parameter": "frames"
+            }
+          },
+          "inputs": {}
+        }
+      },
+      "outputs": {
+        "audio": {
+          "type": {
+            "kind": "audio"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "tone",
+            "port": "audio"
+          }
+        }
+      }
+    },
+    "drum_voice": {
+      "parameters": {
+        "note_number": {
+          "type": {
+            "kind": "u32"
+          }
+        },
+        "velocity": {
+          "type": {
+            "kind": "f64"
+          }
+        },
+        "frames": {
+          "type": {
+            "kind": "frame_count"
+          }
+        }
+      },
+      "inputs": {},
+      "nodes": {
+        "hit": {
+          "kind": "primitive",
+          "op": "gm_percussion",
+          "parameters": {
+            "note_number": {
+              "kind": "parameter",
+              "parameter": "note_number"
+            },
+            "velocity": {
+              "kind": "parameter",
+              "parameter": "velocity"
+            },
+            "frames": {
+              "kind": "parameter",
+              "parameter": "frames"
+            }
+          },
+          "inputs": {}
+        }
+      },
+      "outputs": {
+        "audio": {
+          "type": {
+            "kind": "audio"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "hit",
+            "port": "audio"
+          }
+        }
+      }
+    }
+  }
+}

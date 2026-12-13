@@ -10,8 +10,8 @@ preflight, E4b configurable Resource Profiles, E4c init/preset preview/WAV
 stats, MP1–MP4 Music Production, and MP5 Rendering Efficiency/Range Preview
 are complete. AI0, AI1a Operation/Preset Discovery, and AI1b Project Format
 Discovery are complete. AI1c Authoring Integration and AI2a–AI2c are complete.
-AI3a Project Structure Inspection and AI3b Musical Timeline Inspection are
-complete; AI3c–AI3d and AI4–AI6 remain future work.
+AI3a Project Structure Inspection, AI3b Musical Timeline Inspection, and AI3c
+Semantic Project Editing are complete; AI3d and AI4–AI6 remain future work.
 Completion of
 H.3g/H.3/M5.1 is not a gate. The older
 H/M5 questions below are retained as deferred design and implementation work,
@@ -62,8 +62,13 @@ AI0 baseline findings and AI1a follow-up:
   occurrence and range inspection using the existing render expansion and
   Tempo Map conversion. Timeline remains limited to the Early CLI composition
   subset: Sample Placement occurrences, rendered effect tails, and exact
-  renderer output extents are not reported. AI3c/AI3d own semantic edits and
-  their authoring integration. Inspection does not establish renderability.
+  renderer output extents are not reported. AI3c adds limited semantic
+  Definition edits and explicit Sequence clone/Instance detach. Occurrence
+  selection, Repeat splitting, and nested shared-parent detachment remain
+  unsupported; AI3d owns integrated editing trials. Inspection does not
+  establish renderability. The AI3c edit batch, Frequency of Blue candidate,
+  resource report, and render observations are recorded in
+  [`examples/ai3_trials`](../examples/ai3_trials/README.md).
 - Current stats are whole-file only; region analysis/stems are AI4.
 - Preview Range is useful and faster in the small trial, but resets composition
   Effect history at the range boundary; the trial's single run was 0.52 s for

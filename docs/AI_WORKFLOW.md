@@ -123,9 +123,15 @@ output artifact. The Render Report timing is one CLI invocation's elapsed
 time, not an engine benchmark.
 
 When editing an existing arrangement, inspect only the target Definition and
-its direct references before changing it. Recheck shared Sequence references
-after local edits; use `validate` and render reports for semantic and runtime
-verification. Inspection output is not an editing or occurrence-query API.
+its direct references before changing it. For supported semantic changes,
+prepare a Version 1 Edit Request, run `project edit FILE --edits REQUEST
+--dry-run --json`, inspect the selected IDs and candidate Resource use, then
+save to a new path with `--output`. The command applies sequential batches to
+a source-span-preserving candidate and only publishes it after Reader and
+Preflight succeed. It never overwrites the source or an existing destination.
+Occurrence edits and Repeat splitting are not supported; use a general JSON
+tool for other changes, then run `validate`. Reinspect and render the saved
+Project to verify the intended result.
 
 For files already in use, copy the Project to a new path before editing. Keep
 source JSON and any sample assets together, use Project-relative asset paths,
