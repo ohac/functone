@@ -144,6 +144,28 @@ functone render song.json --stats --json
 functone render song.json --range 8s:12s --preview --stats --json
 ```
 
+## AI2c Self-correction trial
+
+The AI2c trial exercised 12 malformed-project cases using only temporary
+copies of existing Projects. All cases were repaired with one local edit and
+revalidated, except a fail-fast multiple-error case that required two
+edit/validate cycles. Parser and logical-ID failures provide stable Codes and
+useful spans or Pointers. Several Reader/Lowering failures (missing or
+out-of-range Parameters, invalid NoteField Binding, unknown Preset and
+unresolved Graph output) still use `early_cli_validation_failed` with a null
+Pointer and empty Details. Their messages were sufficient to guide this trial,
+but the path remains less robust than the typed Diagnostic cases. Preflight
+Resource excess was machine-readable and the corrected standard-Profile
+Project regained Resource headroom. Full results, the diagnostic-quality
+ratings, constraints, and WAV regression hashes are recorded in
+[`examples/ai2_trials/README.md`](../examples/ai2_trials/README.md).
+
+The trial used the same agent to prepare and repair the cases; it is an
+integration demonstration, not a blind or independent AI evaluation. No
+Production code changed. AI2 is complete as an Early CLI self-correction
+workflow, not as a complete M5.1 Validator: generic string fallbacks and
+fail-fast validation remain known limits. AI3–AI6 remain future work.
+
 ## E1 usage
 
 ```sh
@@ -923,7 +945,7 @@ Reader/Preflight acceptance. Those fragments are not complete standalone
 Projects, and structural Schema conformance does not replace Preflight. The
 trial's current-agent authoring limitation, validation iterations, standard
 Resource use, hashes and one-run timings are recorded with the Project.
-AI2a and AI2b are complete; AI2c and AI3–AI6 remain unstarted.
+AI2a–AI2c and AI2 are complete; AI3–AI6 remain unstarted.
 H.3g.8b.2 Step 3 remains unstarted, F-H3G8A-01 remains Open, and H.3g,
 H.3 and M5.1 remain incomplete.
 

@@ -10,6 +10,13 @@
   and never replace a source asset with a rendered WAV.
 - Run `functone validate`, then render and inspect the WAV with
   `functone info --stats --json` before calling a change complete.
+- On validation failure, use the diagnostic `code`, `pointer`, and `details`
+  when present. If the Pointer is null, use the message and targeted Operation
+  or Preset Discovery; do not guess a source location. Revalidate after each
+  local correction until the report is complete.
+- After validation succeeds, inspect `resource_usage` headroom and use
+  `functone render --stats --json` to verify the output artifact, hash, and
+  quantized WAV statistics.
 - Check `functone limits --json` and keep the Project within the selected
   Resource Profile. Use `render --range START:END --preview` for iteration;
   Preview resets composition Effect history, while Exact Range renders the

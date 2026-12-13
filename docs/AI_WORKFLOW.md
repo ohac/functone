@@ -60,7 +60,7 @@ Classify failures by `diagnostics[].code`, use `pointer` to find the authored
 JSON value, and inspect `details` for typed values such as expected/actual
 JSON type, missing field name, Operation ID, or ID constraints. A null Pointer
 means the failing stage did not retain a reliable source location; do not
-guess one from the internal Reader path or expand the human message. An
+convert an internal Reader path or message text into a JSON Pointer. An
 `incomplete` report means validation stopped at its first blocking failure.
 Treat errors as strict contract failures: fix field names, value types,
 references, binding types, port/channel shape, time ranges or resource use.
@@ -69,6 +69,16 @@ can inspect the parsed Project and selected render plan; `functone limits
 --json` reports profile budgets. Use `--profile large` or bounded `--limit`
 overrides only after checking which resource is exceeded, and keep the
 resulting Project within a reasonable budget.
+
+For a failed report, read `code` first, use a non-null `pointer` for the exact
+input field, and treat `details` as the typed repair context. A null Pointer
+means no reliable source location was retained. Some Reader/Lowering/Preflight
+errors use `early_cli_validation_failed`; in that case, use its human message
+as a clue to the cause, then request only the relevant `operations info` or
+`presets info` record. Do not turn a message or internal path into a guessed
+JSON Pointer. After each local correction, rerun validation: an incomplete
+report makes no claim about content not reached before the blocking error.
+When validation succeeds, check remaining Resource headroom before rendering.
 
 ## 4. Iterate on sound safely
 
@@ -89,6 +99,13 @@ Use `--range START:END` without `--preview` when exact PCM is required; that
 path renders the full Project then crops and therefore does not save render
 work. Ranges are half-open and accept decimal seconds (`8s:12s`) or integer
 frames (`384000f:576000f`).
+
+For a successful self-correction loop, confirm `valid: true` and
+`completion: "complete"`, review the Resource `remaining` values, then check
+the Render Report's `status`, output metadata, SHA-256 and statistics. A
+failed `render --json` report has `status: "failed"` and does not claim an
+output artifact. The Render Report timing is one CLI invocation's elapsed
+time, not an engine benchmark.
 
 For files already in use, copy the Project to a new path before editing. Keep
 source JSON and any sample assets together, use Project-relative asset paths,

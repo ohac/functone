@@ -124,6 +124,15 @@ validated. Some Lowering and Preflight errors still use the generic
 `early_cli_validation_failed` code without a Pointer. See
 [`EARLY_CLI.md`](EARLY_CLI.md) for the current diagnostic coverage.
 
+For self-correction, repair only the reported field/reference, then repeat
+`validate --json` until `valid` is true and `completion` is `complete`. Use
+`resource_usage` to find the constrained budget before simplifying an
+arrangement. After repair, run `render --stats --json`; its report includes
+the published file, WAV hash, and quantized audio statistics. Generic
+`early_cli_validation_failed` diagnostics may have no machine-readable Pointer
+or Details; use the message to locate the named field, consult the relevant
+Operation/Preset Discovery record, and do not invent a Pointer.
+
 ## More detail
 
 - [`AI_WORKFLOW.md`](AI_WORKFLOW.md): a practical, iterative authoring process.
