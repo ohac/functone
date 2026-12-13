@@ -12,6 +12,8 @@ pub mod matching_pursuit;
 pub mod mixed_dictionary;
 #[cfg(feature = "matching-pursuit")]
 pub mod noise_layer;
+#[cfg(feature = "spectral")]
+pub mod spectral;
 #[cfg(feature = "time-domain")]
 pub mod time_domain;
 

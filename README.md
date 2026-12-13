@@ -341,7 +341,8 @@ completion of that pipeline.
 The approved E-series roadmap prioritizes an end-to-end native CLI over
 completion of the earlier H.3/M5.1 layer sequence. E0–E3d, DSP Suite
 Integration, E4, MP0–MP5, and AI0–AI3 are complete. AI4a adds standalone
-time-domain WAV analysis; AI4b.1–AI4d remain planned. E1 provides a
+time-domain WAV analysis and AI4b.1 adds opt-in FFT/band-power analysis;
+AI4b.2–AI4d remain planned. E1 provides a
 deliberately narrow Project Format v1 reader and renderer. Start a project
 with the short commands:
 
@@ -402,6 +403,21 @@ establish musical quality. See [AI_QUICKSTART](docs/AI_QUICKSTART.md) and
 [EARLY_CLI](docs/EARLY_CLI.md) for the complete contract.
 Implementation boundaries, test results and baseline WAV measurements are in
 [`docs/AI4A_COMPLETION.md`](docs/AI4A_COMPLETION.md).
+
+Opt-in spectral analysis uses `--spectral`; it reports one-sided bin power,
+fixed band powers and bin-centered local peaks. For example:
+
+```sh
+functone analyze mix.wav --spectral --json
+functone analyze mix.wav --range 8s:12s --spectral --fft-size 16384 --fft-hop 8192 --json
+functone analyze mix.wav --spectral --spectrum-bins --json
+```
+
+Bin spacing is not the same as frequency resolution; peaks are not pitch or
+note detection, and band ratios are not loudness or quality judgments. Full
+bin arrays are opt-in because they increase report size. See
+[`docs/AI4B1_COMPLETION.md`](docs/AI4B1_COMPLETION.md) for its contract and
+measurements.
 
 The default `standard` render budgets remain unchanged. For a longer
 arrangement, choose a bounded profile explicitly:

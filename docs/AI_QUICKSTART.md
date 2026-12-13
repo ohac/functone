@@ -176,6 +176,24 @@ The optional windows partition the selected range without overlap or padding.
 Preview WAVs start at their own frame zero; analysis does not map these frames
 to Project time.
 
+For an optional frequency-domain overview, request FFT explicitly:
+
+```sh
+functone analyze new-project.wav --spectral --json
+functone analyze new-project.wav --range 8s:12s --spectral --fft-size 16384 --fft-hop 8192 --json
+functone analyze new-project.wav --spectral --spectrum-bins --json
+```
+
+The default FFT size/hop is 4096/2048. The report gives one-sided bin power,
+fixed-band summaries and bin-centered local peaks. `--window` remains the
+time-domain envelope option; AI4b.1 does not provide per-window spectra.
+Bin spacing is not guaranteed frequency resolution, peaks are not pitch
+detection, band power is not loudness, and zero padding does not add
+frequency information. Request all bins only when needed because the arrays
+increase output size. Compare files using the same Sample Rate, range, FFT
+size and Hop. See [`EARLY_CLI.md`](EARLY_CLI.md#ai4b1-fft-and-band-energy)
+and [`AI4B1_COMPLETION.md`](AI4B1_COMPLETION.md).
+
 Interpret the measurements narrowly: RMS is not LUFS, Sample Peak is not True
 Peak, and full-scale sample count is not a clipping count. Silence and stereo
 imbalance are observations, not automatic musical defects. Signal statistics
@@ -221,6 +239,8 @@ Operation/Preset Discovery record, and do not invent a Pointer.
 - [`ROADMAP.md`](ROADMAP.md): current AI roadmap and deferred work.
 - [`AI4A_COMPLETION.md`](AI4A_COMPLETION.md): time-domain analysis contract,
   resource limits, baseline regressions and observed report sizes/timings.
+- [`AI4B1_COMPLETION.md`](AI4B1_COMPLETION.md): spectral analysis contract,
+  FFT resource bounds, test results and baseline measurements.
 
 The short [song-repository AGENTS.md example](AI_SONG_REPO_AGENTS.example.md)
 is for a music project repository. It is not the development instructions for

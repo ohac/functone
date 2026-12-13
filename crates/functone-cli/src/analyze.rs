@@ -1,3 +1,8 @@
+use functone_analysis::spectral::{
+    ChannelSpectrum, DEFAULT_FFT_SIZE, DEFAULT_PEAK_COUNT, MAX_FFT_SIZE, MAX_PEAK_COUNT,
+    MIN_FFT_SIZE, SpectralAnalysis, SpectralError, SpectralOptions, SpectralPeak, analyze_spectral,
+    estimate_spectral_work,
+};
 use functone_analysis::time_domain::{
     AnalysisWindow, AudioStatistics, SignalStatistics, SilenceRegion, TimeDomainAnalysis,
     TimeDomainAnalysisError, analyze_time_domain,
@@ -22,6 +27,11 @@ struct Options {
     silence_threshold_dbfs: f64,
     silence_threshold_text: String,
     minimum_duration: Option<String>,
+    spectral: bool,
+    fft_size: Option<usize>,
+    fft_hop: Option<usize>,
+    spectral_peaks: Option<usize>,
+    spectrum_bins: bool,
 }
 
 #[derive(Debug)]
@@ -40,6 +50,7 @@ struct SuccessReportInput<'a> {
     minimum_text: &'a str,
     window_frames: Option<u64>,
     analysis: &'a TimeDomainAnalysis,
+    spectral: Option<&'a SpectralAnalysis>,
 }
 
 impl Failure {
@@ -72,6 +83,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
         return Ok(());
     }
     let json = args.iter().any(|arg| arg == "--json");
+    let spectral_requested = args.iter().any(|arg| arg == "--spectral");
     match parse_options(args).and_then(analyze_file) {
         Ok(report) => {
             println!("{report}");
@@ -79,7 +91,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
         }
         Err(error) => {
             if json {
-                println!("{}", failure_report(&error));
+                println!("{}", failure_report(&error, spectral_requested));
             }
             Err(error.message)
         }
@@ -88,7 +100,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
 
 fn print_help() {
     println!(
-        "Analyze a PCM16/PCM24 WAV without modifying it.\nUsage: functone analyze FILE [--range START:END] [--window LENGTH] [--silence-threshold-dbfs DB] [--min-silence-duration LENGTH] [--json]\nRange endpoints and lengths use decimal seconds (`1s`, `0.1s`) or integer frames (`48000f`). Ranges are half-open, use ties-to-even frame conversion, and must be inside the WAV. Windows are contiguous, non-overlapping, and the last may be shorter. Silence defaults: -60 dBFS and 100 ms."
+        "Analyze a PCM16/PCM24 WAV without modifying it.\nUsage: functone analyze FILE [--range START:END] [--window LENGTH] [--silence-threshold-dbfs DB] [--min-silence-duration LENGTH] [--spectral [--fft-size N] [--fft-hop N] [--spectral-peaks N] [--spectrum-bins]] [--json]\nRange endpoints and lengths use decimal seconds (`1s`, `0.1s`) or integer frames (`48000f`). Ranges are half-open, use ties-to-even frame conversion, and must be inside the WAV. Time-domain windows are contiguous, non-overlapping, and the last may be shorter. Spectral analysis uses a periodic Hann window, one-sided bin power, defaults to FFT size 4096 and half-size hop, and is computed only when --spectral is specified."
     );
 }
 
@@ -105,6 +117,11 @@ fn parse_options(args: &[String]) -> Result<Options, Failure> {
     let mut window = None;
     let mut silence_threshold = None;
     let mut minimum_duration = None;
+    let mut spectral = false;
+    let mut fft_size = None;
+    let mut fft_hop = None;
+    let mut spectral_peaks = None;
+    let mut spectrum_bins = false;
     let mut i = 1;
     while i < args.len() {
         match args[i].as_str() {
@@ -158,6 +175,74 @@ fn parse_options(args: &[String]) -> Result<Options, Failure> {
                 }
                 i += 2;
             }
+            "--spectral" => {
+                if spectral {
+                    return Err(Failure::new(
+                        "analysis_invalid_arguments",
+                        "--spectral may only be specified once",
+                    ));
+                }
+                spectral = true;
+                i += 1;
+            }
+            "--fft-size" => {
+                let value = option_value(args, i, "--fft-size")?;
+                if fft_size
+                    .replace(value.parse::<usize>().map_err(|_| {
+                        Failure::new("analysis_invalid_fft_size", "FFT size must be an integer")
+                    })?)
+                    .is_some()
+                {
+                    return Err(Failure::new(
+                        "analysis_invalid_arguments",
+                        "--fft-size may only be specified once",
+                    ));
+                }
+                i += 2;
+            }
+            "--fft-hop" => {
+                let value = option_value(args, i, "--fft-hop")?;
+                if fft_hop
+                    .replace(value.parse::<usize>().map_err(|_| {
+                        Failure::new("analysis_invalid_fft_hop", "FFT hop must be an integer")
+                    })?)
+                    .is_some()
+                {
+                    return Err(Failure::new(
+                        "analysis_invalid_arguments",
+                        "--fft-hop may only be specified once",
+                    ));
+                }
+                i += 2;
+            }
+            "--spectral-peaks" => {
+                let value = option_value(args, i, "--spectral-peaks")?;
+                if spectral_peaks
+                    .replace(value.parse::<usize>().map_err(|_| {
+                        Failure::new(
+                            "analysis_invalid_spectral_peak_count",
+                            "spectral peak count must be an integer",
+                        )
+                    })?)
+                    .is_some()
+                {
+                    return Err(Failure::new(
+                        "analysis_invalid_arguments",
+                        "--spectral-peaks may only be specified once",
+                    ));
+                }
+                i += 2;
+            }
+            "--spectrum-bins" => {
+                if spectrum_bins {
+                    return Err(Failure::new(
+                        "analysis_invalid_arguments",
+                        "--spectrum-bins may only be specified once",
+                    ));
+                }
+                spectrum_bins = true;
+                i += 1;
+            }
             option if option.starts_with('-') => {
                 return Err(Failure::new(
                     "analysis_invalid_arguments",
@@ -181,6 +266,28 @@ fn parse_options(args: &[String]) -> Result<Options, Failure> {
             "analyze requires a WAV input path",
         )
     })?;
+    if !spectral
+        && (fft_size.is_some() || fft_hop.is_some() || spectral_peaks.is_some() || spectrum_bins)
+    {
+        return Err(Failure::new(
+            "analysis_spectral_option_requires_spectral",
+            "FFT options require --spectral",
+        ));
+    }
+    if fft_size.is_some_and(|size| {
+        !(MIN_FFT_SIZE..=MAX_FFT_SIZE).contains(&size) || !size.is_power_of_two()
+    }) {
+        return Err(Failure::new(
+            "analysis_invalid_fft_size",
+            format!("FFT size must be a power of two from {MIN_FFT_SIZE} through {MAX_FFT_SIZE}"),
+        ));
+    }
+    if spectral_peaks.is_some_and(|count| count > MAX_PEAK_COUNT) {
+        return Err(Failure::new(
+            "analysis_invalid_spectral_peak_count",
+            format!("spectral peak count must be 0 through {MAX_PEAK_COUNT}"),
+        ));
+    }
     let silence_threshold_text = silence_threshold.unwrap_or_else(|| "-60".to_owned());
     let silence_threshold_dbfs = silence_threshold_text.parse::<f64>().map_err(|_| {
         Failure::new(
@@ -201,6 +308,11 @@ fn parse_options(args: &[String]) -> Result<Options, Failure> {
         silence_threshold_dbfs,
         silence_threshold_text,
         minimum_duration,
+        spectral,
+        fft_size,
+        fft_hop,
+        spectral_peaks,
+        spectrum_bins,
     })
 }
 
@@ -336,6 +448,24 @@ fn analyze_file(options: Options) -> Result<String, Failure> {
             ));
         }
     }
+    let spectral_options = options.spectral.then(|| {
+        let fft_size = options.fft_size.unwrap_or(DEFAULT_FFT_SIZE);
+        SpectralOptions {
+            fft_size,
+            hop_frames: options.fft_hop.unwrap_or(fft_size / 2),
+            peak_count: options.spectral_peaks.unwrap_or(DEFAULT_PEAK_COUNT),
+            include_bins: options.spectrum_bins,
+        }
+    });
+    if let Some(spectral_options) = spectral_options {
+        estimate_spectral_work(
+            range.end - range.start,
+            sample_rate_hz,
+            info.channels,
+            spectral_options,
+        )
+        .map_err(spectral_failure)?;
+    }
     let (minimum_frames, minimum_duration_text) = match options.minimum_duration.as_deref() {
         Some(value) => (
             parse_minimum_duration(value, sample_rate_hz)?,
@@ -363,6 +493,12 @@ fn analyze_file(options: Options) -> Result<String, Failure> {
         minimum_frames,
     )
     .map_err(analysis_failure)?;
+    let spectral_analysis = spectral_options
+        .map(|spectral_options| {
+            analyze_spectral(&audio, range.clone(), sample_rate_hz, spectral_options)
+                .map_err(spectral_failure)
+        })
+        .transpose()?;
     let digest = format!("{:x}", Sha256::digest(&bytes));
     Ok(success_report(SuccessReportInput {
         path: &options.path,
@@ -373,6 +509,7 @@ fn analyze_file(options: Options) -> Result<String, Failure> {
         minimum_text: &minimum_duration_text,
         window_frames,
         analysis: &analysis,
+        spectral: spectral_analysis.as_ref(),
     }))
 }
 
@@ -488,6 +625,44 @@ fn analysis_failure(error: TimeDomainAnalysisError) -> Failure {
     }
 }
 
+fn spectral_failure(error: SpectralError) -> Failure {
+    match error {
+        SpectralError::RangeOutOfBounds => Failure::new(
+            "analysis_range_out_of_bounds",
+            "spectral range is outside the WAV",
+        ),
+        SpectralError::InvalidFftSize => Failure::new(
+            "analysis_invalid_fft_size",
+            format!("FFT size must be a power of two from {MIN_FFT_SIZE} through {MAX_FFT_SIZE}"),
+        ),
+        SpectralError::InvalidHop => Failure::new(
+            "analysis_invalid_fft_hop",
+            "FFT hop must be between one quarter and one FFT size",
+        ),
+        SpectralError::InvalidPeakCount => Failure::new(
+            "analysis_invalid_spectral_peak_count",
+            format!("spectral peak count must be 0 through {MAX_PEAK_COUNT}"),
+        ),
+        SpectralError::TooManyFftWindows { used, limit } => {
+            Failure::resource("spectral_fft_windows", used, limit)
+        }
+        SpectralError::TooMuchWork { used, limit } => {
+            Failure::resource("spectral_work_estimate", used, limit)
+        }
+        SpectralError::TooManyOutputBins { used, limit } => {
+            Failure::resource("spectral_output_bins", used, limit)
+        }
+        SpectralError::ArithmeticOverflow => Failure::new(
+            "analysis_resource_overflow",
+            "spectral analysis dimensions overflow",
+        ),
+        SpectralError::NonFinitePower => Failure::new(
+            "analysis_spectral_non_finite",
+            "spectral calculation produced a non-finite value",
+        ),
+    }
+}
+
 fn success_report(report: SuccessReportInput<'_>) -> String {
     let SuccessReportInput {
         path,
@@ -498,13 +673,14 @@ fn success_report(report: SuccessReportInput<'_>) -> String {
         minimum_text,
         window_frames,
         analysis,
+        spectral,
     } = report;
     let sample_rate = info.sample_rate.get();
     let start_seconds = range.start as f64 / f64::from(sample_rate);
     let end_seconds = range.end as f64 / f64::from(sample_rate);
     let stats = &analysis.statistics;
     format!(
-        "{{\"analysis_report_version\":1,\"status\":\"success\",\"source\":{{\"kind\":\"wav\",\"path\":{},\"sha256\":{},\"sample_rate\":{},\"channel_count\":{},\"encoding\":{},\"total_frames\":{}}},\"selection\":{{\"start_frame\":{},\"end_frame\":{},\"frame_count\":{},\"start_seconds\":{},\"end_seconds\":{}}},\"method\":{{\"method_version\":1,\"sample_domain\":\"decoded_q4_28\",\"normalized_reference\":\"1.0 equals 0 dBFS; values above 1.0 are reported above 0 dBFS\",\"window_frames\":{},\"window_partition\":\"non-overlapping from range start; final partial window uses available frames without zero padding\",\"silence_threshold_dbfs\":{},\"silence_threshold_raw_q4_28\":{},\"silence_threshold_effective_linear\":{},\"silence_threshold_rounding\":\"nearest ties-to-even Q4.28 magnitude\",\"minimum_silence_duration_requested\":{},\"minimum_silence_frames\":{},\"minimum_silence_seconds_rounding\":\"ceil to avoid accepting a region shorter than requested\",\"silence_minimum_applies_to\":[\"exact\",\"threshold\"]}},\"summary\":{},\"channels\":{},\"silence\":{{\"exact_regions\":{},\"threshold_regions\":{}}},\"windows\":{},\"diagnostics\":[]}}",
+        "{{\"analysis_report_version\":1,\"status\":\"success\",\"source\":{{\"kind\":\"wav\",\"path\":{},\"sha256\":{},\"sample_rate\":{},\"channel_count\":{},\"encoding\":{},\"total_frames\":{}}},\"selection\":{{\"start_frame\":{},\"end_frame\":{},\"frame_count\":{},\"start_seconds\":{},\"end_seconds\":{}}},\"method\":{{\"method_version\":1,\"sample_domain\":\"decoded_q4_28\",\"normalized_reference\":\"1.0 equals 0 dBFS; values above 1.0 are reported above 0 dBFS\",\"window_frames\":{},\"window_partition\":\"non-overlapping from range start; final partial window uses available frames without zero padding\",\"silence_threshold_dbfs\":{},\"silence_threshold_raw_q4_28\":{},\"silence_threshold_effective_linear\":{},\"silence_threshold_rounding\":\"nearest ties-to-even Q4.28 magnitude\",\"minimum_silence_duration_requested\":{},\"minimum_silence_frames\":{},\"minimum_silence_seconds_rounding\":\"ceil to avoid accepting a region shorter than requested\",\"silence_minimum_applies_to\":[\"exact\",\"threshold\"]}},\"summary\":{},\"channels\":{},\"silence\":{{\"exact_regions\":{},\"threshold_regions\":{}}},\"windows\":{}{} ,\"diagnostics\":[]}}",
         crate::json_string(&path.to_string_lossy()),
         crate::json_string(sha256),
         info.sample_rate.get(),
@@ -530,6 +706,10 @@ fn success_report(report: SuccessReportInput<'_>) -> String {
         regions_json(&analysis.exact_silence, sample_rate),
         regions_json(&analysis.threshold_silence, sample_rate),
         windows_json(&analysis.windows, sample_rate),
+        spectral.map_or_else(String::new, |value| format!(
+            ",\"spectral\":{}",
+            spectral_json(value, sample_rate)
+        )),
     )
 }
 
@@ -542,6 +722,130 @@ fn audio_statistics_json(stats: &AudioStatistics) -> String {
         json_optional(stats.lr_correlation_coefficient),
         json_optional(stats.lr_rms_balance_db),
     )
+}
+
+fn spectral_json(spectrum: &SpectralAnalysis, sample_rate: u32) -> String {
+    let total_dbfs = power_dbfs(spectrum.total_power);
+    let output = format!(
+        "{{\"method\":{{\"spectral_method_version\":1,\"fft_size\":{},\"hop_frames\":{},\"window_function\":\"periodic_hann w[n]=0.5-0.5*cos(2*pi*n/M), M=FFT size or observed length for a short range\",\"bin_spacing_hz\":{},\"sample_rate_hz\":{},\"bin_frequency_hz_formula\":\"bin_index * sample_rate_hz / fft_size\",\"spectrum_type\":\"one_sided_bin_power\",\"normalization\":\"c[k]*abs(X[k])^2/(fft_size*sum(window^2)); c=1 at DC/Nyquist, 2 otherwise\",\"detrend\":false,\"dc_removal\":false,\"aggregation\":\"linear power arithmetic mean across FFT windows; channel spectra arithmetic mean for overall\",\"sample_domain\":\"decoded_q4_28\",\"frequency_identification_note\":\"bin spacing is not a guarantee of frequency resolution\",\"fft_window_count\":{},\"work_estimate\":{},\"work_estimate_definition\":\"channel_count * fft_window_count * fft_size * log2(fft_size)\"}},\"coverage\":{{\"range_start_frame\":{},\"range_end_frame\":{},\"fft_window_count\":{},\"observed_frames\":{},\"coverage_start_frame\":{},\"coverage_end_frame\":{},\"uncovered_tail_frames\":{},\"padding_applied\":{},\"padding_frames\":{},\"short_range_window\":{}}},\"summary\":{{\"total_power\":{},\"total_power_dbfs\":{},\"bands\":{},\"dominant_peaks\":{}{} }},\"channels\":[{}]}}",
+        spectrum.fft_size,
+        spectrum.hop_frames,
+        json_number(spectrum.bin_spacing_hz),
+        sample_rate,
+        spectrum.fft_window_count,
+        spectrum.estimate.work_estimate,
+        spectrum.range.start,
+        spectrum.range.end,
+        spectrum.fft_window_count,
+        spectrum.observed_frames,
+        json_option(spectrum.coverage_start_frame),
+        json_option(spectrum.coverage_end_frame),
+        spectrum.uncovered_tail_frames,
+        if spectrum.padding_frames > 0 {
+            "true"
+        } else {
+            "false"
+        },
+        spectrum.padding_frames,
+        spectrum
+            .short_range_window
+            .map_or_else(|| "null".to_owned(), crate::json_string),
+        json_optional(spectrum.total_power),
+        json_optional(total_dbfs),
+        bands_json(&spectrum.bands),
+        peaks_json(&spectrum.dominant_peaks),
+        if spectrum.include_bins_requested {
+            format!(
+                ",\"bin_power\":{}",
+                spectrum
+                    .bin_power
+                    .as_ref()
+                    .map_or_else(|| "null".to_owned(), |bins| bins_json(bins))
+            )
+        } else {
+            String::new()
+        },
+        spectrum
+            .channels
+            .iter()
+            .map(|channel| channel_spectrum_json(channel, spectrum.include_bins_requested))
+            .collect::<Vec<_>>()
+            .join(","),
+    );
+    output
+}
+
+fn channel_spectrum_json(channel: &ChannelSpectrum, include_bins: bool) -> String {
+    let mut output = format!(
+        "{{\"channel\":{},\"total_power\":{},\"total_power_dbfs\":{},\"bands\":{},\"dominant_peaks\":{}",
+        channel.channel,
+        json_optional(channel.total_power),
+        json_optional(power_dbfs(channel.total_power)),
+        bands_json(&channel.bands),
+        peaks_json(&channel.dominant_peaks),
+    );
+    if include_bins {
+        output.push_str(&format!(
+            ",\"bin_power\":{}",
+            channel
+                .bin_power
+                .as_ref()
+                .map_or_else(|| "null".to_owned(), |bins| bins_json(bins))
+        ));
+    }
+    output.push('}');
+    output
+}
+
+fn bands_json(bands: &[functone_analysis::spectral::BandPower]) -> String {
+    format!("[{}]", bands.iter().map(|band| format!(
+        "{{\"id\":{},\"nominal_lower_hz\":{},\"nominal_upper_hz\":{},\"effective_range_hz\":{},\"bin_count\":{},\"power\":{},\"power_dbfs\":{},\"power_ratio\":{},\"coverage\":{}}}",
+        crate::json_string(band.id),
+        band.lower_hz,
+        json_option(band.upper_hz),
+        match (band.effective_lower_hz, band.effective_upper_hz) {
+            (Some(lower), Some(upper)) => format!("{{\"lower\":{},\"upper\":{}}}", json_number(lower), json_number(upper)),
+            _ => "null".to_owned(),
+        },
+        band.bin_count,
+        json_optional(band.power),
+        json_optional(power_dbfs(band.power)),
+        json_optional(band.power_ratio),
+        crate::json_string(band.coverage),
+    )).collect::<Vec<_>>().join(","))
+}
+
+fn peaks_json(peaks: &[SpectralPeak]) -> String {
+    format!(
+        "[{}]",
+        peaks
+            .iter()
+            .map(|peak| format!(
+                "{{\"bin_index\":{},\"frequency_hz\":{},\"power\":{},\"power_dbfs\":{}}}",
+                peak.bin_index,
+                json_number(peak.frequency_hz),
+                json_number(peak.power),
+                json_optional(power_dbfs(Some(peak.power))),
+            ))
+            .collect::<Vec<_>>()
+            .join(",")
+    )
+}
+
+fn bins_json(bins: &[f64]) -> String {
+    format!(
+        "[{}]",
+        bins.iter()
+            .map(|&value| json_number(value))
+            .collect::<Vec<_>>()
+            .join(",")
+    )
+}
+
+fn power_dbfs(power: Option<f64>) -> Option<f64> {
+    power
+        .filter(|value| *value > 0.0 && value.is_finite())
+        .map(|value| 10.0 * value.log10())
 }
 
 fn channel_statistics_json(stats: &AudioStatistics) -> String {
@@ -631,7 +935,7 @@ fn json_number(value: f64) -> String {
     text
 }
 
-fn failure_report(error: &Failure) -> String {
+fn failure_report(error: &Failure, spectral_requested: bool) -> String {
     let details = match error.resource {
         Some((resource, used, limit)) => format!(
             "{{\"resource\":{},\"used\":{},\"limit\":{}}}",
@@ -642,7 +946,12 @@ fn failure_report(error: &Failure) -> String {
         None => "{}".to_owned(),
     };
     format!(
-        "{{\"analysis_report_version\":1,\"status\":\"failed\",\"source\":null,\"selection\":null,\"method\":null,\"summary\":null,\"channels\":[],\"silence\":null,\"windows\":[],\"diagnostics\":[{{\"code\":{},\"severity\":\"error\",\"stage\":\"input\",\"message\":{},\"details\":{details}}}]}}",
+        "{{\"analysis_report_version\":1,\"status\":\"failed\",\"source\":null,\"selection\":null,\"method\":null,\"summary\":null,\"channels\":[],\"silence\":null,\"windows\":[]{} ,\"diagnostics\":[{{\"code\":{},\"severity\":\"error\",\"stage\":\"input\",\"message\":{},\"details\":{details}}}]}}",
+        if spectral_requested {
+            ",\"spectral\":null"
+        } else {
+            ""
+        },
         crate::json_string(error.code),
         crate::json_string(&error.message),
     )

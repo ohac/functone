@@ -10,7 +10,7 @@ functone-core = { path = "../functone-core" }
 functone-dsp = { path = "../functone-dsp" }
 functone-project = { path = "../functone-project" }
 functone-seq = { path = "../functone-seq" }
-functone-analysis = { path = "../functone-analysis", default-features = false, features = ["time-domain"] }
+functone-analysis = { path = "../functone-analysis", default-features = false, features = ["time-domain", "spectral"] }
 sha2.workspace = true
 
 [[bin]]

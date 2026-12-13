@@ -12,7 +12,7 @@ are complete. AI0, AI1a Operation/Preset Discovery, and AI1b Project Format
 Discovery are complete. AI1c Authoring Integration and AI2a–AI2c are complete.
 AI3a Project Structure Inspection, AI3b Musical Timeline Inspection, AI3c
 Semantic Project Editing, and AI3d Editing Integration are complete. AI4a
-Time-domain WAV Analysis is complete; AI4b.1–AI4d and AI5–AI6 remain future
+Time-domain WAV Analysis and AI4b.1 FFT/Band Energy are complete; AI4b.2–AI4d and AI5–AI6 remain future
 work.
 Completion of
 H.3g/H.3/M5.1 is not a gate. The older
@@ -449,10 +449,11 @@ Open and is not an Early CLI or D1–D2 completion dependency.
 
 ## AI4 follow-up
 
-AI4a provides bounded whole-file, range and window time-domain measurements
-for standalone PCM16/PCM24 WAV. It does not map WAV frames to Project frames,
-assess musical quality, or provide spectral, loudness, true-peak, stem or
-analysis-cache behavior. AI4b.1–AI4d remain planned. AI4c must observe Audio
+AI4a provides bounded time-domain measures and AI4b.1 adds opt-in average
+one-sided FFT bin Power, fixed frequency bands and local Peaks for standalone
+PCM16/PCM24 WAV. Neither maps WAV frames to Project frames or judges musical
+quality. Temporal Spectrum, spectral descriptors, loudness/True Peak, Stems
+and analysis caching remain planned in AI4b.2–AI4d. AI4c must observe Audio
 Outputs in the existing DAG rather than assume a fixed Track model; Pre-effect,
 Post-effect, Node Tap, Solo Render and Mix Contribution are distinct meanings.
 Nonlinear effects and fixed-point/PCM quantization mean that Stem sums are not

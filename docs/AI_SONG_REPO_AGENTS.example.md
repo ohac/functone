@@ -31,6 +31,10 @@
   `--range` only when needed. Analysis is over decoded PCM16/PCM24 in WAV-local
   frames; it does not map Preview frames to Project time. RMS is not LUFS,
   Sample Peak is not True Peak, and full-scale count is not a clipping verdict.
+- For frequency-domain inspection, explicitly add `--spectral`; use
+  `--spectrum-bins` only when full bin arrays are needed. Band Power is not
+  loudness, and bin peaks do not identify notes or instruments. Match Sample
+  Rate, selected range, FFT size and Hop for comparisons.
 - On validation failure, use the diagnostic `code`, `pointer`, and `details`
   when present. If the Pointer is null, use the message and targeted Operation
   or Preset Discovery; do not guess a source location. Revalidate after each

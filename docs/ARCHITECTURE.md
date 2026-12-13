@@ -725,6 +725,14 @@ reading, hashing, argument parsing and JSON output. CLI dependency features
 exclude the unrelated Matching Pursuit modules while the analysis crate's
 existing default feature remains compatible.
 
+AI4b.1 adds the `spectral` analysis-crate feature backed by the workspace's
+existing RustFFT dependency. The CLI enables `time-domain` and `spectral` but
+not `matching-pursuit`; the analysis crate's default feature list is unchanged.
+Spectral analysis consumes the same decoded planar Q4.28 buffer and remains
+free of file I/O and JSON serialization. FFT plan, working vectors, window
+coefficients and accumulated bin powers are reused within an analysis call.
+The command computes no FFT unless `--spectral` is requested.
+
 ## Graph Project Model boundary (H.3g.1)
 
 The H.3g Graph Model design reuses the Project-owned typed IDs, Parameter

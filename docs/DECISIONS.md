@@ -1255,13 +1255,41 @@
 - Bound WAV bytes at 64 MiB, channels at 64, decoded channel-frames at
   16,000,000, windows and each silence-region set at 4,096, and emitted window
   channel-statistics records at 32,768. Reject over-limit results rather than
-  truncating. The CLI's time-domain-only dependency feature avoids compiling
-  the Analysis crate's unrelated Matching Pursuit API into this binary.
+  truncating. The CLI enables dedicated time-domain and spectral Analysis
+  features while excluding the unrelated Matching Pursuit API.
 - AI4a does not add FFT, loudness, True Peak, Stems, Project-time mapping or
   automatic musical judgments. AI4c must observe existing DAG Outputs rather
   than assume fixed Tracks, define Pre/Post-effect and Node Tap semantics,
   and not promise that Stems reconstruct Final Output in the presence of
   nonlinear processing or quantization.
+
+## AI4b.1 — FFT and Band Energy
+
+- Keep FFT work in the portable `functone-analysis::spectral` feature and use
+  the already pinned Workspace `rustfft` 6.4 dependency. The CLI enables this
+  feature alongside `time-domain` while excluding Matching Pursuit. Do not
+  alter the analysis crate's existing default features.
+- Spectral work is opt-in. Keep Analysis Report v1 and append `spectral` only
+  when requested. Full per-bin arrays require `--spectrum-bins`; compact bands
+  and peaks are the default spectral output.
+- Use unnormalized f64 forward FFTs, periodic Hann, one-sided bin Power, and
+  average per-bin linear Power across complete Hop-positioned windows. A
+  shorter selected range uses a Hann over its observed length and zero-pads;
+  a single frame uses a unit coefficient. An incomplete tail is omitted and
+  reported rather than padded into an extra FFT Window.
+- Limit FFT windows to 16,384, the work proxy to 250,000,000
+  `channels * windows * FFT_size * log2(FFT_size)` units, and all requested
+  overall/per-channel bins to 65,536. Reject requests that exceed the limits;
+  do not shrink FFT size or Hop silently. This proxy bounds requested work but
+  is not an allocation or memory verification.
+- Report fixed half-open bin-center frequency bands with effective coverage;
+  no-bin and above-Nyquist results are unavailable/null, not zero. Peak
+  candidates exclude DC and use the lowest index of a local equal-power
+  plateau. Bin spacing is reported but is not asserted to equal frequency
+  resolution. Peaks are not pitch recognition, and band ratios are not
+  loudness or mix judgments.
+- AI4b.1 does not implement temporal Spectrum, spectral descriptors,
+  loudness/True Peak or Stems. Those remain separate roadmap stages.
 
 ## M5.1 — Sequence Renderer and Voice Graph integration
 

@@ -166,8 +166,8 @@ Production code changed. AI2 is complete as an Early CLI self-correction
 workflow, not as a complete M5.1 Validator: generic string fallbacks and
 fail-fast validation remain known limits. AI3a Project Structure, AI3b Musical
 Timeline Inspection, AI3c Semantic Project Editing, and AI3d Editing
-Integration are complete; AI4a Time-domain WAV Analysis is complete. AI4b.1–
-AI4d and AI5–AI6 remain future work.
+Integration are complete; AI4a Time-domain WAV Analysis and AI4b.1 FFT & Band
+Energy are complete. AI4b.2–AI4d and AI5–AI6 remain future work.
 
 ## E1 usage
 
@@ -951,7 +951,8 @@ Resource use, hashes and one-run timings are recorded with the Project.
 AI2a–AI2c and AI2 are complete. AI3a Project Structure, AI3b Musical
 Timeline Inspection, AI3c Semantic Project Editing, AI3d Editing Integration,
 and AI3 are complete for the bounded Early CLI workflow. AI4a time-domain WAV
-analysis is complete; AI4b.1–AI4d and AI5–AI6 remain future work.
+analysis and AI4b.1 FFT/Band Energy are complete; AI4b.2–AI4d and AI5–AI6
+remain future work.
 H.3g.8b.2 Step 3 remains unstarted, F-H3G8A-01 remains Open, and H.3g,
 H.3 and M5.1 remain incomplete.
 
@@ -1050,7 +1051,8 @@ versioned report in JSON mode. `project inspect` remains the Definition view;
 bounded performance-time view. None guarantees successful rendering.
 
 AI3a–AI3d and AI3 are complete for the bounded Early CLI workflow. AI4a
-time-domain WAV analysis is complete; AI4b.1–AI4d and AI5–AI6 remain planned.
+time-domain WAV analysis and AI4b.1 FFT/Band Energy are complete; AI4b.2–AI4d
+and AI5–AI6 remain planned.
 H.3g.8b.2 Step 3 remains unstarted, F-H3G8A-01 remains Open, and H.3g,
 H.3, and M5.1 remain incomplete.
 
@@ -1094,6 +1096,54 @@ inferred. RMS is not LUFS, Sample Peak is not True Peak, and full-scale count
 is not clipping. Numeric analysis alone is not a listening assessment. The
 full report contract, bounds, tests and baseline measurements are in
 [`AI4A_COMPLETION.md`](AI4A_COMPLETION.md).
+
+## AI4b.1 FFT and Band Energy
+
+Spectral analysis is explicitly opt-in and extends Analysis Report v1 without
+changing its existing fields:
+
+```sh
+functone analyze mix.wav --spectral --json
+functone analyze mix.wav --spectral --fft-size 16384 --fft-hop 8192 --json
+functone analyze mix.wav --range 8s:12s --spectral --json
+functone analyze mix.wav --spectral --spectrum-bins --json
+```
+
+FFT sizes are powers of two from 256 to 32,768; Hop is from one quarter to
+one FFT size (defaults are 4096 and 2048). `--spectral-peaks` selects 0–64
+bin-centered local peaks (default 10). `--spectrum-bins` requests the full
+one-sided power arrays; without it, only summaries, bands and peaks are
+returned. FFT-specific options without `--spectral` are rejected. The
+time-domain `--window` remains independent; it does not request per-window
+Spectrum. `--range` selects both analyses.
+
+Each channel uses a periodic Hann window and an unnormalized f64 forward FFT.
+Full windows start at the range beginning and advance by Hop; incomplete tail
+windows are omitted and reported. A non-empty range shorter than FFT size uses
+a periodic Hann of the observed length then zero pads; a one-frame range uses
+a unit coefficient to avoid a zero window. Zero padding does not improve
+frequency identification. Empty ranges have zero FFT windows and undefined
+(`null`) total power. Power is one-sided bin power, not PSD or amplitude
+spectrum, normalized by `fft_size * sum(window^2)` and averaged linearly over
+windows. The overall channel summary averages channel Power; no mono downmix
+is performed. Time-domain RMS need not match spectral Power because coverage,
+Hann weighting and overlapping FFT windows differ.
+
+Fixed bands use half-open bin-center membership at 0–20 Hz, 20–60 Hz,
+60–250 Hz, 250–500 Hz, 500–2000 Hz, 2000–4000 Hz, 4000–6000 Hz,
+6000–20000 Hz and above 20000 Hz. Reports distinguish full, partial and
+unavailable coverage; no-bin/above-Nyquist measurements are null rather than
+zero. Peak candidates exclude DC; equal-power plateaus use their lowest Bin,
+then results sort by descending Power and ascending Bin. Peaks are not pitch,
+fundamental-frequency or instrument recognition.
+
+Spectral protections cap FFT windows at 16,384, estimated work at 250 million
+`channels * windows * FFT_size * log2(FFT_size)` units, and explicitly
+requested total output bins across overall and per-channel arrays at 65,536.
+The estimate is a bounded work proxy, not a runtime or memory measurement.
+Limits fail instead of silently shrinking FFT size, reducing channels or
+truncating data. Full method and regression results are in
+[`AI4B1_COMPLETION.md`](AI4B1_COMPLETION.md).
 
 # AI3c Semantic Project Editing
 

@@ -29,6 +29,10 @@ fn cli(cwd: &PathBuf, args: &[&str]) -> Output {
 }
 
 fn save_wav(path: &PathBuf, channels: Vec<Vec<i32>>, format: PcmFormat) {
+    save_wav_rate(path, channels, format, 4);
+}
+
+fn save_wav_rate(path: &PathBuf, channels: Vec<Vec<i32>>, format: PcmFormat, sample_rate: u32) {
     let audio = AudioBuffer::from_channels(
         channels
             .into_iter()
@@ -36,8 +40,73 @@ fn save_wav(path: &PathBuf, channels: Vec<Vec<i32>>, format: PcmFormat) {
             .collect(),
     )
     .unwrap();
-    let bytes = encode_wav(&audio, SampleRate::new(4).unwrap(), format).unwrap();
+    let bytes = encode_wav(&audio, SampleRate::new(sample_rate).unwrap(), format).unwrap();
     fs::write(path, bytes).unwrap();
+}
+
+#[test]
+fn analyze_spectral_is_opt_in_reports_power_bands_peaks_bins_and_is_repeatable() {
+    let cwd = dir();
+    let values: Vec<_> = (0..256)
+        .map(|index| {
+            let value = 0.4 * (2.0 * core::f64::consts::PI * 16.0 * index as f64 / 256.0).sin();
+            Sample::from_f64(value).unwrap().raw()
+        })
+        .collect();
+    save_wav_rate(&cwd.join("tone.wav"), vec![values], PcmFormat::Pcm24, 4_096);
+    let before = fs::read(cwd.join("tone.wav")).unwrap();
+
+    let legacy = cli(&cwd, &["analyze", "tone.wav", "--json"]);
+    assert!(legacy.status.success());
+    let legacy_json = String::from_utf8(legacy.stdout).unwrap();
+    assert!(!legacy_json.contains("\"spectral\""));
+
+    let args = [
+        "analyze",
+        "tone.wav",
+        "--window",
+        "64f",
+        "--spectral",
+        "--fft-size",
+        "256",
+        "--fft-hop",
+        "128",
+        "--spectral-peaks",
+        "4",
+        "--spectrum-bins",
+        "--json",
+    ];
+    let first = cli(&cwd, &args);
+    assert!(
+        first.status.success(),
+        "{}",
+        String::from_utf8_lossy(&first.stderr)
+    );
+    let report = String::from_utf8(first.stdout.clone()).unwrap();
+    assert!(report.contains("\"spectral_method_version\":1"));
+    assert!(report.contains("\"fft_size\":256"));
+    assert!(report.contains("\"hop_frames\":128"));
+    assert!(report.contains("\"fft_window_count\":1"));
+    assert!(report.contains("\"bin_spacing_hz\":16"));
+    assert!(report.contains("\"detrend\":false,\"dc_removal\":false"));
+    assert!(report.contains("\"bin_index\":16,\"frequency_hz\":256"));
+    assert!(report.contains("\"bin_power\":["));
+    assert!(report.contains("\"bands\":["));
+    let repeated = cli(&cwd, &args);
+    assert_eq!(repeated.stdout, first.stdout);
+
+    let missing_switch = cli(
+        &cwd,
+        &["analyze", "tone.wav", "--fft-size", "256", "--json"],
+    );
+    assert!(!missing_switch.status.success());
+    assert!(
+        String::from_utf8(missing_switch.stdout)
+            .unwrap()
+            .contains("analysis_spectral_option_requires_spectral")
+    );
+    assert_eq!(fs::read(cwd.join("tone.wav")).unwrap(), before);
+    let _ = fs::remove_dir_all(cwd);
 }
 
 #[test]
@@ -126,6 +195,13 @@ fn analyze_accepts_pcm16_and_reports_json_errors_without_stdout_noise() {
     assert!(json.contains("\"encoding\":\"PCM16\""));
     assert!(json.contains("\"lr_correlation_coefficient\":1"));
     assert!(json.contains("\"window_count\":2") || json.matches("\"start_frame\"").count() >= 2);
+    let spectral = cli(&cwd, &["analyze", "stereo.wav", "--spectral", "--json"]);
+    assert!(spectral.status.success());
+    assert!(
+        String::from_utf8(spectral.stdout)
+            .unwrap()
+            .contains("\"spectral_method_version\":1")
+    );
 
     let bad = cli(
         &cwd,
@@ -197,6 +273,21 @@ fn analyze_accepts_empty_wav_and_enforces_window_report_limit_without_truncating
     assert!(report.contains("\"total_frames\":0"));
     assert!(report.contains("\"peak_dbfs\":null"));
     assert!(report.contains("\"windows\":[]"));
+    let empty_spectrum = cli(
+        &cwd,
+        &[
+            "analyze",
+            "empty.wav",
+            "--spectral",
+            "--spectrum-bins",
+            "--json",
+        ],
+    );
+    assert!(empty_spectrum.status.success());
+    let empty_spectrum = String::from_utf8(empty_spectrum.stdout).unwrap();
+    assert!(empty_spectrum.contains("\"fft_window_count\":0"));
+    assert!(empty_spectrum.contains("\"total_power\":null"));
+    assert!(empty_spectrum.contains("\"bin_power\":null"));
 
     let samples = vec![0; 513];
     let channels = (0..64).map(|_| samples.clone()).collect();

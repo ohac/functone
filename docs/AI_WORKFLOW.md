@@ -117,6 +117,19 @@ when comparing results. RMS is not LUFS, Sample Peak is not True Peak, and a
 PCM rail count is not proof of clipping. Do not infer an artistic problem from
 silence or channel balance alone.
 
+When frequency information is relevant, add `--spectral` for a compact
+average Spectrum, band-power summary, and dominant bin-centered Peaks. Use
+`--fft-size` and `--fft-hop` when comparing analyses that need another
+resolution/coverage tradeoff, and use `--spectrum-bins` only when individual
+bins are necessary. Bin spacing (`sample_rate / FFT size`) is not the same
+as actual frequency resolution. Bin Power is neither PSD nor loudness;
+spectral peaks are not notes or fundamental-frequency estimates. `--window`
+creates time-domain statistics only and does not create a temporal Spectrum.
+AI4b.1 returns an average over the selected Range; per-window Spectrum is
+future work. Keep Sample Rate, channels, range, FFT size and Hop aligned when
+comparing. Do not infer artistic quality or a required mix correction from
+band ratios alone.
+
 Edit a small number of notes, levels, pan positions or effect parameters at a
 time. Use `functone render --range START:END --preview -o preview.wav` for a
 quick region check. Preview is intentionally not guaranteed bit-identical to
