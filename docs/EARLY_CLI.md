@@ -167,9 +167,10 @@ workflow, not as a complete M5.1 Validator: generic string fallbacks and
 fail-fast validation remain known limits. AI3a Project Structure, AI3b Musical
 Timeline Inspection, AI3c Semantic Project Editing, and AI3d Editing
 Integration are complete; AI4a Time-domain WAV Analysis and AI4b.1–AI4b.3
-Spectral/Loudness Analysis are complete. AI4c.1 Node Output Render and AI4c.2
-multi-output Node Tap rendering and AI4c.3 Stem Manifest Analysis are
-complete; AI4d and AI5–AI6 remain future work.
+Spectral/Loudness Analysis are complete. AI4c.1 Node Output Render, AI4c.2
+multi-output Node Tap rendering, AI4c.3 Stem Manifest Analysis, and AI4d
+Analysis-driven Editing are complete for the bounded CLI workflow. AI5–AI6
+remain future work.
 
 ## E1 usage
 
@@ -953,8 +954,8 @@ Resource use, hashes and one-run timings are recorded with the Project.
 AI2a–AI2c and AI2 are complete. AI3a Project Structure, AI3b Musical
 Timeline Inspection, AI3c Semantic Project Editing, AI3d Editing Integration,
 and AI3 are complete for the bounded Early CLI workflow. AI4a time-domain WAV
-analysis and AI4b.1–AI4b.3 analysis are complete; AI4c.1–AI4c.3 are complete,
-while AI4d and AI5–AI6 remain future work.
+analysis, AI4b.1–AI4b.3 analysis, AI4c.1–AI4c.3, and AI4d are complete for
+the bounded CLI workflow; AI5–AI6 remain future work.
 H.3g.8b.2 Step 3 remains unstarted, F-H3G8A-01 remains Open, and H.3g,
 H.3 and M5.1 remain incomplete.
 
@@ -1053,8 +1054,8 @@ versioned report in JSON mode. `project inspect` remains the Definition view;
 bounded performance-time view. None guarantees successful rendering.
 
 AI3a–AI3d and AI3 are complete for the bounded Early CLI workflow. AI4a
-time-domain WAV analysis and AI4b.1–AI4b.3 analysis are complete; AI4c.1–AI4c.3
-are complete, while AI4d and AI5–AI6 remain planned.
+time-domain WAV analysis, AI4b.1–AI4b.3 analysis, AI4c.1–AI4c.3, and AI4d
+are complete for the bounded CLI workflow, while AI5–AI6 remain planned.
 H.3g.8b.2 Step 3 remains unstarted, F-H3G8A-01 remains Open, and H.3g,
 H.3, and M5.1 remain incomplete.
 
@@ -1380,6 +1381,47 @@ to 32 MiB. Publication uses a new-only destination, staged files, no-replace
 hard links, and a final Manifest completion marker. This protects ordinary
 failures, but does not promise crash durability or whole-directory atomicity.
 
+## AI4d Analysis-driven Editing
+
+Use existing Inspection, References, Timeline, Node Tap rendering, Analysis,
+and Edit Request commands as a staged feedback loop. Start with a declared
+production objective and matching full-file measurements. Narrow to the Stem
+and time range that the evidence warrants; inspect the source Definition and
+its direct references before editing. Use an `input_sha256` precondition,
+`--dry-run`, and a new Project destination, then validate, rerender and analyze
+with matching settings. Compare linear values with linear values, dBFS with
+dBFS, LUFS differences as LU, and band Power separately from Power Ratio.
+Do not infer a causal Note from a post-Effect tap or an arbitrary Stem's power.
+
+```sh
+functone capabilities --json
+functone project inspect song.json --graph main --json
+functone project references song.json --sequence bass_phrase --json
+functone render song.json --stats --json -o before.wav
+functone analyze before.wav --json
+functone project timeline song.json --renderer bass --range 8s:12s --json
+functone project edit song.json --edits changes.json --dry-run --json
+functone project edit song.json --edits changes.json --output song-edited.json --json
+functone validate song-edited.json --json
+functone render song-edited.json --stats --json -o after.wav
+functone analyze after.wav --json
+```
+
+For multiple taps, use `stems render` and `stems analyze`; compare only
+matching Domain, Sample Rate, Channels, Range, and FFT/Loudness settings. The
+PCM WAV domain measures encoded audio. Internal Q4.28 analysis is unclamped
+but currently does not support Loudness or True Peak. WAV-local frames map to
+Node-local frames only through Stem Manifest mapping. Preview frame zero is
+local to that Preview; it is not automatically Project time. A measurement
+may support a hypothesis but does not prove musical quality or cause. Record
+`accept`, `reject`, `inconclusive`, or `no_edit_required` against the explicit
+objective. The integration measurements and limitations are in
+[`AI4D_COMPLETION.md`](AI4D_COMPLETION.md).
+
+AI4a–AI4d and AI4 are complete for the bounded Early CLI workflow. AI5
+render/cache iteration and AI6 broader delivery/integration remain planned.
+No automatic Gain, EQ, Compressor, Mix, or quality judgment is implied.
+
 # AI3c Semantic Project Editing
 
 `project edit` applies a versioned Edit Request to a bounded Early CLI Project.
@@ -1460,7 +1502,9 @@ independent or blind usability evaluation. It required no Rust source or
 detailed design document during CLI trial steps. No listening assessment was
 performed. AI3 is complete for the bounded Early CLI feature set; this does
 not add Repeat splitting, nested shared-parent detachment, or arbitrary
-Occurrence editing. AI4 remains the next stage. H.3g.8b.2 Step 3 remains
+Occurrence editing. AI4 was the next stage at the time of this AI3d record and
+has since completed for the bounded CLI workflow; see
+[`AI4D_COMPLETION.md`](AI4D_COMPLETION.md). H.3g.8b.2 Step 3 remains
 unstarted, F-H3G8A-01 remains Open, and H.3g, H.3 and M5.1 remain incomplete.
 
 # MP2a Biquad, Compressor, and Limiter

@@ -492,7 +492,8 @@ Preview boundary as documented by the CLI.
 | AI4c.1 | DAG Node Output Render | M–L | Complete |
 | AI4c.2 | Stem Semantics and Multi-output Render | M | Complete |
 | AI4c.3 | Stem Manifest and Analysis | S–M | Complete |
-| AI4d | Analysis-driven Editing | S–M | Planned |
+| AI4d | Analysis-driven Editing | S–M | Complete |
+| AI4 | Audio Analysis & Stems | M–L | Complete |
 | AI5 | Voice/render cache, persistent cache and more efficient Preview Range | L–XL | Planned |
 | AI6 | Local-first AI adapter, render manifest, artifact delivery and end-to-end trial | M–L | Planned |
 
@@ -567,11 +568,13 @@ Renders or Mix Contributions. Pre-effect, Post-effect, Node Tap, Solo Render,
 and Mix Contribution are distinct observation meanings. Nonlinear effects, fixed-point quantization,
 saturation, and PCM conversion can prevent Stem sums from matching the Final
 Output, so exact reconstruction is not presumed. AI4c.3 adds Manifest-aware
-Stem analysis. AI4d uses verified analysis for editing assistance. AI4b.1
+Stem analysis. AI4d integrates the existing inspection, timeline, semantic
+editing, render, and analysis CLIs into a tested iterative authoring workflow;
+it adds no automatic mix judgment or correction. AI4b.1
 reuses bounded WAV reading and the analysis crate while keeping Matching
 Pursuit out of the CLI feature set. AI4a and AI4b.1–AI4b.3 are complete as
-bounded WAV-analysis stages; AI4c.1–AI4c.3 are complete, while AI4d and AI4
-remain planned. AI4c.3 adds `stems analyze` for validating and
+bounded WAV-analysis stages; AI4c.1–AI4c.3 and AI4d are complete. AI4c.3 adds
+`stems analyze` for validating and
 batch-analyzing completed Manifest v1 artifacts, plus opt-in Render-time WAV,
 internal Q4.28, or both-domain Analysis Reports. PCM WAV analysis reuses the
 existing `analyze` pipeline in-process. Internal time-domain and spectral
@@ -579,7 +582,13 @@ measurements run directly on Runtime buffers without PCM conversion; internal
 Loudness and True Peak currently fail explicitly because the meter's accepted
 input range has not been established for values above 1.0. Analysis Manifest
 v1 links reports and compact summaries to the source Render Manifest. AI4c is
-complete for this bounded implementation; AI4d and AI4 remain planned.
+complete for this bounded implementation. AI4d validated analysis-guided
+local Note amplitude and pan edits, silence interpretation, multi-FFT Stem
+comparison, explicit Graph Gain editing, frame-coordinate mapping, nonlinear
+Effect observation, shared Sequence detachment, external WAV analysis, and
+before/after decisions. This completes AI4 for the bounded CLI workflow; AI5
+cache/render iteration and AI6 delivery/integration remain planned. The
+completion record is [`AI4D_COMPLETION.md`](AI4D_COMPLETION.md).
 Loudness uses the pinned Rust meter for mono/stereo at supported rates; True
 Peak uses its versioned polyphase estimate. This does not claim complete EBU
 conformity. Contracts and measurements are

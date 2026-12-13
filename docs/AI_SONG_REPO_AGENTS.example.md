@@ -82,3 +82,11 @@
   are intentional deliverables.
 - Do not claim to have listened to a render unless it was actually played and
   auditioned.
+- For an analysis-guided edit, state an objective and hypothesis, preserve
+  baseline Project/Asset/Manifest files, compare matching Analysis Domain and
+  settings, and record evidence separately from inference and decision. Check
+  Timeline and References before editing shared Definitions; use SHA-256
+  preconditions, dry-run, and a new Project output. Re-render and repeat the
+  same measurements before accepting a change. Measurements do not establish
+  musical quality or causal attribution; see `AI4D_COMPLETION.md` in the
+  Functone documentation for tested workflows and limits.

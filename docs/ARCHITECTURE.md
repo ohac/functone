@@ -861,3 +861,19 @@ completed Render Manifest hash and per-report hashes. Project SHA-256 copied
 from that Manifest is recorded provenance, not revalidation of Project or
 external Assets. Summary rows are descriptive measurements of Node Taps, not
 Mix Contribution estimates. See [`AI4C3_COMPLETION.md`](AI4C3_COMPLETION.md).
+
+## AI4d analysis-guided editing boundary
+
+AI4d verifies a command-level feedback loop that composes the existing
+Inspection, Reference, Timeline, Render, Analysis, and Semantic Edit surfaces.
+Measurement stays descriptive: neither the CLI nor the workflow decides
+whether a mix is good, identifies a musical cause, or applies automatic Gain,
+EQ, dynamics, or normalization. The authoring actor states an objective and
+hypothesis, checks Definition sharing, applies a supported edit to a copy,
+then compares like-for-like before/after reports and records a decision.
+
+This milestone added no Production evaluator or comparison command. The
+repeatable integration record and fixture-based regression are in
+[`AI4D_COMPLETION.md`](AI4D_COMPLETION.md). AI4 is complete for this bounded
+offline CLI workflow; AI5 cache/render iteration and AI6 broader delivery and
+AI integration remain planned. M5.1 remains deferred.

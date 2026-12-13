@@ -20,6 +20,8 @@ AI4c.2's bounded multi-output Node Tap contract and verification are recorded
 in [AI4C2_COMPLETION.md](docs/AI4C2_COMPLETION.md).
 AI4c.3's Manifest-verified Stem Analysis and internal Q4.28 measurement
 contract are recorded in [AI4C3_COMPLETION.md](docs/AI4C3_COMPLETION.md).
+AI4d's integrated analysis-driven editing workflows and their limitations are
+recorded in [AI4D_COMPLETION.md](docs/AI4D_COMPLETION.md).
 
 License intent: MIT. Copyright holder/year must be confirmed before public release.
 
@@ -353,8 +355,10 @@ completion of the earlier H.3/M5.1 layer sequence. E0–E3d, DSP Suite
 Integration, E4, MP0–MP5, and AI0–AI3 are complete. AI4a adds standalone
 time-domain WAV analysis, AI4b.1 adds opt-in FFT/band-power analysis, and
 AI4b.2 adds spectral descriptors and bounded temporal summaries; AI4b.3 adds
-opt-in Loudness and True Peak analysis. AI4c.1 through AI4c.3 are complete;
-AI4d remains planned. E1 provides a
+opt-in Loudness and True Peak analysis. AI4c.1 through AI4c.3 add DAG Node Tap
+rendering and Manifest-linked Stem analysis. AI4d validates their use with
+semantic edits, repeatable Before/After comparisons, and safety checks. AI4 is
+complete for this bounded CLI workflow; AI5 and AI6 remain planned. E1 provides a
 deliberately narrow Project Format v1 reader and renderer. Start a project
 with the short commands:
 

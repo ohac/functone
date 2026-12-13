@@ -1,3 +1,4 @@
+use sha2::{Digest, Sha256};
 use std::{
     fs,
     path::PathBuf,
@@ -26,6 +27,141 @@ fn cli(cwd: &PathBuf, args: &[&str]) -> Output {
         .args(args)
         .output()
         .unwrap()
+}
+
+fn json_number(output: &str, key: &str) -> f64 {
+    let marker = format!("\"{key}\":");
+    let value = output
+        .split_once(&marker)
+        .unwrap_or_else(|| panic!("missing {marker} in {output}"))
+        .1
+        .split([',', '}'])
+        .next()
+        .unwrap();
+    value.parse().unwrap()
+}
+
+#[test]
+fn analysis_guided_local_amplitude_edit_preserves_timing_and_source() {
+    let cwd = dir();
+    let mut source = TEMPO.replacen("\"amplitude\": 0.25", "\"amplitude\": 0.8", 1);
+    source = source.replacen(
+        "\"output_channels\": { \"kind\": \"literal\", \"value\": 1 }",
+        "\"output_channels\": { \"kind\": \"literal\", \"value\": 2 }",
+        1,
+    );
+    fs::write(cwd.join("source.json"), &source).unwrap();
+    let source_bytes = fs::read(cwd.join("source.json")).unwrap();
+    let source_hash = format!("{:x}", Sha256::digest(&source_bytes));
+    let request = format!(
+        r#"{{"edit_version":1,"input_sha256":"{source_hash}","operations":[{{"action":"scale_note_amplitude","selection":{{"sequence_id":"melody","note_ids":["c4"]}},"factor":0.3125}}]}}"#
+    );
+    fs::write(cwd.join("edit.json"), request).unwrap();
+
+    let before_render = cli(
+        &cwd,
+        &["render", "source.json", "--json", "-o", "before.wav"],
+    );
+    assert!(
+        before_render.status.success(),
+        "{}",
+        String::from_utf8_lossy(&before_render.stderr)
+    );
+    let before_analysis = cli(
+        &cwd,
+        &["analyze", "before.wav", "--range", "0s:0.5s", "--json"],
+    );
+    assert!(
+        before_analysis.status.success(),
+        "{}",
+        String::from_utf8_lossy(&before_analysis.stderr)
+    );
+    let before_json = String::from_utf8(before_analysis.stdout).unwrap();
+    let before_peak = json_number(&before_json, "peak");
+
+    let dry = cli(
+        &cwd,
+        &[
+            "project",
+            "edit",
+            "source.json",
+            "--edits",
+            "edit.json",
+            "--output",
+            "candidate.json",
+            "--dry-run",
+            "--json",
+        ],
+    );
+    assert!(
+        dry.status.success(),
+        "{}",
+        String::from_utf8_lossy(&dry.stdout)
+    );
+    let dry_report = String::from_utf8(dry.stdout).unwrap();
+    assert!(dry_report.contains("\"dry_run\":true"));
+    assert!(dry_report.contains("\"saved\":false"));
+    assert!(!cwd.join("candidate.json").exists());
+
+    let saved = cli(
+        &cwd,
+        &[
+            "project",
+            "edit",
+            "source.json",
+            "--edits",
+            "edit.json",
+            "--output",
+            "candidate.json",
+            "--json",
+        ],
+    );
+    assert!(
+        saved.status.success(),
+        "{}",
+        String::from_utf8_lossy(&saved.stdout)
+    );
+    assert!(String::from_utf8_lossy(&saved.stdout).contains("\"saved\":true"));
+    assert_eq!(fs::read(cwd.join("source.json")).unwrap(), source_bytes);
+
+    let validate = cli(&cwd, &["validate", "candidate.json", "--json"]);
+    assert!(
+        validate.status.success(),
+        "{}",
+        String::from_utf8_lossy(&validate.stdout)
+    );
+    let after_render = cli(
+        &cwd,
+        &["render", "candidate.json", "--json", "-o", "after.wav"],
+    );
+    assert!(
+        after_render.status.success(),
+        "{}",
+        String::from_utf8_lossy(&after_render.stderr)
+    );
+    let after_analysis = cli(
+        &cwd,
+        &["analyze", "after.wav", "--range", "0s:0.5s", "--json"],
+    );
+    assert!(
+        after_analysis.status.success(),
+        "{}",
+        String::from_utf8_lossy(&after_analysis.stderr)
+    );
+    let after_json = String::from_utf8(after_analysis.stdout).unwrap();
+    let after_peak = json_number(&after_json, "peak");
+    assert!((after_peak / before_peak - 0.3125).abs() < 0.00001);
+    assert!(before_json.contains("\"start_frame\":0"));
+    assert!(after_json.contains("\"start_frame\":0"));
+    assert!(after_json.contains("\"frame_count\":24000"));
+    assert_eq!(
+        fs::read_to_string(cwd.join("candidate.json"))
+            .unwrap()
+            .matches("\"amplitude\": 0.25")
+            .count(),
+        4
+    );
+    fs::remove_dir_all(cwd).unwrap();
 }
 
 #[test]

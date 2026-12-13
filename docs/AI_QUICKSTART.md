@@ -316,7 +316,22 @@ Operation/Preset Discovery record, and do not invent a Pointer.
   FFT resource bounds, test results and baseline measurements.
 - [`AI4C1_COMPLETION.md`](AI4C1_COMPLETION.md): DAG Node Output selection,
   dependency semantics, resource handling, and render verification.
+- [`AI4D_COMPLETION.md`](AI4D_COMPLETION.md): reproducible analysis-guided
+  editing trials, before/after measurements, and limitations.
 
 The short [song-repository AGENTS.md example](AI_SONG_REPO_AGENTS.example.md)
 is for a music project repository. It is not the development instructions for
 the Functone engine.
+
+## Analysis-guided editing
+
+State a production objective and an observable hypothesis before editing.
+Render and measure a baseline, then narrow to relevant Stems and time ranges.
+Use Timeline and References to check the authored Definition and all users;
+compare only reports with matching domain and analysis settings. For supported
+Note changes, use `input_sha256`, dry-run, and a new Project path. Validate,
+render, and repeat the same measurements after editing. A changed measurement
+can support or reject the stated objective, but does not prove musical quality
+or identify a cause by itself. Record `accept`, `reject`, `inconclusive`, or
+`no_edit_required`. See [`AI_WORKFLOW.md`](AI_WORKFLOW.md) and
+[`AI4D_COMPLETION.md`](AI4D_COMPLETION.md).

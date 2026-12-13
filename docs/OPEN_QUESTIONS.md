@@ -12,9 +12,10 @@ are complete. AI0, AI1a Operation/Preset Discovery, and AI1b Project Format
 Discovery are complete. AI1c Authoring Integration and AI2a–AI2c are complete.
 AI3a Project Structure Inspection, AI3b Musical Timeline Inspection, AI3c
 Semantic Project Editing, and AI3d Editing Integration are complete. AI4a
-Time-domain WAV Analysis and AI4b.1–AI4b.3 analysis are complete. AI4c.1
-DAG Node Output Render, AI4c.2 multi-output Node Tap rendering, and AI4c.3
-Stem Manifest Analysis are complete. AI4d and AI5–AI6 remain future work.
+Time-domain WAV Analysis, AI4b.1–AI4b.3 analysis, AI4c.1 DAG Node Output
+Render, AI4c.2 multi-output Node Tap rendering, AI4c.3 Stem Manifest Analysis,
+and AI4d Analysis-driven Editing are complete. AI5–AI6 remain future work.
+See [`AI4D_COMPLETION.md`](AI4D_COMPLETION.md).
 Completion of
 H.3g/H.3/M5.1 is not a gate. The older
 H/M5 questions below are retained as deferred design and implementation work,
@@ -25,7 +26,7 @@ remains Open. H.3g, H.3 and M5.1 remain incomplete.
 AI4c.3 intentionally rejects internal Q4.28 Loudness and True Peak until the
 meter contract is validated for values outside the PCM amplitude range. The
 existing decoded PCM measurement path remains supported. AI4b.3's formal EBU
-Test Set conformance work is still open. AI4d is not required for either item.
+Test Set conformance work is still open and is not an AI4d blocker.
 
 AI0 baseline findings and AI1a follow-up:
 - `operations list --json` exposes 19 Early CLI operations. `operations info
@@ -81,14 +82,19 @@ AI0 baseline findings and AI1a follow-up:
   are in [`examples/ai3_trials`](../examples/ai3_trials/README.md). AI3 is
   complete for the current Early CLI subset; Repeat splitting and nested
   shared-parent detachment remain future candidates, not AI4 gates.
-- Current stats are whole-file only; region analysis/stems are AI4.
+- At AI1c trial time, stats were whole-file only; region analysis and Stem
+  workflows were delivered later in AI4a–AI4c and integration-tested in AI4d.
 - Preview Range is useful and faster in the small trial, but resets composition
   Effect history at the range boundary; the trial's single run was 0.52 s for
   a 4 s excerpt and 3.83 s for a 32.54 s full render, including launcher
   overhead. Voice caching, persistent cache and broader range efficiency are
   AI5; these timings are not a performance comparison.
-- There is no manifest/artifact lifecycle or AI adapter; these are AI6.
-  The current project-to-WAV workflow is already usable for short compositions.
+- A broader AI adapter and project-delivery lifecycle remain AI6 work. AI4c
+  already provides bounded Render and Analysis Manifests for Node Tap workflows;
+  this does not supply a general project/artifact lifecycle or adapter.
+- AI4d confirms a manual analysis-to-edit loop, but has no dedicated comparison
+  CLI. The completion record documents reproducible command-level comparisons;
+  this remains an efficiency opportunity rather than a blocker.
 
 AI1c Discovery-driven authoring trial:
 - `examples/ai1c_trials/frequency_of_blue.json` is a new 16-bar jazz-funk
@@ -110,8 +116,9 @@ AI1c Discovery-driven authoring trial:
   not establish semantic correctness from Schema conformance alone.
 - The trial used the current agent with limited sources, not an independent
   AI session, and did not include audio playback. Recorded one-run timings are
-  not performance evidence. Region analysis, Cache and artifact manifests
-  remain AI4, AI5 and AI6 work respectively.
+  not performance evidence. Region analysis and Stem artifacts were later
+  delivered in AI4; Cache remains AI5 and broader delivery/integration remains
+  AI6 work.
 
 Early CLI choices to revisit only when feature use requires them:
 - The bounded `EarlyGraphProject` projection versus a complete Project Root

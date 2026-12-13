@@ -2232,3 +2232,25 @@
 - Keep WAV-local analysis positions and add explicit Node-local frame mapping
   from the Render Manifest range. Effects and tails do not establish causal
   Note timing. Stem measurements describe Node Taps, not Mix Contribution.
+
+## AI4d — analysis-guided editing remains an explicit authoring decision
+
+- Compose existing inspection, timeline, reference, render, analysis, and
+  semantic edit commands. Do not add a Production rule engine that judges
+  musical quality or automatically chooses Gain, EQ, compression, or
+  normalization from measurements.
+- Require the authoring actor to state objective and hypothesis, compare
+  matching signal domains and analysis settings, inspect shared Definitions,
+  and record a decision (`accept`, `reject`, `inconclusive`, or
+  `no_edit_required`). A measurement is evidence about a signal, not proof of
+  a musical cause or quality.
+- Keep edits reproducible and non-destructive: use Project SHA-256
+  preconditions, dry-run, a new Project path, validation, then repeat the same
+  render/analysis settings. Use managed JSON edits only for uncovered
+  parameters whose source paths and before/after values are auditable.
+- Do not infer additive contribution from arbitrary Node Tap spectra or
+  loudness. Keep WAV-local and Node-local frames separate and map only with
+  Stem Manifest provenance. Preview coordinates are not automatically mapped.
+- AI4d added an integration test and guidance/records only; no new DSP or
+  Production comparison interface. AI4 is complete for this bounded workflow;
+  AI5 and AI6 remain planned, and M5.1 remains deferred.

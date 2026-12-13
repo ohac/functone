@@ -97,6 +97,35 @@ When validation succeeds, check remaining Resource headroom before rendering.
 
 ## 4. Iterate on sound safely
 
+For analysis-guided editing, write down the objective and hypothesis first,
+then keep evidence, inference, and the requested change distinct. Begin with
+the same Graph Output or Node Tap and the same sample rate, channel layout,
+PCM encoding, range, analysis domain, FFT settings, and meter options on both
+passes. Use the Stem Comparison Summary for triage; inspect detailed reports
+only for relevant Stems and intervals. Analysis describes a signal, not its
+musical quality or the cause of a measured feature.
+
+Before a semantic edit, use `project inspect`, `project references`, and, for
+performance-time questions, `project timeline`. Confirm whether the target is
+a shared Definition or a particular Occurrence. Do not broaden an unsupported
+Occurrence request into an edit of the shared Definition. Build a v1 Edit
+Request with `input_sha256`, run `project edit --dry-run`, and save to a new
+Project path. Validate and render the candidate, then repeat the baseline
+measurements with identical settings. Compare linear amplitude, dBFS, Power,
+Power Ratio, and LUFS in their own units; keep undefined values undefined.
+
+For arbitrary Graph Parameter changes not covered by Semantic Edit, use a
+managed JSON transformation only when the target path and before/after values
+can be recorded and the complete candidate can be validated. Never modify the
+baseline Project, source assets, Render Manifest, or analysis artifacts.
+
+Record each iteration as `objective`, `hypothesis`, `evidence`, `edit`,
+`before`, `after`, `comparison`, `decision`, and `limitations`. Choose
+`accept`, `reject`, `inconclusive`, or `no_edit_required`; a failed hypothesis
+is a useful outcome. Do not equate a numeric target with an artistic judgment.
+The end-to-end cases and concrete measurements are in
+[`AI4D_COMPLETION.md`](AI4D_COMPLETION.md).
+
 Render a first full pass with `functone render --stats --json` for the
 structured report, or `functone render --stats` for the existing human output.
 The report and
