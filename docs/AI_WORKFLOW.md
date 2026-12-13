@@ -124,11 +124,15 @@ resolution/coverage tradeoff, and use `--spectrum-bins` only when individual
 bins are necessary. Bin spacing (`sample_rate / FFT size`) is not the same
 as actual frequency resolution. Bin Power is neither PSD nor loudness;
 spectral peaks are not notes or fundamental-frequency estimates. `--window`
-creates time-domain statistics only and does not create a temporal Spectrum.
-AI4b.1 returns an average over the selected Range; per-window Spectrum is
-future work. Keep Sample Rate, channels, range, FFT size and Hop aligned when
-comparing. Do not infer artistic quality or a required mix correction from
-band ratios alone.
+creates time-domain statistics only; `--spectral-window` separately groups
+FFT windows into temporal intervals. Start with coarse intervals such as 1s,
+then narrow the `--range` and interval only where needed. Intervals are
+assigned by FFT-window center, and their observed coverage may cross interval
+boundaries. Spectral Features come from average Power, while Spectral Flux is
+the normalized-power Total Variation between adjacent windows; Flux is not
+onset detection. Keep Sample Rate, channels, range, FFT size and Hop aligned
+when comparing. Do not infer artistic quality or a required mix correction
+from these measurements alone.
 
 Edit a small number of notes, levels, pan positions or effect parameters at a
 time. Use `functone render --range START:END --preview -o preview.wav` for a

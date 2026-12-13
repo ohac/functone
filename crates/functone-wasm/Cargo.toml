@@ -16,3 +16,4 @@ path = "src/bin/wasm_smoke.rs"
 functone-core = { path = "../functone-core" }
 functone-dsp = { path = "../functone-dsp" }
 functone-seq = { path = "../functone-seq" }
+functone-analysis = { path = "../functone-analysis", default-features = false, features = ["time-domain", "spectral"] }

@@ -1,7 +1,9 @@
 use functone_analysis::spectral::{
-    ChannelSpectrum, DEFAULT_FFT_SIZE, DEFAULT_PEAK_COUNT, MAX_FFT_SIZE, MAX_PEAK_COUNT,
-    MIN_FFT_SIZE, SpectralAnalysis, SpectralError, SpectralOptions, SpectralPeak, analyze_spectral,
-    estimate_spectral_work,
+    BandPower, ChannelSpectrum, DEFAULT_FFT_SIZE, DEFAULT_PEAK_COUNT, MAX_FFT_SIZE, MAX_PEAK_COUNT,
+    MIN_FFT_SIZE, SpectralAnalysis, SpectralError, SpectralExtras, SpectralFeatureAnalysis,
+    SpectralFeatures, SpectralFluxSummary, SpectralOptions, SpectralPeak, TemporalChannelSpectrum,
+    TemporalDetail, TemporalSpectrumAnalysis, TemporalSpectrumRow, analyze_spectral_extended,
+    estimate_spectral_work, estimate_temporal_report,
 };
 use functone_analysis::time_domain::{
     AnalysisWindow, AudioStatistics, SignalStatistics, SilenceRegion, TimeDomainAnalysis,
@@ -32,6 +34,9 @@ struct Options {
     fft_hop: Option<usize>,
     spectral_peaks: Option<usize>,
     spectrum_bins: bool,
+    spectral_features: bool,
+    spectral_window: Option<String>,
+    spectral_detail: TemporalDetail,
 }
 
 #[derive(Debug)]
@@ -100,7 +105,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
 
 fn print_help() {
     println!(
-        "Analyze a PCM16/PCM24 WAV without modifying it.\nUsage: functone analyze FILE [--range START:END] [--window LENGTH] [--silence-threshold-dbfs DB] [--min-silence-duration LENGTH] [--spectral [--fft-size N] [--fft-hop N] [--spectral-peaks N] [--spectrum-bins]] [--json]\nRange endpoints and lengths use decimal seconds (`1s`, `0.1s`) or integer frames (`48000f`). Ranges are half-open, use ties-to-even frame conversion, and must be inside the WAV. Time-domain windows are contiguous, non-overlapping, and the last may be shorter. Spectral analysis uses a periodic Hann window, one-sided bin power, defaults to FFT size 4096 and half-size hop, and is computed only when --spectral is specified."
+        "Analyze a PCM16/PCM24 WAV without modifying it.\nUsage: functone analyze FILE [--range START:END] [--window LENGTH] [--silence-threshold-dbfs DB] [--min-silence-duration LENGTH] [--spectral [--fft-size N] [--fft-hop N] [--spectral-peaks N] [--spectrum-bins] [--spectral-features] [--spectral-window LENGTH [--spectral-detail compact|detailed]]] [--json]\nRange endpoints and lengths use decimal seconds (`1s`, `0.1s`) or integer frames (`48000f`). Ranges are half-open, use ties-to-even frame conversion, and must be inside the WAV. Time-domain --window and spectral --spectral-window are independent. Temporal Spectrum uses the same periodic-Hann FFT windows and one-sided bin power as --spectral."
     );
 }
 
@@ -122,6 +127,9 @@ fn parse_options(args: &[String]) -> Result<Options, Failure> {
     let mut fft_hop = None;
     let mut spectral_peaks = None;
     let mut spectrum_bins = false;
+    let mut spectral_features = false;
+    let mut spectral_window = None;
+    let mut spectral_detail = None;
     let mut i = 1;
     while i < args.len() {
         match args[i].as_str() {
@@ -243,6 +251,46 @@ fn parse_options(args: &[String]) -> Result<Options, Failure> {
                 spectrum_bins = true;
                 i += 1;
             }
+            "--spectral-features" => {
+                if spectral_features {
+                    return Err(Failure::new(
+                        "analysis_invalid_arguments",
+                        "--spectral-features may only be specified once",
+                    ));
+                }
+                spectral_features = true;
+                i += 1;
+            }
+            "--spectral-window" => {
+                let value = option_value(args, i, "--spectral-window")?;
+                if spectral_window.replace(value.to_owned()).is_some() {
+                    return Err(Failure::new(
+                        "analysis_invalid_arguments",
+                        "--spectral-window may only be specified once",
+                    ));
+                }
+                i += 2;
+            }
+            "--spectral-detail" => {
+                let value = option_value(args, i, "--spectral-detail")?;
+                let detail = match value {
+                    "compact" => TemporalDetail::Compact,
+                    "detailed" => TemporalDetail::Detailed,
+                    _ => {
+                        return Err(Failure::new(
+                            "analysis_invalid_spectral_detail",
+                            "spectral detail must be `compact` or `detailed`",
+                        ));
+                    }
+                };
+                if spectral_detail.replace(detail).is_some() {
+                    return Err(Failure::new(
+                        "analysis_invalid_arguments",
+                        "--spectral-detail may only be specified once",
+                    ));
+                }
+                i += 2;
+            }
             option if option.starts_with('-') => {
                 return Err(Failure::new(
                     "analysis_invalid_arguments",
@@ -266,12 +314,24 @@ fn parse_options(args: &[String]) -> Result<Options, Failure> {
             "analyze requires a WAV input path",
         )
     })?;
+    let spectral_extras_requested = spectral_features || spectral_window.is_some();
     if !spectral
-        && (fft_size.is_some() || fft_hop.is_some() || spectral_peaks.is_some() || spectrum_bins)
+        && (fft_size.is_some()
+            || fft_hop.is_some()
+            || spectral_peaks.is_some()
+            || spectrum_bins
+            || spectral_extras_requested
+            || spectral_detail.is_some())
     {
         return Err(Failure::new(
             "analysis_spectral_option_requires_spectral",
             "FFT options require --spectral",
+        ));
+    }
+    if spectral_detail.is_some() && spectral_window.is_none() {
+        return Err(Failure::new(
+            "analysis_spectral_detail_requires_window",
+            "--spectral-detail requires --spectral-window",
         ));
     }
     if fft_size.is_some_and(|size| {
@@ -313,6 +373,9 @@ fn parse_options(args: &[String]) -> Result<Options, Failure> {
         fft_hop,
         spectral_peaks,
         spectrum_bins,
+        spectral_features,
+        spectral_window,
+        spectral_detail: spectral_detail.unwrap_or(TemporalDetail::Compact),
     })
 }
 
@@ -457,14 +520,45 @@ fn analyze_file(options: Options) -> Result<String, Failure> {
             include_bins: options.spectrum_bins,
         }
     });
+    let spectral_window_frames = options
+        .spectral_window
+        .as_deref()
+        .map(|value| {
+            let frames = crate::parse_range_endpoint(value, sample_rate_hz)
+                .map_err(|message| Failure::new("analysis_invalid_spectral_window", message))?;
+            if frames == 0 {
+                return Err(Failure::new(
+                    "analysis_invalid_spectral_window",
+                    "spectral interval must resolve to at least one frame",
+                ));
+            }
+            Ok(frames)
+        })
+        .transpose()?;
+    let spectral_extras = SpectralExtras {
+        include_features: options.spectral_features || spectral_window_frames.is_some(),
+        temporal_interval_frames: spectral_window_frames,
+        temporal_detail: options.spectral_detail,
+    };
     if let Some(spectral_options) = spectral_options {
-        estimate_spectral_work(
+        let spectral_estimate = estimate_spectral_work(
             range.end - range.start,
             sample_rate_hz,
             info.channels,
             spectral_options,
         )
         .map_err(spectral_failure)?;
+        if let Some(interval_frames) = spectral_window_frames {
+            estimate_temporal_report(
+                range.end - range.start,
+                info.channels,
+                interval_frames,
+                spectral_estimate.fft_window_count,
+                spectral_options.fft_size,
+                options.spectral_detail,
+            )
+            .map_err(spectral_failure)?;
+        }
     }
     let (minimum_frames, minimum_duration_text) = match options.minimum_duration.as_deref() {
         Some(value) => (
@@ -495,8 +589,14 @@ fn analyze_file(options: Options) -> Result<String, Failure> {
     .map_err(analysis_failure)?;
     let spectral_analysis = spectral_options
         .map(|spectral_options| {
-            analyze_spectral(&audio, range.clone(), sample_rate_hz, spectral_options)
-                .map_err(spectral_failure)
+            analyze_spectral_extended(
+                &audio,
+                range.clone(),
+                sample_rate_hz,
+                spectral_options,
+                spectral_extras,
+            )
+            .map_err(spectral_failure)
         })
         .transpose()?;
     let digest = format!("{:x}", Sha256::digest(&bytes));
@@ -652,6 +752,22 @@ fn spectral_failure(error: SpectralError) -> Failure {
         SpectralError::TooManyOutputBins { used, limit } => {
             Failure::resource("spectral_output_bins", used, limit)
         }
+        SpectralError::InvalidTemporalInterval => Failure::new(
+            "analysis_invalid_spectral_window",
+            "spectral interval must resolve to at least one frame",
+        ),
+        SpectralError::TooManyTemporalIntervals { used, limit } => {
+            Failure::resource("spectral_temporal_intervals", used, limit)
+        }
+        SpectralError::TooManyTemporalChannelRecords { used, limit } => {
+            Failure::resource("spectral_temporal_channel_records", used, limit)
+        }
+        SpectralError::TooManyTemporalNumericCells { used, limit } => {
+            Failure::resource("spectral_temporal_numeric_cells", used, limit)
+        }
+        SpectralError::TooMuchTemporalWork { used, limit } => {
+            Failure::resource("spectral_temporal_summary_work_estimate", used, limit)
+        }
         SpectralError::ArithmeticOverflow => Failure::new(
             "analysis_resource_overflow",
             "spectral analysis dimensions overflow",
@@ -726,7 +842,7 @@ fn audio_statistics_json(stats: &AudioStatistics) -> String {
 
 fn spectral_json(spectrum: &SpectralAnalysis, sample_rate: u32) -> String {
     let total_dbfs = power_dbfs(spectrum.total_power);
-    let output = format!(
+    let mut output = format!(
         "{{\"method\":{{\"spectral_method_version\":1,\"fft_size\":{},\"hop_frames\":{},\"window_function\":\"periodic_hann w[n]=0.5-0.5*cos(2*pi*n/M), M=FFT size or observed length for a short range\",\"bin_spacing_hz\":{},\"sample_rate_hz\":{},\"bin_frequency_hz_formula\":\"bin_index * sample_rate_hz / fft_size\",\"spectrum_type\":\"one_sided_bin_power\",\"normalization\":\"c[k]*abs(X[k])^2/(fft_size*sum(window^2)); c=1 at DC/Nyquist, 2 otherwise\",\"detrend\":false,\"dc_removal\":false,\"aggregation\":\"linear power arithmetic mean across FFT windows; channel spectra arithmetic mean for overall\",\"sample_domain\":\"decoded_q4_28\",\"frequency_identification_note\":\"bin spacing is not a guarantee of frequency resolution\",\"fft_window_count\":{},\"work_estimate\":{},\"work_estimate_definition\":\"channel_count * fft_window_count * fft_size * log2(fft_size)\"}},\"coverage\":{{\"range_start_frame\":{},\"range_end_frame\":{},\"fft_window_count\":{},\"observed_frames\":{},\"coverage_start_frame\":{},\"coverage_end_frame\":{},\"uncovered_tail_frames\":{},\"padding_applied\":{},\"padding_frames\":{},\"short_range_window\":{}}},\"summary\":{{\"total_power\":{},\"total_power_dbfs\":{},\"bands\":{},\"dominant_peaks\":{}{} }},\"channels\":[{}]}}",
         spectrum.fft_size,
         spectrum.hop_frames,
@@ -772,7 +888,224 @@ fn spectral_json(spectrum: &SpectralAnalysis, sample_rate: u32) -> String {
             .collect::<Vec<_>>()
             .join(","),
     );
+    let mut appended = false;
+    if let Some(features) = &spectrum.features {
+        output.pop();
+        output.push_str(",\"features\":");
+        output.push_str(&spectral_features_json(features));
+        appended = true;
+    }
+    if let Some(temporal) = &spectrum.temporal {
+        output.push_str(",\"temporal\":");
+        output.push_str(&temporal_spectrum_json(temporal, sample_rate));
+        appended = true;
+    }
+    if appended {
+        output.push('}');
+    }
     output
+}
+
+fn spectral_features_json(features: &SpectralFeatureAnalysis) -> String {
+    format!(
+        "{{\"method_version\":1,\"method\":{{\"weighting\":\"one_sided_bin_power\",\"feature_source\":\"average_spectrum; not an average of per-window features\",\"bins\":\"all bins including DC and Nyquist\",\"centroid\":\"sum(f*power)/sum(power), Hz\",\"bandwidth\":\"power-weighted population standard deviation around centroid, Hz\",\"rolloff_fractions\":[0.85,0.95],\"rolloff_interpolation\":\"none; first bin center meeting cumulative threshold\",\"flatness\":\"geometric_mean(bin_power)/arithmetic_mean(bin_power); any exact zero with positive total yields zero; all-zero or undefined yields null\",\"flux_method\":\"normalized_power_total_variation\",\"flux_definition\":\"0.5*sum(abs(q_current-q_previous)); q=bin_power/total_power\",\"flux_position\":\"center frame of the later FFT window: start+floor(observed_frames/2)\",\"zero_power_flux\":\"undefined; adjacent transition is counted undefined and is not skipped\",\"first_window_flux\":\"no transition; excluded from transition counts\"}},\"summary\":{{{},\"flux\":{}}},\"channels\":[{}]}}",
+        features_values_json(&features.summary),
+        flux_json(&features.flux),
+        features
+            .channels
+            .iter()
+            .zip(&features.channel_flux)
+            .enumerate()
+            .map(|(channel, (values, flux))| {
+                format!(
+                    "{{\"channel\":{channel},{},\"flux\":{}}}",
+                    features_values_json(values),
+                    flux_json(flux),
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(","),
+    )
+}
+
+fn features_values_json(features: &SpectralFeatures) -> String {
+    format!(
+        "\"centroid_hz\":{},\"bandwidth_hz\":{},\"rolloff_85_hz\":{},\"rolloff_95_hz\":{},\"flatness\":{}",
+        json_optional(features.centroid_hz),
+        json_optional(features.bandwidth_hz),
+        json_optional(features.rolloff_85_hz),
+        json_optional(features.rolloff_95_hz),
+        json_optional(features.flatness),
+    )
+}
+
+fn flux_json(flux: &SpectralFluxSummary) -> String {
+    format!(
+        "{{\"valid_transition_count\":{},\"undefined_transition_count\":{},\"mean\":{},\"maximum\":{},\"maximum_frame\":{}}}",
+        flux.valid_transition_count,
+        flux.undefined_transition_count,
+        json_optional(flux.mean),
+        json_optional(flux.maximum),
+        json_option(flux.maximum_frame),
+    )
+}
+
+fn temporal_spectrum_json(temporal: &TemporalSpectrumAnalysis, sample_rate: u32) -> String {
+    let detail = match temporal.detail {
+        TemporalDetail::Compact => "compact",
+        TemporalDetail::Detailed => "detailed",
+    };
+    let columns = temporal_columns();
+    let rows = match temporal.detail {
+        TemporalDetail::Compact => temporal
+            .rows
+            .iter()
+            .map(compact_temporal_row_json)
+            .collect::<Vec<_>>()
+            .join(","),
+        TemporalDetail::Detailed => temporal
+            .rows
+            .iter()
+            .map(detailed_temporal_row_json)
+            .collect::<Vec<_>>()
+            .join(","),
+    };
+    format!(
+        "{{\"method_version\":1,\"method\":{{\"interval_frames\":{},\"interval_seconds\":{},\"assignment\":\"FFT window center belongs to half-open temporal interval\",\"window_center_frame\":\"observed_start+floor(observed_frame_count/2); zero-padding excluded\",\"coverage\":\"hull of observed sample ranges assigned to interval; may cross interval boundaries; null when no FFT window\",\"feature_aggregation\":\"linear per-bin power mean of assigned FFT windows, then features computed from that interval spectrum\",\"flux_method\":\"normalized_power_total_variation\",\"flux_transitions\":\"assigned by later FFT window center; history continues across interval boundaries; zero-power adjacent windows are undefined without skipping\",\"summary_work_estimate\":{},\"summary_work_estimate_definition\":\"min(interval_count, fft_window_count) * output_record_count * bin_count * 16 estimated bin passes; excludes FFT and per-window Flux\",\"band_order\":[\"below_20hz\",\"sub_bass\",\"bass\",\"low_mid\",\"mid\",\"upper_mid\",\"presence\",\"brilliance\",\"above_20khz\"]}},\"detail\":{},\"columns\":{},\"rows\":[{}]}}",
+        temporal.interval_frames,
+        json_number(temporal.interval_frames as f64 / f64::from(sample_rate)),
+        temporal.summary_work_estimate,
+        crate::json_string(detail),
+        if temporal.detail == TemporalDetail::Compact {
+            format!(
+                "[{}]",
+                columns
+                    .iter()
+                    .map(|column| crate::json_string(column))
+                    .collect::<Vec<_>>()
+                    .join(",")
+            )
+        } else {
+            "[]".to_owned()
+        },
+        rows,
+    )
+}
+
+fn temporal_columns() -> Vec<String> {
+    let mut columns = [
+        "start_frame",
+        "end_frame",
+        "fft_window_count",
+        "observed_start_frame",
+        "observed_end_frame",
+        "total_power",
+    ]
+    .into_iter()
+    .map(str::to_owned)
+    .collect::<Vec<_>>();
+    for band in [
+        "below_20hz",
+        "sub_bass",
+        "bass",
+        "low_mid",
+        "mid",
+        "upper_mid",
+        "presence",
+        "brilliance",
+        "above_20khz",
+    ] {
+        columns.push(format!("band.{band}.power"));
+        columns.push(format!("band.{band}.power_ratio"));
+    }
+    columns.extend(
+        [
+            "centroid_hz",
+            "bandwidth_hz",
+            "rolloff_85_hz",
+            "rolloff_95_hz",
+            "flatness",
+            "flux.valid_transition_count",
+            "flux.undefined_transition_count",
+            "flux.mean",
+            "flux.maximum",
+            "flux.maximum_frame",
+        ]
+        .into_iter()
+        .map(str::to_owned),
+    );
+    columns
+}
+
+fn compact_temporal_row_json(row: &TemporalSpectrumRow) -> String {
+    let mut values = vec![
+        row.start_frame.to_string(),
+        row.end_frame.to_string(),
+        row.fft_window_count.to_string(),
+        json_option(row.observed_start_frame),
+        json_option(row.observed_end_frame),
+        json_optional(row.total_power),
+    ];
+    for band in &row.bands {
+        values.push(json_optional(band.power));
+        values.push(json_optional(band.power_ratio));
+    }
+    values.extend([
+        json_optional(row.features.centroid_hz),
+        json_optional(row.features.bandwidth_hz),
+        json_optional(row.features.rolloff_85_hz),
+        json_optional(row.features.rolloff_95_hz),
+        json_optional(row.features.flatness),
+        row.flux.valid_transition_count.to_string(),
+        row.flux.undefined_transition_count.to_string(),
+        json_optional(row.flux.mean),
+        json_optional(row.flux.maximum),
+        json_option(row.flux.maximum_frame),
+    ]);
+    format!("[{}]", values.join(","))
+}
+
+fn detailed_temporal_row_json(row: &TemporalSpectrumRow) -> String {
+    format!(
+        "{{\"start_frame\":{},\"end_frame\":{},\"fft_window_count\":{},\"observed_start_frame\":{},\"observed_end_frame\":{},\"overall\":{},\"channels\":[{}]}}",
+        row.start_frame,
+        row.end_frame,
+        row.fft_window_count,
+        json_option(row.observed_start_frame),
+        json_option(row.observed_end_frame),
+        temporal_summary_json(row.total_power, &row.bands, &row.features, &row.flux),
+        row.channels
+            .iter()
+            .map(temporal_channel_json)
+            .collect::<Vec<_>>()
+            .join(","),
+    )
+}
+
+fn temporal_summary_json(
+    total_power: Option<f64>,
+    bands: &[BandPower],
+    features: &SpectralFeatures,
+    flux: &SpectralFluxSummary,
+) -> String {
+    format!(
+        "{{\"total_power\":{},\"bands\":{},\"features\":{{{}}},\"flux\":{}}}",
+        json_optional(total_power),
+        bands_json(bands),
+        features_values_json(features),
+        flux_json(flux),
+    )
+}
+
+fn temporal_channel_json(channel: &TemporalChannelSpectrum) -> String {
+    format!(
+        "{{\"channel\":{},\"total_power\":{},\"bands\":{},\"features\":{{{}}},\"flux\":{}}}",
+        channel.channel,
+        json_optional(channel.total_power),
+        bands_json(&channel.bands),
+        features_values_json(&channel.features),
+        flux_json(&channel.flux),
+    )
 }
 
 fn channel_spectrum_json(channel: &ChannelSpectrum, include_bins: bool) -> String {

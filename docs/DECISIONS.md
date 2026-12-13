@@ -1288,8 +1288,40 @@
   plateau. Bin spacing is reported but is not asserted to equal frequency
   resolution. Peaks are not pitch recognition, and band ratios are not
   loudness or mix judgments.
-- AI4b.1 does not implement temporal Spectrum, spectral descriptors,
-  loudness/True Peak or Stems. Those remain separate roadmap stages.
+- AI4b.1 did not implement temporal Spectrum or spectral descriptors; these
+  were added in AI4b.2. Loudness/True Peak and Stems remain separate roadmap
+  stages.
+
+## AI4b.2 — Spectral Features and Temporal Spectrum
+
+- Derive centroid, bandwidth, rolloff and flatness from the average linear
+  one-sided bin-Power spectrum. Do not average per-FFT-window feature values.
+- Define Flux as normalized-power Total Variation between adjacent windows;
+  transitions involving a zero-power window are undefined and are not skipped.
+  The combined Flux uses the channel-mean spectrum, rather than averaging
+  channel Flux values.
+- Assign FFT windows to non-overlapping temporal intervals by the center of
+  observed samples; keep coverage as the hull of the assigned observed sample
+  ranges. This is a summary grouping, not strict interval clipping; use
+  `--range` to keep all observed samples inside a requested selection.
+- Calculate full-range features, interval summaries and Flux in the existing
+  FFT pass. Hold only per-window scratch and the previous spectrum for Flux;
+  do not retain every window's bins.
+- Keep Analysis Report v1 and AI4b.1 Spectrum fields stable. Append
+  `features` and `temporal` only when explicitly requested. Compact temporal
+  reports are positional rows with a shared column list; detailed reports add
+  per-channel values.
+- Bound interval count to 4,096, detailed channel records to 32,768 and
+  conservative temporal numeric cells to 262,144. Reject over-limit requests
+  before FFT execution instead of coarsening intervals or dropping channels.
+- Bound measured per-interval bin-summary scans separately at 250,000,000
+  estimated bin passes, using the upper bound
+  `min(interval_count, fft_window_count) * output_record_count * bin_count * 16`.
+  The AI4b.1 FFT work proxy does not claim to account for every summary or
+  Flux operation; both estimates are proxies rather than memory counts.
+- Feature and Flux floating-point values are reproducible within the same
+  binary/environment but are not promised byte-identical across FFT backends
+  or platforms. Integer range and interval assignments remain exact.
 
 ## M5.1 — Sequence Renderer and Voice Graph integration
 

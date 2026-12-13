@@ -185,14 +185,29 @@ functone analyze new-project.wav --spectral --spectrum-bins --json
 ```
 
 The default FFT size/hop is 4096/2048. The report gives one-sided bin power,
-fixed-band summaries and bin-centered local peaks. `--window` remains the
-time-domain envelope option; AI4b.1 does not provide per-window spectra.
+fixed-band summaries and bin-centered local peaks. Add `--spectral-features`
+for Power-weighted centroid, bandwidth, rolloff and flatness; add
+`--spectral-window 1s` for interval summaries and normalized-power Flux:
+
+```sh
+functone analyze new-project.wav --spectral --spectral-features --json
+functone analyze new-project.wav --spectral --spectral-window 1s --json
+functone analyze new-project.wav --range 8s:12s --spectral --spectral-window 0.1s --json
+```
+
+`--window` remains the time-domain envelope option and is independent of
+`--spectral-window`. Temporal FFT windows are assigned by their observed
+center; their sample coverage can cross interval boundaries. Use `--range`
+when samples must stay strictly within a region. Compact temporal output is
+the default; `--spectral-detail detailed` adds channel values. Flux compares
+adjacent normalized Power distributions and is not onset detection. Feature
+values describe an average spectrum, not an average of per-window features.
 Bin spacing is not guaranteed frequency resolution, peaks are not pitch
-detection, band power is not loudness, and zero padding does not add
-frequency information. Request all bins only when needed because the arrays
-increase output size. Compare files using the same Sample Rate, range, FFT
-size and Hop. See [`EARLY_CLI.md`](EARLY_CLI.md#ai4b1-fft-and-band-energy)
-and [`AI4B1_COMPLETION.md`](AI4B1_COMPLETION.md).
+detection, band power is not loudness, and zero padding does not add frequency
+information. Request all bins only when needed because the arrays increase
+output size. Compare files using the same Sample Rate, range, FFT size and
+Hop. See [`EARLY_CLI.md`](EARLY_CLI.md#ai4b2-spectral-features-and-temporal-spectrum)
+and [`AI4B2_COMPLETION.md`](AI4B2_COMPLETION.md).
 
 Interpret the measurements narrowly: RMS is not LUFS, Sample Peak is not True
 Peak, and full-scale sample count is not a clipping count. Silence and stereo

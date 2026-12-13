@@ -166,8 +166,8 @@ Production code changed. AI2 is complete as an Early CLI self-correction
 workflow, not as a complete M5.1 Validator: generic string fallbacks and
 fail-fast validation remain known limits. AI3a Project Structure, AI3b Musical
 Timeline Inspection, AI3c Semantic Project Editing, and AI3d Editing
-Integration are complete; AI4a Time-domain WAV Analysis and AI4b.1 FFT & Band
-Energy are complete. AI4b.2–AI4d and AI5–AI6 remain future work.
+Integration are complete; AI4a Time-domain WAV Analysis and AI4b.1–AI4b.2
+Spectral Analysis are complete. AI4b.3–AI4d and AI5–AI6 remain future work.
 
 ## E1 usage
 
@@ -951,8 +951,8 @@ Resource use, hashes and one-run timings are recorded with the Project.
 AI2a–AI2c and AI2 are complete. AI3a Project Structure, AI3b Musical
 Timeline Inspection, AI3c Semantic Project Editing, AI3d Editing Integration,
 and AI3 are complete for the bounded Early CLI workflow. AI4a time-domain WAV
-analysis and AI4b.1 FFT/Band Energy are complete; AI4b.2–AI4d and AI5–AI6
-remain future work.
+analysis and AI4b.1–AI4b.2 spectral analysis are complete; AI4b.3–AI4d and
+AI5–AI6 remain future work.
 H.3g.8b.2 Step 3 remains unstarted, F-H3G8A-01 remains Open, and H.3g,
 H.3 and M5.1 remain incomplete.
 
@@ -1051,8 +1051,8 @@ versioned report in JSON mode. `project inspect` remains the Definition view;
 bounded performance-time view. None guarantees successful rendering.
 
 AI3a–AI3d and AI3 are complete for the bounded Early CLI workflow. AI4a
-time-domain WAV analysis and AI4b.1 FFT/Band Energy are complete; AI4b.2–AI4d
-and AI5–AI6 remain planned.
+time-domain WAV analysis and AI4b.1–AI4b.2 spectral analysis are complete;
+AI4b.3–AI4d and AI5–AI6 remain planned.
 H.3g.8b.2 Step 3 remains unstarted, F-H3G8A-01 remains Open, and H.3g,
 H.3, and M5.1 remain incomplete.
 
@@ -1144,6 +1144,56 @@ The estimate is a bounded work proxy, not a runtime or memory measurement.
 Limits fail instead of silently shrinking FFT size, reducing channels or
 truncating data. Full method and regression results are in
 [`AI4B1_COMPLETION.md`](AI4B1_COMPLETION.md).
+
+## AI4b.2 Spectral Features and Temporal Spectrum
+
+AI4b.2 extends the opt-in `spectral` section only when requested. It reuses
+AI4b.1's per-window FFT powers; it does not run a second FFT pass. Features
+come from the average linear-power spectrum across the selected range:
+Power-weighted centroid and bandwidth (Hz), 85%/95% rolloff (first bin center
+to reach the cumulative Power threshold, no interpolation), and flatness
+(geometric mean / arithmetic mean). DC and Nyquist are included. Zero Power
+or an undefined spectrum produces `null`; a positive spectrum containing an
+exact zero bin has flatness 0.
+
+```sh
+functone analyze mix.wav --spectral --spectral-features --json
+functone analyze mix.wav --spectral --spectral-window 1s --json
+functone analyze mix.wav --spectral --spectral-window 48000f --spectral-detail detailed --json
+functone analyze mix.wav --range 8s:12s --spectral --spectral-window 0.1s --json
+```
+
+`--spectral-window` partitions the selected half-open WAV range into
+non-overlapping intervals. It assigns each existing FFT window by the center
+of its observed samples (`start + floor(observed_frames/2)`); padding is not
+counted. The FFT window may cross interval boundaries, and interval coverage
+reports the hull of its observed samples. Use `--range` for strict bounds.
+The last interval can be shorter. An interval with no assigned FFT window is
+unmeasured (`null`), not zero. `--window` remains the separate time-domain
+envelope partition.
+
+The `temporal.detail` defaults to `compact`, with fixed column names and
+numeric rows. `detailed` reports object fields and per-channel measurements;
+common measured values have the same results. Spectral Flux is the
+normalized-power Total Variation distance between adjacent FFT-window power
+distributions. Its range is 0–1; a transition touching a zero-power window is
+undefined and is not skipped. Flux is not onset detection. Flux is grouped by
+the later window's center interval, without resetting history at interval
+boundaries.
+
+Temporal output is bounded to 4,096 intervals, 32,768 channel records, and
+262,144 conservative numeric cells. Measured-bin summary scans have a
+separate 250,000,000-unit estimate:
+`min(interval_count, fft_window_count) * output_record_count * bin_count * 16`
+estimated passes. Empty intervals do not incur the per-bin summary estimate.
+These are checked output/work proxies, not memory or instruction counts. The
+AI4b.1 FFT work estimate remains in force and does not count every Flux or
+summary operation. Limits reject requests rather than coarsening intervals,
+changing FFT settings, dropping channels or truncating rows. No interval bin
+arrays are returned. Feature values describe spectra; they do not identify
+pitch, instruments, brightness as perceived, or musical quality. Align Sample
+Rate, range, FFT size and Hop for comparisons. Full contracts and measurements
+are in [`AI4B2_COMPLETION.md`](AI4B2_COMPLETION.md).
 
 # AI3c Semantic Project Editing
 

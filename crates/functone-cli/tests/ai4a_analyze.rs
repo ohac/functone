@@ -110,6 +110,215 @@ fn analyze_spectral_is_opt_in_reports_power_bands_peaks_bins_and_is_repeatable()
 }
 
 #[test]
+fn spectral_features_and_temporal_spectrum_are_opt_in_and_detail_modes_agree() {
+    let cwd = dir();
+    let values: Vec<_> = (0..512)
+        .map(|index| {
+            let value = 0.4 * (2.0 * core::f64::consts::PI * 16.0 * index as f64 / 256.0).sin();
+            Sample::from_f64(value).unwrap().raw()
+        })
+        .collect();
+    save_wav_rate(&cwd.join("tone.wav"), vec![values], PcmFormat::Pcm24, 4_096);
+    let before = fs::read(cwd.join("tone.wav")).unwrap();
+
+    let base = cli(
+        &cwd,
+        &[
+            "analyze",
+            "tone.wav",
+            "--spectral",
+            "--fft-size",
+            "256",
+            "--fft-hop",
+            "128",
+            "--json",
+        ],
+    );
+    assert!(
+        base.status.success(),
+        "{}",
+        String::from_utf8_lossy(&base.stderr)
+    );
+    let base = String::from_utf8(base.stdout).unwrap();
+    assert!(!base.contains("\"features\":"));
+    assert!(!base.contains("\"temporal\":"));
+
+    let features = cli(
+        &cwd,
+        &[
+            "analyze",
+            "tone.wav",
+            "--spectral",
+            "--fft-size",
+            "256",
+            "--fft-hop",
+            "128",
+            "--spectral-features",
+            "--json",
+        ],
+    );
+    assert!(
+        features.status.success(),
+        "{}",
+        String::from_utf8_lossy(&features.stderr)
+    );
+    let features = String::from_utf8(features.stdout).unwrap();
+    assert!(features.contains("\"method_version\":1"));
+    assert!(features.contains("\"centroid_hz\":"));
+    assert!(features.contains("\"flux_method\":\"normalized_power_total_variation\""));
+    assert!(!features.contains("\"temporal\":"));
+
+    let compact = cli(
+        &cwd,
+        &[
+            "analyze",
+            "tone.wav",
+            "--spectral",
+            "--fft-size",
+            "256",
+            "--fft-hop",
+            "128",
+            "--spectral-window",
+            "128f",
+            "--json",
+        ],
+    );
+    assert!(
+        compact.status.success(),
+        "{}",
+        String::from_utf8_lossy(&compact.stderr)
+    );
+    let compact = String::from_utf8(compact.stdout).unwrap();
+    assert!(compact.contains("\"detail\":\"compact\""));
+    assert!(compact.contains("\"columns\":["));
+    assert!(compact.contains("\"rows\":[["));
+    assert!(compact.contains("\"interval_frames\":128"));
+    assert!(compact.contains("\"fft_window_count\":3"));
+
+    let detailed = cli(
+        &cwd,
+        &[
+            "analyze",
+            "tone.wav",
+            "--spectral",
+            "--fft-size",
+            "256",
+            "--fft-hop",
+            "128",
+            "--spectral-window",
+            "128f",
+            "--spectral-detail",
+            "detailed",
+            "--json",
+        ],
+    );
+    assert!(
+        detailed.status.success(),
+        "{}",
+        String::from_utf8_lossy(&detailed.stderr)
+    );
+    let detailed = String::from_utf8(detailed.stdout).unwrap();
+    assert!(detailed.contains("\"detail\":\"detailed\""));
+    assert!(detailed.contains("\"channels\":[{"));
+    assert!(detailed.contains("\"columns\":[]"));
+    assert_eq!(
+        compact_common_values(&compact),
+        compact_common_values(&detailed)
+    );
+
+    let both_windows = cli(
+        &cwd,
+        &[
+            "analyze",
+            "tone.wav",
+            "--window",
+            "64f",
+            "--spectral",
+            "--fft-size",
+            "256",
+            "--fft-hop",
+            "128",
+            "--spectral-window",
+            "128f",
+            "--json",
+        ],
+    );
+    assert!(
+        both_windows.status.success(),
+        "{}",
+        String::from_utf8_lossy(&both_windows.stderr)
+    );
+    let both_windows = String::from_utf8(both_windows.stdout).unwrap();
+    assert!(both_windows.contains("\"window_frames\":64"));
+    assert!(both_windows.contains("\"interval_frames\":128"));
+
+    for (args, code) in [
+        (
+            vec!["analyze", "tone.wav", "--spectral-window", "1s", "--json"],
+            "analysis_spectral_option_requires_spectral",
+        ),
+        (
+            vec![
+                "analyze",
+                "tone.wav",
+                "--spectral-detail",
+                "detailed",
+                "--json",
+            ],
+            "analysis_spectral_option_requires_spectral",
+        ),
+        (
+            vec![
+                "analyze",
+                "tone.wav",
+                "--spectral",
+                "--spectral-detail",
+                "compact",
+                "--json",
+            ],
+            "analysis_spectral_detail_requires_window",
+        ),
+    ] {
+        let invalid = cli(&cwd, &args);
+        assert!(!invalid.status.success());
+        assert!(String::from_utf8(invalid.stdout).unwrap().contains(code));
+    }
+    assert_eq!(fs::read(cwd.join("tone.wav")).unwrap(), before);
+    let _ = fs::remove_dir_all(cwd);
+}
+
+fn compact_common_values(json: &str) -> Vec<String> {
+    // The compact rows are positional; feature values start after the frame,
+    // coverage, total-power, and eighteen band-power cells.
+    if json.contains("\"detail\":\"compact\"") {
+        let temporal = json.find("\"temporal\":").unwrap();
+        let rows = temporal + json[temporal..].find("\"rows\":[[").unwrap() + "\"rows\":[[".len();
+        let end = rows + json[rows..].find(']').unwrap();
+        let cells = json[rows..end].split(',').collect::<Vec<_>>();
+        return cells[24..29]
+            .iter()
+            .map(|cell| (*cell).to_owned())
+            .collect();
+    }
+
+    let temporal = json.find("\"temporal\":").unwrap();
+    [
+        "centroid_hz",
+        "bandwidth_hz",
+        "rolloff_85_hz",
+        "rolloff_95_hz",
+        "flatness",
+    ]
+    .iter()
+    .map(|key| {
+        let marker = format!("\"{key}\":");
+        let value = temporal + json[temporal..].find(&marker).unwrap() + marker.len();
+        json[value..].split([',', '}']).next().unwrap().to_owned()
+    })
+    .collect()
+}
+
+#[test]
 fn analyze_reports_pcm24_stats_absolute_range_windows_and_silence() {
     let cwd = dir();
     let one = 1_i32 << 28;

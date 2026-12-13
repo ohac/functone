@@ -34,7 +34,12 @@
 - For frequency-domain inspection, explicitly add `--spectral`; use
   `--spectrum-bins` only when full bin arrays are needed. Band Power is not
   loudness, and bin peaks do not identify notes or instruments. Match Sample
-  Rate, selected range, FFT size and Hop for comparisons.
+  Rate, selected range, FFT size and Hop for comparisons. Add
+  `--spectral-features` for an average-spectrum summary or
+  `--spectral-window 1s` for coarse temporal spectrum and Flux; use a narrow
+  `--range` before requesting short intervals. Flux is not onset detection,
+  and interval assignment by FFT center does not imply interval-limited sample
+  coverage.
 - On validation failure, use the diagnostic `code`, `pointer`, and `details`
   when present. If the Pointer is null, use the message and targeted Operation
   or Preset Discovery; do not guess a source location. Revalidate after each

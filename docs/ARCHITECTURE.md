@@ -733,6 +733,15 @@ free of file I/O and JSON serialization. FFT plan, working vectors, window
 coefficients and accumulated bin powers are reused within an analysis call.
 The command computes no FFT unless `--spectral` is requested.
 
+AI4b.2 keeps Spectral Features and Temporal Spectrum in that same portable
+feature. The FFT loop feeds average-spectrum features, adjacent-window Flux,
+and temporal buckets from the same transformed windows; it does not retain a
+spectrogram. Features are calculated from the average linear bin Power.
+Temporal intervals assign FFT windows by observed center, while coverage
+records the actual sample hull and may overlap interval boundaries. Compact
+reports retain only overall interval values; detailed reports add per-channel
+values. Both interval and output-cell limits are checked before FFT work.
+
 ## Graph Project Model boundary (H.3g.1)
 
 The H.3g Graph Model design reuses the Project-owned typed IDs, Parameter

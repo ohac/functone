@@ -121,6 +121,7 @@ dependencies = [
 name = "functone-wasm"
 version = "0.1.0"
 dependencies = [
+ "functone-analysis",
  "functone-core",
  "functone-dsp",
  "functone-seq",

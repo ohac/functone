@@ -10,6 +10,9 @@ mod m4_5_vectors;
 mod m4_vectors;
 #[path = "../../../functone-dsp/tests/mp2c_vectors.rs"]
 mod mp2c_vectors;
+use functone_analysis::spectral::{
+    SpectralExtras, SpectralOptions, TemporalDetail, analyze_spectral_extended,
+};
 use functone_core::{
     AudioBuffer, FrameCount, FramePosition, PositionedAudio, Sample, SampleRate, content_hash,
 };
@@ -23,6 +26,7 @@ fn main() {
     m4_5_vectors::verify_m4_5_exact_vectors();
     mp2c_vectors::verify_mp2c_oscillator_vectors();
     m4_2_vectors::verify_m4_2_exact_vectors();
+    verify_portable_spectral_analysis();
     let hash_audio = AudioBuffer::silence(1, 1).unwrap();
     assert_eq!(
         content_hash(&hash_audio, SampleRate::new(48_000).unwrap()),
@@ -65,4 +69,38 @@ fn main() {
         graph.effective_reproducibility((2, 0)),
         Ok(Reproducibility::Exact)
     );
+}
+
+fn verify_portable_spectral_analysis() {
+    let audio = AudioBuffer::from_channels(vec![
+        (0..256)
+            .map(|frame| {
+                Sample::from_f64(
+                    0.25 * (2.0 * core::f64::consts::PI * 8.0 * f64::from(frame) / 256.0).sin(),
+                )
+                .unwrap()
+            })
+            .collect(),
+    ])
+    .unwrap();
+    let result = analyze_spectral_extended(
+        &audio,
+        0..256,
+        48_000,
+        SpectralOptions {
+            fft_size: 256,
+            hop_frames: 128,
+            ..SpectralOptions::default()
+        },
+        SpectralExtras {
+            include_features: true,
+            temporal_interval_frames: Some(128),
+            temporal_detail: TemporalDetail::Compact,
+        },
+    )
+    .unwrap();
+    assert_eq!(result.fft_window_count, 1);
+    assert!(result.total_power.unwrap() > 0.0);
+    assert!(result.features.unwrap().summary.centroid_hz.is_some());
+    assert_eq!(result.temporal.unwrap().rows.len(), 2);
 }
