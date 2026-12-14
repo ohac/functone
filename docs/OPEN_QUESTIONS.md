@@ -14,7 +14,8 @@ AI3a Project Structure Inspection, AI3b Musical Timeline Inspection, AI3c
 Semantic Project Editing, and AI3d Editing Integration are complete. AI4a
 Time-domain WAV Analysis, AI4b.1–AI4b.3 analysis, AI4c.1 DAG Node Output
 Render, AI4c.2 multi-output Node Tap rendering, AI4c.3 Stem Manifest Analysis,
-and AI4d Analysis-driven Editing are complete. AI5–AI6 remain future work.
+and AI4d Analysis-driven Editing are complete. AI5a Performance Baseline &
+Profiling is complete; AI5b–AI5f are provisional and AI6 remains future work.
 See [`AI4D_COMPLETION.md`](AI4D_COMPLETION.md).
 Completion of
 H.3g/H.3/M5.1 is not a gate. The older
@@ -95,6 +96,14 @@ AI0 baseline findings and AI1a follow-up:
 - AI4d confirms a manual analysis-to-edit loop, but has no dedicated comparison
   CLI. The completion record documents reproducible command-level comparisons;
   this remains an efficiency opportunity rather than a blocker.
+- AI5a measured Release command-level timing, per-process RSS and bounded
+  multi-output Runtime Cache counters. W07/W08 supports using shared multi-output
+  rendering where practical but does not establish persistent-cache value.
+  Internal phase attribution was unavailable (`perf` and GNU `time` were not
+  installed). AI5b should profile large Composition and multi-output phases
+  before changing in-process behavior. AI5c must address durable identity and
+  invalidation separately; current process-local RenderKey is not a durable
+  artifact contract. See [`AI5A_COMPLETION.md`](AI5A_COMPLETION.md).
 
 AI1c Discovery-driven authoring trial:
 - `examples/ai1c_trials/frequency_of_blue.json` is a new 16-bar jazz-funk
@@ -117,8 +126,8 @@ AI1c Discovery-driven authoring trial:
 - The trial used the current agent with limited sources, not an independent
   AI session, and did not include audio playback. Recorded one-run timings are
   not performance evidence. Region analysis and Stem artifacts were later
-  delivered in AI4; Cache remains AI5 and broader delivery/integration remains
-  AI6 work.
+  delivered in AI4; in-process and Cache work continues in AI5b onward, and
+  broader delivery/integration remains AI6 work.
 
 Early CLI choices to revisit only when feature use requires them:
 - The bounded `EarlyGraphProject` projection versus a complete Project Root

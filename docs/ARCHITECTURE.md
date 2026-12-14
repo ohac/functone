@@ -875,5 +875,9 @@ then compares like-for-like before/after reports and records a decision.
 This milestone added no Production evaluator or comparison command. The
 repeatable integration record and fixture-based regression are in
 [`AI4D_COMPLETION.md`](AI4D_COMPLETION.md). AI4 is complete for this bounded
-offline CLI workflow; AI5 cache/render iteration and AI6 broader delivery and
-AI integration remain planned. M5.1 remains deferred.
+offline CLI workflow. AI5a measured that shared multi-root Stem rendering is
+cheaper than five independent CLI processes for the tested fixture. This does
+not define durable Cache identity, invalidation or storage. AI5b–AI5f are
+provisional iterative-rendering stages, while AI6 delivery and integration
+remain planned. M5.1 remains deferred. See
+[`AI5A_COMPLETION.md`](AI5A_COMPLETION.md).

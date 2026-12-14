@@ -2254,3 +2254,18 @@
 - AI4d added an integration test and guidance/records only; no new DSP or
   Production comparison interface. AI4 is complete for this bounded workflow;
   AI5 and AI6 remain planned, and M5.1 remains deferred.
+
+## AI5a — performance baseline, without cache policy decisions
+
+AI5a records native Release CLI wall time, process CPU and per-child Peak RSS
+for W01–W16. The harness uses separate processes and normal OS page-cache
+behavior. It adds no Production instrumentation or optimization. Five
+independent Frequency of Blue Node Tap renders took a measured 5.63 s sum;
+one multi-output call took 1.75 s and reported one lowering, seven cache hits
+and five misses. These values describe that fixture and environment only.
+Exact Range still full-renders then crops. No persistent Cache identity,
+invalidation, format, backend or eviction decision is made; `RenderKey` is
+process-local and not a durable artifact contract. AI5b–AI5f remain provisional
+roadmap slices whose order can change based on further profiling. See
+[`AI5A_COMPLETION.md`](AI5A_COMPLETION.md) and the machine-readable
+[`results.json`](../benchmarks/ai5a/results.json).

@@ -494,7 +494,12 @@ Preview boundary as documented by the CLI.
 | AI4c.3 | Stem Manifest and Analysis | S–M | Complete |
 | AI4d | Analysis-driven Editing | S–M | Complete |
 | AI4 | Audio Analysis & Stems | M–L | Complete |
-| AI5 | Voice/render cache, persistent cache and more efficient Preview Range | L–XL | Planned |
+| AI5a | Performance Baseline & Profiling | M | Complete |
+| AI5b | In-process Efficiency | M–L | Proposed |
+| AI5c | Cache Identity & Invalidation | M–L | Planned |
+| AI5d | Persistent Render Cache | L | Planned |
+| AI5e | Incremental Rendering & Analysis | L–XL | Planned |
+| AI5f | Iterative Workflow Verification | M | Planned |
 | AI6 | Local-first AI adapter, render manifest, artifact delivery and end-to-end trial | M–L | Planned |
 
 AI0 found the current CLI already supports the core project loop: `init`,
@@ -586,9 +591,17 @@ complete for this bounded implementation. AI4d validated analysis-guided
 local Note amplitude and pan edits, silence interpretation, multi-FFT Stem
 comparison, explicit Graph Gain editing, frame-coordinate mapping, nonlinear
 Effect observation, shared Sequence detachment, external WAV analysis, and
-before/after decisions. This completes AI4 for the bounded CLI workflow; AI5
-cache/render iteration and AI6 delivery/integration remain planned. The
-completion record is [`AI4D_COMPLETION.md`](AI4D_COMPLETION.md).
+before/after decisions. This completes AI4 for the bounded CLI workflow. AI5a
+records native Release measurements: five independent Frequency of Blue Stem
+processes took 5.63 s combined versus 1.75 s for one shared multi-output
+Render; that Render reported one Graph lowering, seven cache hits and five
+misses. Exact Range remained a full-render-then-crop path (1.25 s versus 1.27
+s for full Render); Preview was 0.18 s but has different effect-history
+semantics. These measurements are specific to the recorded machine and
+workload. AI5a does not implement an optimization or decide durable Cache
+identity. AI5b–AI5f are provisional stages whose scope/order may change after
+further profiling. See [`AI4D_COMPLETION.md`](AI4D_COMPLETION.md) and
+[`AI5A_COMPLETION.md`](AI5A_COMPLETION.md).
 Loudness uses the pinned Rust meter for mono/stereo at supported rates; True
 Peak uses its versioned polyphase estimate. This does not claim complete EBU
 conformity. Contracts and measurements are
