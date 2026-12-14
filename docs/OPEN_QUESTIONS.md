@@ -15,7 +15,9 @@ Semantic Project Editing, and AI3d Editing Integration are complete. AI4a
 Time-domain WAV Analysis, AI4b.1–AI4b.3 analysis, AI4c.1 DAG Node Output
 Render, AI4c.2 multi-output Node Tap rendering, AI4c.3 Stem Manifest Analysis,
 and AI4d Analysis-driven Editing are complete. AI5a Performance Baseline &
-Profiling is complete; AI5b–AI5f are provisional and AI6 remains future work.
+Profiling, AI5b.1 Phase Profiling & Reuse Survey, and AI5b.2 Uncached Input
+Hash Elimination are complete; AI5b.3–AI5f remain pending and AI6 remains
+future work.
 See [`AI4D_COMPLETION.md`](AI4D_COMPLETION.md).
 Completion of
 H.3g/H.3/M5.1 is not a gate. The older
@@ -97,15 +99,17 @@ AI0 baseline findings and AI1a follow-up:
   CLI. The completion record documents reproducible command-level comparisons;
   this remains an efficiency opportunity rather than a blocker.
 - AI5a measured Release command-level timing; AI5b.1 added opt-in phase
-  attribution. Jazz 32-bar rendering spends about 9.74 s in GM/GM Drum source
-  synthesis. Frequency of Blue single-root rendering measures about 74 ms of
-  input hashing without a Runtime Cache. A small AI5b.2 candidate is to verify
-  omitting hashes on this uncached path. Voice reuse could have greater effect
-  but needs complete input/purity identity and memory analysis. Current
-  process-local RenderKey remains unsuitable as a durable artifact contract;
-  AI5c must address identity/invalidation separately. See
-  [`AI5A_COMPLETION.md`](AI5A_COMPLETION.md) and
-  [`AI5B1_COMPLETION.md`](AI5B1_COMPLETION.md).
+  attribution. AI5b.2 verified and removed Render-Key-only `op_key` and input
+  Signal Hash work from uncached graph evaluation. Frequency of Blue's
+  single-root profile went from 861 input-hash scopes / 404 signals / 76.19 ms
+  to no hash scope; the shared five-Stem path retained 12 scopes / 7 signals
+  required by its Runtime Cache and preserved 7 hits / 5 misses / 5 renders.
+  WAV and Stem hashes remained unchanged. AI5b.3 will investigate GM Source
+  Runtime reuse; it is not implemented here. The process-local RenderKey
+  remains unsuitable as a durable artifact contract; AI5c must address
+  identity/invalidation separately. See [`AI5A_COMPLETION.md`](AI5A_COMPLETION.md),
+  [`AI5B1_COMPLETION.md`](AI5B1_COMPLETION.md), and
+  [`AI5B2_COMPLETION.md`](AI5B2_COMPLETION.md).
 
 AI1c Discovery-driven authoring trial:
 - `examples/ai1c_trials/frequency_of_blue.json` is a new 16-bar jazz-funk

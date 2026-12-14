@@ -879,8 +879,12 @@ offline CLI workflow. AI5a measured that shared multi-root Stem rendering is
 cheaper than five independent CLI processes for the tested fixture. AI5b.1
 profiled inner phases and found GM source synthesis dominates the Jazz 32-bar
 fixture; it also identified input hashing on the uncached single-root path as
-a smaller candidate. These measurements do not define durable Cache identity,
-invalidation or storage. AI5b.2–AI5f remain pending, while AI6 delivery and
-integration remain planned. M5.1 remains deferred. See
-[`AI5A_COMPLETION.md`](AI5A_COMPLETION.md) and
-[`AI5B1_COMPLETION.md`](AI5B1_COMPLETION.md).
+a smaller candidate. AI5b.2 skips Render-Key-only operation and input hashes
+when no Runtime Cache is supplied; the Cache-enabled key path remains
+unchanged. The recorded FBlue Full Render median moved from 1.302 s to 1.178 s
+with identical WAV bytes. These measurements do not define durable Cache
+identity, invalidation or storage. AI5b.3–AI5f remain pending, while AI6
+delivery and integration remain planned. M5.1 remains deferred. See
+[`AI5A_COMPLETION.md`](AI5A_COMPLETION.md),
+[`AI5B1_COMPLETION.md`](AI5B1_COMPLETION.md), and
+[`AI5B2_COMPLETION.md`](AI5B2_COMPLETION.md).

@@ -6,6 +6,11 @@ use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
 
+#[cfg(test)]
+std::thread_local! {
+    static INPUT_HASHED_SIGNAL_COUNT: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
 #[cfg(all(feature = "render-profiling", not(target_arch = "wasm32")))]
 mod profiling;
 
@@ -1635,65 +1640,29 @@ impl AudioGraph {
                     return Err(GraphError::TypeMismatch);
                 }
             }
-            let rate = caching
-                .as_ref()
-                .map(|c| c.0)
-                .unwrap_or_else(|| match &node.op {
-                    AudioOp::Sine(spec) => spec.sample_rate,
-                    AudioOp::Oscillator(spec) => spec.sample_rate,
-                    AudioOp::DampedSine(spec) => spec.sample_rate,
-                    AudioOp::GaborAtom(spec) => spec.sample_rate,
-                    AudioOp::ImpulseAtom(spec) => spec.sample_rate,
-                    AudioOp::Chirplet(spec) => spec.sample_rate,
-                    AudioOp::ExpChirplet(spec) => spec.sample_rate,
-                    AudioOp::VibratoAtom(spec) => spec.sample_rate,
-                    AudioOp::KarplusStrong(spec) => spec.sample_rate,
-                    AudioOp::BowedString(spec) => spec.sample_rate,
-                    AudioOp::ModalPlate(spec) => spec.sample_rate,
-                    AudioOp::NoiseBand(spec) => spec.sample_rate,
-                    AudioOp::GlottalPulse(spec) => spec.sample_rate,
-                    AudioOp::GlottalPulseLf(spec) => spec.sample_rate,
-                    AudioOp::GlottalPulseLfRd(spec) => spec.sample_rate,
-                    AudioOp::FormantSynth(spec) => spec.sample_rate,
-                    AudioOp::HarmonicStack(spec) => spec.sample_rate,
-                    AudioOp::InharmonicAdditive(spec) => spec.sample_rate,
-                    AudioOp::ControlledSine(spec) => spec.sample_rate,
-                    AudioOp::Additive(spec) => spec.sample_rate,
-                    AudioOp::Fm(spec) => spec.sample_rate,
-                    AudioOp::Pm(spec) => spec.sample_rate,
-                    AudioOp::Sampler(spec) => spec.output_rate,
-                    AudioOp::Delay(spec) => spec.sample_rate,
-                    AudioOp::ModulatedDelay(spec) => spec.sample_rate,
-                    AudioOp::Reverb(spec) => spec.sample_rate,
-                    AudioOp::FdnReverb(spec) => spec.sample_rate,
-                    AudioOp::ReverseReverb(spec) => spec.sample_rate,
-                    AudioOp::ResonatorBank(spec) => spec.sample_rate,
-                    AudioOp::RotarySpeaker(spec) => spec.sample_rate,
-                    AudioOp::Granular(spec) => spec.sample_rate,
-                    AudioOp::SpectralFreeze(spec) => spec.sample_rate,
-                    AudioOp::PaulStretch(spec) => spec.sample_rate,
-                    AudioOp::FormantShift(spec) => spec.sample_rate,
-                    AudioOp::Distortion(spec) => spec.sample_rate,
-                    AudioOp::TapeSim(spec) => spec.sample_rate,
-                    AudioOp::Vocoder(spec) => spec.sample_rate,
-                    _ => SampleRate::new(1).expect("positive sample rate"),
-                });
-            let (module, params) = op_key(&node.op, rate);
-            #[cfg(feature = "render-profiling")]
-            let input_hash_scope = profiling::scope("input_hash", args.len() as u64);
-            let input_hashes: Vec<_> = args
-                .iter()
-                .enumerate()
-                .map(|(index, value)| match (&node.op, index, value) {
-                    (AudioOp::Sampler(spec), 0, SignalValue::Audio(audio)) => {
-                        functone_core::content_hash(audio.buffer(), spec.source_rate)
-                    }
-                    _ => signal_hash(value, rate),
-                })
-                .collect();
-            #[cfg(feature = "render-profiling")]
-            drop(input_hash_scope);
             let key = caching.as_ref().map(|(rate, env, _)| {
+                let rate = *rate;
+                let (module, params) = op_key(&node.op, rate);
+                #[cfg(feature = "render-profiling")]
+                let input_hash_scope = profiling::scope("input_hash", args.len() as u64);
+                let input_hashes: Vec<_> = args
+                    .iter()
+                    .enumerate()
+                    .map(|(index, value)| {
+                        #[cfg(test)]
+                        INPUT_HASHED_SIGNAL_COUNT.with(|count| {
+                            count.set(count.get().saturating_add(1));
+                        });
+                        match (&node.op, index, value) {
+                            (AudioOp::Sampler(spec), 0, SignalValue::Audio(audio)) => {
+                                functone_core::content_hash(audio.buffer(), spec.source_rate)
+                            }
+                            _ => signal_hash(value, rate),
+                        }
+                    })
+                    .collect();
+                #[cfg(feature = "render-profiling")]
+                drop(input_hash_scope);
                 #[cfg(feature = "render-profiling")]
                 let render_key_scope = profiling::scope("render_key", 1);
                 let key = RenderKey::new(
@@ -1701,7 +1670,7 @@ impl AudioGraph {
                     1,
                     &params,
                     &input_hashes,
-                    *rate,
+                    rate,
                     if self.intrinsic_reproducibility(n) == Ok(Reproducibility::Exact) {
                         ""
                     } else {
@@ -4390,6 +4359,61 @@ mod tests {
             .render_cached((2, 0), rate, "host", &mut cache)
             .unwrap();
         assert!(cache.stats().renders > before.renders);
+    }
+
+    #[test]
+    fn uncached_graph_skips_input_hashes_and_cached_graph_preserves_them() {
+        let rate = SampleRate::new(48_000).unwrap();
+        let make_graph = |sample: i32, gain: Sample| {
+            let audio = Arc::new(
+                PositionedAudio::new(
+                    FramePosition::new(0),
+                    AudioBuffer::from_channels(vec![vec![Sample::from_raw(sample)]]).unwrap(),
+                )
+                .unwrap(),
+            );
+            let mut graph = AudioGraph::default();
+            graph.add_node(1, AudioOp::Source(audio), 0, 1).unwrap();
+            graph.add_node(2, AudioOp::Gain(gain), 1, 1).unwrap();
+            graph.connect(1, 0, 2, 0).unwrap();
+            graph
+        };
+        let graph = make_graph(1 << 27, Sample::from_raw(1 << 27));
+
+        INPUT_HASHED_SIGNAL_COUNT.with(|count| count.set(0));
+        let uncached = graph.render((2, 0)).unwrap();
+        assert_eq!(
+            uncached.buffer().channel(0).unwrap(),
+            &[Sample::from_raw(1 << 26)]
+        );
+        INPUT_HASHED_SIGNAL_COUNT.with(|count| assert_eq!(count.get(), 0));
+
+        let mut cache = MemoryRenderCache::default();
+        let first = graph
+            .render_cached((2, 0), rate, "test-host", &mut cache)
+            .unwrap();
+        INPUT_HASHED_SIGNAL_COUNT.with(|count| assert_eq!(count.get(), 1));
+        let repeated = graph
+            .render_cached((2, 0), rate, "test-host", &mut cache)
+            .unwrap();
+        assert_eq!(&*first, &*uncached);
+        assert_eq!(&*repeated, &*uncached);
+        INPUT_HASHED_SIGNAL_COUNT.with(|count| assert_eq!(count.get(), 2));
+        assert_eq!(cache.stats().hits, 2);
+        assert_eq!(cache.stats().misses, 2);
+        assert_eq!(cache.stats().renders, 2);
+
+        let changed = make_graph(1 << 26, Sample::from_raw(1 << 27));
+        let changed_cached = changed
+            .render_cached((2, 0), rate, "test-host", &mut cache)
+            .unwrap();
+        let changed_uncached = changed.render((2, 0)).unwrap();
+        assert_eq!(&*changed_cached, &*changed_uncached);
+        assert_ne!(&*changed_cached, &*uncached);
+        assert_eq!(cache.stats().hits, 2);
+        assert_eq!(cache.stats().misses, 4);
+        assert_eq!(cache.stats().renders, 4);
+        INPUT_HASHED_SIGNAL_COUNT.with(|count| assert_eq!(count.get(), 3));
     }
 
     #[test]
