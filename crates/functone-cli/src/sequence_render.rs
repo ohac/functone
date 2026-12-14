@@ -219,6 +219,7 @@ fn validate_project_selection_and_samples(
     selected_node: Option<NodeId>,
     limits: &ResourceLimits,
 ) -> Result<(PreflightSummary, PreparedSamples), String> {
+    let _read = crate::profile::scope("preflight_project_reader_parse_and_model");
     let project = read_early_sequence_composition_project(
         input,
         JsonLimits::default(),
@@ -226,6 +227,8 @@ fn validate_project_selection_and_samples(
         output_name,
     )
     .map_err(|error| format!("cannot read Sequence Project: {error}"))?;
+    drop(_read);
+    let _phase = crate::profile::scope("preflight_plan_and_sample_prepare");
     if let Some(node_id) = &selected_node {
         let definition = project
             .graph
@@ -548,6 +551,7 @@ fn render_project_outputs(
         preview_range,
         node_output,
     } = options;
+    let _phase = crate::profile::scope("project_reader_parse_and_model");
     let project = read_early_sequence_composition_project(
         input,
         JsonLimits::default(),
@@ -555,14 +559,22 @@ fn render_project_outputs(
         output_name,
     )
     .map_err(|error| format!("cannot read Sequence Project: {error}"))?;
+    drop(_phase);
     let rate = SampleRate::new(project.settings.sample_rate)
         .ok_or_else(|| "settings.sample_rate must be positive".to_owned())?;
     let tuning = lower_tuning(&project.tuning)?;
     let tempo = lower_tempo_map(&project.tempo_map, rate)?;
+    let _phase = crate::profile::scope("sample_source_prepare_decode_and_preflight");
+    crate::profile::count("sequence_definition_count", project.sequences.len() as u64);
+    crate::profile::count(
+        "sequence_renderer_instance_count",
+        project.renderers.len() as u64,
+    );
     let samples = match prepared_samples {
         Some(samples) => samples,
         None => prepare_sample_renderers(&project, &tempo, project_path, rate, limits)?,
     };
+    drop(_phase);
     if preview_range.is_some()
         && project.graph.nodes.values().any(|node| {
             matches!(node, NodeDefinition::Primitive(primitive) if primitive.operation.as_str() == "reverse")
@@ -570,7 +582,9 @@ fn render_project_outputs(
     {
         return Err("Preview Range does not support composition Reverse because its output depends on future input frames".into());
     }
+    let _sample_mix = crate::profile::scope("sample_source_render_and_mix");
     let mut rendered_parts = render_sample_parts(&samples, limits, preview_range)?;
+    drop(_sample_mix);
     let mut total_voice_frames = 0_u64;
     let mut total_part_frames = samples.renderers.values().try_fold(0_u64, |sum, plan| {
         sum.checked_add(plan.end_frame)
@@ -589,6 +603,7 @@ fn render_project_outputs(
             .expanded_notes
             .checked_sub(total_project_notes as u64)
             .ok_or_else(|| "expanded Note budget accounting is inconsistent".to_owned())?;
+        let _phase = crate::profile::scope("sequence_instance_expansion");
         let expanded = expand_sequence(
             &project,
             &renderer.sequence,
@@ -596,9 +611,12 @@ fn render_project_outputs(
             total_project_notes as u64,
             limits.expanded_notes,
         )?;
+        drop(_phase);
         total_project_notes = total_project_notes
             .checked_add(expanded.len())
             .ok_or("expanded project Note count overflow")?;
+        crate::profile::count("expanded_note_count", expanded.len() as u64);
+        crate::profile::count("sequence_instance_render_count", 1);
         if total_project_notes as u64 > limits.expanded_notes {
             return Err(format!(
                 "Resource limit exceeded: expanded_notes requires {total_project_notes} Notes (limit {})",
@@ -721,6 +739,18 @@ fn render_project_outputs(
                     continue;
                 }
             }
+            let voice_units = voice_frames.saturating_mul(renderer.output_channels as u64);
+            let voice_kind = if voice_graph.nodes.values().any(|node| matches!(node, NodeDefinition::Primitive(p) if p.operation.as_str() == "gm_percussion")) {
+                "voice_source.gm_drum"
+            } else if voice_graph.nodes.values().any(|node| matches!(node, NodeDefinition::Primitive(p) if p.operation.as_str() == "gm_instrument")) {
+                "voice_source.gm"
+            } else if voice_graph.nodes.values().any(|node| matches!(node, NodeDefinition::Primitive(p) if p.operation.as_str() == "source_preset")) {
+                "voice_source.preset"
+            } else if voice_graph.nodes.values().any(|node| matches!(node, NodeDefinition::Primitive(p) if p.operation.as_str() == "sampler")) {
+                "voice_source.pcm_source"
+            } else { "voice_source.other" };
+            crate::profile::count(voice_kind, voice_units);
+            let _phase = crate::profile::scope_units("voice_graph_lower_and_render", voice_units);
             let audio = render_voice_graph(
                 voice_graph,
                 &renderer.voice_arguments,
@@ -735,8 +765,10 @@ fn render_project_outputs(
                 limits,
             )?
             .ok_or_else(|| "Voice Graph produced no rendered audio".to_owned())?;
+            drop(_phase);
             let audio =
                 std::sync::Arc::try_unwrap(audio).unwrap_or_else(|shared| shared.as_ref().clone());
+            let _phase = crate::profile::scope_units("note_envelope_apply", voice_units);
             let audio = if let Some(envelope) = renderer.envelope {
                 let gate_end = i64::try_from(gate_frames)
                     .map_err(|_| "Voice Gate exceeds the frame coordinate range".to_owned())?;
@@ -779,6 +811,7 @@ fn render_project_outputs(
             } else {
                 audio
             };
+            drop(_phase);
             let absolute_start = plan.start_frame.get() as i128 + audio.start().get() as i128;
             let absolute_start = i64::try_from(absolute_start)
                 .map_err(|_| "Voice Graph exceeds the frame coordinate range".to_owned())?;
@@ -821,6 +854,10 @@ fn render_project_outputs(
         }
         let (mix_start, mix_frames) =
             preview_range.map_or((0, part_end), |range| (range.start, range.frame_count()));
+        let _phase = crate::profile::scope_units(
+            "sequence_voice_mix",
+            mix_frames.saturating_mul(output_channels as u64),
+        );
         let padded = mix_in_range(
             &positioned,
             &matrix,
@@ -831,6 +868,7 @@ fn render_project_outputs(
             FrameCount::new(mix_frames),
         )
         .map_err(|error| format!("Sequence render mix failed: {error:?}"))?;
+        drop(_phase);
         let padded = if preview_range.is_some() {
             padded
                 .with_start(FramePosition::new(0))
@@ -848,7 +886,9 @@ fn render_project_outputs(
         }
         rendered_parts.insert(renderer_id.clone(), std::sync::Arc::new(padded));
     }
+    let _phase = crate::profile::scope("composition_graph_lowering");
     let (runtime, ids) = lower_composition_graph(&project, rendered_parts, rate, limits)?;
+    drop(_phase);
     let targets = if let Some(selections) = selections {
         selections.to_vec()
     } else if let Some(selection) = node_output {
@@ -880,6 +920,7 @@ fn render_project_outputs(
         if !project.graph.nodes.contains_key(&node) {
             return Err(format!("Graph `{graph_name}` has no Node `{node_name}`"));
         }
+        let _phase = crate::profile::scope("runtime_graph_render");
         let audio = if target_count == 1 {
             runtime.render((ids[&node], 0))
         } else {
@@ -891,6 +932,7 @@ fn render_project_outputs(
             )
         }
         .map_err(|error| format!("composed Graph render failed: {error:?}"))?;
+        drop(_phase);
         if audio.start() != FramePosition::new(0) {
             return Err(format!(
                 "selected Node Output `{node_name}` has a nonzero time origin"
@@ -2831,6 +2873,8 @@ fn render_voice_graph(
                             phase_cycles: 0.0,
                         })
                     } else {
+                        let _phase =
+                            crate::profile::scope_units("gm_voice_audio_generation", frames);
                         crate::project_render::lower_gm_source(
                             program, frequency, velocity, frames, rate,
                         )?
@@ -2884,6 +2928,8 @@ fn render_voice_graph(
                             phase_cycles: 0.0,
                         })
                     } else {
+                        let _phase =
+                            crate::profile::scope_units("gm_drum_voice_audio_generation", frames);
                         crate::project_render::lower_gm_percussion_source(
                             note, velocity, frames, rate,
                         )?
@@ -3027,6 +3073,10 @@ fn render_voice_graph(
     if validation_only {
         return Ok(None);
     }
+    let _phase = crate::profile::scope_units(
+        "voice_graph_runtime_evaluation",
+        voice_frames.saturating_mul(renderer_channels as u64),
+    );
     let audio = runtime
         .render((source_id, 0))
         .map_err(|error| format!("Voice Graph render failed: {error:?}"))?;

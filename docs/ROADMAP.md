@@ -495,11 +495,12 @@ Preview boundary as documented by the CLI.
 | AI4d | Analysis-driven Editing | S–M | Complete |
 | AI4 | Audio Analysis & Stems | M–L | Complete |
 | AI5a | Performance Baseline & Profiling | M | Complete |
-| AI5b | In-process Efficiency | M–L | Proposed |
-| AI5c | Cache Identity & Invalidation | M–L | Planned |
-| AI5d | Persistent Render Cache | L | Planned |
-| AI5e | Incremental Rendering & Analysis | L–XL | Planned |
-| AI5f | Iterative Workflow Verification | M | Planned |
+| AI5b.1 | Phase Profiling & Reuse Survey | M | Complete |
+| AI5b.2 | Measured In-process Optimization | M | Pending |
+| AI5c | Cache Identity & Invalidation | M–L | Pending |
+| AI5d | Persistent Render Cache | L | Pending |
+| AI5e | Selective Incremental Rendering | L–XL | Pending |
+| AI5f | Iterative Workflow Verification | M | Pending |
 | AI6 | Local-first AI adapter, render manifest, artifact delivery and end-to-end trial | M–L | Planned |
 
 AI0 found the current CLI already supports the core project loop: `init`,
@@ -597,11 +598,15 @@ processes took 5.63 s combined versus 1.75 s for one shared multi-output
 Render; that Render reported one Graph lowering, seven cache hits and five
 misses. Exact Range remained a full-render-then-crop path (1.25 s versus 1.27
 s for full Render); Preview was 0.18 s but has different effect-history
-semantics. These measurements are specific to the recorded machine and
-workload. AI5a does not implement an optimization or decide durable Cache
-identity. AI5b–AI5f are provisional stages whose scope/order may change after
-further profiling. See [`AI4D_COMPLETION.md`](AI4D_COMPLETION.md) and
-[`AI5A_COMPLETION.md`](AI5A_COMPLETION.md).
+semantics. AI5b.1 phase profiling found the Jazz 32-bar render spends about
+9.74 s in GM/GM Drum voice synthesis, while a Frequency of Blue single-root
+render spends 74 ms hashing inputs on a path without a Runtime Cache. The
+proposed first AI5b.2 candidate is to verify skipping unused hashes in that
+uncached path. These values are specific to the recorded machine and workload;
+Cache identity remains undecided. AI5b.2–AI5f are pending stages whose
+scope/order may change. See [`AI4D_COMPLETION.md`](AI4D_COMPLETION.md),
+[`AI5A_COMPLETION.md`](AI5A_COMPLETION.md), and
+[`AI5B1_COMPLETION.md`](AI5B1_COMPLETION.md).
 Loudness uses the pinned Rust meter for mono/stereo at supported rates; True
 Peak uses its versioned polyphase estimate. This does not claim complete EBU
 conformity. Contracts and measurements are

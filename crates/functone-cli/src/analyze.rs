@@ -475,6 +475,7 @@ fn analyze_file(options: Options) -> Result<String, Failure> {
     let capacity = usize::try_from(file_length)
         .map_err(|_| Failure::resource("wav_input_bytes", file_length, MAX_WAV_INPUT_BYTES))?;
     let mut bytes = Vec::with_capacity(capacity);
+    let _phase = crate::profile::scope("wav_input_read");
     file.take(MAX_WAV_INPUT_BYTES + 1)
         .read_to_end(&mut bytes)
         .map_err(|error| {
@@ -490,6 +491,7 @@ fn analyze_file(options: Options) -> Result<String, Failure> {
             MAX_WAV_INPUT_BYTES,
         ));
     }
+    drop(_phase);
     analyze_bytes(options, &bytes)
 }
 
@@ -567,6 +569,7 @@ pub(crate) fn analyze_internal_buffer(
         .map(|v| parse_minimum_duration(v, sample_rate_hz).map_err(|e| e.message))
         .transpose()?
         .unwrap_or(u64::from(sample_rate_hz).div_ceil(10));
+    let _phase = crate::profile::scope_units("time_domain_analysis", channel_frames);
     let analysis = analyze_time_domain(
         audio,
         PcmFormat::Pcm24,
@@ -576,6 +579,7 @@ pub(crate) fn analyze_internal_buffer(
         min_frames,
     )
     .map_err(|e| analysis_failure(e).message)?;
+    drop(_phase);
     let spectral = if options.spectral {
         let size = options.fft_size.unwrap_or(DEFAULT_FFT_SIZE);
         let spectral_options = SpectralOptions {
@@ -607,7 +611,8 @@ pub(crate) fn analyze_internal_buffer(
             )
             .map_err(|error| spectral_failure(error).message)?;
         }
-        Some(
+        let _phase = crate::profile::scope_units("spectral_analysis", channel_frames);
+        let result = Some(
             analyze_spectral_extended(
                 audio,
                 range.clone(),
@@ -626,7 +631,9 @@ pub(crate) fn analyze_internal_buffer(
                 },
             )
             .map_err(|e| spectral_failure(e).message)?,
-        )
+        );
+        drop(_phase);
+        result
     } else {
         None
     };
@@ -698,7 +705,9 @@ fn analyze_bytes(options: Options, bytes: &[u8]) -> Result<String, Failure> {
             MAX_WAV_INPUT_BYTES,
         ));
     }
+    let _phase = crate::profile::scope("wav_header_inspect");
     let info = inspect_wav(bytes).map_err(wav_failure)?;
+    drop(_phase);
     if info.channels > MAX_ANALYSIS_CHANNELS {
         return Err(Failure::resource(
             "analysis_channels",
@@ -899,7 +908,10 @@ fn analyze_bytes(options: Options, bytes: &[u8]) -> Result<String, Failure> {
         ));
     }
     // Header and requested-output limits are checked before the planar PCM allocation.
+    let _phase = crate::profile::scope("wav_decode");
     let (audio, _, format) = decode_wav(bytes).map_err(wav_failure)?;
+    drop(_phase);
+    let _phase = crate::profile::scope_units("time_domain_analysis", channel_frames);
     let analysis = analyze_time_domain(
         &audio,
         format,
@@ -909,8 +921,10 @@ fn analyze_bytes(options: Options, bytes: &[u8]) -> Result<String, Failure> {
         minimum_frames,
     )
     .map_err(analysis_failure)?;
+    drop(_phase);
     let spectral_analysis = spectral_options
         .map(|spectral_options| {
+            let _phase = crate::profile::scope_units("spectral_analysis", channel_frames);
             analyze_spectral_extended(
                 &audio,
                 range.clone(),
@@ -923,6 +937,7 @@ fn analyze_bytes(options: Options, bytes: &[u8]) -> Result<String, Failure> {
         .transpose()?;
     let loudness_true_peak = (options.loudness || options.true_peak)
         .then(|| {
+            let _phase = crate::profile::scope_units("loudness_true_peak_analysis", channel_frames);
             analyze_loudness_true_peak(
                 &audio,
                 range.clone(),
@@ -934,8 +949,11 @@ fn analyze_bytes(options: Options, bytes: &[u8]) -> Result<String, Failure> {
             .map_err(loudness_failure)
         })
         .transpose()?;
+    let _phase = crate::profile::scope_units("wav_sha256", bytes.len() as u64);
     let digest = format!("{:x}", Sha256::digest(bytes));
-    Ok(success_report(SuccessReportInput {
+    drop(_phase);
+    let _phase = crate::profile::scope("analysis_report_generation");
+    let result = success_report(SuccessReportInput {
         path: &options.path,
         sha256: &digest,
         info,
@@ -946,7 +964,9 @@ fn analyze_bytes(options: Options, bytes: &[u8]) -> Result<String, Failure> {
         analysis: &analysis,
         spectral: spectral_analysis.as_ref(),
         loudness_true_peak: loudness_true_peak.as_ref(),
-    }))
+    });
+    drop(_phase);
+    Ok(result)
 }
 
 /// Return the requested spectral work estimate and explicit-bin output size

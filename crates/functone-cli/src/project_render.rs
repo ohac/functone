@@ -314,6 +314,7 @@ fn validate_project_selection(
 }
 
 pub(crate) fn render_file(request: RenderFileRequest<'_>) -> Result<(), String> {
+    let _encode_phase = crate::profile::scope("render_pipeline_bytes_inclusive");
     let wav = render_bytes_with_prepared(
         request.input,
         request.input_path,
@@ -327,6 +328,7 @@ pub(crate) fn render_file(request: RenderFileRequest<'_>) -> Result<(), String> 
             preview: request.preview,
         },
     )?;
+    drop(_encode_phase);
     // Do not open or truncate the destination until reading, validation and rendering have succeeded.
     crate::output::write_atomic(std::path::Path::new(request.wav_path), &wav)
 }
@@ -476,6 +478,10 @@ pub(crate) fn render_node_output(
         }
     }
     let internal_sample_peak = peak_raw as f64 / functone_core::Q28_SCALE as f64;
+    let _phase = crate::profile::scope_units(
+        "pcm_encode_node_output",
+        (buffer.frame_count() as u64).saturating_mul(buffer.channel_count() as u64),
+    );
     let wav = encode_wav(&buffer, rate, format)
         .map_err(|error| format!("WAV encoding failed: {error:?}"))?;
     let end_plan = start
@@ -670,6 +676,11 @@ where
             }
         }
         let wav = if start == 0 && end == native_frames {
+            let _phase = crate::profile::scope_units(
+                "pcm_encode",
+                (audio.buffer().frame_count() as u64)
+                    .saturating_mul(audio.buffer().channel_count() as u64),
+            );
             encode_wav(audio.buffer(), rate, format)
         } else {
             let data = (0..channels)
@@ -683,6 +694,10 @@ where
                 .collect::<Result<Vec<_>, _>>()?;
             let buffer = functone_core::AudioBuffer::from_channels(data)
                 .map_err(|error| format!("invalid selected Node Output buffer: {error:?}"))?;
+            let _phase = crate::profile::scope_units(
+                "pcm_encode",
+                (buffer.frame_count() as u64).saturating_mul(buffer.channel_count() as u64),
+            );
             encode_wav(&buffer, rate, format)
         }
         .map_err(|error| format!("WAV encoding failed: {error:?}"))?;
@@ -784,6 +799,11 @@ fn render_bytes_with_prepared(
         },
     ) {
         Ok((audio, rate)) => {
+            let _phase = crate::profile::scope_units(
+                "pcm_encode",
+                (audio.buffer().frame_count() as u64)
+                    .saturating_mul(audio.buffer().channel_count() as u64),
+            );
             let wav = encode_wav(audio.buffer(), rate, format)
                 .map_err(|error| format!("WAV encoding failed: {error:?}"))?;
             if preview {
@@ -808,6 +828,11 @@ fn render_bytes_with_prepared(
         .parse()
         .map_err(|error| format!("invalid Graph ID `{graph_name}`: {error}"))?;
     let (rendered, rate) = render_project(&project, &graph_id, output_name, limits, None)?;
+    let _phase = crate::profile::scope_units(
+        "pcm_encode",
+        (rendered.buffer().frame_count() as u64)
+            .saturating_mul(rendered.buffer().channel_count() as u64),
+    );
     let wav = encode_wav(rendered.buffer(), rate, format)
         .map_err(|error| format!("WAV encoding failed: {error:?}"))?;
     let wav = if preview {
@@ -824,6 +849,8 @@ fn crop_wav_frames(
     wav: &[u8],
     range: crate::sequence_render::FrameRange,
 ) -> Result<Vec<u8>, String> {
+    let _phase =
+        crate::profile::scope_units("exact_range_wav_decode_crop_reencode", wav.len() as u64);
     let (audio, sample_rate, format) = functone_core::decode_wav(wav)
         .map_err(|error| format!("cannot decode rendered WAV: {error:?}"))?;
     let end = usize::try_from(range.end).map_err(|_| "range end exceeds host address space")?;

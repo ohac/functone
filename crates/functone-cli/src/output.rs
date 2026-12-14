@@ -8,6 +8,7 @@ use std::{
 static NEXT_TEMP: AtomicU64 = AtomicU64::new(0);
 
 pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    let _phase = crate::profile::scope_units("wav_write_and_sync", bytes.len() as u64);
     let parent = path
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
@@ -62,6 +63,7 @@ pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
 /// The temporary file is created beside the destination; a hard link makes
 /// publication atomic and fails if another process created the path first.
 pub(crate) fn write_atomic_new(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    let _phase = crate::profile::scope_units("artifact_write_and_sync", bytes.len() as u64);
     let parent = path
         .parent()
         .filter(|p| !p.as_os_str().is_empty())

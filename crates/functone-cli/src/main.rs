@@ -26,6 +26,7 @@ mod operations;
 mod output;
 mod preset_catalog;
 mod preset_preview;
+mod profile;
 mod project_edit;
 mod project_inspection;
 mod project_render;
@@ -746,8 +747,10 @@ fn project_render_command(args: &[String], alias: bool) -> Result<(), String> {
     }
     let wav = wav.unwrap_or_else(|| input.with_extension("wav"));
     reject_same_file(&input, &wav)?;
+    let _phase = profile::scope("project_file_read");
     let bytes =
         fs::read(&input).map_err(|e| format!("cannot read Project `{}`: {e}", input.display()))?;
+    drop(_phase);
     let (plan, prepared_samples) = match validate_selected_project(
         &bytes,
         input.to_string_lossy().as_ref(),
@@ -1240,6 +1243,7 @@ fn project_render_json_command(rest: &[String]) -> Result<(), String> {
     if let Err(error) = reject_same_file(&input, &wav) {
         return fail(&error, None);
     }
+    let _phase = profile::scope("project_file_read");
     let bytes = match fs::read(&input) {
         Ok(bytes) => bytes,
         Err(error) => {
@@ -1249,6 +1253,7 @@ fn project_render_json_command(rest: &[String]) -> Result<(), String> {
             );
         }
     };
+    drop(_phase);
     let (plan, prepared_samples) = match validate_selected_project(
         &bytes,
         input.to_string_lossy().as_ref(),
@@ -2465,8 +2470,16 @@ fn run() -> Result<(), String> {
 }
 
 fn main() {
-    if let Err(error) = run() {
+    profile::initialize();
+    let result = run();
+    if let Err(error) = result.as_ref() {
         eprintln!("functone: {error}");
+    }
+    #[cfg(feature = "render-profiling")]
+    if let Err(error) = profile::write_profile(functone_dsp::profiling_snapshot_json()) {
+        eprintln!("functone profiling output: {error}");
+    }
+    if result.is_err() {
         process::exit(2);
     }
 }

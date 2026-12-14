@@ -24,6 +24,9 @@ AI4d's integrated analysis-driven editing workflows and their limitations are
 recorded in [AI4D_COMPLETION.md](docs/AI4D_COMPLETION.md).
 AI5a's Release performance baseline, Runtime Cache survey and repeatable
 measurement harness are recorded in [AI5A_COMPLETION.md](docs/AI5A_COMPLETION.md).
+AI5b.1's opt-in internal phase profiler, reuse survey, and AI5b.2 proposal are
+recorded in [AI5B1_COMPLETION.md](docs/AI5B1_COMPLETION.md), with raw results
+and reproduction instructions under [benchmarks/ai5b1](benchmarks/ai5b1/README.md).
 
 License intent: MIT. Copyright holder/year must be confirmed before public release.
 
@@ -360,8 +363,8 @@ AI4b.2 adds spectral descriptors and bounded temporal summaries; AI4b.3 adds
 opt-in Loudness and True Peak analysis. AI4c.1 through AI4c.3 add DAG Node Tap
 rendering and Manifest-linked Stem analysis. AI4d validates their use with
 semantic edits, repeatable Before/After comparisons, and safety checks. AI4 is
-complete for this bounded CLI workflow; AI5a's measurement baseline is complete,
-AI5b–AI5f and AI6 remain planned. E1 provides a
+complete for this bounded CLI workflow; AI5a and AI5b.1 are complete. AI5b.2,
+AI5c–AI5f and AI6 remain pending. E1 provides a
 deliberately narrow Project Format v1 reader and renderer. Start a project
 with the short commands:
 

@@ -96,14 +96,16 @@ AI0 baseline findings and AI1a follow-up:
 - AI4d confirms a manual analysis-to-edit loop, but has no dedicated comparison
   CLI. The completion record documents reproducible command-level comparisons;
   this remains an efficiency opportunity rather than a blocker.
-- AI5a measured Release command-level timing, per-process RSS and bounded
-  multi-output Runtime Cache counters. W07/W08 supports using shared multi-output
-  rendering where practical but does not establish persistent-cache value.
-  Internal phase attribution was unavailable (`perf` and GNU `time` were not
-  installed). AI5b should profile large Composition and multi-output phases
-  before changing in-process behavior. AI5c must address durable identity and
-  invalidation separately; current process-local RenderKey is not a durable
-  artifact contract. See [`AI5A_COMPLETION.md`](AI5A_COMPLETION.md).
+- AI5a measured Release command-level timing; AI5b.1 added opt-in phase
+  attribution. Jazz 32-bar rendering spends about 9.74 s in GM/GM Drum source
+  synthesis. Frequency of Blue single-root rendering measures about 74 ms of
+  input hashing without a Runtime Cache. A small AI5b.2 candidate is to verify
+  omitting hashes on this uncached path. Voice reuse could have greater effect
+  but needs complete input/purity identity and memory analysis. Current
+  process-local RenderKey remains unsuitable as a durable artifact contract;
+  AI5c must address identity/invalidation separately. See
+  [`AI5A_COMPLETION.md`](AI5A_COMPLETION.md) and
+  [`AI5B1_COMPLETION.md`](AI5B1_COMPLETION.md).
 
 AI1c Discovery-driven authoring trial:
 - `examples/ai1c_trials/frequency_of_blue.json` is a new 16-bar jazz-funk

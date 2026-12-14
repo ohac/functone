@@ -5,6 +5,10 @@ edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 
+[features]
+default = []
+render-profiling = []
+
 [dependencies]
 functone-core = { path = "../functone-core" }
 sha2.workspace = true

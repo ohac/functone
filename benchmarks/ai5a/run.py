@@ -100,9 +100,10 @@ def metadata(binary: Path) -> dict[str, Any]:
     }
 
 
-def run_one(binary: Path, argv: list[str], cwd: Path, work_root: Path, label: str) -> dict[str, Any]:
+def run_one(binary: Path, argv: list[str], cwd: Path, work_root: Path, label: str, profiling: bool = False) -> dict[str, Any]:
     stdout_path = work_root / f"{label}.stdout"
     stderr_path = work_root / f"{label}.stderr"
+    profile_path = work_root / f"{label}.profile.json"
     stdout_fd = os.open(stdout_path, os.O_CREAT | os.O_TRUNC | os.O_WRONLY, 0o600)
     stderr_fd = os.open(stderr_path, os.O_CREAT | os.O_TRUNC | os.O_WRONLY, 0o600)
     command = [str(binary), *argv]
@@ -115,6 +116,8 @@ def run_one(binary: Path, argv: list[str], cwd: Path, work_root: Path, label: st
             os.close(stdout_fd)
             os.close(stderr_fd)
             os.chdir(cwd)
+            if profiling:
+                os.environ["FUNCTONE_PROFILE_PATH"] = str(profile_path)
             os.execv(str(binary), command)
         except BaseException as error:  # child must report a failed exec to parent
             os.write(2, f"benchmark harness exec failed: {error}\n".encode())
@@ -145,6 +148,11 @@ def run_one(binary: Path, argv: list[str], cwd: Path, work_root: Path, label: st
         "stderr_bytes": len(stderr),
         "stderr_sha256": hashlib.sha256(stderr).hexdigest(),
     }
+    if profile_path.exists():
+        try:
+            result["internal_profile"] = json.loads(profile_path.read_bytes())
+        except (json.JSONDecodeError, OSError):
+            result["internal_profile_error"] = True
     if isinstance(report, dict):
         for key in ("status", "valid", "completion", "resource_usage", "evaluation", "analysis_report_version", "stems_render_report_version", "stems_analysis_report_version"):
             if key in report:
@@ -186,18 +194,19 @@ def artifact_info(path: Path, expected: str | None = None) -> dict[str, Any]:
 
 
 class Bench:
-    def __init__(self, binary: Path, scratch: Path, runs: int, warmups: int):
+    def __init__(self, binary: Path, scratch: Path, runs: int, warmups: int, profiling: bool = False):
         self.binary = binary
         self.scratch = scratch
         self.runs = runs
         self.warmups = warmups
+        self.profiling = profiling
         self.samples: list[dict[str, Any]] = []
         self.counter = 0
 
     def call(self, workload: str, phase: str, trial: int, warmup: bool, argv: list[str], cwd: Path, artifacts: list[tuple[Path, str | None]] = ()) -> dict[str, Any]:
         self.counter += 1
         label = f"{self.counter:05d}"
-        result = run_one(self.binary, argv, cwd, self.scratch, label)
+        result = run_one(self.binary, argv, cwd, self.scratch, label, self.profiling)
         result.update({"workload": workload, "phase": phase, "trial": trial, "warmup": warmup})
         if artifacts:
             result.setdefault("artifacts", []).extend(
@@ -314,6 +323,7 @@ def main() -> int:
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--runs", type=int, default=5)
     parser.add_argument("--warmups", type=int, default=1)
+    parser.add_argument("--profile", action="store_true", help="collect opt-in FUNCTONE_PROFILE_PATH JSON from each timed child")
     parser.add_argument("--workloads", default="W01-W16", help="Comma-separated W01..W16 or range such as W01-W04")
     args = parser.parse_args()
     binary = args.binary.resolve()
@@ -389,7 +399,7 @@ def main() -> int:
             asset_after_project.write_text(json.dumps(asset_obj, indent=2) + "\n")
             asset_variant_available = True
 
-        bench = Bench(binary, temp, args.runs, args.warmups)
+        bench = Bench(binary, temp, args.runs, args.warmups, args.profile)
 
         def simple(workload: str, phase: str, argv_factory: Callable[[int, bool], list[str]], cwd: Path, artifact_factory: Callable[[int, bool], list[tuple[Path, str | None]]] = lambda _n, _w: []) -> None:
             bench.task(workload, phase, lambda_trial_factory(argv_factory, cwd, artifact_factory))
@@ -547,6 +557,7 @@ def main() -> int:
 
         results = {
             "schema_version": 1,
+            "profiling_enabled": args.profile,
             "milestone": "AI5a Performance Baseline & Profiling",
             "measurement_policy": {"warmups_per_phase": args.warmups, "measured_runs_per_phase": args.runs, "outlier_policy": "retain all samples", "order": "W01, W02-W06, W12, W07-W11, W13-W16; within each phase warm-up then sequential trials; stem order piano,bass,drums,balance,room", "cli_process_isolation": "one fresh process per phase sample", "artifacts": "all generated files live in TemporaryDirectory and are removed after results are written"},
             "environment": metadata(binary),

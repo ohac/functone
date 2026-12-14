@@ -876,8 +876,11 @@ This milestone added no Production evaluator or comparison command. The
 repeatable integration record and fixture-based regression are in
 [`AI4D_COMPLETION.md`](AI4D_COMPLETION.md). AI4 is complete for this bounded
 offline CLI workflow. AI5a measured that shared multi-root Stem rendering is
-cheaper than five independent CLI processes for the tested fixture. This does
-not define durable Cache identity, invalidation or storage. AI5b–AI5f are
-provisional iterative-rendering stages, while AI6 delivery and integration
-remain planned. M5.1 remains deferred. See
-[`AI5A_COMPLETION.md`](AI5A_COMPLETION.md).
+cheaper than five independent CLI processes for the tested fixture. AI5b.1
+profiled inner phases and found GM source synthesis dominates the Jazz 32-bar
+fixture; it also identified input hashing on the uncached single-root path as
+a smaller candidate. These measurements do not define durable Cache identity,
+invalidation or storage. AI5b.2–AI5f remain pending, while AI6 delivery and
+integration remain planned. M5.1 remains deferred. See
+[`AI5A_COMPLETION.md`](AI5A_COMPLETION.md) and
+[`AI5B1_COMPLETION.md`](AI5B1_COMPLETION.md).

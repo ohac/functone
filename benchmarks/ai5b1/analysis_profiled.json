@@ -1,0 +1,2017 @@
+{
+  "environment": {
+    "affinity_cpu_count": 24,
+    "architecture": "x86_64",
+    "binary": "external path omitted",
+    "binary_sha256": "dea1334edf69145e44d61cc7034c69d3e962e2262b559391763dadcce54661eb",
+    "binary_size_bytes": 6360608,
+    "binary_version": "functone 0.1.0",
+    "build_profile": "release",
+    "cargo": "cargo 1.85.1 (d73d2caf9 2024-12-31)",
+    "cgroup_cpu_max": null,
+    "cgroup_memory_max": null,
+    "concurrency": "one benchmark child at a time; no benchmark build during timing",
+    "cpu_model": "AMD Ryzen 9 5900X 12-Core Processor",
+    "git_commit": "4734d1a08cb0f76374794505392531017bbacc8d",
+    "kernel": "6.18.67",
+    "logical_cpu_count": 24,
+    "measurement": "Python os.fork + os.wait4 per CLI process; ru_maxrss is per process, Linux KiB",
+    "memory_available_bytes": 56584384512,
+    "memory_total_bytes": 67301711872,
+    "os": "Linux-6.18.67-x86_64-with-glibc2.44",
+    "page_cache_policy": "normal OS page cache; not flushed; warm-up then separate CLI processes",
+    "rustc": "rustc 1.85.1 (4eb161250 2025-03-15)"
+  },
+  "input_projects": {
+    "afterglow": "c6646bf9d5cd0390d217c4979416d5f21ad4b8a342e098595902c15dd29199b7",
+    "frequency_of_blue": "d5f3fa1038e0fd4f0dc5c9fcec5f5e04941bf817bce60ee67b2c69a76b142dc5",
+    "gain_before": "5c9220ef445a37ccde3c444ab2d8817580d1ec0b7d07967cc3ca8c611c9357dc",
+    "gain_changed": "938f6d4b5d7884b234e1b0dbdb9950d13fd5f2d03254b29db2bfcb645f40f39e",
+    "jazz32": "39ea2c53b1f7aef1bd205085f5c357102d80c209c9cd4d4beb3e2a3f6fb24ad0",
+    "minimal": "2dc84b48231b7b5b38148c2a2d19b4a5276fe8fcae93459c0a9a2f7c34ac51a0",
+    "note_before": "4bfda742155b8dcd0bf728df8e0b5fa9b5168e13061af1d70c9b4cb7111da1e6",
+    "one_shot_asset_changed": "d18d61be4d3a1e8eca33d52026a4ea69c7b96bc91b09fd531e9e194197499bc2",
+    "one_shot_asset_original": "caa8c94b81eeff65d25f04ce8cc08f6fa75ee4b8af903805baf9f820b16552cf",
+    "one_shot_project_changed": "ee1f7dbae1ef4f21a6341e87abb74d9c315fb00cb619f1f914aa57c1edbd469f",
+    "one_shot_project_original": "99c2dbbd02e8885f7b6aad504ff218333c2b6e4c2dcb9cfe8bf967edaf7f2a22",
+    "shared_sequence": "32016ba267a3029c901252ce9f1e025aa6b4fcf1db090490dd8f435473cd4d2c"
+  },
+  "measurement_policy": {
+    "artifacts": "all generated files live in TemporaryDirectory and are removed after results are written",
+    "cli_process_isolation": "one fresh process per phase sample",
+    "measured_runs_per_phase": 5,
+    "order": "W01, W02-W06, W12, W07-W11, W13-W16; within each phase warm-up then sequential trials; stem order piano,bass,drums,balance,room",
+    "outlier_policy": "retain all samples",
+    "warmups_per_phase": 1
+  },
+  "milestone": "AI5a Performance Baseline & Profiling",
+  "profiling_enabled": true,
+  "samples": [
+    {
+      "analysis_report_version": 1,
+      "command": [
+        "analyze",
+        "$TMP/outputs/W04-5-0.wav",
+        "--json"
+      ],
+      "exit_status": 0,
+      "internal_profile": {
+        "phases": [
+          {
+            "calls": 1,
+            "inclusive_ns": 47621,
+            "name": "analysis_report_generation",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 44569227,
+            "name": "time_domain_analysis",
+            "units": 3072000
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 14431630,
+            "name": "wav_decode",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 4790,
+            "name": "wav_header_inspect",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 8644642,
+            "name": "wav_input_read",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 4472881,
+            "name": "wav_sha256",
+            "units": 9216044
+          }
+        ],
+        "profile_schema_version": 1,
+        "runtime": {
+          "cache_and_operation_phases": []
+        },
+        "timing_kind": "inclusive_phase"
+      },
+      "peak_rss_kib": 24988,
+      "phase": "time_domain",
+      "status": "success",
+      "stderr_bytes": 0,
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout_bytes": 3810,
+      "stdout_sha256": "45ca47c2d920a9db30cc36eabf0c15dfb61c3347577a55bedf985fc0fc600377",
+      "system_cpu_seconds": 0.019888,
+      "trial": 1,
+      "user_cpu_seconds": 0.057685999999999994,
+      "wall_seconds": 0.079440355,
+      "warmup": true,
+      "workload": "W11"
+    },
+    {
+      "analysis_report_version": 1,
+      "command": [
+        "analyze",
+        "$TMP/outputs/W04-5-0.wav",
+        "--json"
+      ],
+      "exit_status": 0,
+      "internal_profile": {
+        "phases": [
+          {
+            "calls": 1,
+            "inclusive_ns": 53381,
+            "name": "analysis_report_generation",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 43707503,
+            "name": "time_domain_analysis",
+            "units": 3072000
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 14109978,
+            "name": "wav_decode",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 4730,
+            "name": "wav_header_inspect",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 8559052,
+            "name": "wav_input_read",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 4488581,
+            "name": "wav_sha256",
+            "units": 9216044
+          }
+        ],
+        "profile_schema_version": 1,
+        "runtime": {
+          "cache_and_operation_phases": []
+        },
+        "timing_kind": "inclusive_phase"
+      },
+      "peak_rss_kib": 24940,
+      "phase": "time_domain",
+      "status": "success",
+      "stderr_bytes": 0,
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout_bytes": 3810,
+      "stdout_sha256": "45ca47c2d920a9db30cc36eabf0c15dfb61c3347577a55bedf985fc0fc600377",
+      "system_cpu_seconds": 0.022553,
+      "trial": 1,
+      "user_cpu_seconds": 0.053501,
+      "wall_seconds": 0.077490716,
+      "warmup": false,
+      "workload": "W11"
+    },
+    {
+      "analysis_report_version": 1,
+      "command": [
+        "analyze",
+        "$TMP/outputs/W04-5-0.wav",
+        "--json"
+      ],
+      "exit_status": 0,
+      "internal_profile": {
+        "phases": [
+          {
+            "calls": 1,
+            "inclusive_ns": 49080,
+            "name": "analysis_report_generation",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 43371320,
+            "name": "time_domain_analysis",
+            "units": 3072000
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 13824357,
+            "name": "wav_decode",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 4730,
+            "name": "wav_header_inspect",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 8093609,
+            "name": "wav_input_read",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 4473982,
+            "name": "wav_sha256",
+            "units": 9216044
+          }
+        ],
+        "profile_schema_version": 1,
+        "runtime": {
+          "cache_and_operation_phases": []
+        },
+        "timing_kind": "inclusive_phase"
+      },
+      "peak_rss_kib": 25168,
+      "phase": "time_domain",
+      "status": "success",
+      "stderr_bytes": 0,
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout_bytes": 3810,
+      "stdout_sha256": "45ca47c2d920a9db30cc36eabf0c15dfb61c3347577a55bedf985fc0fc600377",
+      "system_cpu_seconds": 0.018956,
+      "trial": 2,
+      "user_cpu_seconds": 0.055838,
+      "wall_seconds": 0.076084199,
+      "warmup": false,
+      "workload": "W11"
+    },
+    {
+      "analysis_report_version": 1,
+      "command": [
+        "analyze",
+        "$TMP/outputs/W04-5-0.wav",
+        "--json"
+      ],
+      "exit_status": 0,
+      "internal_profile": {
+        "phases": [
+          {
+            "calls": 1,
+            "inclusive_ns": 42830,
+            "name": "analysis_report_generation",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 43747842,
+            "name": "time_domain_analysis",
+            "units": 3072000
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 14654192,
+            "name": "wav_decode",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 4370,
+            "name": "wav_header_inspect",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 8431750,
+            "name": "wav_input_read",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 4484802,
+            "name": "wav_sha256",
+            "units": 9216044
+          }
+        ],
+        "profile_schema_version": 1,
+        "runtime": {
+          "cache_and_operation_phases": []
+        },
+        "timing_kind": "inclusive_phase"
+      },
+      "peak_rss_kib": 24940,
+      "phase": "time_domain",
+      "status": "success",
+      "stderr_bytes": 0,
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout_bytes": 3810,
+      "stdout_sha256": "45ca47c2d920a9db30cc36eabf0c15dfb61c3347577a55bedf985fc0fc600377",
+      "system_cpu_seconds": 0.017891,
+      "trial": 3,
+      "user_cpu_seconds": 0.058702,
+      "wall_seconds": 0.077848158,
+      "warmup": false,
+      "workload": "W11"
+    },
+    {
+      "analysis_report_version": 1,
+      "command": [
+        "analyze",
+        "$TMP/outputs/W04-5-0.wav",
+        "--json"
+      ],
+      "exit_status": 0,
+      "internal_profile": {
+        "phases": [
+          {
+            "calls": 1,
+            "inclusive_ns": 54820,
+            "name": "analysis_report_generation",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 43310310,
+            "name": "time_domain_analysis",
+            "units": 3072000
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 13804757,
+            "name": "wav_decode",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 4650,
+            "name": "wav_header_inspect",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 8534572,
+            "name": "wav_input_read",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 4478632,
+            "name": "wav_sha256",
+            "units": 9216044
+          }
+        ],
+        "profile_schema_version": 1,
+        "runtime": {
+          "cache_and_operation_phases": []
+        },
+        "timing_kind": "inclusive_phase"
+      },
+      "peak_rss_kib": 24748,
+      "phase": "time_domain",
+      "status": "success",
+      "stderr_bytes": 0,
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout_bytes": 3810,
+      "stdout_sha256": "45ca47c2d920a9db30cc36eabf0c15dfb61c3347577a55bedf985fc0fc600377",
+      "system_cpu_seconds": 0.016893,
+      "trial": 4,
+      "user_cpu_seconds": 0.058629,
+      "wall_seconds": 0.076688112,
+      "warmup": false,
+      "workload": "W11"
+    },
+    {
+      "analysis_report_version": 1,
+      "command": [
+        "analyze",
+        "$TMP/outputs/W04-5-0.wav",
+        "--json"
+      ],
+      "exit_status": 0,
+      "internal_profile": {
+        "phases": [
+          {
+            "calls": 1,
+            "inclusive_ns": 45631,
+            "name": "analysis_report_generation",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 43836273,
+            "name": "time_domain_analysis",
+            "units": 3072000
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 13944728,
+            "name": "wav_decode",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 4460,
+            "name": "wav_header_inspect",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 7965758,
+            "name": "wav_input_read",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 4480681,
+            "name": "wav_sha256",
+            "units": 9216044
+          }
+        ],
+        "profile_schema_version": 1,
+        "runtime": {
+          "cache_and_operation_phases": []
+        },
+        "timing_kind": "inclusive_phase"
+      },
+      "peak_rss_kib": 25076,
+      "phase": "time_domain",
+      "status": "success",
+      "stderr_bytes": 0,
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout_bytes": 3810,
+      "stdout_sha256": "45ca47c2d920a9db30cc36eabf0c15dfb61c3347577a55bedf985fc0fc600377",
+      "system_cpu_seconds": 0.020612,
+      "trial": 5,
+      "user_cpu_seconds": 0.054972999999999994,
+      "wall_seconds": 0.076853683,
+      "warmup": false,
+      "workload": "W11"
+    },
+    {
+      "analysis_report_version": 1,
+      "command": [
+        "analyze",
+        "$TMP/outputs/W04-5-0.wav",
+        "--spectral",
+        "--fft-size",
+        "4096",
+        "--fft-hop",
+        "2048",
+        "--spectral-features",
+        "--json"
+      ],
+      "exit_status": 0,
+      "internal_profile": {
+        "phases": [
+          {
+            "calls": 1,
+            "inclusive_ns": 103481,
+            "name": "analysis_report_generation",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 40475266,
+            "name": "spectral_analysis",
+            "units": 3072000
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 44137784,
+            "name": "time_domain_analysis",
+            "units": 3072000
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 13830877,
+            "name": "wav_decode",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 4520,
+            "name": "wav_header_inspect",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 8150960,
+            "name": "wav_input_read",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 4471432,
+            "name": "wav_sha256",
+            "units": 9216044
+          }
+        ],
+        "profile_schema_version": 1,
+        "runtime": {
+          "cache_and_operation_phases": []
+        },
+        "timing_kind": "inclusive_phase"
+      },
+      "peak_rss_kib": 26140,
+      "phase": "spectral_features",
+      "status": "success",
+      "stderr_bytes": 0,
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout_bytes": 15975,
+      "stdout_sha256": "f261f2c1ac5990f5d78f5b49f290d60dc4eac36cba30f7dcdd725f9ac0d66322",
+      "system_cpu_seconds": 0.015846,
+      "trial": 1,
+      "user_cpu_seconds": 0.101085,
+      "wall_seconds": 0.118379655,
+      "warmup": true,
+      "workload": "W11"
+    },
+    {
+      "analysis_report_version": 1,
+      "command": [
+        "analyze",
+        "$TMP/outputs/W04-5-0.wav",
+        "--spectral",
+        "--fft-size",
+        "4096",
+        "--fft-hop",
+        "2048",
+        "--spectral-features",
+        "--json"
+      ],
+      "exit_status": 0,
+      "internal_profile": {
+        "phases": [
+          {
+            "calls": 1,
+            "inclusive_ns": 143480,
+            "name": "analysis_report_generation",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 41150600,
+            "name": "spectral_analysis",
+            "units": 3072000
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 43398990,
+            "name": "time_domain_analysis",
+            "units": 3072000
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 13962028,
+            "name": "wav_decode",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 4840,
+            "name": "wav_header_inspect",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 7815368,
+            "name": "wav_input_read",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 4477492,
+            "name": "wav_sha256",
+            "units": 9216044
+          }
+        ],
+        "profile_schema_version": 1,
+        "runtime": {
+          "cache_and_operation_phases": []
+        },
+        "timing_kind": "inclusive_phase"
+      },
+      "peak_rss_kib": 25552,
+      "phase": "spectral_features",
+      "status": "success",
+      "stderr_bytes": 0,
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout_bytes": 15975,
+      "stdout_sha256": "f261f2c1ac5990f5d78f5b49f290d60dc4eac36cba30f7dcdd725f9ac0d66322",
+      "system_cpu_seconds": 0.014792,
+      "trial": 1,
+      "user_cpu_seconds": 0.10080299999999999,
+      "wall_seconds": 0.117272599,
+      "warmup": false,
+      "workload": "W11"
+    },
+    {
+      "analysis_report_version": 1,
+      "command": [
+        "analyze",
+        "$TMP/outputs/W04-5-0.wav",
+        "--spectral",
+        "--fft-size",
+        "4096",
+        "--fft-hop",
+        "2048",
+        "--spectral-features",
+        "--json"
+      ],
+      "exit_status": 0,
+      "internal_profile": {
+        "phases": [
+          {
+            "calls": 1,
+            "inclusive_ns": 145441,
+            "name": "analysis_report_generation",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 41037140,
+            "name": "spectral_analysis",
+            "units": 3072000
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 43811842,
+            "name": "time_domain_analysis",
+            "units": 3072000
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 14601471,
+            "name": "wav_decode",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 4400,
+            "name": "wav_header_inspect",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 7693418,
+            "name": "wav_input_read",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 4501771,
+            "name": "wav_sha256",
+            "units": 9216044
+          }
+        ],
+        "profile_schema_version": 1,
+        "runtime": {
+          "cache_and_operation_phases": []
+        },
+        "timing_kind": "inclusive_phase"
+      },
+      "peak_rss_kib": 25552,
+      "phase": "spectral_features",
+      "status": "success",
+      "stderr_bytes": 0,
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout_bytes": 15975,
+      "stdout_sha256": "f261f2c1ac5990f5d78f5b49f290d60dc4eac36cba30f7dcdd725f9ac0d66322",
+      "system_cpu_seconds": 0.018872,
+      "trial": 2,
+      "user_cpu_seconds": 0.098475,
+      "wall_seconds": 0.118917298,
+      "warmup": false,
+      "workload": "W11"
+    },
+    {
+      "analysis_report_version": 1,
+      "command": [
+        "analyze",
+        "$TMP/outputs/W04-5-0.wav",
+        "--spectral",
+        "--fft-size",
+        "4096",
+        "--fft-hop",
+        "2048",
+        "--spectral-features",
+        "--json"
+      ],
+      "exit_status": 0,
+      "internal_profile": {
+        "phases": [
+          {
+            "calls": 1,
+            "inclusive_ns": 179501,
+            "name": "analysis_report_generation",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 40061704,
+            "name": "spectral_analysis",
+            "units": 3072000
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 43925294,
+            "name": "time_domain_analysis",
+            "units": 3072000
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 14281909,
+            "name": "wav_decode",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 5930,
+            "name": "wav_header_inspect",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 8012369,
+            "name": "wav_input_read",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 4481912,
+            "name": "wav_sha256",
+            "units": 9216044
+          }
+        ],
+        "profile_schema_version": 1,
+        "runtime": {
+          "cache_and_operation_phases": []
+        },
+        "timing_kind": "inclusive_phase"
+      },
+      "peak_rss_kib": 25708,
+      "phase": "spectral_features",
+      "status": "success",
+      "stderr_bytes": 0,
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout_bytes": 15975,
+      "stdout_sha256": "f261f2c1ac5990f5d78f5b49f290d60dc4eac36cba30f7dcdd725f9ac0d66322",
+      "system_cpu_seconds": 0.019814,
+      "trial": 3,
+      "user_cpu_seconds": 0.096256,
+      "wall_seconds": 0.117505331,
+      "warmup": false,
+      "workload": "W11"
+    },
+    {
+      "analysis_report_version": 1,
+      "command": [
+        "analyze",
+        "$TMP/outputs/W04-5-0.wav",
+        "--spectral",
+        "--fft-size",
+        "4096",
+        "--fft-hop",
+        "2048",
+        "--spectral-features",
+        "--json"
+      ],
+      "exit_status": 0,
+      "internal_profile": {
+        "phases": [
+          {
+            "calls": 1,
+            "inclusive_ns": 109170,
+            "name": "analysis_report_generation",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 40420836,
+            "name": "spectral_analysis",
+            "units": 3072000
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 43937333,
+            "name": "time_domain_analysis",
+            "units": 3072000
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 14520551,
+            "name": "wav_decode",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 4980,
+            "name": "wav_header_inspect",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 8109539,
+            "name": "wav_input_read",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 4469032,
+            "name": "wav_sha256",
+            "units": 9216044
+          }
+        ],
+        "profile_schema_version": 1,
+        "runtime": {
+          "cache_and_operation_phases": []
+        },
+        "timing_kind": "inclusive_phase"
+      },
+      "peak_rss_kib": 25324,
+      "phase": "spectral_features",
+      "status": "success",
+      "stderr_bytes": 0,
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout_bytes": 15975,
+      "stdout_sha256": "f261f2c1ac5990f5d78f5b49f290d60dc4eac36cba30f7dcdd725f9ac0d66322",
+      "system_cpu_seconds": 0.023854,
+      "trial": 4,
+      "user_cpu_seconds": 0.092459,
+      "wall_seconds": 0.117770652,
+      "warmup": false,
+      "workload": "W11"
+    },
+    {
+      "analysis_report_version": 1,
+      "command": [
+        "analyze",
+        "$TMP/outputs/W04-5-0.wav",
+        "--spectral",
+        "--fft-size",
+        "4096",
+        "--fft-hop",
+        "2048",
+        "--spectral-features",
+        "--json"
+      ],
+      "exit_status": 0,
+      "internal_profile": {
+        "phases": [
+          {
+            "calls": 1,
+            "inclusive_ns": 108350,
+            "name": "analysis_report_generation",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 39606392,
+            "name": "spectral_analysis",
+            "units": 3072000
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 43034529,
+            "name": "time_domain_analysis",
+            "units": 3072000
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 14147749,
+            "name": "wav_decode",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 5180,
+            "name": "wav_header_inspect",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 8353821,
+            "name": "wav_input_read",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 4482152,
+            "name": "wav_sha256",
+            "units": 9216044
+          }
+        ],
+        "profile_schema_version": 1,
+        "runtime": {
+          "cache_and_operation_phases": []
+        },
+        "timing_kind": "inclusive_phase"
+      },
+      "peak_rss_kib": 25324,
+      "phase": "spectral_features",
+      "status": "success",
+      "stderr_bytes": 0,
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout_bytes": 15975,
+      "stdout_sha256": "f261f2c1ac5990f5d78f5b49f290d60dc4eac36cba30f7dcdd725f9ac0d66322",
+      "system_cpu_seconds": 0.018982,
+      "trial": 5,
+      "user_cpu_seconds": 0.09584799999999999,
+      "wall_seconds": 0.116208414,
+      "warmup": false,
+      "workload": "W11"
+    },
+    {
+      "analysis_report_version": 1,
+      "command": [
+        "analyze",
+        "$TMP/outputs/W04-5-0.wav",
+        "--loudness",
+        "--true-peak",
+        "--json"
+      ],
+      "exit_status": 0,
+      "internal_profile": {
+        "phases": [
+          {
+            "calls": 1,
+            "inclusive_ns": 53470,
+            "name": "analysis_report_generation",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 124018503,
+            "name": "loudness_true_peak_analysis",
+            "units": 3072000
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 42821967,
+            "name": "time_domain_analysis",
+            "units": 3072000
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 13557216,
+            "name": "wav_decode",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 4960,
+            "name": "wav_header_inspect",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 8346371,
+            "name": "wav_input_read",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 4478531,
+            "name": "wav_sha256",
+            "units": 9216044
+          }
+        ],
+        "profile_schema_version": 1,
+        "runtime": {
+          "cache_and_operation_phases": []
+        },
+        "timing_kind": "inclusive_phase"
+      },
+      "peak_rss_kib": 27292,
+      "phase": "loudness_true_peak",
+      "status": "success",
+      "stderr_bytes": 0,
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout_bytes": 6394,
+      "stdout_sha256": "ad56a33b5e42f1e3bae1abdb295acf8a0268c442e30623aac8ffc4975592a47b",
+      "system_cpu_seconds": 0.02085,
+      "trial": 1,
+      "user_cpu_seconds": 0.176952,
+      "wall_seconds": 0.199688329,
+      "warmup": true,
+      "workload": "W11"
+    },
+    {
+      "analysis_report_version": 1,
+      "command": [
+        "analyze",
+        "$TMP/outputs/W04-5-0.wav",
+        "--loudness",
+        "--true-peak",
+        "--json"
+      ],
+      "exit_status": 0,
+      "internal_profile": {
+        "phases": [
+          {
+            "calls": 1,
+            "inclusive_ns": 48411,
+            "name": "analysis_report_generation",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 126434604,
+            "name": "loudness_true_peak_analysis",
+            "units": 3072000
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 44429926,
+            "name": "time_domain_analysis",
+            "units": 3072000
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 14020908,
+            "name": "wav_decode",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 5690,
+            "name": "wav_header_inspect",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 8111520,
+            "name": "wav_input_read",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 4463051,
+            "name": "wav_sha256",
+            "units": 9216044
+          }
+        ],
+        "profile_schema_version": 1,
+        "runtime": {
+          "cache_and_operation_phases": []
+        },
+        "timing_kind": "inclusive_phase"
+      },
+      "peak_rss_kib": 27244,
+      "phase": "loudness_true_peak",
+      "status": "success",
+      "stderr_bytes": 0,
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout_bytes": 6394,
+      "stdout_sha256": "ad56a33b5e42f1e3bae1abdb295acf8a0268c442e30623aac8ffc4975592a47b",
+      "system_cpu_seconds": 0.01782,
+      "trial": 1,
+      "user_cpu_seconds": 0.18429399999999999,
+      "wall_seconds": 0.204236002,
+      "warmup": false,
+      "workload": "W11"
+    },
+    {
+      "analysis_report_version": 1,
+      "command": [
+        "analyze",
+        "$TMP/outputs/W04-5-0.wav",
+        "--loudness",
+        "--true-peak",
+        "--json"
+      ],
+      "exit_status": 0,
+      "internal_profile": {
+        "phases": [
+          {
+            "calls": 1,
+            "inclusive_ns": 52050,
+            "name": "analysis_report_generation",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 124277994,
+            "name": "loudness_true_peak_analysis",
+            "units": 3072000
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 42644767,
+            "name": "time_domain_analysis",
+            "units": 3072000
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 13437465,
+            "name": "wav_decode",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 5400,
+            "name": "wav_header_inspect",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 8410361,
+            "name": "wav_input_read",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 4476552,
+            "name": "wav_sha256",
+            "units": 9216044
+          }
+        ],
+        "profile_schema_version": 1,
+        "runtime": {
+          "cache_and_operation_phases": []
+        },
+        "timing_kind": "inclusive_phase"
+      },
+      "peak_rss_kib": 27052,
+      "phase": "loudness_true_peak",
+      "status": "success",
+      "stderr_bytes": 0,
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout_bytes": 6394,
+      "stdout_sha256": "ad56a33b5e42f1e3bae1abdb295acf8a0268c442e30623aac8ffc4975592a47b",
+      "system_cpu_seconds": 0.017678,
+      "trial": 2,
+      "user_cpu_seconds": 0.180535,
+      "wall_seconds": 0.200329373,
+      "warmup": false,
+      "workload": "W11"
+    },
+    {
+      "analysis_report_version": 1,
+      "command": [
+        "analyze",
+        "$TMP/outputs/W04-5-0.wav",
+        "--loudness",
+        "--true-peak",
+        "--json"
+      ],
+      "exit_status": 0,
+      "internal_profile": {
+        "phases": [
+          {
+            "calls": 1,
+            "inclusive_ns": 46760,
+            "name": "analysis_report_generation",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 124164953,
+            "name": "loudness_true_peak_analysis",
+            "units": 3072000
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 42799938,
+            "name": "time_domain_analysis",
+            "units": 3072000
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 13937877,
+            "name": "wav_decode",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 4830,
+            "name": "wav_header_inspect",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 8469792,
+            "name": "wav_input_read",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 4466832,
+            "name": "wav_sha256",
+            "units": 9216044
+          }
+        ],
+        "profile_schema_version": 1,
+        "runtime": {
+          "cache_and_operation_phases": []
+        },
+        "timing_kind": "inclusive_phase"
+      },
+      "peak_rss_kib": 27292,
+      "phase": "loudness_true_peak",
+      "status": "success",
+      "stderr_bytes": 0,
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout_bytes": 6394,
+      "stdout_sha256": "ad56a33b5e42f1e3bae1abdb295acf8a0268c442e30623aac8ffc4975592a47b",
+      "system_cpu_seconds": 0.017898999999999998,
+      "trial": 3,
+      "user_cpu_seconds": 0.18033,
+      "wall_seconds": 0.200212423,
+      "warmup": false,
+      "workload": "W11"
+    },
+    {
+      "analysis_report_version": 1,
+      "command": [
+        "analyze",
+        "$TMP/outputs/W04-5-0.wav",
+        "--loudness",
+        "--true-peak",
+        "--json"
+      ],
+      "exit_status": 0,
+      "internal_profile": {
+        "phases": [
+          {
+            "calls": 1,
+            "inclusive_ns": 50510,
+            "name": "analysis_report_generation",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 123924721,
+            "name": "loudness_true_peak_analysis",
+            "units": 3072000
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 43571172,
+            "name": "time_domain_analysis",
+            "units": 3072000
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 14048718,
+            "name": "wav_decode",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 5200,
+            "name": "wav_header_inspect",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 9732868,
+            "name": "wav_input_read",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 4472612,
+            "name": "wav_sha256",
+            "units": 9216044
+          }
+        ],
+        "profile_schema_version": 1,
+        "runtime": {
+          "cache_and_operation_phases": []
+        },
+        "timing_kind": "inclusive_phase"
+      },
+      "peak_rss_kib": 27624,
+      "phase": "loudness_true_peak",
+      "status": "success",
+      "stderr_bytes": 0,
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout_bytes": 6394,
+      "stdout_sha256": "ad56a33b5e42f1e3bae1abdb295acf8a0268c442e30623aac8ffc4975592a47b",
+      "system_cpu_seconds": 0.021821,
+      "trial": 4,
+      "user_cpu_seconds": 0.17898899999999998,
+      "wall_seconds": 0.202686324,
+      "warmup": false,
+      "workload": "W11"
+    },
+    {
+      "analysis_report_version": 1,
+      "command": [
+        "analyze",
+        "$TMP/outputs/W04-5-0.wav",
+        "--loudness",
+        "--true-peak",
+        "--json"
+      ],
+      "exit_status": 0,
+      "internal_profile": {
+        "phases": [
+          {
+            "calls": 1,
+            "inclusive_ns": 50430,
+            "name": "analysis_report_generation",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 124385364,
+            "name": "loudness_true_peak_analysis",
+            "units": 3072000
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 42582807,
+            "name": "time_domain_analysis",
+            "units": 3072000
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 13538836,
+            "name": "wav_decode",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 5300,
+            "name": "wav_header_inspect",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 8680282,
+            "name": "wav_input_read",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 4473412,
+            "name": "wav_sha256",
+            "units": 9216044
+          }
+        ],
+        "profile_schema_version": 1,
+        "runtime": {
+          "cache_and_operation_phases": []
+        },
+        "timing_kind": "inclusive_phase"
+      },
+      "peak_rss_kib": 27436,
+      "phase": "loudness_true_peak",
+      "status": "success",
+      "stderr_bytes": 0,
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout_bytes": 6394,
+      "stdout_sha256": "ad56a33b5e42f1e3bae1abdb295acf8a0268c442e30623aac8ffc4975592a47b",
+      "system_cpu_seconds": 0.019941,
+      "trial": 5,
+      "user_cpu_seconds": 0.178343,
+      "wall_seconds": 0.200297433,
+      "warmup": false,
+      "workload": "W11"
+    },
+    {
+      "analysis_report_version": 1,
+      "command": [
+        "analyze",
+        "$TMP/outputs/W04-5-0.wav",
+        "--spectral",
+        "--fft-size",
+        "4096",
+        "--fft-hop",
+        "2048",
+        "--spectral-features",
+        "--loudness",
+        "--true-peak",
+        "--json"
+      ],
+      "exit_status": 0,
+      "internal_profile": {
+        "phases": [
+          {
+            "calls": 1,
+            "inclusive_ns": 175371,
+            "name": "analysis_report_generation",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 131011487,
+            "name": "loudness_true_peak_analysis",
+            "units": 3072000
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 39999244,
+            "name": "spectral_analysis",
+            "units": 3072000
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 43124370,
+            "name": "time_domain_analysis",
+            "units": 3072000
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 14428370,
+            "name": "wav_decode",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 5220,
+            "name": "wav_header_inspect",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 7972759,
+            "name": "wav_input_read",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 4483401,
+            "name": "wav_sha256",
+            "units": 9216044
+          }
+        ],
+        "profile_schema_version": 1,
+        "runtime": {
+          "cache_and_operation_phases": []
+        },
+        "timing_kind": "inclusive_phase"
+      },
+      "peak_rss_kib": 28060,
+      "phase": "combined",
+      "status": "success",
+      "stderr_bytes": 0,
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout_bytes": 18559,
+      "stdout_sha256": "4d158908fc74cd180188cba7bac302113388d4d46b84839e3b0d722c734264b1",
+      "system_cpu_seconds": 0.020769,
+      "trial": 1,
+      "user_cpu_seconds": 0.22380799999999998,
+      "wall_seconds": 0.248327256,
+      "warmup": true,
+      "workload": "W11"
+    },
+    {
+      "analysis_report_version": 1,
+      "command": [
+        "analyze",
+        "$TMP/outputs/W04-5-0.wav",
+        "--spectral",
+        "--fft-size",
+        "4096",
+        "--fft-hop",
+        "2048",
+        "--spectral-features",
+        "--loudness",
+        "--true-peak",
+        "--json"
+      ],
+      "exit_status": 0,
+      "internal_profile": {
+        "phases": [
+          {
+            "calls": 1,
+            "inclusive_ns": 127401,
+            "name": "analysis_report_generation",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 124051693,
+            "name": "loudness_true_peak_analysis",
+            "units": 3072000
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 40181155,
+            "name": "spectral_analysis",
+            "units": 3072000
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 43165580,
+            "name": "time_domain_analysis",
+            "units": 3072000
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 14683231,
+            "name": "wav_decode",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 4300,
+            "name": "wav_header_inspect",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 7874368,
+            "name": "wav_input_read",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 4474452,
+            "name": "wav_sha256",
+            "units": 9216044
+          }
+        ],
+        "profile_schema_version": 1,
+        "runtime": {
+          "cache_and_operation_phases": []
+        },
+        "timing_kind": "inclusive_phase"
+      },
+      "peak_rss_kib": 27628,
+      "phase": "combined",
+      "status": "success",
+      "stderr_bytes": 0,
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout_bytes": 18559,
+      "stdout_sha256": "4d158908fc74cd180188cba7bac302113388d4d46b84839e3b0d722c734264b1",
+      "system_cpu_seconds": 0.019830999999999998,
+      "trial": 1,
+      "user_cpu_seconds": 0.219603,
+      "wall_seconds": 0.241660144,
+      "warmup": false,
+      "workload": "W11"
+    },
+    {
+      "analysis_report_version": 1,
+      "command": [
+        "analyze",
+        "$TMP/outputs/W04-5-0.wav",
+        "--spectral",
+        "--fft-size",
+        "4096",
+        "--fft-hop",
+        "2048",
+        "--spectral-features",
+        "--loudness",
+        "--true-peak",
+        "--json"
+      ],
+      "exit_status": 0,
+      "internal_profile": {
+        "phases": [
+          {
+            "calls": 1,
+            "inclusive_ns": 113400,
+            "name": "analysis_report_generation",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 123849472,
+            "name": "loudness_true_peak_analysis",
+            "units": 3072000
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 40863248,
+            "name": "spectral_analysis",
+            "units": 3072000
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 43200630,
+            "name": "time_domain_analysis",
+            "units": 3072000
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 13352585,
+            "name": "wav_decode",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 4080,
+            "name": "wav_header_inspect",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 8463341,
+            "name": "wav_input_read",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 4480952,
+            "name": "wav_sha256",
+            "units": 9216044
+          }
+        ],
+        "profile_schema_version": 1,
+        "runtime": {
+          "cache_and_operation_phases": []
+        },
+        "timing_kind": "inclusive_phase"
+      },
+      "peak_rss_kib": 27964,
+      "phase": "combined",
+      "status": "success",
+      "stderr_bytes": 0,
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout_bytes": 18559,
+      "stdout_sha256": "4d158908fc74cd180188cba7bac302113388d4d46b84839e3b0d722c734264b1",
+      "system_cpu_seconds": 0.020579999999999998,
+      "trial": 2,
+      "user_cpu_seconds": 0.21764799999999998,
+      "wall_seconds": 0.24084034,
+      "warmup": false,
+      "workload": "W11"
+    },
+    {
+      "analysis_report_version": 1,
+      "command": [
+        "analyze",
+        "$TMP/outputs/W04-5-0.wav",
+        "--spectral",
+        "--fft-size",
+        "4096",
+        "--fft-hop",
+        "2048",
+        "--spectral-features",
+        "--loudness",
+        "--true-peak",
+        "--json"
+      ],
+      "exit_status": 0,
+      "internal_profile": {
+        "phases": [
+          {
+            "calls": 1,
+            "inclusive_ns": 125871,
+            "name": "analysis_report_generation",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 124306354,
+            "name": "loudness_true_peak_analysis",
+            "units": 3072000
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 40295545,
+            "name": "spectral_analysis",
+            "units": 3072000
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 42565747,
+            "name": "time_domain_analysis",
+            "units": 3072000
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 13693197,
+            "name": "wav_decode",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 4680,
+            "name": "wav_header_inspect",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 8254780,
+            "name": "wav_input_read",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 4480122,
+            "name": "wav_sha256",
+            "units": 9216044
+          }
+        ],
+        "profile_schema_version": 1,
+        "runtime": {
+          "cache_and_operation_phases": []
+        },
+        "timing_kind": "inclusive_phase"
+      },
+      "peak_rss_kib": 27820,
+      "phase": "combined",
+      "status": "success",
+      "stderr_bytes": 0,
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout_bytes": 18559,
+      "stdout_sha256": "4d158908fc74cd180188cba7bac302113388d4d46b84839e3b0d722c734264b1",
+      "system_cpu_seconds": 0.020768,
+      "trial": 3,
+      "user_cpu_seconds": 0.21762399999999998,
+      "wall_seconds": 0.240739159,
+      "warmup": false,
+      "workload": "W11"
+    },
+    {
+      "analysis_report_version": 1,
+      "command": [
+        "analyze",
+        "$TMP/outputs/W04-5-0.wav",
+        "--spectral",
+        "--fft-size",
+        "4096",
+        "--fft-hop",
+        "2048",
+        "--spectral-features",
+        "--loudness",
+        "--true-peak",
+        "--json"
+      ],
+      "exit_status": 0,
+      "internal_profile": {
+        "phases": [
+          {
+            "calls": 1,
+            "inclusive_ns": 200971,
+            "name": "analysis_report_generation",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 124915227,
+            "name": "loudness_true_peak_analysis",
+            "units": 3072000
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 39842333,
+            "name": "spectral_analysis",
+            "units": 3072000
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 43534812,
+            "name": "time_domain_analysis",
+            "units": 3072000
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 17689476,
+            "name": "wav_decode",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 4910,
+            "name": "wav_header_inspect",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 7912919,
+            "name": "wav_input_read",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 4700253,
+            "name": "wav_sha256",
+            "units": 9216044
+          }
+        ],
+        "profile_schema_version": 1,
+        "runtime": {
+          "cache_and_operation_phases": []
+        },
+        "timing_kind": "inclusive_phase"
+      },
+      "peak_rss_kib": 27628,
+      "phase": "combined",
+      "status": "success",
+      "stderr_bytes": 0,
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout_bytes": 18559,
+      "stdout_sha256": "4d158908fc74cd180188cba7bac302113388d4d46b84839e3b0d722c734264b1",
+      "system_cpu_seconds": 0.026833,
+      "trial": 4,
+      "user_cpu_seconds": 0.220242,
+      "wall_seconds": 0.249633393,
+      "warmup": false,
+      "workload": "W11"
+    },
+    {
+      "analysis_report_version": 1,
+      "command": [
+        "analyze",
+        "$TMP/outputs/W04-5-0.wav",
+        "--spectral",
+        "--fft-size",
+        "4096",
+        "--fft-hop",
+        "2048",
+        "--spectral-features",
+        "--loudness",
+        "--true-peak",
+        "--json"
+      ],
+      "exit_status": 0,
+      "internal_profile": {
+        "phases": [
+          {
+            "calls": 1,
+            "inclusive_ns": 137811,
+            "name": "analysis_report_generation",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 136742925,
+            "name": "loudness_true_peak_analysis",
+            "units": 3072000
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 43365261,
+            "name": "spectral_analysis",
+            "units": 3072000
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 47905342,
+            "name": "time_domain_analysis",
+            "units": 3072000
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 16067858,
+            "name": "wav_decode",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 9010,
+            "name": "wav_header_inspect",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 12870993,
+            "name": "wav_input_read",
+            "units": 0
+          },
+          {
+            "calls": 1,
+            "inclusive_ns": 4618572,
+            "name": "wav_sha256",
+            "units": 9216044
+          }
+        ],
+        "profile_schema_version": 1,
+        "runtime": {
+          "cache_and_operation_phases": []
+        },
+        "timing_kind": "inclusive_phase"
+      },
+      "peak_rss_kib": 27628,
+      "phase": "combined",
+      "status": "success",
+      "stderr_bytes": 0,
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout_bytes": 18559,
+      "stdout_sha256": "4d158908fc74cd180188cba7bac302113388d4d46b84839e3b0d722c734264b1",
+      "system_cpu_seconds": 0.025550999999999997,
+      "trial": 5,
+      "user_cpu_seconds": 0.240504,
+      "wall_seconds": 0.270074953,
+      "warmup": false,
+      "workload": "W11"
+    }
+  ],
+  "schema_version": 1,
+  "summary": {
+    "configured_runs_per_phase": 5,
+    "derived_workloads": {},
+    "phases": [
+      {
+        "peak_rss_kib": {
+          "max": 27964,
+          "median": 27628,
+          "min": 27628
+        },
+        "phase": "combined",
+        "system_cpu_seconds": {
+          "max": 0.026833,
+          "median": 0.020768,
+          "min": 0.019830999999999998
+        },
+        "trial_count": 5,
+        "user_cpu_seconds": {
+          "max": 0.240504,
+          "median": 0.219603,
+          "min": 0.21762399999999998
+        },
+        "wall_seconds": {
+          "max": 0.270074953,
+          "median": 0.241660144,
+          "min": 0.240739159
+        },
+        "workload": "W11"
+      },
+      {
+        "peak_rss_kib": {
+          "max": 27624,
+          "median": 27292,
+          "min": 27052
+        },
+        "phase": "loudness_true_peak",
+        "system_cpu_seconds": {
+          "max": 0.021821,
+          "median": 0.017898999999999998,
+          "min": 0.017678
+        },
+        "trial_count": 5,
+        "user_cpu_seconds": {
+          "max": 0.18429399999999999,
+          "median": 0.18033,
+          "min": 0.178343
+        },
+        "wall_seconds": {
+          "max": 0.204236002,
+          "median": 0.200329373,
+          "min": 0.200212423
+        },
+        "workload": "W11"
+      },
+      {
+        "peak_rss_kib": {
+          "max": 25708,
+          "median": 25552,
+          "min": 25324
+        },
+        "phase": "spectral_features",
+        "system_cpu_seconds": {
+          "max": 0.023854,
+          "median": 0.018982,
+          "min": 0.014792
+        },
+        "trial_count": 5,
+        "user_cpu_seconds": {
+          "max": 0.10080299999999999,
+          "median": 0.096256,
+          "min": 0.092459
+        },
+        "wall_seconds": {
+          "max": 0.118917298,
+          "median": 0.117505331,
+          "min": 0.116208414
+        },
+        "workload": "W11"
+      },
+      {
+        "peak_rss_kib": {
+          "max": 25168,
+          "median": 24940,
+          "min": 24748
+        },
+        "phase": "time_domain",
+        "system_cpu_seconds": {
+          "max": 0.022553,
+          "median": 0.018956,
+          "min": 0.016893
+        },
+        "trial_count": 5,
+        "user_cpu_seconds": {
+          "max": 0.058702,
+          "median": 0.055838,
+          "min": 0.053501
+        },
+        "wall_seconds": {
+          "max": 0.077848158,
+          "median": 0.076853683,
+          "min": 0.076084199
+        },
+        "workload": "W11"
+      }
+    ]
+  },
+  "workload_notes": {
+    "W07": "five independent top-level Node Output Render processes per trial, sequential; each process has independent wait4 rusage",
+    "W08": "one multi-output stems render; Runtime Cache is process-local",
+    "W09": "WAV Domain includes spectral/features/loudness/true-peak; internal domain includes time-domain/spectral only because internal loudness/true-peak are explicitly unsupported",
+    "W10": "analyzes W08's final full Manifest; same requested WAV analysis settings as W09",
+    "W12": "separate process repeats of W04; no cross-process Runtime Cache reuse",
+    "W13": "Graph gain changed in a managed temporary JSON copy before timed CLI steps",
+    "W14": "SHA-preconditioned Semantic Edit dry-run/save to new candidate; measured with validate/render/analyze",
+    "W15": "AI4d shared Sequence detach then detached Note edit; temporary copies only",
+    "W16": "PCM sample asset is altered in a copy and declared hash updated; original project/asset are unchanged"
+  }
+}

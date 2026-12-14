@@ -6,6 +6,35 @@ use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
 
+#[cfg(all(feature = "render-profiling", not(target_arch = "wasm32")))]
+mod profiling;
+
+#[cfg(all(feature = "render-profiling", target_arch = "wasm32"))]
+mod profiling {
+    pub(crate) struct Scope;
+
+    #[inline(always)]
+    pub(crate) fn scope(_: &'static str, _: u64) -> Scope {
+        Scope
+    }
+
+    pub(crate) fn set_enabled(_: bool) {}
+
+    pub(crate) fn snapshot_json() -> String {
+        "null".into()
+    }
+}
+
+#[cfg(feature = "render-profiling")]
+pub fn set_profiling_enabled(enabled: bool) {
+    profiling::set_enabled(enabled);
+}
+
+#[cfg(feature = "render-profiling")]
+pub fn profiling_snapshot_json() -> String {
+    profiling::snapshot_json()
+}
+
 pub mod analysis;
 pub mod bowed_string;
 pub mod chirplet;
@@ -179,15 +208,26 @@ impl MemoryRenderCache {
     where
         F: FnOnce() -> Result<Vec<SignalValue>, GraphError>,
     {
-        if class != Reproducibility::Impure {
-            if let Some(value) = self.bundle_entries.get(&key) {
-                self.stats.hits += 1;
-                return Ok(value.clone());
-            }
+        #[cfg(feature = "render-profiling")]
+        let lookup_scope = profiling::scope("cache_lookup", 1);
+        let cached = if class != Reproducibility::Impure {
+            self.bundle_entries.get(&key).cloned()
+        } else {
+            None
+        };
+        #[cfg(feature = "render-profiling")]
+        drop(lookup_scope);
+        if let Some(value) = cached {
+            self.stats.hits += 1;
+            return Ok(value.clone());
         }
         self.stats.misses += 1;
         self.stats.renders += 1;
+        #[cfg(feature = "render-profiling")]
+        let render_scope = profiling::scope("cache_miss_render", 1);
         let value = Arc::new(render()?);
+        #[cfg(feature = "render-profiling")]
+        drop(render_scope);
         if class != Reproducibility::Impure {
             self.bundle_entries.insert(key, value.clone());
         }
@@ -1639,6 +1679,8 @@ impl AudioGraph {
                     _ => SampleRate::new(1).expect("positive sample rate"),
                 });
             let (module, params) = op_key(&node.op, rate);
+            #[cfg(feature = "render-profiling")]
+            let input_hash_scope = profiling::scope("input_hash", args.len() as u64);
             let input_hashes: Vec<_> = args
                 .iter()
                 .enumerate()
@@ -1649,8 +1691,12 @@ impl AudioGraph {
                     _ => signal_hash(value, rate),
                 })
                 .collect();
+            #[cfg(feature = "render-profiling")]
+            drop(input_hash_scope);
             let key = caching.as_ref().map(|(rate, env, _)| {
-                RenderKey::new(
+                #[cfg(feature = "render-profiling")]
+                let render_key_scope = profiling::scope("render_key", 1);
+                let key = RenderKey::new(
                     module,
                     1,
                     &params,
@@ -1662,12 +1708,32 @@ impl AudioGraph {
                         env
                     },
                     0,
-                )
+                );
+                #[cfg(feature = "render-profiling")]
+                drop(render_key_scope);
+                key
             });
             if node.output_types.is_empty() {
                 return Err(GraphError::InvalidPort);
             }
-            let render_node = || render_node_outputs(&node.op, &args, node.output_types.len());
+            let render_node = || {
+                #[cfg(feature = "render-profiling")]
+                let operation_units = args
+                    .iter()
+                    .map(|value| match value {
+                        SignalValue::Audio(audio) => (audio.buffer().frame_count() as u64)
+                            .saturating_mul(audio.buffer().channel_count() as u64),
+                        _ => 0,
+                    })
+                    .sum::<u64>();
+                #[cfg(feature = "render-profiling")]
+                let operation_scope =
+                    profiling::scope(operation_profile_name(&node.op), operation_units);
+                let result = render_node_outputs(&node.op, &args, node.output_types.len());
+                #[cfg(feature = "render-profiling")]
+                drop(operation_scope);
+                result
+            };
             let rendered = if let (Some(key), Some((_, _, cache))) = (key, caching.as_mut()) {
                 cache.get_or_render_bundle(key, self.intrinsic_reproducibility(n)?, render_node)?
             } else {
@@ -1689,6 +1755,66 @@ impl AudioGraph {
             .get(requested.1 as usize)
             .cloned()
             .ok_or(GraphError::InvalidPort)
+    }
+}
+
+#[cfg(feature = "render-profiling")]
+fn operation_profile_name(op: &AudioOp) -> &'static str {
+    match op {
+        AudioOp::Source(_) | AudioOp::SourceWithReproducibility(_, _) => "operation.source",
+        AudioOp::Gain(_) | AudioOp::ControlGain => "operation.gain",
+        AudioOp::Mix { .. } => "operation.mix",
+        AudioOp::Biquad(_) => "operation.biquad",
+        AudioOp::Compressor(_) => "operation.compressor",
+        AudioOp::Limiter(_) => "operation.limiter",
+        AudioOp::Delay(_) | AudioOp::ModulatedDelay(_) => "operation.delay",
+        AudioOp::Reverb(_) | AudioOp::FdnReverb(_) | AudioOp::ReverseReverb(_) => {
+            "operation.reverb"
+        }
+        AudioOp::Sampler(_) => "operation.pcm_source",
+        AudioOp::Analyze(_) | AudioOp::AnalysisToControl { .. } | AudioOp::PeakNormalize { .. } => {
+            "operation.analysis"
+        }
+        AudioOp::Sine(_)
+        | AudioOp::Oscillator(_)
+        | AudioOp::DampedSine(_)
+        | AudioOp::GaborAtom(_)
+        | AudioOp::ImpulseAtom(_)
+        | AudioOp::Chirplet(_)
+        | AudioOp::ExpChirplet(_)
+        | AudioOp::VibratoAtom(_)
+        | AudioOp::KarplusStrong(_)
+        | AudioOp::BowedString(_)
+        | AudioOp::ModalPlate(_)
+        | AudioOp::NoiseBand(_)
+        | AudioOp::GlottalPulse(_)
+        | AudioOp::GlottalPulseLf(_)
+        | AudioOp::GlottalPulseLfRd(_)
+        | AudioOp::FormantSynth(_)
+        | AudioOp::HarmonicStack(_)
+        | AudioOp::InharmonicAdditive(_)
+        | AudioOp::ControlledSine(_)
+        | AudioOp::Additive(_)
+        | AudioOp::Fm(_)
+        | AudioOp::Pm(_)
+        | AudioOp::Noise { .. } => "operation.source_synthesis",
+        AudioOp::Reverse
+        | AudioOp::AudioPad { .. }
+        | AudioOp::ResonatorBank(_)
+        | AudioOp::Resampler(_)
+        | AudioOp::PolyphaseResampler(_)
+        | AudioOp::PitchShift(_)
+        | AudioOp::Granular(_)
+        | AudioOp::SpectralFreeze(_)
+        | AudioOp::PaulStretch(_)
+        | AudioOp::FormantShift(_)
+        | AudioOp::RotarySpeaker(_)
+        | AudioOp::Convolution(_)
+        | AudioOp::Vocoder(_)
+        | AudioOp::Waveshaper(_)
+        | AudioOp::Distortion(_)
+        | AudioOp::TapeSim(_)
+        | AudioOp::ControlSource(_) => "operation.other",
     }
 }
 
