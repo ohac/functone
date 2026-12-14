@@ -6,7 +6,7 @@ use functone_core::{FrameCount, FramePosition, PcmFormat, PositionedAudio, Sampl
 use functone_dsp::{
     AudioGraph, AudioOp, ControlPoint, ControlSignal, Envelope, GraphError, HarmonicStackSpec,
     Interpolation, Reproducibility, SamplerInterpolation, SamplerLoop, SamplerRange, SamplerSpec,
-    SineSpec, control_gain, mix_in_range,
+    SineSpec, control_gain, mix_in_range, mix_in_range_refs,
     presets::{ALL_EFFECT_PRESETS, ALL_SOURCE_PRESETS},
     sampler,
 };
@@ -26,6 +26,263 @@ use functone_project::{
 use functone_seq::{
     BeatDuration, BeatPosition, Bpm, Rational, TempoChange as RuntimeTempoChange, TempoMap, Tuning,
 };
+
+const GM_SOURCE_CACHE_MAX_ENTRIES: usize = 256;
+const GM_SOURCE_CACHE_MAX_PAYLOAD_BYTES: u64 = 16 * 1024 * 1024;
+const GM_SOURCE_CACHE_MAX_ENTRY_BYTES: u64 = 4 * 1024 * 1024;
+
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+enum GmSourceKey {
+    Melodic {
+        program_number: u32,
+        frequency_bits: u64,
+        velocity_bits: u64,
+        frames: u64,
+        sample_rate: u32,
+    },
+    Percussion {
+        note_number: u32,
+        velocity_bits: u64,
+        frames: u64,
+        sample_rate: u32,
+    },
+}
+
+impl GmSourceKey {
+    fn frames(self) -> u64 {
+        match self {
+            Self::Melodic { frames, .. } | Self::Percussion { frames, .. } => frames,
+        }
+    }
+
+    fn kind(self) -> GmSourceKind {
+        match self {
+            Self::Melodic { .. } => GmSourceKind::Melodic,
+            Self::Percussion { .. } => GmSourceKind::Percussion,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+enum GmSourceKind {
+    Melodic,
+    Percussion,
+}
+
+#[derive(Default, Clone, Copy)]
+struct GmSourceCounters {
+    requests: u64,
+    hits: u64,
+    misses: u64,
+    bypasses: u64,
+    generated: u64,
+    insertions: u64,
+    skipped_capacity: u64,
+    skipped_oversize: u64,
+    generated_channel_frames: u64,
+    reused_channel_frames: u64,
+}
+
+#[derive(Default)]
+struct GmSourceCache {
+    entries: std::collections::BTreeMap<GmSourceKey, std::sync::Arc<PositionedAudio>>,
+    payload_bytes: u64,
+    peak_payload_bytes: u64,
+    max_entries: usize,
+    max_payload_bytes: u64,
+    max_entry_bytes: u64,
+    melodic: GmSourceCounters,
+    percussion: GmSourceCounters,
+}
+
+impl GmSourceCache {
+    fn new() -> Self {
+        Self::with_limits(
+            GM_SOURCE_CACHE_MAX_ENTRIES,
+            GM_SOURCE_CACHE_MAX_PAYLOAD_BYTES,
+            GM_SOURCE_CACHE_MAX_ENTRY_BYTES,
+        )
+    }
+
+    fn with_limits(max_entries: usize, max_payload_bytes: u64, max_entry_bytes: u64) -> Self {
+        Self {
+            max_entries,
+            max_payload_bytes,
+            max_entry_bytes,
+            ..Self::default()
+        }
+    }
+
+    fn counters_mut(&mut self, kind: GmSourceKind) -> &mut GmSourceCounters {
+        match kind {
+            GmSourceKind::Melodic => &mut self.melodic,
+            GmSourceKind::Percussion => &mut self.percussion,
+        }
+    }
+
+    fn get_or_generate(
+        &mut self,
+        key: GmSourceKey,
+        generate: impl FnOnce() -> Result<std::sync::Arc<PositionedAudio>, String>,
+    ) -> Result<std::sync::Arc<PositionedAudio>, String> {
+        let kind = key.kind();
+        let counters = self.counters_mut(kind);
+        counters.requests = counters.requests.saturating_add(1);
+        if let Some(audio) = self.entries.get(&key).cloned() {
+            let channel_frames = u64::try_from(audio.buffer().channel_count())
+                .ok()
+                .and_then(|channels| (audio.buffer().frame_count() as u64).checked_mul(channels))
+                .unwrap_or(u64::MAX);
+            let counters = self.counters_mut(kind);
+            counters.hits = counters.hits.saturating_add(1);
+            counters.reused_channel_frames = counters
+                .reused_channel_frames
+                .saturating_add(channel_frames);
+            return Ok(audio);
+        }
+
+        let expected_bytes = key
+            .frames()
+            .checked_mul(std::mem::size_of::<Sample>() as u64);
+        let skip = match expected_bytes {
+            None => Some(false),
+            Some(bytes) if bytes > self.max_entry_bytes => Some(false),
+            Some(_) if self.entries.len() >= self.max_entries => Some(true),
+            Some(bytes)
+                if self
+                    .payload_bytes
+                    .checked_add(bytes)
+                    .is_none_or(|total| total > self.max_payload_bytes) =>
+            {
+                Some(true)
+            }
+            Some(_) => None,
+        };
+        let counters = self.counters_mut(kind);
+        if let Some(capacity_limited) = skip {
+            counters.bypasses = counters.bypasses.saturating_add(1);
+            if capacity_limited {
+                counters.skipped_capacity = counters.skipped_capacity.saturating_add(1);
+            } else {
+                counters.skipped_oversize = counters.skipped_oversize.saturating_add(1);
+            }
+        } else {
+            counters.misses = counters.misses.saturating_add(1);
+        }
+
+        let audio = generate()?;
+        let channel_frames = u64::try_from(audio.buffer().channel_count())
+            .ok()
+            .and_then(|channels| (audio.buffer().frame_count() as u64).checked_mul(channels));
+        let counters = self.counters_mut(kind);
+        counters.generated = counters.generated.saturating_add(1);
+        if let Some(channel_frames) = channel_frames {
+            counters.generated_channel_frames = counters
+                .generated_channel_frames
+                .saturating_add(channel_frames);
+        }
+
+        if skip.is_none()
+            && audio.start() == FramePosition::new(0)
+            && audio.buffer().channel_count() == 1
+            && audio.buffer().frame_count() as u64 == key.frames()
+        {
+            let actual_bytes = channel_frames
+                .and_then(|samples| samples.checked_mul(std::mem::size_of::<Sample>() as u64));
+            if let Some(bytes) = actual_bytes.filter(|bytes| *bytes <= self.max_entry_bytes) {
+                if let Some(total) = self.payload_bytes.checked_add(bytes) {
+                    if self.entries.len() < self.max_entries && total <= self.max_payload_bytes {
+                        self.payload_bytes = total;
+                        self.peak_payload_bytes = self.peak_payload_bytes.max(total);
+                        self.entries.insert(key, audio.clone());
+                        let counters = self.counters_mut(kind);
+                        counters.insertions = counters.insertions.saturating_add(1);
+                    }
+                }
+            }
+        }
+        Ok(audio)
+    }
+
+    fn report_profile(&self) {
+        macro_rules! report {
+            ($name:literal, $value:expr) => {
+                crate::profile::count($name, $value)
+            };
+        }
+        report!("gm_source_melodic_requests", self.melodic.requests);
+        report!("gm_source_melodic_hits", self.melodic.hits);
+        report!("gm_source_melodic_misses", self.melodic.misses);
+        report!("gm_source_melodic_bypasses", self.melodic.bypasses);
+        report!("gm_source_melodic_generated", self.melodic.generated);
+        report!("gm_source_melodic_insertions", self.melodic.insertions);
+        report!(
+            "gm_source_melodic_skipped_capacity",
+            self.melodic.skipped_capacity
+        );
+        report!(
+            "gm_source_melodic_skipped_oversize",
+            self.melodic.skipped_oversize
+        );
+        report!(
+            "gm_source_melodic_generated_channel_frames",
+            self.melodic.generated_channel_frames
+        );
+        report!(
+            "gm_source_melodic_reused_channel_frames",
+            self.melodic.reused_channel_frames
+        );
+        report!("gm_source_percussion_requests", self.percussion.requests);
+        report!("gm_source_percussion_hits", self.percussion.hits);
+        report!("gm_source_percussion_misses", self.percussion.misses);
+        report!("gm_source_percussion_bypasses", self.percussion.bypasses);
+        report!("gm_source_percussion_generated", self.percussion.generated);
+        report!(
+            "gm_source_percussion_insertions",
+            self.percussion.insertions
+        );
+        report!(
+            "gm_source_percussion_skipped_capacity",
+            self.percussion.skipped_capacity
+        );
+        report!(
+            "gm_source_percussion_skipped_oversize",
+            self.percussion.skipped_oversize
+        );
+        report!(
+            "gm_source_percussion_generated_channel_frames",
+            self.percussion.generated_channel_frames
+        );
+        report!(
+            "gm_source_percussion_reused_channel_frames",
+            self.percussion.reused_channel_frames
+        );
+        report!("gm_source_cache_entries", self.entries.len() as u64);
+        report!(
+            "gm_source_cache_peak_payload_bytes",
+            self.peak_payload_bytes
+        );
+    }
+}
+
+enum VoiceAudio {
+    Owned(PositionedAudio),
+    Shared(std::sync::Arc<PositionedAudio>),
+}
+
+struct PositionedVoiceAudio {
+    start: FramePosition,
+    audio: VoiceAudio,
+}
+
+impl PositionedVoiceAudio {
+    fn buffer(&self) -> &functone_core::AudioBuffer {
+        match &self.audio {
+            VoiceAudio::Owned(audio) => audio.buffer(),
+            VoiceAudio::Shared(audio) => audio.buffer(),
+        }
+    }
+}
 
 #[derive(Debug, Clone)]
 pub(crate) struct PreflightSummary {
@@ -380,6 +637,7 @@ fn validate_project_selection_and_samples(
                 renderer.output_channels as usize,
                 true,
                 limits,
+                None,
             )?;
         }
         if part_end > limits.output_frames {
@@ -592,6 +850,7 @@ fn render_project_outputs(
     })?;
     let mut total_project_notes = 0_usize;
     let mut total_harmonic_work = 0_u64;
+    let mut gm_source_cache = GmSourceCache::new();
     for (renderer_id, renderer) in &project.renderers {
         let authored = project.sequences.get(&renderer.sequence).ok_or_else(|| {
             format!(
@@ -763,11 +1022,11 @@ fn render_project_outputs(
                 renderer.output_channels as usize,
                 false,
                 limits,
+                Some(&mut gm_source_cache),
             )?
             .ok_or_else(|| "Voice Graph produced no rendered audio".to_owned())?;
             drop(_phase);
-            let audio =
-                std::sync::Arc::try_unwrap(audio).unwrap_or_else(|shared| shared.as_ref().clone());
+            let local_start = audio.start();
             let _phase = crate::profile::scope_units("note_envelope_apply", voice_units);
             let audio = if let Some(envelope) = renderer.envelope {
                 let gate_end = i64::try_from(gate_frames)
@@ -804,22 +1063,25 @@ fn render_project_outputs(
                 let curve = Envelope::new(points)
                     .map_err(|error| format!("could not construct Note Envelope: {error:?}"))?;
                 let control = ControlSignal::curve(curve);
-                let buffer = control_gain(audio.buffer(), audio.start(), &control)
+                let buffer = control_gain(audio.buffer(), local_start, &control)
                     .map_err(|error| format!("Note Envelope application failed: {error:?}"))?;
-                PositionedAudio::new(audio.start(), buffer)
-                    .ok_or_else(|| "Voice Envelope exceeds the frame coordinate range".to_owned())?
+                VoiceAudio::Owned(PositionedAudio::new(local_start, buffer).ok_or_else(|| {
+                    "Voice Envelope exceeds the frame coordinate range".to_owned()
+                })?)
             } else {
-                audio
+                match std::sync::Arc::try_unwrap(audio) {
+                    Ok(audio) => VoiceAudio::Owned(audio),
+                    Err(shared) => VoiceAudio::Shared(shared),
+                }
             };
             drop(_phase);
-            let absolute_start = plan.start_frame.get() as i128 + audio.start().get() as i128;
+            let absolute_start = plan.start_frame.get() as i128 + local_start.get() as i128;
             let absolute_start = i64::try_from(absolute_start)
                 .map_err(|_| "Voice Graph exceeds the frame coordinate range".to_owned())?;
-            positioned.push(
-                audio
-                    .with_start(FramePosition::new(absolute_start))
-                    .ok_or_else(|| "Voice Graph exceeds the frame coordinate range".to_owned())?,
-            );
+            positioned.push(PositionedVoiceAudio {
+                start: FramePosition::new(absolute_start),
+                audio,
+            });
         }
         let input_channels = positioned.iter().try_fold(0_usize, |sum, audio| {
             sum.checked_add(audio.buffer().channel_count())
@@ -846,6 +1108,10 @@ fn render_project_outputs(
             }
             column += audio.buffer().channel_count();
         }
+        let mix_inputs = positioned
+            .iter()
+            .map(|audio| (audio.start, audio.buffer()))
+            .collect::<Vec<_>>();
         if part_end > limits.output_frames {
             return Err(format!(
                 "Resource limit exceeded: output_frames requires {part_end} frames (limit {}) for Sequence `{}`",
@@ -858,8 +1124,8 @@ fn render_project_outputs(
             "sequence_voice_mix",
             mix_frames.saturating_mul(output_channels as u64),
         );
-        let padded = mix_in_range(
-            &positioned,
+        let padded = mix_in_range_refs(
+            &mix_inputs,
             &matrix,
             FramePosition::new(
                 i64::try_from(mix_start)
@@ -886,6 +1152,7 @@ fn render_project_outputs(
         }
         rendered_parts.insert(renderer_id.clone(), std::sync::Arc::new(padded));
     }
+    gm_source_cache.report_profile();
     let _phase = crate::profile::scope("composition_graph_lowering");
     let (runtime, ids) = lower_composition_graph(&project, rendered_parts, rate, limits)?;
     drop(_phase);
@@ -2455,6 +2722,7 @@ fn render_voice_graph(
     renderer_channels: usize,
     validation_only: bool,
     limits: &ResourceLimits,
+    mut gm_source_cache: Option<&mut GmSourceCache>,
 ) -> Result<Option<std::sync::Arc<functone_core::PositionedAudio>>, String> {
     if definition.nodes.is_empty() || definition.nodes.len() > 256 {
         return Err("Voice Graph must contain between 1 and 256 Nodes".into());
@@ -2873,11 +3141,27 @@ fn render_voice_graph(
                             phase_cycles: 0.0,
                         })
                     } else {
-                        let _phase =
-                            crate::profile::scope_units("gm_voice_audio_generation", frames);
-                        crate::project_render::lower_gm_source(
-                            program, frequency, velocity, frames, rate,
-                        )?
+                        let key = GmSourceKey::Melodic {
+                            program_number: program,
+                            frequency_bits: frequency.to_bits(),
+                            velocity_bits: velocity.to_bits(),
+                            frames,
+                            sample_rate: rate.get(),
+                        };
+                        let cache = gm_source_cache
+                            .as_deref_mut()
+                            .ok_or("GM Source reuse context is unavailable")?;
+                        let source = cache.get_or_generate(key, || {
+                            let _phase =
+                                crate::profile::scope_units("gm_voice_audio_generation", frames);
+                            match crate::project_render::lower_gm_source(
+                                program, frequency, velocity, frames, rate,
+                            )? {
+                                AudioOp::Source(source) => Ok(source),
+                                _ => Err("GM instrument lowering did not produce a Source".into()),
+                            }
+                        })?;
+                        AudioOp::Source(source)
                     },
                     Vec::new(),
                 )
@@ -2928,11 +3212,28 @@ fn render_voice_graph(
                             phase_cycles: 0.0,
                         })
                     } else {
-                        let _phase =
-                            crate::profile::scope_units("gm_drum_voice_audio_generation", frames);
-                        crate::project_render::lower_gm_percussion_source(
-                            note, velocity, frames, rate,
-                        )?
+                        let key = GmSourceKey::Percussion {
+                            note_number: note,
+                            velocity_bits: velocity.to_bits(),
+                            frames,
+                            sample_rate: rate.get(),
+                        };
+                        let cache = gm_source_cache
+                            .as_deref_mut()
+                            .ok_or("GM Source reuse context is unavailable")?;
+                        let source = cache.get_or_generate(key, || {
+                            let _phase = crate::profile::scope_units(
+                                "gm_drum_voice_audio_generation",
+                                frames,
+                            );
+                            match crate::project_render::lower_gm_percussion_source(
+                                note, velocity, frames, rate,
+                            )? {
+                                AudioOp::Source(source) => Ok(source),
+                                _ => Err("GM percussion lowering did not produce a Source".into()),
+                            }
+                        })?;
+                        AudioOp::Source(source)
                     },
                     Vec::new(),
                 )
@@ -3741,5 +4042,229 @@ mod mp3b_tests {
         ] {
             assert!((amplitude_ramp_value(ramp, position).unwrap() - expected).abs() < 1e-12);
         }
+    }
+
+    fn source(frames: usize, raw: i32) -> std::sync::Arc<PositionedAudio> {
+        std::sync::Arc::new(
+            PositionedAudio::new(
+                FramePosition::new(0),
+                functone_core::AudioBuffer::from_channels(vec![vec![
+                    Sample::from_raw(raw);
+                    frames
+                ]])
+                .unwrap(),
+            )
+            .unwrap(),
+        )
+    }
+
+    fn melodic_key(
+        program_number: u32,
+        frequency: f64,
+        velocity: f64,
+        frames: u64,
+        sample_rate: u32,
+    ) -> GmSourceKey {
+        GmSourceKey::Melodic {
+            program_number,
+            frequency_bits: frequency.to_bits(),
+            velocity_bits: velocity.to_bits(),
+            frames,
+            sample_rate,
+        }
+    }
+
+    #[test]
+    fn gm_source_cache_reuses_exact_melodic_and_percussion_keys() {
+        let mut cache = GmSourceCache::new();
+        let key = melodic_key(1, 440.0, 0.7, 4, 48_000);
+        let mut generated = 0;
+        let first = cache
+            .get_or_generate(key, || {
+                generated += 1;
+                Ok(source(4, 7))
+            })
+            .unwrap();
+        let repeated = cache
+            .get_or_generate(key, || {
+                generated += 1;
+                Ok(source(4, 7))
+            })
+            .unwrap();
+        assert!(std::sync::Arc::ptr_eq(&first, &repeated));
+        assert_eq!(generated, 1);
+
+        let drum_key = GmSourceKey::Percussion {
+            note_number: 36,
+            velocity_bits: 0.7_f64.to_bits(),
+            frames: 4,
+            sample_rate: 48_000,
+        };
+        let drum_first = cache
+            .get_or_generate(drum_key, || Ok(source(4, 9)))
+            .unwrap();
+        let drum_repeated = cache
+            .get_or_generate(drum_key, || Ok(source(4, 9)))
+            .unwrap();
+        assert!(std::sync::Arc::ptr_eq(&drum_first, &drum_repeated));
+        assert!(!std::sync::Arc::ptr_eq(&first, &drum_first));
+        assert_eq!(cache.melodic.requests, 2);
+        assert_eq!(cache.melodic.hits, 1);
+        assert_eq!(cache.melodic.generated, 1);
+        assert_eq!(cache.percussion.requests, 2);
+        assert_eq!(cache.percussion.hits, 1);
+        assert_eq!(cache.percussion.generated, 1);
+    }
+
+    #[test]
+    fn gm_source_cache_keys_use_exact_generation_inputs() {
+        let base = melodic_key(1, 440.0, 0.5, 1, 48_000);
+        let variants = [
+            melodic_key(2, 440.0, 0.5, 1, 48_000),
+            melodic_key(1, f64::from_bits(440.0_f64.to_bits() + 1), 0.5, 1, 48_000),
+            melodic_key(1, 440.0, f64::from_bits(0.5_f64.to_bits() + 1), 1, 48_000),
+            melodic_key(1, 440.0, 0.5, 2, 48_000),
+            melodic_key(1, 440.0, 0.5, 1, 44_100),
+            GmSourceKey::Percussion {
+                note_number: 36,
+                velocity_bits: 0.5_f64.to_bits(),
+                frames: 1,
+                sample_rate: 48_000,
+            },
+            GmSourceKey::Percussion {
+                note_number: 37,
+                velocity_bits: 0.5_f64.to_bits(),
+                frames: 1,
+                sample_rate: 48_000,
+            },
+        ];
+        let mut cache = GmSourceCache::new();
+        let mut key_list = vec![base];
+        key_list.extend(variants);
+        for key in key_list {
+            let audio = cache
+                .get_or_generate(key, || Ok(source(key.frames() as usize, 11)))
+                .unwrap();
+            assert_eq!(audio.buffer().frame_count() as u64, key.frames());
+        }
+        assert_eq!(cache.entries.len(), 8);
+        assert_eq!(cache.melodic.hits, 0);
+        assert_eq!(cache.percussion.hits, 0);
+        assert_ne!(
+            melodic_key(1, 0.0, 0.5, 1, 48_000),
+            melodic_key(1, -0.0, 0.5, 1, 48_000)
+        );
+    }
+
+    #[test]
+    fn gm_source_cache_capacity_bypasses_without_evicting_or_changing_audio() {
+        let mut cache = GmSourceCache::with_limits(1, 16, 16);
+        let first_key = melodic_key(1, 440.0, 0.5, 4, 48_000);
+        let first = cache
+            .get_or_generate(first_key, || Ok(source(4, 101)))
+            .unwrap();
+        let blocked_key = melodic_key(2, 440.0, 0.5, 4, 48_000);
+        let blocked = cache
+            .get_or_generate(blocked_key, || Ok(source(4, 202)))
+            .unwrap();
+        let too_large_key = melodic_key(3, 440.0, 0.5, 5, 48_000);
+        let too_large = cache
+            .get_or_generate(too_large_key, || Ok(source(5, 303)))
+            .unwrap();
+        let first_again = cache
+            .get_or_generate(first_key, || panic!("retained entry must hit"))
+            .unwrap();
+
+        assert_eq!(blocked.buffer().channel(0).unwrap()[0].raw(), 202);
+        assert_eq!(too_large.buffer().channel(0).unwrap()[0].raw(), 303);
+        assert!(std::sync::Arc::ptr_eq(&first, &first_again));
+        assert_eq!(cache.entries.len(), 1);
+        assert_eq!(cache.payload_bytes, 16);
+        assert_eq!(cache.peak_payload_bytes, 16);
+        assert_eq!(cache.melodic.requests, 4);
+        assert_eq!(cache.melodic.hits, 1);
+        assert_eq!(cache.melodic.misses, 1);
+        assert_eq!(cache.melodic.bypasses, 2);
+        assert_eq!(cache.melodic.generated, 3);
+        assert_eq!(cache.melodic.insertions, 1);
+        assert_eq!(cache.melodic.skipped_capacity, 1);
+        assert_eq!(cache.melodic.skipped_oversize, 1);
+        assert_eq!(
+            cache.melodic.requests,
+            cache.melodic.hits + cache.melodic.misses + cache.melodic.bypasses
+        );
+        assert_eq!(
+            cache.melodic.generated,
+            cache.melodic.misses + cache.melodic.bypasses
+        );
+
+        let mut payload_limited = GmSourceCache::with_limits(4, 16, 16);
+        let retained_key = melodic_key(4, 440.0, 0.5, 4, 48_000);
+        let retained = payload_limited
+            .get_or_generate(retained_key, || Ok(source(4, 404)))
+            .unwrap();
+        let over_payload_key = melodic_key(5, 440.0, 0.5, 1, 48_000);
+        let over_payload = payload_limited
+            .get_or_generate(over_payload_key, || Ok(source(1, 505)))
+            .unwrap();
+        let retained_again = payload_limited
+            .get_or_generate(retained_key, || panic!("retained payload must hit"))
+            .unwrap();
+        assert_eq!(payload_limited.payload_bytes, 16);
+        assert_eq!(payload_limited.entries.len(), 1);
+        assert_eq!(payload_limited.melodic.skipped_capacity, 1);
+        assert_eq!(over_payload.buffer().channel(0).unwrap()[0].raw(), 505);
+        assert!(std::sync::Arc::ptr_eq(&retained, &retained_again));
+    }
+
+    #[test]
+    fn gm_source_cache_lifetime_and_overflow_are_bounded() {
+        let key = melodic_key(1, 440.0, 0.5, u64::MAX, 48_000);
+        let mut first_render = GmSourceCache::with_limits(4, 1024, 1024);
+        let generated = first_render
+            .get_or_generate(key, || Ok(source(1, 77)))
+            .unwrap();
+        assert_eq!(generated.buffer().frame_count(), 1);
+        assert_eq!(first_render.melodic.bypasses, 1);
+        assert_eq!(first_render.melodic.skipped_oversize, 1);
+        assert_eq!(first_render.entries.len(), 0);
+
+        let mut second_render = GmSourceCache::with_limits(0, 0, 0);
+        let mut call_count = 0;
+        let a = second_render
+            .get_or_generate(melodic_key(1, 440.0, 0.5, 1, 48_000), || {
+                call_count += 1;
+                Ok(source(1, 88))
+            })
+            .unwrap();
+        let b = second_render
+            .get_or_generate(melodic_key(1, 440.0, 0.5, 1, 48_000), || {
+                call_count += 1;
+                Ok(source(1, 88))
+            })
+            .unwrap();
+        assert_eq!(call_count, 2);
+        assert!(!std::sync::Arc::ptr_eq(&a, &b));
+        assert_eq!(a.buffer(), b.buffer());
+        assert_eq!(second_render.melodic.bypasses, 2);
+        assert_eq!(second_render.entries.len(), 0);
+    }
+
+    #[test]
+    fn gm_source_cache_does_not_retain_failed_generation() {
+        let key = melodic_key(1, 440.0, 0.5, 1, 48_000);
+        let mut cache = GmSourceCache::new();
+        assert!(
+            cache
+                .get_or_generate(key, || Err("preset validation failed".into()))
+                .is_err()
+        );
+        let recovered = cache.get_or_generate(key, || Ok(source(1, 99))).unwrap();
+        assert_eq!(recovered.buffer().channel(0).unwrap()[0].raw(), 99);
+        assert_eq!(cache.entries.len(), 1);
+        assert_eq!(cache.melodic.requests, 2);
+        assert_eq!(cache.melodic.misses, 2);
+        assert_eq!(cache.melodic.generated, 1);
+        assert_eq!(cache.melodic.insertions, 1);
     }
 }

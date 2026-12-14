@@ -888,3 +888,19 @@ delivery and integration remain planned. M5.1 remains deferred. See
 [`AI5A_COMPLETION.md`](AI5A_COMPLETION.md),
 [`AI5B1_COMPLETION.md`](AI5B1_COMPLETION.md), and
 [`AI5B2_COMPLETION.md`](AI5B2_COMPLETION.md).
+
+## AI5b.3 render-local GM Source reuse
+
+During Sequence preparation, one bounded source cache is scoped to the
+`render_project_outputs` request and shared across its scheduled Voice Graph
+renders. Its typed identity uses only the actual GM generation inputs, with
+exact floating-point bit patterns. Successful mono, frame-zero buffers are
+held as `Arc<PositionedAudio>`; AudioGraph Source evaluation and the no-Envelope
+Sequence mix path borrow/share those payloads. Envelope and all later Voice,
+Sequence, and Composition processing still runs per occurrence. The cache
+holds at most 256 entries, 16 MiB logical Q4.28 payload and 4 MiB per entry;
+capacity pressure bypasses insertion and falls back to normal generation.
+Validation and Resource checks run before lookup. This is a render-local
+optimization, not a Runtime Render Key change or durable Cache identity. Its
+benchmark and exact-key limits are documented in
+[`AI5B3_COMPLETION.md`](AI5B3_COMPLETION.md).

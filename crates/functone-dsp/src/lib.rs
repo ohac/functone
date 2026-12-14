@@ -1830,6 +1830,9 @@ fn render_node_outputs(
     output_count: usize,
 ) -> Result<Vec<SignalValue>, GraphError> {
     let values = match op {
+        AudioOp::Source(value) | AudioOp::SourceWithReproducibility(value, _) => {
+            vec![SignalValue::Audio(value.clone())]
+        }
         AudioOp::Analyze(spec) => vec![SignalValue::Analysis(Arc::new(
             spec.render(audio_arg(args, 0)?)
                 .map_err(|_| GraphError::RenderFailure)?,
@@ -3240,8 +3243,36 @@ pub fn mix_in_range(
     start: FramePosition,
     frame_count: FrameCount,
 ) -> Result<PositionedAudio, SineError> {
-    let columns = inputs.iter().try_fold(0_usize, |sum, input| {
-        sum.checked_add(input.buffer().channel_count())
+    mix_in_range_iter(
+        inputs.iter().map(|input| (input.start(), input.buffer())),
+        matrix,
+        start,
+        frame_count,
+    )
+}
+
+/// Mixes borrowed planar buffers with independent frame positions.
+///
+/// This is the allocation-free counterpart used when immutable source buffers
+/// are shared by `Arc`; accumulation order and Q4.28 conversion are identical
+/// to [`mix_in_range`].
+pub fn mix_in_range_refs(
+    inputs: &[(FramePosition, &AudioBuffer)],
+    matrix: &[Vec<Sample>],
+    start: FramePosition,
+    frame_count: FrameCount,
+) -> Result<PositionedAudio, SineError> {
+    mix_in_range_iter(inputs.iter().copied(), matrix, start, frame_count)
+}
+
+fn mix_in_range_iter<'a>(
+    inputs: impl Iterator<Item = (FramePosition, &'a AudioBuffer)> + Clone,
+    matrix: &[Vec<Sample>],
+    start: FramePosition,
+    frame_count: FrameCount,
+) -> Result<PositionedAudio, SineError> {
+    let columns = inputs.clone().try_fold(0_usize, |sum, (_, buffer)| {
+        sum.checked_add(buffer.channel_count())
             .ok_or(SineError::InvalidAmplitude)
     })?;
     if matrix.is_empty() || matrix.iter().any(|row| row.len() != columns) {
@@ -3271,10 +3302,10 @@ pub fn mix_in_range(
             .checked_add(block_len as i128)
             .ok_or(SineError::InvalidAmplitude)?;
         let mut column = 0_usize;
-        for input in inputs {
-            let input_start = input.start().get() as i128;
+        for (input_position, input_buffer) in inputs.clone() {
+            let input_start = input_position.get() as i128;
             let input_end = input_start
-                .checked_add(input.buffer().frame_count() as i128)
+                .checked_add(input_buffer.frame_count() as i128)
                 .ok_or(SineError::InvalidAmplitude)?;
             let overlap_start = input_start.max(block_absolute_start);
             let overlap_end = input_end.min(block_absolute_end);
@@ -3289,9 +3320,8 @@ pub fn mix_in_range(
             } else {
                 0
             };
-            for channel in 0..input.buffer().channel_count() {
-                let source = input
-                    .buffer()
+            for channel in 0..input_buffer.channel_count() {
+                let source = input_buffer
                     .channel(channel)
                     .ok_or(SineError::InvalidAmplitude)?;
                 if has_overlap {
@@ -4756,6 +4786,56 @@ mod tests {
             .is_err()
         );
     }
+
+    #[test]
+    fn borrowed_positioned_mix_matches_owned_mix_exactly() {
+        let inputs = vec![
+            PositionedAudio::new(
+                FramePosition::new(-2),
+                AudioBuffer::from_channels(vec![vec![
+                    Sample::from_raw(1 << 27),
+                    Sample::from_raw(-(1 << 27)),
+                    Sample::ONE,
+                ]])
+                .unwrap(),
+            )
+            .unwrap(),
+            PositionedAudio::new(
+                FramePosition::new(1),
+                AudioBuffer::from_channels(vec![vec![Sample::MAX, Sample::from_raw(-3)]]).unwrap(),
+            )
+            .unwrap(),
+        ];
+        let matrix = vec![vec![Sample::ONE, Sample::from_raw(1 << 27)]];
+        let borrowed = inputs
+            .iter()
+            .map(|input| (input.start(), input.buffer()))
+            .collect::<Vec<_>>();
+        let expected =
+            mix_in_range(&inputs, &matrix, FramePosition::new(-1), FrameCount::new(6)).unwrap();
+        let actual = mix_in_range_refs(
+            &borrowed,
+            &matrix,
+            FramePosition::new(-1),
+            FrameCount::new(6),
+        )
+        .unwrap();
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn source_graph_output_shares_the_source_arc() {
+        let source = Arc::new(
+            PositionedAudio::new(FramePosition::new(0), AudioBuffer::silence(1, 2).unwrap())
+                .unwrap(),
+        );
+        let rendered = render_node_outputs(&AudioOp::Source(source.clone()), &[], 1).unwrap();
+        let SignalValue::Audio(rendered) = &rendered[0] else {
+            panic!("Source must produce Audio")
+        };
+        assert!(Arc::ptr_eq(&source, rendered));
+    }
+
     #[test]
     fn reproducibility_is_weakest_dependency_and_demand_scoped() {
         let pcm = Arc::new(

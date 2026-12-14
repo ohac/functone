@@ -497,7 +497,8 @@ Preview boundary as documented by the CLI.
 | AI5a | Performance Baseline & Profiling | M | Complete |
 | AI5b.1 | Phase Profiling & Reuse Survey | M | Complete |
 | AI5b.2 | Uncached Input Hash Elimination | S | Complete |
-| AI5b.3 | GM Source Runtime Reuse | M–L | Pending |
+| AI5b.3 | GM Source Runtime Reuse | M–L | Complete |
+| AI5b | In-process Efficiency | M–L | Complete |
 | AI5c | Cache Identity & Invalidation | M–L | Pending |
 | AI5d | Persistent Render Cache | L | Pending |
 | AI5e | Selective Incremental Rendering | L–XL | Pending |
@@ -606,12 +607,16 @@ AI5b.2 eliminated that work when no Cache is supplied: the plain Release FBlue
 median changed from 1.302 s to 1.178 s in this before/after run, with identical
 WAV output. Cache-enabled key construction and counters were preserved. These
 values are specific to the recorded machine and workload; Cache identity
-remains undecided. AI5b.3 investigates GM Source Runtime Reuse; AI5c–AI5f
-remain pending and their scope/order may change. See
+remains undecided. AI5b.3 adds bounded render-local reuse for deterministic GM
+Sources. On Jazz it reused 784 of 832 generation requests and reduced GM
+synthesis from about 9.80 s to 0.51 s, with identical WAV bytes. Other
+fixtures and multi-output requests have different reuse and may reach Cache
+capacity. AI5c–AI5f remain pending and their scope/order may change. See
 [`AI4D_COMPLETION.md`](AI4D_COMPLETION.md),
 [`AI5A_COMPLETION.md`](AI5A_COMPLETION.md), and
 [`AI5B1_COMPLETION.md`](AI5B1_COMPLETION.md) and
-[`AI5B2_COMPLETION.md`](AI5B2_COMPLETION.md).
+[`AI5B2_COMPLETION.md`](AI5B2_COMPLETION.md) and
+[`AI5B3_COMPLETION.md`](AI5B3_COMPLETION.md).
 Loudness uses the pinned Rust meter for mono/stereo at supported rates; True
 Peak uses its versioned polyphase estimate. This does not claim complete EBU
 conformity. Contracts and measurements are
