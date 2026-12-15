@@ -1,0 +1,1513 @@
+{
+  "environment": {
+    "affinity_cpu_count": 24,
+    "architecture": "x86_64",
+    "binary": "target/release/functone",
+    "binary_sha256": "0b8e5cb8d67ef96aa5582b0fd1d8ade1874fcbb4be91dae8dbf742dabb0d35dd",
+    "binary_size_bytes": 6300112,
+    "binary_version": "functone 0.1.0",
+    "build_profile": "release",
+    "cargo": "cargo 1.85.1 (d73d2caf9 2024-12-31)",
+    "cgroup_cpu_max": null,
+    "cgroup_memory_max": null,
+    "concurrency": "one benchmark child at a time; no benchmark build during timing",
+    "cpu_model": "AMD Ryzen 9 5900X 12-Core Processor",
+    "git_commit": "5ae47cf0e9c4edb0d9b8e6073d63c0f0cbe605b4",
+    "kernel": "6.18.67",
+    "logical_cpu_count": 24,
+    "measurement": "Python os.fork + os.wait4 per CLI process; ru_maxrss is per process, Linux KiB",
+    "memory_available_bytes": 55277096960,
+    "memory_total_bytes": 67301720064,
+    "os": "Linux-6.18.67-x86_64-with-glibc2.44",
+    "page_cache_policy": "normal OS page cache; not flushed; warm-up then separate CLI processes",
+    "rustc": "rustc 1.85.1 (4eb161250 2025-03-15)"
+  },
+  "input_projects": {
+    "afterglow": "c6646bf9d5cd0390d217c4979416d5f21ad4b8a342e098595902c15dd29199b7",
+    "frequency_of_blue": "d5f3fa1038e0fd4f0dc5c9fcec5f5e04941bf817bce60ee67b2c69a76b142dc5",
+    "gain_before": "5c9220ef445a37ccde3c444ab2d8817580d1ec0b7d07967cc3ca8c611c9357dc",
+    "gain_changed": "938f6d4b5d7884b234e1b0dbdb9950d13fd5f2d03254b29db2bfcb645f40f39e",
+    "jazz32": "39ea2c53b1f7aef1bd205085f5c357102d80c209c9cd4d4beb3e2a3f6fb24ad0",
+    "minimal": "2dc84b48231b7b5b38148c2a2d19b4a5276fe8fcae93459c0a9a2f7c34ac51a0",
+    "note_before": "4bfda742155b8dcd0bf728df8e0b5fa9b5168e13061af1d70c9b4cb7111da1e6",
+    "one_shot_asset_changed": "d18d61be4d3a1e8eca33d52026a4ea69c7b96bc91b09fd531e9e194197499bc2",
+    "one_shot_asset_original": "caa8c94b81eeff65d25f04ce8cc08f6fa75ee4b8af903805baf9f820b16552cf",
+    "one_shot_project_changed": "ee1f7dbae1ef4f21a6341e87abb74d9c315fb00cb619f1f914aa57c1edbd469f",
+    "one_shot_project_original": "99c2dbbd02e8885f7b6aad504ff218333c2b6e4c2dcb9cfe8bf967edaf7f2a22",
+    "shared_sequence": "32016ba267a3029c901252ce9f1e025aa6b4fcf1db090490dd8f435473cd4d2c"
+  },
+  "measurement_policy": {
+    "artifacts": "all generated files live in TemporaryDirectory and are removed after results are written",
+    "cli_process_isolation": "one fresh process per phase sample",
+    "measured_runs_per_phase": 1,
+    "order": "W01, W02-W06, W12, W07-W11, W13-W16; within each phase warm-up then sequential trials; stem order piano,bass,drums,balance,room",
+    "outlier_policy": "retain all samples",
+    "warmups_per_phase": 0
+  },
+  "milestone": "AI5a Performance Baseline & Profiling",
+  "profiling_enabled": false,
+  "samples": [
+    {
+      "artifacts": [
+        {
+          "expected_sha256": "4f84198c26700403da0e654e787327372d0ff4968e82f800ed06a25fe0b47fb3",
+          "file_size_bytes": 18432044,
+          "hash_match": true,
+          "path": "W02-1-0.wav",
+          "sha256": "4f84198c26700403da0e654e787327372d0ff4968e82f800ed06a25fe0b47fb3"
+        }
+      ],
+      "command": [
+        "render",
+        "$REPO/examples/early_cli/jazz_demo_32bars_project.json",
+        "--profile",
+        "large",
+        "--json",
+        "--stats",
+        "-o",
+        "$TMP/outputs/W02-1-0.wav"
+      ],
+      "exit_status": 0,
+      "peak_rss_kib": 180992,
+      "phase": "full_render",
+      "status": "success",
+      "stderr_bytes": 0,
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout_bytes": 1338,
+      "stdout_sha256": "a95c1f7fad0a034192459ce0387f6f24c989fc6972b4cee4f9e40b5c2ef01685",
+      "system_cpu_seconds": 0.158055,
+      "trial": 1,
+      "user_cpu_seconds": 0.972992,
+      "wall_seconds": 1.13852918,
+      "warmup": false,
+      "workload": "W02"
+    },
+    {
+      "artifacts": [
+        {
+          "expected_sha256": "dfc3a6a3c0a58f2548eca11e4f2f06e4fcb2c1f3e47249a07fe5c061d01ca600",
+          "file_size_bytes": 9372248,
+          "hash_match": true,
+          "path": "W03-1-0.wav",
+          "sha256": "dfc3a6a3c0a58f2548eca11e4f2f06e4fcb2c1f3e47249a07fe5c061d01ca600"
+        }
+      ],
+      "command": [
+        "render",
+        "$TMP/inputs/afterglow.json",
+        "--json",
+        "--stats",
+        "-o",
+        "$TMP/outputs/W03-1-0.wav"
+      ],
+      "exit_status": 0,
+      "peak_rss_kib": 103352,
+      "phase": "full_render",
+      "status": "success",
+      "stderr_bytes": 0,
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout_bytes": 1350,
+      "stdout_sha256": "649de062b02ac658f6f166e49b37651987f42f79dbace3786532940c3c419f89",
+      "system_cpu_seconds": 0.07353699999999999,
+      "trial": 1,
+      "user_cpu_seconds": 1.494379,
+      "wall_seconds": 1.577729601,
+      "warmup": false,
+      "workload": "W03"
+    },
+    {
+      "artifacts": [
+        {
+          "expected_sha256": "e03cbc1d07f950cc5c2b0051e5c99770db058135f0d3cae2dda4b817c92ff7d6",
+          "file_size_bytes": 9216044,
+          "hash_match": true,
+          "path": "W04-1-0.wav",
+          "sha256": "e03cbc1d07f950cc5c2b0051e5c99770db058135f0d3cae2dda4b817c92ff7d6"
+        }
+      ],
+      "command": [
+        "render",
+        "$REPO/examples/ai1c_trials/frequency_of_blue.json",
+        "--json",
+        "--stats",
+        "-o",
+        "$TMP/outputs/W04-1-0.wav"
+      ],
+      "exit_status": 0,
+      "peak_rss_kib": 118384,
+      "phase": "full_render",
+      "status": "success",
+      "stderr_bytes": 0,
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout_bytes": 1335,
+      "stdout_sha256": "3ac844e54befec34c4b705af4b9711e190ea27a8e2188d575859fb48b21f8b65",
+      "system_cpu_seconds": 0.099438,
+      "trial": 1,
+      "user_cpu_seconds": 0.859501,
+      "wall_seconds": 0.965190288,
+      "warmup": false,
+      "workload": "W04"
+    },
+    {
+      "artifacts": [
+        {
+          "file_size_bytes": 1152044,
+          "path": "W05-1-0.wav",
+          "sha256": "d3d8f44651f2aca477a82714d24c3b01c827530fc33f5b96b98386546b852648"
+        }
+      ],
+      "command": [
+        "render",
+        "$REPO/examples/ai1c_trials/frequency_of_blue.json",
+        "--range",
+        "8s:12s",
+        "--json",
+        "--stats",
+        "-o",
+        "$TMP/outputs/W05-1-0.wav"
+      ],
+      "exit_status": 0,
+      "peak_rss_kib": 118260,
+      "phase": "exact_range",
+      "status": "success",
+      "stderr_bytes": 0,
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout_bytes": 1390,
+      "stdout_sha256": "26337e8c0165464d028fdd73bfdec67533512e65b56c7b6ce7c3bd991b2b3baf",
+      "system_cpu_seconds": 0.083406,
+      "trial": 1,
+      "user_cpu_seconds": 0.8516309999999999,
+      "wall_seconds": 0.94159007,
+      "warmup": false,
+      "workload": "W05"
+    },
+    {
+      "artifacts": [
+        {
+          "expected_sha256": "9e1de783217769b12605f5aa9a3d613cba058924912ea28452e23d9753c65d59",
+          "file_size_bytes": 1152044,
+          "hash_match": true,
+          "path": "W06-1-0.wav",
+          "sha256": "9e1de783217769b12605f5aa9a3d613cba058924912ea28452e23d9753c65d59"
+        }
+      ],
+      "command": [
+        "render",
+        "$REPO/examples/ai1c_trials/frequency_of_blue.json",
+        "--range",
+        "8s:12s",
+        "--preview",
+        "--json",
+        "--stats",
+        "-o",
+        "$TMP/outputs/W06-1-0.wav"
+      ],
+      "exit_status": 0,
+      "peak_rss_kib": 23396,
+      "phase": "preview",
+      "status": "success",
+      "stderr_bytes": 0,
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout_bytes": 1510,
+      "stdout_sha256": "3c77eff1f6687c06ea24ec45a0ee9913577aac75012c690c5012d1ec8294aa9b",
+      "system_cpu_seconds": 0.011888,
+      "trial": 1,
+      "user_cpu_seconds": 0.132691,
+      "wall_seconds": 0.146101162,
+      "warmup": false,
+      "workload": "W06"
+    },
+    {
+      "artifacts": [
+        {
+          "expected_sha256": "69c89833c3efb01e6f7dda311233b21fbbab8098c5249634d19b073441c4ffc3",
+          "file_size_bytes": 9216044,
+          "hash_match": true,
+          "path": "W07-piano-1-0.wav",
+          "sha256": "69c89833c3efb01e6f7dda311233b21fbbab8098c5249634d19b073441c4ffc3"
+        }
+      ],
+      "command": [
+        "render",
+        "$REPO/examples/ai1c_trials/frequency_of_blue.json",
+        "--graph",
+        "main",
+        "--node",
+        "piano",
+        "--port",
+        "audio",
+        "--json",
+        "--stats",
+        "-o",
+        "$TMP/outputs/W07-piano-1-0.wav"
+      ],
+      "exit_status": 0,
+      "peak_rss_kib": 78072,
+      "phase": "independent_piano",
+      "resource_usage": {
+        "estimated": true,
+        "measured": false,
+        "resource_profile": "standard",
+        "resource_usage_version": 1,
+        "resources": [
+          {
+            "availability": "available",
+            "basis": "exact",
+            "exceeded": false,
+            "excess": 0,
+            "id": "expanded_notes",
+            "limit": 1024,
+            "remaining": 568,
+            "unit": "notes",
+            "usage_ratio": 0.4453125,
+            "used": 456
+          },
+          {
+            "availability": "available",
+            "basis": "estimated",
+            "exceeded": false,
+            "excess": 0,
+            "id": "output_frames",
+            "limit": 8000000,
+            "remaining": 6464000,
+            "unit": "frames",
+            "usage_ratio": 0.192,
+            "used": 1536000
+          },
+          {
+            "availability": "available",
+            "basis": "exact",
+            "exceeded": false,
+            "excess": 0,
+            "id": "renderer_output_frames_sum",
+            "limit": 16000000,
+            "remaining": 11392000,
+            "unit": "frames",
+            "usage_ratio": 0.288,
+            "used": 4608000
+          },
+          {
+            "availability": "available",
+            "basis": "exact",
+            "exceeded": false,
+            "excess": 0,
+            "id": "cumulative_voice_graph_node_frames",
+            "limit": 16000000,
+            "remaining": 150400,
+            "unit": "node_frames",
+            "usage_ratio": 0.9906,
+            "used": 15849600
+          },
+          {
+            "availability": "available",
+            "basis": "estimated",
+            "exceeded": false,
+            "excess": 0,
+            "id": "intermediate_channel_frames",
+            "limit": 16000000,
+            "remaining": 640000,
+            "unit": "channel_frames",
+            "usage_ratio": 0.96,
+            "used": 15360000
+          },
+          {
+            "availability": "available",
+            "basis": "estimated",
+            "exceeded": false,
+            "excess": 0,
+            "id": "harmonic_stack_partial_frames",
+            "limit": 32000000,
+            "remaining": 32000000,
+            "unit": "partial_frames",
+            "usage_ratio": 0.0,
+            "used": 0
+          },
+          {
+            "availability": "available",
+            "basis": "exact",
+            "exceeded": false,
+            "excess": 0,
+            "id": "maximum_gate_polyphony",
+            "limit": 64,
+            "remaining": 52,
+            "unit": "voices",
+            "usage_ratio": 0.1875,
+            "used": 12
+          },
+          {
+            "availability": "available",
+            "basis": "exact",
+            "exceeded": false,
+            "excess": 0,
+            "id": "expanded_sample_placements",
+            "limit": 1024,
+            "remaining": 1024,
+            "unit": "placements",
+            "usage_ratio": 0.0,
+            "used": 0
+          }
+        ],
+        "status": "complete"
+      },
+      "status": "success",
+      "stderr_bytes": 0,
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout_bytes": 3701,
+      "stdout_sha256": "1e8f4c561b548e4eedb416acca3b288444b83df8433e2f4220214674b240fc88",
+      "system_cpu_seconds": 0.078364,
+      "trial": 1,
+      "user_cpu_seconds": 0.753647,
+      "wall_seconds": 0.841456184,
+      "warmup": false,
+      "workload": "W07"
+    },
+    {
+      "artifacts": [
+        {
+          "expected_sha256": "5772550fb2aab41566981e6c3d0ef3f64c9e9283df892a600bb56e2e3ec51938",
+          "file_size_bytes": 9216044,
+          "hash_match": true,
+          "path": "W07-bass-1-0.wav",
+          "sha256": "5772550fb2aab41566981e6c3d0ef3f64c9e9283df892a600bb56e2e3ec51938"
+        }
+      ],
+      "command": [
+        "render",
+        "$REPO/examples/ai1c_trials/frequency_of_blue.json",
+        "--graph",
+        "main",
+        "--node",
+        "bass",
+        "--port",
+        "audio",
+        "--json",
+        "--stats",
+        "-o",
+        "$TMP/outputs/W07-bass-1-0.wav"
+      ],
+      "exit_status": 0,
+      "peak_rss_kib": 77864,
+      "phase": "independent_bass",
+      "resource_usage": {
+        "estimated": true,
+        "measured": false,
+        "resource_profile": "standard",
+        "resource_usage_version": 1,
+        "resources": [
+          {
+            "availability": "available",
+            "basis": "exact",
+            "exceeded": false,
+            "excess": 0,
+            "id": "expanded_notes",
+            "limit": 1024,
+            "remaining": 568,
+            "unit": "notes",
+            "usage_ratio": 0.4453125,
+            "used": 456
+          },
+          {
+            "availability": "available",
+            "basis": "estimated",
+            "exceeded": false,
+            "excess": 0,
+            "id": "output_frames",
+            "limit": 8000000,
+            "remaining": 6464000,
+            "unit": "frames",
+            "usage_ratio": 0.192,
+            "used": 1536000
+          },
+          {
+            "availability": "available",
+            "basis": "exact",
+            "exceeded": false,
+            "excess": 0,
+            "id": "renderer_output_frames_sum",
+            "limit": 16000000,
+            "remaining": 11392000,
+            "unit": "frames",
+            "usage_ratio": 0.288,
+            "used": 4608000
+          },
+          {
+            "availability": "available",
+            "basis": "exact",
+            "exceeded": false,
+            "excess": 0,
+            "id": "cumulative_voice_graph_node_frames",
+            "limit": 16000000,
+            "remaining": 150400,
+            "unit": "node_frames",
+            "usage_ratio": 0.9906,
+            "used": 15849600
+          },
+          {
+            "availability": "available",
+            "basis": "estimated",
+            "exceeded": false,
+            "excess": 0,
+            "id": "intermediate_channel_frames",
+            "limit": 16000000,
+            "remaining": 640000,
+            "unit": "channel_frames",
+            "usage_ratio": 0.96,
+            "used": 15360000
+          },
+          {
+            "availability": "available",
+            "basis": "estimated",
+            "exceeded": false,
+            "excess": 0,
+            "id": "harmonic_stack_partial_frames",
+            "limit": 32000000,
+            "remaining": 32000000,
+            "unit": "partial_frames",
+            "usage_ratio": 0.0,
+            "used": 0
+          },
+          {
+            "availability": "available",
+            "basis": "exact",
+            "exceeded": false,
+            "excess": 0,
+            "id": "maximum_gate_polyphony",
+            "limit": 64,
+            "remaining": 52,
+            "unit": "voices",
+            "usage_ratio": 0.1875,
+            "used": 12
+          },
+          {
+            "availability": "available",
+            "basis": "exact",
+            "exceeded": false,
+            "excess": 0,
+            "id": "expanded_sample_placements",
+            "limit": 1024,
+            "remaining": 1024,
+            "unit": "placements",
+            "usage_ratio": 0.0,
+            "used": 0
+          }
+        ],
+        "status": "complete"
+      },
+      "status": "success",
+      "stderr_bytes": 0,
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout_bytes": 3700,
+      "stdout_sha256": "fc3502ddb06813ee7e24fd880c52fa0ed5b5499b83c67d61f024eaaf02be60c2",
+      "system_cpu_seconds": 0.090556,
+      "trial": 1,
+      "user_cpu_seconds": 0.7182219999999999,
+      "wall_seconds": 0.814328697,
+      "warmup": false,
+      "workload": "W07"
+    },
+    {
+      "artifacts": [
+        {
+          "expected_sha256": "ff5b8cdc223f9ee95b4f162a8b2898775962205b8c6c92b14398d4397a88c8b3",
+          "file_size_bytes": 9216044,
+          "hash_match": true,
+          "path": "W07-drums-1-0.wav",
+          "sha256": "ff5b8cdc223f9ee95b4f162a8b2898775962205b8c6c92b14398d4397a88c8b3"
+        }
+      ],
+      "command": [
+        "render",
+        "$REPO/examples/ai1c_trials/frequency_of_blue.json",
+        "--graph",
+        "main",
+        "--node",
+        "drums",
+        "--port",
+        "audio",
+        "--json",
+        "--stats",
+        "-o",
+        "$TMP/outputs/W07-drums-1-0.wav"
+      ],
+      "exit_status": 0,
+      "peak_rss_kib": 77840,
+      "phase": "independent_drums",
+      "resource_usage": {
+        "estimated": true,
+        "measured": false,
+        "resource_profile": "standard",
+        "resource_usage_version": 1,
+        "resources": [
+          {
+            "availability": "available",
+            "basis": "exact",
+            "exceeded": false,
+            "excess": 0,
+            "id": "expanded_notes",
+            "limit": 1024,
+            "remaining": 568,
+            "unit": "notes",
+            "usage_ratio": 0.4453125,
+            "used": 456
+          },
+          {
+            "availability": "available",
+            "basis": "estimated",
+            "exceeded": false,
+            "excess": 0,
+            "id": "output_frames",
+            "limit": 8000000,
+            "remaining": 6464000,
+            "unit": "frames",
+            "usage_ratio": 0.192,
+            "used": 1536000
+          },
+          {
+            "availability": "available",
+            "basis": "exact",
+            "exceeded": false,
+            "excess": 0,
+            "id": "renderer_output_frames_sum",
+            "limit": 16000000,
+            "remaining": 11392000,
+            "unit": "frames",
+            "usage_ratio": 0.288,
+            "used": 4608000
+          },
+          {
+            "availability": "available",
+            "basis": "exact",
+            "exceeded": false,
+            "excess": 0,
+            "id": "cumulative_voice_graph_node_frames",
+            "limit": 16000000,
+            "remaining": 150400,
+            "unit": "node_frames",
+            "usage_ratio": 0.9906,
+            "used": 15849600
+          },
+          {
+            "availability": "available",
+            "basis": "estimated",
+            "exceeded": false,
+            "excess": 0,
+            "id": "intermediate_channel_frames",
+            "limit": 16000000,
+            "remaining": 640000,
+            "unit": "channel_frames",
+            "usage_ratio": 0.96,
+            "used": 15360000
+          },
+          {
+            "availability": "available",
+            "basis": "estimated",
+            "exceeded": false,
+            "excess": 0,
+            "id": "harmonic_stack_partial_frames",
+            "limit": 32000000,
+            "remaining": 32000000,
+            "unit": "partial_frames",
+            "usage_ratio": 0.0,
+            "used": 0
+          },
+          {
+            "availability": "available",
+            "basis": "exact",
+            "exceeded": false,
+            "excess": 0,
+            "id": "maximum_gate_polyphony",
+            "limit": 64,
+            "remaining": 52,
+            "unit": "voices",
+            "usage_ratio": 0.1875,
+            "used": 12
+          },
+          {
+            "availability": "available",
+            "basis": "exact",
+            "exceeded": false,
+            "excess": 0,
+            "id": "expanded_sample_placements",
+            "limit": 1024,
+            "remaining": 1024,
+            "unit": "placements",
+            "usage_ratio": 0.0,
+            "used": 0
+          }
+        ],
+        "status": "complete"
+      },
+      "status": "success",
+      "stderr_bytes": 0,
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout_bytes": 3699,
+      "stdout_sha256": "a31c9e96e696030af764e50c0cf4e7b5399ff0a54552c34fa70333c2748b10d8",
+      "system_cpu_seconds": 0.071546,
+      "trial": 1,
+      "user_cpu_seconds": 0.735468,
+      "wall_seconds": 0.812491579,
+      "warmup": false,
+      "workload": "W07"
+    },
+    {
+      "artifacts": [
+        {
+          "expected_sha256": "a0e5ab2cc37622250e486e2838bc3f2f4b4246f8ff62f544219ee50ff6dd1ddb",
+          "file_size_bytes": 9216044,
+          "hash_match": true,
+          "path": "W07-balance-1-0.wav",
+          "sha256": "a0e5ab2cc37622250e486e2838bc3f2f4b4246f8ff62f544219ee50ff6dd1ddb"
+        }
+      ],
+      "command": [
+        "render",
+        "$REPO/examples/ai1c_trials/frequency_of_blue.json",
+        "--graph",
+        "main",
+        "--node",
+        "balance",
+        "--port",
+        "audio",
+        "--json",
+        "--stats",
+        "-o",
+        "$TMP/outputs/W07-balance-1-0.wav"
+      ],
+      "exit_status": 0,
+      "peak_rss_kib": 117904,
+      "phase": "independent_balance",
+      "resource_usage": {
+        "estimated": true,
+        "measured": false,
+        "resource_profile": "standard",
+        "resource_usage_version": 1,
+        "resources": [
+          {
+            "availability": "available",
+            "basis": "exact",
+            "exceeded": false,
+            "excess": 0,
+            "id": "expanded_notes",
+            "limit": 1024,
+            "remaining": 568,
+            "unit": "notes",
+            "usage_ratio": 0.4453125,
+            "used": 456
+          },
+          {
+            "availability": "available",
+            "basis": "estimated",
+            "exceeded": false,
+            "excess": 0,
+            "id": "output_frames",
+            "limit": 8000000,
+            "remaining": 6464000,
+            "unit": "frames",
+            "usage_ratio": 0.192,
+            "used": 1536000
+          },
+          {
+            "availability": "available",
+            "basis": "exact",
+            "exceeded": false,
+            "excess": 0,
+            "id": "renderer_output_frames_sum",
+            "limit": 16000000,
+            "remaining": 11392000,
+            "unit": "frames",
+            "usage_ratio": 0.288,
+            "used": 4608000
+          },
+          {
+            "availability": "available",
+            "basis": "exact",
+            "exceeded": false,
+            "excess": 0,
+            "id": "cumulative_voice_graph_node_frames",
+            "limit": 16000000,
+            "remaining": 150400,
+            "unit": "node_frames",
+            "usage_ratio": 0.9906,
+            "used": 15849600
+          },
+          {
+            "availability": "available",
+            "basis": "estimated",
+            "exceeded": false,
+            "excess": 0,
+            "id": "intermediate_channel_frames",
+            "limit": 16000000,
+            "remaining": 640000,
+            "unit": "channel_frames",
+            "usage_ratio": 0.96,
+            "used": 15360000
+          },
+          {
+            "availability": "available",
+            "basis": "estimated",
+            "exceeded": false,
+            "excess": 0,
+            "id": "harmonic_stack_partial_frames",
+            "limit": 32000000,
+            "remaining": 32000000,
+            "unit": "partial_frames",
+            "usage_ratio": 0.0,
+            "used": 0
+          },
+          {
+            "availability": "available",
+            "basis": "exact",
+            "exceeded": false,
+            "excess": 0,
+            "id": "maximum_gate_polyphony",
+            "limit": 64,
+            "remaining": 52,
+            "unit": "voices",
+            "usage_ratio": 0.1875,
+            "used": 12
+          },
+          {
+            "availability": "available",
+            "basis": "exact",
+            "exceeded": false,
+            "excess": 0,
+            "id": "expanded_sample_placements",
+            "limit": 1024,
+            "remaining": 1024,
+            "unit": "placements",
+            "usage_ratio": 0.0,
+            "used": 0
+          }
+        ],
+        "status": "complete"
+      },
+      "status": "success",
+      "stderr_bytes": 0,
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout_bytes": 3705,
+      "stdout_sha256": "0c83de44dc691ec5bae32883bce19ecf3f36b594df364e2b34b215f2c83327ab",
+      "system_cpu_seconds": 0.111188,
+      "trial": 1,
+      "user_cpu_seconds": 0.766956,
+      "wall_seconds": 0.884794399,
+      "warmup": false,
+      "workload": "W07"
+    },
+    {
+      "artifacts": [
+        {
+          "expected_sha256": "e03cbc1d07f950cc5c2b0051e5c99770db058135f0d3cae2dda4b817c92ff7d6",
+          "file_size_bytes": 9216044,
+          "hash_match": true,
+          "path": "W07-room-1-0.wav",
+          "sha256": "e03cbc1d07f950cc5c2b0051e5c99770db058135f0d3cae2dda4b817c92ff7d6"
+        }
+      ],
+      "command": [
+        "render",
+        "$REPO/examples/ai1c_trials/frequency_of_blue.json",
+        "--graph",
+        "main",
+        "--node",
+        "room",
+        "--port",
+        "audio",
+        "--json",
+        "--stats",
+        "-o",
+        "$TMP/outputs/W07-room-1-0.wav"
+      ],
+      "exit_status": 0,
+      "peak_rss_kib": 117688,
+      "phase": "independent_room",
+      "resource_usage": {
+        "estimated": true,
+        "measured": false,
+        "resource_profile": "standard",
+        "resource_usage_version": 1,
+        "resources": [
+          {
+            "availability": "available",
+            "basis": "exact",
+            "exceeded": false,
+            "excess": 0,
+            "id": "expanded_notes",
+            "limit": 1024,
+            "remaining": 568,
+            "unit": "notes",
+            "usage_ratio": 0.4453125,
+            "used": 456
+          },
+          {
+            "availability": "available",
+            "basis": "estimated",
+            "exceeded": false,
+            "excess": 0,
+            "id": "output_frames",
+            "limit": 8000000,
+            "remaining": 6464000,
+            "unit": "frames",
+            "usage_ratio": 0.192,
+            "used": 1536000
+          },
+          {
+            "availability": "available",
+            "basis": "exact",
+            "exceeded": false,
+            "excess": 0,
+            "id": "renderer_output_frames_sum",
+            "limit": 16000000,
+            "remaining": 11392000,
+            "unit": "frames",
+            "usage_ratio": 0.288,
+            "used": 4608000
+          },
+          {
+            "availability": "available",
+            "basis": "exact",
+            "exceeded": false,
+            "excess": 0,
+            "id": "cumulative_voice_graph_node_frames",
+            "limit": 16000000,
+            "remaining": 150400,
+            "unit": "node_frames",
+            "usage_ratio": 0.9906,
+            "used": 15849600
+          },
+          {
+            "availability": "available",
+            "basis": "estimated",
+            "exceeded": false,
+            "excess": 0,
+            "id": "intermediate_channel_frames",
+            "limit": 16000000,
+            "remaining": 640000,
+            "unit": "channel_frames",
+            "usage_ratio": 0.96,
+            "used": 15360000
+          },
+          {
+            "availability": "available",
+            "basis": "estimated",
+            "exceeded": false,
+            "excess": 0,
+            "id": "harmonic_stack_partial_frames",
+            "limit": 32000000,
+            "remaining": 32000000,
+            "unit": "partial_frames",
+            "usage_ratio": 0.0,
+            "used": 0
+          },
+          {
+            "availability": "available",
+            "basis": "exact",
+            "exceeded": false,
+            "excess": 0,
+            "id": "maximum_gate_polyphony",
+            "limit": 64,
+            "remaining": 52,
+            "unit": "voices",
+            "usage_ratio": 0.1875,
+            "used": 12
+          },
+          {
+            "availability": "available",
+            "basis": "exact",
+            "exceeded": false,
+            "excess": 0,
+            "id": "expanded_sample_placements",
+            "limit": 1024,
+            "remaining": 1024,
+            "unit": "placements",
+            "usage_ratio": 0.0,
+            "used": 0
+          }
+        ],
+        "status": "complete"
+      },
+      "status": "success",
+      "stderr_bytes": 0,
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout_bytes": 3686,
+      "stdout_sha256": "5bb1d3a965eff022371f51283489b24ab127bc825a77abaec9ffc0fc1d05a06a",
+      "system_cpu_seconds": 0.094372,
+      "trial": 1,
+      "user_cpu_seconds": 0.891215,
+      "wall_seconds": 0.99284759,
+      "warmup": false,
+      "workload": "W07"
+    },
+    {
+      "artifacts": [
+        {
+          "file_size_bytes": 9216044,
+          "path": "balance.wav",
+          "sha256": "a0e5ab2cc37622250e486e2838bc3f2f4b4246f8ff62f544219ee50ff6dd1ddb"
+        },
+        {
+          "file_size_bytes": 9216044,
+          "path": "bass.wav",
+          "sha256": "5772550fb2aab41566981e6c3d0ef3f64c9e9283df892a600bb56e2e3ec51938"
+        },
+        {
+          "file_size_bytes": 9216044,
+          "path": "drums.wav",
+          "sha256": "ff5b8cdc223f9ee95b4f162a8b2898775962205b8c6c92b14398d4397a88c8b3"
+        },
+        {
+          "file_size_bytes": 7359,
+          "path": "manifest.json",
+          "sha256": "310f89b31be3efa6da603d80975d78c5efdc1457ddadb96ef4582e97cba09ce8"
+        },
+        {
+          "file_size_bytes": 9216044,
+          "path": "piano.wav",
+          "sha256": "69c89833c3efb01e6f7dda311233b21fbbab8098c5249634d19b073441c4ffc3"
+        },
+        {
+          "file_size_bytes": 9216044,
+          "path": "room.wav",
+          "sha256": "e03cbc1d07f950cc5c2b0051e5c99770db058135f0d3cae2dda4b817c92ff7d6"
+        }
+      ],
+      "command": [
+        "stems",
+        "render",
+        "$REPO/examples/ai1c_trials/frequency_of_blue.json",
+        "--request",
+        "$TMP/inputs/stems.json",
+        "--output-dir",
+        "$TMP/outputs/W08-1-0",
+        "--stats",
+        "--json"
+      ],
+      "evaluation": {
+        "cache_hits": 7,
+        "cache_misses": 5,
+        "cache_renders": 5,
+        "graph_lowerings": 1
+      },
+      "exit_status": 0,
+      "manifest_evaluation": {
+        "cache_hits": 7,
+        "cache_misses": 5,
+        "cache_renders": 5,
+        "graph_lowerings": 1
+      },
+      "peak_rss_kib": 117936,
+      "phase": "multi_output_full",
+      "resource_usage": {
+        "estimated": true,
+        "measured": false,
+        "resource_profile": "standard",
+        "resource_usage_version": 1,
+        "resources": [
+          {
+            "availability": "available",
+            "basis": "exact",
+            "exceeded": false,
+            "excess": 0,
+            "id": "expanded_notes",
+            "limit": 1024,
+            "remaining": 568,
+            "unit": "notes",
+            "usage_ratio": 0.4453125,
+            "used": 456
+          },
+          {
+            "availability": "available",
+            "basis": "estimated",
+            "exceeded": false,
+            "excess": 0,
+            "id": "output_frames",
+            "limit": 8000000,
+            "remaining": 6464000,
+            "unit": "frames",
+            "usage_ratio": 0.192,
+            "used": 1536000
+          },
+          {
+            "availability": "available",
+            "basis": "exact",
+            "exceeded": false,
+            "excess": 0,
+            "id": "renderer_output_frames_sum",
+            "limit": 16000000,
+            "remaining": 11392000,
+            "unit": "frames",
+            "usage_ratio": 0.288,
+            "used": 4608000
+          },
+          {
+            "availability": "available",
+            "basis": "exact",
+            "exceeded": false,
+            "excess": 0,
+            "id": "cumulative_voice_graph_node_frames",
+            "limit": 16000000,
+            "remaining": 150400,
+            "unit": "node_frames",
+            "usage_ratio": 0.9906,
+            "used": 15849600
+          },
+          {
+            "availability": "available",
+            "basis": "estimated",
+            "exceeded": false,
+            "excess": 0,
+            "id": "intermediate_channel_frames",
+            "limit": 16000000,
+            "remaining": 640000,
+            "unit": "channel_frames",
+            "usage_ratio": 0.96,
+            "used": 15360000
+          },
+          {
+            "availability": "available",
+            "basis": "estimated",
+            "exceeded": false,
+            "excess": 0,
+            "id": "harmonic_stack_partial_frames",
+            "limit": 32000000,
+            "remaining": 32000000,
+            "unit": "partial_frames",
+            "usage_ratio": 0.0,
+            "used": 0
+          },
+          {
+            "availability": "available",
+            "basis": "exact",
+            "exceeded": false,
+            "excess": 0,
+            "id": "maximum_gate_polyphony",
+            "limit": 64,
+            "remaining": 52,
+            "unit": "voices",
+            "usage_ratio": 0.1875,
+            "used": 12
+          },
+          {
+            "availability": "available",
+            "basis": "exact",
+            "exceeded": false,
+            "excess": 0,
+            "id": "expanded_sample_placements",
+            "limit": 1024,
+            "remaining": 1024,
+            "unit": "placements",
+            "usage_ratio": 0.0,
+            "used": 0
+          }
+        ],
+        "status": "complete"
+      },
+      "status": "success",
+      "stderr_bytes": 0,
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout_bytes": 5662,
+      "stdout_sha256": "552ad171866dd7587dc5f942f7b3e5420357aaf4ff6b40093c88eb80fcefe857",
+      "stem_hash_regressions": [
+        {
+          "expected_sha256": "69c89833c3efb01e6f7dda311233b21fbbab8098c5249634d19b073441c4ffc3",
+          "hash_match": true,
+          "sha256": "69c89833c3efb01e6f7dda311233b21fbbab8098c5249634d19b073441c4ffc3",
+          "stem_id": "piano"
+        },
+        {
+          "expected_sha256": "5772550fb2aab41566981e6c3d0ef3f64c9e9283df892a600bb56e2e3ec51938",
+          "hash_match": true,
+          "sha256": "5772550fb2aab41566981e6c3d0ef3f64c9e9283df892a600bb56e2e3ec51938",
+          "stem_id": "bass"
+        },
+        {
+          "expected_sha256": "ff5b8cdc223f9ee95b4f162a8b2898775962205b8c6c92b14398d4397a88c8b3",
+          "hash_match": true,
+          "sha256": "ff5b8cdc223f9ee95b4f162a8b2898775962205b8c6c92b14398d4397a88c8b3",
+          "stem_id": "drums"
+        },
+        {
+          "expected_sha256": "a0e5ab2cc37622250e486e2838bc3f2f4b4246f8ff62f544219ee50ff6dd1ddb",
+          "hash_match": true,
+          "sha256": "a0e5ab2cc37622250e486e2838bc3f2f4b4246f8ff62f544219ee50ff6dd1ddb",
+          "stem_id": "balance"
+        },
+        {
+          "expected_sha256": "e03cbc1d07f950cc5c2b0051e5c99770db058135f0d3cae2dda4b817c92ff7d6",
+          "hash_match": true,
+          "sha256": "e03cbc1d07f950cc5c2b0051e5c99770db058135f0d3cae2dda4b817c92ff7d6",
+          "stem_id": "room"
+        }
+      ],
+      "stems_render_report_version": 1,
+      "system_cpu_seconds": 0.10034399999999999,
+      "trial": 1,
+      "user_cpu_seconds": 1.376385,
+      "wall_seconds": 1.486130953,
+      "warmup": false,
+      "workload": "W08"
+    }
+  ],
+  "schema_version": 1,
+  "summary": {
+    "configured_runs_per_phase": 1,
+    "derived_workloads": {
+      "W07_independent_five_processes_sequential": {
+        "per_process_peak_rss_kib_max": {
+          "max": 117904,
+          "median": 117904,
+          "min": 117904
+        },
+        "rss_note": "maximum among sequential child processes; not their sum or simultaneous memory",
+        "system_cpu_seconds_sum": {
+          "max": 0.446026,
+          "median": 0.446026,
+          "min": 0.446026
+        },
+        "trials": [
+          {
+            "peak_rss_kib_max": 117904,
+            "process_count": 5,
+            "system_cpu_seconds_sum": 0.446026,
+            "trial": 1,
+            "user_cpu_seconds_sum": 3.8655079999999997,
+            "wall_seconds_sum": 4.345918449
+          }
+        ],
+        "user_cpu_seconds_sum": {
+          "max": 3.8655079999999997,
+          "median": 3.8655079999999997,
+          "min": 3.8655079999999997
+        },
+        "wall_seconds_sum": {
+          "max": 4.345918449,
+          "median": 4.345918449,
+          "min": 4.345918449
+        }
+      }
+    },
+    "phases": [
+      {
+        "artifact_bytes_per_trial_median": 18432044,
+        "artifact_files": 1,
+        "peak_rss_kib": {
+          "max": 180992,
+          "median": 180992,
+          "min": 180992
+        },
+        "phase": "full_render",
+        "system_cpu_seconds": {
+          "max": 0.158055,
+          "median": 0.158055,
+          "min": 0.158055
+        },
+        "trial_count": 1,
+        "user_cpu_seconds": {
+          "max": 0.972992,
+          "median": 0.972992,
+          "min": 0.972992
+        },
+        "wall_seconds": {
+          "max": 1.13852918,
+          "median": 1.13852918,
+          "min": 1.13852918
+        },
+        "workload": "W02"
+      },
+      {
+        "artifact_bytes_per_trial_median": 9372248,
+        "artifact_files": 1,
+        "peak_rss_kib": {
+          "max": 103352,
+          "median": 103352,
+          "min": 103352
+        },
+        "phase": "full_render",
+        "system_cpu_seconds": {
+          "max": 0.07353699999999999,
+          "median": 0.07353699999999999,
+          "min": 0.07353699999999999
+        },
+        "trial_count": 1,
+        "user_cpu_seconds": {
+          "max": 1.494379,
+          "median": 1.494379,
+          "min": 1.494379
+        },
+        "wall_seconds": {
+          "max": 1.577729601,
+          "median": 1.577729601,
+          "min": 1.577729601
+        },
+        "workload": "W03"
+      },
+      {
+        "artifact_bytes_per_trial_median": 9216044,
+        "artifact_files": 1,
+        "peak_rss_kib": {
+          "max": 118384,
+          "median": 118384,
+          "min": 118384
+        },
+        "phase": "full_render",
+        "system_cpu_seconds": {
+          "max": 0.099438,
+          "median": 0.099438,
+          "min": 0.099438
+        },
+        "trial_count": 1,
+        "user_cpu_seconds": {
+          "max": 0.859501,
+          "median": 0.859501,
+          "min": 0.859501
+        },
+        "wall_seconds": {
+          "max": 0.965190288,
+          "median": 0.965190288,
+          "min": 0.965190288
+        },
+        "workload": "W04"
+      },
+      {
+        "artifact_bytes_per_trial_median": 1152044,
+        "artifact_files": 1,
+        "peak_rss_kib": {
+          "max": 118260,
+          "median": 118260,
+          "min": 118260
+        },
+        "phase": "exact_range",
+        "system_cpu_seconds": {
+          "max": 0.083406,
+          "median": 0.083406,
+          "min": 0.083406
+        },
+        "trial_count": 1,
+        "user_cpu_seconds": {
+          "max": 0.8516309999999999,
+          "median": 0.8516309999999999,
+          "min": 0.8516309999999999
+        },
+        "wall_seconds": {
+          "max": 0.94159007,
+          "median": 0.94159007,
+          "min": 0.94159007
+        },
+        "workload": "W05"
+      },
+      {
+        "artifact_bytes_per_trial_median": 1152044,
+        "artifact_files": 1,
+        "peak_rss_kib": {
+          "max": 23396,
+          "median": 23396,
+          "min": 23396
+        },
+        "phase": "preview",
+        "system_cpu_seconds": {
+          "max": 0.011888,
+          "median": 0.011888,
+          "min": 0.011888
+        },
+        "trial_count": 1,
+        "user_cpu_seconds": {
+          "max": 0.132691,
+          "median": 0.132691,
+          "min": 0.132691
+        },
+        "wall_seconds": {
+          "max": 0.146101162,
+          "median": 0.146101162,
+          "min": 0.146101162
+        },
+        "workload": "W06"
+      },
+      {
+        "artifact_bytes_per_trial_median": 9216044,
+        "artifact_files": 1,
+        "peak_rss_kib": {
+          "max": 117904,
+          "median": 117904,
+          "min": 117904
+        },
+        "phase": "independent_balance",
+        "system_cpu_seconds": {
+          "max": 0.111188,
+          "median": 0.111188,
+          "min": 0.111188
+        },
+        "trial_count": 1,
+        "user_cpu_seconds": {
+          "max": 0.766956,
+          "median": 0.766956,
+          "min": 0.766956
+        },
+        "wall_seconds": {
+          "max": 0.884794399,
+          "median": 0.884794399,
+          "min": 0.884794399
+        },
+        "workload": "W07"
+      },
+      {
+        "artifact_bytes_per_trial_median": 9216044,
+        "artifact_files": 1,
+        "peak_rss_kib": {
+          "max": 77864,
+          "median": 77864,
+          "min": 77864
+        },
+        "phase": "independent_bass",
+        "system_cpu_seconds": {
+          "max": 0.090556,
+          "median": 0.090556,
+          "min": 0.090556
+        },
+        "trial_count": 1,
+        "user_cpu_seconds": {
+          "max": 0.7182219999999999,
+          "median": 0.7182219999999999,
+          "min": 0.7182219999999999
+        },
+        "wall_seconds": {
+          "max": 0.814328697,
+          "median": 0.814328697,
+          "min": 0.814328697
+        },
+        "workload": "W07"
+      },
+      {
+        "artifact_bytes_per_trial_median": 9216044,
+        "artifact_files": 1,
+        "peak_rss_kib": {
+          "max": 77840,
+          "median": 77840,
+          "min": 77840
+        },
+        "phase": "independent_drums",
+        "system_cpu_seconds": {
+          "max": 0.071546,
+          "median": 0.071546,
+          "min": 0.071546
+        },
+        "trial_count": 1,
+        "user_cpu_seconds": {
+          "max": 0.735468,
+          "median": 0.735468,
+          "min": 0.735468
+        },
+        "wall_seconds": {
+          "max": 0.812491579,
+          "median": 0.812491579,
+          "min": 0.812491579
+        },
+        "workload": "W07"
+      },
+      {
+        "artifact_bytes_per_trial_median": 9216044,
+        "artifact_files": 1,
+        "peak_rss_kib": {
+          "max": 78072,
+          "median": 78072,
+          "min": 78072
+        },
+        "phase": "independent_piano",
+        "system_cpu_seconds": {
+          "max": 0.078364,
+          "median": 0.078364,
+          "min": 0.078364
+        },
+        "trial_count": 1,
+        "user_cpu_seconds": {
+          "max": 0.753647,
+          "median": 0.753647,
+          "min": 0.753647
+        },
+        "wall_seconds": {
+          "max": 0.841456184,
+          "median": 0.841456184,
+          "min": 0.841456184
+        },
+        "workload": "W07"
+      },
+      {
+        "artifact_bytes_per_trial_median": 9216044,
+        "artifact_files": 1,
+        "peak_rss_kib": {
+          "max": 117688,
+          "median": 117688,
+          "min": 117688
+        },
+        "phase": "independent_room",
+        "system_cpu_seconds": {
+          "max": 0.094372,
+          "median": 0.094372,
+          "min": 0.094372
+        },
+        "trial_count": 1,
+        "user_cpu_seconds": {
+          "max": 0.891215,
+          "median": 0.891215,
+          "min": 0.891215
+        },
+        "wall_seconds": {
+          "max": 0.99284759,
+          "median": 0.99284759,
+          "min": 0.99284759
+        },
+        "workload": "W07"
+      },
+      {
+        "artifact_bytes_per_trial_median": 46087579,
+        "artifact_files": 6,
+        "evaluation": {
+          "cache_hits": [
+            7
+          ],
+          "cache_misses": [
+            5
+          ],
+          "cache_renders": [
+            5
+          ],
+          "graph_lowerings": [
+            1
+          ]
+        },
+        "peak_rss_kib": {
+          "max": 117936,
+          "median": 117936,
+          "min": 117936
+        },
+        "phase": "multi_output_full",
+        "system_cpu_seconds": {
+          "max": 0.10034399999999999,
+          "median": 0.10034399999999999,
+          "min": 0.10034399999999999
+        },
+        "trial_count": 1,
+        "user_cpu_seconds": {
+          "max": 1.376385,
+          "median": 1.376385,
+          "min": 1.376385
+        },
+        "wall_seconds": {
+          "max": 1.486130953,
+          "median": 1.486130953,
+          "min": 1.486130953
+        },
+        "workload": "W08"
+      }
+    ]
+  },
+  "workload_notes": {
+    "W07": "five independent top-level Node Output Render processes per trial, sequential; each process has independent wait4 rusage",
+    "W08": "one multi-output stems render; Runtime Cache is process-local",
+    "W09": "WAV Domain includes spectral/features/loudness/true-peak; internal domain includes time-domain/spectral only because internal loudness/true-peak are explicitly unsupported",
+    "W10": "analyzes W08's final full Manifest; same requested WAV analysis settings as W09",
+    "W12": "separate process repeats of W04; no cross-process Runtime Cache reuse",
+    "W13": "Graph gain changed in a managed temporary JSON copy before timed CLI steps",
+    "W14": "SHA-preconditioned Semantic Edit dry-run/save to new candidate; measured with validate/render/analyze",
+    "W15": "AI4d shared Sequence detach then detached Note edit; temporary copies only",
+    "W16": "PCM sample asset is altered in a copy and declared hash updated; original project/asset are unchanged"
+  }
+}

@@ -891,14 +891,17 @@ SHA-256 hashed, while only selected PCM frames are decoded to Q4.28. The
 16,000,000 `analysis_channel_frames` limit applies to selected frames when a
 Range is requested and to all frames otherwise. WAV input bytes remain capped
 at 64 MiB. Range-specific report positions remain absolute WAV-local frames.
-Streaming analysis and partial file I/O remain unimplemented. AI5f and AI6
-remain pending; M5.1 remains deferred. See
+Streaming analysis and partial file I/O remain unimplemented. AI5f completes
+the bounded iterative workflow integration and AI5 is complete for the Early
+CLI scope. AI5d remains Deferred, while AI6 and M5.1 remain pending/deferred.
+The AI5f workflow record includes the final integration observations. See
 [`AI5A_COMPLETION.md`](AI5A_COMPLETION.md),
 [`AI5B1_COMPLETION.md`](AI5B1_COMPLETION.md), and
 [`AI5B2_COMPLETION.md`](AI5B2_COMPLETION.md),
 [`AI5B3_COMPLETION.md`](AI5B3_COMPLETION.md),
-[`AI5C_COMPLETION.md`](AI5C_COMPLETION.md), and
-[`AI5E_COMPLETION.md`](AI5E_COMPLETION.md).
+[`AI5C_COMPLETION.md`](AI5C_COMPLETION.md),
+[`AI5E_COMPLETION.md`](AI5E_COMPLETION.md), and
+[`AI5F_COMPLETION.md`](AI5F_COMPLETION.md).
 
 ## AI5b.3 render-local GM Source reuse
 

@@ -126,6 +126,53 @@ is a useful outcome. Do not equate a numeric target with an artistic judgment.
 The end-to-end cases and concrete measurements are in
 [`AI4D_COMPLETION.md`](AI4D_COMPLETION.md).
 
+### Choose the least expensive useful verification
+
+Reuse an existing WAV only when its Project/Render provenance and analysis
+settings still match the candidate. After an edit, start with `validate` and a
+Preview for a quick region check. Preview resets composition Effect history at
+the selected start and is not generally equivalent to a Full slice. Use
+Exact Range when PCM must match the corresponding Full Render interval; Exact
+Range renders the full signal and crops it. Finish with a Full Render when the
+whole arrangement or whole-file measurements are the objective.
+
+For one intermediate signal, discover its top-level Audio Node and use
+`render FILE --graph GRAPH --node NODE --port audio -o NEW.wav`. For several
+signals, prefer one `stems render FILE --request REQUEST.json --output-dir
+NEW_DIRECTORY` call, then `stems analyze NEW_DIRECTORY/manifest.json
+--output-dir NEW_ANALYSIS_DIRECTORY`. Stems are Node Taps, not Solo Renders or
+Mix Contributions.
+
+Start analysis with compact Time-domain or Stem Summary output. Add only the
+required FFT/features, Loudness or True Peak settings. Reuse completed WAVs
+instead of repeating audio generation when they are still valid. When a long
+WAV exceeds the full-analysis `analysis_channel_frames` budget, analyze a
+bounded `--range`; this still reads, validates and hashes the whole input and
+still observes the `wav_input_bytes` cap. A Range report describes that
+selected segment and does not provide whole-file Integrated Loudness.
+
+For fair comparisons keep PCM format, sample rate, channel layout, WAV/Node
+scope, Range, Analysis Domain, FFT and meter settings aligned. `stems analyze`
+uses PCM WAV by default; render-time `--analysis-domain internal` refers to
+pre-PCM Q4.28 and is a different signal. Internal Loudness/True Peak are
+unsupported. Range-based Stem reports retain WAV-local frame positions and
+carry Node-local mapping separately. Do not average Range Integrated LUFS to
+estimate full-program loudness.
+
+Runtime Cache and GM Source reuse are bounded to a render request. A
+multi-output render can share that work; independent CLI processes cannot.
+There is no persistent cross-process Render or Analysis Cache. Preserve
+Manifest/WAV hashes and revalidate artifacts after Project edits. Resource
+limits are part of the safety contract; recover from a limit by narrowing a
+legitimate analysis Range or selecting a suitable Preview, not by bypassing
+Preflight. Exact Range does not reduce project-render work.
+
+AI5f's verified workflow, measurements, CLI examples and known gaps are in
+[`AI5F_COMPLETION.md`](AI5F_COMPLETION.md). Its timings are from one host and
+do not include model or human decision time; they are not performance
+guarantees. The repository does not claim listening evaluation when none was
+performed.
+
 Render a first full pass with `functone render --stats --json` for the
 structured report, or `functone render --stats` for the existing human output.
 The report and

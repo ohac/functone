@@ -370,8 +370,10 @@ complete for this bounded CLI workflow; AI5a, AI5b (including b.1–b.3), and
 AI5c Scaling & Cache Decision are complete. AI5d Persistent Render Cache is
 Deferred and not implemented. AI5e Bounded WAV Range Decode is complete; it
 decodes only selected PCM frames while retaining whole-file validation, hash,
-and input-size limits. AI5f and AI6 remain pending. See
-[`docs/AI5E_COMPLETION.md`](docs/AI5E_COMPLETION.md). E1 provides a
+and input-size limits. AI5f and AI5 are complete for this bounded Early CLI
+workflow; AI5d remains Deferred and unimplemented. AI6 remains pending. See
+[`docs/AI5E_COMPLETION.md`](docs/AI5E_COMPLETION.md) and
+[`docs/AI5F_COMPLETION.md`](docs/AI5F_COMPLETION.md). E1 provides a
 deliberately narrow Project Format v1 reader and renderer. Start a project
 with the short commands:
 

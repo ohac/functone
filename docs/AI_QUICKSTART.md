@@ -110,6 +110,17 @@ the shared Definition. Occurrence editing and Repeat splitting are unsupported;
 decline or use a carefully validated general JSON transformation when its
 musical invariants can be proven.
 
+For an iterative edit, use Preview for a fast local check, Exact Range when
+Full-render PCM correspondence is required, and Full Render for whole-program
+confirmation. Exact Range still renders the full project before cropping.
+For long WAV files, a bounded `analyze --range START:END` reduces decoded Q4.28
+frames, while whole-file validation, SHA-256 and the 64 MiB input-byte cap
+remain in force. Reuse a verified existing WAV when it still represents the
+candidate Project; render several Node Taps together with `stems render` and
+analyze their Manifest with `stems analyze`. See
+[`AI_WORKFLOW.md`](AI_WORKFLOW.md) and [`AI5F_COMPLETION.md`](AI5F_COMPLETION.md)
+for tested selection rules and constraints.
+
 Use `project timeline` when you need repeat-expanded Note occurrences. It
 shares the renderer's bounded Sequence expansion and Tempo Map frame mapping,
 returns source Definition pointers and nested Instance/repeat paths, and does

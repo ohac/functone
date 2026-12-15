@@ -2289,3 +2289,14 @@ roadmap slices whose order can change based on further profiling. See
 - This does not implement partial file I/O, streaming decode/analysis,
   incremental Render, Stateful DSP checkpoints, or persistent Sequence
   caching. The previous incremental-render candidate remains future work.
+
+## AI5f — iterative workflow completion within the Early CLI
+
+AI5f verifies repeatable command workflows for iterative Gain, Note, GM
+percussion, shared-Sequence, multi-Stem, long-WAV Range, Full/Exact/Preview,
+and Resource-error recovery. It adds only a Native Release verification
+harness and documentation; it adds no Production feature. AI5 is Complete for
+the bounded Early CLI workflow. AI5d Persistent Render Cache remains Deferred
+and is not required for AI5 completion. Independent-AI trials, listening
+evaluation, streaming analysis, partial file I/O, and cross-process Cache are
+not implemented and remain possible AI6/future work.

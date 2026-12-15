@@ -502,7 +502,7 @@ Preview boundary as documented by the CLI.
 | AI5c | Scaling & Cache Decision | M–L | Complete |
 | AI5d | Persistent Render Cache | L | Deferred / Not implemented |
 | AI5e | Bounded WAV Range Decode | M | Complete |
-| AI5f | Iterative Workflow Verification | M | Pending |
+| AI5f | Iterative Workflow Verification | M | Complete |
 | AI6 | Local-first AI adapter, render manifest, artifact delivery and end-to-end trial | M–L | Pending |
 
 AI0 found the current CLI already supports the core project loop: `init`,
@@ -622,15 +622,21 @@ remain whole-file checks. A 4-second composite Range fell from 67.7 ms to
 Three- and five-minute late ranges now pass while their Full analyses remain
 limited. The 10-minute WAV still exceeds the 64 MiB input cap. AI5d Persistent
 Render Cache is formally Deferred based on AI5c's reuse measurements and is
-not required for AI5 completion. Former AI5e incremental-render work remains
-future work; AI5f is pending and the order can change. See
+not required for AI5 completion. AI5f verified iterative Gain, Note,
+percussion, shared-Sequence, Stem, long-WAV range, effect-history, and recovery
+workflows using the current CLI; it adds a temporary-artifact harness and
+updates the authoring guide, without adding Production features. AI5 is
+Complete for the bounded Early CLI workflow. Persistent Cache, streaming,
+partial file I/O, independent AI trials, and listening evaluations remain
+unimplemented or deferred. See
 [`AI4D_COMPLETION.md`](AI4D_COMPLETION.md),
 [`AI5A_COMPLETION.md`](AI5A_COMPLETION.md), and
 [`AI5B1_COMPLETION.md`](AI5B1_COMPLETION.md) and
 [`AI5B2_COMPLETION.md`](AI5B2_COMPLETION.md),
 [`AI5B3_COMPLETION.md`](AI5B3_COMPLETION.md), and
-[`AI5C_COMPLETION.md`](AI5C_COMPLETION.md), and
-[`AI5E_COMPLETION.md`](AI5E_COMPLETION.md).
+[`AI5C_COMPLETION.md`](AI5C_COMPLETION.md),
+[`AI5E_COMPLETION.md`](AI5E_COMPLETION.md), and
+[`AI5F_COMPLETION.md`](AI5F_COMPLETION.md).
 Loudness uses the pinned Rust meter for mono/stereo at supported rates; True
 Peak uses its versioned polyphase estimate. This does not claim complete EBU
 conformity. Contracts and measurements are

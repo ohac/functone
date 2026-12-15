@@ -90,3 +90,12 @@
   same measurements before accepting a change. Measurements do not establish
   musical quality or causal attribution; see `AI4D_COMPLETION.md` in the
   Functone documentation for tested workflows and limits.
+- Prefer a verified existing artifact when it matches the current Project and
+  requested analysis. Use Preview for quick local feedback, Exact Range only
+  when Full-render PCM correspondence is required, and Full Render for
+  whole-program confirmation. Exact Range still performs a Full render then
+  crops. Use one `stems render` request for multiple Node Taps and
+  `stems analyze` for their PCM-domain comparison. There is no cross-process
+  persistent Render Cache. Long WAV Range analysis still reads, validates and
+  hashes the entire WAV, remains subject to the input-byte limit, and does not
+  stand in for whole-file loudness. See `AI5F_COMPLETION.md`.
