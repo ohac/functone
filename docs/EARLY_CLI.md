@@ -1090,15 +1090,23 @@ converted to the decoded Q4.28 magnitude using nearest ties-to-even. Silence
 regions are clipped to the selected range and remain observations, not
 diagnostics or musical judgments.
 
-Analysis is bounded to 64 MiB of WAV input, 64 channels, 16,000,000 aggregate
-channel-frames, 4,096 windows and 4,096 regions of each silence kind; window
-channel-statistics records are capped at 32,768. Limits are rejected, never
-silently truncated. `functone analyze` reports WAV-local frames only; a
+Analysis is bounded to 64 MiB of whole-file WAV input, 64 channels, 16,000,000
+aggregate channel-frames in the analyzed selection, 4,096 windows and 4,096
+regions of each silence kind; window channel-statistics records are capped at
+32,768. With no `--range`, the whole WAV is the selection and the historical
+full-file frame limit applies. With `--range`, only its selected PCM frames
+are decoded to Q4.28 and the frame limit is applied to
+`(end_frame - start_frame) * channels`. The complete RIFF structure, format,
+channel count, sample rate and total frame count are still validated, the
+whole file remains subject to the 64 MiB input limit, and the reported SHA-256
+is still over the complete WAV bytes. Limits are rejected, never silently
+truncated. `functone analyze` reports WAV-local frames only; a
 Preview WAV begins at its own frame zero, and no Project-time mapping is
 inferred. RMS is not LUFS, Sample Peak is not True Peak, and full-scale count
 is not clipping. Numeric analysis alone is not a listening assessment. The
-full report contract, bounds, tests and baseline measurements are in
-[`AI4A_COMPLETION.md`](AI4A_COMPLETION.md).
+full report contract and earlier bounds are in
+[`AI4A_COMPLETION.md`](AI4A_COMPLETION.md); range decode behavior and
+compatibility evidence are in [`AI5E_COMPLETION.md`](AI5E_COMPLETION.md).
 
 ## AI4b.1 FFT and Band Energy
 

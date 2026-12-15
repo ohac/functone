@@ -1,5 +1,7 @@
 use std::{
     fs,
+    fs::File,
+    io::Write,
     path::PathBuf,
     process::{Command, Output},
     sync::atomic::{AtomicUsize, Ordering},
@@ -42,6 +44,84 @@ fn save_wav_rate(path: &PathBuf, channels: Vec<Vec<i32>>, format: PcmFormat, sam
     .unwrap();
     let bytes = encode_wav(&audio, SampleRate::new(sample_rate).unwrap(), format).unwrap();
     fs::write(path, bytes).unwrap();
+}
+
+fn write_long_pcm16_wav(path: &PathBuf, duration_seconds: u32) {
+    let sample_rate = 48_000_u32;
+    let frames = sample_rate * duration_seconds;
+    let data_bytes = frames * 4;
+    let mut file = File::create(path).unwrap();
+    file.write_all(b"RIFF").unwrap();
+    file.write_all(&(data_bytes + 36).to_le_bytes()).unwrap();
+    file.write_all(b"WAVEfmt ").unwrap();
+    file.write_all(&16_u32.to_le_bytes()).unwrap();
+    file.write_all(&1_u16.to_le_bytes()).unwrap();
+    file.write_all(&2_u16.to_le_bytes()).unwrap();
+    file.write_all(&sample_rate.to_le_bytes()).unwrap();
+    file.write_all(&(sample_rate * 4).to_le_bytes()).unwrap();
+    file.write_all(&4_u16.to_le_bytes()).unwrap();
+    file.write_all(&16_u16.to_le_bytes()).unwrap();
+    file.write_all(b"data").unwrap();
+    file.write_all(&data_bytes.to_le_bytes()).unwrap();
+
+    let mut block = Vec::with_capacity(65_536 * 4);
+    for frame in 0..65_536_u32 {
+        let phase = (frame % 64) as i16 - 32;
+        let left = phase * 700;
+        let right = ((frame.wrapping_mul(7) % 63) as i16 - 31) * 600;
+        block.extend_from_slice(&left.to_le_bytes());
+        block.extend_from_slice(&right.to_le_bytes());
+    }
+    let mut remaining = frames;
+    while remaining > 0 {
+        let count = remaining.min(65_536);
+        file.write_all(&block[..count as usize * 4]).unwrap();
+        remaining -= count;
+    }
+}
+
+fn write_pcm16_mono_sparse_wav(path: &PathBuf, frames: u32) {
+    use std::io::{Seek, SeekFrom};
+
+    let data_bytes = frames * 2;
+    let mut file = File::create(path).unwrap();
+    file.set_len(u64::from(data_bytes) + 44).unwrap();
+    file.seek(SeekFrom::Start(0)).unwrap();
+    file.write_all(b"RIFF").unwrap();
+    file.write_all(&(data_bytes + 36).to_le_bytes()).unwrap();
+    file.write_all(b"WAVEfmt ").unwrap();
+    file.write_all(&16_u32.to_le_bytes()).unwrap();
+    file.write_all(&1_u16.to_le_bytes()).unwrap();
+    file.write_all(&1_u16.to_le_bytes()).unwrap();
+    file.write_all(&48_000_u32.to_le_bytes()).unwrap();
+    file.write_all(&96_000_u32.to_le_bytes()).unwrap();
+    file.write_all(&2_u16.to_le_bytes()).unwrap();
+    file.write_all(&16_u16.to_le_bytes()).unwrap();
+    file.write_all(b"data").unwrap();
+    file.write_all(&data_bytes.to_le_bytes()).unwrap();
+}
+
+fn write_pcm24_stereo_sparse_wav(path: &PathBuf, duration_seconds: u32) {
+    use std::io::{Seek, SeekFrom};
+
+    const SAMPLE_RATE: u32 = 48_000;
+    let frames = SAMPLE_RATE * duration_seconds;
+    let data_bytes = frames * 6;
+    let mut file = File::create(path).unwrap();
+    file.set_len(u64::from(data_bytes) + 44).unwrap();
+    file.seek(SeekFrom::Start(0)).unwrap();
+    file.write_all(b"RIFF").unwrap();
+    file.write_all(&(data_bytes + 36).to_le_bytes()).unwrap();
+    file.write_all(b"WAVEfmt ").unwrap();
+    file.write_all(&16_u32.to_le_bytes()).unwrap();
+    file.write_all(&1_u16.to_le_bytes()).unwrap();
+    file.write_all(&2_u16.to_le_bytes()).unwrap();
+    file.write_all(&SAMPLE_RATE.to_le_bytes()).unwrap();
+    file.write_all(&(SAMPLE_RATE * 6).to_le_bytes()).unwrap();
+    file.write_all(&6_u16.to_le_bytes()).unwrap();
+    file.write_all(&24_u16.to_le_bytes()).unwrap();
+    file.write_all(b"data").unwrap();
+    file.write_all(&data_bytes.to_le_bytes()).unwrap();
 }
 
 #[test]
@@ -463,7 +543,8 @@ fn analyze_reports_pcm24_stats_absolute_range_windows_and_silence() {
     assert!(
         json.contains(
             "\"exact_regions\":[{\"start_frame\":3,\"end_frame\":6,\"duration_frames\":3"
-        )
+        ),
+        "{json}"
     );
     let repeated = cli(
         &cwd,
@@ -570,6 +651,205 @@ fn analyze_rejects_invalid_options_and_unsupported_encoding_in_json_mode() {
     assert!(!unsupported.status.success());
     let json = String::from_utf8(unsupported.stdout).unwrap();
     assert!(json.contains("analysis_unsupported_wav"));
+    let _ = fs::remove_dir_all(cwd);
+}
+
+#[test]
+fn long_wav_ranges_are_limited_by_selected_frames_but_full_analysis_is_not() {
+    let cwd = dir();
+    for (duration, range, expected_total, expected_start, expected_frames, expected_channels) in [
+        (
+            180_u32,
+            "176s:180s",
+            8_640_000_u64,
+            8_448_000_u64,
+            192_000_u64,
+            384_000_u64,
+        ),
+        (
+            300_u32,
+            "296s:300s",
+            14_400_000_u64,
+            14_208_000_u64,
+            192_000_u64,
+            384_000_u64,
+        ),
+    ] {
+        let path = cwd.join(format!("long-{duration}.wav"));
+        write_long_pcm16_wav(&path, duration);
+        let expected_sha256 = format!("{:x}", Sha256::digest(fs::read(&path).unwrap()));
+        let full = cli(
+            &cwd,
+            &[
+                "analyze",
+                path.file_name().unwrap().to_str().unwrap(),
+                "--json",
+            ],
+        );
+        assert!(!full.status.success());
+        let full_report = String::from_utf8(full.stdout).unwrap();
+        assert!(full_report.contains("\"resource\":\"analysis_channel_frames\""));
+        assert!(full_report.contains(&format!("\"used\":{}", expected_total * 2)));
+
+        let range_result = cli(
+            &cwd,
+            &[
+                "analyze",
+                path.file_name().unwrap().to_str().unwrap(),
+                "--range",
+                range,
+                "--spectral",
+                "--spectral-features",
+                "--spectral-window",
+                "0.1s",
+                "--loudness",
+                "--true-peak",
+                "--json",
+            ],
+        );
+        assert!(
+            range_result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&range_result.stdout)
+        );
+        let report = String::from_utf8(range_result.stdout).unwrap();
+        assert!(report.contains(&format!("\"total_frames\":{expected_total}")));
+        assert!(report.contains(&format!("\"sha256\":\"{expected_sha256}\"")));
+        assert!(report.contains(&format!(
+            "\"start_frame\":{expected_start},\"end_frame\":{expected_total},\"frame_count\":{expected_frames}"
+        )));
+        assert!(report.contains(&format!("\"sample_count\":{expected_channels}")));
+        assert!(report.contains("\"spectral_method_version\":1"));
+        assert!(report.contains("\"true_peak\":"));
+        let _ = fs::remove_file(path);
+    }
+    let _ = fs::remove_dir_all(cwd);
+}
+
+#[test]
+fn ten_minute_sparse_wav_still_obeys_whole_file_bytes_limit_for_ranges() {
+    use std::io::{Seek, SeekFrom};
+
+    const SAMPLE_RATE: u32 = 48_000;
+    const FRAMES: u32 = SAMPLE_RATE * 600;
+    const DATA_BYTES: u32 = FRAMES * 4;
+    let cwd = dir();
+    let path = cwd.join("ten-minutes.wav");
+    let mut file = File::create(&path).unwrap();
+    file.set_len(u64::from(DATA_BYTES) + 44).unwrap();
+    file.seek(SeekFrom::Start(0)).unwrap();
+    file.write_all(b"RIFF").unwrap();
+    file.write_all(&(DATA_BYTES + 36).to_le_bytes()).unwrap();
+    file.write_all(b"WAVEfmt ").unwrap();
+    file.write_all(&16_u32.to_le_bytes()).unwrap();
+    file.write_all(&1_u16.to_le_bytes()).unwrap();
+    file.write_all(&2_u16.to_le_bytes()).unwrap();
+    file.write_all(&SAMPLE_RATE.to_le_bytes()).unwrap();
+    file.write_all(&(SAMPLE_RATE * 4).to_le_bytes()).unwrap();
+    file.write_all(&4_u16.to_le_bytes()).unwrap();
+    file.write_all(&16_u16.to_le_bytes()).unwrap();
+    file.write_all(b"data").unwrap();
+    file.write_all(&DATA_BYTES.to_le_bytes()).unwrap();
+    drop(file);
+
+    let result = cli(
+        &cwd,
+        &[
+            "analyze",
+            "ten-minutes.wav",
+            "--range",
+            "596s:600s",
+            "--json",
+        ],
+    );
+    assert!(!result.status.success());
+    assert!(
+        String::from_utf8(result.stdout)
+            .unwrap()
+            .contains("\"resource\":\"wav_input_bytes\"")
+    );
+    let _ = fs::remove_dir_all(cwd);
+}
+
+#[test]
+fn selected_analysis_channel_frame_limit_accepts_exact_boundary_only() {
+    const LIMIT: u32 = 16_000_000;
+    let cwd = dir();
+    let path = cwd.join("channel-frame-boundary.wav");
+    write_pcm16_mono_sparse_wav(&path, LIMIT + 1);
+
+    let selected = cli(
+        &cwd,
+        &[
+            "analyze",
+            "channel-frame-boundary.wav",
+            "--range",
+            "0f:16000000f",
+            "--json",
+        ],
+    );
+    assert!(
+        selected.status.success(),
+        "{}",
+        String::from_utf8_lossy(&selected.stdout)
+    );
+    let report = String::from_utf8(selected.stdout).unwrap();
+    assert!(report.contains("\"frame_count\":16000000"));
+    assert!(report.contains("\"sample_count\":16000000"));
+
+    let full = cli(&cwd, &["analyze", "channel-frame-boundary.wav", "--json"]);
+    assert!(!full.status.success());
+    let report = String::from_utf8(full.stdout).unwrap();
+    assert!(report.contains("\"resource\":\"analysis_channel_frames\""));
+    assert!(report.contains("\"used\":16000001"));
+    let _ = fs::remove_dir_all(cwd);
+}
+
+#[test]
+fn pcm24_range_decode_obeys_frame_and_whole_file_byte_limits() {
+    let cwd = dir();
+    let accepted_path = cwd.join("three-minutes-pcm24.wav");
+    write_pcm24_stereo_sparse_wav(&accepted_path, 180);
+    let accepted = cli(
+        &cwd,
+        &[
+            "analyze",
+            "three-minutes-pcm24.wav",
+            "--range",
+            "176s:180s",
+            "--json",
+        ],
+    );
+    assert!(
+        accepted.status.success(),
+        "{}",
+        String::from_utf8_lossy(&accepted.stdout)
+    );
+    let report = String::from_utf8(accepted.stdout).unwrap();
+    assert!(report.contains("\"encoding\":\"PCM24\""));
+    assert!(report.contains("\"total_frames\":8640000"));
+    assert!(
+        report.contains("\"start_frame\":8448000,\"end_frame\":8640000,\"frame_count\":192000")
+    );
+
+    let rejected_path = cwd.join("four-minutes-pcm24.wav");
+    write_pcm24_stereo_sparse_wav(&rejected_path, 240);
+    let rejected = cli(
+        &cwd,
+        &[
+            "analyze",
+            "four-minutes-pcm24.wav",
+            "--range",
+            "236s:240s",
+            "--json",
+        ],
+    );
+    assert!(!rejected.status.success());
+    assert!(
+        String::from_utf8(rejected.stdout)
+            .unwrap()
+            .contains("\"resource\":\"wav_input_bytes\"")
+    );
     let _ = fs::remove_dir_all(cwd);
 }
 

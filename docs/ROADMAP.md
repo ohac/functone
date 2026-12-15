@@ -500,8 +500,8 @@ Preview boundary as documented by the CLI.
 | AI5b.3 | GM Source Runtime Reuse | M–L | Complete |
 | AI5b | In-process Efficiency | M–L | Complete |
 | AI5c | Scaling & Cache Decision | M–L | Complete |
-| AI5d | Persistent Render Cache | L | Conditional / Pending |
-| AI5e | Selective Incremental Rendering | L–XL | Conditional / Pending |
+| AI5d | Persistent Render Cache | L | Deferred / Not implemented |
+| AI5e | Bounded WAV Range Decode | M | Complete |
 | AI5f | Iterative Workflow Verification | M | Pending |
 | AI6 | Local-first AI adapter, render manifest, artifact delivery and end-to-end trial | M–L | Pending |
 
@@ -613,19 +613,24 @@ synthesis from about 9.80 s to 0.51 s, with identical WAV bytes. Other
 fixtures and multi-output requests have different reuse and may reach Cache
 capacity. AI5c measured 32–192-second Projects and long PCM WAV analysis.
 Large-profile preflight rejects the tested 320-second and 640-second Project
-fixtures; the current WAV analyzer rejects 3-minute stereo PCM16 at its
-decoded-frame limit, including Range requests. Late 4-second Range analysis
-reduced one-minute composite analysis time from 0.442 s to 0.073 s but did not
-reduce whole-file Peak RSS. A narrow WAV Range-read investigation is the next
-candidate. Persistent Render Cache is conditional on evidence of repeated
-cross-process reuse; AI5d/e are not unconditional AI5 goals. AI5f remains
-pending and the stage order may change. See
+fixtures. Before AI5e, the analyzer rejected 3-minute stereo PCM16 even for a
+late Range and retained a whole-file Q4.28 decode. AI5e now decodes only the
+selected samples and applies the existing 16,000,000 channel-frame analysis
+limit to that selection; whole-file input size, RIFF validation, and SHA-256
+remain whole-file checks. A 4-second composite Range fell from 67.7 ms to
+44.0 ms and Peak RSS from about 40 MiB to 19.5 MiB on the 1-minute fixture.
+Three- and five-minute late ranges now pass while their Full analyses remain
+limited. The 10-minute WAV still exceeds the 64 MiB input cap. AI5d Persistent
+Render Cache is formally Deferred based on AI5c's reuse measurements and is
+not required for AI5 completion. Former AI5e incremental-render work remains
+future work; AI5f is pending and the order can change. See
 [`AI4D_COMPLETION.md`](AI4D_COMPLETION.md),
 [`AI5A_COMPLETION.md`](AI5A_COMPLETION.md), and
 [`AI5B1_COMPLETION.md`](AI5B1_COMPLETION.md) and
 [`AI5B2_COMPLETION.md`](AI5B2_COMPLETION.md),
 [`AI5B3_COMPLETION.md`](AI5B3_COMPLETION.md), and
-[`AI5C_COMPLETION.md`](AI5C_COMPLETION.md).
+[`AI5C_COMPLETION.md`](AI5C_COMPLETION.md), and
+[`AI5E_COMPLETION.md`](AI5E_COMPLETION.md).
 Loudness uses the pinned Rust meter for mono/stereo at supported rates; True
 Peak uses its versioned polyphase estimate. This does not claim complete EBU
 conformity. Contracts and measurements are

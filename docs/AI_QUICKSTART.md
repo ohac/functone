@@ -211,7 +211,10 @@ conversion, and integer frames use the `f` suffix. Window lengths accept the
 same syntax. Exact/threshold silence defaults to -60 dBFS and a 100 ms minimum.
 The optional windows partition the selected range without overlap or padding.
 Preview WAVs start at their own frame zero; analysis does not map these frames
-to Project time.
+to Project time. A Range decodes only the selected PCM samples, but the entire
+WAV is still read, checked against the 64 MiB input limit, structurally
+validated and SHA-256 hashed. The 16,000,000 channel-frame limit applies to
+the selected frames; without a Range it applies to the whole file.
 
 For an optional frequency-domain overview, request FFT explicitly:
 

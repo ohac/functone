@@ -14,7 +14,7 @@ use functone_analysis::time_domain::{
     AnalysisWindow, AudioStatistics, SignalStatistics, SilenceRegion, TimeDomainAnalysis,
     TimeDomainAnalysisError, analyze_time_domain,
 };
-use functone_core::{PcmFormat, WavInfo, decode_wav, inspect_wav};
+use functone_core::{PcmFormat, WavInfo, decode_wav_range, inspect_wav};
 use sha2::{Digest, Sha256};
 use std::{
     fs::File,
@@ -715,23 +715,12 @@ fn analyze_bytes(options: Options, bytes: &[u8]) -> Result<String, Failure> {
             MAX_ANALYSIS_CHANNELS as u64,
         ));
     }
-    let channel_frames = u64::try_from(info.frames)
-        .ok()
-        .and_then(|frames| frames.checked_mul(info.channels as u64))
-        .ok_or_else(|| {
-            Failure::new(
-                "analysis_resource_overflow",
-                "WAV channel-frame count overflows",
-            )
-        })?;
-    if channel_frames > MAX_ANALYSIS_CHANNEL_FRAMES {
-        return Err(Failure::resource(
-            "analysis_channel_frames",
-            channel_frames,
-            MAX_ANALYSIS_CHANNEL_FRAMES,
-        ));
-    }
-    let total_frames = info.frames as u64;
+    let total_frames = u64::try_from(info.frames).map_err(|_| {
+        Failure::new(
+            "analysis_resource_overflow",
+            "WAV frame count exceeds the supported frame range",
+        )
+    })?;
     let sample_rate_hz = info.sample_rate.get();
     let range = match options.range.as_deref() {
         Some(spec) => {
@@ -750,6 +739,32 @@ fn analyze_bytes(options: Options, bytes: &[u8]) -> Result<String, Failure> {
         }
         None => 0..total_frames,
     };
+    let selected_frames = range.end.checked_sub(range.start).ok_or_else(|| {
+        Failure::new(
+            "analysis_invalid_range",
+            "analysis range arithmetic underflow",
+        )
+    })?;
+    let channel_frames = selected_frames
+        .checked_mul(u64::try_from(info.channels).map_err(|_| {
+            Failure::new(
+                "analysis_resource_overflow",
+                "WAV channel count exceeds the supported range",
+            )
+        })?)
+        .ok_or_else(|| {
+            Failure::new(
+                "analysis_resource_overflow",
+                "selected WAV channel-frame count overflows",
+            )
+        })?;
+    if channel_frames > MAX_ANALYSIS_CHANNEL_FRAMES {
+        return Err(Failure::resource(
+            "analysis_channel_frames",
+            channel_frames,
+            MAX_ANALYSIS_CHANNEL_FRAMES,
+        ));
+    }
     let loudness_step_frames = options
         .loudness_step
         .as_deref()
@@ -909,13 +924,13 @@ fn analyze_bytes(options: Options, bytes: &[u8]) -> Result<String, Failure> {
     }
     // Header and requested-output limits are checked before the planar PCM allocation.
     let _phase = crate::profile::scope("wav_decode");
-    let (audio, _, format) = decode_wav(bytes).map_err(wav_failure)?;
+    let (audio, _, format) = decode_wav_range(bytes, range.clone()).map_err(wav_failure)?;
     drop(_phase);
     let _phase = crate::profile::scope_units("time_domain_analysis", channel_frames);
     let analysis = analyze_time_domain(
         &audio,
         format,
-        range.clone(),
+        0..selected_frames,
         window_frames,
         options.silence_threshold_dbfs,
         minimum_frames,
@@ -927,7 +942,7 @@ fn analyze_bytes(options: Options, bytes: &[u8]) -> Result<String, Failure> {
             let _phase = crate::profile::scope_units("spectral_analysis", channel_frames);
             analyze_spectral_extended(
                 &audio,
-                range.clone(),
+                0..selected_frames,
                 sample_rate_hz,
                 spectral_options,
                 spectral_extras,
@@ -940,7 +955,7 @@ fn analyze_bytes(options: Options, bytes: &[u8]) -> Result<String, Failure> {
             let _phase = crate::profile::scope_units("loudness_true_peak_analysis", channel_frames);
             analyze_loudness_true_peak(
                 &audio,
-                range.clone(),
+                0..selected_frames,
                 sample_rate_hz,
                 options.loudness,
                 options.true_peak,
@@ -948,6 +963,13 @@ fn analyze_bytes(options: Options, bytes: &[u8]) -> Result<String, Failure> {
             )
             .map_err(loudness_failure)
         })
+        .transpose()?;
+    let analysis = shift_time_domain_frames(analysis, range.start)?;
+    let spectral_analysis = spectral_analysis
+        .map(|analysis| shift_spectral_frames(analysis, range.start))
+        .transpose()?;
+    let loudness_true_peak = loudness_true_peak
+        .map(|analysis| shift_loudness_frames(analysis, range.start))
         .transpose()?;
     let _phase = crate::profile::scope_units("wav_sha256", bytes.len() as u64);
     let digest = format!("{:x}", Sha256::digest(bytes));
@@ -1216,6 +1238,114 @@ fn loudness_failure(error: functone_analysis::loudness::AnalysisError) -> Failur
             "Loudness/True Peak calculation produced a non-finite value",
         ),
     }
+}
+
+fn add_frame_offset(frame: u64, offset: u64) -> Result<u64, Failure> {
+    frame.checked_add(offset).ok_or_else(|| {
+        Failure::new(
+            "analysis_resource_overflow",
+            "WAV-local frame coordinate overflows",
+        )
+    })
+}
+
+fn shift_signal_statistics(statistics: &mut SignalStatistics, offset: u64) -> Result<(), Failure> {
+    if let Some(frame) = statistics.peak_frame {
+        statistics.peak_frame = Some(add_frame_offset(frame, offset)?);
+    }
+    Ok(())
+}
+
+fn shift_audio_statistics(statistics: &mut AudioStatistics, offset: u64) -> Result<(), Failure> {
+    shift_signal_statistics(&mut statistics.statistics, offset)?;
+    for channel in &mut statistics.channels {
+        shift_signal_statistics(&mut channel.statistics, offset)?;
+    }
+    Ok(())
+}
+
+fn shift_time_domain_frames(
+    mut analysis: TimeDomainAnalysis,
+    offset: u64,
+) -> Result<TimeDomainAnalysis, Failure> {
+    analysis.range.start = add_frame_offset(analysis.range.start, offset)?;
+    analysis.range.end = add_frame_offset(analysis.range.end, offset)?;
+    shift_audio_statistics(&mut analysis.statistics, offset)?;
+    for region in analysis
+        .exact_silence
+        .iter_mut()
+        .chain(analysis.threshold_silence.iter_mut())
+    {
+        region.start_frame = add_frame_offset(region.start_frame, offset)?;
+        region.end_frame = add_frame_offset(region.end_frame, offset)?;
+    }
+    for window in &mut analysis.windows {
+        window.start_frame = add_frame_offset(window.start_frame, offset)?;
+        window.end_frame = add_frame_offset(window.end_frame, offset)?;
+        shift_audio_statistics(&mut window.statistics, offset)?;
+    }
+    Ok(analysis)
+}
+
+fn shift_flux_frames(flux: &mut SpectralFluxSummary, offset: u64) -> Result<(), Failure> {
+    if let Some(frame) = flux.maximum_frame {
+        flux.maximum_frame = Some(add_frame_offset(frame, offset)?);
+    }
+    Ok(())
+}
+
+fn shift_spectral_frames(
+    mut analysis: SpectralAnalysis,
+    offset: u64,
+) -> Result<SpectralAnalysis, Failure> {
+    analysis.range.start = add_frame_offset(analysis.range.start, offset)?;
+    analysis.range.end = add_frame_offset(analysis.range.end, offset)?;
+    if let Some(frame) = analysis.coverage_start_frame {
+        analysis.coverage_start_frame = Some(add_frame_offset(frame, offset)?);
+    }
+    if let Some(frame) = analysis.coverage_end_frame {
+        analysis.coverage_end_frame = Some(add_frame_offset(frame, offset)?);
+    }
+    if let Some(features) = &mut analysis.features {
+        shift_flux_frames(&mut features.flux, offset)?;
+        for flux in &mut features.channel_flux {
+            shift_flux_frames(flux, offset)?;
+        }
+    }
+    if let Some(temporal) = &mut analysis.temporal {
+        for row in &mut temporal.rows {
+            row.start_frame = add_frame_offset(row.start_frame, offset)?;
+            row.end_frame = add_frame_offset(row.end_frame, offset)?;
+            if let Some(frame) = row.observed_start_frame {
+                row.observed_start_frame = Some(add_frame_offset(frame, offset)?);
+            }
+            if let Some(frame) = row.observed_end_frame {
+                row.observed_end_frame = Some(add_frame_offset(frame, offset)?);
+            }
+            shift_flux_frames(&mut row.flux, offset)?;
+        }
+    }
+    Ok(analysis)
+}
+
+fn shift_loudness_frames(
+    mut analysis: LoudnessTruePeakAnalysis,
+    offset: u64,
+) -> Result<LoudnessTruePeakAnalysis, Failure> {
+    if let Some(loudness) = &mut analysis.loudness {
+        if let Some(frame) = loudness.maximum_momentary_end_frame {
+            loudness.maximum_momentary_end_frame = Some(add_frame_offset(frame, offset)?);
+        }
+        if let Some(frame) = loudness.maximum_short_term_end_frame {
+            loudness.maximum_short_term_end_frame = Some(add_frame_offset(frame, offset)?);
+        }
+        if let Some(rows) = &mut loudness.temporal_rows {
+            for row in rows {
+                row.end_frame = add_frame_offset(row.end_frame, offset)?;
+            }
+        }
+    }
+    Ok(analysis)
 }
 
 fn success_report(report: SuccessReportInput<'_>) -> String {
@@ -1841,8 +1971,8 @@ fn failure_report(
 
 #[cfg(test)]
 mod tests {
-    use super::{analyze_internal_buffer, parse_minimum_duration};
-    use functone_core::{AudioBuffer, Q28_SCALE, Sample};
+    use super::*;
+    use functone_core::{AudioBuffer, Q28_SCALE, Sample, SampleRate, decode_wav, encode_wav};
 
     #[test]
     fn minimum_duration_seconds_round_up_and_frame_counts_are_exact() {
@@ -1863,5 +1993,78 @@ mod tests {
         assert!(report.contains("\"peak_dbfs\":6.0205999133"), "{report}");
         assert!(report.contains("\"full_scale_count\":null"));
         assert!(analyze_internal_buffer(&audio, 48_000, 0, 0..4, &["--loudness".into()]).is_err());
+    }
+
+    #[test]
+    fn bounded_decode_analysis_matches_full_decode_and_preserves_wav_local_frames() {
+        let rate = 48_000;
+        let frames = 144_000;
+        let left: Vec<_> = (0..frames)
+            .map(|frame| {
+                let value = if !(48_000..132_000).contains(&frame) {
+                    0.9
+                } else {
+                    0.35 * (2.0 * core::f64::consts::PI * 997.0 * frame as f64 / rate as f64).sin()
+                };
+                Sample::from_f64(value).unwrap()
+            })
+            .collect();
+        let right: Vec<_> = left
+            .iter()
+            .enumerate()
+            .map(|(frame, sample)| {
+                if frame % 7 == 0 {
+                    Sample::SILENCE
+                } else {
+                    *sample
+                }
+            })
+            .collect();
+        let source = AudioBuffer::from_channels(vec![left, right]).unwrap();
+        let bytes = encode_wav(&source, SampleRate::new(rate).unwrap(), PcmFormat::Pcm16).unwrap();
+        let (full, _, format) = decode_wav(&bytes).unwrap();
+        let (partial, _, partial_format) = decode_wav_range(&bytes, 48_000..132_000).unwrap();
+        assert_eq!(format, partial_format);
+
+        let time_full =
+            analyze_time_domain(&full, format, 48_000..132_000, Some(12_000), -60.0, 4_800)
+                .unwrap();
+        let time_partial =
+            analyze_time_domain(&partial, format, 0..84_000, Some(12_000), -60.0, 4_800).unwrap();
+        assert_eq!(
+            shift_time_domain_frames(time_partial, 48_000).unwrap(),
+            time_full
+        );
+
+        let spectral_options = SpectralOptions {
+            fft_size: 2_048,
+            hop_frames: 1_024,
+            peak_count: 8,
+            include_bins: true,
+        };
+        let extras = SpectralExtras {
+            include_features: true,
+            temporal_interval_frames: Some(12_000),
+            temporal_detail: TemporalDetail::Compact,
+        };
+        let spectral_full =
+            analyze_spectral_extended(&full, 48_000..132_000, rate, spectral_options, extras)
+                .unwrap();
+        let spectral_partial =
+            analyze_spectral_extended(&partial, 0..84_000, rate, spectral_options, extras).unwrap();
+        assert_eq!(
+            shift_spectral_frames(spectral_partial, 48_000).unwrap(),
+            spectral_full
+        );
+
+        let loudness_full =
+            analyze_loudness_true_peak(&full, 48_000..132_000, rate, true, true, Some(4_800))
+                .unwrap();
+        let loudness_partial =
+            analyze_loudness_true_peak(&partial, 0..84_000, rate, true, true, Some(4_800)).unwrap();
+        assert_eq!(
+            shift_loudness_frames(loudness_partial, 48_000).unwrap(),
+            loudness_full
+        );
     }
 }

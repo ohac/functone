@@ -2269,3 +2269,23 @@ process-local and not a durable artifact contract. AI5b–AI5f remain provisiona
 roadmap slices whose order can change based on further profiling. See
 [`AI5A_COMPLETION.md`](AI5A_COMPLETION.md) and the machine-readable
 [`results.json`](../benchmarks/ai5a/results.json).
+
+## AI5d / AI5e — persistent render cache deferred; bounded WAV range decode
+
+- AI5c evidence formally defers AI5d Persistent Render Cache. It is not
+  implemented, is not Complete, and is not an unconditional requirement for
+  AI5. Reconsider it only when a measured workflow demonstrates enough
+  repeated cross-process work to justify durable identity, invalidation,
+  compatibility, corruption handling, storage and maintenance costs.
+- AI5e implements only bounded PCM decode for existing WAV analysis. With no
+  `--range`, `analysis_channel_frames` continues to count the full WAV. With a
+  Range, it counts selected frames times channels; only those PCM samples are
+  converted into Q4.28. Whole-file byte limits, RIFF structure/format checks,
+  total-frame metadata and full-file SHA-256 are unchanged.
+- Range reports use the original WAV-local absolute frame coordinates. The
+  analysis algorithms still reset their selected-range state as before; no
+  samples outside the range are consulted. Stem Manifest verification still
+  hashes and validates each complete WAV before analysis.
+- This does not implement partial file I/O, streaming decode/analysis,
+  incremental Render, Stateful DSP checkpoints, or persistent Sequence
+  caching. The previous incremental-render candidate remains future work.

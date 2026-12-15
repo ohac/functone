@@ -17,8 +17,9 @@ Render, AI4c.2 multi-output Node Tap rendering, AI4c.3 Stem Manifest Analysis,
 and AI4d Analysis-driven Editing are complete. AI5a Performance Baseline &
 Profiling, AI5b.1 Phase Profiling & Reuse Survey, AI5b.2 Uncached Input Hash
 Elimination, AI5b.3 GM Source Runtime Reuse, and AI5c Scaling & Cache Decision
-are complete. AI5d and AI5e are conditional/pending, AI5f remains pending, and
-AI6 remains future work.
+are complete. AI5d Persistent Render Cache is Deferred / not implemented;
+AI5e Bounded WAV Range Decode is complete; AI5f remains pending, and AI6
+remains future work.
 See [`AI4D_COMPLETION.md`](AI4D_COMPLETION.md).
 Completion of
 H.3g/H.3/M5.1 is not a gate. The older

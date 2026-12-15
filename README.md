@@ -367,10 +367,11 @@ opt-in Loudness and True Peak analysis. AI4c.1 through AI4c.3 add DAG Node Tap
 rendering and Manifest-linked Stem analysis. AI4d validates their use with
 semantic edits, repeatable Before/After comparisons, and safety checks. AI4 is
 complete for this bounded CLI workflow; AI5a, AI5b (including b.1–b.3), and
-AI5c Scaling & Cache Decision are complete. AI5d Persistent Render Cache and
-AI5e Selective Incremental Rendering remain conditional/pending on workload
-evidence; AI5f and AI6 remain pending. See
-[`docs/AI5C_COMPLETION.md`](docs/AI5C_COMPLETION.md). E1 provides a
+AI5c Scaling & Cache Decision are complete. AI5d Persistent Render Cache is
+Deferred and not implemented. AI5e Bounded WAV Range Decode is complete; it
+decodes only selected PCM frames while retaining whole-file validation, hash,
+and input-size limits. AI5f and AI6 remain pending. See
+[`docs/AI5E_COMPLETION.md`](docs/AI5E_COMPLETION.md). E1 provides a
 deliberately narrow Project Format v1 reader and renderer. Start a project
 with the short commands:
 

@@ -1,6 +1,7 @@
 //! Portable audio values, checked frame coordinates, and PCM conversion.
 
 use core::fmt;
+use core::ops::Range;
 use sha2::{Digest, Sha256};
 
 pub type AudioHash = [u8; 32];
@@ -525,6 +526,7 @@ fn parse_wav(bytes: &[u8]) -> Result<(WavInfo, &[u8]), WavError> {
                 u16::from_le_bytes(bytes[pos..pos + 2].try_into().unwrap()),
                 u16::from_le_bytes(bytes[pos + 2..pos + 4].try_into().unwrap()),
                 u32::from_le_bytes(bytes[pos + 4..pos + 8].try_into().unwrap()),
+                u16::from_le_bytes(bytes[pos + 12..pos + 14].try_into().unwrap()),
                 u16::from_le_bytes(bytes[pos + 14..pos + 16].try_into().unwrap()),
             ));
         }
@@ -533,7 +535,7 @@ fn parse_wav(bytes: &[u8]) -> Result<(WavInfo, &[u8]), WavError> {
         }
         pos = end.checked_add(len & 1).ok_or(WavError::InvalidData)?;
     }
-    let (encoding, channels, rate, bits) = fmt.ok_or(WavError::InvalidData)?;
+    let (encoding, channels, rate, block_align, bits) = fmt.ok_or(WavError::InvalidData)?;
     let raw = data.ok_or(WavError::InvalidData)?;
     if encoding != 1 {
         return Err(WavError::UnsupportedFormat);
@@ -550,6 +552,9 @@ fn parse_wav(bytes: &[u8]) -> Result<(WavInfo, &[u8]), WavError> {
     let stride = sample_bytes
         .checked_mul(channels as usize)
         .ok_or(WavError::LengthOverflow)?;
+    if usize::from(block_align) != stride {
+        return Err(WavError::InvalidData);
+    }
     if raw.len() % stride != 0 {
         return Err(WavError::InvalidData);
     }
@@ -568,22 +573,72 @@ fn parse_wav(bytes: &[u8]) -> Result<(WavInfo, &[u8]), WavError> {
 /// Decodes PCM16/24 RIFF WAV bytes into planar samples.
 pub fn decode_wav(bytes: &[u8]) -> Result<(AudioBuffer, SampleRate, PcmFormat), WavError> {
     let (info, raw) = parse_wav(bytes)?;
+    let total_frames = u64::try_from(info.frames).map_err(|_| WavError::LengthOverflow)?;
+    decode_wav_range_from_parsed(info, raw, 0..total_frames)
+}
+
+/// Decodes only the selected half-open frame range from PCM16/24 RIFF WAV
+/// bytes. The complete RIFF structure is still parsed and validated.
+pub fn decode_wav_range(
+    bytes: &[u8],
+    range: Range<u64>,
+) -> Result<(AudioBuffer, SampleRate, PcmFormat), WavError> {
+    let (info, raw) = parse_wav(bytes)?;
+    decode_wav_range_from_parsed(info, raw, range)
+}
+
+fn decode_wav_range_from_parsed(
+    info: WavInfo,
+    raw: &[u8],
+    range: Range<u64>,
+) -> Result<(AudioBuffer, SampleRate, PcmFormat), WavError> {
+    let total_frames = u64::try_from(info.frames).map_err(|_| WavError::LengthOverflow)?;
+    if range.start > range.end || range.end > total_frames {
+        return Err(WavError::InvalidData);
+    }
+    let selected_frames =
+        usize::try_from(range.end - range.start).map_err(|_| WavError::LengthOverflow)?;
+    let start_frame = usize::try_from(range.start).map_err(|_| WavError::LengthOverflow)?;
     let sample_bytes = (info.format.bits_per_sample() / 8) as usize;
     let stride = sample_bytes
         .checked_mul(info.channels)
         .ok_or(WavError::LengthOverflow)?;
-    let mut planes = vec![Vec::with_capacity(info.frames); info.channels];
-    for frame in 0..info.frames {
+    let start_byte = start_frame
+        .checked_mul(stride)
+        .ok_or(WavError::LengthOverflow)?;
+    let end_byte = start_byte
+        .checked_add(
+            selected_frames
+                .checked_mul(stride)
+                .ok_or(WavError::LengthOverflow)?,
+        )
+        .ok_or(WavError::LengthOverflow)?;
+    if end_byte > raw.len() {
+        return Err(WavError::InvalidData);
+    }
+    let mut planes: Vec<Vec<Sample>> = (0..info.channels)
+        .map(|_| Vec::with_capacity(selected_frames))
+        .collect();
+    for frame in 0..selected_frames {
         for (ch, plane) in planes.iter_mut().enumerate() {
-            let i = frame * stride + ch * sample_bytes;
+            let i = start_byte
+                .checked_add(frame.checked_mul(stride).ok_or(WavError::LengthOverflow)?)
+                .and_then(|offset| offset.checked_add(ch.checked_mul(sample_bytes)?))
+                .ok_or(WavError::LengthOverflow)?;
+            let sample_end = i
+                .checked_add(sample_bytes)
+                .ok_or(WavError::LengthOverflow)?;
+            let sample = raw.get(i..sample_end).ok_or(WavError::InvalidData)?;
             let s = if info.format == PcmFormat::Pcm16 {
-                Sample::from_pcm16(i16::from_le_bytes(raw[i..i + 2].try_into().unwrap()))
+                Sample::from_pcm16(i16::from_le_bytes(
+                    sample.try_into().map_err(|_| WavError::InvalidData)?,
+                ))
             } else {
                 let x = [
-                    raw[i],
-                    raw[i + 1],
-                    raw[i + 2],
-                    if raw[i + 2] & 0x80 != 0 { 0xff } else { 0 },
+                    sample[0],
+                    sample[1],
+                    sample[2],
+                    if sample[2] & 0x80 != 0 { 0xff } else { 0 },
                 ];
                 Sample::from_pcm24(i32::from_le_bytes(x)).ok_or(WavError::InvalidData)?
             };
@@ -785,6 +840,101 @@ mod tests {
         let mut truncated = encoded.clone();
         truncated.pop();
         assert!(decode_wav(&truncated).is_err());
+    }
+
+    #[test]
+    fn wav_range_decode_matches_full_decode_for_all_pcm_formats_and_shapes() {
+        let cases = [
+            vec![vec![
+                Sample::MIN,
+                Sample::NEG_ONE,
+                Sample::SILENCE,
+                Sample::ONE,
+                Sample::MAX,
+            ]],
+            vec![
+                vec![
+                    Sample::MIN,
+                    Sample::NEG_ONE,
+                    Sample::SILENCE,
+                    Sample::ONE,
+                    Sample::MAX,
+                ],
+                vec![
+                    Sample::MAX,
+                    Sample::ONE,
+                    Sample::SILENCE,
+                    Sample::NEG_ONE,
+                    Sample::MIN,
+                ],
+            ],
+        ];
+        for channels in cases {
+            let source = AudioBuffer::from_channels(channels).unwrap();
+            for format in [PcmFormat::Pcm16, PcmFormat::Pcm24] {
+                let bytes = encode_wav(&source, SampleRate::new(48_000).unwrap(), format).unwrap();
+                let (full, rate, decoded_format) = decode_wav(&bytes).unwrap();
+                assert_eq!(rate.get(), 48_000);
+                assert_eq!(decoded_format, format);
+                for index_range in [0_usize..5, 0..2, 1..4, 4..5, 2..3] {
+                    let range = u64::try_from(index_range.start).unwrap()
+                        ..u64::try_from(index_range.end).unwrap();
+                    let (partial, partial_rate, partial_format) =
+                        decode_wav_range(&bytes, range.clone()).unwrap();
+                    assert_eq!(partial_rate, rate);
+                    assert_eq!(partial_format, format);
+                    assert_eq!(partial.frame_count(), index_range.end - index_range.start);
+                    for channel in 0..full.channel_count() {
+                        assert_eq!(
+                            partial.channel(channel).unwrap(),
+                            &full.channel(channel).unwrap()[index_range.clone()]
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn wav_range_decode_validates_ranges_and_complete_chunk_structure() {
+        let source = AudioBuffer::from_channels(vec![vec![Sample::NEG_ONE; 4]]).unwrap();
+        let encoded =
+            encode_wav(&source, SampleRate::new(48_000).unwrap(), PcmFormat::Pcm16).unwrap();
+        assert!(decode_wav_range(&encoded, 2..2).unwrap().0.frame_count() == 0);
+        for range in [Range { start: 1, end: 0 }, 0..5, u64::MAX..u64::MAX] {
+            assert!(decode_wav_range(&encoded, range).is_err());
+        }
+
+        // A valid odd-sized unknown chunk with required padding precedes fmt/data.
+        let mut chunks = Vec::new();
+        chunks.extend_from_slice(b"RIFF\0\0\0\0WAVE");
+        chunks.extend_from_slice(b"JUNK");
+        chunks.extend_from_slice(&1_u32.to_le_bytes());
+        chunks.push(7);
+        chunks.push(0);
+        chunks.extend_from_slice(&encoded[12..]);
+        let riff_size = u32::try_from(chunks.len() - 8).unwrap();
+        chunks[4..8].copy_from_slice(&riff_size.to_le_bytes());
+        assert_eq!(
+            decode_wav_range(&chunks, 1..3)
+                .unwrap()
+                .0
+                .channel(0)
+                .unwrap(),
+            &decode_wav(&encoded).unwrap().0.channel(0).unwrap()[1..3]
+        );
+
+        // The entire RIFF structure remains validated even when corruption is
+        // outside the requested sample interval.
+        let mut malformed = chunks;
+        malformed[16..20].copy_from_slice(&u32::MAX.to_le_bytes());
+        let riff_size = u32::try_from(malformed.len() - 8).unwrap();
+        malformed[4..8].copy_from_slice(&riff_size.to_le_bytes());
+        assert!(decode_wav_range(&malformed, 0..1).is_err());
+
+        let mut bad_block_align = encoded;
+        bad_block_align[32..34].copy_from_slice(&1_u16.to_le_bytes());
+        assert!(decode_wav_range(&bad_block_align, 0..1).is_err());
     }
     #[test]
     fn frame_ranges_are_half_open() {

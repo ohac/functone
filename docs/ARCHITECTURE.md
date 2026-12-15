@@ -883,17 +883,22 @@ a smaller candidate. AI5b.2 skips Render-Key-only operation and input hashes
 when no Runtime Cache is supplied; the Cache-enabled key path remains
 unchanged. The recorded FBlue Full Render median moved from 1.302 s to 1.178 s
 with identical WAV bytes. These measurements do not define durable Cache
-identity, invalidation or storage. AI5c is now the Scaling & Cache Decision
-stage: measurements show bounded Project growth and a whole-WAV read/decode
-limit in analysis. AI5d Persistent Render Cache is conditional on demonstrated
-cross-process reuse value; AI5e should first study safe Range-limited WAV
-reading. Neither is implemented or complete. AI5f and AI6 remain pending;
-M5.1 remains deferred. See
+identity, invalidation or storage. AI5c is the Scaling & Cache Decision
+stage. AI5d Persistent Render Cache is formally Deferred and remains
+unimplemented; it is not required to complete AI5. AI5e implements bounded
+WAV Range Decode: the full file is still read, structurally validated and
+SHA-256 hashed, while only selected PCM frames are decoded to Q4.28. The
+16,000,000 `analysis_channel_frames` limit applies to selected frames when a
+Range is requested and to all frames otherwise. WAV input bytes remain capped
+at 64 MiB. Range-specific report positions remain absolute WAV-local frames.
+Streaming analysis and partial file I/O remain unimplemented. AI5f and AI6
+remain pending; M5.1 remains deferred. See
 [`AI5A_COMPLETION.md`](AI5A_COMPLETION.md),
 [`AI5B1_COMPLETION.md`](AI5B1_COMPLETION.md), and
 [`AI5B2_COMPLETION.md`](AI5B2_COMPLETION.md),
-[`AI5B3_COMPLETION.md`](AI5B3_COMPLETION.md), and
-[`AI5C_COMPLETION.md`](AI5C_COMPLETION.md).
+[`AI5B3_COMPLETION.md`](AI5B3_COMPLETION.md),
+[`AI5C_COMPLETION.md`](AI5C_COMPLETION.md), and
+[`AI5E_COMPLETION.md`](AI5E_COMPLETION.md).
 
 ## AI5b.3 render-local GM Source reuse
 
