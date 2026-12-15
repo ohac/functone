@@ -20,7 +20,8 @@ Elimination, AI5b.3 GM Source Runtime Reuse, and AI5c Scaling & Cache Decision
 are complete. AI5d Persistent Render Cache is Deferred / not implemented;
 AI5e Bounded WAV Range Decode and AI5f Iterative Workflow Verification are
 complete; AI5 is complete for the bounded Early CLI scope. AI5d Persistent
-Render Cache remains Deferred / not implemented, and AI6 remains future work.
+Render Cache remains Deferred / not implemented. AI6a.1 Trial Preparation is
+complete; AI6a.2 and AI6a.3 are not started, so AI6a and AI6 are in progress.
 See [`AI4D_COMPLETION.md`](AI4D_COMPLETION.md).
 Completion of
 H.3g/H.3/M5.1 is not a gate. The older

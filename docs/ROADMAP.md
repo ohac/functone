@@ -503,7 +503,44 @@ Preview boundary as documented by the CLI.
 | AI5d | Persistent Render Cache | L | Deferred / Not implemented |
 | AI5e | Bounded WAV Range Decode | M | Complete |
 | AI5f | Iterative Workflow Verification | M | Complete |
-| AI6 | Local-first AI adapter, render manifest, artifact delivery and end-to-end trial | M–L | Pending |
+| AI6a.1 | Independent Authoring Trial Preparation | M | Complete |
+| AI6a.2 | Independent Authoring Trials | M | Not started |
+| AI6a.3 | Review and Findings | S–M | Not started |
+| AI6a | Independent AI Authoring Trial | M–L | In progress |
+| AI6b | Usability & Workflow Improvements | M–L | Pending |
+| AI6c | Distribution & Discovery | M–L | Pending |
+| AI6d | Agent Integration & Artifact Delivery | M–L | Pending |
+| AI6e | Independent Acceptance Trial | M | Pending |
+| AI6f | Final Review & Next Roadmap | S–M | Pending |
+| AI6 | AI authoring integration and delivery, evidence-led | L | In progress |
+
+AI5 is complete for the bounded Early CLI scope. AI5d Persistent Render Cache
+remains Deferred and is not required for AI5 completion. AI6a.1 prepares a
+confidential operator Trial Kit outside this repository and records the public
+baseline and test outline only. No independent authoring trial has yet run.
+The operator kit is not provided to a first-time authoring AI before its
+initial task.
+
+| AI6 stage | Purpose and scope | Depends on | Relative size | Completion condition |
+|---|---|---|---:|---|
+| AI6a.1 Trial Preparation | Freeze public baseline; prepare protocol, prompts, evaluation forms and evidence templates outside Engine Repository | AI5 complete | M | Protocol supports independent Profile A/B sessions; templates and isolation rules checked; no trial claimed |
+| AI6a.2 Independent Authoring Trials | Run 2–4 independent original-song trials, prioritizing two Profile A trials, plus a revision of one successful song; optional separate Profile B | AI6a.1 | M | Trial records, submissions, interventions and limits captured; no statistical generalization |
+| AI6a.3 Review and Findings | Review usability, task completion, technical/reproducibility quality, musical feedback and evidence; classify findings | AI6a.2 | S–M | Evidence-backed findings and gaps reviewed; AI6a decision recorded |
+| AI6a Independent AI Authoring Trial | Assess independent AI discovery, authoring, delivery and revision using the current CLI | AI5 complete; AI6a.1–AI6a.3 | M–L | Trial and findings reviewed; explicit scope/limits recorded; not Complete before AI6a.3 |
+| AI6b Usability & Workflow Improvements | Select improvements based on trial evidence; may include docs, diagnostics or CLI usability | AI6a.3 | M–L | Chosen findings addressed or explicitly deferred and verified |
+| AI6c Distribution & Discovery | Evaluate how users obtain a usable CLI and discover capabilities; test practical delivery options | AI6a.3, informed by AI6b | M–L | Distribution/discovery choice is evidence-based; no all-platform binary obligation |
+| AI6d Agent Integration & Artifact Delivery | Evaluate whether an adapter, manifests, artifact packaging or delivery integration is needed and how it fits existing CLI | AI6a–AI6c evidence | M–L | Narrow integration plan and delivery contract accepted; MCP, Skill, API, or a specific Manifest are optional candidates, not requirements |
+| AI6e Independent Acceptance Trial | Independently validate selected AI6b–AI6d changes with fresh sessions and delivery/reproduction tasks | AI6b–AI6d selected work | M | Acceptance evidence covers chosen scope; limitations and regressions recorded |
+| AI6f Final Review & Next Roadmap | Close AI6 evidence, assess unresolved findings and choose next roadmap | AI6e | S–M | AI6 completion decision and follow-on milestones documented |
+| AI6 overall | Evidence-led AI authoring integration, distribution and delivery | AI6a–AI6f | L | Selected AI6 scope is accepted with independent evidence, explicit limitations and no unverified capability claims |
+
+AI6b–AI6f details remain provisional until AI6a evidence is reviewed. The
+former Local-first AI adapter, Render Manifest, Artifact Delivery and
+end-to-end trial items are evaluated across AI6a/AI6d; they do not mandate a new
+protocol, particular JSON shape, or Persistent Render Cache. AI6c evaluates
+the current source/Nix/Cargo path before proposing binary distribution.
+The preparation baseline and public/private trial-material boundary are
+recorded in [`AI6A1_COMPLETION.md`](AI6A1_COMPLETION.md).
 
 AI0 found the current CLI already supports the core project loop: `init`,
 `validate`, `render`, `info --stats --json`, catalog/preset discovery, and
