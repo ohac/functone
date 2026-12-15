@@ -15,9 +15,10 @@ Semantic Project Editing, and AI3d Editing Integration are complete. AI4a
 Time-domain WAV Analysis, AI4b.1–AI4b.3 analysis, AI4c.1 DAG Node Output
 Render, AI4c.2 multi-output Node Tap rendering, AI4c.3 Stem Manifest Analysis,
 and AI4d Analysis-driven Editing are complete. AI5a Performance Baseline &
-Profiling, AI5b.1 Phase Profiling & Reuse Survey, and AI5b.2 Uncached Input
-Hash Elimination are complete; AI5b.3–AI5f remain pending and AI6 remains
-future work.
+Profiling, AI5b.1 Phase Profiling & Reuse Survey, AI5b.2 Uncached Input Hash
+Elimination, AI5b.3 GM Source Runtime Reuse, and AI5c Scaling & Cache Decision
+are complete. AI5d and AI5e are conditional/pending, AI5f remains pending, and
+AI6 remains future work.
 See [`AI4D_COMPLETION.md`](AI4D_COMPLETION.md).
 Completion of
 H.3g/H.3/M5.1 is not a gate. The older
@@ -104,12 +105,18 @@ AI0 baseline findings and AI1a follow-up:
   single-root profile went from 861 input-hash scopes / 404 signals / 76.19 ms
   to no hash scope; the shared five-Stem path retained 12 scopes / 7 signals
   required by its Runtime Cache and preserved 7 hits / 5 misses / 5 renders.
-  WAV and Stem hashes remained unchanged. AI5b.3 will investigate GM Source
-  Runtime reuse; it is not implemented here. The process-local RenderKey
-  remains unsuitable as a durable artifact contract; AI5c must address
-  identity/invalidation separately. See [`AI5A_COMPLETION.md`](AI5A_COMPLETION.md),
+  WAV and Stem hashes remained unchanged. AI5b.3 added bounded render-local GM
+  Source reuse. AI5c measured Project and WAV scaling: a late 4-second Range
+  reduced one-minute composite analysis time but not whole-file Peak RSS; a
+  three-minute stereo PCM16 file exceeded the decoded-frame cap even for a
+  Range request. A narrow WAV Range-read study is recommended. Persistent
+  caching remains conditional on measured repeated cross-process demand; the
+  process-local RenderKey is not a durable artifact contract. See
+  [`AI5A_COMPLETION.md`](AI5A_COMPLETION.md),
   [`AI5B1_COMPLETION.md`](AI5B1_COMPLETION.md), and
-  [`AI5B2_COMPLETION.md`](AI5B2_COMPLETION.md).
+  [`AI5B2_COMPLETION.md`](AI5B2_COMPLETION.md),
+  [`AI5B3_COMPLETION.md`](AI5B3_COMPLETION.md), and
+  [`AI5C_COMPLETION.md`](AI5C_COMPLETION.md).
 
 AI1c Discovery-driven authoring trial:
 - `examples/ai1c_trials/frequency_of_blue.json` is a new 16-bar jazz-funk

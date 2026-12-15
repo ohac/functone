@@ -1,0 +1,4639 @@
+{
+  "harness": "AI5c scaling survey v1",
+  "measurement_policy": {
+    "warmups": 1,
+    "measured_runs": 3,
+    "retain_all": true,
+    "sequential_children": true
+  },
+  "environment": {
+    "commit": "4bfb021ede935c8cbe0a397e2868426ab3d8c999",
+    "binary": "$PLAIN_RELEASE",
+    "binary_sha256": "831f7fb8cf3c925a6f053b48e03f8bd5dcfd88b6d438cdc6e55c7ab43952f560",
+    "rustc": "rustc 1.85.1 (4eb161250 2025-03-15)",
+    "os": "Linux-6.18.67-x86_64-with-glibc2.44",
+    "kernel": "6.18.67",
+    "architecture": "x86_64",
+    "cpu_count": 24,
+    "affinity_count": 24,
+    "page_cache": "normal OS page cache; no flush; warmup then fresh child process",
+    "measurement": "Python monotonic_ns + fork/wait4; per-child CPU and ru_maxrss KiB",
+    "profile": "large for project workloads; analyzer options specified per workload"
+  },
+  "project_workloads": [],
+  "wav_workloads": [
+    {
+      "fixture": {
+        "minutes": 1,
+        "sample_rate": 48000,
+        "channels": 2,
+        "frames": 2880000,
+        "bytes": 11520044,
+        "sha256": "94330508308ca5254ddddcfd67e8c65c5b8cd6c14e5cd1882e22c10e73476aea"
+      },
+      "analyses": {
+        "time_domain": {
+          "runs": [
+            {
+              "args": [
+                "analyze",
+                "$TMP/functone-ai5c-uks4ea27/wav/synthetic-1m-stereo-48k-pcm16.wav",
+                "--json"
+              ],
+              "exit_status": 0,
+              "wall_seconds": 0.124969513,
+              "user_cpu_seconds": 0.101047,
+              "system_cpu_seconds": 0.022004,
+              "peak_rss_kib": 37816,
+              "stdout_bytes": 2629,
+              "stdout_sha256": "48941f665d0a12a6b11d49a923fa7649e44e9061b60331a066bbac981d6fcf0b",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "report": {
+                "status": "success",
+                "analysis_report_version": 1,
+                "diagnostics": [],
+                "source": {
+                  "kind": "wav",
+                  "sha256": "94330508308ca5254ddddcfd67e8c65c5b8cd6c14e5cd1882e22c10e73476aea",
+                  "sample_rate": 48000,
+                  "channel_count": 2,
+                  "encoding": "PCM16",
+                  "total_frames": 2880000
+                },
+                "time_domain_summary": {
+                  "sample_count": 5760000,
+                  "minimum_raw_q4_28": -123641856,
+                  "maximum_raw_q4_28": 126025728,
+                  "minimum": -0.4606018066,
+                  "maximum": 0.4694824219,
+                  "absolute_peak_raw_q4_28": 126025728,
+                  "peak": 0.4694824219,
+                  "peak_dbfs": -6.5676132746,
+                  "peak_frame": 94821,
+                  "peak_channel": 0,
+                  "rms": 0.1566012851,
+                  "rms_dbfs": -16.1040935659,
+                  "dc_offset": 2e-10,
+                  "crest_factor": 2.9979474402,
+                  "crest_factor_db": 9.5364802913,
+                  "full_scale_count": 0
+                },
+                "lr_correlation_coefficient": -6.5e-09,
+                "lr_rms_balance_db": 4.8620687745
+              },
+              "trial": "warmup"
+            },
+            {
+              "args": [
+                "analyze",
+                "$TMP/functone-ai5c-uks4ea27/wav/synthetic-1m-stereo-48k-pcm16.wav",
+                "--json"
+              ],
+              "exit_status": 0,
+              "wall_seconds": 0.125498885,
+              "user_cpu_seconds": 0.09634899999999999,
+              "system_cpu_seconds": 0.027788,
+              "peak_rss_kib": 37624,
+              "stdout_bytes": 2629,
+              "stdout_sha256": "48941f665d0a12a6b11d49a923fa7649e44e9061b60331a066bbac981d6fcf0b",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "report": {
+                "status": "success",
+                "analysis_report_version": 1,
+                "diagnostics": [],
+                "source": {
+                  "kind": "wav",
+                  "sha256": "94330508308ca5254ddddcfd67e8c65c5b8cd6c14e5cd1882e22c10e73476aea",
+                  "sample_rate": 48000,
+                  "channel_count": 2,
+                  "encoding": "PCM16",
+                  "total_frames": 2880000
+                },
+                "time_domain_summary": {
+                  "sample_count": 5760000,
+                  "minimum_raw_q4_28": -123641856,
+                  "maximum_raw_q4_28": 126025728,
+                  "minimum": -0.4606018066,
+                  "maximum": 0.4694824219,
+                  "absolute_peak_raw_q4_28": 126025728,
+                  "peak": 0.4694824219,
+                  "peak_dbfs": -6.5676132746,
+                  "peak_frame": 94821,
+                  "peak_channel": 0,
+                  "rms": 0.1566012851,
+                  "rms_dbfs": -16.1040935659,
+                  "dc_offset": 2e-10,
+                  "crest_factor": 2.9979474402,
+                  "crest_factor_db": 9.5364802913,
+                  "full_scale_count": 0
+                },
+                "lr_correlation_coefficient": -6.5e-09,
+                "lr_rms_balance_db": 4.8620687745
+              },
+              "trial": 1
+            },
+            {
+              "args": [
+                "analyze",
+                "$TMP/functone-ai5c-uks4ea27/wav/synthetic-1m-stereo-48k-pcm16.wav",
+                "--json"
+              ],
+              "exit_status": 0,
+              "wall_seconds": 0.12669808,
+              "user_cpu_seconds": 0.098401,
+              "system_cpu_seconds": 0.026777,
+              "peak_rss_kib": 37432,
+              "stdout_bytes": 2629,
+              "stdout_sha256": "48941f665d0a12a6b11d49a923fa7649e44e9061b60331a066bbac981d6fcf0b",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "report": {
+                "status": "success",
+                "analysis_report_version": 1,
+                "diagnostics": [],
+                "source": {
+                  "kind": "wav",
+                  "sha256": "94330508308ca5254ddddcfd67e8c65c5b8cd6c14e5cd1882e22c10e73476aea",
+                  "sample_rate": 48000,
+                  "channel_count": 2,
+                  "encoding": "PCM16",
+                  "total_frames": 2880000
+                },
+                "time_domain_summary": {
+                  "sample_count": 5760000,
+                  "minimum_raw_q4_28": -123641856,
+                  "maximum_raw_q4_28": 126025728,
+                  "minimum": -0.4606018066,
+                  "maximum": 0.4694824219,
+                  "absolute_peak_raw_q4_28": 126025728,
+                  "peak": 0.4694824219,
+                  "peak_dbfs": -6.5676132746,
+                  "peak_frame": 94821,
+                  "peak_channel": 0,
+                  "rms": 0.1566012851,
+                  "rms_dbfs": -16.1040935659,
+                  "dc_offset": 2e-10,
+                  "crest_factor": 2.9979474402,
+                  "crest_factor_db": 9.5364802913,
+                  "full_scale_count": 0
+                },
+                "lr_correlation_coefficient": -6.5e-09,
+                "lr_rms_balance_db": 4.8620687745
+              },
+              "trial": 2
+            },
+            {
+              "args": [
+                "analyze",
+                "$TMP/functone-ai5c-uks4ea27/wav/synthetic-1m-stereo-48k-pcm16.wav",
+                "--json"
+              ],
+              "exit_status": 0,
+              "wall_seconds": 0.125870946,
+              "user_cpu_seconds": 0.09855799999999999,
+              "system_cpu_seconds": 0.025887999999999998,
+              "peak_rss_kib": 37192,
+              "stdout_bytes": 2629,
+              "stdout_sha256": "48941f665d0a12a6b11d49a923fa7649e44e9061b60331a066bbac981d6fcf0b",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "report": {
+                "status": "success",
+                "analysis_report_version": 1,
+                "diagnostics": [],
+                "source": {
+                  "kind": "wav",
+                  "sha256": "94330508308ca5254ddddcfd67e8c65c5b8cd6c14e5cd1882e22c10e73476aea",
+                  "sample_rate": 48000,
+                  "channel_count": 2,
+                  "encoding": "PCM16",
+                  "total_frames": 2880000
+                },
+                "time_domain_summary": {
+                  "sample_count": 5760000,
+                  "minimum_raw_q4_28": -123641856,
+                  "maximum_raw_q4_28": 126025728,
+                  "minimum": -0.4606018066,
+                  "maximum": 0.4694824219,
+                  "absolute_peak_raw_q4_28": 126025728,
+                  "peak": 0.4694824219,
+                  "peak_dbfs": -6.5676132746,
+                  "peak_frame": 94821,
+                  "peak_channel": 0,
+                  "rms": 0.1566012851,
+                  "rms_dbfs": -16.1040935659,
+                  "dc_offset": 2e-10,
+                  "crest_factor": 2.9979474402,
+                  "crest_factor_db": 9.5364802913,
+                  "full_scale_count": 0
+                },
+                "lr_correlation_coefficient": -6.5e-09,
+                "lr_rms_balance_db": 4.8620687745
+              },
+              "trial": 3
+            }
+          ],
+          "summary": {
+            "successful_runs": 3,
+            "wall_median_min_max": [
+              0.125870946,
+              0.125498885,
+              0.12669808
+            ],
+            "user_cpu_median_seconds": 0.098401,
+            "system_cpu_median_seconds": 0.026777,
+            "peak_rss_median_min_max_kib": [
+              37432,
+              37192,
+              37624
+            ],
+            "report_stdout_bytes_median": 2629
+          }
+        },
+        "spectral": {
+          "runs": [
+            {
+              "args": [
+                "analyze",
+                "$TMP/functone-ai5c-uks4ea27/wav/synthetic-1m-stereo-48k-pcm16.wav",
+                "--spectral",
+                "--json"
+              ],
+              "exit_status": 0,
+              "wall_seconds": 0.179664324,
+              "user_cpu_seconds": 0.15215599999999999,
+              "system_cpu_seconds": 0.025854,
+              "peak_rss_kib": 38360,
+              "stdout_bytes": 12739,
+              "stdout_sha256": "3f0262562f2e3a8fff79a535cfc889c7eb21abe6ed8e770d00c6e94db331300e",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "report": {
+                "status": "success",
+                "analysis_report_version": 1,
+                "diagnostics": [],
+                "source": {
+                  "kind": "wav",
+                  "sha256": "94330508308ca5254ddddcfd67e8c65c5b8cd6c14e5cd1882e22c10e73476aea",
+                  "sample_rate": 48000,
+                  "channel_count": 2,
+                  "encoding": "PCM16",
+                  "total_frames": 2880000
+                },
+                "time_domain_summary": {
+                  "sample_count": 5760000,
+                  "minimum_raw_q4_28": -123641856,
+                  "maximum_raw_q4_28": 126025728,
+                  "minimum": -0.4606018066,
+                  "maximum": 0.4694824219,
+                  "absolute_peak_raw_q4_28": 126025728,
+                  "peak": 0.4694824219,
+                  "peak_dbfs": -6.5676132746,
+                  "peak_frame": 94821,
+                  "peak_channel": 0,
+                  "rms": 0.1566012851,
+                  "rms_dbfs": -16.1040935659,
+                  "dc_offset": 2e-10,
+                  "crest_factor": 2.9979474402,
+                  "crest_factor_db": 9.5364802913,
+                  "full_scale_count": 0
+                },
+                "lr_correlation_coefficient": -6.5e-09,
+                "lr_rms_balance_db": 4.8620687745,
+                "spectral_summary": {
+                  "total_power": 0.0245273371,
+                  "total_power_dbfs": -16.1034959972,
+                  "bands": [
+                    {
+                      "id": "below_20hz",
+                      "nominal_lower_hz": 0,
+                      "nominal_upper_hz": 20,
+                      "effective_range_hz": {
+                        "lower": 0,
+                        "upper": 11.71875
+                      },
+                      "bin_count": 2,
+                      "power": 3.9e-09,
+                      "power_dbfs": -84.0345964769,
+                      "power_ratio": 1.61e-07,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "sub_bass",
+                      "nominal_lower_hz": 20,
+                      "nominal_upper_hz": 60,
+                      "effective_range_hz": {
+                        "lower": 23.4375,
+                        "upper": 58.59375
+                      },
+                      "bin_count": 4,
+                      "power": 1.669e-07,
+                      "power_dbfs": -67.7763327495,
+                      "power_ratio": 6.8032e-06,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "bass",
+                      "nominal_lower_hz": 60,
+                      "nominal_upper_hz": 250,
+                      "effective_range_hz": {
+                        "lower": 70.3125,
+                        "upper": 246.09375
+                      },
+                      "bin_count": 16,
+                      "power": 0.0166287383,
+                      "power_dbfs": -17.7914070086,
+                      "power_ratio": 0.6779675366,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "low_mid",
+                      "nominal_lower_hz": 250,
+                      "nominal_upper_hz": 500,
+                      "effective_range_hz": {
+                        "lower": 257.8125,
+                        "upper": 492.1875
+                      },
+                      "bin_count": 21,
+                      "power": 0.0047090885,
+                      "power_dbfs": -23.2706315058,
+                      "power_ratio": 0.1919934661,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "mid",
+                      "nominal_lower_hz": 500,
+                      "nominal_upper_hz": 2000,
+                      "effective_range_hz": {
+                        "lower": 503.90625,
+                        "upper": 1992.1875
+                      },
+                      "bin_count": 128,
+                      "power": 0.002850507,
+                      "power_dbfs": -25.450778842,
+                      "power_ratio": 0.1162175499,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "upper_mid",
+                      "nominal_lower_hz": 2000,
+                      "nominal_upper_hz": 4000,
+                      "effective_range_hz": {
+                        "lower": 2003.90625,
+                        "upper": 3996.09375
+                      },
+                      "bin_count": 171,
+                      "power": 0.0003388324,
+                      "power_dbfs": -34.7001504399,
+                      "power_ratio": 0.0138144804,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "presence",
+                      "nominal_lower_hz": 4000,
+                      "nominal_upper_hz": 6000,
+                      "effective_range_hz": {
+                        "lower": 4007.8125,
+                        "upper": 5988.28125
+                      },
+                      "bin_count": 170,
+                      "power": 0,
+                      "power_dbfs": -111.8433133452,
+                      "power_ratio": 3e-10,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "brilliance",
+                      "nominal_lower_hz": 6000,
+                      "nominal_upper_hz": 20000,
+                      "effective_range_hz": {
+                        "lower": 6000,
+                        "upper": 19992.1875
+                      },
+                      "bin_count": 1195,
+                      "power": 0,
+                      "power_dbfs": -103.4614212611,
+                      "power_ratio": 1.8e-09,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "above_20khz",
+                      "nominal_lower_hz": 20000,
+                      "nominal_upper_hz": null,
+                      "effective_range_hz": {
+                        "lower": 20003.90625,
+                        "upper": 24000
+                      },
+                      "bin_count": 342,
+                      "power": 0,
+                      "power_dbfs": -108.9198694163,
+                      "power_ratio": 5e-10,
+                      "coverage": "full"
+                    }
+                  ],
+                  "dominant_peaks": [
+                    {
+                      "bin_index": 9,
+                      "frequency_hz": 105.46875,
+                      "power": 0.0069186253,
+                      "power_dbfs": -21.5998018714
+                    },
+                    {
+                      "bin_index": 19,
+                      "frequency_hz": 222.65625,
+                      "power": 0.0025075609,
+                      "power_dbfs": -26.0074851171
+                    },
+                    {
+                      "bin_index": 38,
+                      "frequency_hz": 445.3125,
+                      "power": 0.0023996706,
+                      "power_dbfs": -26.1984836645
+                    },
+                    {
+                      "bin_index": 75,
+                      "frequency_hz": 878.90625,
+                      "power": 0.001103016,
+                      "power_dbfs": -29.5741818287
+                    },
+                    {
+                      "bin_index": 145,
+                      "frequency_hz": 1699.21875,
+                      "power": 0.0007803287,
+                      "power_dbfs": -31.077224071
+                    },
+                    {
+                      "bin_index": 273,
+                      "frequency_hz": 3199.21875,
+                      "power": 0.0002245939,
+                      "power_dbfs": -36.4860200195
+                    },
+                    {
+                      "bin_index": 99,
+                      "frequency_hz": 1160.15625,
+                      "power": 0,
+                      "power_dbfs": -129.6481646224
+                    },
+                    {
+                      "bin_index": 118,
+                      "frequency_hz": 1382.8125,
+                      "power": 0,
+                      "power_dbfs": -132.5395283933
+                    },
+                    {
+                      "bin_index": 294,
+                      "frequency_hz": 3445.3125,
+                      "power": 0,
+                      "power_dbfs": -132.6164978378
+                    },
+                    {
+                      "bin_index": 107,
+                      "frequency_hz": 1253.90625,
+                      "power": 0,
+                      "power_dbfs": -132.7623857355
+                    }
+                  ]
+                },
+                "spectral_features": null
+              },
+              "trial": "warmup"
+            },
+            {
+              "args": [
+                "analyze",
+                "$TMP/functone-ai5c-uks4ea27/wav/synthetic-1m-stereo-48k-pcm16.wav",
+                "--spectral",
+                "--json"
+              ],
+              "exit_status": 0,
+              "wall_seconds": 0.17681684,
+              "user_cpu_seconds": 0.151282,
+              "system_cpu_seconds": 0.023823999999999998,
+              "peak_rss_kib": 38044,
+              "stdout_bytes": 12739,
+              "stdout_sha256": "3f0262562f2e3a8fff79a535cfc889c7eb21abe6ed8e770d00c6e94db331300e",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "report": {
+                "status": "success",
+                "analysis_report_version": 1,
+                "diagnostics": [],
+                "source": {
+                  "kind": "wav",
+                  "sha256": "94330508308ca5254ddddcfd67e8c65c5b8cd6c14e5cd1882e22c10e73476aea",
+                  "sample_rate": 48000,
+                  "channel_count": 2,
+                  "encoding": "PCM16",
+                  "total_frames": 2880000
+                },
+                "time_domain_summary": {
+                  "sample_count": 5760000,
+                  "minimum_raw_q4_28": -123641856,
+                  "maximum_raw_q4_28": 126025728,
+                  "minimum": -0.4606018066,
+                  "maximum": 0.4694824219,
+                  "absolute_peak_raw_q4_28": 126025728,
+                  "peak": 0.4694824219,
+                  "peak_dbfs": -6.5676132746,
+                  "peak_frame": 94821,
+                  "peak_channel": 0,
+                  "rms": 0.1566012851,
+                  "rms_dbfs": -16.1040935659,
+                  "dc_offset": 2e-10,
+                  "crest_factor": 2.9979474402,
+                  "crest_factor_db": 9.5364802913,
+                  "full_scale_count": 0
+                },
+                "lr_correlation_coefficient": -6.5e-09,
+                "lr_rms_balance_db": 4.8620687745,
+                "spectral_summary": {
+                  "total_power": 0.0245273371,
+                  "total_power_dbfs": -16.1034959972,
+                  "bands": [
+                    {
+                      "id": "below_20hz",
+                      "nominal_lower_hz": 0,
+                      "nominal_upper_hz": 20,
+                      "effective_range_hz": {
+                        "lower": 0,
+                        "upper": 11.71875
+                      },
+                      "bin_count": 2,
+                      "power": 3.9e-09,
+                      "power_dbfs": -84.0345964769,
+                      "power_ratio": 1.61e-07,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "sub_bass",
+                      "nominal_lower_hz": 20,
+                      "nominal_upper_hz": 60,
+                      "effective_range_hz": {
+                        "lower": 23.4375,
+                        "upper": 58.59375
+                      },
+                      "bin_count": 4,
+                      "power": 1.669e-07,
+                      "power_dbfs": -67.7763327495,
+                      "power_ratio": 6.8032e-06,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "bass",
+                      "nominal_lower_hz": 60,
+                      "nominal_upper_hz": 250,
+                      "effective_range_hz": {
+                        "lower": 70.3125,
+                        "upper": 246.09375
+                      },
+                      "bin_count": 16,
+                      "power": 0.0166287383,
+                      "power_dbfs": -17.7914070086,
+                      "power_ratio": 0.6779675366,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "low_mid",
+                      "nominal_lower_hz": 250,
+                      "nominal_upper_hz": 500,
+                      "effective_range_hz": {
+                        "lower": 257.8125,
+                        "upper": 492.1875
+                      },
+                      "bin_count": 21,
+                      "power": 0.0047090885,
+                      "power_dbfs": -23.2706315058,
+                      "power_ratio": 0.1919934661,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "mid",
+                      "nominal_lower_hz": 500,
+                      "nominal_upper_hz": 2000,
+                      "effective_range_hz": {
+                        "lower": 503.90625,
+                        "upper": 1992.1875
+                      },
+                      "bin_count": 128,
+                      "power": 0.002850507,
+                      "power_dbfs": -25.450778842,
+                      "power_ratio": 0.1162175499,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "upper_mid",
+                      "nominal_lower_hz": 2000,
+                      "nominal_upper_hz": 4000,
+                      "effective_range_hz": {
+                        "lower": 2003.90625,
+                        "upper": 3996.09375
+                      },
+                      "bin_count": 171,
+                      "power": 0.0003388324,
+                      "power_dbfs": -34.7001504399,
+                      "power_ratio": 0.0138144804,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "presence",
+                      "nominal_lower_hz": 4000,
+                      "nominal_upper_hz": 6000,
+                      "effective_range_hz": {
+                        "lower": 4007.8125,
+                        "upper": 5988.28125
+                      },
+                      "bin_count": 170,
+                      "power": 0,
+                      "power_dbfs": -111.8433133452,
+                      "power_ratio": 3e-10,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "brilliance",
+                      "nominal_lower_hz": 6000,
+                      "nominal_upper_hz": 20000,
+                      "effective_range_hz": {
+                        "lower": 6000,
+                        "upper": 19992.1875
+                      },
+                      "bin_count": 1195,
+                      "power": 0,
+                      "power_dbfs": -103.4614212611,
+                      "power_ratio": 1.8e-09,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "above_20khz",
+                      "nominal_lower_hz": 20000,
+                      "nominal_upper_hz": null,
+                      "effective_range_hz": {
+                        "lower": 20003.90625,
+                        "upper": 24000
+                      },
+                      "bin_count": 342,
+                      "power": 0,
+                      "power_dbfs": -108.9198694163,
+                      "power_ratio": 5e-10,
+                      "coverage": "full"
+                    }
+                  ],
+                  "dominant_peaks": [
+                    {
+                      "bin_index": 9,
+                      "frequency_hz": 105.46875,
+                      "power": 0.0069186253,
+                      "power_dbfs": -21.5998018714
+                    },
+                    {
+                      "bin_index": 19,
+                      "frequency_hz": 222.65625,
+                      "power": 0.0025075609,
+                      "power_dbfs": -26.0074851171
+                    },
+                    {
+                      "bin_index": 38,
+                      "frequency_hz": 445.3125,
+                      "power": 0.0023996706,
+                      "power_dbfs": -26.1984836645
+                    },
+                    {
+                      "bin_index": 75,
+                      "frequency_hz": 878.90625,
+                      "power": 0.001103016,
+                      "power_dbfs": -29.5741818287
+                    },
+                    {
+                      "bin_index": 145,
+                      "frequency_hz": 1699.21875,
+                      "power": 0.0007803287,
+                      "power_dbfs": -31.077224071
+                    },
+                    {
+                      "bin_index": 273,
+                      "frequency_hz": 3199.21875,
+                      "power": 0.0002245939,
+                      "power_dbfs": -36.4860200195
+                    },
+                    {
+                      "bin_index": 99,
+                      "frequency_hz": 1160.15625,
+                      "power": 0,
+                      "power_dbfs": -129.6481646224
+                    },
+                    {
+                      "bin_index": 118,
+                      "frequency_hz": 1382.8125,
+                      "power": 0,
+                      "power_dbfs": -132.5395283933
+                    },
+                    {
+                      "bin_index": 294,
+                      "frequency_hz": 3445.3125,
+                      "power": 0,
+                      "power_dbfs": -132.6164978378
+                    },
+                    {
+                      "bin_index": 107,
+                      "frequency_hz": 1253.90625,
+                      "power": 0,
+                      "power_dbfs": -132.7623857355
+                    }
+                  ]
+                },
+                "spectral_features": null
+              },
+              "trial": 1
+            },
+            {
+              "args": [
+                "analyze",
+                "$TMP/functone-ai5c-uks4ea27/wav/synthetic-1m-stereo-48k-pcm16.wav",
+                "--spectral",
+                "--json"
+              ],
+              "exit_status": 0,
+              "wall_seconds": 0.176864563,
+              "user_cpu_seconds": 0.147392,
+              "system_cpu_seconds": 0.027836,
+              "peak_rss_kib": 38008,
+              "stdout_bytes": 12739,
+              "stdout_sha256": "3f0262562f2e3a8fff79a535cfc889c7eb21abe6ed8e770d00c6e94db331300e",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "report": {
+                "status": "success",
+                "analysis_report_version": 1,
+                "diagnostics": [],
+                "source": {
+                  "kind": "wav",
+                  "sha256": "94330508308ca5254ddddcfd67e8c65c5b8cd6c14e5cd1882e22c10e73476aea",
+                  "sample_rate": 48000,
+                  "channel_count": 2,
+                  "encoding": "PCM16",
+                  "total_frames": 2880000
+                },
+                "time_domain_summary": {
+                  "sample_count": 5760000,
+                  "minimum_raw_q4_28": -123641856,
+                  "maximum_raw_q4_28": 126025728,
+                  "minimum": -0.4606018066,
+                  "maximum": 0.4694824219,
+                  "absolute_peak_raw_q4_28": 126025728,
+                  "peak": 0.4694824219,
+                  "peak_dbfs": -6.5676132746,
+                  "peak_frame": 94821,
+                  "peak_channel": 0,
+                  "rms": 0.1566012851,
+                  "rms_dbfs": -16.1040935659,
+                  "dc_offset": 2e-10,
+                  "crest_factor": 2.9979474402,
+                  "crest_factor_db": 9.5364802913,
+                  "full_scale_count": 0
+                },
+                "lr_correlation_coefficient": -6.5e-09,
+                "lr_rms_balance_db": 4.8620687745,
+                "spectral_summary": {
+                  "total_power": 0.0245273371,
+                  "total_power_dbfs": -16.1034959972,
+                  "bands": [
+                    {
+                      "id": "below_20hz",
+                      "nominal_lower_hz": 0,
+                      "nominal_upper_hz": 20,
+                      "effective_range_hz": {
+                        "lower": 0,
+                        "upper": 11.71875
+                      },
+                      "bin_count": 2,
+                      "power": 3.9e-09,
+                      "power_dbfs": -84.0345964769,
+                      "power_ratio": 1.61e-07,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "sub_bass",
+                      "nominal_lower_hz": 20,
+                      "nominal_upper_hz": 60,
+                      "effective_range_hz": {
+                        "lower": 23.4375,
+                        "upper": 58.59375
+                      },
+                      "bin_count": 4,
+                      "power": 1.669e-07,
+                      "power_dbfs": -67.7763327495,
+                      "power_ratio": 6.8032e-06,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "bass",
+                      "nominal_lower_hz": 60,
+                      "nominal_upper_hz": 250,
+                      "effective_range_hz": {
+                        "lower": 70.3125,
+                        "upper": 246.09375
+                      },
+                      "bin_count": 16,
+                      "power": 0.0166287383,
+                      "power_dbfs": -17.7914070086,
+                      "power_ratio": 0.6779675366,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "low_mid",
+                      "nominal_lower_hz": 250,
+                      "nominal_upper_hz": 500,
+                      "effective_range_hz": {
+                        "lower": 257.8125,
+                        "upper": 492.1875
+                      },
+                      "bin_count": 21,
+                      "power": 0.0047090885,
+                      "power_dbfs": -23.2706315058,
+                      "power_ratio": 0.1919934661,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "mid",
+                      "nominal_lower_hz": 500,
+                      "nominal_upper_hz": 2000,
+                      "effective_range_hz": {
+                        "lower": 503.90625,
+                        "upper": 1992.1875
+                      },
+                      "bin_count": 128,
+                      "power": 0.002850507,
+                      "power_dbfs": -25.450778842,
+                      "power_ratio": 0.1162175499,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "upper_mid",
+                      "nominal_lower_hz": 2000,
+                      "nominal_upper_hz": 4000,
+                      "effective_range_hz": {
+                        "lower": 2003.90625,
+                        "upper": 3996.09375
+                      },
+                      "bin_count": 171,
+                      "power": 0.0003388324,
+                      "power_dbfs": -34.7001504399,
+                      "power_ratio": 0.0138144804,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "presence",
+                      "nominal_lower_hz": 4000,
+                      "nominal_upper_hz": 6000,
+                      "effective_range_hz": {
+                        "lower": 4007.8125,
+                        "upper": 5988.28125
+                      },
+                      "bin_count": 170,
+                      "power": 0,
+                      "power_dbfs": -111.8433133452,
+                      "power_ratio": 3e-10,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "brilliance",
+                      "nominal_lower_hz": 6000,
+                      "nominal_upper_hz": 20000,
+                      "effective_range_hz": {
+                        "lower": 6000,
+                        "upper": 19992.1875
+                      },
+                      "bin_count": 1195,
+                      "power": 0,
+                      "power_dbfs": -103.4614212611,
+                      "power_ratio": 1.8e-09,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "above_20khz",
+                      "nominal_lower_hz": 20000,
+                      "nominal_upper_hz": null,
+                      "effective_range_hz": {
+                        "lower": 20003.90625,
+                        "upper": 24000
+                      },
+                      "bin_count": 342,
+                      "power": 0,
+                      "power_dbfs": -108.9198694163,
+                      "power_ratio": 5e-10,
+                      "coverage": "full"
+                    }
+                  ],
+                  "dominant_peaks": [
+                    {
+                      "bin_index": 9,
+                      "frequency_hz": 105.46875,
+                      "power": 0.0069186253,
+                      "power_dbfs": -21.5998018714
+                    },
+                    {
+                      "bin_index": 19,
+                      "frequency_hz": 222.65625,
+                      "power": 0.0025075609,
+                      "power_dbfs": -26.0074851171
+                    },
+                    {
+                      "bin_index": 38,
+                      "frequency_hz": 445.3125,
+                      "power": 0.0023996706,
+                      "power_dbfs": -26.1984836645
+                    },
+                    {
+                      "bin_index": 75,
+                      "frequency_hz": 878.90625,
+                      "power": 0.001103016,
+                      "power_dbfs": -29.5741818287
+                    },
+                    {
+                      "bin_index": 145,
+                      "frequency_hz": 1699.21875,
+                      "power": 0.0007803287,
+                      "power_dbfs": -31.077224071
+                    },
+                    {
+                      "bin_index": 273,
+                      "frequency_hz": 3199.21875,
+                      "power": 0.0002245939,
+                      "power_dbfs": -36.4860200195
+                    },
+                    {
+                      "bin_index": 99,
+                      "frequency_hz": 1160.15625,
+                      "power": 0,
+                      "power_dbfs": -129.6481646224
+                    },
+                    {
+                      "bin_index": 118,
+                      "frequency_hz": 1382.8125,
+                      "power": 0,
+                      "power_dbfs": -132.5395283933
+                    },
+                    {
+                      "bin_index": 294,
+                      "frequency_hz": 3445.3125,
+                      "power": 0,
+                      "power_dbfs": -132.6164978378
+                    },
+                    {
+                      "bin_index": 107,
+                      "frequency_hz": 1253.90625,
+                      "power": 0,
+                      "power_dbfs": -132.7623857355
+                    }
+                  ]
+                },
+                "spectral_features": null
+              },
+              "trial": 2
+            },
+            {
+              "args": [
+                "analyze",
+                "$TMP/functone-ai5c-uks4ea27/wav/synthetic-1m-stereo-48k-pcm16.wav",
+                "--spectral",
+                "--json"
+              ],
+              "exit_status": 0,
+              "wall_seconds": 0.185274872,
+              "user_cpu_seconds": 0.154643,
+              "system_cpu_seconds": 0.028949,
+              "peak_rss_kib": 38008,
+              "stdout_bytes": 12739,
+              "stdout_sha256": "3f0262562f2e3a8fff79a535cfc889c7eb21abe6ed8e770d00c6e94db331300e",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "report": {
+                "status": "success",
+                "analysis_report_version": 1,
+                "diagnostics": [],
+                "source": {
+                  "kind": "wav",
+                  "sha256": "94330508308ca5254ddddcfd67e8c65c5b8cd6c14e5cd1882e22c10e73476aea",
+                  "sample_rate": 48000,
+                  "channel_count": 2,
+                  "encoding": "PCM16",
+                  "total_frames": 2880000
+                },
+                "time_domain_summary": {
+                  "sample_count": 5760000,
+                  "minimum_raw_q4_28": -123641856,
+                  "maximum_raw_q4_28": 126025728,
+                  "minimum": -0.4606018066,
+                  "maximum": 0.4694824219,
+                  "absolute_peak_raw_q4_28": 126025728,
+                  "peak": 0.4694824219,
+                  "peak_dbfs": -6.5676132746,
+                  "peak_frame": 94821,
+                  "peak_channel": 0,
+                  "rms": 0.1566012851,
+                  "rms_dbfs": -16.1040935659,
+                  "dc_offset": 2e-10,
+                  "crest_factor": 2.9979474402,
+                  "crest_factor_db": 9.5364802913,
+                  "full_scale_count": 0
+                },
+                "lr_correlation_coefficient": -6.5e-09,
+                "lr_rms_balance_db": 4.8620687745,
+                "spectral_summary": {
+                  "total_power": 0.0245273371,
+                  "total_power_dbfs": -16.1034959972,
+                  "bands": [
+                    {
+                      "id": "below_20hz",
+                      "nominal_lower_hz": 0,
+                      "nominal_upper_hz": 20,
+                      "effective_range_hz": {
+                        "lower": 0,
+                        "upper": 11.71875
+                      },
+                      "bin_count": 2,
+                      "power": 3.9e-09,
+                      "power_dbfs": -84.0345964769,
+                      "power_ratio": 1.61e-07,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "sub_bass",
+                      "nominal_lower_hz": 20,
+                      "nominal_upper_hz": 60,
+                      "effective_range_hz": {
+                        "lower": 23.4375,
+                        "upper": 58.59375
+                      },
+                      "bin_count": 4,
+                      "power": 1.669e-07,
+                      "power_dbfs": -67.7763327495,
+                      "power_ratio": 6.8032e-06,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "bass",
+                      "nominal_lower_hz": 60,
+                      "nominal_upper_hz": 250,
+                      "effective_range_hz": {
+                        "lower": 70.3125,
+                        "upper": 246.09375
+                      },
+                      "bin_count": 16,
+                      "power": 0.0166287383,
+                      "power_dbfs": -17.7914070086,
+                      "power_ratio": 0.6779675366,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "low_mid",
+                      "nominal_lower_hz": 250,
+                      "nominal_upper_hz": 500,
+                      "effective_range_hz": {
+                        "lower": 257.8125,
+                        "upper": 492.1875
+                      },
+                      "bin_count": 21,
+                      "power": 0.0047090885,
+                      "power_dbfs": -23.2706315058,
+                      "power_ratio": 0.1919934661,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "mid",
+                      "nominal_lower_hz": 500,
+                      "nominal_upper_hz": 2000,
+                      "effective_range_hz": {
+                        "lower": 503.90625,
+                        "upper": 1992.1875
+                      },
+                      "bin_count": 128,
+                      "power": 0.002850507,
+                      "power_dbfs": -25.450778842,
+                      "power_ratio": 0.1162175499,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "upper_mid",
+                      "nominal_lower_hz": 2000,
+                      "nominal_upper_hz": 4000,
+                      "effective_range_hz": {
+                        "lower": 2003.90625,
+                        "upper": 3996.09375
+                      },
+                      "bin_count": 171,
+                      "power": 0.0003388324,
+                      "power_dbfs": -34.7001504399,
+                      "power_ratio": 0.0138144804,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "presence",
+                      "nominal_lower_hz": 4000,
+                      "nominal_upper_hz": 6000,
+                      "effective_range_hz": {
+                        "lower": 4007.8125,
+                        "upper": 5988.28125
+                      },
+                      "bin_count": 170,
+                      "power": 0,
+                      "power_dbfs": -111.8433133452,
+                      "power_ratio": 3e-10,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "brilliance",
+                      "nominal_lower_hz": 6000,
+                      "nominal_upper_hz": 20000,
+                      "effective_range_hz": {
+                        "lower": 6000,
+                        "upper": 19992.1875
+                      },
+                      "bin_count": 1195,
+                      "power": 0,
+                      "power_dbfs": -103.4614212611,
+                      "power_ratio": 1.8e-09,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "above_20khz",
+                      "nominal_lower_hz": 20000,
+                      "nominal_upper_hz": null,
+                      "effective_range_hz": {
+                        "lower": 20003.90625,
+                        "upper": 24000
+                      },
+                      "bin_count": 342,
+                      "power": 0,
+                      "power_dbfs": -108.9198694163,
+                      "power_ratio": 5e-10,
+                      "coverage": "full"
+                    }
+                  ],
+                  "dominant_peaks": [
+                    {
+                      "bin_index": 9,
+                      "frequency_hz": 105.46875,
+                      "power": 0.0069186253,
+                      "power_dbfs": -21.5998018714
+                    },
+                    {
+                      "bin_index": 19,
+                      "frequency_hz": 222.65625,
+                      "power": 0.0025075609,
+                      "power_dbfs": -26.0074851171
+                    },
+                    {
+                      "bin_index": 38,
+                      "frequency_hz": 445.3125,
+                      "power": 0.0023996706,
+                      "power_dbfs": -26.1984836645
+                    },
+                    {
+                      "bin_index": 75,
+                      "frequency_hz": 878.90625,
+                      "power": 0.001103016,
+                      "power_dbfs": -29.5741818287
+                    },
+                    {
+                      "bin_index": 145,
+                      "frequency_hz": 1699.21875,
+                      "power": 0.0007803287,
+                      "power_dbfs": -31.077224071
+                    },
+                    {
+                      "bin_index": 273,
+                      "frequency_hz": 3199.21875,
+                      "power": 0.0002245939,
+                      "power_dbfs": -36.4860200195
+                    },
+                    {
+                      "bin_index": 99,
+                      "frequency_hz": 1160.15625,
+                      "power": 0,
+                      "power_dbfs": -129.6481646224
+                    },
+                    {
+                      "bin_index": 118,
+                      "frequency_hz": 1382.8125,
+                      "power": 0,
+                      "power_dbfs": -132.5395283933
+                    },
+                    {
+                      "bin_index": 294,
+                      "frequency_hz": 3445.3125,
+                      "power": 0,
+                      "power_dbfs": -132.6164978378
+                    },
+                    {
+                      "bin_index": 107,
+                      "frequency_hz": 1253.90625,
+                      "power": 0,
+                      "power_dbfs": -132.7623857355
+                    }
+                  ]
+                },
+                "spectral_features": null
+              },
+              "trial": 3
+            }
+          ],
+          "summary": {
+            "successful_runs": 3,
+            "wall_median_min_max": [
+              0.176864563,
+              0.17681684,
+              0.185274872
+            ],
+            "user_cpu_median_seconds": 0.151282,
+            "system_cpu_median_seconds": 0.027836,
+            "peak_rss_median_min_max_kib": [
+              38008,
+              38008,
+              38044
+            ],
+            "report_stdout_bytes_median": 12739
+          }
+        },
+        "loudness_true_peak": {
+          "runs": [
+            {
+              "args": [
+                "analyze",
+                "$TMP/functone-ai5c-uks4ea27/wav/synthetic-1m-stereo-48k-pcm16.wav",
+                "--loudness",
+                "--true-peak",
+                "--json"
+              ],
+              "exit_status": 0,
+              "wall_seconds": 0.361716282,
+              "user_cpu_seconds": 0.333939,
+              "system_cpu_seconds": 0.024923999999999998,
+              "peak_rss_kib": 39160,
+              "stdout_bytes": 5200,
+              "stdout_sha256": "f57e1a40553590e082bad18f9a08b35a79b30a26f55bffa8b3ad05de80dba49c",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "report": {
+                "status": "success",
+                "analysis_report_version": 1,
+                "diagnostics": [],
+                "source": {
+                  "kind": "wav",
+                  "sha256": "94330508308ca5254ddddcfd67e8c65c5b8cd6c14e5cd1882e22c10e73476aea",
+                  "sample_rate": 48000,
+                  "channel_count": 2,
+                  "encoding": "PCM16",
+                  "total_frames": 2880000
+                },
+                "time_domain_summary": {
+                  "sample_count": 5760000,
+                  "minimum_raw_q4_28": -123641856,
+                  "maximum_raw_q4_28": 126025728,
+                  "minimum": -0.4606018066,
+                  "maximum": 0.4694824219,
+                  "absolute_peak_raw_q4_28": 126025728,
+                  "peak": 0.4694824219,
+                  "peak_dbfs": -6.5676132746,
+                  "peak_frame": 94821,
+                  "peak_channel": 0,
+                  "rms": 0.1566012851,
+                  "rms_dbfs": -16.1040935659,
+                  "dc_offset": 2e-10,
+                  "crest_factor": 2.9979474402,
+                  "crest_factor_db": 9.5364802913,
+                  "full_scale_count": 0
+                },
+                "lr_correlation_coefficient": -6.5e-09,
+                "lr_rms_balance_db": 4.8620687745,
+                "loudness_summary": {
+                  "integrated_lufs": -13.9701292899,
+                  "integrated_status": "measured",
+                  "total_block_count": 597,
+                  "maximum_momentary_lufs": -13.5582781566,
+                  "maximum_momentary_end_frame": 489600,
+                  "momentary_status": "measured",
+                  "momentary_measurement_count": 597,
+                  "maximum_short_term_lufs": -13.8288418613,
+                  "maximum_short_term_end_frame": 552000,
+                  "short_term_status": "measured",
+                  "short_term_measurement_count": 571
+                },
+                "true_peak_summary": {
+                  "true_peak": 0.4697907567,
+                  "true_peak_dbtp": -6.5619106474,
+                  "sample_peak": 0.4694824219,
+                  "sample_peak_dbfs": -6.5676132746,
+                  "true_peak_minus_sample_peak_db": 0.0057026272
+                }
+              },
+              "trial": "warmup"
+            },
+            {
+              "args": [
+                "analyze",
+                "$TMP/functone-ai5c-uks4ea27/wav/synthetic-1m-stereo-48k-pcm16.wav",
+                "--loudness",
+                "--true-peak",
+                "--json"
+              ],
+              "exit_status": 0,
+              "wall_seconds": 0.360744739,
+              "user_cpu_seconds": 0.328364,
+              "system_cpu_seconds": 0.029781,
+              "peak_rss_kib": 40348,
+              "stdout_bytes": 5200,
+              "stdout_sha256": "f57e1a40553590e082bad18f9a08b35a79b30a26f55bffa8b3ad05de80dba49c",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "report": {
+                "status": "success",
+                "analysis_report_version": 1,
+                "diagnostics": [],
+                "source": {
+                  "kind": "wav",
+                  "sha256": "94330508308ca5254ddddcfd67e8c65c5b8cd6c14e5cd1882e22c10e73476aea",
+                  "sample_rate": 48000,
+                  "channel_count": 2,
+                  "encoding": "PCM16",
+                  "total_frames": 2880000
+                },
+                "time_domain_summary": {
+                  "sample_count": 5760000,
+                  "minimum_raw_q4_28": -123641856,
+                  "maximum_raw_q4_28": 126025728,
+                  "minimum": -0.4606018066,
+                  "maximum": 0.4694824219,
+                  "absolute_peak_raw_q4_28": 126025728,
+                  "peak": 0.4694824219,
+                  "peak_dbfs": -6.5676132746,
+                  "peak_frame": 94821,
+                  "peak_channel": 0,
+                  "rms": 0.1566012851,
+                  "rms_dbfs": -16.1040935659,
+                  "dc_offset": 2e-10,
+                  "crest_factor": 2.9979474402,
+                  "crest_factor_db": 9.5364802913,
+                  "full_scale_count": 0
+                },
+                "lr_correlation_coefficient": -6.5e-09,
+                "lr_rms_balance_db": 4.8620687745,
+                "loudness_summary": {
+                  "integrated_lufs": -13.9701292899,
+                  "integrated_status": "measured",
+                  "total_block_count": 597,
+                  "maximum_momentary_lufs": -13.5582781566,
+                  "maximum_momentary_end_frame": 489600,
+                  "momentary_status": "measured",
+                  "momentary_measurement_count": 597,
+                  "maximum_short_term_lufs": -13.8288418613,
+                  "maximum_short_term_end_frame": 552000,
+                  "short_term_status": "measured",
+                  "short_term_measurement_count": 571
+                },
+                "true_peak_summary": {
+                  "true_peak": 0.4697907567,
+                  "true_peak_dbtp": -6.5619106474,
+                  "sample_peak": 0.4694824219,
+                  "sample_peak_dbfs": -6.5676132746,
+                  "true_peak_minus_sample_peak_db": 0.0057026272
+                }
+              },
+              "trial": 1
+            },
+            {
+              "args": [
+                "analyze",
+                "$TMP/functone-ai5c-uks4ea27/wav/synthetic-1m-stereo-48k-pcm16.wav",
+                "--loudness",
+                "--true-peak",
+                "--json"
+              ],
+              "exit_status": 0,
+              "wall_seconds": 0.366808503,
+              "user_cpu_seconds": 0.331312,
+              "system_cpu_seconds": 0.032785,
+              "peak_rss_kib": 39352,
+              "stdout_bytes": 5200,
+              "stdout_sha256": "f57e1a40553590e082bad18f9a08b35a79b30a26f55bffa8b3ad05de80dba49c",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "report": {
+                "status": "success",
+                "analysis_report_version": 1,
+                "diagnostics": [],
+                "source": {
+                  "kind": "wav",
+                  "sha256": "94330508308ca5254ddddcfd67e8c65c5b8cd6c14e5cd1882e22c10e73476aea",
+                  "sample_rate": 48000,
+                  "channel_count": 2,
+                  "encoding": "PCM16",
+                  "total_frames": 2880000
+                },
+                "time_domain_summary": {
+                  "sample_count": 5760000,
+                  "minimum_raw_q4_28": -123641856,
+                  "maximum_raw_q4_28": 126025728,
+                  "minimum": -0.4606018066,
+                  "maximum": 0.4694824219,
+                  "absolute_peak_raw_q4_28": 126025728,
+                  "peak": 0.4694824219,
+                  "peak_dbfs": -6.5676132746,
+                  "peak_frame": 94821,
+                  "peak_channel": 0,
+                  "rms": 0.1566012851,
+                  "rms_dbfs": -16.1040935659,
+                  "dc_offset": 2e-10,
+                  "crest_factor": 2.9979474402,
+                  "crest_factor_db": 9.5364802913,
+                  "full_scale_count": 0
+                },
+                "lr_correlation_coefficient": -6.5e-09,
+                "lr_rms_balance_db": 4.8620687745,
+                "loudness_summary": {
+                  "integrated_lufs": -13.9701292899,
+                  "integrated_status": "measured",
+                  "total_block_count": 597,
+                  "maximum_momentary_lufs": -13.5582781566,
+                  "maximum_momentary_end_frame": 489600,
+                  "momentary_status": "measured",
+                  "momentary_measurement_count": 597,
+                  "maximum_short_term_lufs": -13.8288418613,
+                  "maximum_short_term_end_frame": 552000,
+                  "short_term_status": "measured",
+                  "short_term_measurement_count": 571
+                },
+                "true_peak_summary": {
+                  "true_peak": 0.4697907567,
+                  "true_peak_dbtp": -6.5619106474,
+                  "sample_peak": 0.4694824219,
+                  "sample_peak_dbfs": -6.5676132746,
+                  "true_peak_minus_sample_peak_db": 0.0057026272
+                }
+              },
+              "trial": 2
+            },
+            {
+              "args": [
+                "analyze",
+                "$TMP/functone-ai5c-uks4ea27/wav/synthetic-1m-stereo-48k-pcm16.wav",
+                "--loudness",
+                "--true-peak",
+                "--json"
+              ],
+              "exit_status": 0,
+              "wall_seconds": 0.376983119,
+              "user_cpu_seconds": 0.338737,
+              "system_cpu_seconds": 0.034658999999999995,
+              "peak_rss_kib": 39544,
+              "stdout_bytes": 5200,
+              "stdout_sha256": "f57e1a40553590e082bad18f9a08b35a79b30a26f55bffa8b3ad05de80dba49c",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "report": {
+                "status": "success",
+                "analysis_report_version": 1,
+                "diagnostics": [],
+                "source": {
+                  "kind": "wav",
+                  "sha256": "94330508308ca5254ddddcfd67e8c65c5b8cd6c14e5cd1882e22c10e73476aea",
+                  "sample_rate": 48000,
+                  "channel_count": 2,
+                  "encoding": "PCM16",
+                  "total_frames": 2880000
+                },
+                "time_domain_summary": {
+                  "sample_count": 5760000,
+                  "minimum_raw_q4_28": -123641856,
+                  "maximum_raw_q4_28": 126025728,
+                  "minimum": -0.4606018066,
+                  "maximum": 0.4694824219,
+                  "absolute_peak_raw_q4_28": 126025728,
+                  "peak": 0.4694824219,
+                  "peak_dbfs": -6.5676132746,
+                  "peak_frame": 94821,
+                  "peak_channel": 0,
+                  "rms": 0.1566012851,
+                  "rms_dbfs": -16.1040935659,
+                  "dc_offset": 2e-10,
+                  "crest_factor": 2.9979474402,
+                  "crest_factor_db": 9.5364802913,
+                  "full_scale_count": 0
+                },
+                "lr_correlation_coefficient": -6.5e-09,
+                "lr_rms_balance_db": 4.8620687745,
+                "loudness_summary": {
+                  "integrated_lufs": -13.9701292899,
+                  "integrated_status": "measured",
+                  "total_block_count": 597,
+                  "maximum_momentary_lufs": -13.5582781566,
+                  "maximum_momentary_end_frame": 489600,
+                  "momentary_status": "measured",
+                  "momentary_measurement_count": 597,
+                  "maximum_short_term_lufs": -13.8288418613,
+                  "maximum_short_term_end_frame": 552000,
+                  "short_term_status": "measured",
+                  "short_term_measurement_count": 571
+                },
+                "true_peak_summary": {
+                  "true_peak": 0.4697907567,
+                  "true_peak_dbtp": -6.5619106474,
+                  "sample_peak": 0.4694824219,
+                  "sample_peak_dbfs": -6.5676132746,
+                  "true_peak_minus_sample_peak_db": 0.0057026272
+                }
+              },
+              "trial": 3
+            }
+          ],
+          "summary": {
+            "successful_runs": 3,
+            "wall_median_min_max": [
+              0.366808503,
+              0.360744739,
+              0.376983119
+            ],
+            "user_cpu_median_seconds": 0.331312,
+            "system_cpu_median_seconds": 0.032785,
+            "peak_rss_median_min_max_kib": [
+              39544,
+              39352,
+              40348
+            ],
+            "report_stdout_bytes_median": 5200
+          }
+        },
+        "composite": {
+          "runs": [
+            {
+              "args": [
+                "analyze",
+                "$TMP/functone-ai5c-uks4ea27/wav/synthetic-1m-stereo-48k-pcm16.wav",
+                "--spectral",
+                "--spectral-features",
+                "--loudness",
+                "--true-peak",
+                "--json"
+              ],
+              "exit_status": 0,
+              "wall_seconds": 0.438070625,
+              "user_cpu_seconds": 0.407226,
+              "system_cpu_seconds": 0.02779,
+              "peak_rss_kib": 40504,
+              "stdout_bytes": 17120,
+              "stdout_sha256": "29b5f86ae1b7d26413feec4df976d790b9d56b21c5db519ed163b96ff3278279",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "report": {
+                "status": "success",
+                "analysis_report_version": 1,
+                "diagnostics": [],
+                "source": {
+                  "kind": "wav",
+                  "sha256": "94330508308ca5254ddddcfd67e8c65c5b8cd6c14e5cd1882e22c10e73476aea",
+                  "sample_rate": 48000,
+                  "channel_count": 2,
+                  "encoding": "PCM16",
+                  "total_frames": 2880000
+                },
+                "time_domain_summary": {
+                  "sample_count": 5760000,
+                  "minimum_raw_q4_28": -123641856,
+                  "maximum_raw_q4_28": 126025728,
+                  "minimum": -0.4606018066,
+                  "maximum": 0.4694824219,
+                  "absolute_peak_raw_q4_28": 126025728,
+                  "peak": 0.4694824219,
+                  "peak_dbfs": -6.5676132746,
+                  "peak_frame": 94821,
+                  "peak_channel": 0,
+                  "rms": 0.1566012851,
+                  "rms_dbfs": -16.1040935659,
+                  "dc_offset": 2e-10,
+                  "crest_factor": 2.9979474402,
+                  "crest_factor_db": 9.5364802913,
+                  "full_scale_count": 0
+                },
+                "lr_correlation_coefficient": -6.5e-09,
+                "lr_rms_balance_db": 4.8620687745,
+                "spectral_summary": {
+                  "total_power": 0.0245273371,
+                  "total_power_dbfs": -16.1034959972,
+                  "bands": [
+                    {
+                      "id": "below_20hz",
+                      "nominal_lower_hz": 0,
+                      "nominal_upper_hz": 20,
+                      "effective_range_hz": {
+                        "lower": 0,
+                        "upper": 11.71875
+                      },
+                      "bin_count": 2,
+                      "power": 3.9e-09,
+                      "power_dbfs": -84.0345964769,
+                      "power_ratio": 1.61e-07,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "sub_bass",
+                      "nominal_lower_hz": 20,
+                      "nominal_upper_hz": 60,
+                      "effective_range_hz": {
+                        "lower": 23.4375,
+                        "upper": 58.59375
+                      },
+                      "bin_count": 4,
+                      "power": 1.669e-07,
+                      "power_dbfs": -67.7763327495,
+                      "power_ratio": 6.8032e-06,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "bass",
+                      "nominal_lower_hz": 60,
+                      "nominal_upper_hz": 250,
+                      "effective_range_hz": {
+                        "lower": 70.3125,
+                        "upper": 246.09375
+                      },
+                      "bin_count": 16,
+                      "power": 0.0166287383,
+                      "power_dbfs": -17.7914070086,
+                      "power_ratio": 0.6779675366,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "low_mid",
+                      "nominal_lower_hz": 250,
+                      "nominal_upper_hz": 500,
+                      "effective_range_hz": {
+                        "lower": 257.8125,
+                        "upper": 492.1875
+                      },
+                      "bin_count": 21,
+                      "power": 0.0047090885,
+                      "power_dbfs": -23.2706315058,
+                      "power_ratio": 0.1919934661,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "mid",
+                      "nominal_lower_hz": 500,
+                      "nominal_upper_hz": 2000,
+                      "effective_range_hz": {
+                        "lower": 503.90625,
+                        "upper": 1992.1875
+                      },
+                      "bin_count": 128,
+                      "power": 0.002850507,
+                      "power_dbfs": -25.450778842,
+                      "power_ratio": 0.1162175499,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "upper_mid",
+                      "nominal_lower_hz": 2000,
+                      "nominal_upper_hz": 4000,
+                      "effective_range_hz": {
+                        "lower": 2003.90625,
+                        "upper": 3996.09375
+                      },
+                      "bin_count": 171,
+                      "power": 0.0003388324,
+                      "power_dbfs": -34.7001504399,
+                      "power_ratio": 0.0138144804,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "presence",
+                      "nominal_lower_hz": 4000,
+                      "nominal_upper_hz": 6000,
+                      "effective_range_hz": {
+                        "lower": 4007.8125,
+                        "upper": 5988.28125
+                      },
+                      "bin_count": 170,
+                      "power": 0,
+                      "power_dbfs": -111.8433133452,
+                      "power_ratio": 3e-10,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "brilliance",
+                      "nominal_lower_hz": 6000,
+                      "nominal_upper_hz": 20000,
+                      "effective_range_hz": {
+                        "lower": 6000,
+                        "upper": 19992.1875
+                      },
+                      "bin_count": 1195,
+                      "power": 0,
+                      "power_dbfs": -103.4614212611,
+                      "power_ratio": 1.8e-09,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "above_20khz",
+                      "nominal_lower_hz": 20000,
+                      "nominal_upper_hz": null,
+                      "effective_range_hz": {
+                        "lower": 20003.90625,
+                        "upper": 24000
+                      },
+                      "bin_count": 342,
+                      "power": 0,
+                      "power_dbfs": -108.9198694163,
+                      "power_ratio": 5e-10,
+                      "coverage": "full"
+                    }
+                  ],
+                  "dominant_peaks": [
+                    {
+                      "bin_index": 9,
+                      "frequency_hz": 105.46875,
+                      "power": 0.0069186253,
+                      "power_dbfs": -21.5998018714
+                    },
+                    {
+                      "bin_index": 19,
+                      "frequency_hz": 222.65625,
+                      "power": 0.0025075609,
+                      "power_dbfs": -26.0074851171
+                    },
+                    {
+                      "bin_index": 38,
+                      "frequency_hz": 445.3125,
+                      "power": 0.0023996706,
+                      "power_dbfs": -26.1984836645
+                    },
+                    {
+                      "bin_index": 75,
+                      "frequency_hz": 878.90625,
+                      "power": 0.001103016,
+                      "power_dbfs": -29.5741818287
+                    },
+                    {
+                      "bin_index": 145,
+                      "frequency_hz": 1699.21875,
+                      "power": 0.0007803287,
+                      "power_dbfs": -31.077224071
+                    },
+                    {
+                      "bin_index": 273,
+                      "frequency_hz": 3199.21875,
+                      "power": 0.0002245939,
+                      "power_dbfs": -36.4860200195
+                    },
+                    {
+                      "bin_index": 99,
+                      "frequency_hz": 1160.15625,
+                      "power": 0,
+                      "power_dbfs": -129.6481646224
+                    },
+                    {
+                      "bin_index": 118,
+                      "frequency_hz": 1382.8125,
+                      "power": 0,
+                      "power_dbfs": -132.5395283933
+                    },
+                    {
+                      "bin_index": 294,
+                      "frequency_hz": 3445.3125,
+                      "power": 0,
+                      "power_dbfs": -132.6164978378
+                    },
+                    {
+                      "bin_index": 107,
+                      "frequency_hz": 1253.90625,
+                      "power": 0,
+                      "power_dbfs": -132.7623857355
+                    }
+                  ]
+                },
+                "spectral_features": {
+                  "centroid_hz": 362.9158277817,
+                  "bandwidth_hz": 502.6540528312,
+                  "rolloff_85_hz": 445.3125,
+                  "rolloff_95_hz": 1699.21875,
+                  "flatness": 7e-09,
+                  "flux": {
+                    "valid_transition_count": 1404,
+                    "undefined_transition_count": 0,
+                    "mean": 0.0067063933,
+                    "maximum": 0.0132931932,
+                    "maximum_frame": 190464
+                  }
+                },
+                "loudness_summary": {
+                  "integrated_lufs": -13.9701292899,
+                  "integrated_status": "measured",
+                  "total_block_count": 597,
+                  "maximum_momentary_lufs": -13.5582781566,
+                  "maximum_momentary_end_frame": 489600,
+                  "momentary_status": "measured",
+                  "momentary_measurement_count": 597,
+                  "maximum_short_term_lufs": -13.8288418613,
+                  "maximum_short_term_end_frame": 552000,
+                  "short_term_status": "measured",
+                  "short_term_measurement_count": 571
+                },
+                "true_peak_summary": {
+                  "true_peak": 0.4697907567,
+                  "true_peak_dbtp": -6.5619106474,
+                  "sample_peak": 0.4694824219,
+                  "sample_peak_dbfs": -6.5676132746,
+                  "true_peak_minus_sample_peak_db": 0.0057026272
+                }
+              },
+              "trial": "warmup"
+            },
+            {
+              "args": [
+                "analyze",
+                "$TMP/functone-ai5c-uks4ea27/wav/synthetic-1m-stereo-48k-pcm16.wav",
+                "--spectral",
+                "--spectral-features",
+                "--loudness",
+                "--true-peak",
+                "--json"
+              ],
+              "exit_status": 0,
+              "wall_seconds": 0.445801613,
+              "user_cpu_seconds": 0.416709,
+              "system_cpu_seconds": 0.025856,
+              "peak_rss_kib": 40504,
+              "stdout_bytes": 17120,
+              "stdout_sha256": "29b5f86ae1b7d26413feec4df976d790b9d56b21c5db519ed163b96ff3278279",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "report": {
+                "status": "success",
+                "analysis_report_version": 1,
+                "diagnostics": [],
+                "source": {
+                  "kind": "wav",
+                  "sha256": "94330508308ca5254ddddcfd67e8c65c5b8cd6c14e5cd1882e22c10e73476aea",
+                  "sample_rate": 48000,
+                  "channel_count": 2,
+                  "encoding": "PCM16",
+                  "total_frames": 2880000
+                },
+                "time_domain_summary": {
+                  "sample_count": 5760000,
+                  "minimum_raw_q4_28": -123641856,
+                  "maximum_raw_q4_28": 126025728,
+                  "minimum": -0.4606018066,
+                  "maximum": 0.4694824219,
+                  "absolute_peak_raw_q4_28": 126025728,
+                  "peak": 0.4694824219,
+                  "peak_dbfs": -6.5676132746,
+                  "peak_frame": 94821,
+                  "peak_channel": 0,
+                  "rms": 0.1566012851,
+                  "rms_dbfs": -16.1040935659,
+                  "dc_offset": 2e-10,
+                  "crest_factor": 2.9979474402,
+                  "crest_factor_db": 9.5364802913,
+                  "full_scale_count": 0
+                },
+                "lr_correlation_coefficient": -6.5e-09,
+                "lr_rms_balance_db": 4.8620687745,
+                "spectral_summary": {
+                  "total_power": 0.0245273371,
+                  "total_power_dbfs": -16.1034959972,
+                  "bands": [
+                    {
+                      "id": "below_20hz",
+                      "nominal_lower_hz": 0,
+                      "nominal_upper_hz": 20,
+                      "effective_range_hz": {
+                        "lower": 0,
+                        "upper": 11.71875
+                      },
+                      "bin_count": 2,
+                      "power": 3.9e-09,
+                      "power_dbfs": -84.0345964769,
+                      "power_ratio": 1.61e-07,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "sub_bass",
+                      "nominal_lower_hz": 20,
+                      "nominal_upper_hz": 60,
+                      "effective_range_hz": {
+                        "lower": 23.4375,
+                        "upper": 58.59375
+                      },
+                      "bin_count": 4,
+                      "power": 1.669e-07,
+                      "power_dbfs": -67.7763327495,
+                      "power_ratio": 6.8032e-06,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "bass",
+                      "nominal_lower_hz": 60,
+                      "nominal_upper_hz": 250,
+                      "effective_range_hz": {
+                        "lower": 70.3125,
+                        "upper": 246.09375
+                      },
+                      "bin_count": 16,
+                      "power": 0.0166287383,
+                      "power_dbfs": -17.7914070086,
+                      "power_ratio": 0.6779675366,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "low_mid",
+                      "nominal_lower_hz": 250,
+                      "nominal_upper_hz": 500,
+                      "effective_range_hz": {
+                        "lower": 257.8125,
+                        "upper": 492.1875
+                      },
+                      "bin_count": 21,
+                      "power": 0.0047090885,
+                      "power_dbfs": -23.2706315058,
+                      "power_ratio": 0.1919934661,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "mid",
+                      "nominal_lower_hz": 500,
+                      "nominal_upper_hz": 2000,
+                      "effective_range_hz": {
+                        "lower": 503.90625,
+                        "upper": 1992.1875
+                      },
+                      "bin_count": 128,
+                      "power": 0.002850507,
+                      "power_dbfs": -25.450778842,
+                      "power_ratio": 0.1162175499,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "upper_mid",
+                      "nominal_lower_hz": 2000,
+                      "nominal_upper_hz": 4000,
+                      "effective_range_hz": {
+                        "lower": 2003.90625,
+                        "upper": 3996.09375
+                      },
+                      "bin_count": 171,
+                      "power": 0.0003388324,
+                      "power_dbfs": -34.7001504399,
+                      "power_ratio": 0.0138144804,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "presence",
+                      "nominal_lower_hz": 4000,
+                      "nominal_upper_hz": 6000,
+                      "effective_range_hz": {
+                        "lower": 4007.8125,
+                        "upper": 5988.28125
+                      },
+                      "bin_count": 170,
+                      "power": 0,
+                      "power_dbfs": -111.8433133452,
+                      "power_ratio": 3e-10,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "brilliance",
+                      "nominal_lower_hz": 6000,
+                      "nominal_upper_hz": 20000,
+                      "effective_range_hz": {
+                        "lower": 6000,
+                        "upper": 19992.1875
+                      },
+                      "bin_count": 1195,
+                      "power": 0,
+                      "power_dbfs": -103.4614212611,
+                      "power_ratio": 1.8e-09,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "above_20khz",
+                      "nominal_lower_hz": 20000,
+                      "nominal_upper_hz": null,
+                      "effective_range_hz": {
+                        "lower": 20003.90625,
+                        "upper": 24000
+                      },
+                      "bin_count": 342,
+                      "power": 0,
+                      "power_dbfs": -108.9198694163,
+                      "power_ratio": 5e-10,
+                      "coverage": "full"
+                    }
+                  ],
+                  "dominant_peaks": [
+                    {
+                      "bin_index": 9,
+                      "frequency_hz": 105.46875,
+                      "power": 0.0069186253,
+                      "power_dbfs": -21.5998018714
+                    },
+                    {
+                      "bin_index": 19,
+                      "frequency_hz": 222.65625,
+                      "power": 0.0025075609,
+                      "power_dbfs": -26.0074851171
+                    },
+                    {
+                      "bin_index": 38,
+                      "frequency_hz": 445.3125,
+                      "power": 0.0023996706,
+                      "power_dbfs": -26.1984836645
+                    },
+                    {
+                      "bin_index": 75,
+                      "frequency_hz": 878.90625,
+                      "power": 0.001103016,
+                      "power_dbfs": -29.5741818287
+                    },
+                    {
+                      "bin_index": 145,
+                      "frequency_hz": 1699.21875,
+                      "power": 0.0007803287,
+                      "power_dbfs": -31.077224071
+                    },
+                    {
+                      "bin_index": 273,
+                      "frequency_hz": 3199.21875,
+                      "power": 0.0002245939,
+                      "power_dbfs": -36.4860200195
+                    },
+                    {
+                      "bin_index": 99,
+                      "frequency_hz": 1160.15625,
+                      "power": 0,
+                      "power_dbfs": -129.6481646224
+                    },
+                    {
+                      "bin_index": 118,
+                      "frequency_hz": 1382.8125,
+                      "power": 0,
+                      "power_dbfs": -132.5395283933
+                    },
+                    {
+                      "bin_index": 294,
+                      "frequency_hz": 3445.3125,
+                      "power": 0,
+                      "power_dbfs": -132.6164978378
+                    },
+                    {
+                      "bin_index": 107,
+                      "frequency_hz": 1253.90625,
+                      "power": 0,
+                      "power_dbfs": -132.7623857355
+                    }
+                  ]
+                },
+                "spectral_features": {
+                  "centroid_hz": 362.9158277817,
+                  "bandwidth_hz": 502.6540528312,
+                  "rolloff_85_hz": 445.3125,
+                  "rolloff_95_hz": 1699.21875,
+                  "flatness": 7e-09,
+                  "flux": {
+                    "valid_transition_count": 1404,
+                    "undefined_transition_count": 0,
+                    "mean": 0.0067063933,
+                    "maximum": 0.0132931932,
+                    "maximum_frame": 190464
+                  }
+                },
+                "loudness_summary": {
+                  "integrated_lufs": -13.9701292899,
+                  "integrated_status": "measured",
+                  "total_block_count": 597,
+                  "maximum_momentary_lufs": -13.5582781566,
+                  "maximum_momentary_end_frame": 489600,
+                  "momentary_status": "measured",
+                  "momentary_measurement_count": 597,
+                  "maximum_short_term_lufs": -13.8288418613,
+                  "maximum_short_term_end_frame": 552000,
+                  "short_term_status": "measured",
+                  "short_term_measurement_count": 571
+                },
+                "true_peak_summary": {
+                  "true_peak": 0.4697907567,
+                  "true_peak_dbtp": -6.5619106474,
+                  "sample_peak": 0.4694824219,
+                  "sample_peak_dbfs": -6.5676132746,
+                  "true_peak_minus_sample_peak_db": 0.0057026272
+                }
+              },
+              "trial": 1
+            },
+            {
+              "args": [
+                "analyze",
+                "$TMP/functone-ai5c-uks4ea27/wav/synthetic-1m-stereo-48k-pcm16.wav",
+                "--spectral",
+                "--spectral-features",
+                "--loudness",
+                "--true-peak",
+                "--json"
+              ],
+              "exit_status": 0,
+              "wall_seconds": 0.441537466,
+              "user_cpu_seconds": 0.409441,
+              "system_cpu_seconds": 0.028775,
+              "peak_rss_kib": 40092,
+              "stdout_bytes": 17120,
+              "stdout_sha256": "29b5f86ae1b7d26413feec4df976d790b9d56b21c5db519ed163b96ff3278279",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "report": {
+                "status": "success",
+                "analysis_report_version": 1,
+                "diagnostics": [],
+                "source": {
+                  "kind": "wav",
+                  "sha256": "94330508308ca5254ddddcfd67e8c65c5b8cd6c14e5cd1882e22c10e73476aea",
+                  "sample_rate": 48000,
+                  "channel_count": 2,
+                  "encoding": "PCM16",
+                  "total_frames": 2880000
+                },
+                "time_domain_summary": {
+                  "sample_count": 5760000,
+                  "minimum_raw_q4_28": -123641856,
+                  "maximum_raw_q4_28": 126025728,
+                  "minimum": -0.4606018066,
+                  "maximum": 0.4694824219,
+                  "absolute_peak_raw_q4_28": 126025728,
+                  "peak": 0.4694824219,
+                  "peak_dbfs": -6.5676132746,
+                  "peak_frame": 94821,
+                  "peak_channel": 0,
+                  "rms": 0.1566012851,
+                  "rms_dbfs": -16.1040935659,
+                  "dc_offset": 2e-10,
+                  "crest_factor": 2.9979474402,
+                  "crest_factor_db": 9.5364802913,
+                  "full_scale_count": 0
+                },
+                "lr_correlation_coefficient": -6.5e-09,
+                "lr_rms_balance_db": 4.8620687745,
+                "spectral_summary": {
+                  "total_power": 0.0245273371,
+                  "total_power_dbfs": -16.1034959972,
+                  "bands": [
+                    {
+                      "id": "below_20hz",
+                      "nominal_lower_hz": 0,
+                      "nominal_upper_hz": 20,
+                      "effective_range_hz": {
+                        "lower": 0,
+                        "upper": 11.71875
+                      },
+                      "bin_count": 2,
+                      "power": 3.9e-09,
+                      "power_dbfs": -84.0345964769,
+                      "power_ratio": 1.61e-07,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "sub_bass",
+                      "nominal_lower_hz": 20,
+                      "nominal_upper_hz": 60,
+                      "effective_range_hz": {
+                        "lower": 23.4375,
+                        "upper": 58.59375
+                      },
+                      "bin_count": 4,
+                      "power": 1.669e-07,
+                      "power_dbfs": -67.7763327495,
+                      "power_ratio": 6.8032e-06,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "bass",
+                      "nominal_lower_hz": 60,
+                      "nominal_upper_hz": 250,
+                      "effective_range_hz": {
+                        "lower": 70.3125,
+                        "upper": 246.09375
+                      },
+                      "bin_count": 16,
+                      "power": 0.0166287383,
+                      "power_dbfs": -17.7914070086,
+                      "power_ratio": 0.6779675366,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "low_mid",
+                      "nominal_lower_hz": 250,
+                      "nominal_upper_hz": 500,
+                      "effective_range_hz": {
+                        "lower": 257.8125,
+                        "upper": 492.1875
+                      },
+                      "bin_count": 21,
+                      "power": 0.0047090885,
+                      "power_dbfs": -23.2706315058,
+                      "power_ratio": 0.1919934661,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "mid",
+                      "nominal_lower_hz": 500,
+                      "nominal_upper_hz": 2000,
+                      "effective_range_hz": {
+                        "lower": 503.90625,
+                        "upper": 1992.1875
+                      },
+                      "bin_count": 128,
+                      "power": 0.002850507,
+                      "power_dbfs": -25.450778842,
+                      "power_ratio": 0.1162175499,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "upper_mid",
+                      "nominal_lower_hz": 2000,
+                      "nominal_upper_hz": 4000,
+                      "effective_range_hz": {
+                        "lower": 2003.90625,
+                        "upper": 3996.09375
+                      },
+                      "bin_count": 171,
+                      "power": 0.0003388324,
+                      "power_dbfs": -34.7001504399,
+                      "power_ratio": 0.0138144804,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "presence",
+                      "nominal_lower_hz": 4000,
+                      "nominal_upper_hz": 6000,
+                      "effective_range_hz": {
+                        "lower": 4007.8125,
+                        "upper": 5988.28125
+                      },
+                      "bin_count": 170,
+                      "power": 0,
+                      "power_dbfs": -111.8433133452,
+                      "power_ratio": 3e-10,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "brilliance",
+                      "nominal_lower_hz": 6000,
+                      "nominal_upper_hz": 20000,
+                      "effective_range_hz": {
+                        "lower": 6000,
+                        "upper": 19992.1875
+                      },
+                      "bin_count": 1195,
+                      "power": 0,
+                      "power_dbfs": -103.4614212611,
+                      "power_ratio": 1.8e-09,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "above_20khz",
+                      "nominal_lower_hz": 20000,
+                      "nominal_upper_hz": null,
+                      "effective_range_hz": {
+                        "lower": 20003.90625,
+                        "upper": 24000
+                      },
+                      "bin_count": 342,
+                      "power": 0,
+                      "power_dbfs": -108.9198694163,
+                      "power_ratio": 5e-10,
+                      "coverage": "full"
+                    }
+                  ],
+                  "dominant_peaks": [
+                    {
+                      "bin_index": 9,
+                      "frequency_hz": 105.46875,
+                      "power": 0.0069186253,
+                      "power_dbfs": -21.5998018714
+                    },
+                    {
+                      "bin_index": 19,
+                      "frequency_hz": 222.65625,
+                      "power": 0.0025075609,
+                      "power_dbfs": -26.0074851171
+                    },
+                    {
+                      "bin_index": 38,
+                      "frequency_hz": 445.3125,
+                      "power": 0.0023996706,
+                      "power_dbfs": -26.1984836645
+                    },
+                    {
+                      "bin_index": 75,
+                      "frequency_hz": 878.90625,
+                      "power": 0.001103016,
+                      "power_dbfs": -29.5741818287
+                    },
+                    {
+                      "bin_index": 145,
+                      "frequency_hz": 1699.21875,
+                      "power": 0.0007803287,
+                      "power_dbfs": -31.077224071
+                    },
+                    {
+                      "bin_index": 273,
+                      "frequency_hz": 3199.21875,
+                      "power": 0.0002245939,
+                      "power_dbfs": -36.4860200195
+                    },
+                    {
+                      "bin_index": 99,
+                      "frequency_hz": 1160.15625,
+                      "power": 0,
+                      "power_dbfs": -129.6481646224
+                    },
+                    {
+                      "bin_index": 118,
+                      "frequency_hz": 1382.8125,
+                      "power": 0,
+                      "power_dbfs": -132.5395283933
+                    },
+                    {
+                      "bin_index": 294,
+                      "frequency_hz": 3445.3125,
+                      "power": 0,
+                      "power_dbfs": -132.6164978378
+                    },
+                    {
+                      "bin_index": 107,
+                      "frequency_hz": 1253.90625,
+                      "power": 0,
+                      "power_dbfs": -132.7623857355
+                    }
+                  ]
+                },
+                "spectral_features": {
+                  "centroid_hz": 362.9158277817,
+                  "bandwidth_hz": 502.6540528312,
+                  "rolloff_85_hz": 445.3125,
+                  "rolloff_95_hz": 1699.21875,
+                  "flatness": 7e-09,
+                  "flux": {
+                    "valid_transition_count": 1404,
+                    "undefined_transition_count": 0,
+                    "mean": 0.0067063933,
+                    "maximum": 0.0132931932,
+                    "maximum_frame": 190464
+                  }
+                },
+                "loudness_summary": {
+                  "integrated_lufs": -13.9701292899,
+                  "integrated_status": "measured",
+                  "total_block_count": 597,
+                  "maximum_momentary_lufs": -13.5582781566,
+                  "maximum_momentary_end_frame": 489600,
+                  "momentary_status": "measured",
+                  "momentary_measurement_count": 597,
+                  "maximum_short_term_lufs": -13.8288418613,
+                  "maximum_short_term_end_frame": 552000,
+                  "short_term_status": "measured",
+                  "short_term_measurement_count": 571
+                },
+                "true_peak_summary": {
+                  "true_peak": 0.4697907567,
+                  "true_peak_dbtp": -6.5619106474,
+                  "sample_peak": 0.4694824219,
+                  "sample_peak_dbfs": -6.5676132746,
+                  "true_peak_minus_sample_peak_db": 0.0057026272
+                }
+              },
+              "trial": 2
+            },
+            {
+              "args": [
+                "analyze",
+                "$TMP/functone-ai5c-uks4ea27/wav/synthetic-1m-stereo-48k-pcm16.wav",
+                "--spectral",
+                "--spectral-features",
+                "--loudness",
+                "--true-peak",
+                "--json"
+              ],
+              "exit_status": 0,
+              "wall_seconds": 0.441354591,
+              "user_cpu_seconds": 0.414406,
+              "system_cpu_seconds": 0.023835,
+              "peak_rss_kib": 40120,
+              "stdout_bytes": 17120,
+              "stdout_sha256": "29b5f86ae1b7d26413feec4df976d790b9d56b21c5db519ed163b96ff3278279",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "report": {
+                "status": "success",
+                "analysis_report_version": 1,
+                "diagnostics": [],
+                "source": {
+                  "kind": "wav",
+                  "sha256": "94330508308ca5254ddddcfd67e8c65c5b8cd6c14e5cd1882e22c10e73476aea",
+                  "sample_rate": 48000,
+                  "channel_count": 2,
+                  "encoding": "PCM16",
+                  "total_frames": 2880000
+                },
+                "time_domain_summary": {
+                  "sample_count": 5760000,
+                  "minimum_raw_q4_28": -123641856,
+                  "maximum_raw_q4_28": 126025728,
+                  "minimum": -0.4606018066,
+                  "maximum": 0.4694824219,
+                  "absolute_peak_raw_q4_28": 126025728,
+                  "peak": 0.4694824219,
+                  "peak_dbfs": -6.5676132746,
+                  "peak_frame": 94821,
+                  "peak_channel": 0,
+                  "rms": 0.1566012851,
+                  "rms_dbfs": -16.1040935659,
+                  "dc_offset": 2e-10,
+                  "crest_factor": 2.9979474402,
+                  "crest_factor_db": 9.5364802913,
+                  "full_scale_count": 0
+                },
+                "lr_correlation_coefficient": -6.5e-09,
+                "lr_rms_balance_db": 4.8620687745,
+                "spectral_summary": {
+                  "total_power": 0.0245273371,
+                  "total_power_dbfs": -16.1034959972,
+                  "bands": [
+                    {
+                      "id": "below_20hz",
+                      "nominal_lower_hz": 0,
+                      "nominal_upper_hz": 20,
+                      "effective_range_hz": {
+                        "lower": 0,
+                        "upper": 11.71875
+                      },
+                      "bin_count": 2,
+                      "power": 3.9e-09,
+                      "power_dbfs": -84.0345964769,
+                      "power_ratio": 1.61e-07,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "sub_bass",
+                      "nominal_lower_hz": 20,
+                      "nominal_upper_hz": 60,
+                      "effective_range_hz": {
+                        "lower": 23.4375,
+                        "upper": 58.59375
+                      },
+                      "bin_count": 4,
+                      "power": 1.669e-07,
+                      "power_dbfs": -67.7763327495,
+                      "power_ratio": 6.8032e-06,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "bass",
+                      "nominal_lower_hz": 60,
+                      "nominal_upper_hz": 250,
+                      "effective_range_hz": {
+                        "lower": 70.3125,
+                        "upper": 246.09375
+                      },
+                      "bin_count": 16,
+                      "power": 0.0166287383,
+                      "power_dbfs": -17.7914070086,
+                      "power_ratio": 0.6779675366,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "low_mid",
+                      "nominal_lower_hz": 250,
+                      "nominal_upper_hz": 500,
+                      "effective_range_hz": {
+                        "lower": 257.8125,
+                        "upper": 492.1875
+                      },
+                      "bin_count": 21,
+                      "power": 0.0047090885,
+                      "power_dbfs": -23.2706315058,
+                      "power_ratio": 0.1919934661,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "mid",
+                      "nominal_lower_hz": 500,
+                      "nominal_upper_hz": 2000,
+                      "effective_range_hz": {
+                        "lower": 503.90625,
+                        "upper": 1992.1875
+                      },
+                      "bin_count": 128,
+                      "power": 0.002850507,
+                      "power_dbfs": -25.450778842,
+                      "power_ratio": 0.1162175499,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "upper_mid",
+                      "nominal_lower_hz": 2000,
+                      "nominal_upper_hz": 4000,
+                      "effective_range_hz": {
+                        "lower": 2003.90625,
+                        "upper": 3996.09375
+                      },
+                      "bin_count": 171,
+                      "power": 0.0003388324,
+                      "power_dbfs": -34.7001504399,
+                      "power_ratio": 0.0138144804,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "presence",
+                      "nominal_lower_hz": 4000,
+                      "nominal_upper_hz": 6000,
+                      "effective_range_hz": {
+                        "lower": 4007.8125,
+                        "upper": 5988.28125
+                      },
+                      "bin_count": 170,
+                      "power": 0,
+                      "power_dbfs": -111.8433133452,
+                      "power_ratio": 3e-10,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "brilliance",
+                      "nominal_lower_hz": 6000,
+                      "nominal_upper_hz": 20000,
+                      "effective_range_hz": {
+                        "lower": 6000,
+                        "upper": 19992.1875
+                      },
+                      "bin_count": 1195,
+                      "power": 0,
+                      "power_dbfs": -103.4614212611,
+                      "power_ratio": 1.8e-09,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "above_20khz",
+                      "nominal_lower_hz": 20000,
+                      "nominal_upper_hz": null,
+                      "effective_range_hz": {
+                        "lower": 20003.90625,
+                        "upper": 24000
+                      },
+                      "bin_count": 342,
+                      "power": 0,
+                      "power_dbfs": -108.9198694163,
+                      "power_ratio": 5e-10,
+                      "coverage": "full"
+                    }
+                  ],
+                  "dominant_peaks": [
+                    {
+                      "bin_index": 9,
+                      "frequency_hz": 105.46875,
+                      "power": 0.0069186253,
+                      "power_dbfs": -21.5998018714
+                    },
+                    {
+                      "bin_index": 19,
+                      "frequency_hz": 222.65625,
+                      "power": 0.0025075609,
+                      "power_dbfs": -26.0074851171
+                    },
+                    {
+                      "bin_index": 38,
+                      "frequency_hz": 445.3125,
+                      "power": 0.0023996706,
+                      "power_dbfs": -26.1984836645
+                    },
+                    {
+                      "bin_index": 75,
+                      "frequency_hz": 878.90625,
+                      "power": 0.001103016,
+                      "power_dbfs": -29.5741818287
+                    },
+                    {
+                      "bin_index": 145,
+                      "frequency_hz": 1699.21875,
+                      "power": 0.0007803287,
+                      "power_dbfs": -31.077224071
+                    },
+                    {
+                      "bin_index": 273,
+                      "frequency_hz": 3199.21875,
+                      "power": 0.0002245939,
+                      "power_dbfs": -36.4860200195
+                    },
+                    {
+                      "bin_index": 99,
+                      "frequency_hz": 1160.15625,
+                      "power": 0,
+                      "power_dbfs": -129.6481646224
+                    },
+                    {
+                      "bin_index": 118,
+                      "frequency_hz": 1382.8125,
+                      "power": 0,
+                      "power_dbfs": -132.5395283933
+                    },
+                    {
+                      "bin_index": 294,
+                      "frequency_hz": 3445.3125,
+                      "power": 0,
+                      "power_dbfs": -132.6164978378
+                    },
+                    {
+                      "bin_index": 107,
+                      "frequency_hz": 1253.90625,
+                      "power": 0,
+                      "power_dbfs": -132.7623857355
+                    }
+                  ]
+                },
+                "spectral_features": {
+                  "centroid_hz": 362.9158277817,
+                  "bandwidth_hz": 502.6540528312,
+                  "rolloff_85_hz": 445.3125,
+                  "rolloff_95_hz": 1699.21875,
+                  "flatness": 7e-09,
+                  "flux": {
+                    "valid_transition_count": 1404,
+                    "undefined_transition_count": 0,
+                    "mean": 0.0067063933,
+                    "maximum": 0.0132931932,
+                    "maximum_frame": 190464
+                  }
+                },
+                "loudness_summary": {
+                  "integrated_lufs": -13.9701292899,
+                  "integrated_status": "measured",
+                  "total_block_count": 597,
+                  "maximum_momentary_lufs": -13.5582781566,
+                  "maximum_momentary_end_frame": 489600,
+                  "momentary_status": "measured",
+                  "momentary_measurement_count": 597,
+                  "maximum_short_term_lufs": -13.8288418613,
+                  "maximum_short_term_end_frame": 552000,
+                  "short_term_status": "measured",
+                  "short_term_measurement_count": 571
+                },
+                "true_peak_summary": {
+                  "true_peak": 0.4697907567,
+                  "true_peak_dbtp": -6.5619106474,
+                  "sample_peak": 0.4694824219,
+                  "sample_peak_dbfs": -6.5676132746,
+                  "true_peak_minus_sample_peak_db": 0.0057026272
+                }
+              },
+              "trial": 3
+            }
+          ],
+          "summary": {
+            "successful_runs": 3,
+            "wall_median_min_max": [
+              0.441537466,
+              0.441354591,
+              0.445801613
+            ],
+            "user_cpu_median_seconds": 0.414406,
+            "system_cpu_median_seconds": 0.025856,
+            "peak_rss_median_min_max_kib": [
+              40120,
+              40092,
+              40504
+            ],
+            "report_stdout_bytes_median": 17120
+          }
+        },
+        "composite_late_4s_range": {
+          "runs": [
+            {
+              "args": [
+                "analyze",
+                "$TMP/functone-ai5c-uks4ea27/wav/synthetic-1m-stereo-48k-pcm16.wav",
+                "--range",
+                "56s:60s",
+                "--spectral",
+                "--spectral-features",
+                "--loudness",
+                "--true-peak",
+                "--json"
+              ],
+              "exit_status": 0,
+              "wall_seconds": 0.069627964,
+              "user_cpu_seconds": 0.044695,
+              "system_cpu_seconds": 0.023774,
+              "peak_rss_kib": 40696,
+              "stdout_bytes": 17123,
+              "stdout_sha256": "ade53ee79a41adf5007a89c72a4c74b0125f921632a1df349d036084203d962e",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "report": {
+                "status": "success",
+                "analysis_report_version": 1,
+                "diagnostics": [],
+                "source": {
+                  "kind": "wav",
+                  "sha256": "94330508308ca5254ddddcfd67e8c65c5b8cd6c14e5cd1882e22c10e73476aea",
+                  "sample_rate": 48000,
+                  "channel_count": 2,
+                  "encoding": "PCM16",
+                  "total_frames": 2880000
+                },
+                "time_domain_summary": {
+                  "sample_count": 384000,
+                  "minimum_raw_q4_28": -123641856,
+                  "maximum_raw_q4_28": 126025728,
+                  "minimum": -0.4606018066,
+                  "maximum": 0.4694824219,
+                  "absolute_peak_raw_q4_28": 126025728,
+                  "peak": 0.4694824219,
+                  "peak_dbfs": -6.5676132746,
+                  "peak_frame": 2782821,
+                  "peak_channel": 0,
+                  "rms": 0.1566012851,
+                  "rms_dbfs": -16.1040935659,
+                  "dc_offset": 2e-10,
+                  "crest_factor": 2.9979474402,
+                  "crest_factor_db": 9.5364802913,
+                  "full_scale_count": 0
+                },
+                "lr_correlation_coefficient": -6.5e-09,
+                "lr_rms_balance_db": 4.8620687745,
+                "spectral_summary": {
+                  "total_power": 0.0245956583,
+                  "total_power_dbfs": -16.0914154932,
+                  "bands": [
+                    {
+                      "id": "below_20hz",
+                      "nominal_lower_hz": 0,
+                      "nominal_upper_hz": 20,
+                      "effective_range_hz": {
+                        "lower": 0,
+                        "upper": 11.71875
+                      },
+                      "bin_count": 2,
+                      "power": 4e-09,
+                      "power_dbfs": -83.980307591,
+                      "power_ratio": 1.626e-07,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "sub_bass",
+                      "nominal_lower_hz": 20,
+                      "nominal_upper_hz": 60,
+                      "effective_range_hz": {
+                        "lower": 23.4375,
+                        "upper": 58.59375
+                      },
+                      "bin_count": 4,
+                      "power": 1.681e-07,
+                      "power_dbfs": -67.7432964037,
+                      "power_ratio": 6.8362e-06,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "bass",
+                      "nominal_lower_hz": 60,
+                      "nominal_upper_hz": 250,
+                      "effective_range_hz": {
+                        "lower": 70.3125,
+                        "upper": 246.09375
+                      },
+                      "bin_count": 16,
+                      "power": 0.0166763144,
+                      "power_dbfs": -17.7789992663,
+                      "power_ratio": 0.678018623,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "low_mid",
+                      "nominal_lower_hz": 250,
+                      "nominal_upper_hz": 500,
+                      "effective_range_hz": {
+                        "lower": 257.8125,
+                        "upper": 492.1875
+                      },
+                      "bin_count": 21,
+                      "power": 0.0047430718,
+                      "power_dbfs": -23.2394030537,
+                      "power_ratio": 0.1928418299,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "mid",
+                      "nominal_lower_hz": 500,
+                      "nominal_upper_hz": 2000,
+                      "effective_range_hz": {
+                        "lower": 503.90625,
+                        "upper": 1992.1875
+                      },
+                      "bin_count": 128,
+                      "power": 0.0028409279,
+                      "power_dbfs": -25.4653978895,
+                      "power_ratio": 0.1155052596,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "upper_mid",
+                      "nominal_lower_hz": 2000,
+                      "nominal_upper_hz": 4000,
+                      "effective_range_hz": {
+                        "lower": 2003.90625,
+                        "upper": 3996.09375
+                      },
+                      "bin_count": 171,
+                      "power": 0.0003351721,
+                      "power_dbfs": -34.7473217269,
+                      "power_ratio": 0.0136272862,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "presence",
+                      "nominal_lower_hz": 4000,
+                      "nominal_upper_hz": 6000,
+                      "effective_range_hz": {
+                        "lower": 4007.8125,
+                        "upper": 5988.28125
+                      },
+                      "bin_count": 170,
+                      "power": 0,
+                      "power_dbfs": -111.8380471167,
+                      "power_ratio": 3e-10,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "brilliance",
+                      "nominal_lower_hz": 6000,
+                      "nominal_upper_hz": 20000,
+                      "effective_range_hz": {
+                        "lower": 6000,
+                        "upper": 19992.1875
+                      },
+                      "bin_count": 1195,
+                      "power": 0,
+                      "power_dbfs": -103.4629486622,
+                      "power_ratio": 1.8e-09,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "above_20khz",
+                      "nominal_lower_hz": 20000,
+                      "nominal_upper_hz": null,
+                      "effective_range_hz": {
+                        "lower": 20003.90625,
+                        "upper": 24000
+                      },
+                      "bin_count": 342,
+                      "power": 0,
+                      "power_dbfs": -108.9243901861,
+                      "power_ratio": 5e-10,
+                      "coverage": "full"
+                    }
+                  ],
+                  "dominant_peaks": [
+                    {
+                      "bin_index": 9,
+                      "frequency_hz": 105.46875,
+                      "power": 0.0069685123,
+                      "power_dbfs": -21.5685992684
+                    },
+                    {
+                      "bin_index": 19,
+                      "frequency_hz": 222.65625,
+                      "power": 0.002480515,
+                      "power_dbfs": -26.0545814835
+                    },
+                    {
+                      "bin_index": 38,
+                      "frequency_hz": 445.3125,
+                      "power": 0.0024169784,
+                      "power_dbfs": -26.1672723148
+                    },
+                    {
+                      "bin_index": 75,
+                      "frequency_hz": 878.90625,
+                      "power": 0.0010911212,
+                      "power_dbfs": -29.6212701729
+                    },
+                    {
+                      "bin_index": 145,
+                      "frequency_hz": 1699.21875,
+                      "power": 0.0007859532,
+                      "power_dbfs": -31.0460328664
+                    },
+                    {
+                      "bin_index": 273,
+                      "frequency_hz": 3199.21875,
+                      "power": 0.0002221719,
+                      "power_dbfs": -36.533108077
+                    },
+                    {
+                      "bin_index": 167,
+                      "frequency_hz": 1957.03125,
+                      "power": 0,
+                      "power_dbfs": -131.0964755123
+                    },
+                    {
+                      "bin_index": 254,
+                      "frequency_hz": 2976.5625,
+                      "power": 0,
+                      "power_dbfs": -131.9683248487
+                    },
+                    {
+                      "bin_index": 169,
+                      "frequency_hz": 1980.46875,
+                      "power": 0,
+                      "power_dbfs": -132.3509471376
+                    },
+                    {
+                      "bin_index": 118,
+                      "frequency_hz": 1382.8125,
+                      "power": 0,
+                      "power_dbfs": -132.5636769347
+                    }
+                  ]
+                },
+                "spectral_features": {
+                  "centroid_hz": 361.9985478667,
+                  "bandwidth_hz": 501.3886149716,
+                  "rolloff_85_hz": 445.3125,
+                  "rolloff_95_hz": 1699.21875,
+                  "flatness": 7e-09,
+                  "flux": {
+                    "valid_transition_count": 91,
+                    "undefined_transition_count": 0,
+                    "mean": 0.0066121514,
+                    "maximum": 0.013262857,
+                    "maximum_frame": 2692096
+                  }
+                },
+                "loudness_summary": {
+                  "integrated_lufs": -13.9326836045,
+                  "integrated_status": "measured",
+                  "total_block_count": 37,
+                  "maximum_momentary_lufs": -13.5582781567,
+                  "maximum_momentary_end_frame": 2793600,
+                  "momentary_status": "measured",
+                  "momentary_measurement_count": 37,
+                  "maximum_short_term_lufs": -13.8288418613,
+                  "maximum_short_term_end_frame": 2856000,
+                  "short_term_status": "measured",
+                  "short_term_measurement_count": 11
+                },
+                "true_peak_summary": {
+                  "true_peak": 0.4697907567,
+                  "true_peak_dbtp": -6.5619106474,
+                  "sample_peak": 0.4694824219,
+                  "sample_peak_dbfs": -6.5676132746,
+                  "true_peak_minus_sample_peak_db": 0.0057026272
+                }
+              },
+              "trial": "warmup"
+            },
+            {
+              "args": [
+                "analyze",
+                "$TMP/functone-ai5c-uks4ea27/wav/synthetic-1m-stereo-48k-pcm16.wav",
+                "--range",
+                "56s:60s",
+                "--spectral",
+                "--spectral-features",
+                "--loudness",
+                "--true-peak",
+                "--json"
+              ],
+              "exit_status": 0,
+              "wall_seconds": 0.072722588,
+              "user_cpu_seconds": 0.042661,
+              "system_cpu_seconds": 0.028801,
+              "peak_rss_kib": 40504,
+              "stdout_bytes": 17123,
+              "stdout_sha256": "ade53ee79a41adf5007a89c72a4c74b0125f921632a1df349d036084203d962e",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "report": {
+                "status": "success",
+                "analysis_report_version": 1,
+                "diagnostics": [],
+                "source": {
+                  "kind": "wav",
+                  "sha256": "94330508308ca5254ddddcfd67e8c65c5b8cd6c14e5cd1882e22c10e73476aea",
+                  "sample_rate": 48000,
+                  "channel_count": 2,
+                  "encoding": "PCM16",
+                  "total_frames": 2880000
+                },
+                "time_domain_summary": {
+                  "sample_count": 384000,
+                  "minimum_raw_q4_28": -123641856,
+                  "maximum_raw_q4_28": 126025728,
+                  "minimum": -0.4606018066,
+                  "maximum": 0.4694824219,
+                  "absolute_peak_raw_q4_28": 126025728,
+                  "peak": 0.4694824219,
+                  "peak_dbfs": -6.5676132746,
+                  "peak_frame": 2782821,
+                  "peak_channel": 0,
+                  "rms": 0.1566012851,
+                  "rms_dbfs": -16.1040935659,
+                  "dc_offset": 2e-10,
+                  "crest_factor": 2.9979474402,
+                  "crest_factor_db": 9.5364802913,
+                  "full_scale_count": 0
+                },
+                "lr_correlation_coefficient": -6.5e-09,
+                "lr_rms_balance_db": 4.8620687745,
+                "spectral_summary": {
+                  "total_power": 0.0245956583,
+                  "total_power_dbfs": -16.0914154932,
+                  "bands": [
+                    {
+                      "id": "below_20hz",
+                      "nominal_lower_hz": 0,
+                      "nominal_upper_hz": 20,
+                      "effective_range_hz": {
+                        "lower": 0,
+                        "upper": 11.71875
+                      },
+                      "bin_count": 2,
+                      "power": 4e-09,
+                      "power_dbfs": -83.980307591,
+                      "power_ratio": 1.626e-07,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "sub_bass",
+                      "nominal_lower_hz": 20,
+                      "nominal_upper_hz": 60,
+                      "effective_range_hz": {
+                        "lower": 23.4375,
+                        "upper": 58.59375
+                      },
+                      "bin_count": 4,
+                      "power": 1.681e-07,
+                      "power_dbfs": -67.7432964037,
+                      "power_ratio": 6.8362e-06,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "bass",
+                      "nominal_lower_hz": 60,
+                      "nominal_upper_hz": 250,
+                      "effective_range_hz": {
+                        "lower": 70.3125,
+                        "upper": 246.09375
+                      },
+                      "bin_count": 16,
+                      "power": 0.0166763144,
+                      "power_dbfs": -17.7789992663,
+                      "power_ratio": 0.678018623,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "low_mid",
+                      "nominal_lower_hz": 250,
+                      "nominal_upper_hz": 500,
+                      "effective_range_hz": {
+                        "lower": 257.8125,
+                        "upper": 492.1875
+                      },
+                      "bin_count": 21,
+                      "power": 0.0047430718,
+                      "power_dbfs": -23.2394030537,
+                      "power_ratio": 0.1928418299,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "mid",
+                      "nominal_lower_hz": 500,
+                      "nominal_upper_hz": 2000,
+                      "effective_range_hz": {
+                        "lower": 503.90625,
+                        "upper": 1992.1875
+                      },
+                      "bin_count": 128,
+                      "power": 0.0028409279,
+                      "power_dbfs": -25.4653978895,
+                      "power_ratio": 0.1155052596,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "upper_mid",
+                      "nominal_lower_hz": 2000,
+                      "nominal_upper_hz": 4000,
+                      "effective_range_hz": {
+                        "lower": 2003.90625,
+                        "upper": 3996.09375
+                      },
+                      "bin_count": 171,
+                      "power": 0.0003351721,
+                      "power_dbfs": -34.7473217269,
+                      "power_ratio": 0.0136272862,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "presence",
+                      "nominal_lower_hz": 4000,
+                      "nominal_upper_hz": 6000,
+                      "effective_range_hz": {
+                        "lower": 4007.8125,
+                        "upper": 5988.28125
+                      },
+                      "bin_count": 170,
+                      "power": 0,
+                      "power_dbfs": -111.8380471167,
+                      "power_ratio": 3e-10,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "brilliance",
+                      "nominal_lower_hz": 6000,
+                      "nominal_upper_hz": 20000,
+                      "effective_range_hz": {
+                        "lower": 6000,
+                        "upper": 19992.1875
+                      },
+                      "bin_count": 1195,
+                      "power": 0,
+                      "power_dbfs": -103.4629486622,
+                      "power_ratio": 1.8e-09,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "above_20khz",
+                      "nominal_lower_hz": 20000,
+                      "nominal_upper_hz": null,
+                      "effective_range_hz": {
+                        "lower": 20003.90625,
+                        "upper": 24000
+                      },
+                      "bin_count": 342,
+                      "power": 0,
+                      "power_dbfs": -108.9243901861,
+                      "power_ratio": 5e-10,
+                      "coverage": "full"
+                    }
+                  ],
+                  "dominant_peaks": [
+                    {
+                      "bin_index": 9,
+                      "frequency_hz": 105.46875,
+                      "power": 0.0069685123,
+                      "power_dbfs": -21.5685992684
+                    },
+                    {
+                      "bin_index": 19,
+                      "frequency_hz": 222.65625,
+                      "power": 0.002480515,
+                      "power_dbfs": -26.0545814835
+                    },
+                    {
+                      "bin_index": 38,
+                      "frequency_hz": 445.3125,
+                      "power": 0.0024169784,
+                      "power_dbfs": -26.1672723148
+                    },
+                    {
+                      "bin_index": 75,
+                      "frequency_hz": 878.90625,
+                      "power": 0.0010911212,
+                      "power_dbfs": -29.6212701729
+                    },
+                    {
+                      "bin_index": 145,
+                      "frequency_hz": 1699.21875,
+                      "power": 0.0007859532,
+                      "power_dbfs": -31.0460328664
+                    },
+                    {
+                      "bin_index": 273,
+                      "frequency_hz": 3199.21875,
+                      "power": 0.0002221719,
+                      "power_dbfs": -36.533108077
+                    },
+                    {
+                      "bin_index": 167,
+                      "frequency_hz": 1957.03125,
+                      "power": 0,
+                      "power_dbfs": -131.0964755123
+                    },
+                    {
+                      "bin_index": 254,
+                      "frequency_hz": 2976.5625,
+                      "power": 0,
+                      "power_dbfs": -131.9683248487
+                    },
+                    {
+                      "bin_index": 169,
+                      "frequency_hz": 1980.46875,
+                      "power": 0,
+                      "power_dbfs": -132.3509471376
+                    },
+                    {
+                      "bin_index": 118,
+                      "frequency_hz": 1382.8125,
+                      "power": 0,
+                      "power_dbfs": -132.5636769347
+                    }
+                  ]
+                },
+                "spectral_features": {
+                  "centroid_hz": 361.9985478667,
+                  "bandwidth_hz": 501.3886149716,
+                  "rolloff_85_hz": 445.3125,
+                  "rolloff_95_hz": 1699.21875,
+                  "flatness": 7e-09,
+                  "flux": {
+                    "valid_transition_count": 91,
+                    "undefined_transition_count": 0,
+                    "mean": 0.0066121514,
+                    "maximum": 0.013262857,
+                    "maximum_frame": 2692096
+                  }
+                },
+                "loudness_summary": {
+                  "integrated_lufs": -13.9326836045,
+                  "integrated_status": "measured",
+                  "total_block_count": 37,
+                  "maximum_momentary_lufs": -13.5582781567,
+                  "maximum_momentary_end_frame": 2793600,
+                  "momentary_status": "measured",
+                  "momentary_measurement_count": 37,
+                  "maximum_short_term_lufs": -13.8288418613,
+                  "maximum_short_term_end_frame": 2856000,
+                  "short_term_status": "measured",
+                  "short_term_measurement_count": 11
+                },
+                "true_peak_summary": {
+                  "true_peak": 0.4697907567,
+                  "true_peak_dbtp": -6.5619106474,
+                  "sample_peak": 0.4694824219,
+                  "sample_peak_dbfs": -6.5676132746,
+                  "true_peak_minus_sample_peak_db": 0.0057026272
+                }
+              },
+              "trial": 1
+            },
+            {
+              "args": [
+                "analyze",
+                "$TMP/functone-ai5c-uks4ea27/wav/synthetic-1m-stereo-48k-pcm16.wav",
+                "--range",
+                "56s:60s",
+                "--spectral",
+                "--spectral-features",
+                "--loudness",
+                "--true-peak",
+                "--json"
+              ],
+              "exit_status": 0,
+              "wall_seconds": 0.072683408,
+              "user_cpu_seconds": 0.039659,
+              "system_cpu_seconds": 0.031678,
+              "peak_rss_kib": 40264,
+              "stdout_bytes": 17123,
+              "stdout_sha256": "ade53ee79a41adf5007a89c72a4c74b0125f921632a1df349d036084203d962e",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "report": {
+                "status": "success",
+                "analysis_report_version": 1,
+                "diagnostics": [],
+                "source": {
+                  "kind": "wav",
+                  "sha256": "94330508308ca5254ddddcfd67e8c65c5b8cd6c14e5cd1882e22c10e73476aea",
+                  "sample_rate": 48000,
+                  "channel_count": 2,
+                  "encoding": "PCM16",
+                  "total_frames": 2880000
+                },
+                "time_domain_summary": {
+                  "sample_count": 384000,
+                  "minimum_raw_q4_28": -123641856,
+                  "maximum_raw_q4_28": 126025728,
+                  "minimum": -0.4606018066,
+                  "maximum": 0.4694824219,
+                  "absolute_peak_raw_q4_28": 126025728,
+                  "peak": 0.4694824219,
+                  "peak_dbfs": -6.5676132746,
+                  "peak_frame": 2782821,
+                  "peak_channel": 0,
+                  "rms": 0.1566012851,
+                  "rms_dbfs": -16.1040935659,
+                  "dc_offset": 2e-10,
+                  "crest_factor": 2.9979474402,
+                  "crest_factor_db": 9.5364802913,
+                  "full_scale_count": 0
+                },
+                "lr_correlation_coefficient": -6.5e-09,
+                "lr_rms_balance_db": 4.8620687745,
+                "spectral_summary": {
+                  "total_power": 0.0245956583,
+                  "total_power_dbfs": -16.0914154932,
+                  "bands": [
+                    {
+                      "id": "below_20hz",
+                      "nominal_lower_hz": 0,
+                      "nominal_upper_hz": 20,
+                      "effective_range_hz": {
+                        "lower": 0,
+                        "upper": 11.71875
+                      },
+                      "bin_count": 2,
+                      "power": 4e-09,
+                      "power_dbfs": -83.980307591,
+                      "power_ratio": 1.626e-07,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "sub_bass",
+                      "nominal_lower_hz": 20,
+                      "nominal_upper_hz": 60,
+                      "effective_range_hz": {
+                        "lower": 23.4375,
+                        "upper": 58.59375
+                      },
+                      "bin_count": 4,
+                      "power": 1.681e-07,
+                      "power_dbfs": -67.7432964037,
+                      "power_ratio": 6.8362e-06,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "bass",
+                      "nominal_lower_hz": 60,
+                      "nominal_upper_hz": 250,
+                      "effective_range_hz": {
+                        "lower": 70.3125,
+                        "upper": 246.09375
+                      },
+                      "bin_count": 16,
+                      "power": 0.0166763144,
+                      "power_dbfs": -17.7789992663,
+                      "power_ratio": 0.678018623,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "low_mid",
+                      "nominal_lower_hz": 250,
+                      "nominal_upper_hz": 500,
+                      "effective_range_hz": {
+                        "lower": 257.8125,
+                        "upper": 492.1875
+                      },
+                      "bin_count": 21,
+                      "power": 0.0047430718,
+                      "power_dbfs": -23.2394030537,
+                      "power_ratio": 0.1928418299,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "mid",
+                      "nominal_lower_hz": 500,
+                      "nominal_upper_hz": 2000,
+                      "effective_range_hz": {
+                        "lower": 503.90625,
+                        "upper": 1992.1875
+                      },
+                      "bin_count": 128,
+                      "power": 0.0028409279,
+                      "power_dbfs": -25.4653978895,
+                      "power_ratio": 0.1155052596,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "upper_mid",
+                      "nominal_lower_hz": 2000,
+                      "nominal_upper_hz": 4000,
+                      "effective_range_hz": {
+                        "lower": 2003.90625,
+                        "upper": 3996.09375
+                      },
+                      "bin_count": 171,
+                      "power": 0.0003351721,
+                      "power_dbfs": -34.7473217269,
+                      "power_ratio": 0.0136272862,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "presence",
+                      "nominal_lower_hz": 4000,
+                      "nominal_upper_hz": 6000,
+                      "effective_range_hz": {
+                        "lower": 4007.8125,
+                        "upper": 5988.28125
+                      },
+                      "bin_count": 170,
+                      "power": 0,
+                      "power_dbfs": -111.8380471167,
+                      "power_ratio": 3e-10,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "brilliance",
+                      "nominal_lower_hz": 6000,
+                      "nominal_upper_hz": 20000,
+                      "effective_range_hz": {
+                        "lower": 6000,
+                        "upper": 19992.1875
+                      },
+                      "bin_count": 1195,
+                      "power": 0,
+                      "power_dbfs": -103.4629486622,
+                      "power_ratio": 1.8e-09,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "above_20khz",
+                      "nominal_lower_hz": 20000,
+                      "nominal_upper_hz": null,
+                      "effective_range_hz": {
+                        "lower": 20003.90625,
+                        "upper": 24000
+                      },
+                      "bin_count": 342,
+                      "power": 0,
+                      "power_dbfs": -108.9243901861,
+                      "power_ratio": 5e-10,
+                      "coverage": "full"
+                    }
+                  ],
+                  "dominant_peaks": [
+                    {
+                      "bin_index": 9,
+                      "frequency_hz": 105.46875,
+                      "power": 0.0069685123,
+                      "power_dbfs": -21.5685992684
+                    },
+                    {
+                      "bin_index": 19,
+                      "frequency_hz": 222.65625,
+                      "power": 0.002480515,
+                      "power_dbfs": -26.0545814835
+                    },
+                    {
+                      "bin_index": 38,
+                      "frequency_hz": 445.3125,
+                      "power": 0.0024169784,
+                      "power_dbfs": -26.1672723148
+                    },
+                    {
+                      "bin_index": 75,
+                      "frequency_hz": 878.90625,
+                      "power": 0.0010911212,
+                      "power_dbfs": -29.6212701729
+                    },
+                    {
+                      "bin_index": 145,
+                      "frequency_hz": 1699.21875,
+                      "power": 0.0007859532,
+                      "power_dbfs": -31.0460328664
+                    },
+                    {
+                      "bin_index": 273,
+                      "frequency_hz": 3199.21875,
+                      "power": 0.0002221719,
+                      "power_dbfs": -36.533108077
+                    },
+                    {
+                      "bin_index": 167,
+                      "frequency_hz": 1957.03125,
+                      "power": 0,
+                      "power_dbfs": -131.0964755123
+                    },
+                    {
+                      "bin_index": 254,
+                      "frequency_hz": 2976.5625,
+                      "power": 0,
+                      "power_dbfs": -131.9683248487
+                    },
+                    {
+                      "bin_index": 169,
+                      "frequency_hz": 1980.46875,
+                      "power": 0,
+                      "power_dbfs": -132.3509471376
+                    },
+                    {
+                      "bin_index": 118,
+                      "frequency_hz": 1382.8125,
+                      "power": 0,
+                      "power_dbfs": -132.5636769347
+                    }
+                  ]
+                },
+                "spectral_features": {
+                  "centroid_hz": 361.9985478667,
+                  "bandwidth_hz": 501.3886149716,
+                  "rolloff_85_hz": 445.3125,
+                  "rolloff_95_hz": 1699.21875,
+                  "flatness": 7e-09,
+                  "flux": {
+                    "valid_transition_count": 91,
+                    "undefined_transition_count": 0,
+                    "mean": 0.0066121514,
+                    "maximum": 0.013262857,
+                    "maximum_frame": 2692096
+                  }
+                },
+                "loudness_summary": {
+                  "integrated_lufs": -13.9326836045,
+                  "integrated_status": "measured",
+                  "total_block_count": 37,
+                  "maximum_momentary_lufs": -13.5582781567,
+                  "maximum_momentary_end_frame": 2793600,
+                  "momentary_status": "measured",
+                  "momentary_measurement_count": 37,
+                  "maximum_short_term_lufs": -13.8288418613,
+                  "maximum_short_term_end_frame": 2856000,
+                  "short_term_status": "measured",
+                  "short_term_measurement_count": 11
+                },
+                "true_peak_summary": {
+                  "true_peak": 0.4697907567,
+                  "true_peak_dbtp": -6.5619106474,
+                  "sample_peak": 0.4694824219,
+                  "sample_peak_dbfs": -6.5676132746,
+                  "true_peak_minus_sample_peak_db": 0.0057026272
+                }
+              },
+              "trial": 2
+            },
+            {
+              "args": [
+                "analyze",
+                "$TMP/functone-ai5c-uks4ea27/wav/synthetic-1m-stereo-48k-pcm16.wav",
+                "--range",
+                "56s:60s",
+                "--spectral",
+                "--spectral-features",
+                "--loudness",
+                "--true-peak",
+                "--json"
+              ],
+              "exit_status": 0,
+              "wall_seconds": 0.083363727,
+              "user_cpu_seconds": 0.045764,
+              "system_cpu_seconds": 0.035829,
+              "peak_rss_kib": 40504,
+              "stdout_bytes": 17123,
+              "stdout_sha256": "ade53ee79a41adf5007a89c72a4c74b0125f921632a1df349d036084203d962e",
+              "stderr_bytes": 0,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "report": {
+                "status": "success",
+                "analysis_report_version": 1,
+                "diagnostics": [],
+                "source": {
+                  "kind": "wav",
+                  "sha256": "94330508308ca5254ddddcfd67e8c65c5b8cd6c14e5cd1882e22c10e73476aea",
+                  "sample_rate": 48000,
+                  "channel_count": 2,
+                  "encoding": "PCM16",
+                  "total_frames": 2880000
+                },
+                "time_domain_summary": {
+                  "sample_count": 384000,
+                  "minimum_raw_q4_28": -123641856,
+                  "maximum_raw_q4_28": 126025728,
+                  "minimum": -0.4606018066,
+                  "maximum": 0.4694824219,
+                  "absolute_peak_raw_q4_28": 126025728,
+                  "peak": 0.4694824219,
+                  "peak_dbfs": -6.5676132746,
+                  "peak_frame": 2782821,
+                  "peak_channel": 0,
+                  "rms": 0.1566012851,
+                  "rms_dbfs": -16.1040935659,
+                  "dc_offset": 2e-10,
+                  "crest_factor": 2.9979474402,
+                  "crest_factor_db": 9.5364802913,
+                  "full_scale_count": 0
+                },
+                "lr_correlation_coefficient": -6.5e-09,
+                "lr_rms_balance_db": 4.8620687745,
+                "spectral_summary": {
+                  "total_power": 0.0245956583,
+                  "total_power_dbfs": -16.0914154932,
+                  "bands": [
+                    {
+                      "id": "below_20hz",
+                      "nominal_lower_hz": 0,
+                      "nominal_upper_hz": 20,
+                      "effective_range_hz": {
+                        "lower": 0,
+                        "upper": 11.71875
+                      },
+                      "bin_count": 2,
+                      "power": 4e-09,
+                      "power_dbfs": -83.980307591,
+                      "power_ratio": 1.626e-07,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "sub_bass",
+                      "nominal_lower_hz": 20,
+                      "nominal_upper_hz": 60,
+                      "effective_range_hz": {
+                        "lower": 23.4375,
+                        "upper": 58.59375
+                      },
+                      "bin_count": 4,
+                      "power": 1.681e-07,
+                      "power_dbfs": -67.7432964037,
+                      "power_ratio": 6.8362e-06,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "bass",
+                      "nominal_lower_hz": 60,
+                      "nominal_upper_hz": 250,
+                      "effective_range_hz": {
+                        "lower": 70.3125,
+                        "upper": 246.09375
+                      },
+                      "bin_count": 16,
+                      "power": 0.0166763144,
+                      "power_dbfs": -17.7789992663,
+                      "power_ratio": 0.678018623,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "low_mid",
+                      "nominal_lower_hz": 250,
+                      "nominal_upper_hz": 500,
+                      "effective_range_hz": {
+                        "lower": 257.8125,
+                        "upper": 492.1875
+                      },
+                      "bin_count": 21,
+                      "power": 0.0047430718,
+                      "power_dbfs": -23.2394030537,
+                      "power_ratio": 0.1928418299,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "mid",
+                      "nominal_lower_hz": 500,
+                      "nominal_upper_hz": 2000,
+                      "effective_range_hz": {
+                        "lower": 503.90625,
+                        "upper": 1992.1875
+                      },
+                      "bin_count": 128,
+                      "power": 0.0028409279,
+                      "power_dbfs": -25.4653978895,
+                      "power_ratio": 0.1155052596,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "upper_mid",
+                      "nominal_lower_hz": 2000,
+                      "nominal_upper_hz": 4000,
+                      "effective_range_hz": {
+                        "lower": 2003.90625,
+                        "upper": 3996.09375
+                      },
+                      "bin_count": 171,
+                      "power": 0.0003351721,
+                      "power_dbfs": -34.7473217269,
+                      "power_ratio": 0.0136272862,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "presence",
+                      "nominal_lower_hz": 4000,
+                      "nominal_upper_hz": 6000,
+                      "effective_range_hz": {
+                        "lower": 4007.8125,
+                        "upper": 5988.28125
+                      },
+                      "bin_count": 170,
+                      "power": 0,
+                      "power_dbfs": -111.8380471167,
+                      "power_ratio": 3e-10,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "brilliance",
+                      "nominal_lower_hz": 6000,
+                      "nominal_upper_hz": 20000,
+                      "effective_range_hz": {
+                        "lower": 6000,
+                        "upper": 19992.1875
+                      },
+                      "bin_count": 1195,
+                      "power": 0,
+                      "power_dbfs": -103.4629486622,
+                      "power_ratio": 1.8e-09,
+                      "coverage": "full"
+                    },
+                    {
+                      "id": "above_20khz",
+                      "nominal_lower_hz": 20000,
+                      "nominal_upper_hz": null,
+                      "effective_range_hz": {
+                        "lower": 20003.90625,
+                        "upper": 24000
+                      },
+                      "bin_count": 342,
+                      "power": 0,
+                      "power_dbfs": -108.9243901861,
+                      "power_ratio": 5e-10,
+                      "coverage": "full"
+                    }
+                  ],
+                  "dominant_peaks": [
+                    {
+                      "bin_index": 9,
+                      "frequency_hz": 105.46875,
+                      "power": 0.0069685123,
+                      "power_dbfs": -21.5685992684
+                    },
+                    {
+                      "bin_index": 19,
+                      "frequency_hz": 222.65625,
+                      "power": 0.002480515,
+                      "power_dbfs": -26.0545814835
+                    },
+                    {
+                      "bin_index": 38,
+                      "frequency_hz": 445.3125,
+                      "power": 0.0024169784,
+                      "power_dbfs": -26.1672723148
+                    },
+                    {
+                      "bin_index": 75,
+                      "frequency_hz": 878.90625,
+                      "power": 0.0010911212,
+                      "power_dbfs": -29.6212701729
+                    },
+                    {
+                      "bin_index": 145,
+                      "frequency_hz": 1699.21875,
+                      "power": 0.0007859532,
+                      "power_dbfs": -31.0460328664
+                    },
+                    {
+                      "bin_index": 273,
+                      "frequency_hz": 3199.21875,
+                      "power": 0.0002221719,
+                      "power_dbfs": -36.533108077
+                    },
+                    {
+                      "bin_index": 167,
+                      "frequency_hz": 1957.03125,
+                      "power": 0,
+                      "power_dbfs": -131.0964755123
+                    },
+                    {
+                      "bin_index": 254,
+                      "frequency_hz": 2976.5625,
+                      "power": 0,
+                      "power_dbfs": -131.9683248487
+                    },
+                    {
+                      "bin_index": 169,
+                      "frequency_hz": 1980.46875,
+                      "power": 0,
+                      "power_dbfs": -132.3509471376
+                    },
+                    {
+                      "bin_index": 118,
+                      "frequency_hz": 1382.8125,
+                      "power": 0,
+                      "power_dbfs": -132.5636769347
+                    }
+                  ]
+                },
+                "spectral_features": {
+                  "centroid_hz": 361.9985478667,
+                  "bandwidth_hz": 501.3886149716,
+                  "rolloff_85_hz": 445.3125,
+                  "rolloff_95_hz": 1699.21875,
+                  "flatness": 7e-09,
+                  "flux": {
+                    "valid_transition_count": 91,
+                    "undefined_transition_count": 0,
+                    "mean": 0.0066121514,
+                    "maximum": 0.013262857,
+                    "maximum_frame": 2692096
+                  }
+                },
+                "loudness_summary": {
+                  "integrated_lufs": -13.9326836045,
+                  "integrated_status": "measured",
+                  "total_block_count": 37,
+                  "maximum_momentary_lufs": -13.5582781567,
+                  "maximum_momentary_end_frame": 2793600,
+                  "momentary_status": "measured",
+                  "momentary_measurement_count": 37,
+                  "maximum_short_term_lufs": -13.8288418613,
+                  "maximum_short_term_end_frame": 2856000,
+                  "short_term_status": "measured",
+                  "short_term_measurement_count": 11
+                },
+                "true_peak_summary": {
+                  "true_peak": 0.4697907567,
+                  "true_peak_dbtp": -6.5619106474,
+                  "sample_peak": 0.4694824219,
+                  "sample_peak_dbfs": -6.5676132746,
+                  "true_peak_minus_sample_peak_db": 0.0057026272
+                }
+              },
+              "trial": 3
+            }
+          ],
+          "summary": {
+            "successful_runs": 3,
+            "wall_median_min_max": [
+              0.072722588,
+              0.072683408,
+              0.083363727
+            ],
+            "user_cpu_median_seconds": 0.042661,
+            "system_cpu_median_seconds": 0.031678,
+            "peak_rss_median_min_max_kib": [
+              40504,
+              40264,
+              40504
+            ],
+            "report_stdout_bytes_median": 17123
+          }
+        }
+      }
+    },
+    {
+      "fixture": {
+        "minutes": 3,
+        "sample_rate": 48000,
+        "channels": 2,
+        "frames": 8640000,
+        "bytes": 34560044,
+        "sha256": "05b31682f95c966f94a3dd7ba623c9ef0250980922216591837a8d5a2f213eb6"
+      },
+      "analyses": {
+        "time_domain": {
+          "runs": [
+            {
+              "args": [
+                "analyze",
+                "$TMP/functone-ai5c-uks4ea27/wav/synthetic-3m-stereo-48k-pcm16.wav",
+                "--json"
+              ],
+              "exit_status": 2,
+              "wall_seconds": 0.039064262,
+              "user_cpu_seconds": 0.000983,
+              "system_cpu_seconds": 0.037111,
+              "peak_rss_kib": 36992,
+              "stdout_bytes": 412,
+              "stdout_sha256": "9f5f3ab72bf99a4301e5c2c456c50604d1b79f5e6887c1b3ebf000f654dd5c4e",
+              "stderr_bytes": 82,
+              "stderr_sha256": "1afc927e437e54f09308dd47e0756f6ecdd6bb5c39d19e5a691c333edacb48d5",
+              "report": {
+                "status": "failed",
+                "analysis_report_version": 1,
+                "diagnostics": [
+                  {
+                    "code": "analysis_resource_limit_exceeded",
+                    "severity": "error",
+                    "stage": "input",
+                    "message": "Resource `analysis_channel_frames` requires 17280000; limit is 16000000",
+                    "details": {
+                      "resource": "analysis_channel_frames",
+                      "used": 17280000,
+                      "limit": 16000000
+                    }
+                  }
+                ]
+              },
+              "trial": "warmup"
+            }
+          ],
+          "summary": {
+            "successful_runs": 0,
+            "wall_median_min_max": null,
+            "user_cpu_median_seconds": null,
+            "system_cpu_median_seconds": null,
+            "peak_rss_median_min_max_kib": null,
+            "report_stdout_bytes_median": null
+          }
+        },
+        "spectral": {
+          "runs": [
+            {
+              "args": [
+                "analyze",
+                "$TMP/functone-ai5c-uks4ea27/wav/synthetic-3m-stereo-48k-pcm16.wav",
+                "--spectral",
+                "--json"
+              ],
+              "exit_status": 2,
+              "wall_seconds": 0.037386715,
+              "user_cpu_seconds": 0.0,
+              "system_cpu_seconds": 0.036383,
+              "peak_rss_kib": 36564,
+              "stdout_bytes": 428,
+              "stdout_sha256": "de4f34123c9e6e46deb46f195c093b3d69fa628023986bd183c8baebb5d8b14f",
+              "stderr_bytes": 82,
+              "stderr_sha256": "1afc927e437e54f09308dd47e0756f6ecdd6bb5c39d19e5a691c333edacb48d5",
+              "report": {
+                "status": "failed",
+                "analysis_report_version": 1,
+                "diagnostics": [
+                  {
+                    "code": "analysis_resource_limit_exceeded",
+                    "severity": "error",
+                    "stage": "input",
+                    "message": "Resource `analysis_channel_frames` requires 17280000; limit is 16000000",
+                    "details": {
+                      "resource": "analysis_channel_frames",
+                      "used": 17280000,
+                      "limit": 16000000
+                    }
+                  }
+                ]
+              },
+              "trial": "warmup"
+            }
+          ],
+          "summary": {
+            "successful_runs": 0,
+            "wall_median_min_max": null,
+            "user_cpu_median_seconds": null,
+            "system_cpu_median_seconds": null,
+            "peak_rss_median_min_max_kib": null,
+            "report_stdout_bytes_median": null
+          }
+        },
+        "loudness_true_peak": {
+          "runs": [
+            {
+              "args": [
+                "analyze",
+                "$TMP/functone-ai5c-uks4ea27/wav/synthetic-3m-stereo-48k-pcm16.wav",
+                "--loudness",
+                "--true-peak",
+                "--json"
+              ],
+              "exit_status": 2,
+              "wall_seconds": 0.037695996,
+              "user_cpu_seconds": 0.0,
+              "system_cpu_seconds": 0.036823,
+              "peak_rss_kib": 36608,
+              "stdout_bytes": 445,
+              "stdout_sha256": "85bd69834534003f4248fd5457cc28367052b5de1bf392365e4a636c5ea2e020",
+              "stderr_bytes": 82,
+              "stderr_sha256": "1afc927e437e54f09308dd47e0756f6ecdd6bb5c39d19e5a691c333edacb48d5",
+              "report": {
+                "status": "failed",
+                "analysis_report_version": 1,
+                "diagnostics": [
+                  {
+                    "code": "analysis_resource_limit_exceeded",
+                    "severity": "error",
+                    "stage": "input",
+                    "message": "Resource `analysis_channel_frames` requires 17280000; limit is 16000000",
+                    "details": {
+                      "resource": "analysis_channel_frames",
+                      "used": 17280000,
+                      "limit": 16000000
+                    }
+                  }
+                ]
+              },
+              "trial": "warmup"
+            }
+          ],
+          "summary": {
+            "successful_runs": 0,
+            "wall_median_min_max": null,
+            "user_cpu_median_seconds": null,
+            "system_cpu_median_seconds": null,
+            "peak_rss_median_min_max_kib": null,
+            "report_stdout_bytes_median": null
+          }
+        },
+        "composite": {
+          "runs": [
+            {
+              "args": [
+                "analyze",
+                "$TMP/functone-ai5c-uks4ea27/wav/synthetic-3m-stereo-48k-pcm16.wav",
+                "--spectral",
+                "--spectral-features",
+                "--loudness",
+                "--true-peak",
+                "--json"
+              ],
+              "exit_status": 2,
+              "wall_seconds": 0.059841449,
+              "user_cpu_seconds": 0.001992,
+              "system_cpu_seconds": 0.056435,
+              "peak_rss_kib": 36992,
+              "stdout_bytes": 461,
+              "stdout_sha256": "8bba26579e9e4e07928cfa1680066b5c49a6c6256862a3df2ea7307fc1532efc",
+              "stderr_bytes": 82,
+              "stderr_sha256": "1afc927e437e54f09308dd47e0756f6ecdd6bb5c39d19e5a691c333edacb48d5",
+              "report": {
+                "status": "failed",
+                "analysis_report_version": 1,
+                "diagnostics": [
+                  {
+                    "code": "analysis_resource_limit_exceeded",
+                    "severity": "error",
+                    "stage": "input",
+                    "message": "Resource `analysis_channel_frames` requires 17280000; limit is 16000000",
+                    "details": {
+                      "resource": "analysis_channel_frames",
+                      "used": 17280000,
+                      "limit": 16000000
+                    }
+                  }
+                ]
+              },
+              "trial": "warmup"
+            }
+          ],
+          "summary": {
+            "successful_runs": 0,
+            "wall_median_min_max": null,
+            "user_cpu_median_seconds": null,
+            "system_cpu_median_seconds": null,
+            "peak_rss_median_min_max_kib": null,
+            "report_stdout_bytes_median": null
+          }
+        },
+        "composite_late_4s_range": {
+          "runs": [
+            {
+              "args": [
+                "analyze",
+                "$TMP/functone-ai5c-uks4ea27/wav/synthetic-3m-stereo-48k-pcm16.wav",
+                "--range",
+                "176s:180s",
+                "--spectral",
+                "--spectral-features",
+                "--loudness",
+                "--true-peak",
+                "--json"
+              ],
+              "exit_status": 2,
+              "wall_seconds": 0.036989982,
+              "user_cpu_seconds": 0.001,
+              "system_cpu_seconds": 0.035012999999999996,
+              "peak_rss_kib": 36800,
+              "stdout_bytes": 461,
+              "stdout_sha256": "8bba26579e9e4e07928cfa1680066b5c49a6c6256862a3df2ea7307fc1532efc",
+              "stderr_bytes": 82,
+              "stderr_sha256": "1afc927e437e54f09308dd47e0756f6ecdd6bb5c39d19e5a691c333edacb48d5",
+              "report": {
+                "status": "failed",
+                "analysis_report_version": 1,
+                "diagnostics": [
+                  {
+                    "code": "analysis_resource_limit_exceeded",
+                    "severity": "error",
+                    "stage": "input",
+                    "message": "Resource `analysis_channel_frames` requires 17280000; limit is 16000000",
+                    "details": {
+                      "resource": "analysis_channel_frames",
+                      "used": 17280000,
+                      "limit": 16000000
+                    }
+                  }
+                ]
+              },
+              "trial": "warmup"
+            }
+          ],
+          "summary": {
+            "successful_runs": 0,
+            "wall_median_min_max": null,
+            "user_cpu_median_seconds": null,
+            "system_cpu_median_seconds": null,
+            "peak_rss_median_min_max_kib": null,
+            "report_stdout_bytes_median": null
+          }
+        }
+      }
+    },
+    {
+      "fixture": {
+        "minutes": 5,
+        "sample_rate": 48000,
+        "channels": 2,
+        "frames": 14400000,
+        "bytes": 57600044,
+        "sha256": "28231c93c9b2df31a71aae79747693c0e7bdf316868f15e46026832d963d3f27"
+      },
+      "analyses": {
+        "time_domain": {
+          "runs": [
+            {
+              "args": [
+                "analyze",
+                "$TMP/functone-ai5c-uks4ea27/wav/synthetic-5m-stereo-48k-pcm16.wav",
+                "--json"
+              ],
+              "exit_status": 2,
+              "wall_seconds": 0.06007722,
+              "user_cpu_seconds": 0.000997,
+              "system_cpu_seconds": 0.057776999999999995,
+              "peak_rss_kib": 59264,
+              "stdout_bytes": 412,
+              "stdout_sha256": "cee6f2c9cf57258c99ac4d855f3697b2ca20c0644335f9e6c4ecb08857a91e7a",
+              "stderr_bytes": 82,
+              "stderr_sha256": "f8d6001213c87df7d8e4137a13e2c42d7029d499357dbd7af7b75a5b85eb73ba",
+              "report": {
+                "status": "failed",
+                "analysis_report_version": 1,
+                "diagnostics": [
+                  {
+                    "code": "analysis_resource_limit_exceeded",
+                    "severity": "error",
+                    "stage": "input",
+                    "message": "Resource `analysis_channel_frames` requires 28800000; limit is 16000000",
+                    "details": {
+                      "resource": "analysis_channel_frames",
+                      "used": 28800000,
+                      "limit": 16000000
+                    }
+                  }
+                ]
+              },
+              "trial": "warmup"
+            }
+          ],
+          "summary": {
+            "successful_runs": 0,
+            "wall_median_min_max": null,
+            "user_cpu_median_seconds": null,
+            "system_cpu_median_seconds": null,
+            "peak_rss_median_min_max_kib": null,
+            "report_stdout_bytes_median": null
+          }
+        },
+        "spectral": {
+          "runs": [
+            {
+              "args": [
+                "analyze",
+                "$TMP/functone-ai5c-uks4ea27/wav/synthetic-5m-stereo-48k-pcm16.wav",
+                "--spectral",
+                "--json"
+              ],
+              "exit_status": 2,
+              "wall_seconds": 0.066750011,
+              "user_cpu_seconds": 0.0,
+              "system_cpu_seconds": 0.06551,
+              "peak_rss_kib": 59264,
+              "stdout_bytes": 428,
+              "stdout_sha256": "b7f4e9ab4069d2657180077a77ebd9966235a82f79e1db42c33cbd638d89698f",
+              "stderr_bytes": 82,
+              "stderr_sha256": "f8d6001213c87df7d8e4137a13e2c42d7029d499357dbd7af7b75a5b85eb73ba",
+              "report": {
+                "status": "failed",
+                "analysis_report_version": 1,
+                "diagnostics": [
+                  {
+                    "code": "analysis_resource_limit_exceeded",
+                    "severity": "error",
+                    "stage": "input",
+                    "message": "Resource `analysis_channel_frames` requires 28800000; limit is 16000000",
+                    "details": {
+                      "resource": "analysis_channel_frames",
+                      "used": 28800000,
+                      "limit": 16000000
+                    }
+                  }
+                ]
+              },
+              "trial": "warmup"
+            }
+          ],
+          "summary": {
+            "successful_runs": 0,
+            "wall_median_min_max": null,
+            "user_cpu_median_seconds": null,
+            "system_cpu_median_seconds": null,
+            "peak_rss_median_min_max_kib": null,
+            "report_stdout_bytes_median": null
+          }
+        },
+        "loudness_true_peak": {
+          "runs": [
+            {
+              "args": [
+                "analyze",
+                "$TMP/functone-ai5c-uks4ea27/wav/synthetic-5m-stereo-48k-pcm16.wav",
+                "--loudness",
+                "--true-peak",
+                "--json"
+              ],
+              "exit_status": 2,
+              "wall_seconds": 0.071254174,
+              "user_cpu_seconds": 0.0009889999999999999,
+              "system_cpu_seconds": 0.06845899999999999,
+              "peak_rss_kib": 59456,
+              "stdout_bytes": 445,
+              "stdout_sha256": "c378113695e4ccbe1617a2df1caad67942f17b53db941138ad13442e425b267b",
+              "stderr_bytes": 82,
+              "stderr_sha256": "f8d6001213c87df7d8e4137a13e2c42d7029d499357dbd7af7b75a5b85eb73ba",
+              "report": {
+                "status": "failed",
+                "analysis_report_version": 1,
+                "diagnostics": [
+                  {
+                    "code": "analysis_resource_limit_exceeded",
+                    "severity": "error",
+                    "stage": "input",
+                    "message": "Resource `analysis_channel_frames` requires 28800000; limit is 16000000",
+                    "details": {
+                      "resource": "analysis_channel_frames",
+                      "used": 28800000,
+                      "limit": 16000000
+                    }
+                  }
+                ]
+              },
+              "trial": "warmup"
+            }
+          ],
+          "summary": {
+            "successful_runs": 0,
+            "wall_median_min_max": null,
+            "user_cpu_median_seconds": null,
+            "system_cpu_median_seconds": null,
+            "peak_rss_median_min_max_kib": null,
+            "report_stdout_bytes_median": null
+          }
+        },
+        "composite": {
+          "runs": [
+            {
+              "args": [
+                "analyze",
+                "$TMP/functone-ai5c-uks4ea27/wav/synthetic-5m-stereo-48k-pcm16.wav",
+                "--spectral",
+                "--spectral-features",
+                "--loudness",
+                "--true-peak",
+                "--json"
+              ],
+              "exit_status": 2,
+              "wall_seconds": 0.058215423,
+              "user_cpu_seconds": 0.0,
+              "system_cpu_seconds": 0.057032,
+              "peak_rss_kib": 59456,
+              "stdout_bytes": 461,
+              "stdout_sha256": "bb25a03c3bf5e5844c3b2ea786662f4e7dd58110650700295258962988d84492",
+              "stderr_bytes": 82,
+              "stderr_sha256": "f8d6001213c87df7d8e4137a13e2c42d7029d499357dbd7af7b75a5b85eb73ba",
+              "report": {
+                "status": "failed",
+                "analysis_report_version": 1,
+                "diagnostics": [
+                  {
+                    "code": "analysis_resource_limit_exceeded",
+                    "severity": "error",
+                    "stage": "input",
+                    "message": "Resource `analysis_channel_frames` requires 28800000; limit is 16000000",
+                    "details": {
+                      "resource": "analysis_channel_frames",
+                      "used": 28800000,
+                      "limit": 16000000
+                    }
+                  }
+                ]
+              },
+              "trial": "warmup"
+            }
+          ],
+          "summary": {
+            "successful_runs": 0,
+            "wall_median_min_max": null,
+            "user_cpu_median_seconds": null,
+            "system_cpu_median_seconds": null,
+            "peak_rss_median_min_max_kib": null,
+            "report_stdout_bytes_median": null
+          }
+        },
+        "composite_late_4s_range": {
+          "runs": [
+            {
+              "args": [
+                "analyze",
+                "$TMP/functone-ai5c-uks4ea27/wav/synthetic-5m-stereo-48k-pcm16.wav",
+                "--range",
+                "296s:300s",
+                "--spectral",
+                "--spectral-features",
+                "--loudness",
+                "--true-peak",
+                "--json"
+              ],
+              "exit_status": 2,
+              "wall_seconds": 0.055453189,
+              "user_cpu_seconds": 0.0,
+              "system_cpu_seconds": 0.054422,
+              "peak_rss_kib": 59456,
+              "stdout_bytes": 461,
+              "stdout_sha256": "bb25a03c3bf5e5844c3b2ea786662f4e7dd58110650700295258962988d84492",
+              "stderr_bytes": 82,
+              "stderr_sha256": "f8d6001213c87df7d8e4137a13e2c42d7029d499357dbd7af7b75a5b85eb73ba",
+              "report": {
+                "status": "failed",
+                "analysis_report_version": 1,
+                "diagnostics": [
+                  {
+                    "code": "analysis_resource_limit_exceeded",
+                    "severity": "error",
+                    "stage": "input",
+                    "message": "Resource `analysis_channel_frames` requires 28800000; limit is 16000000",
+                    "details": {
+                      "resource": "analysis_channel_frames",
+                      "used": 28800000,
+                      "limit": 16000000
+                    }
+                  }
+                ]
+              },
+              "trial": "warmup"
+            }
+          ],
+          "summary": {
+            "successful_runs": 0,
+            "wall_median_min_max": null,
+            "user_cpu_median_seconds": null,
+            "system_cpu_median_seconds": null,
+            "peak_rss_median_min_max_kib": null,
+            "report_stdout_bytes_median": null
+          }
+        }
+      }
+    },
+    {
+      "fixture": {
+        "minutes": 10,
+        "sample_rate": 48000,
+        "channels": 2,
+        "frames": 28800000,
+        "bytes": 115200044,
+        "sha256": "155d9e4b484943c843601874f1cdd3c691e32e485d1d6ffd0f89a35128f3a135"
+      },
+      "analyses": {
+        "time_domain": {
+          "runs": [
+            {
+              "args": [
+                "analyze",
+                "$TMP/functone-ai5c-uks4ea27/wav/synthetic-10m-stereo-48k-pcm16.wav",
+                "--json"
+              ],
+              "exit_status": 2,
+              "wall_seconds": 0.003586877,
+              "user_cpu_seconds": 0.0019279999999999998,
+              "system_cpu_seconds": 0.000962,
+              "peak_rss_kib": 13532,
+              "stdout_bytes": 398,
+              "stdout_sha256": "c18aa571ccafa06379e35495907862f6a1a8f60f461d80f23e77a8578d36f927",
+              "stderr_bytes": 75,
+              "stderr_sha256": "5415811bdde8f9a9d82c5f2cbe08406a9923b315b5a0ce8b4caa70ca0b9d4b92",
+              "report": {
+                "status": "failed",
+                "analysis_report_version": 1,
+                "diagnostics": [
+                  {
+                    "code": "analysis_resource_limit_exceeded",
+                    "severity": "error",
+                    "stage": "input",
+                    "message": "Resource `wav_input_bytes` requires 115200044; limit is 67108864",
+                    "details": {
+                      "resource": "wav_input_bytes",
+                      "used": 115200044,
+                      "limit": 67108864
+                    }
+                  }
+                ]
+              },
+              "trial": "warmup"
+            }
+          ],
+          "summary": {
+            "successful_runs": 0,
+            "wall_median_min_max": null,
+            "user_cpu_median_seconds": null,
+            "system_cpu_median_seconds": null,
+            "peak_rss_median_min_max_kib": null,
+            "report_stdout_bytes_median": null
+          }
+        },
+        "spectral": {
+          "runs": [
+            {
+              "args": [
+                "analyze",
+                "$TMP/functone-ai5c-uks4ea27/wav/synthetic-10m-stereo-48k-pcm16.wav",
+                "--spectral",
+                "--json"
+              ],
+              "exit_status": 2,
+              "wall_seconds": 0.003050834,
+              "user_cpu_seconds": 0.002441,
+              "system_cpu_seconds": 0.0,
+              "peak_rss_kib": 13588,
+              "stdout_bytes": 414,
+              "stdout_sha256": "1821f5b72b2c802430dd399f766e3f9cf9c77b112c1b21c8816bd9db7f924d88",
+              "stderr_bytes": 75,
+              "stderr_sha256": "5415811bdde8f9a9d82c5f2cbe08406a9923b315b5a0ce8b4caa70ca0b9d4b92",
+              "report": {
+                "status": "failed",
+                "analysis_report_version": 1,
+                "diagnostics": [
+                  {
+                    "code": "analysis_resource_limit_exceeded",
+                    "severity": "error",
+                    "stage": "input",
+                    "message": "Resource `wav_input_bytes` requires 115200044; limit is 67108864",
+                    "details": {
+                      "resource": "wav_input_bytes",
+                      "used": 115200044,
+                      "limit": 67108864
+                    }
+                  }
+                ]
+              },
+              "trial": "warmup"
+            }
+          ],
+          "summary": {
+            "successful_runs": 0,
+            "wall_median_min_max": null,
+            "user_cpu_median_seconds": null,
+            "system_cpu_median_seconds": null,
+            "peak_rss_median_min_max_kib": null,
+            "report_stdout_bytes_median": null
+          }
+        },
+        "loudness_true_peak": {
+          "runs": [
+            {
+              "args": [
+                "analyze",
+                "$TMP/functone-ai5c-uks4ea27/wav/synthetic-10m-stereo-48k-pcm16.wav",
+                "--loudness",
+                "--true-peak",
+                "--json"
+              ],
+              "exit_status": 2,
+              "wall_seconds": 0.002766553,
+              "user_cpu_seconds": 0.0,
+              "system_cpu_seconds": 0.002218,
+              "peak_rss_kib": 13840,
+              "stdout_bytes": 431,
+              "stdout_sha256": "1f482d9c33a188186855a106b7a50020718b5b10e54c94bf65ecb9eaa76403fd",
+              "stderr_bytes": 75,
+              "stderr_sha256": "5415811bdde8f9a9d82c5f2cbe08406a9923b315b5a0ce8b4caa70ca0b9d4b92",
+              "report": {
+                "status": "failed",
+                "analysis_report_version": 1,
+                "diagnostics": [
+                  {
+                    "code": "analysis_resource_limit_exceeded",
+                    "severity": "error",
+                    "stage": "input",
+                    "message": "Resource `wav_input_bytes` requires 115200044; limit is 67108864",
+                    "details": {
+                      "resource": "wav_input_bytes",
+                      "used": 115200044,
+                      "limit": 67108864
+                    }
+                  }
+                ]
+              },
+              "trial": "warmup"
+            }
+          ],
+          "summary": {
+            "successful_runs": 0,
+            "wall_median_min_max": null,
+            "user_cpu_median_seconds": null,
+            "system_cpu_median_seconds": null,
+            "peak_rss_median_min_max_kib": null,
+            "report_stdout_bytes_median": null
+          }
+        },
+        "composite": {
+          "runs": [
+            {
+              "args": [
+                "analyze",
+                "$TMP/functone-ai5c-uks4ea27/wav/synthetic-10m-stereo-48k-pcm16.wav",
+                "--spectral",
+                "--spectral-features",
+                "--loudness",
+                "--true-peak",
+                "--json"
+              ],
+              "exit_status": 2,
+              "wall_seconds": 0.002591632,
+              "user_cpu_seconds": 0.0,
+              "system_cpu_seconds": 0.0022129999999999997,
+              "peak_rss_kib": 13840,
+              "stdout_bytes": 447,
+              "stdout_sha256": "2d2cb3576e87b1b83b0eaa814044fd309adf09ef466212df48ea4b82f6f92726",
+              "stderr_bytes": 75,
+              "stderr_sha256": "5415811bdde8f9a9d82c5f2cbe08406a9923b315b5a0ce8b4caa70ca0b9d4b92",
+              "report": {
+                "status": "failed",
+                "analysis_report_version": 1,
+                "diagnostics": [
+                  {
+                    "code": "analysis_resource_limit_exceeded",
+                    "severity": "error",
+                    "stage": "input",
+                    "message": "Resource `wav_input_bytes` requires 115200044; limit is 67108864",
+                    "details": {
+                      "resource": "wav_input_bytes",
+                      "used": 115200044,
+                      "limit": 67108864
+                    }
+                  }
+                ]
+              },
+              "trial": "warmup"
+            }
+          ],
+          "summary": {
+            "successful_runs": 0,
+            "wall_median_min_max": null,
+            "user_cpu_median_seconds": null,
+            "system_cpu_median_seconds": null,
+            "peak_rss_median_min_max_kib": null,
+            "report_stdout_bytes_median": null
+          }
+        },
+        "composite_late_4s_range": {
+          "runs": [
+            {
+              "args": [
+                "analyze",
+                "$TMP/functone-ai5c-uks4ea27/wav/synthetic-10m-stereo-48k-pcm16.wav",
+                "--range",
+                "596s:600s",
+                "--spectral",
+                "--spectral-features",
+                "--loudness",
+                "--true-peak",
+                "--json"
+              ],
+              "exit_status": 2,
+              "wall_seconds": 0.002507952,
+              "user_cpu_seconds": 0.0,
+              "system_cpu_seconds": 0.001985,
+              "peak_rss_kib": 13840,
+              "stdout_bytes": 447,
+              "stdout_sha256": "2d2cb3576e87b1b83b0eaa814044fd309adf09ef466212df48ea4b82f6f92726",
+              "stderr_bytes": 75,
+              "stderr_sha256": "5415811bdde8f9a9d82c5f2cbe08406a9923b315b5a0ce8b4caa70ca0b9d4b92",
+              "report": {
+                "status": "failed",
+                "analysis_report_version": 1,
+                "diagnostics": [
+                  {
+                    "code": "analysis_resource_limit_exceeded",
+                    "severity": "error",
+                    "stage": "input",
+                    "message": "Resource `wav_input_bytes` requires 115200044; limit is 67108864",
+                    "details": {
+                      "resource": "wav_input_bytes",
+                      "used": 115200044,
+                      "limit": 67108864
+                    }
+                  }
+                ]
+              },
+              "trial": "warmup"
+            }
+          ],
+          "summary": {
+            "successful_runs": 0,
+            "wall_median_min_max": null,
+            "user_cpu_median_seconds": null,
+            "system_cpu_median_seconds": null,
+            "peak_rss_median_min_max_kib": null,
+            "report_stdout_bytes_median": null
+          }
+        }
+      }
+    }
+  ]
+}

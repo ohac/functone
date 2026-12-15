@@ -366,8 +366,11 @@ AI4b.2 adds spectral descriptors and bounded temporal summaries; AI4b.3 adds
 opt-in Loudness and True Peak analysis. AI4c.1 through AI4c.3 add DAG Node Tap
 rendering and Manifest-linked Stem analysis. AI4d validates their use with
 semantic edits, repeatable Before/After comparisons, and safety checks. AI4 is
-complete for this bounded CLI workflow; AI5a and AI5b.1–AI5b.2 are complete.
-AI5b.3, AI5c–AI5f and AI6 remain pending. E1 provides a
+complete for this bounded CLI workflow; AI5a, AI5b (including b.1–b.3), and
+AI5c Scaling & Cache Decision are complete. AI5d Persistent Render Cache and
+AI5e Selective Incremental Rendering remain conditional/pending on workload
+evidence; AI5f and AI6 remain pending. See
+[`docs/AI5C_COMPLETION.md`](docs/AI5C_COMPLETION.md). E1 provides a
 deliberately narrow Project Format v1 reader and renderer. Start a project
 with the short commands:
 

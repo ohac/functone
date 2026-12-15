@@ -499,11 +499,11 @@ Preview boundary as documented by the CLI.
 | AI5b.2 | Uncached Input Hash Elimination | S | Complete |
 | AI5b.3 | GM Source Runtime Reuse | M–L | Complete |
 | AI5b | In-process Efficiency | M–L | Complete |
-| AI5c | Cache Identity & Invalidation | M–L | Pending |
-| AI5d | Persistent Render Cache | L | Pending |
-| AI5e | Selective Incremental Rendering | L–XL | Pending |
+| AI5c | Scaling & Cache Decision | M–L | Complete |
+| AI5d | Persistent Render Cache | L | Conditional / Pending |
+| AI5e | Selective Incremental Rendering | L–XL | Conditional / Pending |
 | AI5f | Iterative Workflow Verification | M | Pending |
-| AI6 | Local-first AI adapter, render manifest, artifact delivery and end-to-end trial | M–L | Planned |
+| AI6 | Local-first AI adapter, render manifest, artifact delivery and end-to-end trial | M–L | Pending |
 
 AI0 found the current CLI already supports the core project loop: `init`,
 `validate`, `render`, `info --stats --json`, catalog/preset discovery, and
@@ -611,12 +611,21 @@ remains undecided. AI5b.3 adds bounded render-local reuse for deterministic GM
 Sources. On Jazz it reused 784 of 832 generation requests and reduced GM
 synthesis from about 9.80 s to 0.51 s, with identical WAV bytes. Other
 fixtures and multi-output requests have different reuse and may reach Cache
-capacity. AI5c–AI5f remain pending and their scope/order may change. See
+capacity. AI5c measured 32–192-second Projects and long PCM WAV analysis.
+Large-profile preflight rejects the tested 320-second and 640-second Project
+fixtures; the current WAV analyzer rejects 3-minute stereo PCM16 at its
+decoded-frame limit, including Range requests. Late 4-second Range analysis
+reduced one-minute composite analysis time from 0.442 s to 0.073 s but did not
+reduce whole-file Peak RSS. A narrow WAV Range-read investigation is the next
+candidate. Persistent Render Cache is conditional on evidence of repeated
+cross-process reuse; AI5d/e are not unconditional AI5 goals. AI5f remains
+pending and the stage order may change. See
 [`AI4D_COMPLETION.md`](AI4D_COMPLETION.md),
 [`AI5A_COMPLETION.md`](AI5A_COMPLETION.md), and
 [`AI5B1_COMPLETION.md`](AI5B1_COMPLETION.md) and
-[`AI5B2_COMPLETION.md`](AI5B2_COMPLETION.md) and
-[`AI5B3_COMPLETION.md`](AI5B3_COMPLETION.md).
+[`AI5B2_COMPLETION.md`](AI5B2_COMPLETION.md),
+[`AI5B3_COMPLETION.md`](AI5B3_COMPLETION.md), and
+[`AI5C_COMPLETION.md`](AI5C_COMPLETION.md).
 Loudness uses the pinned Rust meter for mono/stereo at supported rates; True
 Peak uses its versioned polyphase estimate. This does not claim complete EBU
 conformity. Contracts and measurements are
