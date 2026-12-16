@@ -504,8 +504,8 @@ Preview boundary as documented by the CLI.
 | AI5e | Bounded WAV Range Decode | M | Complete |
 | AI5f | Iterative Workflow Verification | M | Complete |
 | AI6a.1 | Independent Authoring Trial Preparation | M | Complete |
-| AI6a.2 | Independent Authoring Trials | M | Not started |
-| AI6a.3 | Review and Findings | S–M | Not started |
+| AI6a.2 | Independent Authoring Trials | M | In progress |
+| AI6a.3 | Review and Findings | S–M | In progress (T01/T02 technical investigation recorded; T03 pending) |
 | AI6a | Independent AI Authoring Trial | M–L | In progress |
 | AI6b | Usability & Workflow Improvements | M–L | Pending |
 | AI6c | Distribution & Discovery | M–L | Pending |
@@ -515,11 +515,12 @@ Preview boundary as documented by the CLI.
 | AI6 | AI authoring integration and delivery, evidence-led | L | In progress |
 
 AI5 is complete for the bounded Early CLI scope. AI5d Persistent Render Cache
-remains Deferred and is not required for AI5 completion. AI6a.1 prepares a
-confidential operator Trial Kit outside this repository and records the public
-baseline and test outline only. No independent authoring trial has yet run.
-The operator kit is not provided to a first-time authoring AI before its
-initial task.
+remains Deferred and is not required for AI5 completion. AI6a.1 prepared a
+confidential operator Trial Kit outside this repository. Independent authoring
+trials are in progress. T01 and T02 have a technical investigation record
+outside this repository; T03 remains for later review. AI6a.3 and AI6a remain
+in progress, and the operator kit is not provided to a first-time authoring AI
+before its initial task.
 
 | AI6 stage | Purpose and scope | Depends on | Relative size | Completion condition |
 |---|---|---|---:|---|
