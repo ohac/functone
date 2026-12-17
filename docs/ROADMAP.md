@@ -505,7 +505,10 @@ Preview boundary as documented by the CLI.
 | AI5f | Iterative Workflow Verification | M | Complete |
 | AI6a.1 | Independent Authoring Trial Preparation | M | Complete |
 | AI6a.2 | Independent Authoring Trials | M | In progress |
-| AI6a.3 | Review and Findings | S–M | In progress (T01/T02 technical investigation recorded; T03 pending) |
+| AI6a.3a | T01/T02 Technical Investigation | S–M | Complete |
+| AI6a.3b | T03 Technical Investigation | S–M | Complete |
+| AI6a.3c | Integrated Review and Findings | S–M | Not started |
+| AI6a.3 | Review and Findings | S–M | In progress (T01–T03 technical investigations recorded; integration pending) |
 | AI6a | Independent AI Authoring Trial | M–L | In progress |
 | AI6b | Usability & Workflow Improvements | M–L | Pending |
 | AI6c | Distribution & Discovery | M–L | Pending |
@@ -518,15 +521,19 @@ AI5 is complete for the bounded Early CLI scope. AI5d Persistent Render Cache
 remains Deferred and is not required for AI5 completion. AI6a.1 prepared a
 confidential operator Trial Kit outside this repository. Independent authoring
 trials are in progress. T01 and T02 have a technical investigation record
-outside this repository; T03 remains for later review. AI6a.3 and AI6a remain
-in progress, and the operator kit is not provided to a first-time authoring AI
-before its initial task.
+outside this repository, and T03 has a separate technical investigation
+record outside this repository. AI6a.3a and AI6a.3b are complete; AI6a.3c,
+AI6a.2, and AI6a remain in progress. The operator kit is not provided to a
+first-time authoring AI before its initial task.
 
 | AI6 stage | Purpose and scope | Depends on | Relative size | Completion condition |
 |---|---|---|---:|---|
 | AI6a.1 Trial Preparation | Freeze public baseline; prepare protocol, prompts, evaluation forms and evidence templates outside Engine Repository | AI5 complete | M | Protocol supports independent Profile A/B sessions; templates and isolation rules checked; no trial claimed |
 | AI6a.2 Independent Authoring Trials | Run 2–4 independent original-song trials, prioritizing two Profile A trials, plus a revision of one successful song; optional separate Profile B | AI6a.1 | M | Trial records, submissions, interventions and limits captured; no statistical generalization |
-| AI6a.3 Review and Findings | Review usability, task completion, technical/reproducibility quality, musical feedback and evidence; classify findings | AI6a.2 | S–M | Evidence-backed findings and gaps reviewed; AI6a decision recorded |
+| AI6a.3a T01/T02 Technical Investigation | Reproduce and technically inspect the first two trial submissions without changing Production behavior | AI6a.2 submissions | S–M | Reproduction, artifacts and technical observations recorded privately; no Production fix implied |
+| AI6a.3b T03 Technical Investigation | Reproduce and technically inspect T03 audio, graph, effects, timing and resources without changing Production behavior | AI6a.2 submissions | S–M | Reproduction and technical observations recorded privately; no Production fix implied |
+| AI6a.3c Integrated Review and Findings | Compare trial evidence, separate product issues from authoring/environment factors, and prioritize findings | AI6a.2, AI6a.3a–AI6a.3b | S–M | Evidence-backed findings and gaps reviewed; AI6a decision recorded |
+| AI6a.3 Review and Findings | Review usability, task completion, technical/reproducibility quality, musical feedback and evidence; classify findings | AI6a.2, AI6a.3a–AI6a.3c | S–M | Evidence-backed findings and gaps reviewed; AI6a decision recorded |
 | AI6a Independent AI Authoring Trial | Assess independent AI discovery, authoring, delivery and revision using the current CLI | AI5 complete; AI6a.1–AI6a.3 | M–L | Trial and findings reviewed; explicit scope/limits recorded; not Complete before AI6a.3 |
 | AI6b Usability & Workflow Improvements | Select improvements based on trial evidence; may include docs, diagnostics or CLI usability | AI6a.3 | M–L | Chosen findings addressed or explicitly deferred and verified |
 | AI6c Distribution & Discovery | Evaluate how users obtain a usable CLI and discover capabilities; test practical delivery options | AI6a.3, informed by AI6b | M–L | Distribution/discovery choice is evidence-based; no all-platform binary obligation |
