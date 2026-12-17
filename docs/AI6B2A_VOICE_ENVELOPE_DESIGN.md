@@ -124,16 +124,17 @@ Baseline WAV and Stem regression hashes are recorded in
 | A2 GM Instrument, A=12/R=280 | valid/rendered | 192,000 | 738,053 | output SHA `7284c281d1d0254b8cb64a162fe5c13b828aa85cd9d552693211dc2b29f87384` |
 | A3 GM Instrument, A=12/R=4,800 | valid/rendered | 194,401 | 796,813 | final long tail extends output; SHA `cec34a833a427a86a0580750a41f31d11e8155c6ca1acbd54bd7afe87fbafe07` |
 | B1 GM Percussion, no envelope | valid/rendered | 96,000 | 72,000 | output SHA `5fe1fa7e31640b0417b8de434823e6731b1a105ecb42a85cc509eda4f0c15b58` |
-| B2 GM Percussion, A=12/R=280 | rejected | — | — | `GM Percussion Node `hit` frame count does not match Voice extent`; Resource plan unavailable after semantic failure |
+| B2 GM Percussion, A=12/R=280 | rejected | — | — | ``GM Percussion Node `hit` frame count does not match Voice extent``; Resource plan unavailable after semantic failure |
 | B3 GM Percussion, A=12/R=4,800 | rejected | — | — | same frame extent failure; no source generated |
 | C1 Sine, no envelope | valid/rendered | 96,000 | 345,600 | output SHA `e16290ea76c3c4968a7067e8b9c2826557ebcee2e28a847ae29b3e7b5f788049` |
 | C2 Sine, envelope | valid/rendered | 96,001 | 384,016 | output SHA `794a7641b0959a507f468a499bd5068b313dae9f15c138cdc18280a1024189c8` |
 
-The Electric Piano example has 13 melody notes with a 9/10 Gate on a one-beat
-Duration at 120 BPM: `G=21,600`. Thus A1 requested/source/output is 21,600
-frames per note; A2 requested and gate-following source/output extent is
-21,881; A3 is 26,401. A2's release remains inside the four-second logical
-Sequence, while A3's last Note extends the output by 2,401 frames. The
+The Electric Piano example has seven melody and six chord notes. At 120 BPM,
+six melody notes have `G=21,600`, one has `G=43,200`, and the six chord notes
+have `G=93,600`. Therefore A1's per-Note requested/source/output extents are
+those Gate values. A2 uses 21,881, 43,481 and 93,881 for those groups; A3 uses
+26,401, 48,001 and 98,401. A2's release remains inside the four-second logical
+Sequence, while A3's final chord extends the output by 2,401 frames. The
 percussion example repeats two-beat material: its kick/snare Gates are 12,000
 frames and its closed/open hi-hat Gates are 6,000. B1 source/output follows
 those Gate lengths. B2 would request Voice extents 12,281/6,281 and B3
