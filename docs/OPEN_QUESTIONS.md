@@ -23,15 +23,15 @@ complete; AI5 is complete for the bounded Early CLI scope. AI5d Persistent
 Render Cache remains Deferred / not implemented. AI6a.1 Trial Preparation is
 complete. AI6a.2 independent trials and AI6a.3a–AI6a.3c review are complete;
 AI6a is complete as a bounded baseline-evaluation phase. AI6b.1 Authoring
-Guidance and AI6b.2a Frame Extent Investigation and Design are complete.
-AI6b.2a and AI6b.2b are complete; AI6b.2c and AI6b.3–AI6b.6 and later AI6
-stages have not started, so AI6 remains in progress. AI6b.2b implemented the
-narrow explicit-envelope path for GM Percussion whose source frame binding
-follows Gate. Its regression test covers all 47 GM Percussion presets. The
-47-preset source survey found that longer requested source extents do not
-preserve prefixes for every preset, so universal prefix invariance is not
-promised. Note-level Release Override is conditional and deferred from the
-percussion extent fix.
+Guidance and AI6b.2a–AI6b.2c are complete. AI6b.2c verified the behavior with
+derived real-song Projects, range crops, Resource boundaries, cache profiling,
+and runnable Examples. AI6b.3–AI6b.6 and later AI6 stages have not started, so
+AI6 remains in progress. AI6b.2b implements the narrow explicit-envelope path
+for GM Percussion whose source frame binding follows Gate. Regression
+coverage exercises all 47 GM Percussion presets. The 47-preset source survey
+found that longer requested source extents do not preserve prefixes for every
+preset, so universal prefix invariance is not promised. Note-level Release
+Override remains conditional and deferred from the percussion extent fix.
 See [`AI4D_COMPLETION.md`](AI4D_COMPLETION.md).
 Completion of
 H.3g/H.3/M5.1 is not a gate. The older
@@ -65,11 +65,14 @@ feedback described a possible rain-like interpretation of a record-like
 texture. No numeric music-quality scores were inferred. Technical probes
 reproduced a hard Gate edge in T01's envelope-free electric-piano path and
 showed that the existing paired Voice Envelope smooths that edge in controlled
-variants. T02's envelope-removal comparison showed the same direction. T03's
-measured electric-piano Gate steps were smaller and no controlled cause for
-the subjective texture was established. GM Percussion paired Release remains
-limited by an explicit Voice-extent validation error. These findings are
-review items, not an authorization to change renderer or Project behavior.
+single-voice variants. T02's envelope-removal comparison showed the same
+direction. T03's measured electric-piano Gate steps were smaller and no
+controlled cause for the subjective texture was established. At the time of
+the AI6a baseline, paired GM Percussion Release was rejected by the Voice
+extent check; AI6b.2b later enabled the narrow Gate-following explicit-envelope
+case and AI6b.2c verified it on derived trial Projects. Envelope-free
+discontinuities are not automatically removed, and sample-step measurements
+alone do not establish a listening outcome.
 
 All five submitted Projects validate and render under the existing `large`
 profile; the Standard profile rejects them at different early Resource checks.

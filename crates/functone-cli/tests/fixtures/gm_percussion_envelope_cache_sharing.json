@@ -1,0 +1,322 @@
+{
+  "format_version": 1,
+  "metadata": {
+    "name": "GM Percussion shared Source with independent Renderer Envelopes"
+  },
+  "settings": {
+    "sample_rate": 48000
+  },
+  "tunings": {
+    "twelve_tet": {
+      "kind": "equal_divisions",
+      "reference_hz": 440.0,
+      "reference_degree": "69",
+      "period_ratio": {
+        "kind": "rational",
+        "value": "2/1"
+      },
+      "divisions": 12
+    }
+  },
+  "tempo_maps": {
+    "tempo": {
+      "base_bpm": "120/1",
+      "changes": []
+    }
+  },
+  "sequences": {
+    "short_gate": {
+      "length": "1/1",
+      "notes": [
+        {
+          "id": "one",
+          "start": "0/1",
+          "duration": "1/1",
+          "gate": "1/2",
+          "pitch": {
+            "kind": "gm_percussion",
+            "value": 36
+          },
+          "amplitude": 0.45
+        }
+      ],
+      "instances": []
+    },
+    "long_gate": {
+      "length": "1/1",
+      "notes": [
+        {
+          "id": "one",
+          "start": "0/1",
+          "duration": "1/1",
+          "gate": "2/3",
+          "pitch": {
+            "kind": "gm_percussion",
+            "value": 36
+          },
+          "amplitude": 0.45
+        }
+      ],
+      "instances": []
+    }
+  },
+  "graphs": {
+    "main": {
+      "parameters": {},
+      "inputs": {},
+      "nodes": {
+        "short_voice": {
+          "kind": "sequence_renderer",
+          "mode": "per_note",
+          "sequence": {
+            "kind": "literal",
+            "value": "short_gate"
+          },
+          "tuning": {
+            "kind": "literal",
+            "value": "twelve_tet"
+          },
+          "tempo_map": {
+            "kind": "literal",
+            "value": "tempo"
+          },
+          "output_channels": {
+            "kind": "literal",
+            "value": 1
+          },
+          "voice": {
+            "graph": "gm_drum_voice",
+            "output": "audio",
+            "arguments": {
+              "note_number": {
+                "kind": "note_field",
+                "field": "gm_percussion_note_number"
+              },
+              "velocity": {
+                "kind": "note_field",
+                "field": "amplitude"
+              },
+              "frames": {
+                "kind": "note_field",
+                "field": "gate_frames"
+              },
+              "envelope_attack_frames": {
+                "kind": "literal",
+                "value": "12"
+              },
+              "envelope_release_frames": {
+                "kind": "literal",
+                "value": "4800"
+              }
+            },
+            "inputs": {}
+          }
+        },
+        "long_gate_voice": {
+          "kind": "sequence_renderer",
+          "mode": "per_note",
+          "sequence": {
+            "kind": "literal",
+            "value": "long_gate"
+          },
+          "tuning": {
+            "kind": "literal",
+            "value": "twelve_tet"
+          },
+          "tempo_map": {
+            "kind": "literal",
+            "value": "tempo"
+          },
+          "output_channels": {
+            "kind": "literal",
+            "value": 1
+          },
+          "voice": {
+            "graph": "gm_drum_voice",
+            "output": "audio",
+            "arguments": {
+              "note_number": {
+                "kind": "note_field",
+                "field": "gm_percussion_note_number"
+              },
+              "velocity": {
+                "kind": "note_field",
+                "field": "amplitude"
+              },
+              "frames": {
+                "kind": "note_field",
+                "field": "gate_frames"
+              },
+              "envelope_attack_frames": {
+                "kind": "literal",
+                "value": "12"
+              },
+              "envelope_release_frames": {
+                "kind": "literal",
+                "value": "800"
+              }
+            },
+            "inputs": {}
+          }
+        },
+        "slow_attack_voice": {
+          "kind": "sequence_renderer",
+          "mode": "per_note",
+          "sequence": {
+            "kind": "literal",
+            "value": "short_gate"
+          },
+          "tuning": {
+            "kind": "literal",
+            "value": "twelve_tet"
+          },
+          "tempo_map": {
+            "kind": "literal",
+            "value": "tempo"
+          },
+          "output_channels": {
+            "kind": "literal",
+            "value": 1
+          },
+          "voice": {
+            "graph": "gm_drum_voice",
+            "output": "audio",
+            "arguments": {
+              "note_number": {
+                "kind": "note_field",
+                "field": "gm_percussion_note_number"
+              },
+              "velocity": {
+                "kind": "note_field",
+                "field": "amplitude"
+              },
+              "frames": {
+                "kind": "note_field",
+                "field": "gate_frames"
+              },
+              "envelope_attack_frames": {
+                "kind": "literal",
+                "value": "240"
+              },
+              "envelope_release_frames": {
+                "kind": "literal",
+                "value": "4800"
+              }
+            },
+            "inputs": {}
+          }
+        },
+        "mix": {
+          "kind": "primitive",
+          "op": "mix_matrix",
+          "parameters": {
+            "matrix": {
+              "kind": "literal",
+              "value": [
+                [
+                  0.3333333333333333,
+                  0.3333333333333333,
+                  0.3333333333333333
+                ]
+              ]
+            }
+          },
+          "inputs": {
+            "audio": [
+              {
+                "kind": "node_output",
+                "node": "short_voice",
+                "port": "audio"
+              },
+              {
+                "kind": "node_output",
+                "node": "long_gate_voice",
+                "port": "audio"
+              },
+              {
+                "kind": "node_output",
+                "node": "slow_attack_voice",
+                "port": "audio"
+              }
+            ]
+          }
+        }
+      },
+      "outputs": {
+        "audio": {
+          "type": {
+            "kind": "audio"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "mix",
+            "port": "audio"
+          }
+        }
+      }
+    },
+    "gm_drum_voice": {
+      "parameters": {
+        "note_number": {
+          "type": {
+            "kind": "u32"
+          }
+        },
+        "velocity": {
+          "type": {
+            "kind": "f64"
+          }
+        },
+        "frames": {
+          "type": {
+            "kind": "frame_count"
+          }
+        },
+        "envelope_attack_frames": {
+          "type": {
+            "kind": "frame_count"
+          }
+        },
+        "envelope_release_frames": {
+          "type": {
+            "kind": "frame_count"
+          }
+        }
+      },
+      "inputs": {},
+      "nodes": {
+        "hit": {
+          "kind": "primitive",
+          "op": "gm_percussion",
+          "parameters": {
+            "note_number": {
+              "kind": "parameter",
+              "parameter": "note_number"
+            },
+            "velocity": {
+              "kind": "parameter",
+              "parameter": "velocity"
+            },
+            "frames": {
+              "kind": "parameter",
+              "parameter": "frames"
+            }
+          },
+          "inputs": {}
+        }
+      },
+      "outputs": {
+        "audio": {
+          "type": {
+            "kind": "audio"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "hit",
+            "port": "audio"
+          }
+        }
+      }
+    }
+  }
+}

@@ -40,6 +40,10 @@ const GM_PERCUSSION_FIXTURE: &str =
     include_str!("../../../examples/early_cli/gm_percussion_project.json");
 const GM_PERCUSSION_SEQUENCE_FIXTURE: &str =
     include_str!("../../../examples/early_cli/gm_percussion_sequence_project.json");
+const GM_PERCUSSION_ENVELOPE_EXAMPLE: &str =
+    include_str!("../../../examples/authoring/gm_percussion_envelope.json");
+const GM_PERCUSSION_ENVELOPE_CACHE_FIXTURE: &str =
+    include_str!("fixtures/gm_percussion_envelope_cache_sharing.json");
 const MP4B_STEREO_DRUM_FIXTURE: &str =
     include_str!("../../../examples/early_cli/mp4b_stereo_drum_kit.json");
 const MP2A_EFFECTS_FIXTURE: &str =
@@ -1627,6 +1631,8 @@ fn gm_percussion_envelope_exact_range_matches_full_crop_across_release_tail() {
     let (project, full_wav) = paths();
     let exact_wav = full_wav.with_extension("exact.wav");
     let preview_wav = full_wav.with_extension("preview.wav");
+    let release_only_wav = full_wav.with_extension("release-only.wav");
+    let endpoint_wav = full_wav.with_extension("endpoint.wav");
     let fixture = gm_percussion_envelope_fixture(4_800);
     fs::write(&project, &fixture).unwrap();
     let full = run(&project, &full_wav);
@@ -1682,6 +1688,66 @@ fn gm_percussion_envelope_exact_range_matches_full_crop_across_release_tail() {
     let (preview_audio, _, _) = decode_wav(&fs::read(&preview_wav).unwrap()).unwrap();
     assert_eq!(preview_audio.frame_count(), 500);
 
+    // A range can begin after Gate end and still obtain the Voice's Release
+    // because Exact Range uses the full-render-then-crop path.
+    let release_only = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args([
+            "render",
+            project.to_str().unwrap(),
+            "--range",
+            "12001f:16799f",
+            "-o",
+            release_only_wav.to_str().unwrap(),
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        release_only.status.success(),
+        "{}",
+        String::from_utf8_lossy(&release_only.stderr)
+    );
+    let (release_audio, _, _) = decode_wav(&fs::read(&release_only_wav).unwrap()).unwrap();
+    assert_eq!(release_audio.frame_count(), 4_798);
+    assert!(
+        release_audio
+            .channel(0)
+            .unwrap()
+            .iter()
+            .any(|s| *s != Sample::SILENCE)
+    );
+    assert_eq!(
+        release_audio.channel(0).unwrap(),
+        &whole.channel(0).unwrap()[12_001..16_799]
+    );
+
+    // Include the final zero endpoint at G + R. The half-open range must end
+    // after that frame to include it.
+    let endpoint = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args([
+            "render",
+            project.to_str().unwrap(),
+            "--range",
+            "16799f:16801f",
+            "-o",
+            endpoint_wav.to_str().unwrap(),
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        endpoint.status.success(),
+        "{}",
+        String::from_utf8_lossy(&endpoint.stderr)
+    );
+    let (endpoint_audio, _, _) = decode_wav(&fs::read(&endpoint_wav).unwrap()).unwrap();
+    assert_eq!(endpoint_audio.frame_count(), 2);
+    assert_eq!(
+        endpoint_audio.channel(0).unwrap(),
+        &whole.channel(0).unwrap()[16_799..16_801]
+    );
+    assert_eq!(endpoint_audio.channel(0).unwrap()[1], Sample::SILENCE);
+
     // The final open-hat Voice ends after the 4-beat logical Sequence. The
     // Composition output includes that tail and its final per-Voice endpoint.
     let extended = render_contents(&gm_percussion_envelope_fixture(12_000));
@@ -1689,9 +1755,212 @@ fn gm_percussion_envelope_exact_range_matches_full_crop_across_release_tail() {
     assert_eq!(extended_audio.frame_count(), 102_001);
     assert_eq!(extended_audio.channel(0).unwrap()[102_000], Sample::SILENCE);
 
-    for path in [project, full_wav, exact_wav, preview_wav] {
+    for path in [
+        project,
+        full_wav,
+        exact_wav,
+        preview_wav,
+        release_only_wav,
+        endpoint_wav,
+    ] {
         let _ = fs::remove_file(path);
     }
+}
+
+#[test]
+fn public_gm_percussion_envelope_example_validates_and_renders_repeatably() {
+    let (project, output) = paths();
+    let repeated = output.with_extension("repeat.wav");
+    fs::write(&project, GM_PERCUSSION_ENVELOPE_EXAMPLE).unwrap();
+
+    let validation = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args(["project", "validate", project.to_str().unwrap(), "--json"])
+        .output()
+        .unwrap();
+    assert!(
+        validation.status.success(),
+        "{}",
+        String::from_utf8_lossy(&validation.stdout)
+    );
+    let report = String::from_utf8(validation.stdout).unwrap();
+    assert!(report.contains("\"expanded_notes\":10"));
+    assert!(report.contains("\"cumulative_voice_graph_node_frames\":108010"));
+    assert!(report.contains("\"audio_rendered\":false"));
+
+    let first = run(&project, &output);
+    assert!(
+        first.status.success(),
+        "{}",
+        String::from_utf8_lossy(&first.stderr)
+    );
+    let second = run(&project, &repeated);
+    assert!(
+        second.status.success(),
+        "{}",
+        String::from_utf8_lossy(&second.stderr)
+    );
+    let bytes = fs::read(&output).unwrap();
+    assert_eq!(bytes, fs::read(&repeated).unwrap());
+    let (audio, _, format) = decode_wav(&bytes).unwrap();
+    assert_eq!(format, PcmFormat::Pcm24);
+    assert_eq!(
+        inspect_wav(&bytes).unwrap().sample_rate,
+        SampleRate::new(48_000).unwrap()
+    );
+    assert_eq!(audio.frame_count(), 96_000);
+    assert!(
+        audio
+            .channel(0)
+            .unwrap()
+            .iter()
+            .any(|sample| *sample != Sample::SILENCE)
+    );
+
+    let _ = fs::remove_file(project);
+    let _ = fs::remove_file(output);
+    let _ = fs::remove_file(repeated);
+}
+
+#[test]
+fn gm_percussion_cache_shares_raw_source_across_independent_envelopes() {
+    let (project, output) = paths();
+    let profile = output.with_extension("profile.json");
+    let request = output.with_extension("request.json");
+    let stems = output.with_extension("stems");
+    fs::write(&project, GM_PERCUSSION_ENVELOPE_CACHE_FIXTURE).unwrap();
+    fs::write(
+        &request,
+        r#"{"stem_request_version":1,"graph_id":"main","stems":[
+          {"id":"short_voice","node_id":"short_voice","port_id":"audio"},
+          {"id":"long_gate_voice","node_id":"long_gate_voice","port_id":"audio"},
+          {"id":"slow_attack_voice","node_id":"slow_attack_voice","port_id":"audio"}]}
+        "#,
+    )
+    .unwrap();
+
+    let validation = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args(["project", "validate", project.to_str().unwrap(), "--json"])
+        .output()
+        .unwrap();
+    assert!(
+        validation.status.success(),
+        "{}",
+        String::from_utf8_lossy(&validation.stdout)
+    );
+
+    let mut render = Command::new(env!("CARGO_BIN_EXE_functone"));
+    render.args([
+        "render",
+        project.to_str().unwrap(),
+        "--json",
+        "-o",
+        output.to_str().unwrap(),
+    ]);
+    render.env("FUNCTONE_PROFILE_PATH", &profile);
+    let rendered = render.output().unwrap();
+    assert!(
+        rendered.status.success(),
+        "{}",
+        String::from_utf8_lossy(&rendered.stderr)
+    );
+    assert!(fs::read(&output).unwrap().iter().any(|byte| *byte != 0));
+
+    #[cfg(feature = "render-profiling")]
+    {
+        let profile = fs::read_to_string(&profile).unwrap();
+        assert!(
+            profile.contains("\"name\":\"gm_source_percussion_hits\",\"calls\":1,\"units\":2"),
+            "expected two source-cache hits across the three renderer envelopes: {profile}"
+        );
+        assert!(
+            profile.contains("\"name\":\"gm_source_percussion_generated\",\"calls\":1,\"units\":1"),
+            "expected one raw Source generation for the shared key: {profile}"
+        );
+    }
+
+    let stem_report = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args([
+            "stems",
+            "render",
+            project.to_str().unwrap(),
+            "--request",
+            request.to_str().unwrap(),
+            "--output-dir",
+            stems.to_str().unwrap(),
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        stem_report.status.success(),
+        "{}",
+        String::from_utf8_lossy(&stem_report.stdout)
+    );
+    let short = fs::read(stems.join("short_voice.wav")).unwrap();
+    let long = fs::read(stems.join("long_gate_voice.wav")).unwrap();
+    let slow_attack = fs::read(stems.join("slow_attack_voice.wav")).unwrap();
+    assert_ne!(
+        short, long,
+        "Gate/Release envelope curves remain independent"
+    );
+    assert_ne!(short, slow_attack, "Attack curves remain independent");
+    assert_eq!(inspect_wav(&short).unwrap().frames, 24_000);
+
+    let _ = fs::remove_file(project);
+    let _ = fs::remove_file(output);
+    let _ = fs::remove_file(profile);
+    let _ = fs::remove_file(request);
+    let _ = fs::remove_dir_all(stems);
+}
+
+#[test]
+fn gm_percussion_release_extent_is_checked_at_resource_limit_boundary() {
+    let (project, output) = paths();
+    fs::write(&project, gm_percussion_envelope_fixture(280)).unwrap();
+    let binary = env!("CARGO_BIN_EXE_functone");
+
+    let at_boundary = Command::new(binary)
+        .args([
+            "project",
+            "validate",
+            project.to_str().unwrap(),
+            "--profile",
+            "large",
+            "--limit",
+            "cumulative_voice_graph_node_frames=74248",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        at_boundary.status.success(),
+        "{}",
+        String::from_utf8_lossy(&at_boundary.stdout)
+    );
+    let report = String::from_utf8(at_boundary.stdout).unwrap();
+    assert!(report.contains("\"id\":\"cumulative_voice_graph_node_frames\",\"unit\":\"node_frames\",\"used\":74248,\"limit\":74248"));
+    assert!(report.contains("\"audio_rendered\":false"));
+
+    let below_boundary = Command::new(binary)
+        .args([
+            "project",
+            "validate",
+            project.to_str().unwrap(),
+            "--profile",
+            "large",
+            "--limit",
+            "cumulative_voice_graph_node_frames=74247",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(!below_boundary.status.success());
+    let report = String::from_utf8(below_boundary.stdout).unwrap();
+    assert!(report.contains("\"code\":\"resource_limit_exceeded\""));
+    assert!(report.contains("\"resource\":\"cumulative_voice_graph_node_frames\""));
+    assert!(!output.exists(), "validation must not create a WAV");
+
+    let _ = fs::remove_file(project);
 }
 
 fn gm_percussion_envelope_fixture(release_frames: u64) -> String {

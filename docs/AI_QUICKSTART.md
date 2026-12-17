@@ -60,6 +60,11 @@ functone info new-project.wav --stats --json
 functone analyze new-project.wav --json
 ```
 
+For an explicit paired GM Percussion Attack/Release example, validate and
+render [`gm_percussion_envelope.json`](../examples/authoring/gm_percussion_envelope.json)
+from the Engine Repository. The Example is not a song template or fixed
+mixing recommendation.
+
 `capabilities` is the compact inventory. Start from a complete Example and
 inspect only the operations and presets needed for the piece:
 

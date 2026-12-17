@@ -148,18 +148,29 @@ the final frame as the zero endpoint. A literal frame count that merely equals
 one Gate is not treated as Gate-following. The Envelope remains Renderer-wide,
 not a per-Note override.
 
-Use a valid no-Envelope Percussion Voice, bind `note_number` to
-`gm_percussion_note_number`, and bind `frames` to `gate_frames`; see
-[`gm_percussion_sequence_project.json`](../examples/early_cli/gm_percussion_sequence_project.json).
-The source decays according to its generated sample, and the chosen Gate/frame
-extent still matters. Kick, Closed Hi-Hat, Ride, Crash, and other kit sounds
-have different decays, so check that the selected duration and following
-events suit the arrangement. The extended source is generated at its actual
-longer frame count; GM Percussion does not promise that its pre-Gate source
-prefix matches a render made with a shorter frame count. Envelope and Release
-increase planned Voice work and may alter the sound before Gate for some
-presets. Validate Resource use and compare the result. Do not invent a
-Percussion Release field; per-Note Release remains deferred.
+GM Percussion also supports the same explicit paired Attack/Release arguments
+when its `frames` binding follows `gate_frames`. The complete
+[`gm_percussion_envelope.json`](../examples/authoring/gm_percussion_envelope.json)
+Example combines Kick, Snare, Closed Hi-Hat, and Crash over two bars at 48 kHz.
+Validate and render it with the commands above. The no-Envelope form remains
+available in [`gm_percussion_sequence_project.json`](../examples/early_cli/gm_percussion_sequence_project.json).
+
+This is a Renderer-wide Envelope: every Note sent through that Renderer uses
+the same Attack and Release. Explicit positive `frame_count` arguments are a
+pair, Attack may not exceed any Gate, and the Gate-following source is generated
+for `Gate + Release + 1` frames. The last frame is the zero endpoint. A literal
+`frames` value is not expanded, even when it happens to equal one Note's Gate;
+unrelated extent mismatches remain errors. Envelope-free Projects retain their
+previous rendering.
+
+GM Percussion presets can produce different samples before Gate when asked to
+generate different total frame counts. Matching a longer Envelope source to a
+shorter render's prefix is not guaranteed. The longer source and Release add
+planned Voice work. Kick, Closed Hi-Hat, Ride, Crash, and other kit sounds have
+different decays; choose Gate and Release by musical intent and compare the
+render. Do not treat the optional Envelope as an automatic fix for every
+discontinuity. Per-Note Release, one-shot behavior, and natural-release modes
+are not implemented.
 
 ## 5. Mixing and analysis
 
