@@ -503,13 +503,18 @@ Voice extent when this Envelope is selected. The Renderer applies the
 amplitude curve and retains the resulting positioned Release tail. This is
 not a general Project Format Envelope or Control Graph implementation.
 
-The GM Percussion lowering path does not extend its source frames for this
-paired Envelope. It therefore fails the existing Voice extent validation
-when a Release is requested. Use a no-Envelope `gm_percussion` Voice whose
-frames follow `gate_frames`; compare the chosen Gate with that percussion
-source's decay. GM Instrument and GM Percussion are not interchangeable here.
-No general click threshold is defined; use listening and controlled
-before/after comparisons where available.
+For GM Percussion, a paired positive Attack/Release Envelope is accepted when
+the Voice Graph `frames` argument follows `gate_frames`. In that case the
+source receives the resolved Voice extent, `Gate + Release + 1`; the last
+frame is the zero endpoint. A literal `frames` value, even one equal to a
+particular Note's Gate, is not expanded. Other extent mismatches remain errors.
+The source generator receives the extended frame count, and some GM
+Percussion presets produce a different pre-Gate prefix at different requested
+lengths; no cross-length prefix identity is promised. Envelope-free output
+and the raw source cache identity remain based on their actual generation
+inputs. The Envelope is renderer-wide, not per Note. No general click
+threshold is defined; use listening and controlled before/after comparisons
+where available.
 
 The new [`additive_voice_project.json`](../examples/early_cli/additive_voice_project.json)
 uses a Note-following Sine, a second fixed 660 Hz Sine layer, Gain, and Mix;

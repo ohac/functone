@@ -1544,6 +1544,171 @@ fn sequence_renderer_selects_all_gm_percussion_notes_and_preserves_transform_con
 }
 
 #[test]
+fn gm_percussion_gate_bound_envelopes_extend_sources_without_changing_unenveloped_output() {
+    let baseline = render_contents(GM_PERCUSSION_SEQUENCE_FIXTURE);
+
+    for release in [280_u64, 4_800] {
+        let enveloped = gm_percussion_envelope_fixture(release);
+        let rendered = render_contents(&enveloped);
+        let info = inspect_wav(&rendered).unwrap();
+        assert_eq!(info.sample_rate, SampleRate::new(48_000).unwrap());
+        assert_eq!(info.channels, 1);
+        // Both tested release tails remain inside the 4-beat logical sequence.
+        assert_eq!(info.frames, 96_000);
+        assert_eq!(render_contents(&enveloped), rendered);
+        assert_ne!(rendered, baseline);
+    }
+
+    // A literal that happens to equal one Note's Gate is not a Gate binding
+    // and must not receive the implicit extent expansion.
+    let literal = gm_percussion_envelope_fixture(280)
+        .replace(
+            "\"frames\": { \"kind\": \"parameter\", \"parameter\": \"frames\" }",
+            "\"frames\": { \"kind\": \"literal\", \"value\": \"12000\" }",
+        )
+        .replace(
+            "\"kind\": \"gm_percussion\", \"value\": 38",
+            "\"kind\": \"gm_percussion\", \"value\": 36",
+        )
+        .replace(
+            "\"kind\": \"gm_percussion\", \"value\": 42",
+            "\"kind\": \"gm_percussion\", \"value\": 36",
+        )
+        .replace(
+            "\"kind\": \"gm_percussion\", \"value\": 46",
+            "\"kind\": \"gm_percussion\", \"value\": 36",
+        );
+    let (failed, _) = run_invalid(&literal);
+    assert!(!failed.status.success());
+    let diagnostic = format!(
+        "{}{}",
+        String::from_utf8_lossy(&failed.stdout),
+        String::from_utf8_lossy(&failed.stderr)
+    );
+    assert!(
+        diagnostic.contains("frame count does not match Voice extent"),
+        "{diagnostic}"
+    );
+
+    // A different NoteField is not promoted even if its value equals Gate for
+    // this fixture. The recognized binding remains specifically gate_frames.
+    let unrelated = gm_percussion_envelope_fixture(280).replace(
+        "\"field\": \"gate_frames\"",
+        "\"field\": \"duration_frames\"",
+    );
+    let (failed, _) = run_invalid(&unrelated);
+    assert!(!failed.status.success());
+    let diagnostic = format!(
+        "{}{}",
+        String::from_utf8_lossy(&failed.stdout),
+        String::from_utf8_lossy(&failed.stderr)
+    );
+    assert!(
+        diagnostic
+            .contains("established `frames` Voice Parameter must use Note Field `gate_frames`"),
+        "{diagnostic}"
+    );
+
+    // Exercise every supported GM Percussion preset with the explicit paired
+    // envelope. The source key includes the resolved extended frame count.
+    let enveloped = gm_percussion_envelope_fixture(280);
+    for number in 35..=81 {
+        let project = enveloped.replace(
+            "\"kind\": \"gm_percussion\", \"value\": 36",
+            &format!("\"kind\": \"gm_percussion\", \"value\": {number}"),
+        );
+        let rendered = render_contents(&project);
+        assert_eq!(inspect_wav(&rendered).unwrap().frames, 96_000, "{number}");
+    }
+}
+
+#[test]
+fn gm_percussion_envelope_exact_range_matches_full_crop_across_release_tail() {
+    let (project, full_wav) = paths();
+    let exact_wav = full_wav.with_extension("exact.wav");
+    let preview_wav = full_wav.with_extension("preview.wav");
+    let fixture = gm_percussion_envelope_fixture(4_800);
+    fs::write(&project, &fixture).unwrap();
+    let full = run(&project, &full_wav);
+    assert!(
+        full.status.success(),
+        "{}",
+        String::from_utf8_lossy(&full.stderr)
+    );
+
+    let exact = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args([
+            "render",
+            project.to_str().unwrap(),
+            "--range",
+            "11900f:12400f",
+            "-o",
+            exact_wav.to_str().unwrap(),
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        exact.status.success(),
+        "{}",
+        String::from_utf8_lossy(&exact.stderr)
+    );
+    let preview = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args([
+            "render",
+            project.to_str().unwrap(),
+            "--range",
+            "11900f:12400f",
+            "--preview",
+            "-o",
+            preview_wav.to_str().unwrap(),
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        preview.status.success(),
+        "{}",
+        String::from_utf8_lossy(&preview.stderr)
+    );
+
+    let (whole, _, _) = decode_wav(&fs::read(&full_wav).unwrap()).unwrap();
+    let (slice, _, _) = decode_wav(&fs::read(&exact_wav).unwrap()).unwrap();
+    assert_eq!(slice.frame_count(), 500);
+    assert_eq!(
+        slice.channel(0).unwrap(),
+        &whole.channel(0).unwrap()[11_900..12_400]
+    );
+    let (preview_audio, _, _) = decode_wav(&fs::read(&preview_wav).unwrap()).unwrap();
+    assert_eq!(preview_audio.frame_count(), 500);
+
+    // The final open-hat Voice ends after the 4-beat logical Sequence. The
+    // Composition output includes that tail and its final per-Voice endpoint.
+    let extended = render_contents(&gm_percussion_envelope_fixture(12_000));
+    let (extended_audio, _, _) = decode_wav(&extended).unwrap();
+    assert_eq!(extended_audio.frame_count(), 102_001);
+    assert_eq!(extended_audio.channel(0).unwrap()[102_000], Sample::SILENCE);
+
+    for path in [project, full_wav, exact_wav, preview_wav] {
+        let _ = fs::remove_file(path);
+    }
+}
+
+fn gm_percussion_envelope_fixture(release_frames: u64) -> String {
+    GM_PERCUSSION_SEQUENCE_FIXTURE
+        .replace(
+            "\"frames\": { \"kind\": \"note_field\", \"field\": \"gate_frames\" }",
+            &format!(
+                "\"frames\": {{ \"kind\": \"note_field\", \"field\": \"gate_frames\" }}, \"envelope_attack_frames\": {{ \"kind\": \"literal\", \"value\": \"12\" }}, \"envelope_release_frames\": {{ \"kind\": \"literal\", \"value\": \"{release_frames}\" }}"
+            ),
+        )
+        .replace(
+            "\"frames\": { \"type\": { \"kind\": \"frame_count\" } }",
+            "\"frames\": { \"type\": { \"kind\": \"frame_count\" } }, \"envelope_attack_frames\": { \"type\": { \"kind\": \"frame_count\" } }, \"envelope_release_frames\": { \"type\": { \"kind\": \"frame_count\" } }",
+        )
+}
+
+#[test]
 fn sequence_renderer_pans_each_mono_note_into_explicit_stereo_output() {
     let rendered = render_contents(MP4B_STEREO_DRUM_FIXTURE);
     let info = inspect_wav(&rendered).unwrap();

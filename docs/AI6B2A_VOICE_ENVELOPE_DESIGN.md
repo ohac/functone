@@ -1,8 +1,10 @@
 # AI6b.2a — Voice Envelope Consistency Design and Frame Extent Investigation
 
-Status: **AI6b.2a Complete**. AI6b.2b and AI6b.2c are not started. This is an
-investigation and design recommendation; it makes no Production behavior
-change and does not complete AI6b.
+Status: **AI6b.2a Complete**. The investigation itself remains a record of the
+pre-implementation behavior at its stated baseline. The recommended bounded
+change was implemented in AI6b.2b; AI6b.2c is not started, and AI6b remains in
+progress. See [`AI6B2B_COMPLETION.md`](AI6B2B_COMPLETION.md) for the verified
+post-change behavior.
 
 Baseline: `44fc31420f5938c85e70b80971bf200dc47262cd` (`main`, matching
 `origin/main` at start). Existing user ZIPs and `benchmarks/ai5c/__pycache__/`
@@ -26,7 +28,7 @@ Attack/Release pair produces a preflight frame mismatch. This is a current
 implementation asymmetry and a bounded capability constraint; it is not a
 reason to relax arbitrary Voice Graph extent validation.
 
-**Recommendation for AI6b.2b:** implement the narrow GM Percussion counterpart
+**AI6b.2b design outcome:** implement the narrow GM Percussion counterpart
 to the existing gate-following GM Instrument rule. Only when the paired
 envelope is explicit and the percussion source's resolved `frames` binding
 follows Gate, generate the source for the resolved Voice extent. Keep strict
@@ -351,7 +353,7 @@ frame fix.
    lengths. Keep the 47-preset survey as characterization; only assert the
    documented exact-input repeatability contract.
 
-AI6b.2c should integrate the implementation, verify exact outputs/resources,
-update the authoring guidance with the final scope, and classify previously
-rejected explicit percussion envelope projects as a bounded acceptance
-expansion. No Implementation or DSP change was made in AI6b.2a.
+AI6b.2c remains responsible for broader integration, examples and workflow
+guidance. AI6b.2b implemented the bounded source extent expansion without
+altering the GM synthesizer algorithms. The AI6b.2a baseline and rejection
+matrix remain historical evidence; they were not overwritten.

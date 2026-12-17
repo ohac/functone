@@ -141,12 +141,12 @@ reference-level study remains for AI6b.5.
 ## 4. GM Percussion
 
 GM Percussion is not the GM Instrument Voice path. Percussion uses a
-`gm_percussion` source and a `gm_percussion_note_number` NoteField; its
-generated frames must match the Voice extent. The paired Sequence Renderer
-Envelope currently extends the required Voice extent, but the existing
-Percussion source path does not accept the same Gate-following extension, so
-the paired Envelope configuration fails frame-extent validation. Do not copy
-the GM Instrument Envelope example onto a Percussion Renderer.
+`gm_percussion` source and a `gm_percussion_note_number` NoteField. A paired
+positive Attack/Release Envelope is supported when its `frames` argument
+follows `gate_frames`: the source is generated for `Gate + Release + 1`, with
+the final frame as the zero endpoint. A literal frame count that merely equals
+one Gate is not treated as Gate-following. The Envelope remains Renderer-wide,
+not a per-Note override.
 
 Use a valid no-Envelope Percussion Voice, bind `note_number` to
 `gm_percussion_note_number`, and bind `frames` to `gate_frames`; see
@@ -154,9 +154,12 @@ Use a valid no-Envelope Percussion Voice, bind `note_number` to
 The source decays according to its generated sample, and the chosen Gate/frame
 extent still matters. Kick, Closed Hi-Hat, Ride, Crash, and other kit sounds
 have different decays, so check that the selected duration and following
-events suit the arrangement. If a sound is cut too early, test a longer Gate
-on a new Project copy and validate its Resource use. Do not invent a
-Percussion Release field; this frame-extent limitation is under AI6b.2 review.
+events suit the arrangement. The extended source is generated at its actual
+longer frame count; GM Percussion does not promise that its pre-Gate source
+prefix matches a render made with a shorter frame count. Envelope and Release
+increase planned Voice work and may alter the sound before Gate for some
+presets. Validate Resource use and compare the result. Do not invent a
+Percussion Release field; per-Note Release remains deferred.
 
 ## 5. Mixing and analysis
 

@@ -24,13 +24,14 @@ Render Cache remains Deferred / not implemented. AI6a.1 Trial Preparation is
 complete. AI6a.2 independent trials and AI6a.3a–AI6a.3c review are complete;
 AI6a is complete as a bounded baseline-evaluation phase. AI6b.1 Authoring
 Guidance and AI6b.2a Frame Extent Investigation and Design are complete.
-AI6b.2b/2c and AI6b.3–AI6b.6 and later AI6 stages have not started, so AI6
-remains in progress. AI6b.2a recommends a narrow explicit-envelope path for
-GM Percussion whose source frame binding follows Gate; this remains a design
-recommendation until AI6b.2b implements and verifies it. The 47-preset source
-survey found that longer requested source extents do not preserve prefixes for
-every preset, so a universal prefix-invariance assumption is unsafe. Note-level
-Release Override is conditional and deferred from the percussion extent fix.
+AI6b.2a and AI6b.2b are complete; AI6b.2c and AI6b.3–AI6b.6 and later AI6
+stages have not started, so AI6 remains in progress. AI6b.2b implemented the
+narrow explicit-envelope path for GM Percussion whose source frame binding
+follows Gate. Its regression test covers all 47 GM Percussion presets. The
+47-preset source survey found that longer requested source extents do not
+preserve prefixes for every preset, so universal prefix invariance is not
+promised. Note-level Release Override is conditional and deferred from the
+percussion extent fix.
 See [`AI4D_COMPLETION.md`](AI4D_COMPLETION.md).
 Completion of
 H.3g/H.3/M5.1 is not a gate. The older

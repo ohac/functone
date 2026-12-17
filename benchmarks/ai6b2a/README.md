@@ -1,8 +1,9 @@
 # AI6b.2a investigation harnesses
 
-These are investigation-only tools. They do not change the Production crates,
-CLI, Project Format, or acceptance rules. Run them from a clean checkout of the
-AI6b.2a baseline with a built Native Release CLI.
+These are investigation tools for the historical AI6b.2a baseline and the
+AI6b.2b follow-up. They do not change the Project Format or CLI interface.
+`cli_case_results.json` remains the captured pre-AI6b.2b baseline; do not
+overwrite it with a post-change run.
 
 ## CLI extent cases
 
@@ -12,6 +13,13 @@ python3 benchmarks/ai6b2a/cli_case_matrix.py \
   --binary target/release/functone \
   --output-dir /tmp/functone-ai6b2a-cli
 ```
+
+The script accepts `--expected-mode observe|pre-b2b|post-b2b`. Use
+`post-b2b` to assert that B2/B3 are accepted and their planned Voice Graph
+node-frame totals are 74,248 and 110,408. Choose a new empty output directory.
+The original `cli_case_results.json` is the pre-change evidence; post-change
+hashes and resource measurements are summarized in
+[`AI6B2B_COMPLETION.md`](../../docs/AI6B2B_COMPLETION.md).
 
 The output directory must be new or empty. The script copies the public GM
 Instrument, GM Percussion, and Sine examples, then runs `validate --profile

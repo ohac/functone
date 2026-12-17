@@ -92,6 +92,12 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--binary", required=True, help="Existing functone Release binary")
     ap.add_argument("--output-dir", required=True, help="New empty directory for derived JSON/WAV/results")
+    ap.add_argument(
+        "--expected-mode",
+        choices=("observe", "pre-b2b", "post-b2b"),
+        default="observe",
+        help="Optional contract assertion; historical result files remain untouched.",
+    )
     ns = ap.parse_args()
     repo = Path(__file__).resolve().parents[2]
     binary = Path(ns.binary).resolve()
@@ -116,6 +122,18 @@ def main():
                 "stage": vdata.get("stage"), "diagnostics": vdata.get("diagnostics", []),
                 "resource_usage_status": vdata.get("resource_usage", {}).get("status"),
                 "resources": resources}
+        if ns.expected_mode == "pre-b2b" and label in ("B2", "B3"):
+            item["expected_valid"] = False
+            if item["valid"] is not False:
+                raise SystemExit(f"{label}: expected pre-AI6b.2b rejection")
+        elif ns.expected_mode == "post-b2b" and label in ("B2", "B3"):
+            item["expected_valid"] = True
+            if item["valid"] is not True:
+                raise SystemExit(f"{label}: expected post-AI6b.2b acceptance")
+            expected_node_frames = 74_248 if label == "B2" else 110_408
+            actual = resources.get("cumulative_voice_graph_node_frames", {}).get("used")
+            if actual != expected_node_frames:
+                raise SystemExit(f"{label}: expected {expected_node_frames} voice node-frames, got {actual}")
         if vdata.get("valid"):
             wav = wavs / f"{label}.wav"
             rendered, rdata = run(str(binary), ["render", project, "--profile", "large", "--json", "--stats", "-o", wav])
@@ -124,6 +142,8 @@ def main():
             item["render_report"] = rdata
             if isinstance(item["render_report"], dict):
                 item["render_report"].pop("output", None)
+                if isinstance(item["render_report"].get("input"), dict):
+                    item["render_report"]["input"].pop("project", None)
             item["wav_sha256"] = hashlib.sha256(wav.read_bytes()).hexdigest() if wav.exists() else None
             if wav.exists():
                 with wave.open(str(wav), "rb") as w:
@@ -132,6 +152,7 @@ def main():
         items.append(item)
     results = {"schema_version":1,"source_commit":subprocess.run(["git","-C",str(repo),"rev-parse","HEAD"],check=True,capture_output=True,text=True).stdout.strip(),
                "binary_version":version,"binary_sha256":hashlib.sha256(binary.read_bytes()).hexdigest(),
+               "production_source_patch_sha256":hashlib.sha256(subprocess.run(["git","-C",str(repo),"diff","HEAD","--","crates/functone-cli/src/sequence_render.rs"],check=True,capture_output=True).stdout).hexdigest(),
                "profile":"large","cases":items}
     (out/"results.json").write_text(json.dumps(results,indent=2)+"\n")
     print(out/"results.json")

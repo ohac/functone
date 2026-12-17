@@ -3196,7 +3196,14 @@ fn render_voice_graph(
                         "GM Percussion Node `{project_id}` velocity must be in [0, 1]; Note amplitude is used as velocity when omitted"
                     ));
                 }
-                let frames = voice_frames_parameter(node, &values, plan)?.unwrap_or(voice_frames);
+                let mut frames =
+                    voice_frames_parameter(node, &values, plan)?.unwrap_or(voice_frames);
+                if envelope.is_some()
+                    && frames == gate_frames
+                    && voice_frames_follow_gate(node, arguments)
+                {
+                    frames = voice_frames;
+                }
                 if frames != voice_frames {
                     return Err(format!(
                         "GM Percussion Node `{project_id}` frame count does not match Voice extent"

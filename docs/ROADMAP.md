@@ -512,7 +512,7 @@ Preview boundary as documented by the CLI.
 | AI6a | Independent AI Authoring Trial | M–L | Complete (baseline evaluation; findings may remain open) |
 | AI6b.1 | Authoring Guidance | S–M | Complete |
 | AI6b.2a | Frame Extent Investigation and Design | S–M | Complete |
-| AI6b.2b | GM Percussion Envelope Implementation | M | Not started |
+| AI6b.2b | GM Percussion Envelope Implementation | M | Complete |
 | AI6b.2c | Integration Verification and Guidance | S–M | Not started |
 | AI6b.2d | Note-Level Envelope Override Design | M | Conditional / Not started |
 | AI6b.2 | Voice Envelope Consistency | M | In progress |
@@ -535,8 +535,8 @@ Complete as an evaluation phase, not as a claim that every finding is fixed.
 Detailed submissions, listening notes, and finding evidence remain in the
 private Trial Kit outside this repository. The small, single-platform sample
 does not support model rankings or statistical generalization. AI6b.1
-Authoring Guidance and AI6b.2a Frame Extent Investigation and Design are
-complete; AI6b.2b/2c, AI6b.3–AI6b.6 and AI6c–AI6f have not started. Later
+Authoring Guidance and AI6b.2a/2b are complete; AI6b.2c, AI6b.3–AI6b.6 and
+AI6c–AI6f have not started. Later
 scope remains evidence-led. The operator kit is not provided to a
 first-time authoring AI before its initial task.
 
@@ -566,11 +566,11 @@ first-time authoring AI before its initial task.
 | AI6 overall | Evidence-led AI authoring integration, distribution and delivery | AI6a–AI6f | L | Selected AI6 scope is accepted with independent evidence, explicit limitations and no unverified capability claims |
 
 AI6b.1 is complete as a documentation, Example, and workflow-verification
-milestone. AI6b.2a has documented the Gate/Voice extent asymmetry and recommends
-a narrowly scoped GM Percussion counterpart to the existing Gate-following
-source extension. No Production behavior changed in that design stage.
-AI6b.2b will implement that behavior only after preserving strict validation,
-Resource and cache contracts; AI6b.2c will integrate and update guidance.
+milestone. AI6b.2a documented the Gate/Voice extent asymmetry and AI6b.2b
+implemented its narrow GM Percussion counterpart to the existing
+Gate-following source extension. Envelope-free output, strict mismatch checks,
+Resource planning and source cache identity remain intact. AI6b.2c will
+integrate the behavior across render modes and examples.
 Note-level Release Override is a conditional design question after 2b/2c,
 not part of the percussion fix. AI6b–AI6f remain evidence-led. The former Local-first AI adapter, Render
 Manifest, Artifact Delivery and end-to-end trial items are evaluated across
