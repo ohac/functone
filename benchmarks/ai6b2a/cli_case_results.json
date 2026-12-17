@@ -1,0 +1,1198 @@
+{
+  "schema_version": 1,
+  "source_commit": "44fc31420f5938c85e70b80971bf200dc47262cd",
+  "binary_version": "functone 0.1.0",
+  "binary_sha256": "6031deba3148c9be9f0bb0ae51fb8cca9b4b017b9d5b44a4c2d7e06775f5f2b3",
+  "profile": "large",
+  "cases": [
+    {
+      "case": "A1",
+      "project_sha256": "f4325fc0729c7365990af202df21aaac1095dbb1f0c9a336f5005b8f402b693a",
+      "validate_exit": 0,
+      "valid": true,
+      "stage": "preflight",
+      "diagnostics": [],
+      "resource_usage_status": "complete",
+      "resources": {
+        "expanded_notes": {
+          "used": 13,
+          "limit": 8192,
+          "basis": "exact",
+          "availability": "available",
+          "exceeded": false
+        },
+        "output_frames": {
+          "used": 192000,
+          "limit": 32000000,
+          "basis": "estimated",
+          "availability": "available",
+          "exceeded": false
+        },
+        "renderer_output_frames_sum": {
+          "used": 192000,
+          "limit": 128000000,
+          "basis": "exact",
+          "availability": "available",
+          "exceeded": false
+        },
+        "cumulative_voice_graph_node_frames": {
+          "used": 734400,
+          "limit": 128000000,
+          "basis": "exact",
+          "availability": "available",
+          "exceeded": false
+        },
+        "intermediate_channel_frames": {
+          "used": 192000,
+          "limit": 128000000,
+          "basis": "estimated",
+          "availability": "available",
+          "exceeded": false
+        },
+        "maximum_gate_polyphony": {
+          "used": 4,
+          "limit": 128,
+          "basis": "exact",
+          "availability": "available",
+          "exceeded": false
+        },
+        "expanded_sample_placements": {
+          "used": 0,
+          "limit": 8192,
+          "basis": "exact",
+          "availability": "available",
+          "exceeded": false
+        }
+      },
+      "render_exit": 0,
+      "render_report": {
+        "render_report_version": 1,
+        "status": "success",
+        "input": {},
+        "selection": {
+          "graph": "main",
+          "output": "audio",
+          "resource_profile": "large"
+        },
+        "mode": "full",
+        "range": {
+          "start_frame": 0,
+          "end_frame": 192000,
+          "frames": 192000
+        },
+        "timing": {
+          "elapsed_ms": 64.794,
+          "scope": "CLI render command; includes Project read, Preflight, render, WAV write, SHA-256 and optional statistics; excludes process and Nix launcher startup"
+        },
+        "statistics": {
+          "sample_rate": 48000,
+          "channels": 1,
+          "frames": 192000,
+          "duration_seconds": 4.0,
+          "pcm_bits": 24,
+          "sample_peak_dbfs": -17.43340854,
+          "rms_dbfs": -26.54432407,
+          "full_scale_sample_count": 0,
+          "zero_sample_count": 4802,
+          "all_channel_zero_frames": 4802,
+          "lr_correlation_coefficient": null,
+          "true_peak_measured": false,
+          "channel_stats": [
+            {
+              "channel": 0,
+              "sample_peak": 0.13437843,
+              "rms": 0.04707429,
+              "peak_dbfs": -17.43340854,
+              "rms_dbfs": -26.54432407
+            }
+          ]
+        },
+        "constraints": [],
+        "diagnostics": []
+      },
+      "wav_sha256": "57edf182769df3bc8158220e1a6aae8d994cb9641fb14f1b4894224073b57120",
+      "wav_header": {
+        "sample_rate": 48000,
+        "channels": 1,
+        "frames": 192000,
+        "sample_width_bytes": 3
+      }
+    },
+    {
+      "case": "A2",
+      "project_sha256": "2c4164cdcbad7c4626ecf20bd72f887499ea2df51d94a706f7c57621e583efe5",
+      "validate_exit": 0,
+      "valid": true,
+      "stage": "preflight",
+      "diagnostics": [],
+      "resource_usage_status": "complete",
+      "resources": {
+        "expanded_notes": {
+          "used": 13,
+          "limit": 8192,
+          "basis": "exact",
+          "availability": "available",
+          "exceeded": false
+        },
+        "output_frames": {
+          "used": 192000,
+          "limit": 32000000,
+          "basis": "estimated",
+          "availability": "available",
+          "exceeded": false
+        },
+        "renderer_output_frames_sum": {
+          "used": 192000,
+          "limit": 128000000,
+          "basis": "exact",
+          "availability": "available",
+          "exceeded": false
+        },
+        "cumulative_voice_graph_node_frames": {
+          "used": 738053,
+          "limit": 128000000,
+          "basis": "exact",
+          "availability": "available",
+          "exceeded": false
+        },
+        "intermediate_channel_frames": {
+          "used": 192000,
+          "limit": 128000000,
+          "basis": "estimated",
+          "availability": "available",
+          "exceeded": false
+        },
+        "maximum_gate_polyphony": {
+          "used": 4,
+          "limit": 128,
+          "basis": "exact",
+          "availability": "available",
+          "exceeded": false
+        },
+        "expanded_sample_placements": {
+          "used": 0,
+          "limit": 8192,
+          "basis": "exact",
+          "availability": "available",
+          "exceeded": false
+        }
+      },
+      "render_exit": 0,
+      "render_report": {
+        "render_report_version": 1,
+        "status": "success",
+        "input": {},
+        "selection": {
+          "graph": "main",
+          "output": "audio",
+          "resource_profile": "large"
+        },
+        "mode": "full",
+        "range": {
+          "start_frame": 0,
+          "end_frame": 192000,
+          "frames": 192000
+        },
+        "timing": {
+          "elapsed_ms": 86.984,
+          "scope": "CLI render command; includes Project read, Preflight, render, WAV write, SHA-256 and optional statistics; excludes process and Nix launcher startup"
+        },
+        "statistics": {
+          "sample_rate": 48000,
+          "channels": 1,
+          "frames": 192000,
+          "duration_seconds": 4.0,
+          "pcm_bits": 24,
+          "sample_peak_dbfs": -17.43340854,
+          "rms_dbfs": -26.53617843,
+          "full_scale_sample_count": 0,
+          "zero_sample_count": 4242,
+          "all_channel_zero_frames": 4242,
+          "lr_correlation_coefficient": null,
+          "true_peak_measured": false,
+          "channel_stats": [
+            {
+              "channel": 0,
+              "sample_peak": 0.13437843,
+              "rms": 0.04711846,
+              "peak_dbfs": -17.43340854,
+              "rms_dbfs": -26.53617843
+            }
+          ]
+        },
+        "constraints": [],
+        "diagnostics": []
+      },
+      "wav_sha256": "7284c281d1d0254b8cb64a162fe5c13b828aa85cd9d552693211dc2b29f87384",
+      "wav_header": {
+        "sample_rate": 48000,
+        "channels": 1,
+        "frames": 192000,
+        "sample_width_bytes": 3
+      }
+    },
+    {
+      "case": "A3",
+      "project_sha256": "6317bb66d45bb063d54060398a7f7140674d5b0ea98c7022299e6257b66619c2",
+      "validate_exit": 0,
+      "valid": true,
+      "stage": "preflight",
+      "diagnostics": [],
+      "resource_usage_status": "complete",
+      "resources": {
+        "expanded_notes": {
+          "used": 13,
+          "limit": 8192,
+          "basis": "exact",
+          "availability": "available",
+          "exceeded": false
+        },
+        "output_frames": {
+          "used": 194401,
+          "limit": 32000000,
+          "basis": "estimated",
+          "availability": "available",
+          "exceeded": false
+        },
+        "renderer_output_frames_sum": {
+          "used": 194401,
+          "limit": 128000000,
+          "basis": "exact",
+          "availability": "available",
+          "exceeded": false
+        },
+        "cumulative_voice_graph_node_frames": {
+          "used": 796813,
+          "limit": 128000000,
+          "basis": "exact",
+          "availability": "available",
+          "exceeded": false
+        },
+        "intermediate_channel_frames": {
+          "used": 194401,
+          "limit": 128000000,
+          "basis": "estimated",
+          "availability": "available",
+          "exceeded": false
+        },
+        "maximum_gate_polyphony": {
+          "used": 4,
+          "limit": 128,
+          "basis": "exact",
+          "availability": "available",
+          "exceeded": false
+        },
+        "expanded_sample_placements": {
+          "used": 0,
+          "limit": 8192,
+          "basis": "exact",
+          "availability": "available",
+          "exceeded": false
+        }
+      },
+      "render_exit": 0,
+      "render_report": {
+        "render_report_version": 1,
+        "status": "success",
+        "input": {},
+        "selection": {
+          "graph": "main",
+          "output": "audio",
+          "resource_profile": "large"
+        },
+        "mode": "full",
+        "range": {
+          "start_frame": 0,
+          "end_frame": 194401,
+          "frames": 194401
+        },
+        "timing": {
+          "elapsed_ms": 91.762,
+          "scope": "CLI render command; includes Project read, Preflight, render, WAV write, SHA-256 and optional statistics; excludes process and Nix launcher startup"
+        },
+        "statistics": {
+          "sample_rate": 48000,
+          "channels": 1,
+          "frames": 194401,
+          "duration_seconds": 4.05002083,
+          "pcm_bits": 24,
+          "sample_peak_dbfs": -16.93272945,
+          "rms_dbfs": -26.40362795,
+          "full_scale_sample_count": 0,
+          "zero_sample_count": 2,
+          "all_channel_zero_frames": 2,
+          "lr_correlation_coefficient": null,
+          "true_peak_measured": false,
+          "channel_stats": [
+            {
+              "channel": 0,
+              "sample_peak": 0.14235198,
+              "rms": 0.04784302,
+              "peak_dbfs": -16.93272945,
+              "rms_dbfs": -26.40362795
+            }
+          ]
+        },
+        "constraints": [],
+        "diagnostics": []
+      },
+      "wav_sha256": "cec34a833a427a86a0580750a41f31d11e8155c6ca1acbd54bd7afe87fbafe07",
+      "wav_header": {
+        "sample_rate": 48000,
+        "channels": 1,
+        "frames": 194401,
+        "sample_width_bytes": 3
+      }
+    },
+    {
+      "case": "B1",
+      "project_sha256": "aeb4aa6fe57fe34f5e77769fc66836432394c06ffcad00f8326322dd867bfba2",
+      "validate_exit": 0,
+      "valid": true,
+      "stage": "preflight",
+      "diagnostics": [],
+      "resource_usage_status": "complete",
+      "resources": {
+        "expanded_notes": {
+          "used": 8,
+          "limit": 8192,
+          "basis": "exact",
+          "availability": "available",
+          "exceeded": false
+        },
+        "output_frames": {
+          "used": 96000,
+          "limit": 32000000,
+          "basis": "estimated",
+          "availability": "available",
+          "exceeded": false
+        },
+        "renderer_output_frames_sum": {
+          "used": 96000,
+          "limit": 128000000,
+          "basis": "exact",
+          "availability": "available",
+          "exceeded": false
+        },
+        "cumulative_voice_graph_node_frames": {
+          "used": 72000,
+          "limit": 128000000,
+          "basis": "exact",
+          "availability": "available",
+          "exceeded": false
+        },
+        "intermediate_channel_frames": {
+          "used": 96000,
+          "limit": 128000000,
+          "basis": "estimated",
+          "availability": "available",
+          "exceeded": false
+        },
+        "maximum_gate_polyphony": {
+          "used": 2,
+          "limit": 128,
+          "basis": "exact",
+          "availability": "available",
+          "exceeded": false
+        },
+        "expanded_sample_placements": {
+          "used": 0,
+          "limit": 8192,
+          "basis": "exact",
+          "availability": "available",
+          "exceeded": false
+        }
+      },
+      "render_exit": 0,
+      "render_report": {
+        "render_report_version": 1,
+        "status": "success",
+        "input": {},
+        "selection": {
+          "graph": "main",
+          "output": "audio",
+          "resource_profile": "large"
+        },
+        "mode": "full",
+        "range": {
+          "start_frame": 0,
+          "end_frame": 96000,
+          "frames": 96000
+        },
+        "timing": {
+          "elapsed_ms": 10.923,
+          "scope": "CLI render command; includes Project read, Preflight, render, WAV write, SHA-256 and optional statistics; excludes process and Nix launcher startup"
+        },
+        "statistics": {
+          "sample_rate": 48000,
+          "channels": 1,
+          "frames": 96000,
+          "duration_seconds": 2.0,
+          "pcm_bits": 24,
+          "sample_peak_dbfs": -1.04e-06,
+          "rms_dbfs": -17.20005406,
+          "full_scale_sample_count": 4,
+          "zero_sample_count": 36000,
+          "all_channel_zero_frames": 36000,
+          "lr_correlation_coefficient": null,
+          "true_peak_measured": false,
+          "channel_stats": [
+            {
+              "channel": 0,
+              "sample_peak": 0.99999988,
+              "rms": 0.13803757,
+              "peak_dbfs": -1.04e-06,
+              "rms_dbfs": -17.20005406
+            }
+          ]
+        },
+        "constraints": [],
+        "diagnostics": []
+      },
+      "wav_sha256": "5fe1fa7e31640b0417b8de434823e6731b1a105ecb42a85cc509eda4f0c15b58",
+      "wav_header": {
+        "sample_rate": 48000,
+        "channels": 1,
+        "frames": 96000,
+        "sample_width_bytes": 3
+      }
+    },
+    {
+      "case": "B2",
+      "project_sha256": "37690f3fdabed715e0f1f888ebdcb026734703a030577f24faa85b882541d87b",
+      "validate_exit": 2,
+      "valid": false,
+      "stage": null,
+      "diagnostics": [
+        {
+          "code": "early_cli_validation_failed",
+          "severity": "error",
+          "stage": "semantic",
+          "message": "GM Percussion Node `hit` frame count does not match Voice extent; Graph preflight: cannot read Project: $.tunings: nonempty content is outside the early Graph subset",
+          "pointer": null,
+          "source_span": null,
+          "details": {},
+          "blocked_operations": [
+            "render"
+          ]
+        }
+      ],
+      "resource_usage_status": "unavailable",
+      "resources": {
+        "expanded_notes": {
+          "used": null,
+          "limit": 8192,
+          "basis": "estimated",
+          "availability": "not_computed",
+          "exceeded": null
+        },
+        "output_frames": {
+          "used": null,
+          "limit": 32000000,
+          "basis": "estimated",
+          "availability": "not_computed",
+          "exceeded": null
+        },
+        "renderer_output_frames_sum": {
+          "used": null,
+          "limit": 128000000,
+          "basis": "estimated",
+          "availability": "not_computed",
+          "exceeded": null
+        },
+        "cumulative_voice_graph_node_frames": {
+          "used": null,
+          "limit": 128000000,
+          "basis": "estimated",
+          "availability": "not_computed",
+          "exceeded": null
+        },
+        "intermediate_channel_frames": {
+          "used": null,
+          "limit": 128000000,
+          "basis": "estimated",
+          "availability": "not_computed",
+          "exceeded": null
+        },
+        "maximum_gate_polyphony": {
+          "used": null,
+          "limit": 128,
+          "basis": "estimated",
+          "availability": "not_computed",
+          "exceeded": null
+        },
+        "expanded_sample_placements": {
+          "used": null,
+          "limit": 8192,
+          "basis": "estimated",
+          "availability": "not_computed",
+          "exceeded": null
+        }
+      }
+    },
+    {
+      "case": "B3",
+      "project_sha256": "4af4b83ddcefbadd3a3e36ce551743f11577d4aa78647573ebead68c80be699b",
+      "validate_exit": 2,
+      "valid": false,
+      "stage": null,
+      "diagnostics": [
+        {
+          "code": "early_cli_validation_failed",
+          "severity": "error",
+          "stage": "semantic",
+          "message": "GM Percussion Node `hit` frame count does not match Voice extent; Graph preflight: cannot read Project: $.tunings: nonempty content is outside the early Graph subset",
+          "pointer": null,
+          "source_span": null,
+          "details": {},
+          "blocked_operations": [
+            "render"
+          ]
+        }
+      ],
+      "resource_usage_status": "unavailable",
+      "resources": {
+        "expanded_notes": {
+          "used": null,
+          "limit": 8192,
+          "basis": "estimated",
+          "availability": "not_computed",
+          "exceeded": null
+        },
+        "output_frames": {
+          "used": null,
+          "limit": 32000000,
+          "basis": "estimated",
+          "availability": "not_computed",
+          "exceeded": null
+        },
+        "renderer_output_frames_sum": {
+          "used": null,
+          "limit": 128000000,
+          "basis": "estimated",
+          "availability": "not_computed",
+          "exceeded": null
+        },
+        "cumulative_voice_graph_node_frames": {
+          "used": null,
+          "limit": 128000000,
+          "basis": "estimated",
+          "availability": "not_computed",
+          "exceeded": null
+        },
+        "intermediate_channel_frames": {
+          "used": null,
+          "limit": 128000000,
+          "basis": "estimated",
+          "availability": "not_computed",
+          "exceeded": null
+        },
+        "maximum_gate_polyphony": {
+          "used": null,
+          "limit": 128,
+          "basis": "estimated",
+          "availability": "not_computed",
+          "exceeded": null
+        },
+        "expanded_sample_placements": {
+          "used": null,
+          "limit": 8192,
+          "basis": "estimated",
+          "availability": "not_computed",
+          "exceeded": null
+        }
+      }
+    },
+    {
+      "case": "C1",
+      "project_sha256": "3c766bdb6417a2124b1b7de9388b841534e8da53eb35601fd00baf5e499a1dc8",
+      "validate_exit": 0,
+      "valid": true,
+      "stage": "preflight",
+      "diagnostics": [],
+      "resource_usage_status": "complete",
+      "resources": {
+        "expanded_notes": {
+          "used": 4,
+          "limit": 8192,
+          "basis": "exact",
+          "availability": "available",
+          "exceeded": false
+        },
+        "output_frames": {
+          "used": 96000,
+          "limit": 32000000,
+          "basis": "estimated",
+          "availability": "available",
+          "exceeded": false
+        },
+        "renderer_output_frames_sum": {
+          "used": 96000,
+          "limit": 128000000,
+          "basis": "exact",
+          "availability": "available",
+          "exceeded": false
+        },
+        "cumulative_voice_graph_node_frames": {
+          "used": 345600,
+          "limit": 128000000,
+          "basis": "exact",
+          "availability": "available",
+          "exceeded": false
+        },
+        "intermediate_channel_frames": {
+          "used": 96000,
+          "limit": 128000000,
+          "basis": "estimated",
+          "availability": "available",
+          "exceeded": false
+        },
+        "maximum_gate_polyphony": {
+          "used": 1,
+          "limit": 128,
+          "basis": "exact",
+          "availability": "available",
+          "exceeded": false
+        },
+        "expanded_sample_placements": {
+          "used": 0,
+          "limit": 8192,
+          "basis": "exact",
+          "availability": "available",
+          "exceeded": false
+        }
+      },
+      "render_exit": 0,
+      "render_report": {
+        "render_report_version": 1,
+        "status": "success",
+        "input": {},
+        "selection": {
+          "graph": "main",
+          "output": "audio",
+          "resource_profile": "large"
+        },
+        "mode": "full",
+        "range": {
+          "start_frame": 0,
+          "end_frame": 96000,
+          "frames": 96000
+        },
+        "timing": {
+          "elapsed_ms": 8.247,
+          "scope": "CLI render command; includes Project read, Preflight, render, WAV write, SHA-256 and optional statistics; excludes process and Nix launcher startup"
+        },
+        "statistics": {
+          "sample_rate": 48000,
+          "channels": 1,
+          "frames": 96000,
+          "duration_seconds": 2.0,
+          "pcm_bits": 24,
+          "sample_peak_dbfs": -13.97949638,
+          "rms_dbfs": -19.12544181,
+          "full_scale_sample_count": 0,
+          "zero_sample_count": 9600,
+          "all_channel_zero_frames": 9600,
+          "lr_correlation_coefficient": null,
+          "true_peak_measured": false,
+          "channel_stats": [
+            {
+              "channel": 0,
+              "sample_peak": 0.19999778,
+              "rms": 0.11059307,
+              "peak_dbfs": -13.97949638,
+              "rms_dbfs": -19.12544181
+            }
+          ]
+        },
+        "constraints": [],
+        "diagnostics": []
+      },
+      "wav_sha256": "e16290ea76c3c4968a7067e8c9b2826557ebcee2e28a847ae29b3e7b5f788049",
+      "wav_header": {
+        "sample_rate": 48000,
+        "channels": 1,
+        "frames": 96000,
+        "sample_width_bytes": 3
+      }
+    },
+    {
+      "case": "C2",
+      "project_sha256": "a6199e36172130d35a5b8361525d62be13acc73fa60c0e427b692b0d37630f40",
+      "validate_exit": 0,
+      "valid": true,
+      "stage": "preflight",
+      "diagnostics": [],
+      "resource_usage_status": "complete",
+      "resources": {
+        "expanded_notes": {
+          "used": 4,
+          "limit": 8192,
+          "basis": "exact",
+          "availability": "available",
+          "exceeded": false
+        },
+        "output_frames": {
+          "used": 96001,
+          "limit": 32000000,
+          "basis": "estimated",
+          "availability": "available",
+          "exceeded": false
+        },
+        "renderer_output_frames_sum": {
+          "used": 96001,
+          "limit": 128000000,
+          "basis": "exact",
+          "availability": "available",
+          "exceeded": false
+        },
+        "cumulative_voice_graph_node_frames": {
+          "used": 384016,
+          "limit": 128000000,
+          "basis": "exact",
+          "availability": "available",
+          "exceeded": false
+        },
+        "intermediate_channel_frames": {
+          "used": 96001,
+          "limit": 128000000,
+          "basis": "estimated",
+          "availability": "available",
+          "exceeded": false
+        },
+        "maximum_gate_polyphony": {
+          "used": 1,
+          "limit": 128,
+          "basis": "exact",
+          "availability": "available",
+          "exceeded": false
+        },
+        "expanded_sample_placements": {
+          "used": 0,
+          "limit": 8192,
+          "basis": "exact",
+          "availability": "available",
+          "exceeded": false
+        }
+      },
+      "render_exit": 0,
+      "render_report": {
+        "render_report_version": 1,
+        "status": "success",
+        "input": {},
+        "selection": {
+          "graph": "main",
+          "output": "audio",
+          "resource_profile": "large"
+        },
+        "mode": "full",
+        "range": {
+          "start_frame": 0,
+          "end_frame": 96001,
+          "frames": 96001
+        },
+        "timing": {
+          "elapsed_ms": 12.0,
+          "scope": "CLI render command; includes Project read, Preflight, render, WAV write, SHA-256 and optional statistics; excludes process and Nix launcher startup"
+        },
+        "statistics": {
+          "sample_rate": 48000,
+          "channels": 1,
+          "frames": 96001,
+          "duration_seconds": 2.00002083,
+          "pcm_bits": 24,
+          "sample_peak_dbfs": -13.97949638,
+          "rms_dbfs": -18.9946157,
+          "full_scale_sample_count": 0,
+          "zero_sample_count": 5,
+          "all_channel_zero_frames": 5,
+          "lr_correlation_coefficient": null,
+          "true_peak_measured": false,
+          "channel_stats": [
+            {
+              "channel": 0,
+              "sample_peak": 0.19999778,
+              "rms": 0.11227142,
+              "peak_dbfs": -13.97949638,
+              "rms_dbfs": -18.9946157
+            }
+          ]
+        },
+        "constraints": [],
+        "diagnostics": []
+      },
+      "wav_sha256": "794a7641b0959a507f468a499bd5068b313dae9f15c138cdc18280a1024189c8",
+      "wav_header": {
+        "sample_rate": 48000,
+        "channels": 1,
+        "frames": 96001,
+        "sample_width_bytes": 3
+      }
+    },
+    {
+      "case": "X1_one_sided",
+      "project_sha256": "6837355c88a49cfddde23c5e14fb33dd4e966f217819557cae8c2325f60580b9",
+      "validate_exit": 2,
+      "valid": false,
+      "stage": null,
+      "diagnostics": [
+        {
+          "code": "early_cli_validation_failed",
+          "severity": "error",
+          "stage": "semantic",
+          "message": "cannot read Sequence Project: $.graphs.main.nodes.melody.voice.arguments: envelope_attack_frames and envelope_release_frames must be specified together; Graph preflight: cannot read Project: $.tunings: nonempty content is outside the early Graph subset",
+          "pointer": null,
+          "source_span": null,
+          "details": {},
+          "blocked_operations": [
+            "render"
+          ]
+        }
+      ],
+      "resource_usage_status": "unavailable",
+      "resources": {
+        "expanded_notes": {
+          "used": null,
+          "limit": 8192,
+          "basis": "estimated",
+          "availability": "not_computed",
+          "exceeded": null
+        },
+        "output_frames": {
+          "used": null,
+          "limit": 32000000,
+          "basis": "estimated",
+          "availability": "not_computed",
+          "exceeded": null
+        },
+        "renderer_output_frames_sum": {
+          "used": null,
+          "limit": 128000000,
+          "basis": "estimated",
+          "availability": "not_computed",
+          "exceeded": null
+        },
+        "cumulative_voice_graph_node_frames": {
+          "used": null,
+          "limit": 128000000,
+          "basis": "estimated",
+          "availability": "not_computed",
+          "exceeded": null
+        },
+        "intermediate_channel_frames": {
+          "used": null,
+          "limit": 128000000,
+          "basis": "estimated",
+          "availability": "not_computed",
+          "exceeded": null
+        },
+        "maximum_gate_polyphony": {
+          "used": null,
+          "limit": 128,
+          "basis": "estimated",
+          "availability": "not_computed",
+          "exceeded": null
+        },
+        "expanded_sample_placements": {
+          "used": null,
+          "limit": 8192,
+          "basis": "estimated",
+          "availability": "not_computed",
+          "exceeded": null
+        }
+      }
+    },
+    {
+      "case": "X2_zero_release",
+      "project_sha256": "a65153f81cb3088f2e01fd3e088770c19694fa66f9ca526d2095e78fc861f442",
+      "validate_exit": 2,
+      "valid": false,
+      "stage": null,
+      "diagnostics": [
+        {
+          "code": "early_cli_validation_failed",
+          "severity": "error",
+          "stage": "semantic",
+          "message": "cannot read Sequence Project: $.graphs.main.nodes.melody.voice.arguments.envelope_release_frames.value: explicit envelope Attack and Release must be positive frame counts; Graph preflight: cannot read Project: $.tunings: nonempty content is outside the early Graph subset",
+          "pointer": null,
+          "source_span": null,
+          "details": {},
+          "blocked_operations": [
+            "render"
+          ]
+        }
+      ],
+      "resource_usage_status": "unavailable",
+      "resources": {
+        "expanded_notes": {
+          "used": null,
+          "limit": 8192,
+          "basis": "estimated",
+          "availability": "not_computed",
+          "exceeded": null
+        },
+        "output_frames": {
+          "used": null,
+          "limit": 32000000,
+          "basis": "estimated",
+          "availability": "not_computed",
+          "exceeded": null
+        },
+        "renderer_output_frames_sum": {
+          "used": null,
+          "limit": 128000000,
+          "basis": "estimated",
+          "availability": "not_computed",
+          "exceeded": null
+        },
+        "cumulative_voice_graph_node_frames": {
+          "used": null,
+          "limit": 128000000,
+          "basis": "estimated",
+          "availability": "not_computed",
+          "exceeded": null
+        },
+        "intermediate_channel_frames": {
+          "used": null,
+          "limit": 128000000,
+          "basis": "estimated",
+          "availability": "not_computed",
+          "exceeded": null
+        },
+        "maximum_gate_polyphony": {
+          "used": null,
+          "limit": 128,
+          "basis": "estimated",
+          "availability": "not_computed",
+          "exceeded": null
+        },
+        "expanded_sample_placements": {
+          "used": null,
+          "limit": 8192,
+          "basis": "estimated",
+          "availability": "not_computed",
+          "exceeded": null
+        }
+      }
+    },
+    {
+      "case": "X3_attack_exceeds_gate",
+      "project_sha256": "254584e06d2a4f39c653285c32ced9e54984b413ffc7170472da352e68204c92",
+      "validate_exit": 2,
+      "valid": false,
+      "stage": null,
+      "diagnostics": [
+        {
+          "code": "early_cli_validation_failed",
+          "severity": "error",
+          "stage": "semantic",
+          "message": "Envelope Attack must not exceed a Note Gate; Graph preflight: cannot read Project: $.tunings: nonempty content is outside the early Graph subset",
+          "pointer": null,
+          "source_span": null,
+          "details": {},
+          "blocked_operations": [
+            "render"
+          ]
+        }
+      ],
+      "resource_usage_status": "unavailable",
+      "resources": {
+        "expanded_notes": {
+          "used": null,
+          "limit": 8192,
+          "basis": "estimated",
+          "availability": "not_computed",
+          "exceeded": null
+        },
+        "output_frames": {
+          "used": null,
+          "limit": 32000000,
+          "basis": "estimated",
+          "availability": "not_computed",
+          "exceeded": null
+        },
+        "renderer_output_frames_sum": {
+          "used": null,
+          "limit": 128000000,
+          "basis": "estimated",
+          "availability": "not_computed",
+          "exceeded": null
+        },
+        "cumulative_voice_graph_node_frames": {
+          "used": null,
+          "limit": 128000000,
+          "basis": "estimated",
+          "availability": "not_computed",
+          "exceeded": null
+        },
+        "intermediate_channel_frames": {
+          "used": null,
+          "limit": 128000000,
+          "basis": "estimated",
+          "availability": "not_computed",
+          "exceeded": null
+        },
+        "maximum_gate_polyphony": {
+          "used": null,
+          "limit": 128,
+          "basis": "estimated",
+          "availability": "not_computed",
+          "exceeded": null
+        },
+        "expanded_sample_placements": {
+          "used": null,
+          "limit": 8192,
+          "basis": "estimated",
+          "availability": "not_computed",
+          "exceeded": null
+        }
+      }
+    },
+    {
+      "case": "X4_release_overflow",
+      "project_sha256": "e8ffbf77e05447d67609e8ed147c9a0fac34b20684e7755f0e444c4154d1df55",
+      "validate_exit": 2,
+      "valid": false,
+      "stage": null,
+      "diagnostics": [
+        {
+          "code": "early_cli_validation_failed",
+          "severity": "error",
+          "stage": "semantic",
+          "message": "total Voice frame count overflow; Graph preflight: cannot read Project: $.tunings: nonempty content is outside the early Graph subset",
+          "pointer": null,
+          "source_span": null,
+          "details": {},
+          "blocked_operations": [
+            "render"
+          ]
+        }
+      ],
+      "resource_usage_status": "unavailable",
+      "resources": {
+        "expanded_notes": {
+          "used": null,
+          "limit": 8192,
+          "basis": "estimated",
+          "availability": "not_computed",
+          "exceeded": null
+        },
+        "output_frames": {
+          "used": null,
+          "limit": 32000000,
+          "basis": "estimated",
+          "availability": "not_computed",
+          "exceeded": null
+        },
+        "renderer_output_frames_sum": {
+          "used": null,
+          "limit": 128000000,
+          "basis": "estimated",
+          "availability": "not_computed",
+          "exceeded": null
+        },
+        "cumulative_voice_graph_node_frames": {
+          "used": null,
+          "limit": 128000000,
+          "basis": "estimated",
+          "availability": "not_computed",
+          "exceeded": null
+        },
+        "intermediate_channel_frames": {
+          "used": null,
+          "limit": 128000000,
+          "basis": "estimated",
+          "availability": "not_computed",
+          "exceeded": null
+        },
+        "maximum_gate_polyphony": {
+          "used": null,
+          "limit": 128,
+          "basis": "estimated",
+          "availability": "not_computed",
+          "exceeded": null
+        },
+        "expanded_sample_placements": {
+          "used": null,
+          "limit": 8192,
+          "basis": "estimated",
+          "availability": "not_computed",
+          "exceeded": null
+        }
+      }
+    },
+    {
+      "case": "X5_unrelated_frames",
+      "project_sha256": "db64e03f57e75cc5ef78add5d43c786099ba47232f1b3ef1be43cb47f1d6cf88",
+      "validate_exit": 2,
+      "valid": false,
+      "stage": null,
+      "diagnostics": [
+        {
+          "code": "early_cli_validation_failed",
+          "severity": "error",
+          "stage": "semantic",
+          "message": "GM Instrument Node `tone` frame count does not match Voice extent; Graph preflight: cannot read Project: $.tunings: nonempty content is outside the early Graph subset",
+          "pointer": null,
+          "source_span": null,
+          "details": {},
+          "blocked_operations": [
+            "render"
+          ]
+        }
+      ],
+      "resource_usage_status": "unavailable",
+      "resources": {
+        "expanded_notes": {
+          "used": null,
+          "limit": 8192,
+          "basis": "estimated",
+          "availability": "not_computed",
+          "exceeded": null
+        },
+        "output_frames": {
+          "used": null,
+          "limit": 32000000,
+          "basis": "estimated",
+          "availability": "not_computed",
+          "exceeded": null
+        },
+        "renderer_output_frames_sum": {
+          "used": null,
+          "limit": 128000000,
+          "basis": "estimated",
+          "availability": "not_computed",
+          "exceeded": null
+        },
+        "cumulative_voice_graph_node_frames": {
+          "used": null,
+          "limit": 128000000,
+          "basis": "estimated",
+          "availability": "not_computed",
+          "exceeded": null
+        },
+        "intermediate_channel_frames": {
+          "used": null,
+          "limit": 128000000,
+          "basis": "estimated",
+          "availability": "not_computed",
+          "exceeded": null
+        },
+        "maximum_gate_polyphony": {
+          "used": null,
+          "limit": 128,
+          "basis": "estimated",
+          "availability": "not_computed",
+          "exceeded": null
+        },
+        "expanded_sample_placements": {
+          "used": null,
+          "limit": 8192,
+          "basis": "estimated",
+          "availability": "not_computed",
+          "exceeded": null
+        }
+      }
+    }
+  ]
+}

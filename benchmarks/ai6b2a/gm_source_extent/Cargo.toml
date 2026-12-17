@@ -1,0 +1,10 @@
+[package]
+name = "functone-ai6b2a-prefix-survey"
+version = "0.1.0"
+edition = "2024"
+
+[workspace]
+
+[dependencies]
+functone-core = { path = "../../../crates/functone-core" }
+functone-dsp = { path = "../../../crates/functone-dsp" }

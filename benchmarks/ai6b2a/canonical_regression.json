@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "source_commit": "44fc31420f5938c85e70b80971bf200dc47262cd",
+  "native_release_binary_sha256": "6031deba3148c9be9f0bb0ae51fb8cca9b4b017b9d5b44a4c2d7e06775f5f2b3",
+  "baseline_vectors": "../ai5f/canonical_hashes.json",
+  "artifacts": [
+    {
+      "id": "jazz_32",
+      "sha256": "4f84198c26700403da0e654e787327372d0ff4968e82f800ed06a25fe0b47fb3",
+      "matches_baseline": true
+    },
+    {
+      "id": "afterglow",
+      "sha256": "dfc3a6a3c0a58f2548eca11e4f2f06e4fcb2c1f3e47249a07fe5c061d01ca600",
+      "matches_baseline": true
+    },
+    {
+      "id": "frequency_of_blue",
+      "sha256": "e03cbc1d07f950cc5c2b0051e5c99770db058135f0d3cae2dda4b817c92ff7d6",
+      "matches_baseline": true
+    },
+    {
+      "id": "frequency_of_blue_preview_8s_12s",
+      "sha256": "9e1de783217769b12605f5aa9a3d613cba058924912ea28452e23d9753c65d59",
+      "matches_baseline": true
+    },
+    {
+      "id": "piano_stem",
+      "sha256": "69c89833c3efb01e6f7dda311233b21fbbab8098c5249634d19b073441c4ffc3",
+      "manifest_matches_file": true,
+      "matches_baseline": true
+    },
+    {
+      "id": "bass_stem",
+      "sha256": "5772550fb2aab41566981e6c3d0ef3f64c9e9283df892a600bb56e2e3ec51938",
+      "manifest_matches_file": true,
+      "matches_baseline": true
+    },
+    {
+      "id": "drums_stem",
+      "sha256": "ff5b8cdc223f9ee95b4f162a8b2898775962205b8c6c92b14398d4397a88c8b3",
+      "manifest_matches_file": true,
+      "matches_baseline": true
+    },
+    {
+      "id": "balance_stem",
+      "sha256": "a0e5ab2cc37622250e486e2838bc3f2f4b4246f8ff62f544219ee50ff6dd1ddb",
+      "manifest_matches_file": true,
+      "matches_baseline": true
+    },
+    {
+      "id": "room_stem",
+      "sha256": "e03cbc1d07f950cc5c2b0051e5c99770db058135f0d3cae2dda4b817c92ff7d6",
+      "manifest_matches_file": true,
+      "matches_baseline": true
+    }
+  ],
+  "notes": "All listed artifacts were rendered with the binary identified above. Hash equality is limited to this environment and these fixtures."
+}

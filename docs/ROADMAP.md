@@ -511,12 +511,16 @@ Preview boundary as documented by the CLI.
 | AI6a.3 | Review and Findings | S–M | Complete |
 | AI6a | Independent AI Authoring Trial | M–L | Complete (baseline evaluation; findings may remain open) |
 | AI6b.1 | Authoring Guidance | S–M | Complete |
-| AI6b.2 | Voice Envelope Consistency | M | Not started |
+| AI6b.2a | Frame Extent Investigation and Design | S–M | Complete |
+| AI6b.2b | GM Percussion Envelope Implementation | M | Not started |
+| AI6b.2c | Integration Verification and Guidance | S–M | Not started |
+| AI6b.2d | Note-Level Envelope Override Design | M | Conditional / Not started |
+| AI6b.2 | Voice Envelope Consistency | M | In progress |
 | AI6b.3 | Resource & Memory Investigation | M | Not started |
 | AI6b.4 | Resource Improvements | M–L | Conditional / Not started |
 | AI6b.5 | GM Reference Measurements | S–M | Not started |
 | AI6b.6 | Workflow Verification | S–M | Not started |
-| AI6b | Usability & Workflow Improvements | M–L | Not started |
+| AI6b | Usability & Workflow Improvements | M–L | In progress |
 | AI6c | Distribution & Discovery | M–L | Not started |
 | AI6d | Agent Integration & Artifact Delivery | M–L | Not started |
 | AI6e | Independent Acceptance Trial | M | Not started |
@@ -531,8 +535,9 @@ Complete as an evaluation phase, not as a claim that every finding is fixed.
 Detailed submissions, listening notes, and finding evidence remain in the
 private Trial Kit outside this repository. The small, single-platform sample
 does not support model rankings or statistical generalization. AI6b.1
-Authoring Guidance is complete; AI6b.2–AI6b.6 and AI6c–AI6f have not started.
-Later scope remains evidence-led. The operator kit is not provided to a
+Authoring Guidance and AI6b.2a Frame Extent Investigation and Design are
+complete; AI6b.2b/2c, AI6b.3–AI6b.6 and AI6c–AI6f have not started. Later
+scope remains evidence-led. The operator kit is not provided to a
 first-time authoring AI before its initial task.
 
 | AI6 stage | Purpose and scope | Depends on | Relative size | Completion condition |
@@ -545,7 +550,10 @@ first-time authoring AI before its initial task.
 | AI6a.3 Review and Findings | Integrate authoring reports, technical reproductions, listening notes and evidence gaps; classify findings | AI6a.2, AI6a.3a–AI6a.3c | S–M | Integrated baseline, findings and AI6a decision recorded without requiring fixes |
 | AI6a Independent AI Authoring Trial | Assess current Early CLI discovery, authoring, delivery and revision | AI5 complete; AI6a.1–AI6a.3 | M–L | Initial trial sample and review complete; limits recorded; not a claim that all findings are resolved |
 | AI6b.1 Authoring Guidance | Improve first-use Discovery, Generator/Project source-of-truth advice, GM Instrument Envelope use, GM Percussion constraints and Resource planning guidance | AI6a | S–M | Current command paths and a valid GM Instrument Envelope Example are verified; guide distinguishes work estimates from memory and records unresolved constraints |
-| AI6b.2 Voice Envelope Consistency | Specify and test GM Percussion extent, note-end behavior, and Note-level Release options | AI6a; AI6b.1 where guidance informs semantics | M | Compatibility, Resource, and Render identity effects reviewed before implementation selection |
+| AI6b.2a Frame Extent Investigation and Design | Trace paired envelope, Gate, generated Voice frames and output extent; characterize all GM Percussion source extents; compare compatibility and Note-level Release designs | AI6a; AI6b.1 | S–M | Frame contracts, reproduction evidence, recommendation and regression plan recorded without Production edits |
+| AI6b.2b GM Percussion Envelope Implementation | Extend only the safely Gate-following GM Percussion source path for explicit paired envelopes, or revise scope if source-prefix evidence requires it | AI6b.2a | M | Paired envelope works; envelope-free, unrelated mismatch, invalid input, Resource and cache contracts pass |
+| AI6b.2c Integration Verification and Guidance | Verify render modes, resource accounting, cache reuse and authoring guidance after implementation | AI6b.2b | S–M | Output and compatibility regressions are recorded; previously rejected supported envelope case is documented |
+| AI6b.2d Note-Level Envelope Override Design | Conditional evaluation of per-Note envelope defaults/overrides across shared Sequence and Instance semantics | AI6b.2c plus further authoring evidence | M | Proceed only if evidence justifies it; define Reader/Edit/Preflight/identity semantics before any implementation |
 | AI6b.3 Resource & Memory Investigation | Measure real-project scaling, Effect chains, planned resources versus Peak RSS, and Buffer lifetime | AI6a; AI5c evidence | M | Reproducible measurements and constrained bottlenecks recorded; no Resource cap bypass |
 | AI6b.4 Resource Improvements | Select narrowly scoped Resource/Profile or memory improvements from AI6b.3 evidence | AI6b.3 | M–L | Scope is justified by measurements; protections and regressions verified |
 | AI6b.5 GM Reference Measurements | Measure representative GM preset levels/timbres and decide whether reference guidance is useful | AI6a; AI6b.1 | S–M | Conditions and limits documented; no global gain correction implied |
@@ -558,9 +566,13 @@ first-time authoring AI before its initial task.
 | AI6 overall | Evidence-led AI authoring integration, distribution and delivery | AI6a–AI6f | L | Selected AI6 scope is accepted with independent evidence, explicit limitations and no unverified capability claims |
 
 AI6b.1 is complete as a documentation, Example, and workflow-verification
-milestone. It does not change GM Percussion Envelope behavior, Resource limits,
-or other Production semantics; those investigations remain in AI6b.2–AI6b.5.
-AI6b–AI6f remain evidence-led. The former Local-first AI adapter, Render
+milestone. AI6b.2a has documented the Gate/Voice extent asymmetry and recommends
+a narrowly scoped GM Percussion counterpart to the existing Gate-following
+source extension. No Production behavior changed in that design stage.
+AI6b.2b will implement that behavior only after preserving strict validation,
+Resource and cache contracts; AI6b.2c will integrate and update guidance.
+Note-level Release Override is a conditional design question after 2b/2c,
+not part of the percussion fix. AI6b–AI6f remain evidence-led. The former Local-first AI adapter, Render
 Manifest, Artifact Delivery and end-to-end trial items are evaluated across
 AI6d/AI6e; they do not mandate a new protocol, particular JSON shape, MCP
 Server, Skill, API, Python SDK, new sound source or Persistent Render Cache.
