@@ -21,7 +21,9 @@ are complete. AI5d Persistent Render Cache is Deferred / not implemented;
 AI5e Bounded WAV Range Decode and AI5f Iterative Workflow Verification are
 complete; AI5 is complete for the bounded Early CLI scope. AI5d Persistent
 Render Cache remains Deferred / not implemented. AI6a.1 Trial Preparation is
-complete; AI6a.2 and AI6a.3 are not started, so AI6a and AI6 are in progress.
+complete. AI6a.2 independent trials and AI6a.3a–AI6a.3c review are complete;
+AI6a is complete as a bounded baseline-evaluation phase. AI6b and later AI6
+stages have not started, so AI6 remains in progress.
 See [`AI4D_COMPLETION.md`](AI4D_COMPLETION.md).
 Completion of
 H.3g/H.3/M5.1 is not a gate. The older
@@ -34,6 +36,45 @@ AI4c.3 intentionally rejects internal Q4.28 Loudness and True Peak until the
 meter contract is validated for values outside the PCM amplitude range. The
 existing decoded PCM measurement path remains supported. AI4b.3's formal EBU
 Test Set conformance work is still open and is not an AI4d blocker.
+
+## AI6a integrated authoring-trial review
+
+The initial baseline sample comprises three original projects and two
+revisions, all authored on NixOS with Python generators. T01/T02/T03 were
+reproduced from their submitted JSON using the same `functone 0.1.0` Release
+binary and all five submitted Project renders matched byte-for-byte. Each
+trial's generated JSON also matched its submitted JSON. This establishes
+same-binary, same-environment reproducibility for these artifacts; it does
+not establish cross-platform bit identity. The sample is small and single
+platform, and does not support model rankings or statistical generalization.
+Session independence is operator-reported at I2 for T01/T02 and I3 for T03;
+T03 lacks a session trace, so its independence evidence is less complete.
+
+Human listening feedback is recorded separately from technical analysis.
+T01 feedback identified clicks, an offbeat timbre, and a flat lead; T02
+feedback favored its arrangement while noting preset-timbre limitations; T03
+feedback described a possible rain-like interpretation of a record-like
+texture. No numeric music-quality scores were inferred. Technical probes
+reproduced a hard Gate edge in T01's envelope-free electric-piano path and
+showed that the existing paired Voice Envelope smooths that edge in controlled
+variants. T02's envelope-removal comparison showed the same direction. T03's
+measured electric-piano Gate steps were smaller and no controlled cause for
+the subjective texture was established. GM Percussion paired Release remains
+limited by an explicit Voice-extent validation error. These findings are
+review items, not an authorization to change renderer or Project behavior.
+
+All five submitted Projects validate and render under the existing `large`
+profile; the Standard profile rejects them at different early Resource checks.
+T02's four extra ending renderers increase planned intermediate channel work
+without adding Notes. T03 uses 88.7% of the `large` intermediate-channel-frame
+budget despite having 388 Notes. These are planned work units, not measured
+heap or Peak RSS. AI6b should first improve author guidance and investigate
+Envelope/Resource behavior; profile changes require separate scaling evidence.
+
+The detailed trial matrix, artifact hashes, Resource comparison, Envelope
+measurements and private Finding Registry are kept in the external Trial Kit
+and are not public authoring instructions. See
+[`AI6A_COMPLETION.md`](AI6A_COMPLETION.md) for the bounded completion record.
 
 AI0 baseline findings and AI1a follow-up:
 - `operations list --json` exposes 19 Early CLI operations. `operations info

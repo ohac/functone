@@ -1,8 +1,10 @@
 # AI6a.1 — Independent Authoring Trial Preparation
 
-Status: **Complete**. AI6a and AI6 remain in progress. AI6a.2 and AI6a.3 are
-not started. No independent authoring trial, acceptance trial, production
-change, or musical-quality assessment was performed in this milestone.
+Status: **Complete**. At the time AI6a.1 closed, AI6a and AI6 were in progress,
+and AI6a.2/AI6a.3 had not started. That is a historical milestone snapshot;
+the current AI6a status is recorded in [`AI6A_COMPLETION.md`](AI6A_COMPLETION.md).
+No independent authoring trial, acceptance trial, production change, or
+musical-quality assessment was performed in AI6a.1.
 
 ## Start state and baseline
 
