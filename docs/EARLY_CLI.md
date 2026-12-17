@@ -169,8 +169,12 @@ Timeline Inspection, AI3c Semantic Project Editing, and AI3d Editing
 Integration are complete; AI4a Time-domain WAV Analysis and AI4b.1–AI4b.3
 Spectral/Loudness Analysis are complete. AI4c.1 Node Output Render, AI4c.2
 multi-output Node Tap rendering, AI4c.3 Stem Manifest Analysis, and AI4d
-Analysis-driven Editing are complete for the bounded CLI workflow. AI5–AI6
-remain future work.
+Analysis-driven Editing are complete for the bounded CLI workflow. AI5 is
+complete for the current bounded scope (AI5d Persistent Render Cache remains
+deferred); AI6a's independent-authoring baseline evaluation is complete and
+AI6b usability/workflow work is in progress. See
+[`AI6A_COMPLETION.md`](AI6A_COMPLETION.md),
+[`AI6B1_COMPLETION.md`](AI6B1_COMPLETION.md), and [`ROADMAP.md`](ROADMAP.md).
 
 ## E1 usage
 
@@ -447,8 +451,11 @@ The existing DSP `Envelope` and `control_gain` apply an amplitude curve per
 voice: zero at onset, linear Attack, unity until Gate end, then linear Release
 to a zero-valued endpoint. The existing Sequence Runtime retains and mixes
 the resulting positioned tails; output extent includes the final tail. The
-existing Q4.28 operations, deterministic same-environment rendering, and
-PCM24 encoder remain in use.
+paired `frame_count` arguments are a bounded Sequence Renderer Voice feature,
+not general Project Format Envelope fields. Envelope-free Projects retain
+their previous output. See the runnable GM Instrument envelope example at
+[`examples/authoring/gm_electric_piano_envelope.json`](../examples/authoring/gm_electric_piano_envelope.json)
+and the [AI Authoring Guide](AI_AUTHORING_GUIDE.md).
 
 The eight-bar Twinkle Sequence spans 32 quarter-note beats, or 768,000 frames
 at 48 kHz and 120 BPM. Its last Gate ends at that boundary; the 2,400-frame
@@ -486,12 +493,23 @@ Parameters retain their NoteField contract; `frames` is sourced from
 `gate_frames`.
 
 E3b's explicit paired `envelope_attack_frames` and
-`envelope_release_frames` Voice arguments remain the temporary envelope
-selection mechanism. The existing DSP Envelope and `control_gain` wrap the
-rendered Voice Graph, and Sine Nodes whose frame count follows `gate_frames`
-are extended for the release tail and zero endpoint. Envelope-free projects
-retain their prior output. This is not a general Project Format Envelope or
-Control Graph implementation.
+`envelope_release_frames` Voice arguments remain the bounded envelope
+selection mechanism. Both arguments must be supplied as positive decimal
+strings and declared as matching `frame_count` Voice Graph Parameters; Attack
+must not exceed any Gate in the Renderer. The existing DSP Envelope and
+`control_gain` wrap the rendered Voice Graph. For the supported GM Instrument
+path, a source `frames` argument that follows `gate_frames` is extended to the
+Voice extent when this Envelope is selected. The Renderer applies the
+amplitude curve and retains the resulting positioned Release tail. This is
+not a general Project Format Envelope or Control Graph implementation.
+
+The GM Percussion lowering path does not extend its source frames for this
+paired Envelope. It therefore fails the existing Voice extent validation
+when a Release is requested. Use a no-Envelope `gm_percussion` Voice whose
+frames follow `gate_frames`; compare the chosen Gate with that percussion
+source's decay. GM Instrument and GM Percussion are not interchangeable here.
+No general click threshold is defined; use listening and controlled
+before/after comparisons where available.
 
 The new [`additive_voice_project.json`](../examples/early_cli/additive_voice_project.json)
 uses a Note-following Sine, a second fixed 660 Hz Sine layer, Gain, and Mix;
@@ -955,7 +973,8 @@ AI2a–AI2c and AI2 are complete. AI3a Project Structure, AI3b Musical
 Timeline Inspection, AI3c Semantic Project Editing, AI3d Editing Integration,
 and AI3 are complete for the bounded Early CLI workflow. AI4a time-domain WAV
 analysis, AI4b.1–AI4b.3 analysis, AI4c.1–AI4c.3, and AI4d are complete for
-the bounded CLI workflow; AI5–AI6 remain future work.
+the bounded CLI workflow. AI5 is complete for its current scope (AI5d remains
+deferred); AI6a is complete and AI6b is in progress.
 H.3g.8b.2 Step 3 remains unstarted, F-H3G8A-01 remains Open, and H.3g,
 H.3 and M5.1 remain incomplete.
 
@@ -1055,7 +1074,8 @@ bounded performance-time view. None guarantees successful rendering.
 
 AI3a–AI3d and AI3 are complete for the bounded Early CLI workflow. AI4a
 time-domain WAV analysis, AI4b.1–AI4b.3 analysis, AI4c.1–AI4c.3, and AI4d
-are complete for the bounded CLI workflow, while AI5–AI6 remain planned.
+are complete for the bounded CLI workflow. AI5 is complete for its current
+scope (AI5d remains deferred); AI6a is complete and AI6b is in progress.
 H.3g.8b.2 Step 3 remains unstarted, F-H3G8A-01 remains Open, and H.3g,
 H.3, and M5.1 remain incomplete.
 
@@ -1426,8 +1446,10 @@ may support a hypothesis but does not prove musical quality or cause. Record
 objective. The integration measurements and limitations are in
 [`AI4D_COMPLETION.md`](AI4D_COMPLETION.md).
 
-AI4a–AI4d and AI4 are complete for the bounded Early CLI workflow. AI5
-render/cache iteration and AI6 broader delivery/integration remain planned.
+AI4a–AI4d and AI4 are complete for the bounded Early CLI workflow. AI5 is
+complete for the current bounded scope; AI5d Persistent Render Cache is
+deferred. AI6a baseline evaluation is complete; AI6b authoring usability and
+workflow improvements are in progress. Later AI6 stages remain planned.
 No automatic Gain, EQ, Compressor, Mix, or quality judgment is implied.
 
 # AI3c Semantic Project Editing

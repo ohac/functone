@@ -5,7 +5,50 @@ Sequences (notes and instances), Voice/Effect Graphs, tuning, tempo and output.
 The native `functone` CLI validates the supported Project subset before
 rendering. Audio is written as PCM24 by default; PCM16 is also available.
 
-## Start with the installed CLI
+## Launch the CLI
+
+On a Nix Flake-capable system, run the current repository package directly:
+
+```sh
+nix run github:ohac/functone -- --version
+nix run github:ohac/functone -- capabilities --json
+```
+
+This builds from repository source; it is not a prebuilt GitHub Release.
+Alternatively, install the CLI with Cargo on Linux:
+
+```sh
+cargo install --git https://github.com/ohac/functone --package functone-cli --locked
+functone --version
+```
+
+If the repository is already cloned, `nix run . -- ...` uses its pinned flake.
+`nix develop` is for Engine development, not required for ordinary song
+authoring. The command examples below assume that `functone` is on `PATH`;
+with `nix run`, place `nix run github:ohac/functone --` before each CLI
+invocation. See the [AI Authoring Guide](AI_AUTHORING_GUIDE.md) for practical
+composition, Voice Envelope, mixing, and Resource advice.
+
+## First Project and Render
+
+In an empty song directory, create and render a short valid project:
+
+```sh
+mkdir my-song && cd my-song
+functone init --template piano
+functone capabilities --json
+functone validate functone.json --json
+functone render functone.json --stats --json -o first-pass.wav
+functone info first-pass.wav --stats --json
+functone analyze first-pass.wav --json
+```
+
+`functone init` refuses to replace an existing `functone.json`. Default
+Resource Profile is `standard`; consult `functone limits --json` before
+increasing arrangement size. When using the Nix launcher from this directory,
+replace each `functone` prefix with `nix run github:ohac/functone --`.
+
+## Discover complete CLI Examples
 
 ```sh
 functone capabilities --json

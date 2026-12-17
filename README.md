@@ -4,12 +4,15 @@
 
 An offline audio rendering engine written in Rust.
 
-The project name is functone. GitHub and crates.io name availability have been checked. Do not publish packages or register names during M0.
+Functone currently provides an offline native CLI and portable Rust libraries.
+WebUI, API, MCP, and browser rendering are not part of the current CLI release.
 
-The engine treats audio rendering as a reproducible build: compose modules, render outputs, and preserve source state in Git. No realtime constraints; recording is a separate tool. Native CLI/WebUI/API/MCP and a potential browser-only WASM subset share portable libraries.
+The engine treats audio rendering as a reproducible build: compose modules,
+render outputs, and preserve source state in Git. It has no realtime device
+I/O; recording is a separate tool.
 
 See [architecture](docs/ARCHITECTURE.md), [decisions](docs/DECISIONS.md), [reproducibility](docs/REPRODUCIBILITY.md), [open questions](docs/OPEN_QUESTIONS.md), and [roadmap](docs/ROADMAP.md).
-For AI-assisted composition with the installed CLI, start with the [AI Quickstart](docs/AI_QUICKSTART.md) and [AI workflow](docs/AI_WORKFLOW.md).
+For AI-assisted composition, start with the [AI Quickstart](docs/AI_QUICKSTART.md), then use the [AI Authoring Guide](docs/AI_AUTHORING_GUIDE.md) and [AI workflow](docs/AI_WORKFLOW.md).
 M4.4's normative filter and dynamics equations are in [DSP_M4_4.md](docs/DSP_M4_4.md).
 M4.5's analysis definitions and resource limits are in [DSP_M4_5.md](docs/DSP_M4_5.md).
 AI4b.3 Loudness and True Peak scope and measurements are recorded in
@@ -32,6 +35,38 @@ recorded in [AI5B2_COMPLETION.md](docs/AI5B2_COMPLETION.md), with raw results
 under [benchmarks/ai5b2](benchmarks/ai5b2/README.md).
 
 License intent: MIT. Copyright holder/year must be confirmed before public release.
+
+## Use Functone
+
+The native CLI can run from the pinned Nix flake without first setting up an
+Engine development shell:
+
+```sh
+nix run github:ohac/functone -- --version
+nix run github:ohac/functone -- capabilities --json
+nix run github:ohac/functone -- examples list --json
+```
+
+This builds the current repository source through Nix; it is not a published
+GitHub Release binary. Flake evaluation may fetch the pinned Nix inputs on the
+first run. To build the package and keep the executable locally:
+
+```sh
+nix build github:ohac/functone#functone
+./result/bin/functone --version
+```
+
+On Linux with Cargo, install directly from the repository source:
+
+```sh
+cargo install --git https://github.com/ohac/functone --package functone-cli --locked
+functone --version
+```
+
+For a local checkout, `nix run . -- --version` runs the flake app. Use
+`nix develop` for Engine development and checks; a song repository only needs
+the `functone` executable. There is no published binary-release channel yet.
+See [AI Quickstart](docs/AI_QUICKSTART.md) for the first Project and Render.
 
 ## Development (M5.1 policy)
 
@@ -371,7 +406,8 @@ AI5c Scaling & Cache Decision are complete. AI5d Persistent Render Cache is
 Deferred and not implemented. AI5e Bounded WAV Range Decode is complete; it
 decodes only selected PCM frames while retaining whole-file validation, hash,
 and input-size limits. AI5f and AI5 are complete for this bounded Early CLI
-workflow; AI5d remains Deferred and unimplemented. AI6 remains pending. See
+workflow; AI5d remains Deferred and unimplemented. AI6a baseline evaluation
+is complete and AI6b usability/workflow work is in progress. See
 [`docs/AI5E_COMPLETION.md`](docs/AI5E_COMPLETION.md) and
 [`docs/AI5F_COMPLETION.md`](docs/AI5F_COMPLETION.md). E1 provides a
 deliberately narrow Project Format v1 reader and renderer. Start a project

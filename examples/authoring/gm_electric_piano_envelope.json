@@ -1,0 +1,313 @@
+{
+  "format_version": 1,
+  "metadata": {
+    "name": "GM Electric Piano with Voice Envelope",
+    "description": "Two-bar 48 kHz GM Electric Piano chord and melody example with explicit paired Voice Attack and Release settings."
+  },
+  "settings": {
+    "sample_rate": 48000
+  },
+  "tunings": {
+    "twelve_tet": {
+      "kind": "equal_divisions",
+      "name": "12-TET A440",
+      "reference_hz": 440.0,
+      "reference_degree": "69",
+      "period_ratio": {
+        "kind": "rational",
+        "value": "2/1"
+      },
+      "divisions": 12
+    }
+  },
+  "tempo_maps": {
+    "main_tempo": {
+      "base_bpm": "120/1",
+      "changes": []
+    }
+  },
+  "sequences": {
+    "twinkle": {
+      "length": "8/1",
+      "notes": [
+        {
+          "id": "melody-1_1",
+          "start": "0/1",
+          "duration": "1/1",
+          "gate": "9/10",
+          "pitch": {
+            "kind": "degree",
+            "value": "60"
+          },
+          "amplitude": 0.12
+        },
+        {
+          "id": "melody-1_2",
+          "start": "1/1",
+          "duration": "1/1",
+          "gate": "9/10",
+          "pitch": {
+            "kind": "degree",
+            "value": "60"
+          },
+          "amplitude": 0.12
+        },
+        {
+          "id": "melody-1_3",
+          "start": "2/1",
+          "duration": "1/1",
+          "gate": "9/10",
+          "pitch": {
+            "kind": "degree",
+            "value": "67"
+          },
+          "amplitude": 0.12
+        },
+        {
+          "id": "melody-1_4",
+          "start": "3/1",
+          "duration": "1/1",
+          "gate": "9/10",
+          "pitch": {
+            "kind": "degree",
+            "value": "67"
+          },
+          "amplitude": 0.12
+        },
+        {
+          "id": "melody-1_5",
+          "start": "4/1",
+          "duration": "1/1",
+          "gate": "9/10",
+          "pitch": {
+            "kind": "degree",
+            "value": "69"
+          },
+          "amplitude": 0.12
+        },
+        {
+          "id": "melody-1_6",
+          "start": "5/1",
+          "duration": "1/1",
+          "gate": "9/10",
+          "pitch": {
+            "kind": "degree",
+            "value": "69"
+          },
+          "amplitude": 0.12
+        },
+        {
+          "id": "melody-1_7",
+          "start": "6/1",
+          "duration": "2/1",
+          "gate": "18/10",
+          "pitch": {
+            "kind": "degree",
+            "value": "67"
+          },
+          "amplitude": 0.12
+        },
+        {
+          "id": "chord-1_c_1",
+          "start": "0/1",
+          "duration": "4/1",
+          "gate": "39/10",
+          "pitch": {
+            "kind": "degree",
+            "value": "48"
+          },
+          "amplitude": 0.025
+        },
+        {
+          "id": "chord-1_c_2",
+          "start": "0/1",
+          "duration": "4/1",
+          "gate": "39/10",
+          "pitch": {
+            "kind": "degree",
+            "value": "52"
+          },
+          "amplitude": 0.025
+        },
+        {
+          "id": "chord-1_c_3",
+          "start": "0/1",
+          "duration": "4/1",
+          "gate": "39/10",
+          "pitch": {
+            "kind": "degree",
+            "value": "55"
+          },
+          "amplitude": 0.025
+        },
+        {
+          "id": "chord-2_f_1",
+          "start": "4/1",
+          "duration": "4/1",
+          "gate": "39/10",
+          "pitch": {
+            "kind": "degree",
+            "value": "53"
+          },
+          "amplitude": 0.025
+        },
+        {
+          "id": "chord-2_f_2",
+          "start": "4/1",
+          "duration": "4/1",
+          "gate": "39/10",
+          "pitch": {
+            "kind": "degree",
+            "value": "57"
+          },
+          "amplitude": 0.025
+        },
+        {
+          "id": "chord-2_f_3",
+          "start": "4/1",
+          "duration": "4/1",
+          "gate": "39/10",
+          "pitch": {
+            "kind": "degree",
+            "value": "60"
+          },
+          "amplitude": 0.025
+        }
+      ]
+    }
+  },
+  "graphs": {
+    "main": {
+      "parameters": {},
+      "inputs": {},
+      "nodes": {
+        "melody": {
+          "kind": "sequence_renderer",
+          "mode": "per_note",
+          "sequence": {
+            "kind": "literal",
+            "value": "twinkle"
+          },
+          "tuning": {
+            "kind": "literal",
+            "value": "twelve_tet"
+          },
+          "tempo_map": {
+            "kind": "literal",
+            "value": "main_tempo"
+          },
+          "output_channels": {
+            "kind": "literal",
+            "value": 1
+          },
+          "voice": {
+            "graph": "gm_ep_voice",
+            "output": "audio",
+            "arguments": {
+              "frequency_hz": {
+                "kind": "note_field",
+                "field": "frequency_hz"
+              },
+              "amplitude": {
+                "kind": "note_field",
+                "field": "amplitude"
+              },
+              "frames": {
+                "kind": "note_field",
+                "field": "gate_frames"
+              },
+              "envelope_attack_frames": {
+                "kind": "literal",
+                "value": "12"
+              },
+              "envelope_release_frames": {
+                "kind": "literal",
+                "value": "4800"
+              }
+            },
+            "inputs": {}
+          }
+        }
+      },
+      "outputs": {
+        "audio": {
+          "type": {
+            "kind": "audio"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "melody",
+            "port": "audio"
+          }
+        }
+      }
+    },
+    "gm_ep_voice": {
+      "parameters": {
+        "frequency_hz": {
+          "type": {
+            "kind": "f64"
+          }
+        },
+        "amplitude": {
+          "type": {
+            "kind": "f64"
+          }
+        },
+        "frames": {
+          "type": {
+            "kind": "frame_count"
+          }
+        },
+        "envelope_attack_frames": {
+          "type": {
+            "kind": "frame_count"
+          }
+        },
+        "envelope_release_frames": {
+          "type": {
+            "kind": "frame_count"
+          }
+        }
+      },
+      "inputs": {},
+      "nodes": {
+        "tone": {
+          "kind": "primitive",
+          "op": "gm_instrument",
+          "parameters": {
+            "program_number": {
+              "kind": "literal",
+              "value": 5
+            },
+            "frequency_hz": {
+              "kind": "parameter",
+              "parameter": "frequency_hz"
+            },
+            "velocity": {
+              "kind": "parameter",
+              "parameter": "amplitude"
+            },
+            "frames": {
+              "kind": "parameter",
+              "parameter": "frames"
+            }
+          },
+          "inputs": {}
+        }
+      },
+      "outputs": {
+        "audio": {
+          "type": {
+            "kind": "audio"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "tone",
+            "port": "audio"
+          }
+        }
+      }
+    }
+  }
+}

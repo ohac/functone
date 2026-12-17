@@ -22,8 +22,9 @@ AI5e Bounded WAV Range Decode and AI5f Iterative Workflow Verification are
 complete; AI5 is complete for the bounded Early CLI scope. AI5d Persistent
 Render Cache remains Deferred / not implemented. AI6a.1 Trial Preparation is
 complete. AI6a.2 independent trials and AI6a.3a–AI6a.3c review are complete;
-AI6a is complete as a bounded baseline-evaluation phase. AI6b and later AI6
-stages have not started, so AI6 remains in progress.
+AI6a is complete as a bounded baseline-evaluation phase. AI6b.1 Authoring
+Guidance is complete; AI6b.2–AI6b.6 and later AI6 stages have not started, so
+AI6 remains in progress.
 See [`AI4D_COMPLETION.md`](AI4D_COMPLETION.md).
 Completion of
 H.3g/H.3/M5.1 is not a gate. The older

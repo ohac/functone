@@ -85,9 +85,10 @@ trial instructions, consolidated with the T01/T02/T03 technical evidence. It
 separates reproducible implementation constraints, Resource limits, discovery
 and evidence gaps, and subjective or future-feature requests. Key directions:
 
-- AI6b.1: document when paired Voice Envelope settings are useful, their
-  renderer-wide scope and Resource cost; clarify current Discovery/status
-  wording.
+- AI6b.1: completed practical authoring and Resource guidance, validated
+  first-use commands, and added a GM Instrument Envelope Example. This does
+  not resolve GM Percussion Envelope behavior, profile limits, or subjective
+  preset findings; see the current [AI Authoring Guide](AI_AUTHORING_GUIDE.md).
 - AI6b.2: evaluate GM Percussion Voice extent, optional note-end behavior and
   Note-level Release semantics before any Project/CLI change.
 - AI6b.3: measure real-project Effect-chain planning versus Peak RSS and

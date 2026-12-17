@@ -1,0 +1,315 @@
+# AI Music Authoring Guide
+
+This guide adds practical composition and sound-quality guidance to the
+[AI Quickstart](AI_QUICKSTART.md) and [AI workflow](AI_WORKFLOW.md). It covers
+the current Early CLI only. Start with `functone capabilities --json`, use
+complete CLI Examples as Project-shape references, and run `functone validate`
+before rendering. Project Format design documents may describe fields that
+the current Reader does not accept.
+
+## 1. Build a musical arrangement
+
+Plan a short form first: tempo, sections, harmonic rhythm, parts, and a
+deliberate ending. Keep a melody or motif recognizable while varying phrase
+length, register, rhythm, and dynamics. Give bass, harmony, percussion, and
+lead separate musical roles. Preset names identify Functone implementations;
+they do not guarantee a standardized sound or matched loudness.
+
+Use Note `amplitude` as an authored dynamic/velocity input, not as an automatic
+master fader. Vary it for phrase shape, accents, and quieter ghost notes. A
+sequence instance `amplitude_scale` or `amplitude_ramp` changes a whole
+instance/ramp, not the contour inside each voice. Change Gate relative to
+Duration to make notes detach or connect; do not force one Gate ratio on every
+part. Small rational beat offsets can create deliberate microtiming. Small
+offsets among chord tones can soften a block chord, while repeated offsets can
+also make the part sound late or untidy. Test a few notes and inspect the
+timeline before applying a pattern widely.
+
+Swing is optional and scoped to a Sequence Instance. The Early CLI supports
+eighth- or sixteenth-note subdivisions with a first-subdivision share in
+`[1/2, 1)`. A ratio of `1/2` is straight. Use it only where the part and style
+call for it; a swung beat does not mean every event should move. The existing
+`tempo_maps` facility supports stepped quarter-note BPM changes. It does not
+change Delay time automatically.
+
+Pan is authored per Note. For a stable lead, choose a consistent position or
+make only small phrase-level changes. `pan_mono` and `stereo_balance` are
+different graph operations: mono panning distributes a mono signal between
+channels, while stereo balance attenuates one side. Neither numeric result
+alone establishes good stereo placement.
+
+For repeatability, if using a script to generate timing or dynamics, use a
+fixed random seed and keep the script with the Project. Treat the generator
+and Project as either a documented pair or choose one as the source of truth;
+regenerating from an older script can erase direct JSON edits. Record Python
+version, dependencies, external inputs, Functone version/commit, render
+settings, and hashes. Keep each revision as a separate Project/WAV pair. Git
+works for text Projects and scripts; use Git LFS only when large licensed
+assets or intentional audio deliverables belong in that song repository.
+
+## 2. Duration, Gate, envelopes, and tails
+
+These lengths have different roles:
+
+| Term | Meaning in the current Sequence workflow |
+|---|---|
+| `duration` | Musical Note extent used in the authored Sequence. It is not a command to synthesize a release. |
+| `gate` / `gate_frames` | The half-open sounding/control interval from the resolved onset to Gate end. The Voice receives the Gate length as its `frames` NoteField in the common pattern. |
+| Voice generation frames | The per-Note Voice Graph extent required by the renderer. With a paired Envelope it includes Gate frames, Release frames, and the endpoint frame. |
+| Attack / Release | The current bounded Sequence Renderer amplitude Envelope. Attack rises from zero; Release goes from Gate end to zero. This is not a general Project Format ADSR or per-Note setting. |
+| Effect tail | Audio remaining after processing, such as Delay/Reverb output. Effects keep their input extent; they do not add frames by themselves. |
+| `audio_pad` | Appends an explicitly chosen number of zero frames before an Effect so the Effect can process that interval. It cannot restore a Voice release already cut off. |
+| Sequence / Renderer extent | The logical Sequence extent plus positioned Voice tails; the composition output covers the contributing extents. It is not an automatic song-length/tail estimator. |
+
+If a non-zero waveform is cut at Gate end, the adjacent samples may jump and
+sound like a click. A chord ending together can add several such steps. Short
+Gates, high-frequency content, and later Gain can make a boundary more
+noticeable. A Master Gain increases the level of existing discontinuities; it
+does not smooth them. A Limiter controls peaks under its existing algorithm,
+but is not a substitute for a smooth note ending. Reverb adds a tail only
+within the frames it receives; `audio_pad` creates a processing interval, not
+a note release. Always compare the actual rendered result and listen where
+possible. There is no universal adjacent-sample threshold for audible clicks.
+
+## 3. GM Instrument Voice Envelope
+
+The bounded Early CLI supports a paired `envelope_attack_frames` and
+`envelope_release_frames` argument on a Sequence Renderer Voice. Both must be
+present, positive `frame_count` values. The Voice Graph declares matching
+`frame_count` Parameters. In the supported GM Instrument path, a source whose
+`frames` binding follows `gate_frames` is extended to the renderer's Voice
+extent when the Envelope is enabled; the renderer then applies the amplitude
+curve to the Voice output.
+
+The following complete runnable Example uses GM Electric Piano 1 (program
+number 5), 48 kHz, 120 BPM, two bars of melody/chord notes, a 12-frame Attack,
+and 4,800-frame Release. It is a starting point, not a universal preset or
+Envelope recommendation:
+
+```sh
+functone validate examples/authoring/gm_electric_piano_envelope.json --json
+functone render examples/authoring/gm_electric_piano_envelope.json \
+  --stats --json -o gm-electric-piano.wav
+functone info gm-electric-piano.wav --stats --json
+functone analyze gm-electric-piano.wav --json
+```
+
+The canonical structure is visible in the Example. Its two Voice arguments are
+literal decimal strings, and the Voice Graph declares matching types:
+
+```json
+"arguments": {
+  "frequency_hz": { "kind": "note_field", "field": "frequency_hz" },
+  "amplitude": { "kind": "note_field", "field": "amplitude" },
+  "frames": { "kind": "note_field", "field": "gate_frames" },
+  "envelope_attack_frames": { "kind": "literal", "value": "12" },
+  "envelope_release_frames": { "kind": "literal", "value": "4800" }
+}
+```
+
+```json
+"envelope_attack_frames": { "type": { "kind": "frame_count" } },
+"envelope_release_frames": { "type": { "kind": "frame_count" } }
+```
+
+At 48 kHz, 12 frames are 0.25 ms and 4,800 frames are 100 ms. Convert a
+desired time using `seconds × sample_rate` and choose a nonnegative integer
+frame count; use the actual Project sample rate. The Release is added after
+the Gate and increases Voice extent and Resource work. The Attack must not
+exceed any Gate in that Renderer. A single Voice Envelope is Renderer-wide,
+not independently configurable for each Note. If notes require different
+release lengths, the current workaround is separate Renderers/Voice settings
+when the Project shape and Resource budget permit; this duplicates Renderer
+work and can increase intermediate buffers.
+
+AI6a controlled Electric Piano comparisons found that the existing paired
+Voice Envelope reduced Gate-boundary sample steps in tested Projects. As
+optional experiment starting values at 48 kHz, the trial notes included:
+
+| GM part | Release frames | Approximate time |
+|---|---:|---:|
+| Electric Piano | 4,800 | 100 ms |
+| Finger Bass | 720 | 15 ms |
+| Muted Guitar | 420 | 8.75 ms |
+| Alto Sax | 900 | 18.75 ms |
+| Vibraphone | 6,200 | 129 ms |
+
+These are trial starting points only, not optimized settings or fixed guidance.
+Choose by listening and comparing the actual arrangement. The general GM
+reference-level study remains for AI6b.5.
+
+## 4. GM Percussion
+
+GM Percussion is not the GM Instrument Voice path. Percussion uses a
+`gm_percussion` source and a `gm_percussion_note_number` NoteField; its
+generated frames must match the Voice extent. The paired Sequence Renderer
+Envelope currently extends the required Voice extent, but the existing
+Percussion source path does not accept the same Gate-following extension, so
+the paired Envelope configuration fails frame-extent validation. Do not copy
+the GM Instrument Envelope example onto a Percussion Renderer.
+
+Use a valid no-Envelope Percussion Voice, bind `note_number` to
+`gm_percussion_note_number`, and bind `frames` to `gate_frames`; see
+[`gm_percussion_sequence_project.json`](../examples/early_cli/gm_percussion_sequence_project.json).
+The source decays according to its generated sample, and the chosen Gate/frame
+extent still matters. Kick, Closed Hi-Hat, Ride, Crash, and other kit sounds
+have different decays, so check that the selected duration and following
+events suit the arrangement. If a sound is cut too early, test a longer Gate
+on a new Project copy and validate its Resource use. Do not invent a
+Percussion Release field; this frame-extent limitation is under AI6b.2 review.
+
+## 5. Mixing and analysis
+
+GM Programs can have very different levels and timbres. A matched one-note
+comparison in AI6a found a large RMS difference between two Programs; it does
+not yield a universal correction. GM Velocity controls the source's
+velocity-sensitive behavior and is not guaranteed to be linear Gain. Note
+Amplitude used as Velocity, an explicit source `velocity`, downstream linear
+`gain`, and `mix_matrix` coefficients act at different points. Master Gain
+multiplies the sum. Balance parts by arrangement and repeated listening, not
+by assuming one Program-to-Gain conversion.
+
+Use `functone project inspect` to find top-level Node Outputs and render Node
+Taps or a batch of Taps when a signal comparison is useful. A Tap includes its
+upstream graph but excludes downstream effects; it is neither a Solo Render
+nor a Mix Contribution. Taps may differ in length and are not generally
+additive. Compare the part, post-mix, and post-effect signals explicitly when
+the cause matters. A stem's RMS, LUFS or band power is not its percentage
+contribution to the final output.
+
+For PCM WAV, `functone analyze` reports decoded PCM metrics. Use matching
+sample rate, channels, range, FFT settings, and meter options for comparisons.
+Peak/RMS are sample-domain measurements; LUFS includes its meter/gating
+contract; True Peak is an estimate from the implemented oversampling filter.
+DC offset, silence and high-frequency power are observations, not automatic
+fault diagnoses. Sparse notes and long rests lower whole-file RMS. A large
+sample-to-sample step is different from rail clipping, and a nonzero
+full-scale count does not alone prove audible clipping. Listen to the audio
+when possible; do not claim a quality improvement from analysis alone.
+
+Use `--spectral` and `--spectral-features` only when frequency information is
+useful. Absolute Band Power and Power Ratio are distinct. A low-frequency
+component in one Node Tap does not establish that it caused the final mix's
+low-frequency content; phase, correlation, Mix coefficients, and downstream
+effects matter. Sample Peak differs from True Peak.
+
+WAV analysis uses PCM WAV (`pcm_wav`). Render-time `--analysis-domain
+internal` uses pre-encoding Q4.28 and can differ due to quantization and rail
+clamp. Internal Loudness and True Peak are currently unsupported. Never mix
+these domains into one comparison. A metric supports an editing hypothesis;
+it cannot determine musical quality or identify a cause by itself.
+
+## 6. Tempo, Delay, and ending
+
+Swing is an optional Sequence Instance transform; Tempo Map changes are
+piecewise constant in rational quarter-note beat positions. Delay currently
+takes fixed `delay_seconds`, not a beat division or tempo-following value. To
+set a delay equal to a chosen beat subdivision, calculate
+`60 / BPM × quarter-note-beat fraction` seconds for the relevant tempo. A
+fixed Delay will not change when the Tempo Map changes.
+
+Reverb and FDN Reverb preserve input extent. Put `audio_pad` before the effect
+to append zero input frames that the effect can process. For example:
+
+```json
+"pad": {
+  "kind": "primitive", "op": "audio_pad",
+  "parameters": { "tail_frames": { "kind": "literal", "value": "144000" } },
+  "inputs": { "audio": { "kind": "node_output", "node": "mix", "port": "audio" } }
+}
+```
+
+At 48 kHz, 144,000 frames is 3 seconds. This sets an explicit processing
+window; it does not guarantee that a Reverb reaches silence within it. Check
+the final frames at several documented thresholds, inspect the signal before
+and after effects, and listen where possible. A silent tail can be intentional;
+do not treat it as an error by default.
+
+## 7. Resource profiles and safe recovery
+
+`standard` is the default and `large` admits larger bounded workloads. Query
+the effective values and units with `functone limits --json`; validate with
+`functone validate PROJECT --profile large --json` when Standard reports a
+limit. Current selected budgets include:
+
+| Resource | Standard | Large | Unit |
+|---|---:|---:|---|
+| `expanded_notes` | 1,024 | 8,192 | notes |
+| `output_frames` | 8,000,000 | 32,000,000 | frames |
+| `renderer_output_frames_sum` | 16,000,000 | 128,000,000 | frames |
+| `cumulative_voice_graph_node_frames` | 16,000,000 | 128,000,000 | node-frames |
+| `intermediate_channel_frames` | 16,000,000 | 128,000,000 | channel-frames |
+| `maximum_gate_polyphony` | 64 | 128 | simultaneous gates |
+
+`validate --json` reports `resource_usage.resources[]`, including estimated
+`used`, `limit`, `remaining`, `excess`, `usage_ratio`, and `unit` when known.
+Common drivers include expanded notes/repeats, total Renderer output,
+Voice-Graph Nodes multiplied by generated frames, intermediate channel frames,
+simultaneous Gates, and Effect/Graph structure. More Renderer copies to get
+different ending settings can cost more than adding a few Notes. A short
+Project with a long Release or Effect chain can still have high planned work.
+
+These units are Preflight work estimates, not bytes, allocated buffers, or
+Peak RSS. Passing Preflight does not guarantee OS allocation or render success.
+`large` is still finite. `--limit KEY=VALUE` accepts only known configurable
+keys and has implementation ceilings; it is not a way to disable protection.
+Inspect the Diagnostic and reduce or restructure the actual workload rather
+than bypassing Resource checks.
+
+Stem requests have separate bounds: at most 32 requested Stems, a fixed
+64,000,000 selected-root channel-frame ceiling for multiple outputs, and a
+256 MiB output-WAV byte budget (see `functone limits --json` and
+[`AI4C2_COMPLETION.md`](AI4C2_COMPLETION.md)). One `stems render` request can
+share preparation and Runtime Cache across taps. Stem WAV analysis retains
+Manifest verification and the usual analysis limits.
+
+Render modes have different purposes, not interchangeable guarantees:
+
+- **Preview** is for quick local feedback and can skip non-overlapping Notes;
+  composition Effect history resets at the selected range start, so Preview
+  is not guaranteed to match a Full slice.
+- **Exact Range** matches the corresponding Full signal semantics but the
+  current path performs the Full render and then crops; it does not reduce
+  render work.
+- **Full Render** is needed for whole-program confirmation and whole-file
+  measurements, subject to render Resource limits.
+- **WAV Range Analysis** decodes only selected PCM frames for the Analysis
+  buffer, but still reads, validates and hashes the whole file and retains the
+  64 MiB WAV input cap. A selected-range LUFS report is not whole-program
+  Integrated Loudness.
+
+## 8. Generator-driven and Project-driven editing
+
+Both workflows are valid; choose and document the source of truth.
+
+**Generator-driven:** keep a deterministic Python (or other external)
+generator as the authoritative composition source and regenerate the JSON.
+Version the generator, seed, interpreter/dependencies and external inputs.
+Do not hand-edit generated JSON unless the change is also made in the
+generator or you explicitly freeze that JSON as the new source.
+
+**Project-driven:** treat the JSON as authoritative and edit it directly or
+with Functone's supported `project edit` actions. A later generator run can
+overwrite those edits. Preserve the original, inspect shared Sequence
+references, use `--dry-run` and `input_sha256` when applicable, write to a new
+path, then validate and render.
+
+The current CLI does not execute Python generators and provides no official
+Python SDK/helper. It does provide read-only Project Inspection, References,
+Timeline, bounded Semantic Edit, validation, rendering and analysis; these
+are useful for examining or carefully editing an existing Project without
+rewriting its entire JSON document. Record the exact Project hash, WAV hash,
+Functone version/commit, sample rate, channels, PCM format, output selection,
+range and analysis settings for each version. Keep WAVs and Project versions
+paired. Use separate output directories; do not overwrite a baseline WAV or
+Manifest.
+
+## Further references
+
+- [Quickstart](AI_QUICKSTART.md): installation, first Project, first render.
+- [AI workflow](AI_WORKFLOW.md): safe iterative changes and comparisons.
+- [Early CLI contract](EARLY_CLI.md): exact current supported subset.
+- [Project Format](PROJECT_FORMAT.md): model semantics; some sections are
+  design-only and not accepted by the Early CLI.
+- [Resource budgets](E4B.md): profiles, ceilings and measured examples.
+- [AI6a findings](AI6A_COMPLETION.md): bounded trial summary and limitations.

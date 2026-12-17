@@ -1,8 +1,12 @@
 # AI Music Authoring Workflow
 
-Use the installed CLI and Project Format examples as the interface. Start with
-[`AI_QUICKSTART.md`](AI_QUICKSTART.md); consult the detailed format/catalog
-documents only when a field or contract is unclear.
+Use the CLI and complete Project Examples as the interface. Start with
+[`AI_QUICKSTART.md`](AI_QUICKSTART.md), then consult the
+[`AI_AUTHORING_GUIDE.md`](AI_AUTHORING_GUIDE.md) for practical musical and
+sound-quality guidance. Use detailed format/catalog documents only when a
+field or contract is unclear. Functone does not execute authoring scripts:
+Generator-driven Projects and direct Project editing are both supported
+workflows, with the source of truth recorded by the song author.
 
 ## 1. Explore, then plan
 

@@ -2,6 +2,9 @@
 
 - Use Functone's installed `functone` CLI and `docs/AI_QUICKSTART.md` as the
   authoring interface; this is a song repository, not the Functone engine.
+- For composition, GM Instrument Voice Envelopes, mixing, and Resource advice,
+  consult `docs/AI_AUTHORING_GUIDE.md`; do not assume GM Percussion accepts the
+  GM Instrument Envelope configuration.
 - Begin with `functone capabilities --json` and `functone examples list --json`.
   Copy a suitable complete Project with `examples show ID`; query only the
   needed Operation/Preset details and partial Schema instead of loading every
@@ -62,6 +65,11 @@
   Resource Profile. Use `render --range START:END --preview` for iteration;
   Preview resets composition Effect history, while Exact Range renders the
   full Project and crops it.
+- A nonzero voice sample cut at a hard Gate can produce an audible step.
+  Where appropriate, test the existing paired Voice Attack/Release Envelope
+  on GM Instrument Renderers, then revalidate Resource use and listen. It is
+  Renderer-wide, not Note-specific; the current GM Percussion path rejects
+  the paired Envelope extent.
 - For several existing top-level Audio Outputs, request `functone schema
   stem-request` and use `functone stems render FILE --request REQUEST.json
   --output-dir NEW_DIRECTORY --json`. Request order is preserved. The command

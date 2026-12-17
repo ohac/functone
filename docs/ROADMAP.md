@@ -510,7 +510,7 @@ Preview boundary as documented by the CLI.
 | AI6a.3c | Integrated Review and Findings | S–M | Complete |
 | AI6a.3 | Review and Findings | S–M | Complete |
 | AI6a | Independent AI Authoring Trial | M–L | Complete (baseline evaluation; findings may remain open) |
-| AI6b.1 | Authoring Guidance | S–M | Not started |
+| AI6b.1 | Authoring Guidance | S–M | Complete |
 | AI6b.2 | Voice Envelope Consistency | M | Not started |
 | AI6b.3 | Resource & Memory Investigation | M | Not started |
 | AI6b.4 | Resource Improvements | M–L | Conditional / Not started |
@@ -530,9 +530,10 @@ attempts and two revisions were submitted and technically reviewed. AI6a is
 Complete as an evaluation phase, not as a claim that every finding is fixed.
 Detailed submissions, listening notes, and finding evidence remain in the
 private Trial Kit outside this repository. The small, single-platform sample
-does not support model rankings or statistical generalization. AI6b–AI6f are
-Not started; detailed implementation scope remains evidence-led. The operator
-kit is not provided to a first-time authoring AI before its initial task.
+does not support model rankings or statistical generalization. AI6b.1
+Authoring Guidance is complete; AI6b.2–AI6b.6 and AI6c–AI6f have not started.
+Later scope remains evidence-led. The operator kit is not provided to a
+first-time authoring AI before its initial task.
 
 | AI6 stage | Purpose and scope | Depends on | Relative size | Completion condition |
 |---|---|---|---:|---|
@@ -543,7 +544,7 @@ kit is not provided to a first-time authoring AI before its initial task.
 | AI6a.3c Integrated Review and Findings | Compare trial evidence, separate product issues from authoring/environment factors, and prioritize findings | AI6a.2, AI6a.3a–AI6a.3b | S–M | Evidence-backed findings and gaps reviewed; AI6a decision recorded |
 | AI6a.3 Review and Findings | Integrate authoring reports, technical reproductions, listening notes and evidence gaps; classify findings | AI6a.2, AI6a.3a–AI6a.3c | S–M | Integrated baseline, findings and AI6a decision recorded without requiring fixes |
 | AI6a Independent AI Authoring Trial | Assess current Early CLI discovery, authoring, delivery and revision | AI5 complete; AI6a.1–AI6a.3 | M–L | Initial trial sample and review complete; limits recorded; not a claim that all findings are resolved |
-| AI6b.1 Authoring Guidance | Review Envelope usage, discovery, and stale progress/install guidance based on findings | AI6a | S–M | Evidence-backed guidance needs selected; no behavioral change implied |
+| AI6b.1 Authoring Guidance | Improve first-use Discovery, Generator/Project source-of-truth advice, GM Instrument Envelope use, GM Percussion constraints and Resource planning guidance | AI6a | S–M | Current command paths and a valid GM Instrument Envelope Example are verified; guide distinguishes work estimates from memory and records unresolved constraints |
 | AI6b.2 Voice Envelope Consistency | Specify and test GM Percussion extent, note-end behavior, and Note-level Release options | AI6a; AI6b.1 where guidance informs semantics | M | Compatibility, Resource, and Render identity effects reviewed before implementation selection |
 | AI6b.3 Resource & Memory Investigation | Measure real-project scaling, Effect chains, planned resources versus Peak RSS, and Buffer lifetime | AI6a; AI5c evidence | M | Reproducible measurements and constrained bottlenecks recorded; no Resource cap bypass |
 | AI6b.4 Resource Improvements | Select narrowly scoped Resource/Profile or memory improvements from AI6b.3 evidence | AI6b.3 | M–L | Scope is justified by measurements; protections and regressions verified |
@@ -556,6 +557,9 @@ kit is not provided to a first-time authoring AI before its initial task.
 | AI6f Final Review & Next Roadmap | Review acceptance evidence and unresolved findings, then select the next roadmap | AI6e | S–M | AI6 decision and follow-on scope recorded |
 | AI6 overall | Evidence-led AI authoring integration, distribution and delivery | AI6a–AI6f | L | Selected AI6 scope is accepted with independent evidence, explicit limitations and no unverified capability claims |
 
+AI6b.1 is complete as a documentation, Example, and workflow-verification
+milestone. It does not change GM Percussion Envelope behavior, Resource limits,
+or other Production semantics; those investigations remain in AI6b.2–AI6b.5.
 AI6b–AI6f remain evidence-led. The former Local-first AI adapter, Render
 Manifest, Artifact Delivery and end-to-end trial items are evaluated across
 AI6d/AI6e; they do not mandate a new protocol, particular JSON shape, MCP
