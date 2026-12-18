@@ -2353,3 +2353,23 @@ not implemented and remain possible AI6/future work.
   `standard` / `large` profiles based on this result.
 - Detailed implementation, samples and verification:
   [`AI6B4A_COMPLETION.md`](AI6B4A_COMPLETION.md).
+
+## AI6b.4b — Borrow Runtime Graph Mix inputs
+
+- Adopt borrowing immutable positioned Audio inputs in Runtime Graph Mix and
+  route them through the existing `mix_in_range_refs` sample-accumulation
+  implementation. Keep the borrow local to Mix evaluation so it does not
+  prolong the input lifetime beyond the Consumer operation.
+- Baseline and candidate Release measurements had byte-identical WAV/Stem
+  output and unchanged Resource plans. Four-branch Mix, T03 Final and 192 s
+  Jazz showed separated Peak RSS ranges and no timing regression. Six-root
+  T03 retained most Graph output through the render-local Cache and showed
+  only a small RSS change. This is a targeted copy reduction, not a live-set
+  estimator.
+- Preserve input order, repeated edges, positioned union range, Q4.28/i128
+  accumulation and the existing Mix error mapping. Mix Matrix conversion,
+  Resource limits, Render Keys and Cache lifetime are unchanged.
+- Keep Native authoring Profiles, simultaneous-live-audio limits, Freeze,
+  Persistent Cache and any other Mix-copy path as separate decisions.
+- Detailed code, tests and raw measurements:
+  [`AI6B4B_COMPLETION.md`](AI6B4B_COMPLETION.md).

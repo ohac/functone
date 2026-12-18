@@ -79,6 +79,11 @@ def main():
     parser.add_argument("--output", type=pathlib.Path, required=True)
     parser.add_argument("--runs", type=int, default=3)
     parser.add_argument("--only", action="append", help="measure only this named workload; may be repeated")
+    parser.add_argument("--task", default="AI6b.4a")
+    parser.add_argument(
+        "--comparison",
+        default="baseline vs last-consumer output release candidate",
+    )
     args = parser.parse_args()
     if args.runs < 3:
         parser.error("--runs must be at least 3")
@@ -91,8 +96,8 @@ def main():
 
     result = {
         "schema_version": 1,
-        "task": "AI6b.4a",
-        "comparison": "baseline vs last-consumer output release candidate",
+        "task": args.task,
+        "comparison": args.comparison,
         "profile": "Native Release, large Resource Profile, PCM24",
         "warmups_per_binary_and_workload": 1,
         "measured_runs_per_binary_and_workload": args.runs,

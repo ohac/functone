@@ -1,0 +1,118 @@
+{
+  "all_baseline_outputs_match": true,
+  "all_candidate_outputs_match": true,
+  "baseline_binary_sha256": "f628aa3934ef7c2df72fc93b15b5cb15f0202cc012ec1777caaabf8ac10f134b",
+  "candidate_binary_sha256": "fabf52dc838f83fd8df2680d6e266d0f953e04d308032702c08ed8e5958a1833",
+  "outputs": [
+    {
+      "artifacts": [
+        {
+          "baseline_sha256": "4f84198c26700403da0e654e787327372d0ff4968e82f800ed06a25fe0b47fb3",
+          "bytes": 18432044,
+          "candidate_sha256": "4f84198c26700403da0e654e787327372d0ff4968e82f800ed06a25fe0b47fb3",
+          "expected_sha256": "4f84198c26700403da0e654e787327372d0ff4968e82f800ed06a25fe0b47fb3",
+          "path": "jazz.wav"
+        }
+      ],
+      "baseline_hashes_match": true,
+      "candidate_hashes_match": true,
+      "same_artifact_hashes": true,
+      "workload": "W02"
+    },
+    {
+      "artifacts": [
+        {
+          "baseline_sha256": "dfc3a6a3c0a58f2548eca11e4f2f06e4fcb2c1f3e47249a07fe5c061d01ca600",
+          "bytes": 9372248,
+          "candidate_sha256": "dfc3a6a3c0a58f2548eca11e4f2f06e4fcb2c1f3e47249a07fe5c061d01ca600",
+          "expected_sha256": "dfc3a6a3c0a58f2548eca11e4f2f06e4fcb2c1f3e47249a07fe5c061d01ca600",
+          "path": "afterglow.wav"
+        }
+      ],
+      "baseline_hashes_match": true,
+      "candidate_hashes_match": true,
+      "same_artifact_hashes": true,
+      "workload": "W03"
+    },
+    {
+      "artifacts": [
+        {
+          "baseline_sha256": "e03cbc1d07f950cc5c2b0051e5c99770db058135f0d3cae2dda4b817c92ff7d6",
+          "bytes": 9216044,
+          "candidate_sha256": "e03cbc1d07f950cc5c2b0051e5c99770db058135f0d3cae2dda4b817c92ff7d6",
+          "expected_sha256": "e03cbc1d07f950cc5c2b0051e5c99770db058135f0d3cae2dda4b817c92ff7d6",
+          "path": "frequency.wav"
+        }
+      ],
+      "baseline_hashes_match": true,
+      "candidate_hashes_match": true,
+      "same_artifact_hashes": true,
+      "workload": "W04"
+    },
+    {
+      "artifacts": [
+        {
+          "baseline_sha256": "9e1de783217769b12605f5aa9a3d613cba058924912ea28452e23d9753c65d59",
+          "bytes": 1152044,
+          "candidate_sha256": "9e1de783217769b12605f5aa9a3d613cba058924912ea28452e23d9753c65d59",
+          "expected_sha256": "9e1de783217769b12605f5aa9a3d613cba058924912ea28452e23d9753c65d59",
+          "path": "preview.wav"
+        }
+      ],
+      "baseline_hashes_match": true,
+      "candidate_hashes_match": true,
+      "same_artifact_hashes": true,
+      "workload": "W06"
+    },
+    {
+      "artifacts": [
+        {
+          "baseline_sha256": "a0e5ab2cc37622250e486e2838bc3f2f4b4246f8ff62f544219ee50ff6dd1ddb",
+          "bytes": 9216044,
+          "candidate_sha256": "a0e5ab2cc37622250e486e2838bc3f2f4b4246f8ff62f544219ee50ff6dd1ddb",
+          "expected_sha256": "a0e5ab2cc37622250e486e2838bc3f2f4b4246f8ff62f544219ee50ff6dd1ddb",
+          "path": "balance.wav"
+        },
+        {
+          "baseline_sha256": "5772550fb2aab41566981e6c3d0ef3f64c9e9283df892a600bb56e2e3ec51938",
+          "bytes": 9216044,
+          "candidate_sha256": "5772550fb2aab41566981e6c3d0ef3f64c9e9283df892a600bb56e2e3ec51938",
+          "expected_sha256": "5772550fb2aab41566981e6c3d0ef3f64c9e9283df892a600bb56e2e3ec51938",
+          "path": "bass.wav"
+        },
+        {
+          "baseline_sha256": "ff5b8cdc223f9ee95b4f162a8b2898775962205b8c6c92b14398d4397a88c8b3",
+          "bytes": 9216044,
+          "candidate_sha256": "ff5b8cdc223f9ee95b4f162a8b2898775962205b8c6c92b14398d4397a88c8b3",
+          "expected_sha256": "ff5b8cdc223f9ee95b4f162a8b2898775962205b8c6c92b14398d4397a88c8b3",
+          "path": "drums.wav"
+        },
+        {
+          "baseline_sha256": "69c89833c3efb01e6f7dda311233b21fbbab8098c5249634d19b073441c4ffc3",
+          "bytes": 9216044,
+          "candidate_sha256": "69c89833c3efb01e6f7dda311233b21fbbab8098c5249634d19b073441c4ffc3",
+          "expected_sha256": "69c89833c3efb01e6f7dda311233b21fbbab8098c5249634d19b073441c4ffc3",
+          "path": "piano.wav"
+        },
+        {
+          "baseline_sha256": "e03cbc1d07f950cc5c2b0051e5c99770db058135f0d3cae2dda4b817c92ff7d6",
+          "bytes": 9216044,
+          "candidate_sha256": "e03cbc1d07f950cc5c2b0051e5c99770db058135f0d3cae2dda4b817c92ff7d6",
+          "expected_sha256": "e03cbc1d07f950cc5c2b0051e5c99770db058135f0d3cae2dda4b817c92ff7d6",
+          "path": "room.wav"
+        }
+      ],
+      "baseline_hashes_match": true,
+      "baseline_manifest_sha256": "7911a5baed8b6049ee4f7ad706061cfaaa85c217a0e4e8a4708a4456b69bd551",
+      "baseline_manifest_wav_consistency": true,
+      "candidate_hashes_match": true,
+      "candidate_manifest_sha256": "7911a5baed8b6049ee4f7ad706061cfaaa85c217a0e4e8a4708a4456b69bd551",
+      "candidate_manifest_wav_consistency": true,
+      "same_artifact_hashes": true,
+      "same_manifest_hash": true,
+      "workload": "W08"
+    }
+  ],
+  "source": "benchmarks/ai5f/canonical_hashes.json",
+  "task": "AI6b.4b canonical regression comparison"
+}

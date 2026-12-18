@@ -2224,9 +2224,12 @@ fn render_audio_node(op: &AudioOp, args: &[SignalValue]) -> Result<PositionedAud
             let inputs = args
                 .iter()
                 .enumerate()
-                .map(|(index, _)| audio_arg(args, index).cloned())
+                .map(|(index, _)| {
+                    let input = audio_arg(args, index)?;
+                    Ok((input.start(), input.buffer()))
+                })
                 .collect::<Result<Vec<_>, _>>()?;
-            mix(&inputs, matrix).map_err(|_| GraphError::RenderFailure)
+            mix_positioned_refs(&inputs, matrix).map_err(|_| GraphError::RenderFailure)
         }
     }
 }
@@ -3273,6 +3276,44 @@ pub fn mix(
     let frames =
         u64::try_from(end as i128 - start as i128).map_err(|_| SineError::InvalidAmplitude)?;
     mix_in_range(
+        inputs,
+        matrix,
+        FramePosition::new(start),
+        FrameCount::new(frames),
+    )
+}
+
+/// Mixes positioned buffers by borrowing their planar payloads. This mirrors
+/// [`mix`] so Runtime Graph Mix does not need to deep-clone each input first.
+fn mix_positioned_refs(
+    inputs: &[(FramePosition, &AudioBuffer)],
+    matrix: &[Vec<Sample>],
+) -> Result<PositionedAudio, SineError> {
+    let columns = inputs.iter().try_fold(0_usize, |sum, (_, buffer)| {
+        sum.checked_add(buffer.channel_count())
+            .ok_or(SineError::InvalidAmplitude)
+    })?;
+    if matrix.is_empty() || matrix.iter().any(|row| row.len() != columns) {
+        return Err(SineError::InvalidAmplitude);
+    }
+
+    let bounds: Option<(i64, i64)> = inputs
+        .iter()
+        .filter(|(_, buffer)| buffer.frame_count() != 0)
+        .fold(None, |bounds, (input_start, buffer)| {
+            let input_end = input_start
+                .checked_add(FrameCount::new(buffer.frame_count() as u64))
+                .map(|position| position.get())
+                .unwrap_or(i64::MAX);
+            Some(match bounds {
+                Some((start, end)) => (start.min(input_start.get()), end.max(input_end)),
+                None => (input_start.get(), input_end),
+            })
+        });
+    let (start, end) = bounds.unwrap_or((0, 0));
+    let frames =
+        u64::try_from(end as i128 - start as i128).map_err(|_| SineError::InvalidAmplitude)?;
+    mix_in_range_refs(
         inputs,
         matrix,
         FramePosition::new(start),
@@ -4858,6 +4899,83 @@ mod tests {
         );
         assert_eq!(failing_cache.stats().hits, 1);
         assert_eq!(failing_cache.stats().renders, 3);
+    }
+
+    #[test]
+    fn graph_mix_borrows_shared_duplicate_and_positioned_inputs() {
+        let rate = SampleRate::new(48_000).unwrap();
+        let first = Arc::new(
+            PositionedAudio::new(
+                FramePosition::new(-2),
+                AudioBuffer::from_channels(vec![vec![
+                    Sample::from_raw(1 << 27),
+                    Sample::from_raw(-(1 << 27)),
+                    Sample::MAX,
+                ]])
+                .unwrap(),
+            )
+            .unwrap(),
+        );
+        let second = Arc::new(
+            PositionedAudio::new(
+                FramePosition::new(1),
+                AudioBuffer::from_channels(vec![
+                    vec![Sample::ONE, Sample::from_raw(-3)],
+                    vec![Sample::from_raw(1 << 26), Sample::from_raw(-(1 << 26))],
+                ])
+                .unwrap(),
+            )
+            .unwrap(),
+        );
+        let matrix = vec![
+            vec![
+                Sample::ONE,
+                Sample::from_raw(1 << 27),
+                Sample::from_raw(-(1 << 27)),
+                Sample::from_raw(1 << 28),
+            ],
+            vec![
+                Sample::from_raw(1 << 27),
+                Sample::ONE,
+                Sample::from_raw(1 << 26),
+                Sample::from_raw(-(1 << 27)),
+            ],
+        ];
+        let expected = mix(
+            &[(*first).clone(), (*first).clone(), (*second).clone()],
+            &matrix,
+        )
+        .unwrap();
+
+        let mut graph = AudioGraph::default();
+        graph.add_node(1, AudioOp::Source(first), 0, 1).unwrap();
+        graph.add_node(2, AudioOp::Source(second), 0, 1).unwrap();
+        graph.add_node(3, AudioOp::Mix { matrix }, 3, 1).unwrap();
+        graph.add_node(4, AudioOp::Gain(Sample::ONE), 1, 1).unwrap();
+        graph.connect(1, 0, 3, 0).unwrap();
+        graph.connect(1, 0, 3, 1).unwrap();
+        graph.connect(2, 0, 3, 2).unwrap();
+        graph.connect(3, 0, 4, 0).unwrap();
+
+        let uncached_mix = graph.render((3, 0)).unwrap();
+        let uncached_descendant = graph.render((4, 0)).unwrap();
+        assert_eq!(*uncached_mix, expected);
+        assert_eq!(*uncached_descendant, expected);
+
+        // Requesting both the Mix and its downstream node exercises the
+        // multi-root Cache path while preserving the requested root output.
+        let mut cache = MemoryRenderCache::default();
+        let cached_mix = graph
+            .render_cached((3, 0), rate, "native", &mut cache)
+            .unwrap();
+        let cached_descendant = graph
+            .render_cached((4, 0), rate, "native", &mut cache)
+            .unwrap();
+        assert_eq!(*cached_mix, expected);
+        assert_eq!(*cached_descendant, expected);
+        assert_eq!(*cached_mix, *uncached_mix);
+        assert_eq!(*cached_descendant, *uncached_descendant);
+        assert_eq!(cache.stats().hits, 3);
     }
 
     #[test]
