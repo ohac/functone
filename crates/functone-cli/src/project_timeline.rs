@@ -147,6 +147,9 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
         crate::resource_limits::ResourceProfile::Large => {
             crate::resource_limits::ResourceLimits::large()
         }
+        crate::resource_limits::ResourceProfile::NativeAuthoring => {
+            crate::resource_limits::ResourceLimits::native_authoring()
+        }
     };
     let result = (|| {
         let project =
@@ -220,5 +223,5 @@ fn parse_beats(
 }
 
 fn usage() -> &'static str {
-    "Usage: functone project timeline [FILE] [--graph ID] [--output ID] [--renderer ID] [--sequence ID] [--range START:END | --beats START:END] [--match overlap|onset] [--all] [--limit N] [--profile standard|large] [--json]\nDefault returns a summary. Range/renderer/sequence selection returns Note occurrences. Frame/second ranges are half-open; Beat ranges use rational quarter-note beats."
+    "Usage: functone project timeline [FILE] [--graph ID] [--output ID] [--renderer ID] [--sequence ID] [--range START:END | --beats START:END] [--match overlap|onset] [--all] [--limit N] [--profile standard|large|native_authoring] [--json]\nDefault returns a summary. Range/renderer/sequence selection returns Note occurrences. Frame/second ranges are half-open; Beat ranges use rational quarter-note beats."
 }

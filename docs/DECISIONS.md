@@ -2373,3 +2373,26 @@ not implemented and remain possible AI6/future work.
   Persistent Cache and any other Mix-copy path as separate decisions.
 - Detailed code, tests and raw measurements:
   [`AI6B4B_COMPLETION.md`](AI6B4B_COMPLETION.md).
+
+## AI6b.4c — Explicit Native authoring budget
+
+- Adopt the opt-in Native-only `native_authoring` Resource Profile after
+  calibration against complete plans and Release renders. It inherits all
+  `large` limits except `intermediate_channel_frames`, which is 512,000,000.
+  Keep `standard` as the default and preserve the existing `standard` and
+  `large` limits and behavior.
+- Keep independent protections for note expansion, output, renderer and Voice
+  Graph cumulative work, harmonic work, polyphony, input/Assets, Stems and
+  Analysis. The Native Profile is not an override or bypass for those caps.
+- Calibration admitted a T03-derived 3-repeat project whose actual output was
+  about 195 seconds, and a 320-second repetitive Jazz project. The T03 5-repeat
+  case still exceeds the unchanged cumulative Voice Graph limit; multi-root
+  Stems still encounter their separate root/output caps. Do not promise that
+  all projects up to a time length are accepted.
+- Measurements are from one high-memory NixOS host without a cgroup cap. They
+  support these measured cases, not a general minimum RAM requirement. Keep
+  simultaneous-live-audio limits, Freeze, and Persistent Cache out of this
+  decision. AI5d remains Deferred; M5.1 remains deferred.
+- See [`AI6B4C_NATIVE_AUTHORING_PROFILE.md`](AI6B4C_NATIVE_AUTHORING_PROFILE.md)
+  and [`benchmarks/ai6b4c/README.md`](../benchmarks/ai6b4c/README.md) for limits,
+  raw measurements and reproduction.

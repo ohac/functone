@@ -57,14 +57,24 @@ intermediate frames, while T03 multi-root increased wall time and output bytes
 without a measurable Peak RSS increase on that host. These observations do
 not identify allocation sites or establish peak-live payload. The detailed
 Release samples and limits are in [`AI6B3B_COMPLETION.md`](AI6B3B_COMPLETION.md)
-and `benchmarks/ai6b3b/`. AI6b.3c prefers an additive, explicitly selected
-finite Native-oriented authoring Profile over raising `large`, conditional on
-host and working-set calibration. Do not add a simultaneous-live-audio limit
-until DSP scratch, Cache and output overlap are modeled and checked against
-RSS. Freeze/disk intermediates remain deferred. AI6b.4a's measured adoption is
+and `benchmarks/ai6b3b/`. AI6b.3c preferred an additive, explicitly selected
+finite Native-oriented authoring Profile over raising `large`. AI6b.4c adopted
+`native_authoring`: Native-only, explicitly selected, and finite at 512,000,000
+`intermediate_channel_frames`, with all other `large` limits unchanged. The
+profile admitted complete plans and renders for the T03-derived ~195-second
+actual output and the 320-second repetitive Jazz fixture. The T03 repeat5 case
+still hits the unchanged cumulative Voice Graph frame limit, and long
+multi-root Stems retain the existing selected-root channel-frame cap. These
+are structure-specific observations, not duration guarantees or minimum-RAM
+claims. Do not add a simultaneous-live-audio limit until DSP scratch, Cache
+and output overlap are modeled and checked against RSS. Freeze/disk
+intermediates remain deferred. AI6b.4a's measured adoption is
 in [`AI6B4A_COMPLETION.md`](AI6B4A_COMPLETION.md). The architecture decision and
-remaining AI6b.4 acceptance conditions are in
+Profile calibration are in
 [`AI6B3C_RESOURCE_ARCHITECTURE_DECISION.md`](AI6B3C_RESOURCE_ARCHITECTURE_DECISION.md);
+calibration details are in
+[`AI6B4C_NATIVE_AUTHORING_PROFILE.md`](AI6B4C_NATIVE_AUTHORING_PROFILE.md) and
+`../benchmarks/ai6b4c/`. The remaining AI6b.4 stages are in
 the accounting and lifetime audit is in
 [`AI6B3A_RESOURCE_MEMORY_AUDIT.md`](AI6B3A_RESOURCE_MEMORY_AUDIT.md).
 Completion of

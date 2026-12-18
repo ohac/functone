@@ -77,10 +77,12 @@ to list direct incoming references. `project inspect` does not run Preflight
 or assert that the Project is renderable; it can report parseable definitions
 even when a reference is unresolved or render resources would exceed a
 profile. It does not expand repeat/nested Sequence occurrences. Each pointer
-is an RFC 6901 location in the current input file, not a durable ID. `functone limits
---json` reports profile budgets. Use `--profile large` or bounded `--limit`
-overrides only after checking which resource is exceeded, and keep the
-resulting Project within a reasonable budget.
+is an RFC 6901 location in the current input file, not a durable ID.
+`functone limits --json` reports profile budgets. Use `--profile large`, or the
+Native-only `--profile native_authoring` for its measured intermediate-work
+budget, only after checking which resource is exceeded. The latter is not
+available in WASI/WASM and does not imply a duration or memory guarantee. Use
+bounded `--limit` overrides only after inspecting the failed resource.
 
 For performance-time Notes, use `project timeline`. Start with its summary,
 then select a Renderer, source Sequence, or half-open frame/seconds/beat range.

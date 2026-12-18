@@ -109,6 +109,65 @@ fn profile_and_override_values_are_stable_and_order_independent() {
 }
 
 #[test]
+fn native_authoring_is_explicit_finite_and_keeps_short_render_identical() {
+    let cwd = dir();
+    fs::write(cwd.join("functone.json"), SINE).unwrap();
+
+    let native_limits = cli(&cwd, &["limits", "--profile", "native_authoring", "--json"]);
+    assert!(native_limits.status.success());
+    let native_limits = String::from_utf8(native_limits.stdout).unwrap();
+    assert!(native_limits.contains("\"profile\":\"native_authoring\""));
+    assert!(native_limits.contains("\"id\":\"intermediate_channel_frames\",\"value\":512000000"));
+    assert!(
+        native_limits.contains("\"id\":\"cumulative_voice_graph_node_frames\",\"value\":128000000")
+    );
+    assert!(native_limits.contains("\"id\":\"output_frames\",\"value\":32000000"));
+
+    let too_large = cli(
+        &cwd,
+        &[
+            "limits",
+            "--profile",
+            "native_authoring",
+            "--limit",
+            "intermediate_channel_frames=512000001",
+        ],
+    );
+    assert!(!too_large.status.success());
+
+    for profile in ["standard", "large", "native_authoring"] {
+        let validate = cli(&cwd, &["validate", "--profile", profile, "--json"]);
+        assert!(
+            validate.status.success(),
+            "{profile}: {}",
+            String::from_utf8_lossy(&validate.stdout)
+        );
+        let render = cli(
+            &cwd,
+            &[
+                "render",
+                "--profile",
+                profile,
+                "-o",
+                &format!("{profile}.wav"),
+            ],
+        );
+        assert!(
+            render.status.success(),
+            "{profile}: {}",
+            String::from_utf8_lossy(&render.stderr)
+        );
+    }
+    let standard = fs::read(cwd.join("standard.wav")).unwrap();
+    assert_eq!(standard, fs::read(cwd.join("large.wav")).unwrap());
+    assert_eq!(
+        standard,
+        fs::read(cwd.join("native_authoring.wav")).unwrap()
+    );
+    let _ = fs::remove_dir_all(cwd);
+}
+
+#[test]
 fn standard_and_large_validate_the_same_project_with_identical_audio_semantics() {
     let cwd = dir();
     fs::write(cwd.join("functone.json"), SINE).unwrap();

@@ -522,7 +522,7 @@ Preview boundary as documented by the CLI.
 | AI6b.3 | Resource & Memory Investigation | M–L | Complete |
 | AI6b.4a | Runtime DAG Last-Consumer Output Release | S–M | Complete / Adopted |
 | AI6b.4b | Mix Input Deep-Copy Reduction | M | Complete / Adopted |
-| AI6b.4c | Native Authoring Profile | M–L | Conditional / Not started |
+| AI6b.4c | Native Authoring Profile Calibration | M–L | Complete / Adopted |
 | AI6b.4 | Resource Improvements | M–L | In progress |
 | AI6b.5 | GM Reference Measurements | S–M | Not started |
 | AI6b.6 | Workflow Verification | S–M | Not started |
@@ -550,9 +550,16 @@ repeatable Peak RSS reduction. The benefit was absent in multi-root cached
 T03 and 192-second Jazz, so this result does not establish a general live-set
 reduction. AI6b.4b adopted borrowed Graph Mix inputs after byte-identical
 T03, Jazz, and branching-graph renders showed repeatable Peak RSS reductions;
-the multi-root cache path showed only a small gain. AI6b.4c's finite Native
-authoring Profile remains conditional. AI6b.4 is in progress; AI6b.4c–AI6b.6
-and AI6c–AI6f have not started. The operator kit is not provided to a
+the multi-root cache path showed only a small gain. AI6b.4c calibrated and
+adopted the explicit finite Native-only `native_authoring` Profile. It changes
+only `intermediate_channel_frames` (512,000,000 versus large's unchanged
+128,000,000); other profile and independent input, output, Asset, Stem, and
+Analysis protections remain. The measured T03 repeat3 full render (about 195
+seconds actual) and 320-second repetitive Jazz fixture passed. T03 repeat5
+remains blocked by the unchanged cumulative Voice Graph frame cap, and long
+multi-root Stems remain limited by the selected-root channel-frame cap. One
+host's RSS does not establish general RAM requirements or duration guarantees.
+AI6b.4 remains in progress; AI6b.5–AI6b.6 and AI6c–AI6f have not started. The operator kit is not provided to a
 first-time authoring AI before its initial task. The experiment records are in
 [`AI6B4A_COMPLETION.md`](AI6B4A_COMPLETION.md) and
 [`AI6B4B_COMPLETION.md`](AI6B4B_COMPLETION.md).
@@ -576,8 +583,8 @@ first-time authoring AI before its initial task. The experiment records are in
 | AI6b.3c Resource Architecture Decision | Compare current Profiles, an additive explicit finite Native-oriented authoring Profile, measured live-set work, last-use output release, Mix copy reduction and disk Freeze | AI6b.3b | S–M | Decision and conditional AI6b.4 order documented; preserve `standard`/`large`, separate measured/estimated quantities and deferred states |
 | AI6b.4a Runtime DAG Last-Consumer Output Release | Release the evaluator's Node output bundle after every reachable Input edge has completed successfully | AI6b.3c | S–M | Keep only if representative workload measurements show repeatable RSS benefit with byte-identical output and no practical time regression; preserve Cache-owned and requested-root outputs |
 | AI6b.4b Mix Input Deep-Copy Reduction | Borrow immutable Graph Mix inputs through the existing positioned-buffer mixer | AI6b.4a | M | Byte-identical outputs, unchanged Resource/Cache contracts, and repeatable RSS or time gain on synthetic and representative real workloads; otherwise record no-change |
-| AI6b.4c Native Authoring Profile | Reconsider an additive finite Native-oriented Profile only after live working-set and host evidence | AI6b.3c; AI6b.4a/4b evidence | M–L | Explicit selection; finite limits; measured host requirements; unchanged existing profiles and fixed protections |
-| AI6b.4 Resource Improvements | Adopt only evidence-backed, separately measured resource changes | AI6b.3c | M–L | Each adopted change has isolated before/after data, byte-identical output, unchanged Resource/Cache contracts, repeated RSS/time benefit; Profile additionally has finite limits and measured host requirements; otherwise record no-change |
+| AI6b.4c Native Authoring Profile Calibration | Calibrate and, if justified, add an explicit finite Native-only Profile while preserving independent Resource caps | AI6b.3c; AI6b.4a/4b evidence | M–L | Compare long-form plans/renders and multi-root behavior; adopt only bounded limits supported by complete plans, repeated child measurements, output identity and unchanged standard/large behavior; make no unsupported general RAM guarantee |
+| AI6b.4 Resource Improvements | Adopt only evidence-backed, separately measured resource changes | AI6b.3c | M–L | Each adopted change has isolated before/after data, byte-identical output and unchanged Resource/Cache contracts; a Profile additionally has explicit finite limits, unchanged independent caps, measured representative plans and host observations without unsupported universal RAM claims; otherwise record no-change |
 | AI6b.5 GM Reference Measurements | Measure representative GM preset levels/timbres and decide whether reference guidance is useful | AI6a; AI6b.1 | S–M | Conditions and limits documented; no global gain correction implied |
 | AI6b.6 Workflow Verification | Recheck selected findings and author workflows after chosen AI6b changes | AI6b selected work | S–M | Targeted findings reproduced or closed with evidence |
 | AI6b Usability & Workflow Improvements | Select and address evidence-backed authoring/discovery/resource issues | AI6a | M–L | Each chosen finding fixed or deferred with verification; optional SDK/Helper work justified separately |

@@ -19,6 +19,13 @@ particular memory footprint; frame-work totals are not bytes or RSS.
 | `harmonic_stack_partial_frames` | partial_frames | 32,000,000 | 256,000,000 | 512,000,000 |
 | `maximum_gate_polyphony` | voices | 64 | 128 | 256 |
 
+AI6b.4c adds an explicit Native-only `native_authoring` profile. It inherits
+all `large` values except `intermediate_channel_frames`, which is 512,000,000;
+the per-profile override ceiling for that resource is also 512,000,000. Its
+other six values and override ceilings are the same as `large`. This additive
+profile does not alter the `standard` / `large` values above or change the
+default.
+
 The override ceilings are implementation safety ceilings, not memory
 guarantees. The CLI also reports fixed limits, including bounded JSON input,
 depth and token sizes, Graph Node/connection counts, Sequence expansion depth,
@@ -39,7 +46,9 @@ functone project validate song.json --profile large --limit expanded_notes=12000
 functone project render song.json --profile large --limit output_frames=48000000
 ```
 
-The only profiles are `standard` and `large`; omission means `standard`.
+The profiles are `standard` and `large` on every target; Native builds also
+offer the explicit `native_authoring` profile. WASI and WASM do not offer it
+and reject it if requested. Omission means `standard` on all targets.
 Repeated `--limit KEY=VALUE` entries override the selected profile and each
 resource key can be supplied once. Values are nonnegative decimal `u64`
 integers and must be at or below their per-resource implementation ceiling.
@@ -77,4 +86,8 @@ header matched the preflight's 48 kHz, two-channel extent.
 Allocation Verification and F-H3G8A-01 remain open/deferred; no allocation or
 RSS guarantee is inferred from these budgets. E4c adds `functone init` without
 changing these profiles. Streaming, chunk rendering and more profiles remain
-out of scope.
+out of scope except for the measured, explicit Native authoring budget above.
+Its calibration admitted a T03-derived project with about 195 seconds of actual
+output and a 320-second repetitive Jazz fixture; different structures may hit
+other unchanged limits first. See [`AI6B4C_NATIVE_AUTHORING_PROFILE.md`](AI6B4C_NATIVE_AUTHORING_PROFILE.md)
+for the full plans, measurements and limits.

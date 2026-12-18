@@ -4,6 +4,7 @@
 pub(crate) enum ResourceProfile {
     Standard,
     Large,
+    NativeAuthoring,
 }
 
 impl ResourceProfile {
@@ -11,6 +12,7 @@ impl ResourceProfile {
         match self {
             Self::Standard => "standard",
             Self::Large => "large",
+            Self::NativeAuthoring => "native_authoring",
         }
     }
 
@@ -18,8 +20,12 @@ impl ResourceProfile {
         match value {
             "standard" => Ok(Self::Standard),
             "large" => Ok(Self::Large),
+            "native_authoring" if !cfg!(target_arch = "wasm32") => Ok(Self::NativeAuthoring),
+            "native_authoring" => Err(
+                "Resource Profile `native_authoring` is available only on native targets".into(),
+            ),
             _ => Err(format!(
-                "unknown Resource Profile `{value}`; expected `standard` or `large`"
+                "unknown Resource Profile `{value}`; expected `standard`, `large`, or `native_authoring`"
             )),
         }
     }
@@ -67,6 +73,16 @@ impl ResourceLimits {
         }
     }
 
+    /// Explicit Native authoring budget calibrated for the measured ~3-minute
+    /// T03-derived and ~5.3-minute repetitive Jazz workloads. Only the
+    /// cumulative channel-frame admission ceiling differs from `large`.
+    pub(crate) const fn native_authoring() -> Self {
+        let mut limits = Self::large();
+        limits.profile = ResourceProfile::NativeAuthoring;
+        limits.intermediate_channel_frames = 512_000_000;
+        limits
+    }
+
     pub(crate) fn set_override(&mut self, key: &str, value: u64) -> Result<(), String> {
         let (target, maximum, unit, index) = match key {
             "expanded_notes" => (&mut self.expanded_notes, 32_768, "notes", 0),
@@ -85,7 +101,11 @@ impl ResourceLimits {
             ),
             "intermediate_channel_frames" => (
                 &mut self.intermediate_channel_frames,
-                128_000_000,
+                if matches!(self.profile, ResourceProfile::NativeAuthoring) {
+                    512_000_000
+                } else {
+                    128_000_000
+                },
                 "channel_frames",
                 4,
             ),
@@ -166,5 +186,61 @@ impl ResourceLimits {
 impl Default for ResourceLimits {
     fn default() -> Self {
         Self::standard()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ResourceLimits, ResourceProfile};
+
+    #[test]
+    fn native_authoring_is_explicit_and_only_raises_intermediate_frames() {
+        let large = ResourceLimits::large();
+        let native = ResourceLimits::native_authoring();
+        assert_eq!(native.profile, ResourceProfile::NativeAuthoring);
+        assert_eq!(native.intermediate_channel_frames, 512_000_000);
+        assert_eq!(
+            native.entries().map(|(_, value, _, _)| value),
+            [
+                large.expanded_notes,
+                large.output_frames,
+                large.renderer_output_frames_sum,
+                large.cumulative_voice_graph_node_frames,
+                512_000_000,
+                large.harmonic_stack_partial_frames,
+                large.maximum_gate_polyphony,
+            ]
+        );
+    }
+
+    #[test]
+    fn native_authoring_override_ceiling_is_finite_and_existing_profiles_unchanged() {
+        let mut native = ResourceLimits::native_authoring();
+        assert!(
+            native
+                .set_override("intermediate_channel_frames", 512_000_001)
+                .is_err()
+        );
+        assert!(
+            native
+                .set_override("intermediate_channel_frames", 512_000_000)
+                .is_ok()
+        );
+        let mut large = ResourceLimits::large();
+        assert!(
+            large
+                .set_override("intermediate_channel_frames", 128_000_001)
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn native_authoring_profile_name_is_not_parseable_on_wasm_targets() {
+        let parsed = ResourceProfile::parse("native_authoring");
+        if cfg!(target_arch = "wasm32") {
+            assert!(parsed.is_err());
+        } else {
+            assert_eq!(parsed.unwrap(), ResourceProfile::NativeAuthoring);
+        }
     }
 }

@@ -241,19 +241,22 @@ do not treat it as an error by default.
 
 ## 7. Resource profiles and safe recovery
 
-`standard` is the default and `large` admits larger bounded workloads. Query
-the effective values and units with `functone limits --json`; validate with
-`functone validate PROJECT --profile large --json` when Standard reports a
-limit. Current selected budgets include:
+`standard` is the default; `large` admits larger bounded workloads. Native
+builds also provide the explicitly selected `native_authoring` profile, which
+raises only `intermediate_channel_frames` above `large`. WASI/WASM do not offer
+that Native-only profile. Query effective values and units with
+`functone limits --profile native_authoring --json`; validate with
+`functone validate PROJECT --profile native_authoring --json` only when its
+additional finite budget is relevant. Current selected budgets include:
 
-| Resource | Standard | Large | Unit |
-|---|---:|---:|---|
-| `expanded_notes` | 1,024 | 8,192 | notes |
-| `output_frames` | 8,000,000 | 32,000,000 | frames |
-| `renderer_output_frames_sum` | 16,000,000 | 128,000,000 | frames |
-| `cumulative_voice_graph_node_frames` | 16,000,000 | 128,000,000 | node-frames |
-| `intermediate_channel_frames` | 16,000,000 | 128,000,000 | channel-frames |
-| `maximum_gate_polyphony` | 64 | 128 | simultaneous gates |
+| Resource | Standard | Large | Native Authoring | Unit |
+|---|---:|---:|---:|---|
+| `expanded_notes` | 1,024 | 8,192 | 8,192 | notes |
+| `output_frames` | 8,000,000 | 32,000,000 | 32,000,000 | frames |
+| `renderer_output_frames_sum` | 16,000,000 | 128,000,000 | 128,000,000 | frames |
+| `cumulative_voice_graph_node_frames` | 16,000,000 | 128,000,000 | 128,000,000 | node-frames |
+| `intermediate_channel_frames` | 16,000,000 | 128,000,000 | 512,000,000 | channel-frames |
+| `maximum_gate_polyphony` | 64 | 128 | 128 | simultaneous gates |
 
 `validate --json` reports `resource_usage.resources[]`, including estimated
 `used`, `limit`, `remaining`, `excess`, `usage_ratio`, and `unit` when known.
@@ -265,8 +268,15 @@ Project with a long Release or Effect chain can still have high planned work.
 
 These units are Preflight work estimates, not bytes, allocated buffers, or
 Peak RSS. Passing Preflight does not guarantee OS allocation or render success.
-`large` is still finite. `--limit KEY=VALUE` accepts only known configurable
-keys and has implementation ceilings; it is not a way to disable protection.
+`large` and `native_authoring` are finite. The Native profile's calibrated
+workload examples include a T03-derived render with about 195 seconds actual
+output and a 320-second repetitive Jazz fixture. A separate T03 5-repeat case
+still reaches the unchanged Voice Graph cumulative-work cap. Project structure,
+effects, renderer count, Stems and the other independent limits determine what
+fits; duration alone is not predictive. These observations are not a minimum
+RAM recommendation. `--limit KEY=VALUE` accepts only known configurable keys
+and has implementation ceilings; it is not a way to disable protection.
+See [Native Profile calibration](AI6B4C_NATIVE_AUTHORING_PROFILE.md).
 Inspect the Diagnostic and reduce or restructure the actual workload rather
 than bypassing Resource checks.
 

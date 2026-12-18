@@ -45,7 +45,10 @@ functone analyze first-pass.wav --json
 
 `functone init` refuses to replace an existing `functone.json`. Default
 Resource Profile is `standard`; consult `functone limits --json` before
-increasing arrangement size. When using the Nix launcher from this directory,
+increasing arrangement size. Native builds also support the explicit
+`native_authoring` profile for a calibrated larger intermediate-work budget;
+it is not available in WASI/WASM and does not guarantee any duration or RAM
+footprint. When using the Nix launcher from this directory,
 replace each `functone` prefix with `nix run github:ohac/functone --`.
 
 ## Discover complete CLI Examples

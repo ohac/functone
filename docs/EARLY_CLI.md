@@ -1673,13 +1673,19 @@ Graph dimension checks without rendering audio.
 # E4b Resource Profiles
 
 The default `standard` profile preserves E4a render budgets. Select
-`--profile large` for longer arrangements and use bounded repeated
+`--profile large` for larger bounded workloads. Native builds also offer the
+explicit `--profile native_authoring`, which raises only
+`intermediate_channel_frames` to 512,000,000; its other profile limits match
+`large`. WASI/WASM do not offer this Native-only profile. The measured profile
+admits particular T03-derived and repetitive Jazz project shapes, not every
+project of a given duration and not a promised memory footprint. Use bounded
 `--limit KEY=VALUE` overrides only when needed. `functone limits --json`
 reports profile values, overrides, units and fixed non-overridable parser and
 graph limits. The same effective settings apply to Validate, selected Info,
-and Render. They govern whether work is admitted; they do not alter successful
-audio semantics or guarantee memory use. See [`E4B.md`](E4B.md) for exact
-values and the 32-bar Jazz Demo.
+and Render. Profiles govern whether work is admitted; they do not alter
+successful audio semantics. See [`E4B.md`](E4B.md) for limits and
+[`AI6B4C_NATIVE_AUTHORING_PROFILE.md`](AI6B4C_NATIVE_AUTHORING_PROFILE.md) for
+calibration details.
 
 # E4c Init, Preview, Stats, and Export
 
