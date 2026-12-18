@@ -2315,3 +2315,24 @@ the bounded Early CLI workflow. AI5d Persistent Render Cache remains Deferred
 and is not required for AI5 completion. Independent-AI trials, listening
 evaluation, streaming analysis, partial file I/O, and cross-process Cache are
 not implemented and remain possible AI6/future work.
+
+## AI6b.3c — Resource architecture direction
+
+- Keep `standard` and `large` limits unchanged; do not raise `large` based on
+  a fail-fast value or a single host's Peak RSS.
+- If longer Native authoring is justified, prefer a new explicitly selected,
+  finite Native-oriented profile. Do not set its limits or host requirement
+  until representative full plans and constrained-host working-set evidence
+  exist. If calibration is inconclusive, retain the existing profiles.
+- In AI6b.4, test last-consumer Runtime DAG output release first, then measure
+  Graph Mix input deep-copy reduction separately. Require repeated byte-identical
+  outputs, unchanged Resource decisions, and isolated wall/Peak RSS evidence.
+- Do not add a live-audio Resource estimate until it includes DSP scratch,
+  Cache/root Arc retention, encoding/output overlap and safety headroom, and
+  has been compared against representative process Peak RSS.
+- Defer Freeze/disk intermediates. Their dependency identity, invalidation,
+  stateful Effect history, shared DAG/sidechain semantics and Q4.28-versus-PCM
+  format boundary are not specified by this decision. AI5d Persistent Render
+  Cache remains Deferred; M5.1 Allocation Verification remains deferred.
+- The measurements and staged implementation/acceptance sequence are in
+  [`AI6B3C_RESOURCE_ARCHITECTURE_DECISION.md`](AI6B3C_RESOURCE_ARCHITECTURE_DECISION.md).

@@ -25,9 +25,9 @@ complete. AI6a.2 independent trials and AI6a.3a–AI6a.3c review are complete;
 AI6a is complete as a bounded baseline-evaluation phase. AI6b.1 Authoring
 Guidance and AI6b.2a–AI6b.2c are complete. AI6b.2c verified the behavior with
 derived real-song Projects, range crops, Resource boundaries, cache profiling,
-and runnable Examples. AI6b.3a Resource Accounting & Buffer Lifetime Audit and
-AI6b.3b Scaling & Memory Benchmark are complete; AI6b.3c Resource Architecture
-Decision has not started. AI6b.4–AI6b.6 and later AI6 stages have not started,
+and runnable Examples. AI6b.3a Resource Accounting & Buffer Lifetime Audit,
+AI6b.3b Scaling & Memory Benchmark, and AI6b.3c Resource Architecture Decision
+are complete; AI6b.3 is complete. AI6b.4–AI6b.6 and later AI6 stages have not started,
 so AI6 remains in progress. AI6b.2b implements the narrow explicit-envelope path
 for GM Percussion whose source frame binding follows Gate. Regression
 coverage exercises all 47 GM Percussion presets. The 47-preset source survey
@@ -47,9 +47,16 @@ intermediate frames, while T03 multi-root increased wall time and output bytes
 without a measurable Peak RSS increase on that host. These observations do
 not identify allocation sites or establish peak-live payload. The detailed
 Release samples and limits are in [`AI6B3B_COMPLETION.md`](AI6B3B_COMPLETION.md)
-and `benchmarks/ai6b3b/`; deciding whether to separate a live-memory budget or
-test last-use release remains for AI6b.3c. The accounting and lifetime audit
-is in [`AI6B3A_RESOURCE_MEMORY_AUDIT.md`](AI6B3A_RESOURCE_MEMORY_AUDIT.md).
+and `benchmarks/ai6b3b/`. AI6b.3c prefers an additive, explicitly selected
+finite Native-oriented authoring Profile over raising `large`, conditional on
+host and working-set calibration. For memory work, test last-consumer Runtime
+DAG output release first and Graph Mix deep-copy reduction as a separate
+candidate. Do not add a simultaneous-live-audio limit until DSP scratch, Cache
+and output overlap are modeled and checked against RSS. Freeze/disk intermediates
+remain deferred. The decision and AI6b.4 acceptance conditions are in
+[`AI6B3C_RESOURCE_ARCHITECTURE_DECISION.md`](AI6B3C_RESOURCE_ARCHITECTURE_DECISION.md);
+the accounting and lifetime audit is in
+[`AI6B3A_RESOURCE_MEMORY_AUDIT.md`](AI6B3A_RESOURCE_MEMORY_AUDIT.md).
 Completion of
 H.3g/H.3/M5.1 is not a gate. The older
 H/M5 questions below are retained as deferred design and implementation work,
