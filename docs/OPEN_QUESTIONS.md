@@ -28,8 +28,9 @@ derived real-song Projects, range crops, Resource boundaries, cache profiling,
 and runnable Examples. AI6b.3a Resource Accounting & Buffer Lifetime Audit,
 AI6b.3b Scaling & Memory Benchmark, and AI6b.3c Resource Architecture Decision
 are complete; AI6b.3 is complete. AI6b.4a Runtime DAG last-consumer output
-release and AI6b.4b borrowed Graph Mix inputs are adopted; AI6b.4c, AI6b.5,
-AI6b.6 and later AI6 stages have not started, so AI6 remains in progress.
+release, AI6b.4b borrowed Graph Mix inputs, and AI6b.4c finite Native profile
+are adopted; AI6b.4 and AI6b.5 are complete. AI6b.6 and later AI6 stages have
+not started, so AI6 remains in progress.
 AI6b.2b implements the narrow explicit-envelope path
 for GM Percussion whose source frame binding follows Gate. Regression
 coverage exercises all 47 GM Percussion presets. The 47-preset source survey

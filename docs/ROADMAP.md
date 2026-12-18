@@ -523,8 +523,8 @@ Preview boundary as documented by the CLI.
 | AI6b.4a | Runtime DAG Last-Consumer Output Release | S–M | Complete / Adopted |
 | AI6b.4b | Mix Input Deep-Copy Reduction | M | Complete / Adopted |
 | AI6b.4c | Native Authoring Profile Calibration | M–L | Complete / Adopted |
-| AI6b.4 | Resource Improvements | M–L | In progress |
-| AI6b.5 | GM Reference Measurements | S–M | Not started |
+| AI6b.4 | Resource Improvements | M–L | Complete |
+| AI6b.5 | GM Reference Measurements | S–M | Complete |
 | AI6b.6 | Workflow Verification | S–M | Not started |
 | AI6b | Usability & Workflow Improvements | M–L | In progress |
 | AI6c | Distribution & Discovery | M–L | Not started |
@@ -559,10 +559,16 @@ seconds actual) and 320-second repetitive Jazz fixture passed. T03 repeat5
 remains blocked by the unchanged cumulative Voice Graph frame cap, and long
 multi-root Stems remain limited by the selected-root channel-frame cap. One
 host's RSS does not establish general RAM requirements or duration guarantees.
-AI6b.4 remains in progress; AI6b.5–AI6b.6 and AI6c–AI6f have not started. The operator kit is not provided to a
-first-time authoring AI before its initial task. The experiment records are in
-[`AI6B4A_COMPLETION.md`](AI6B4A_COMPLETION.md) and
-[`AI6B4B_COMPLETION.md`](AI6B4B_COMPLETION.md).
+AI6b.4 is complete. AI6b.5 measured six representative GM Source presets and
+reproduced a 23.435 dB Program 5/29 relative RMS gap under a matched single-
+note condition. The historical private Node Tap absolute values differ by
+about 6.02 dB from the direct Source probe, so the two scopes remain separate;
+no global gain correction is proposed. AI6b.6 and AI6c–AI6f have not started.
+The operator kit is not provided to a first-time authoring AI before its
+initial task. The records are in [`AI6B4A_COMPLETION.md`](AI6B4A_COMPLETION.md),
+[`AI6B4B_COMPLETION.md`](AI6B4B_COMPLETION.md),
+[`AI6B4C_COMPLETION.md`](AI6B4C_COMPLETION.md), and
+[`AI6B5_COMPLETION.md`](AI6B5_COMPLETION.md).
 
 | AI6 stage | Purpose and scope | Depends on | Relative size | Completion condition |
 |---|---|---|---:|---|
@@ -584,7 +590,7 @@ first-time authoring AI before its initial task. The experiment records are in
 | AI6b.4a Runtime DAG Last-Consumer Output Release | Release the evaluator's Node output bundle after every reachable Input edge has completed successfully | AI6b.3c | S–M | Keep only if representative workload measurements show repeatable RSS benefit with byte-identical output and no practical time regression; preserve Cache-owned and requested-root outputs |
 | AI6b.4b Mix Input Deep-Copy Reduction | Borrow immutable Graph Mix inputs through the existing positioned-buffer mixer | AI6b.4a | M | Byte-identical outputs, unchanged Resource/Cache contracts, and repeatable RSS or time gain on synthetic and representative real workloads; otherwise record no-change |
 | AI6b.4c Native Authoring Profile Calibration | Calibrate and, if justified, add an explicit finite Native-only Profile while preserving independent Resource caps | AI6b.3c; AI6b.4a/4b evidence | M–L | Compare long-form plans/renders and multi-root behavior; adopt only bounded limits supported by complete plans, repeated child measurements, output identity and unchanged standard/large behavior; make no unsupported general RAM guarantee |
-| AI6b.4 Resource Improvements | Adopt only evidence-backed, separately measured resource changes | AI6b.3c | M–L | Each adopted change has isolated before/after data, byte-identical output and unchanged Resource/Cache contracts; a Profile additionally has explicit finite limits, unchanged independent caps, measured representative plans and host observations without unsupported universal RAM claims; otherwise record no-change |
+| AI6b.4 Resource Improvements | Adopt only evidence-backed, separately measured resource changes | AI6b.3c | M–L | Last-use release, borrowed Graph Mix, and finite Native profile adopted with isolated evidence; standard/large and independent caps preserved; long T03 and multi-root Stem limits documented |
 | AI6b.5 GM Reference Measurements | Measure representative GM preset levels/timbres and decide whether reference guidance is useful | AI6a; AI6b.1 | S–M | Conditions and limits documented; no global gain correction implied |
 | AI6b.6 Workflow Verification | Recheck selected findings and author workflows after chosen AI6b changes | AI6b selected work | S–M | Targeted findings reproduced or closed with evidence |
 | AI6b Usability & Workflow Improvements | Select and address evidence-backed authoring/discovery/resource issues | AI6a | M–L | Each chosen finding fixed or deferred with verification; optional SDK/Helper work justified separately |

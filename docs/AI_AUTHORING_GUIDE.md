@@ -135,8 +135,10 @@ optional experiment starting values at 48 kHz, the trial notes included:
 | Vibraphone | 6,200 | 129 ms |
 
 These are trial starting points only, not optimized settings or fixed guidance.
-Choose by listening and comparing the actual arrangement. The general GM
-reference-level study remains for AI6b.5.
+Choose by listening and comparing the actual arrangement. A small measured
+reference table is available in [AI6b.5 GM Reference Measurements](AI6B5_GM_REFERENCE.md).
+It is a source-level comparison under stated conditions, not a gain preset or
+mix target.
 
 ## 4. GM Percussion
 
