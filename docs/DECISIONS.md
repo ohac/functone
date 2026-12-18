@@ -1,5 +1,20 @@
 # Decisions and design direction
 
+## AI6b.3a — Resource accounting interpretation (audit finding)
+
+- Treat current `intermediate_channel_frames` as a cumulative logical output
+  and Sample-work budget, not a peak-live-memory estimate. Resource Usage is
+  estimated planning data; it is not observed heap or RSS.
+- Preserve all existing independent limits and fail-fast validation. Do not
+  infer that the cumulative budget covers graph liveness, f64/i128 scratch,
+  encoded WAV overlap, or allocator-retained pages.
+- The graph evaluator currently retains all reachable outputs through root
+  completion, and graph Mix / zero-tail Audio Pad have deep-copy paths. These
+  are candidates for measured investigation, not an approval to change
+  ownership or Resource semantics. AI6b.3b measurement and AI6b.3c decision
+  precede any AI6b.4 implementation.
+- Evidence and code references: [`AI6B3A_RESOURCE_MEMORY_AUDIT.md`](AI6B3A_RESOURCE_MEMORY_AUDIT.md).
+
 ## M5.1 — Project serialization policy (policy only)
 
 - JSON is the sole standard project serialization format. TOML, YAML, JSON5

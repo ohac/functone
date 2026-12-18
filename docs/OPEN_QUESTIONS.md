@@ -25,14 +25,26 @@ complete. AI6a.2 independent trials and AI6a.3a–AI6a.3c review are complete;
 AI6a is complete as a bounded baseline-evaluation phase. AI6b.1 Authoring
 Guidance and AI6b.2a–AI6b.2c are complete. AI6b.2c verified the behavior with
 derived real-song Projects, range crops, Resource boundaries, cache profiling,
-and runnable Examples. AI6b.3–AI6b.6 and later AI6 stages have not started, so
-AI6 remains in progress. AI6b.2b implements the narrow explicit-envelope path
+and runnable Examples. AI6b.3a Resource Accounting & Buffer Lifetime Audit is
+complete; AI6b.3b Scaling & Memory Benchmark and AI6b.3c Resource Architecture
+Decision have not started. AI6b.4–AI6b.6 and later AI6 stages have not started,
+so AI6 remains in progress. AI6b.2b implements the narrow explicit-envelope path
 for GM Percussion whose source frame binding follows Gate. Regression
 coverage exercises all 47 GM Percussion presets. The 47-preset source survey
 found that longer requested source extents do not preserve prefixes for every
 preset, so universal prefix invariance is not promised. Note-level Release
 Override remains conditional and deferred from the percussion extent fix.
 See [`AI4D_COMPLETION.md`](AI4D_COMPLETION.md).
+AI6b.3a found that `intermediate_channel_frames` is a cumulative logical
+channel-frame budget (graph outputs plus decoded Sample and placement work in
+the composition path), not a peak-live-memory estimate. The Runtime DAG keeps
+all reachable node outputs until a root evaluation returns; multi-output
+rendering can retain Pure cache values and all requested root Arcs. Graph Mix
+copies input `PositionedAudio` payloads before mixing, and zero-tail Audio Pad
+also deep-clones. These are code-established opportunities, not yet measured
+dominant costs. AI6b.3b must quantify their impact before choosing changes.
+The detailed registry, owners, lifetimes, and small CLI probes are in
+[`AI6B3A_RESOURCE_MEMORY_AUDIT.md`](AI6B3A_RESOURCE_MEMORY_AUDIT.md).
 Completion of
 H.3g/H.3/M5.1 is not a gate. The older
 H/M5 questions below are retained as deferred design and implementation work,

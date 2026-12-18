@@ -516,7 +516,10 @@ Preview boundary as documented by the CLI.
 | AI6b.2c | Integration Verification and Guidance | S–M | Complete |
 | AI6b.2d | Note-Level Envelope Override Design | M | Conditional / Not started |
 | AI6b.2 | Voice Envelope Consistency | M | Complete |
-| AI6b.3 | Resource & Memory Investigation | M | Not started |
+| AI6b.3a | Resource Accounting & Buffer Lifetime Audit | S–M | Complete |
+| AI6b.3b | Scaling & Memory Benchmark | M–L | Not started |
+| AI6b.3c | Resource Architecture Decision | S–M | Not started |
+| AI6b.3 | Resource & Memory Investigation | M–L | In progress |
 | AI6b.4 | Resource Improvements | M–L | Conditional / Not started |
 | AI6b.5 | GM Reference Measurements | S–M | Not started |
 | AI6b.6 | Workflow Verification | S–M | Not started |
@@ -536,7 +539,8 @@ Detailed submissions, listening notes, and finding evidence remain in the
 private Trial Kit outside this repository. The small, single-platform sample
 does not support model rankings or statistical generalization. AI6b.1
 Authoring Guidance and all three AI6b.2 sub-stages are complete;
-AI6b.3–AI6b.6 and AI6c–AI6f have not started. Later
+AI6b.3a audited accounting and lifetimes without changing implementation.
+AI6b.3b–AI6b.3c and AI6b.4–AI6b.6 and AI6c–AI6f have not started. Later
 scope remains evidence-led. The operator kit is not provided to a
 first-time authoring AI before its initial task.
 
@@ -554,8 +558,10 @@ first-time authoring AI before its initial task.
 | AI6b.2b GM Percussion Envelope Implementation | Extend only the safely Gate-following GM Percussion source path for explicit paired envelopes, or revise scope if source-prefix evidence requires it | AI6b.2a | M | Paired envelope works; envelope-free, unrelated mismatch, invalid input, Resource and cache contracts pass |
 | AI6b.2c Integration Verification and Guidance | Verify real-project behavior, resource accounting, cache reuse, ranges, a runnable Example and authoring guidance after implementation | AI6b.2b | S–M | Real-project and Example renders, cache/envelope independence, Release ranges and Resource boundaries are checked; limitations are documented |
 | AI6b.2d Note-Level Envelope Override Design | Conditional evaluation of per-Note envelope defaults/overrides across shared Sequence and Instance semantics | AI6b.2c plus further authoring evidence | M | Proceed only if evidence justifies it; define Reader/Edit/Preflight/identity semantics before any implementation |
-| AI6b.3 Resource & Memory Investigation | Measure real-project scaling, Effect chains, planned resources versus Peak RSS, and Buffer lifetime | AI6a; AI5c evidence | M | Reproducible measurements and constrained bottlenecks recorded; no Resource cap bypass |
-| AI6b.4 Resource Improvements | Select narrowly scoped Resource/Profile or memory improvements from AI6b.3 evidence | AI6b.3 | M–L | Scope is justified by measurements; protections and regressions verified |
+| AI6b.3a Resource Accounting & Buffer Lifetime Audit | Explain current Resource formulas, ownership, copies, cache retention and release points; validate formulas with small CLI probes | AI5c; AI6a findings | S–M | Implementation-grounded registry and lifetime audit; small plan/render probes; no Production or limit changes |
+| AI6b.3b Scaling & Memory Benchmark | Measure selected chains, branching, multi-root, Samples and real Projects against planned work and Child Peak RSS | AI6b.3a; AI5a/5b.1/5c harnesses | M–L | Reproducible bounded measurements identify or rule out material bottlenecks; no limit bypass |
+| AI6b.3c Resource Architecture Decision | Decide whether to separate cumulative-work and peak-live budgets, and select evidence-backed scope for any improvement | AI6b.3b | S–M | Documented decision, protections, compatibility and verification plan; no assumed optimization |
+| AI6b.4 Resource Improvements | Select narrowly scoped Resource/Profile or memory improvements from AI6b.3 evidence | AI6b.3c | M–L | Scope justified by measurements; protections and regressions verified |
 | AI6b.5 GM Reference Measurements | Measure representative GM preset levels/timbres and decide whether reference guidance is useful | AI6a; AI6b.1 | S–M | Conditions and limits documented; no global gain correction implied |
 | AI6b.6 Workflow Verification | Recheck selected findings and author workflows after chosen AI6b changes | AI6b selected work | S–M | Targeted findings reproduced or closed with evidence |
 | AI6b Usability & Workflow Improvements | Select and address evidence-backed authoring/discovery/resource issues | AI6a | M–L | Each chosen finding fixed or deferred with verification; optional SDK/Helper work justified separately |
