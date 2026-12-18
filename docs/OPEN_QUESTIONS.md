@@ -25,9 +25,9 @@ complete. AI6a.2 independent trials and AI6a.3a–AI6a.3c review are complete;
 AI6a is complete as a bounded baseline-evaluation phase. AI6b.1 Authoring
 Guidance and AI6b.2a–AI6b.2c are complete. AI6b.2c verified the behavior with
 derived real-song Projects, range crops, Resource boundaries, cache profiling,
-and runnable Examples. AI6b.3a Resource Accounting & Buffer Lifetime Audit is
-complete; AI6b.3b Scaling & Memory Benchmark and AI6b.3c Resource Architecture
-Decision have not started. AI6b.4–AI6b.6 and later AI6 stages have not started,
+and runnable Examples. AI6b.3a Resource Accounting & Buffer Lifetime Audit and
+AI6b.3b Scaling & Memory Benchmark are complete; AI6b.3c Resource Architecture
+Decision has not started. AI6b.4–AI6b.6 and later AI6 stages have not started,
 so AI6 remains in progress. AI6b.2b implements the narrow explicit-envelope path
 for GM Percussion whose source frame binding follows Gate. Regression
 coverage exercises all 47 GM Percussion presets. The 47-preset source survey
@@ -41,10 +41,15 @@ the composition path), not a peak-live-memory estimate. The Runtime DAG keeps
 all reachable node outputs until a root evaluation returns; multi-output
 rendering can retain Pure cache values and all requested root Arcs. Graph Mix
 copies input `PositionedAudio` payloads before mixing, and zero-tail Audio Pad
-also deep-clones. These are code-established opportunities, not yet measured
-dominant costs. AI6b.3b must quantify their impact before choosing changes.
-The detailed registry, owners, lifetimes, and small CLI probes are in
-[`AI6B3A_RESOURCE_MEMORY_AUDIT.md`](AI6B3A_RESOURCE_MEMORY_AUDIT.md).
+also deep-clones. AI6b.3b measured matched branches and multi-root output:
+the branch cases had higher Peak RSS than serial graphs with the same planned
+intermediate frames, while T03 multi-root increased wall time and output bytes
+without a measurable Peak RSS increase on that host. These observations do
+not identify allocation sites or establish peak-live payload. The detailed
+Release samples and limits are in [`AI6B3B_COMPLETION.md`](AI6B3B_COMPLETION.md)
+and `benchmarks/ai6b3b/`; deciding whether to separate a live-memory budget or
+test last-use release remains for AI6b.3c. The accounting and lifetime audit
+is in [`AI6B3A_RESOURCE_MEMORY_AUDIT.md`](AI6B3A_RESOURCE_MEMORY_AUDIT.md).
 Completion of
 H.3g/H.3/M5.1 is not a gate. The older
 H/M5 questions below are retained as deferred design and implementation work,

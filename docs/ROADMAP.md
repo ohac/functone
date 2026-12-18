@@ -517,7 +517,7 @@ Preview boundary as documented by the CLI.
 | AI6b.2d | Note-Level Envelope Override Design | M | Conditional / Not started |
 | AI6b.2 | Voice Envelope Consistency | M | Complete |
 | AI6b.3a | Resource Accounting & Buffer Lifetime Audit | S–M | Complete |
-| AI6b.3b | Scaling & Memory Benchmark | M–L | Not started |
+| AI6b.3b | Scaling & Memory Benchmark | M–L | Complete |
 | AI6b.3c | Resource Architecture Decision | S–M | Not started |
 | AI6b.3 | Resource & Memory Investigation | M–L | In progress |
 | AI6b.4 | Resource Improvements | M–L | Conditional / Not started |
@@ -540,8 +540,9 @@ private Trial Kit outside this repository. The small, single-platform sample
 does not support model rankings or statistical generalization. AI6b.1
 Authoring Guidance and all three AI6b.2 sub-stages are complete;
 AI6b.3a audited accounting and lifetimes without changing implementation.
-AI6b.3b–AI6b.3c and AI6b.4–AI6b.6 and AI6c–AI6f have not started. Later
-scope remains evidence-led. The operator kit is not provided to a
+AI6b.3b has completed its bounded Release benchmark; AI6b.3c and
+AI6b.4–AI6b.6 and AI6c–AI6f have not started. Later scope remains
+evidence-led. The operator kit is not provided to a
 first-time authoring AI before its initial task.
 
 | AI6 stage | Purpose and scope | Depends on | Relative size | Completion condition |

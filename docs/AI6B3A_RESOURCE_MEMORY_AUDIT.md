@@ -335,7 +335,13 @@ paths use Arc; counting each Arc reference as a separate payload would
 overstate memory. Conversely the GM cache's 16 MiB counter does not bound
 buffers additionally reachable from renderer/graph outputs.
 
-## AI6b.3b benchmark plan
+## AI6b.3b benchmark plan (executed)
+
+This was the proposed plan at the AI6b.3a audit. The bounded matrix was
+executed and recorded in [`AI6B3B_COMPLETION.md`](AI6B3B_COMPLETION.md) with
+raw results and a rerunnable harness under `../benchmarks/ai6b3b/`. The
+measurement does not add allocator instrumentation or establish peak-live
+payload; AI6b.3c still owns the architecture decision.
 
 Use one pinned Release binary/build and the existing AI5a command harness,
 AI5b.1 profiler, and AI5c fixture generator where possible. Record commit,
