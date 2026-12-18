@@ -520,7 +520,10 @@ Preview boundary as documented by the CLI.
 | AI6b.3b | Scaling & Memory Benchmark | M–L | Complete |
 | AI6b.3c | Resource Architecture Decision | S–M | Complete |
 | AI6b.3 | Resource & Memory Investigation | M–L | Complete |
-| AI6b.4 | Resource Improvements | M–L | Conditional / Not started |
+| AI6b.4a | Runtime DAG Last-Consumer Output Release | S–M | Complete / Adopted |
+| AI6b.4b | Mix Input Deep-Copy Reduction | M | Not started |
+| AI6b.4c | Native Authoring Profile | M–L | Conditional / Not started |
+| AI6b.4 | Resource Improvements | M–L | In progress |
 | AI6b.5 | GM Reference Measurements | S–M | Not started |
 | AI6b.6 | Workflow Verification | S–M | Not started |
 | AI6b | Usability & Workflow Improvements | M–L | In progress |
@@ -541,12 +544,16 @@ does not support model rankings or statistical generalization. AI6b.1
 Authoring Guidance and all three AI6b.2 sub-stages are complete;
 AI6b.3a audited accounting and lifetimes, AI6b.3b completed bounded Release
 measurements, and AI6b.3c selected a conditional architecture direction
-without changing Production or limits. AI6b.4–AI6b.6 and AI6c–AI6f have not
-started. AI6b.4 will first test Runtime DAG last-consumer output release, then
-compare Graph Mix copy reduction independently; an additive finite Native
-authoring profile is preferred over raising `large` but awaits host and
-working-set evidence. The operator kit is not provided to a
-first-time authoring AI before its initial task.
+without changing Production or limits. AI6b.4a adopted Runtime DAG
+last-consumer output release after byte-identical T03 Final results showed a
+repeatable Peak RSS reduction. The benefit was absent in multi-root cached
+T03 and 192-second Jazz, so this result does not establish a general live-set
+reduction. AI6b.4b Mix copy reduction remains an independent experiment;
+AI6b.4c's finite Native authoring Profile remains conditional. AI6b.4 is in
+progress; AI6b.4b–AI6b.6 and AI6c–AI6f have not started. The operator kit is
+not provided to a first-time authoring AI before its initial task.
+The first experiment's implementation, measurements, and bounded adoption
+decision are recorded in [`AI6B4A_COMPLETION.md`](AI6B4A_COMPLETION.md).
 
 | AI6 stage | Purpose and scope | Depends on | Relative size | Completion condition |
 |---|---|---|---:|---|
@@ -565,7 +572,10 @@ first-time authoring AI before its initial task.
 | AI6b.3a Resource Accounting & Buffer Lifetime Audit | Explain current Resource formulas, ownership, copies, cache retention and release points; validate formulas with small CLI probes | AI5c; AI6a findings | S–M | Implementation-grounded registry and lifetime audit; small plan/render probes; no Production or limit changes |
 | AI6b.3b Scaling & Memory Benchmark | Measure selected chains, branching, multi-root, Samples and real Projects against planned work and Child Peak RSS | AI6b.3a; AI5a/5b.1/5c harnesses | M–L | Reproducible bounded measurements identify or rule out material bottlenecks; no limit bypass |
 | AI6b.3c Resource Architecture Decision | Compare current Profiles, an additive explicit finite Native-oriented authoring Profile, measured live-set work, last-use output release, Mix copy reduction and disk Freeze | AI6b.3b | S–M | Decision and conditional AI6b.4 order documented; preserve `standard`/`large`, separate measured/estimated quantities and deferred states |
-| AI6b.4 Resource Improvements | Test Runtime last-consumer release first, test Mix deep-copy reduction separately, then calibrate an explicit Native-oriented Profile only if evidence supports it | AI6b.3c | M–L | Each adopted change has isolated before/after data, byte-identical output, unchanged Resource/Cache contracts, repeated RSS/time benefit; a Profile additionally has finite limits and measured host requirements; otherwise record no-change |
+| AI6b.4a Runtime DAG Last-Consumer Output Release | Release the evaluator's Node output bundle after every reachable Input edge has completed successfully | AI6b.3c | S–M | Keep only if representative workload measurements show repeatable RSS benefit with byte-identical output and no practical time regression; preserve Cache-owned and requested-root outputs |
+| AI6b.4b Mix Input Deep-Copy Reduction | Compare Mix ownership/copy alternatives independently from AI6b.4a | AI6b.4a | M | Isolated before/after Hash, time, RSS, numerical-order and Resource checks; otherwise record no-change |
+| AI6b.4c Native Authoring Profile | Reconsider an additive finite Native-oriented Profile only after live working-set and host evidence | AI6b.3c; AI6b.4a/4b evidence | M–L | Explicit selection; finite limits; measured host requirements; unchanged existing profiles and fixed protections |
+| AI6b.4 Resource Improvements | Adopt only evidence-backed, separately measured resource changes | AI6b.3c | M–L | Each adopted change has isolated before/after data, byte-identical output, unchanged Resource/Cache contracts, repeated RSS/time benefit; Profile additionally has finite limits and measured host requirements; otherwise record no-change |
 | AI6b.5 GM Reference Measurements | Measure representative GM preset levels/timbres and decide whether reference guidance is useful | AI6a; AI6b.1 | S–M | Conditions and limits documented; no global gain correction implied |
 | AI6b.6 Workflow Verification | Recheck selected findings and author workflows after chosen AI6b changes | AI6b selected work | S–M | Targeted findings reproduced or closed with evidence |
 | AI6b Usability & Workflow Improvements | Select and address evidence-backed authoring/discovery/resource issues | AI6a | M–L | Each chosen finding fixed or deferred with verification; optional SDK/Helper work justified separately |

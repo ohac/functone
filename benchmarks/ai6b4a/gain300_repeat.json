@@ -1,0 +1,1225 @@
+{
+  "binaries": {
+    "baseline": {
+      "path": "baseline/functone",
+      "sha256": "088142edc8f673cd1698b13a3b59f691f6bf52fbdb05b7b959c58feef53af522"
+    },
+    "candidate": {
+      "path": "target/release/functone",
+      "sha256": "f628aa3934ef7c2df72fc93b15b5cb15f0202cc012ec1777caaabf8ac10f134b"
+    }
+  },
+  "comparison": "baseline vs last-consumer output release candidate",
+  "execution_order": [
+    "gain_chain_3_300s-baseline-warmup",
+    "gain_chain_3_300s-candidate-warmup",
+    "gain_chain_3_300s-baseline-run1",
+    "gain_chain_3_300s-candidate-run1",
+    "gain_chain_3_300s-candidate-run2",
+    "gain_chain_3_300s-baseline-run2",
+    "gain_chain_3_300s-baseline-run3",
+    "gain_chain_3_300s-candidate-run3",
+    "gain_chain_3_300s-candidate-run4",
+    "gain_chain_3_300s-baseline-run4",
+    "gain_chain_3_300s-baseline-run5",
+    "gain_chain_3_300s-candidate-run5",
+    "gain_chain_3_300s-candidate-run6",
+    "gain_chain_3_300s-baseline-run6",
+    "gain_chain_3_300s-baseline-run7",
+    "gain_chain_3_300s-candidate-run7"
+  ],
+  "harness_exit_status": 0,
+  "host": {
+    "binary_path": "baseline/functone",
+    "binary_sha256": "088142edc8f673cd1698b13a3b59f691f6bf52fbdb05b7b959c58feef53af522",
+    "cargo": "cargo 1.85.1 (d73d2caf9 2024-12-31)",
+    "cgroup_cpu_max": null,
+    "cgroup_memory_max": null,
+    "cpu_affinity_count": 24,
+    "cpu_model": "AMD Ryzen 9 5900X 12-Core Processor",
+    "host": {
+      "machine": "x86_64",
+      "node": "r9nix",
+      "processor": "",
+      "release": "6.18.67",
+      "system": "Linux",
+      "version": "#1-NixOS SMP PREEMPT_DYNAMIC @1796515771"
+    },
+    "meminfo_mem_total_kib": 65724336,
+    "python": "3.13.18",
+    "rustc": "rustc 1.85.1 (4eb161250 2025-03-15)"
+  },
+  "inputs": {
+    "t03_project_sha256": "986be99d41b11e4b5609c8df2ed73c566f56789bf77793298999d5910f2e9d0d",
+    "t03_stem_request_sha256": "c64c3676c05da8aa1a223d2bb91cf1c9a0918e820e62c89cf18da408a4eaf729"
+  },
+  "measured_runs_per_binary_and_workload": 7,
+  "method": "Linux fork/exec + wait4, one CLI process per measurement; workload runs alternate baseline/candidate; ordinary Release binary, no allocator instrumentation",
+  "profile": "Native Release, large Resource Profile, PCM24",
+  "schema_version": 1,
+  "task": "AI6b.4a",
+  "warmups_per_binary_and_workload": 1,
+  "workloads": {
+    "gain_chain_3_300s": {
+      "by_binary": {
+        "baseline": {
+          "runs": [
+            {
+              "artifact": {
+                "bytes": 43200044,
+                "channels": 1,
+                "encoding": "PCM24",
+                "frames": 14400000,
+                "sample_rate": 48000,
+                "sha256": "ed971dd2df9539be85c0d4b99945149c127e73b403afb934824ae3ce2f803c9c"
+              },
+              "evaluation": null,
+              "exit_status": 0,
+              "label": "gain_chain_3_300s-baseline-run1",
+              "peak_rss_kib": 230236,
+              "render_plan": null,
+              "resource_usage": null,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "stdout_sha256": "67de0d0ddd6d72d63ca7671ec3f90e36bff078ff2d3ab20d4ed445ba83d3b47e",
+              "system_cpu_seconds": 0.251736,
+              "user_cpu_seconds": 0.543407,
+              "wall_seconds": 0.799846286
+            },
+            {
+              "artifact": {
+                "bytes": 43200044,
+                "channels": 1,
+                "encoding": "PCM24",
+                "frames": 14400000,
+                "sample_rate": 48000,
+                "sha256": "ed971dd2df9539be85c0d4b99945149c127e73b403afb934824ae3ce2f803c9c"
+              },
+              "evaluation": null,
+              "exit_status": 0,
+              "label": "gain_chain_3_300s-baseline-run2",
+              "peak_rss_kib": 230236,
+              "render_plan": null,
+              "resource_usage": null,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "stdout_sha256": "5715d39366d659eb1c38cbd7a4ec383af105a6648e47e5458877fe64c7789ba9",
+              "system_cpu_seconds": 0.256749,
+              "user_cpu_seconds": 0.5447799999999999,
+              "wall_seconds": 0.808104757
+            },
+            {
+              "artifact": {
+                "bytes": 43200044,
+                "channels": 1,
+                "encoding": "PCM24",
+                "frames": 14400000,
+                "sample_rate": 48000,
+                "sha256": "ed971dd2df9539be85c0d4b99945149c127e73b403afb934824ae3ce2f803c9c"
+              },
+              "evaluation": null,
+              "exit_status": 0,
+              "label": "gain_chain_3_300s-baseline-run3",
+              "peak_rss_kib": 230236,
+              "render_plan": null,
+              "resource_usage": null,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "stdout_sha256": "0fe59ff47ebdf5d868813a437150f1df2eb354824346bbc7f5eb8214c19a6f02",
+              "system_cpu_seconds": 0.255266,
+              "user_cpu_seconds": 0.552878,
+              "wall_seconds": 0.815056412
+            },
+            {
+              "artifact": {
+                "bytes": 43200044,
+                "channels": 1,
+                "encoding": "PCM24",
+                "frames": 14400000,
+                "sample_rate": 48000,
+                "sha256": "ed971dd2df9539be85c0d4b99945149c127e73b403afb934824ae3ce2f803c9c"
+              },
+              "evaluation": null,
+              "exit_status": 0,
+              "label": "gain_chain_3_300s-baseline-run4",
+              "peak_rss_kib": 230236,
+              "render_plan": null,
+              "resource_usage": null,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "stdout_sha256": "5e345c50f13230d8c13e06506b8a0db124c17513cd2971b0cf0a06dddae481a2",
+              "system_cpu_seconds": 0.255502,
+              "user_cpu_seconds": 0.553105,
+              "wall_seconds": 0.81517963
+            },
+            {
+              "artifact": {
+                "bytes": 43200044,
+                "channels": 1,
+                "encoding": "PCM24",
+                "frames": 14400000,
+                "sample_rate": 48000,
+                "sha256": "ed971dd2df9539be85c0d4b99945149c127e73b403afb934824ae3ce2f803c9c"
+              },
+              "evaluation": null,
+              "exit_status": 0,
+              "label": "gain_chain_3_300s-baseline-run5",
+              "peak_rss_kib": 229660,
+              "render_plan": null,
+              "resource_usage": null,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "stdout_sha256": "17162e15ac1a7a54f968626bbdf1536fd14cb2bd5018a697d6235cd78312e9f0",
+              "system_cpu_seconds": 0.276153,
+              "user_cpu_seconds": 0.56114,
+              "wall_seconds": 0.844183637
+            },
+            {
+              "artifact": {
+                "bytes": 43200044,
+                "channels": 1,
+                "encoding": "PCM24",
+                "frames": 14400000,
+                "sample_rate": 48000,
+                "sha256": "ed971dd2df9539be85c0d4b99945149c127e73b403afb934824ae3ce2f803c9c"
+              },
+              "evaluation": null,
+              "exit_status": 0,
+              "label": "gain_chain_3_300s-baseline-run6",
+              "peak_rss_kib": 230044,
+              "render_plan": null,
+              "resource_usage": null,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "stdout_sha256": "d5d7835467df894c8a334ecdfa74e6e253f7e99e43002778d7530aa0be38ade1",
+              "system_cpu_seconds": 0.250865,
+              "user_cpu_seconds": 0.563588,
+              "wall_seconds": 0.819312408
+            },
+            {
+              "artifact": {
+                "bytes": 43200044,
+                "channels": 1,
+                "encoding": "PCM24",
+                "frames": 14400000,
+                "sample_rate": 48000,
+                "sha256": "ed971dd2df9539be85c0d4b99945149c127e73b403afb934824ae3ce2f803c9c"
+              },
+              "evaluation": null,
+              "exit_status": 0,
+              "label": "gain_chain_3_300s-baseline-run7",
+              "peak_rss_kib": 230236,
+              "render_plan": null,
+              "resource_usage": null,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "stdout_sha256": "6ef10c58702e702a664248ac2769b9dccf18763511687fd66813ec3033b9c9e7",
+              "system_cpu_seconds": 0.25507799999999997,
+              "user_cpu_seconds": 0.547095,
+              "wall_seconds": 0.808547793
+            }
+          ],
+          "summary": {
+            "hash_consistent": true,
+            "output_bytes": 43200044,
+            "output_frames": 14400000,
+            "output_hashes": [
+              "ed971dd2df9539be85c0d4b99945149c127e73b403afb934824ae3ce2f803c9c",
+              "ed971dd2df9539be85c0d4b99945149c127e73b403afb934824ae3ce2f803c9c",
+              "ed971dd2df9539be85c0d4b99945149c127e73b403afb934824ae3ce2f803c9c",
+              "ed971dd2df9539be85c0d4b99945149c127e73b403afb934824ae3ce2f803c9c",
+              "ed971dd2df9539be85c0d4b99945149c127e73b403afb934824ae3ce2f803c9c",
+              "ed971dd2df9539be85c0d4b99945149c127e73b403afb934824ae3ce2f803c9c",
+              "ed971dd2df9539be85c0d4b99945149c127e73b403afb934824ae3ce2f803c9c"
+            ],
+            "output_sha256": "ed971dd2df9539be85c0d4b99945149c127e73b403afb934824ae3ce2f803c9c",
+            "peak_rss_kib": {
+              "max": 230236,
+              "median": 230236,
+              "min": 229660,
+              "samples": [
+                230236,
+                230236,
+                230236,
+                230236,
+                229660,
+                230044,
+                230236
+              ]
+            },
+            "system_cpu_seconds": {
+              "max": 0.276153,
+              "median": 0.255266,
+              "min": 0.250865,
+              "samples": [
+                0.251736,
+                0.256749,
+                0.255266,
+                0.255502,
+                0.276153,
+                0.250865,
+                0.25507799999999997
+              ]
+            },
+            "user_cpu_seconds": {
+              "max": 0.563588,
+              "median": 0.552878,
+              "min": 0.543407,
+              "samples": [
+                0.543407,
+                0.5447799999999999,
+                0.552878,
+                0.553105,
+                0.56114,
+                0.563588,
+                0.547095
+              ]
+            },
+            "wall_seconds": {
+              "max": 0.844183637,
+              "median": 0.815056412,
+              "min": 0.799846286,
+              "samples": [
+                0.799846286,
+                0.808104757,
+                0.815056412,
+                0.81517963,
+                0.844183637,
+                0.819312408,
+                0.808547793
+              ]
+            }
+          },
+          "warmup": {
+            "peak_rss_kib": 230236,
+            "system_cpu_seconds": 0.242671,
+            "user_cpu_seconds": 0.558161,
+            "wall_seconds": 0.805795389
+          }
+        },
+        "candidate": {
+          "runs": [
+            {
+              "artifact": {
+                "bytes": 43200044,
+                "channels": 1,
+                "encoding": "PCM24",
+                "frames": 14400000,
+                "sample_rate": 48000,
+                "sha256": "ed971dd2df9539be85c0d4b99945149c127e73b403afb934824ae3ce2f803c9c"
+              },
+              "evaluation": null,
+              "exit_status": 0,
+              "label": "gain_chain_3_300s-candidate-run1",
+              "peak_rss_kib": 117048,
+              "render_plan": null,
+              "resource_usage": null,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "stdout_sha256": "95d1b19e9942299d5fcb7708a4c57c14334e3432fb5aa0ad77dd2cb8e54f904d",
+              "system_cpu_seconds": 0.23852099999999998,
+              "user_cpu_seconds": 0.586992,
+              "wall_seconds": 0.83201446
+            },
+            {
+              "artifact": {
+                "bytes": 43200044,
+                "channels": 1,
+                "encoding": "PCM24",
+                "frames": 14400000,
+                "sample_rate": 48000,
+                "sha256": "ed971dd2df9539be85c0d4b99945149c127e73b403afb934824ae3ce2f803c9c"
+              },
+              "evaluation": null,
+              "exit_status": 0,
+              "label": "gain_chain_3_300s-candidate-run2",
+              "peak_rss_kib": 117432,
+              "render_plan": null,
+              "resource_usage": null,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "stdout_sha256": "f9fe549b899310e6492fddecf51d0375fac09cd263d37bf70c6cd6e5fbeec8df",
+              "system_cpu_seconds": 0.251506,
+              "user_cpu_seconds": 0.562932,
+              "wall_seconds": 0.819680967
+            },
+            {
+              "artifact": {
+                "bytes": 43200044,
+                "channels": 1,
+                "encoding": "PCM24",
+                "frames": 14400000,
+                "sample_rate": 48000,
+                "sha256": "ed971dd2df9539be85c0d4b99945149c127e73b403afb934824ae3ce2f803c9c"
+              },
+              "evaluation": null,
+              "exit_status": 0,
+              "label": "gain_chain_3_300s-candidate-run3",
+              "peak_rss_kib": 117848,
+              "render_plan": null,
+              "resource_usage": null,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "stdout_sha256": "d81c7241d87f15606a3328d0115a9184cde969ea9e08d3d604a6035110bdbe1d",
+              "system_cpu_seconds": 0.255017,
+              "user_cpu_seconds": 0.562153,
+              "wall_seconds": 0.824199478
+            },
+            {
+              "artifact": {
+                "bytes": 43200044,
+                "channels": 1,
+                "encoding": "PCM24",
+                "frames": 14400000,
+                "sample_rate": 48000,
+                "sha256": "ed971dd2df9539be85c0d4b99945149c127e73b403afb934824ae3ce2f803c9c"
+              },
+              "evaluation": null,
+              "exit_status": 0,
+              "label": "gain_chain_3_300s-candidate-run4",
+              "peak_rss_kib": 117624,
+              "render_plan": null,
+              "resource_usage": null,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "stdout_sha256": "6a1c5bd3253d4bffcaa82e909c1da0cfb165832a45b53ea97bb734e41c693774",
+              "system_cpu_seconds": 0.252189,
+              "user_cpu_seconds": 0.5642229999999999,
+              "wall_seconds": 0.823449783
+            },
+            {
+              "artifact": {
+                "bytes": 43200044,
+                "channels": 1,
+                "encoding": "PCM24",
+                "frames": 14400000,
+                "sample_rate": 48000,
+                "sha256": "ed971dd2df9539be85c0d4b99945149c127e73b403afb934824ae3ce2f803c9c"
+              },
+              "evaluation": null,
+              "exit_status": 0,
+              "label": "gain_chain_3_300s-candidate-run5",
+              "peak_rss_kib": 117432,
+              "render_plan": null,
+              "resource_usage": null,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "stdout_sha256": "d001e0782403f6a7a4950f7a4defee7b2decdd26d7a8eca3a1b793a69726bf82",
+              "system_cpu_seconds": 0.249558,
+              "user_cpu_seconds": 0.580846,
+              "wall_seconds": 0.835737523
+            },
+            {
+              "artifact": {
+                "bytes": 43200044,
+                "channels": 1,
+                "encoding": "PCM24",
+                "frames": 14400000,
+                "sample_rate": 48000,
+                "sha256": "ed971dd2df9539be85c0d4b99945149c127e73b403afb934824ae3ce2f803c9c"
+              },
+              "evaluation": null,
+              "exit_status": 0,
+              "label": "gain_chain_3_300s-candidate-run6",
+              "peak_rss_kib": 117432,
+              "render_plan": null,
+              "resource_usage": null,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "stdout_sha256": "d0f52d1ae662778c11f72c8a74fc5e48a5e39f9408842769916f2b88ca1bed2b",
+              "system_cpu_seconds": 0.24228,
+              "user_cpu_seconds": 0.586067,
+              "wall_seconds": 0.834111634
+            },
+            {
+              "artifact": {
+                "bytes": 43200044,
+                "channels": 1,
+                "encoding": "PCM24",
+                "frames": 14400000,
+                "sample_rate": 48000,
+                "sha256": "ed971dd2df9539be85c0d4b99945149c127e73b403afb934824ae3ce2f803c9c"
+              },
+              "evaluation": null,
+              "exit_status": 0,
+              "label": "gain_chain_3_300s-candidate-run7",
+              "peak_rss_kib": 117432,
+              "render_plan": null,
+              "resource_usage": null,
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "stdout_sha256": "0c782d001c846d84f36261a01ffd617b1d867695a5c414438991b064b1982718",
+              "system_cpu_seconds": 0.24442,
+              "user_cpu_seconds": 0.571722,
+              "wall_seconds": 0.822771224
+            }
+          ],
+          "summary": {
+            "hash_consistent": true,
+            "output_bytes": 43200044,
+            "output_frames": 14400000,
+            "output_hashes": [
+              "ed971dd2df9539be85c0d4b99945149c127e73b403afb934824ae3ce2f803c9c",
+              "ed971dd2df9539be85c0d4b99945149c127e73b403afb934824ae3ce2f803c9c",
+              "ed971dd2df9539be85c0d4b99945149c127e73b403afb934824ae3ce2f803c9c",
+              "ed971dd2df9539be85c0d4b99945149c127e73b403afb934824ae3ce2f803c9c",
+              "ed971dd2df9539be85c0d4b99945149c127e73b403afb934824ae3ce2f803c9c",
+              "ed971dd2df9539be85c0d4b99945149c127e73b403afb934824ae3ce2f803c9c",
+              "ed971dd2df9539be85c0d4b99945149c127e73b403afb934824ae3ce2f803c9c"
+            ],
+            "output_sha256": "ed971dd2df9539be85c0d4b99945149c127e73b403afb934824ae3ce2f803c9c",
+            "peak_rss_kib": {
+              "max": 117848,
+              "median": 117432,
+              "min": 117048,
+              "samples": [
+                117048,
+                117432,
+                117848,
+                117624,
+                117432,
+                117432,
+                117432
+              ]
+            },
+            "system_cpu_seconds": {
+              "max": 0.255017,
+              "median": 0.249558,
+              "min": 0.23852099999999998,
+              "samples": [
+                0.23852099999999998,
+                0.251506,
+                0.255017,
+                0.252189,
+                0.249558,
+                0.24228,
+                0.24442
+              ]
+            },
+            "user_cpu_seconds": {
+              "max": 0.586992,
+              "median": 0.571722,
+              "min": 0.562153,
+              "samples": [
+                0.586992,
+                0.562932,
+                0.562153,
+                0.5642229999999999,
+                0.580846,
+                0.586067,
+                0.571722
+              ]
+            },
+            "wall_seconds": {
+              "max": 0.835737523,
+              "median": 0.824199478,
+              "min": 0.819680967,
+              "samples": [
+                0.83201446,
+                0.819680967,
+                0.824199478,
+                0.823449783,
+                0.835737523,
+                0.834111634,
+                0.822771224
+              ]
+            }
+          },
+          "warmup": {
+            "peak_rss_kib": 117624,
+            "system_cpu_seconds": 0.253517,
+            "user_cpu_seconds": 0.567009,
+            "wall_seconds": 0.82583083
+          }
+        }
+      },
+      "kind": "render",
+      "project_bytes": 943,
+      "project_sha256": "1029ed80280876b735db94f784265a50a71fce76eb874a1287efa7555094afb5",
+      "resource_plan": {
+        "baseline": {
+          "diagnostics": [],
+          "exit_status": 0,
+          "project_sha256": "1029ed80280876b735db94f784265a50a71fce76eb874a1287efa7555094afb5",
+          "render_plan": {
+            "audio_rendered": false,
+            "cumulative_voice_graph_node_frames": null,
+            "estimates": [
+              "frame counts are logical/channel-frame counts, not bytes or RSS"
+            ],
+            "expanded_notes": null,
+            "expanded_sample_placements": null,
+            "harmonic_stack_partial_frames": 0,
+            "intermediate_channel_frames": 57600000,
+            "maximum_gate_polyphony": null,
+            "output_channels": 1,
+            "output_frames": 14400000,
+            "renderer_count": null,
+            "renderer_output_frames_sum": null,
+            "resource_limits": {
+              "limits": [
+                {
+                  "configurable": true,
+                  "id": "expanded_notes",
+                  "unit": "notes",
+                  "value": 8192
+                },
+                {
+                  "configurable": true,
+                  "id": "output_frames",
+                  "unit": "frames",
+                  "value": 32000000
+                },
+                {
+                  "configurable": true,
+                  "id": "renderer_output_frames_sum",
+                  "unit": "frames",
+                  "value": 128000000
+                },
+                {
+                  "configurable": true,
+                  "id": "cumulative_voice_graph_node_frames",
+                  "unit": "node_frames",
+                  "value": 128000000
+                },
+                {
+                  "configurable": true,
+                  "id": "intermediate_channel_frames",
+                  "unit": "channel_frames",
+                  "value": 128000000
+                },
+                {
+                  "configurable": true,
+                  "id": "harmonic_stack_partial_frames",
+                  "unit": "partial_frames",
+                  "value": 256000000
+                },
+                {
+                  "configurable": true,
+                  "id": "maximum_gate_polyphony",
+                  "unit": "voices",
+                  "value": 128
+                },
+                {
+                  "configurable": false,
+                  "id": "graph_nodes",
+                  "unit": "nodes",
+                  "value": 256
+                },
+                {
+                  "configurable": false,
+                  "id": "graph_connections",
+                  "unit": "connections",
+                  "value": 256
+                },
+                {
+                  "configurable": false,
+                  "id": "json_input_bytes",
+                  "unit": "bytes",
+                  "value": 67108864
+                },
+                {
+                  "configurable": false,
+                  "id": "json_depth",
+                  "unit": "levels",
+                  "value": 128
+                },
+                {
+                  "configurable": false,
+                  "id": "json_number_token_bytes",
+                  "unit": "bytes",
+                  "value": 4096
+                },
+                {
+                  "configurable": false,
+                  "id": "json_string_token_bytes",
+                  "unit": "bytes",
+                  "value": 8388608
+                },
+                {
+                  "configurable": false,
+                  "id": "json_nodes",
+                  "unit": "values",
+                  "value": 1000000
+                },
+                {
+                  "configurable": false,
+                  "id": "sequence_definitions",
+                  "unit": "definitions",
+                  "value": 256
+                },
+                {
+                  "configurable": false,
+                  "id": "graph_definitions",
+                  "unit": "definitions",
+                  "value": 257
+                },
+                {
+                  "configurable": false,
+                  "id": "authored_notes_per_sequence",
+                  "unit": "notes",
+                  "value": 1024
+                },
+                {
+                  "configurable": false,
+                  "id": "sequence_items_per_definition",
+                  "unit": "items",
+                  "value": 1024
+                },
+                {
+                  "configurable": false,
+                  "id": "sequence_instance_depth",
+                  "unit": "levels",
+                  "value": 32
+                },
+                {
+                  "configurable": false,
+                  "id": "mix_output_channels",
+                  "unit": "channels",
+                  "value": 16
+                },
+                {
+                  "configurable": false,
+                  "id": "mix_coefficients_per_row",
+                  "unit": "coefficients",
+                  "value": 256
+                },
+                {
+                  "configurable": false,
+                  "id": "stem_request_bytes",
+                  "unit": "bytes",
+                  "value": 1048576
+                },
+                {
+                  "configurable": false,
+                  "id": "stem_count",
+                  "unit": "stems",
+                  "value": 32
+                },
+                {
+                  "configurable": false,
+                  "id": "stem_id_bytes",
+                  "unit": "bytes",
+                  "value": 64
+                },
+                {
+                  "configurable": false,
+                  "id": "stem_output_channel_frames",
+                  "unit": "channel_frames",
+                  "value": 64000000
+                },
+                {
+                  "configurable": false,
+                  "id": "stem_output_wav_bytes",
+                  "unit": "bytes",
+                  "value": 268435456
+                },
+                {
+                  "configurable": false,
+                  "id": "stem_analysis_manifest_bytes",
+                  "unit": "bytes",
+                  "value": 4194304
+                },
+                {
+                  "configurable": false,
+                  "id": "stem_analysis_json_bytes",
+                  "unit": "bytes",
+                  "value": 33554432
+                },
+                {
+                  "configurable": false,
+                  "id": "stem_analysis_channel_frames",
+                  "unit": "channel_frames",
+                  "value": 64000000
+                },
+                {
+                  "configurable": false,
+                  "id": "stem_analysis_spectral_work",
+                  "unit": "work_units",
+                  "value": 1000000000
+                },
+                {
+                  "configurable": false,
+                  "id": "stem_analysis_spectrum_bins",
+                  "unit": "bins",
+                  "value": 65536
+                }
+              ],
+              "overrides": {},
+              "profile": "large",
+              "schema_version": 1
+            },
+            "resource_profile": "large",
+            "resources": [
+              {
+                "basis": "estimated",
+                "exceeded": false,
+                "id": "output_frames",
+                "limit": 32000000,
+                "unit": "frames",
+                "used": 14400000
+              },
+              {
+                "basis": "estimated",
+                "exceeded": false,
+                "id": "intermediate_channel_frames",
+                "limit": 128000000,
+                "unit": "channel_frames",
+                "used": 57600000
+              },
+              {
+                "basis": "estimated",
+                "exceeded": false,
+                "id": "harmonic_stack_partial_frames",
+                "limit": 256000000,
+                "unit": "partial_frames",
+                "used": 0
+              }
+            ],
+            "sample_rate": 48000,
+            "voice_graph_count": null
+          },
+          "resource_usage": {
+            "estimated": true,
+            "measured": false,
+            "resource_profile": "large",
+            "resource_usage_version": 1,
+            "resources": [
+              {
+                "availability": "not_computed",
+                "basis": "exact",
+                "exceeded": null,
+                "excess": null,
+                "id": "expanded_notes",
+                "limit": 8192,
+                "remaining": null,
+                "unit": "notes",
+                "usage_ratio": null,
+                "used": null
+              },
+              {
+                "availability": "available",
+                "basis": "estimated",
+                "exceeded": false,
+                "excess": 0,
+                "id": "output_frames",
+                "limit": 32000000,
+                "remaining": 17600000,
+                "unit": "frames",
+                "usage_ratio": 0.45,
+                "used": 14400000
+              },
+              {
+                "availability": "not_computed",
+                "basis": "exact",
+                "exceeded": null,
+                "excess": null,
+                "id": "renderer_output_frames_sum",
+                "limit": 128000000,
+                "remaining": null,
+                "unit": "frames",
+                "usage_ratio": null,
+                "used": null
+              },
+              {
+                "availability": "not_computed",
+                "basis": "exact",
+                "exceeded": null,
+                "excess": null,
+                "id": "cumulative_voice_graph_node_frames",
+                "limit": 128000000,
+                "remaining": null,
+                "unit": "node_frames",
+                "usage_ratio": null,
+                "used": null
+              },
+              {
+                "availability": "available",
+                "basis": "estimated",
+                "exceeded": false,
+                "excess": 0,
+                "id": "intermediate_channel_frames",
+                "limit": 128000000,
+                "remaining": 70400000,
+                "unit": "channel_frames",
+                "usage_ratio": 0.45,
+                "used": 57600000
+              },
+              {
+                "availability": "available",
+                "basis": "estimated",
+                "exceeded": false,
+                "excess": 0,
+                "id": "harmonic_stack_partial_frames",
+                "limit": 256000000,
+                "remaining": 256000000,
+                "unit": "partial_frames",
+                "usage_ratio": 0.0,
+                "used": 0
+              },
+              {
+                "availability": "not_computed",
+                "basis": "exact",
+                "exceeded": null,
+                "excess": null,
+                "id": "maximum_gate_polyphony",
+                "limit": 128,
+                "remaining": null,
+                "unit": "voices",
+                "usage_ratio": null,
+                "used": null
+              },
+              {
+                "availability": "not_computed",
+                "basis": "exact",
+                "exceeded": null,
+                "excess": null,
+                "id": "expanded_sample_placements",
+                "limit": 8192,
+                "remaining": null,
+                "unit": "placements",
+                "usage_ratio": null,
+                "used": null
+              }
+            ],
+            "status": "partial"
+          }
+        },
+        "candidate": {
+          "diagnostics": [],
+          "exit_status": 0,
+          "project_sha256": "1029ed80280876b735db94f784265a50a71fce76eb874a1287efa7555094afb5",
+          "render_plan": {
+            "audio_rendered": false,
+            "cumulative_voice_graph_node_frames": null,
+            "estimates": [
+              "frame counts are logical/channel-frame counts, not bytes or RSS"
+            ],
+            "expanded_notes": null,
+            "expanded_sample_placements": null,
+            "harmonic_stack_partial_frames": 0,
+            "intermediate_channel_frames": 57600000,
+            "maximum_gate_polyphony": null,
+            "output_channels": 1,
+            "output_frames": 14400000,
+            "renderer_count": null,
+            "renderer_output_frames_sum": null,
+            "resource_limits": {
+              "limits": [
+                {
+                  "configurable": true,
+                  "id": "expanded_notes",
+                  "unit": "notes",
+                  "value": 8192
+                },
+                {
+                  "configurable": true,
+                  "id": "output_frames",
+                  "unit": "frames",
+                  "value": 32000000
+                },
+                {
+                  "configurable": true,
+                  "id": "renderer_output_frames_sum",
+                  "unit": "frames",
+                  "value": 128000000
+                },
+                {
+                  "configurable": true,
+                  "id": "cumulative_voice_graph_node_frames",
+                  "unit": "node_frames",
+                  "value": 128000000
+                },
+                {
+                  "configurable": true,
+                  "id": "intermediate_channel_frames",
+                  "unit": "channel_frames",
+                  "value": 128000000
+                },
+                {
+                  "configurable": true,
+                  "id": "harmonic_stack_partial_frames",
+                  "unit": "partial_frames",
+                  "value": 256000000
+                },
+                {
+                  "configurable": true,
+                  "id": "maximum_gate_polyphony",
+                  "unit": "voices",
+                  "value": 128
+                },
+                {
+                  "configurable": false,
+                  "id": "graph_nodes",
+                  "unit": "nodes",
+                  "value": 256
+                },
+                {
+                  "configurable": false,
+                  "id": "graph_connections",
+                  "unit": "connections",
+                  "value": 256
+                },
+                {
+                  "configurable": false,
+                  "id": "json_input_bytes",
+                  "unit": "bytes",
+                  "value": 67108864
+                },
+                {
+                  "configurable": false,
+                  "id": "json_depth",
+                  "unit": "levels",
+                  "value": 128
+                },
+                {
+                  "configurable": false,
+                  "id": "json_number_token_bytes",
+                  "unit": "bytes",
+                  "value": 4096
+                },
+                {
+                  "configurable": false,
+                  "id": "json_string_token_bytes",
+                  "unit": "bytes",
+                  "value": 8388608
+                },
+                {
+                  "configurable": false,
+                  "id": "json_nodes",
+                  "unit": "values",
+                  "value": 1000000
+                },
+                {
+                  "configurable": false,
+                  "id": "sequence_definitions",
+                  "unit": "definitions",
+                  "value": 256
+                },
+                {
+                  "configurable": false,
+                  "id": "graph_definitions",
+                  "unit": "definitions",
+                  "value": 257
+                },
+                {
+                  "configurable": false,
+                  "id": "authored_notes_per_sequence",
+                  "unit": "notes",
+                  "value": 1024
+                },
+                {
+                  "configurable": false,
+                  "id": "sequence_items_per_definition",
+                  "unit": "items",
+                  "value": 1024
+                },
+                {
+                  "configurable": false,
+                  "id": "sequence_instance_depth",
+                  "unit": "levels",
+                  "value": 32
+                },
+                {
+                  "configurable": false,
+                  "id": "mix_output_channels",
+                  "unit": "channels",
+                  "value": 16
+                },
+                {
+                  "configurable": false,
+                  "id": "mix_coefficients_per_row",
+                  "unit": "coefficients",
+                  "value": 256
+                },
+                {
+                  "configurable": false,
+                  "id": "stem_request_bytes",
+                  "unit": "bytes",
+                  "value": 1048576
+                },
+                {
+                  "configurable": false,
+                  "id": "stem_count",
+                  "unit": "stems",
+                  "value": 32
+                },
+                {
+                  "configurable": false,
+                  "id": "stem_id_bytes",
+                  "unit": "bytes",
+                  "value": 64
+                },
+                {
+                  "configurable": false,
+                  "id": "stem_output_channel_frames",
+                  "unit": "channel_frames",
+                  "value": 64000000
+                },
+                {
+                  "configurable": false,
+                  "id": "stem_output_wav_bytes",
+                  "unit": "bytes",
+                  "value": 268435456
+                },
+                {
+                  "configurable": false,
+                  "id": "stem_analysis_manifest_bytes",
+                  "unit": "bytes",
+                  "value": 4194304
+                },
+                {
+                  "configurable": false,
+                  "id": "stem_analysis_json_bytes",
+                  "unit": "bytes",
+                  "value": 33554432
+                },
+                {
+                  "configurable": false,
+                  "id": "stem_analysis_channel_frames",
+                  "unit": "channel_frames",
+                  "value": 64000000
+                },
+                {
+                  "configurable": false,
+                  "id": "stem_analysis_spectral_work",
+                  "unit": "work_units",
+                  "value": 1000000000
+                },
+                {
+                  "configurable": false,
+                  "id": "stem_analysis_spectrum_bins",
+                  "unit": "bins",
+                  "value": 65536
+                }
+              ],
+              "overrides": {},
+              "profile": "large",
+              "schema_version": 1
+            },
+            "resource_profile": "large",
+            "resources": [
+              {
+                "basis": "estimated",
+                "exceeded": false,
+                "id": "output_frames",
+                "limit": 32000000,
+                "unit": "frames",
+                "used": 14400000
+              },
+              {
+                "basis": "estimated",
+                "exceeded": false,
+                "id": "intermediate_channel_frames",
+                "limit": 128000000,
+                "unit": "channel_frames",
+                "used": 57600000
+              },
+              {
+                "basis": "estimated",
+                "exceeded": false,
+                "id": "harmonic_stack_partial_frames",
+                "limit": 256000000,
+                "unit": "partial_frames",
+                "used": 0
+              }
+            ],
+            "sample_rate": 48000,
+            "voice_graph_count": null
+          },
+          "resource_usage": {
+            "estimated": true,
+            "measured": false,
+            "resource_profile": "large",
+            "resource_usage_version": 1,
+            "resources": [
+              {
+                "availability": "not_computed",
+                "basis": "exact",
+                "exceeded": null,
+                "excess": null,
+                "id": "expanded_notes",
+                "limit": 8192,
+                "remaining": null,
+                "unit": "notes",
+                "usage_ratio": null,
+                "used": null
+              },
+              {
+                "availability": "available",
+                "basis": "estimated",
+                "exceeded": false,
+                "excess": 0,
+                "id": "output_frames",
+                "limit": 32000000,
+                "remaining": 17600000,
+                "unit": "frames",
+                "usage_ratio": 0.45,
+                "used": 14400000
+              },
+              {
+                "availability": "not_computed",
+                "basis": "exact",
+                "exceeded": null,
+                "excess": null,
+                "id": "renderer_output_frames_sum",
+                "limit": 128000000,
+                "remaining": null,
+                "unit": "frames",
+                "usage_ratio": null,
+                "used": null
+              },
+              {
+                "availability": "not_computed",
+                "basis": "exact",
+                "exceeded": null,
+                "excess": null,
+                "id": "cumulative_voice_graph_node_frames",
+                "limit": 128000000,
+                "remaining": null,
+                "unit": "node_frames",
+                "usage_ratio": null,
+                "used": null
+              },
+              {
+                "availability": "available",
+                "basis": "estimated",
+                "exceeded": false,
+                "excess": 0,
+                "id": "intermediate_channel_frames",
+                "limit": 128000000,
+                "remaining": 70400000,
+                "unit": "channel_frames",
+                "usage_ratio": 0.45,
+                "used": 57600000
+              },
+              {
+                "availability": "available",
+                "basis": "estimated",
+                "exceeded": false,
+                "excess": 0,
+                "id": "harmonic_stack_partial_frames",
+                "limit": 256000000,
+                "remaining": 256000000,
+                "unit": "partial_frames",
+                "usage_ratio": 0.0,
+                "used": 0
+              },
+              {
+                "availability": "not_computed",
+                "basis": "exact",
+                "exceeded": null,
+                "excess": null,
+                "id": "maximum_gate_polyphony",
+                "limit": 128,
+                "remaining": null,
+                "unit": "voices",
+                "usage_ratio": null,
+                "used": null
+              },
+              {
+                "availability": "not_computed",
+                "basis": "exact",
+                "exceeded": null,
+                "excess": null,
+                "id": "expanded_sample_placements",
+                "limit": 8192,
+                "remaining": null,
+                "unit": "placements",
+                "usage_ratio": null,
+                "used": null
+              }
+            ],
+            "status": "partial"
+          }
+        }
+      }
+    }
+  }
+}

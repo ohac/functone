@@ -1622,6 +1622,19 @@ impl AudioGraph {
                 }
             }
         }
+        // Track every connected Input edge separately. A node's output bundle
+        // stays alive until all of its connected Ports have been consumed.
+        let mut remaining_consumers: BTreeMap<NodeId, usize> =
+            needed.iter().map(|&node| (node, 0)).collect();
+        let mut consumed_sources: BTreeMap<NodeId, Vec<NodeId>> = BTreeMap::new();
+        for &(src, _, dst, _) in &self.edges {
+            if needed.contains(&dst) {
+                *remaining_consumers
+                    .get_mut(&src)
+                    .expect("reachable edge source is in the evaluation plan") += 1;
+                consumed_sources.entry(dst).or_default().push(src);
+            }
+        }
         let mut values: BTreeMap<NodeId, Vec<SignalValue>> = BTreeMap::new();
         for n in order {
             let node = &self.nodes[&n];
@@ -1717,6 +1730,20 @@ impl AudioGraph {
                 return Err(GraphError::TypeMismatch);
             }
             values.insert(n, rendered.as_ref().clone());
+            // The operation and its output validation succeeded. Its input
+            // argument clones are now dead; release them before dropping the
+            // evaluator's last-use references. Cache-held Arc owners are
+            // intentionally unaffected.
+            drop(args);
+            release_consumed_outputs(
+                &mut values,
+                &mut remaining_consumers,
+                consumed_sources
+                    .get(&n)
+                    .map(Vec::as_slice)
+                    .unwrap_or_default(),
+                requested.0,
+            );
         }
         values
             .remove(&requested.0)
@@ -1724,6 +1751,25 @@ impl AudioGraph {
             .get(requested.1 as usize)
             .cloned()
             .ok_or(GraphError::InvalidPort)
+    }
+}
+
+fn release_consumed_outputs(
+    values: &mut BTreeMap<NodeId, Vec<SignalValue>>,
+    remaining_consumers: &mut BTreeMap<NodeId, usize>,
+    consumed_sources: &[NodeId],
+    requested_root: NodeId,
+) {
+    for source in consumed_sources {
+        let remaining = remaining_consumers
+            .get_mut(source)
+            .expect("reachable edge source has a consumer count");
+        *remaining = remaining
+            .checked_sub(1)
+            .expect("each reachable input edge is consumed exactly once");
+        if *remaining == 0 && *source != requested_root {
+            values.remove(source);
+        }
     }
 }
 
@@ -4692,6 +4738,126 @@ mod tests {
         cyclic.connect(10, 0, 11, 0).unwrap();
         assert_eq!(cyclic.connect(11, 0, 10, 0), Err(GraphError::Cycle));
         assert_eq!(g.render((500, 0)).unwrap_err(), GraphError::UnknownNode);
+    }
+
+    #[test]
+    fn evaluator_releases_output_bundle_after_its_last_input_edge() {
+        let first = Arc::new(
+            PositionedAudio::new(FramePosition::new(0), AudioBuffer::silence(1, 1).unwrap())
+                .unwrap(),
+        );
+        let second = Arc::new(
+            PositionedAudio::new(FramePosition::new(0), AudioBuffer::silence(1, 1).unwrap())
+                .unwrap(),
+        );
+        let first_weak = Arc::downgrade(&first);
+        let second_weak = Arc::downgrade(&second);
+        let mut values = BTreeMap::from([(
+            1,
+            vec![
+                SignalValue::Audio(first.clone()),
+                SignalValue::Audio(second.clone()),
+            ],
+        )]);
+        drop(first);
+        drop(second);
+        let mut remaining = BTreeMap::from([(1, 2)]);
+
+        // One of two connected Ports has been consumed: the node-level output
+        // bundle must remain available for the other Consumer.
+        release_consumed_outputs(&mut values, &mut remaining, &[1], 99);
+        assert!(values.contains_key(&1));
+        assert!(first_weak.upgrade().is_some());
+        assert!(second_weak.upgrade().is_some());
+
+        // The final edge releases the evaluator's whole bundle.
+        release_consumed_outputs(&mut values, &mut remaining, &[1], 99);
+        assert!(!values.contains_key(&1));
+        assert!(first_weak.upgrade().is_none());
+        assert!(second_weak.upgrade().is_none());
+    }
+
+    #[test]
+    fn evaluator_preserves_duplicate_inputs_requested_roots_and_cache_errors() {
+        let rate = SampleRate::new(48_000).unwrap();
+        let audio = PositionedAudio::new(
+            FramePosition::new(0),
+            AudioBuffer::from_channels(vec![vec![Sample::from_f64(0.25).unwrap()]]).unwrap(),
+        )
+        .unwrap();
+        let mut duplicate = AudioGraph::default();
+        duplicate
+            .add_node(1, AudioOp::Source(Arc::new(audio)), 0, 1)
+            .unwrap();
+        duplicate
+            .add_node(
+                2,
+                AudioOp::Mix {
+                    matrix: vec![vec![Sample::ONE, Sample::ONE]],
+                },
+                2,
+                1,
+            )
+            .unwrap();
+        duplicate.connect(1, 0, 2, 0).unwrap();
+        duplicate.connect(1, 0, 2, 1).unwrap();
+        let uncached = duplicate.render((2, 0)).unwrap();
+        let mut cache = MemoryRenderCache::default();
+        let cached = duplicate
+            .render_cached((2, 0), rate, "native", &mut cache)
+            .unwrap();
+        assert_eq!(*uncached, *cached);
+
+        // A requested root may also be an ancestor of another requested root.
+        // Its caller/cache owner survives its use as an upstream input.
+        let mut chain = AudioGraph::default();
+        chain
+            .add_node(10, AudioOp::Source(Arc::new((*uncached).clone())), 0, 1)
+            .unwrap();
+        chain
+            .add_node(11, AudioOp::Gain(Sample::ONE), 1, 1)
+            .unwrap();
+        chain
+            .add_node(12, AudioOp::Gain(Sample::ONE), 1, 1)
+            .unwrap();
+        chain.connect(10, 0, 11, 0).unwrap();
+        chain.connect(11, 0, 12, 0).unwrap();
+        let uncached_ancestor = chain.render((11, 0)).unwrap();
+        let uncached_descendant = chain.render((12, 0)).unwrap();
+        assert_eq!(*uncached_ancestor, *uncached_descendant);
+        let mut chain_cache = MemoryRenderCache::default();
+        let ancestor = chain
+            .render_cached((11, 0), rate, "native", &mut chain_cache)
+            .unwrap();
+        let descendant = chain
+            .render_cached((12, 0), rate, "native", &mut chain_cache)
+            .unwrap();
+        assert_eq!(*ancestor, *descendant);
+        assert_eq!(chain_cache.stats().hits, 3);
+
+        // Failed Consumer evaluation does not run last-use cleanup. The local
+        // evaluation map still unwinds, while successful Cache entries retain
+        // their pre-existing lifetime and failed nodes are not cached.
+        let mut failing = AudioGraph::default();
+        failing
+            .add_node(20, AudioOp::Source(Arc::new((*uncached).clone())), 0, 1)
+            .unwrap();
+        failing
+            .add_node(21, AudioOp::Mix { matrix: Vec::new() }, 1, 1)
+            .unwrap();
+        failing.connect(20, 0, 21, 0).unwrap();
+        let mut failing_cache = MemoryRenderCache::default();
+        assert_eq!(
+            failing.render_cached((21, 0), rate, "native", &mut failing_cache),
+            Err(GraphError::RenderFailure)
+        );
+        assert_eq!(failing_cache.stats().renders, 2);
+        assert_eq!(
+            failing.render_cached((21, 0), rate, "native", &mut failing_cache),
+            Err(GraphError::RenderFailure)
+        );
+        assert_eq!(failing_cache.stats().hits, 1);
+        assert_eq!(failing_cache.stats().renders, 3);
     }
 
     #[test]

@@ -27,8 +27,9 @@ Guidance and AI6b.2a–AI6b.2c are complete. AI6b.2c verified the behavior with
 derived real-song Projects, range crops, Resource boundaries, cache profiling,
 and runnable Examples. AI6b.3a Resource Accounting & Buffer Lifetime Audit,
 AI6b.3b Scaling & Memory Benchmark, and AI6b.3c Resource Architecture Decision
-are complete; AI6b.3 is complete. AI6b.4–AI6b.6 and later AI6 stages have not started,
-so AI6 remains in progress. AI6b.2b implements the narrow explicit-envelope path
+are complete; AI6b.3 is complete. AI6b.4a Runtime DAG last-consumer output
+release is adopted; AI6b.4b, AI6b.4c, AI6b.5, AI6b.6 and later AI6 stages have
+not started, so AI6 remains in progress. AI6b.2b implements the narrow explicit-envelope path
 for GM Percussion whose source frame binding follows Gate. Regression
 coverage exercises all 47 GM Percussion presets. The 47-preset source survey
 found that longer requested source extents do not preserve prefixes for every
@@ -37,11 +38,13 @@ Override remains conditional and deferred from the percussion extent fix.
 See [`AI4D_COMPLETION.md`](AI4D_COMPLETION.md).
 AI6b.3a found that `intermediate_channel_frames` is a cumulative logical
 channel-frame budget (graph outputs plus decoded Sample and placement work in
-the composition path), not a peak-live-memory estimate. The Runtime DAG keeps
-all reachable node outputs until a root evaluation returns; multi-output
-rendering can retain Pure cache values and all requested root Arcs. Graph Mix
-copies input `PositionedAudio` payloads before mixing, and zero-tail Audio Pad
-also deep-clones. AI6b.3b measured matched branches and multi-root output:
+the composition path), not a peak-live-memory estimate. Before AI6b.4a, the
+Runtime DAG retained all reachable node outputs until a root evaluation
+returned. AI6b.4a now drops only the evaluator's local output-bundle owner
+after the last successful reachable Input edge. Requested roots and Cache-held
+Arc owners retain their existing lifetimes; multi-output Cache retention can
+therefore limit the memory benefit. Graph Mix copies input `PositionedAudio`
+payloads before mixing, and zero-tail Audio Pad also deep-clones. AI6b.3b measured matched branches and multi-root output:
 the branch cases had higher Peak RSS than serial graphs with the same planned
 intermediate frames, while T03 multi-root increased wall time and output bytes
 without a measurable Peak RSS increase on that host. These observations do
@@ -53,7 +56,9 @@ host and working-set calibration. For memory work, test last-consumer Runtime
 DAG output release first and Graph Mix deep-copy reduction as a separate
 candidate. Do not add a simultaneous-live-audio limit until DSP scratch, Cache
 and output overlap are modeled and checked against RSS. Freeze/disk intermediates
-remain deferred. The decision and AI6b.4 acceptance conditions are in
+remain deferred. AI6b.4a's measured adoption and remaining experiments are in
+[`AI6B4A_COMPLETION.md`](AI6B4A_COMPLETION.md). The architecture decision and
+remaining AI6b.4 acceptance conditions are in
 [`AI6B3C_RESOURCE_ARCHITECTURE_DECISION.md`](AI6B3C_RESOURCE_ARCHITECTURE_DECISION.md);
 the accounting and lifetime audit is in
 [`AI6B3A_RESOURCE_MEMORY_AUDIT.md`](AI6B3A_RESOURCE_MEMORY_AUDIT.md).

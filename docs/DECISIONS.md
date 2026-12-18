@@ -8,11 +8,11 @@
 - Preserve all existing independent limits and fail-fast validation. Do not
   infer that the cumulative budget covers graph liveness, f64/i128 scratch,
   encoded WAV overlap, or allocator-retained pages.
-- The graph evaluator currently retains all reachable outputs through root
-  completion, and graph Mix / zero-tail Audio Pad have deep-copy paths. These
-  are candidates for measured investigation, not an approval to change
-  ownership or Resource semantics. AI6b.3b measurement and AI6b.3c decision
-  precede any AI6b.4 implementation.
+- At the time of this audit, the graph evaluator retained all reachable
+  outputs through root completion, and graph Mix / zero-tail Audio Pad had
+  deep-copy paths. The audit made these candidates for measured investigation,
+  not approval to change ownership or Resource semantics. AI6b.3b and AI6b.3c
+  preceded the later AI6b.4 experiments.
 - Evidence and code references: [`AI6B3A_RESOURCE_MEMORY_AUDIT.md`](AI6B3A_RESOURCE_MEMORY_AUDIT.md).
 
 ## M5.1 — Project serialization policy (policy only)
@@ -2336,3 +2336,20 @@ not implemented and remain possible AI6/future work.
   Cache remains Deferred; M5.1 Allocation Verification remains deferred.
 - The measurements and staged implementation/acceptance sequence are in
   [`AI6B3C_RESOURCE_ARCHITECTURE_DECISION.md`](AI6B3C_RESOURCE_ARCHITECTURE_DECISION.md).
+
+## AI6b.4a — Runtime DAG last-consumer output release
+
+- Adopt releasing only the evaluator's local node-output bundle after all
+  reachable Input edges from that node have completed successfully. Keep the
+  requested root until it is returned. Cache-held `Arc` owners continue to
+  retain their bundles under the existing render-local Cache lifetime.
+- The Native Release comparison showed a repeatable RSS reduction for T03
+  Final with byte-identical output and no measured timing regression. The
+  reduction was absent for six-root cached T03 and the 192-second Jazz fixture;
+  multi-root Cache retention is therefore a known limitation, and this result
+  is not a general peak-live-memory model.
+- Keep Mix deep-copy reduction as a separate unapproved experiment. Do not
+  change Resource limits, Preflight accounting, Cache policy, or the current
+  `standard` / `large` profiles based on this result.
+- Detailed implementation, samples and verification:
+  [`AI6B4A_COMPLETION.md`](AI6B4A_COMPLETION.md).

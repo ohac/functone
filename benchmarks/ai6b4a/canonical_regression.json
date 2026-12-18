@@ -1,0 +1,686 @@
+{
+  "all_passed": true,
+  "baseline_comparison": {
+    "baseline_audio_hashes_match": true,
+    "baseline_binary_sha256": "088142edc8f673cd1698b13a3b59f691f6bf52fbdb05b7b959c58feef53af522",
+    "baseline_w08_manifest_sha256": "7911a5baed8b6049ee4f7ad706061cfaaa85c217a0e4e8a4708a4456b69bd551",
+    "candidate_binary_sha256": "f628aa3934ef7c2df72fc93b15b5cb15f0202cc012ec1777caaabf8ac10f134b",
+    "candidate_w08_manifest_sha256": "7911a5baed8b6049ee4f7ad706061cfaaa85c217a0e4e8a4708a4456b69bd551",
+    "historical_ai5f_manifest_sha256": "310f89b31be3efa6da603d80975d78c5efdc1457ddadb96ef4582e97cba09ce8",
+    "historical_manifest_sha256_matches_current_invocation": false,
+    "manifest_sha256_equal_between_binaries": true,
+    "manifest_wav_consistency_both_binaries": true
+  },
+  "binary": "./target/release/functone",
+  "binary_sha256": "f628aa3934ef7c2df72fc93b15b5cb15f0202cc012ec1777caaabf8ac10f134b",
+  "canonical_source": "benchmarks/ai5f/canonical_hashes.json",
+  "outputs": [
+    {
+      "all_hashes_match": true,
+      "artifacts": [
+        {
+          "bytes": 18432044,
+          "expected_sha256": "4f84198c26700403da0e654e787327372d0ff4968e82f800ed06a25fe0b47fb3",
+          "match": true,
+          "path": "jazz.wav",
+          "sha256": "4f84198c26700403da0e654e787327372d0ff4968e82f800ed06a25fe0b47fb3"
+        }
+      ],
+      "exit_status": 0,
+      "report": {
+        "constraints": [],
+        "diagnostics": [],
+        "input": {
+          "project": "./examples/early_cli/jazz_demo_32bars_project.json"
+        },
+        "mode": "full",
+        "output": {
+          "channels": 2,
+          "duration_seconds": 64.0,
+          "encoding": "PCM24",
+          "frames": 3072000,
+          "path": "<temporary>/jazz.wav",
+          "sample_rate": 48000,
+          "sha256": "4f84198c26700403da0e654e787327372d0ff4968e82f800ed06a25fe0b47fb3"
+        },
+        "range": {
+          "end_frame": 3072000,
+          "frames": 3072000,
+          "start_frame": 0
+        },
+        "render_report_version": 1,
+        "selection": {
+          "graph": "main",
+          "output": "audio",
+          "resource_profile": "large"
+        },
+        "statistics": {
+          "all_channel_zero_frames": 0,
+          "channel_stats": [
+            {
+              "channel": 0,
+              "peak_dbfs": -20.91277691,
+              "rms": 0.01600616,
+              "rms_dbfs": -35.91425829,
+              "sample_peak": 0.09002459
+            },
+            {
+              "channel": 1,
+              "peak_dbfs": -22.24481823,
+              "rms": 0.01474052,
+              "rms_dbfs": -36.62974452,
+              "sample_peak": 0.07722521
+            }
+          ],
+          "channels": 2,
+          "duration_seconds": 64.0,
+          "frames": 3072000,
+          "full_scale_sample_count": 0,
+          "lr_correlation_coefficient": 0.98810129,
+          "pcm_bits": 24,
+          "rms_dbfs": -36.25728378,
+          "sample_peak_dbfs": -20.91277691,
+          "sample_rate": 48000,
+          "true_peak_measured": false,
+          "zero_sample_count": 24
+        },
+        "status": "success",
+        "timing": {
+          "elapsed_ms": 1120.325,
+          "scope": "CLI render command; includes Project read, Preflight, render, WAV write, SHA-256 and optional statistics; excludes process and Nix launcher startup"
+        }
+      },
+      "stderr": "",
+      "workload": "W02"
+    },
+    {
+      "all_hashes_match": true,
+      "artifacts": [
+        {
+          "bytes": 9372248,
+          "expected_sha256": "dfc3a6a3c0a58f2548eca11e4f2f06e4fcb2c1f3e47249a07fe5c061d01ca600",
+          "match": true,
+          "path": "afterglow.wav",
+          "sha256": "dfc3a6a3c0a58f2548eca11e4f2f06e4fcb2c1f3e47249a07fe5c061d01ca600"
+        }
+      ],
+      "exit_status": 0,
+      "report": {
+        "constraints": [],
+        "diagnostics": [],
+        "input": {
+          "project": "<temporary>/afterglow.json"
+        },
+        "mode": "full",
+        "output": {
+          "channels": 2,
+          "duration_seconds": 32.542375,
+          "encoding": "PCM24",
+          "frames": 1562034,
+          "path": "<temporary>/afterglow.wav",
+          "sample_rate": 48000,
+          "sha256": "dfc3a6a3c0a58f2548eca11e4f2f06e4fcb2c1f3e47249a07fe5c061d01ca600"
+        },
+        "range": {
+          "end_frame": 1562034,
+          "frames": 1562034,
+          "start_frame": 0
+        },
+        "render_report_version": 1,
+        "selection": {
+          "graph": "main",
+          "output": "audio",
+          "resource_profile": "standard"
+        },
+        "statistics": {
+          "all_channel_zero_frames": 2,
+          "channel_stats": [
+            {
+              "channel": 0,
+              "peak_dbfs": -18.59764286,
+              "rms": 0.01441165,
+              "rms_dbfs": -36.82572711,
+              "sample_peak": 0.11752164
+            },
+            {
+              "channel": 1,
+              "peak_dbfs": -18.83921032,
+              "rms": 0.01508786,
+              "rms_dbfs": -36.42744827,
+              "sample_peak": 0.11429822
+            }
+          ],
+          "channels": 2,
+          "duration_seconds": 32.542375,
+          "frames": 1562034,
+          "full_scale_sample_count": 0,
+          "lr_correlation_coefficient": 0.99551996,
+          "pcm_bits": 24,
+          "rms_dbfs": -36.62202367,
+          "sample_peak_dbfs": -18.59764286,
+          "sample_rate": 48000,
+          "true_peak_measured": false,
+          "zero_sample_count": 530
+        },
+        "status": "success",
+        "timing": {
+          "elapsed_ms": 1568.166,
+          "scope": "CLI render command; includes Project read, Preflight, render, WAV write, SHA-256 and optional statistics; excludes process and Nix launcher startup"
+        }
+      },
+      "stderr": "",
+      "workload": "W03"
+    },
+    {
+      "all_hashes_match": true,
+      "artifacts": [
+        {
+          "bytes": 9216044,
+          "expected_sha256": "e03cbc1d07f950cc5c2b0051e5c99770db058135f0d3cae2dda4b817c92ff7d6",
+          "match": true,
+          "path": "frequency.wav",
+          "sha256": "e03cbc1d07f950cc5c2b0051e5c99770db058135f0d3cae2dda4b817c92ff7d6"
+        }
+      ],
+      "exit_status": 0,
+      "report": {
+        "constraints": [],
+        "diagnostics": [],
+        "input": {
+          "project": "./examples/ai1c_trials/frequency_of_blue.json"
+        },
+        "mode": "full",
+        "output": {
+          "channels": 2,
+          "duration_seconds": 32.0,
+          "encoding": "PCM24",
+          "frames": 1536000,
+          "path": "<temporary>/frequency.wav",
+          "sample_rate": 48000,
+          "sha256": "e03cbc1d07f950cc5c2b0051e5c99770db058135f0d3cae2dda4b817c92ff7d6"
+        },
+        "range": {
+          "end_frame": 1536000,
+          "frames": 1536000,
+          "start_frame": 0
+        },
+        "render_report_version": 1,
+        "selection": {
+          "graph": "main",
+          "output": "audio",
+          "resource_profile": "standard"
+        },
+        "statistics": {
+          "all_channel_zero_frames": 0,
+          "channel_stats": [
+            {
+              "channel": 0,
+              "peak_dbfs": -15.33723818,
+              "rms": 0.02801502,
+              "rms_dbfs": -31.05218275,
+              "sample_peak": 0.17105591
+            },
+            {
+              "channel": 1,
+              "peak_dbfs": -14.76215038,
+              "rms": 0.03059886,
+              "rms_dbfs": -30.2858963,
+              "sample_peak": 0.18276477
+            }
+          ],
+          "channels": 2,
+          "duration_seconds": 32.0,
+          "frames": 1536000,
+          "full_scale_sample_count": 0,
+          "lr_correlation_coefficient": 0.98380163,
+          "pcm_bits": 24,
+          "rms_dbfs": -30.65216058,
+          "sample_peak_dbfs": -14.76215038,
+          "sample_rate": 48000,
+          "true_peak_measured": false,
+          "zero_sample_count": 33
+        },
+        "status": "success",
+        "timing": {
+          "elapsed_ms": 945.68,
+          "scope": "CLI render command; includes Project read, Preflight, render, WAV write, SHA-256 and optional statistics; excludes process and Nix launcher startup"
+        }
+      },
+      "stderr": "",
+      "workload": "W04"
+    },
+    {
+      "all_hashes_match": true,
+      "artifacts": [
+        {
+          "bytes": 1152044,
+          "expected_sha256": "9e1de783217769b12605f5aa9a3d613cba058924912ea28452e23d9753c65d59",
+          "match": true,
+          "path": "preview.wav",
+          "sha256": "9e1de783217769b12605f5aa9a3d613cba058924912ea28452e23d9753c65d59"
+        }
+      ],
+      "exit_status": 0,
+      "report": {
+        "constraints": [
+          "composition_effect_history_resets_at_range_start",
+          "Preview is not guaranteed to match the corresponding Full Render slice"
+        ],
+        "diagnostics": [],
+        "input": {
+          "project": "./examples/ai1c_trials/frequency_of_blue.json"
+        },
+        "mode": "preview",
+        "output": {
+          "channels": 2,
+          "duration_seconds": 4.0,
+          "encoding": "PCM24",
+          "frames": 192000,
+          "path": "<temporary>/preview.wav",
+          "sample_rate": 48000,
+          "sha256": "9e1de783217769b12605f5aa9a3d613cba058924912ea28452e23d9753c65d59"
+        },
+        "range": {
+          "end_frame": 576000,
+          "frames": 192000,
+          "full_render_then_crop": false,
+          "requested": "8s:12s",
+          "start_frame": 384000
+        },
+        "render_report_version": 1,
+        "selection": {
+          "graph": "main",
+          "output": "audio",
+          "resource_profile": "standard"
+        },
+        "statistics": {
+          "all_channel_zero_frames": 0,
+          "channel_stats": [
+            {
+              "channel": 0,
+              "peak_dbfs": -15.2275054,
+              "rms": 0.03295344,
+              "rms_dbfs": -29.64198549,
+              "sample_peak": 0.17323065
+            },
+            {
+              "channel": 1,
+              "peak_dbfs": -15.40519647,
+              "rms": 0.03273957,
+              "rms_dbfs": -29.69854117,
+              "sample_peak": 0.1697228
+            }
+          ],
+          "channels": 2,
+          "duration_seconds": 4.0,
+          "frames": 192000,
+          "full_scale_sample_count": 0,
+          "lr_correlation_coefficient": 0.99218477,
+          "pcm_bits": 24,
+          "rms_dbfs": -29.67017127,
+          "sample_peak_dbfs": -15.2275054,
+          "sample_rate": 48000,
+          "true_peak_measured": false,
+          "zero_sample_count": 1
+        },
+        "status": "success",
+        "timing": {
+          "elapsed_ms": 144.083,
+          "scope": "CLI render command; includes Project read, Preflight, render, WAV write, SHA-256 and optional statistics; excludes process and Nix launcher startup"
+        }
+      },
+      "stderr": "",
+      "workload": "W06"
+    },
+    {
+      "all_hashes_match": true,
+      "artifacts": [
+        {
+          "bytes": 9216044,
+          "expected_sha256": "a0e5ab2cc37622250e486e2838bc3f2f4b4246f8ff62f544219ee50ff6dd1ddb",
+          "match": true,
+          "path": "balance.wav",
+          "sha256": "a0e5ab2cc37622250e486e2838bc3f2f4b4246f8ff62f544219ee50ff6dd1ddb"
+        },
+        {
+          "bytes": 9216044,
+          "expected_sha256": "5772550fb2aab41566981e6c3d0ef3f64c9e9283df892a600bb56e2e3ec51938",
+          "match": true,
+          "path": "bass.wav",
+          "sha256": "5772550fb2aab41566981e6c3d0ef3f64c9e9283df892a600bb56e2e3ec51938"
+        },
+        {
+          "bytes": 9216044,
+          "expected_sha256": "ff5b8cdc223f9ee95b4f162a8b2898775962205b8c6c92b14398d4397a88c8b3",
+          "match": true,
+          "path": "drums.wav",
+          "sha256": "ff5b8cdc223f9ee95b4f162a8b2898775962205b8c6c92b14398d4397a88c8b3"
+        },
+        {
+          "bytes": 9216044,
+          "expected_sha256": "69c89833c3efb01e6f7dda311233b21fbbab8098c5249634d19b073441c4ffc3",
+          "match": true,
+          "path": "piano.wav",
+          "sha256": "69c89833c3efb01e6f7dda311233b21fbbab8098c5249634d19b073441c4ffc3"
+        },
+        {
+          "bytes": 9216044,
+          "expected_sha256": "e03cbc1d07f950cc5c2b0051e5c99770db058135f0d3cae2dda4b817c92ff7d6",
+          "match": true,
+          "path": "room.wav",
+          "sha256": "e03cbc1d07f950cc5c2b0051e5c99770db058135f0d3cae2dda4b817c92ff7d6"
+        }
+      ],
+      "exit_status": 0,
+      "manifest_sha256": "7911a5baed8b6049ee4f7ad706061cfaaa85c217a0e4e8a4708a4456b69bd551",
+      "manifest_wav_consistency": true,
+      "report": {
+        "artifact_output_total_bytes": 46087579,
+        "diagnostics": [],
+        "evaluation": {
+          "cache_hits": 7,
+          "cache_misses": 5,
+          "cache_renders": 5,
+          "graph_lowerings": 1
+        },
+        "manifest_path": "<temporary>/stems/manifest.json",
+        "manifest_sha256": "7911a5baed8b6049ee4f7ad706061cfaaa85c217a0e4e8a4708a4456b69bd551",
+        "output_dir": "<temporary>/stems",
+        "outputs": [
+          {
+            "file": "piano.wav",
+            "file_size_bytes": 9216044,
+            "id": "piano",
+            "statistics": {
+              "all_channel_zero_frames": 352048,
+              "channel_stats": [
+                {
+                  "channel": 0,
+                  "peak_dbfs": -11.80291,
+                  "rms": 0.04435703,
+                  "rms_dbfs": -27.06075039,
+                  "sample_peak": 0.25695348
+                },
+                {
+                  "channel": 1,
+                  "peak_dbfs": -11.27990319,
+                  "rms": 0.04870497,
+                  "rms_dbfs": -26.24853402,
+                  "sample_peak": 0.27290082
+                }
+              ],
+              "channels": 2,
+              "duration_seconds": 32.0,
+              "frames": 1536000,
+              "full_scale_sample_count": 0,
+              "lr_correlation_coefficient": 0.98254361,
+              "pcm_bits": 24,
+              "rms_dbfs": -26.63568225,
+              "sample_peak_dbfs": -11.27990319,
+              "sample_rate": 48000,
+              "true_peak_measured": false,
+              "zero_sample_count": 704096
+            },
+            "wav_sha256": "69c89833c3efb01e6f7dda311233b21fbbab8098c5249634d19b073441c4ffc3"
+          },
+          {
+            "file": "bass.wav",
+            "file_size_bytes": 9216044,
+            "id": "bass",
+            "statistics": {
+              "all_channel_zero_frames": 614400,
+              "channel_stats": [
+                {
+                  "channel": 0,
+                  "peak_dbfs": -25.93260823,
+                  "rms": 0.01065639,
+                  "rms_dbfs": -39.44779831,
+                  "sample_peak": 0.0505091
+                },
+                {
+                  "channel": 1,
+                  "peak_dbfs": -26.62897451,
+                  "rms": 0.01019905,
+                  "rms_dbfs": -39.82880333,
+                  "sample_peak": 0.04661775
+                }
+              ],
+              "channels": 2,
+              "duration_seconds": 32.0,
+              "frames": 1536000,
+              "full_scale_sample_count": 0,
+              "lr_correlation_coefficient": 0.997754,
+              "pcm_bits": 24,
+              "rms_dbfs": -39.63412398,
+              "sample_peak_dbfs": -25.93260823,
+              "sample_rate": 48000,
+              "true_peak_measured": false,
+              "zero_sample_count": 1228800
+            },
+            "wav_sha256": "5772550fb2aab41566981e6c3d0ef3f64c9e9283df892a600bb56e2e3ec51938"
+          },
+          {
+            "file": "drums.wav",
+            "file_size_bytes": 9216044,
+            "id": "drums",
+            "statistics": {
+              "all_channel_zero_frames": 774016,
+              "channel_stats": [
+                {
+                  "channel": 0,
+                  "peak_dbfs": -6.46415263,
+                  "rms": 0.05533588,
+                  "rms_dbfs": -25.13986406,
+                  "sample_peak": 0.47510803
+                },
+                {
+                  "channel": 1,
+                  "peak_dbfs": -6.46415263,
+                  "rms": 0.05533588,
+                  "rms_dbfs": -25.13986406,
+                  "sample_peak": 0.47510803
+                }
+              ],
+              "channels": 2,
+              "duration_seconds": 32.0,
+              "frames": 1536000,
+              "full_scale_sample_count": 0,
+              "lr_correlation_coefficient": 1.0,
+              "pcm_bits": 24,
+              "rms_dbfs": -25.13986406,
+              "sample_peak_dbfs": -6.46415263,
+              "sample_rate": 48000,
+              "true_peak_measured": false,
+              "zero_sample_count": 1548032
+            },
+            "wav_sha256": "ff5b8cdc223f9ee95b4f162a8b2898775962205b8c6c92b14398d4397a88c8b3"
+          },
+          {
+            "file": "balance.wav",
+            "file_size_bytes": 9216044,
+            "id": "balance",
+            "statistics": {
+              "all_channel_zero_frames": 147240,
+              "channel_stats": [
+                {
+                  "channel": 0,
+                  "peak_dbfs": -13.8618822,
+                  "rms": 0.03280704,
+                  "rms_dbfs": -29.6806585,
+                  "sample_peak": 0.20272434
+                },
+                {
+                  "channel": 1,
+                  "peak_dbfs": -13.28967334,
+                  "rms": 0.0357143,
+                  "rms_dbfs": -28.94315679,
+                  "sample_peak": 0.21652913
+                }
+              ],
+              "channels": 2,
+              "duration_seconds": 32.0,
+              "frames": 1536000,
+              "full_scale_sample_count": 0,
+              "lr_correlation_coefficient": 0.98387538,
+              "pcm_bits": 24,
+              "rms_dbfs": -29.29627147,
+              "sample_peak_dbfs": -13.28967334,
+              "sample_rate": 48000,
+              "true_peak_measured": false,
+              "zero_sample_count": 294481
+            },
+            "wav_sha256": "a0e5ab2cc37622250e486e2838bc3f2f4b4246f8ff62f544219ee50ff6dd1ddb"
+          },
+          {
+            "file": "room.wav",
+            "file_size_bytes": 9216044,
+            "id": "room",
+            "statistics": {
+              "all_channel_zero_frames": 0,
+              "channel_stats": [
+                {
+                  "channel": 0,
+                  "peak_dbfs": -15.33723818,
+                  "rms": 0.02801502,
+                  "rms_dbfs": -31.05218275,
+                  "sample_peak": 0.17105591
+                },
+                {
+                  "channel": 1,
+                  "peak_dbfs": -14.76215038,
+                  "rms": 0.03059886,
+                  "rms_dbfs": -30.2858963,
+                  "sample_peak": 0.18276477
+                }
+              ],
+              "channels": 2,
+              "duration_seconds": 32.0,
+              "frames": 1536000,
+              "full_scale_sample_count": 0,
+              "lr_correlation_coefficient": 0.98380163,
+              "pcm_bits": 24,
+              "rms_dbfs": -30.65216058,
+              "sample_peak_dbfs": -14.76215038,
+              "sample_rate": 48000,
+              "true_peak_measured": false,
+              "zero_sample_count": 33
+            },
+            "wav_sha256": "e03cbc1d07f950cc5c2b0051e5c99770db058135f0d3cae2dda4b817c92ff7d6"
+          }
+        ],
+        "resource_usage": {
+          "estimated": true,
+          "measured": false,
+          "resource_profile": "standard",
+          "resource_usage_version": 1,
+          "resources": [
+            {
+              "availability": "available",
+              "basis": "exact",
+              "exceeded": false,
+              "excess": 0,
+              "id": "expanded_notes",
+              "limit": 1024,
+              "remaining": 568,
+              "unit": "notes",
+              "usage_ratio": 0.4453125,
+              "used": 456
+            },
+            {
+              "availability": "available",
+              "basis": "estimated",
+              "exceeded": false,
+              "excess": 0,
+              "id": "output_frames",
+              "limit": 8000000,
+              "remaining": 6464000,
+              "unit": "frames",
+              "usage_ratio": 0.192,
+              "used": 1536000
+            },
+            {
+              "availability": "available",
+              "basis": "exact",
+              "exceeded": false,
+              "excess": 0,
+              "id": "renderer_output_frames_sum",
+              "limit": 16000000,
+              "remaining": 11392000,
+              "unit": "frames",
+              "usage_ratio": 0.288,
+              "used": 4608000
+            },
+            {
+              "availability": "available",
+              "basis": "exact",
+              "exceeded": false,
+              "excess": 0,
+              "id": "cumulative_voice_graph_node_frames",
+              "limit": 16000000,
+              "remaining": 150400,
+              "unit": "node_frames",
+              "usage_ratio": 0.9906,
+              "used": 15849600
+            },
+            {
+              "availability": "available",
+              "basis": "estimated",
+              "exceeded": false,
+              "excess": 0,
+              "id": "intermediate_channel_frames",
+              "limit": 16000000,
+              "remaining": 640000,
+              "unit": "channel_frames",
+              "usage_ratio": 0.96,
+              "used": 15360000
+            },
+            {
+              "availability": "available",
+              "basis": "estimated",
+              "exceeded": false,
+              "excess": 0,
+              "id": "harmonic_stack_partial_frames",
+              "limit": 32000000,
+              "remaining": 32000000,
+              "unit": "partial_frames",
+              "usage_ratio": 0.0,
+              "used": 0
+            },
+            {
+              "availability": "available",
+              "basis": "exact",
+              "exceeded": false,
+              "excess": 0,
+              "id": "maximum_gate_polyphony",
+              "limit": 64,
+              "remaining": 52,
+              "unit": "voices",
+              "usage_ratio": 0.1875,
+              "used": 12
+            },
+            {
+              "availability": "available",
+              "basis": "exact",
+              "exceeded": false,
+              "excess": 0,
+              "id": "expanded_sample_placements",
+              "limit": 1024,
+              "remaining": 1024,
+              "unit": "placements",
+              "usage_ratio": 0.0,
+              "used": 0
+            }
+          ],
+          "status": "complete"
+        },
+        "status": "success",
+        "stem_count": 5,
+        "stems_render_report_version": 1
+      },
+      "stderr": "",
+      "workload": "W08"
+    }
+  ],
+  "source_commit": "324edb7d4cc4220a75127f75fcd6df8b24c83a00",
+  "task": "AI6b.4a AI5f canonical regression"
+}
