@@ -1,0 +1,400 @@
+{
+  "schema_version": 1,
+  "baseline_commit": "0afa7279392a269ffc427b410f310ef382debc30",
+  "production_changed": false,
+  "binary": {
+    "version": "functone 0.1.0",
+    "sha256": "c1f6f86e64ba10e00d698fed0a25e095f653233e5a24a0203f805e6fb253ffc2"
+  },
+  "empty_song_workflow": {
+    "source_examples": [
+      "examples/authoring/gm_electric_piano_envelope.json",
+      "examples/authoring/gm_percussion_envelope.json"
+    ],
+    "project_v1_sha256": "71b175e8c7aeb3f7f67021566dedf819af276fabfe801d855334c60ee6130dfd",
+    "project_v2_sha256": "8b313320598faf542f7da099bb133a849ba10f4c18b353593c6b67090be9cf79",
+    "validation_v1": true,
+    "validation_v2": true,
+    "project_resource_usage_standard": {
+      "expanded_notes": {
+        "used": 46,
+        "limit": 1024,
+        "basis": "exact",
+        "availability": "available"
+      },
+      "output_frames": {
+        "used": 207944,
+        "limit": 8000000,
+        "basis": "estimated",
+        "availability": "available"
+      },
+      "renderer_output_frames_sum": {
+        "used": 621602,
+        "limit": 16000000,
+        "basis": "exact",
+        "availability": "available"
+      },
+      "cumulative_voice_graph_node_frames": {
+        "used": 1928276,
+        "limit": 16000000,
+        "basis": "exact",
+        "availability": "available"
+      },
+      "intermediate_channel_frames": {
+        "used": 1245434,
+        "limit": 16000000,
+        "basis": "estimated",
+        "availability": "available"
+      }
+    },
+    "full_v1": {
+      "sample_rate": 48000,
+      "channels": 2,
+      "frames": 207944,
+      "duration_seconds": 4.33216667,
+      "encoding": "PCM24",
+      "sha256": "7a605298fbeea8272d3bedc8cf679d80c8513d677f148f9a8be4645bbb0f46ce"
+    },
+    "full_v1_statistics": {
+      "sample_peak_dbfs": -8.87574459,
+      "rms_dbfs": -25.75666485,
+      "full_scale_sample_count": 0
+    },
+    "full_v1_elapsed_ms": 217.642,
+    "full_v2": {
+      "sample_rate": 48000,
+      "channels": 2,
+      "frames": 207944,
+      "duration_seconds": 4.33216667,
+      "encoding": "PCM24",
+      "sha256": "d738182b8caef91fbe83e0f2e27d36a8607512e3fde123f0936bbb06cc524a27"
+    },
+    "full_v2_statistics": {
+      "sample_peak_dbfs": -6.51924287,
+      "rms_dbfs": -25.39754593,
+      "full_scale_sample_count": 0
+    },
+    "repeat_v2_sha256": "d738182b8caef91fbe83e0f2e27d36a8607512e3fde123f0936bbb06cc524a27",
+    "repeat_v2_matches": true,
+    "gain_edit": {
+      "path": "graphs.main.nodes.guitar_level.parameters.gain.value",
+      "before": 1.0,
+      "after": 7.5,
+      "linear_gain_db": 17.501225267834002
+    },
+    "stem_domain": "pcm_wav PCM24; each full-tap range; no per-tap crop for the main composition",
+    "stems": {
+      "v1": {
+        "status": "success",
+        "count": 5,
+        "artifact_total_bytes": 3784626,
+        "manifest_sha256": "5f0fd0ccebb279888a8b4a9bb8c9d264099e9b41b34f06fc11f0d953bd31cf7d",
+        "outputs": [
+          {
+            "id": "piano_raw",
+            "file": "piano_raw.wav",
+            "wav_sha256": "8e8a307f7fa0b6dc03d6bc486c221c8a6b76cfe8ac97502fa95d3e7ef764c08e",
+            "file_size_bytes": 623876
+          },
+          {
+            "id": "guitar_raw",
+            "file": "guitar_raw.wav",
+            "wav_sha256": "77cd2797e1cd2a2a2783428c3f2c794f6b667014cc77e75876ed6682f4c749a2",
+            "file_size_bytes": 623876
+          },
+          {
+            "id": "guitar_level",
+            "file": "guitar_level.wav",
+            "wav_sha256": "77cd2797e1cd2a2a2783428c3f2c794f6b667014cc77e75876ed6682f4c749a2",
+            "file_size_bytes": 623876
+          },
+          {
+            "id": "percussion",
+            "file": "percussion.wav",
+            "wav_sha256": "6f9b5d6ecc34d8723ad281155cc789be3b2663ee9fb2a7f629ce60d225728256",
+            "file_size_bytes": 617186
+          },
+          {
+            "id": "mix",
+            "file": "mix.wav",
+            "wav_sha256": "7a605298fbeea8272d3bedc8cf679d80c8513d677f148f9a8be4645bbb0f46ce",
+            "file_size_bytes": 1247708
+          }
+        ],
+        "tap_analysis": {
+          "piano_raw": {
+            "selection_frames": [
+              0,
+              207944
+            ],
+            "peak_dbfs": -17.4334085366,
+            "rms_dbfs": -26.5840343933,
+            "full_scale_count": 0
+          },
+          "guitar_raw": {
+            "selection_frames": [
+              0,
+              207944
+            ],
+            "peak_dbfs": -25.4038555123,
+            "rms_dbfs": -51.4725943715,
+            "full_scale_count": 0
+          },
+          "guitar_level": {
+            "selection_frames": [
+              0,
+              207944
+            ],
+            "peak_dbfs": -25.4038555123,
+            "rms_dbfs": -51.4725943715,
+            "full_scale_count": 0
+          },
+          "percussion": {
+            "selection_frames": [
+              0,
+              205714
+            ],
+            "peak_dbfs": -5.6809430574,
+            "rms_dbfs": -22.8458292141,
+            "full_scale_count": 0
+          },
+          "mix": {
+            "selection_frames": [
+              0,
+              207944
+            ],
+            "peak_dbfs": -8.8757445854,
+            "rms_dbfs": -25.7566648485,
+            "full_scale_count": 0
+          }
+        }
+      },
+      "v2": {
+        "status": "success",
+        "count": 5,
+        "artifact_total_bytes": 3784632,
+        "manifest_sha256": "b860e4295699d4b218f95f94fb01400e5f88bbc2546ff205d989a6532dcbb397",
+        "outputs": [
+          {
+            "id": "piano_raw",
+            "file": "piano_raw.wav",
+            "wav_sha256": "8e8a307f7fa0b6dc03d6bc486c221c8a6b76cfe8ac97502fa95d3e7ef764c08e",
+            "file_size_bytes": 623876
+          },
+          {
+            "id": "guitar_raw",
+            "file": "guitar_raw.wav",
+            "wav_sha256": "77cd2797e1cd2a2a2783428c3f2c794f6b667014cc77e75876ed6682f4c749a2",
+            "file_size_bytes": 623876
+          },
+          {
+            "id": "guitar_level",
+            "file": "guitar_level.wav",
+            "wav_sha256": "aae0c42ddedb06f56444c8b3a505cfec249a5f4a62d8b26d5415a1ec6b511988",
+            "file_size_bytes": 623876
+          },
+          {
+            "id": "percussion",
+            "file": "percussion.wav",
+            "wav_sha256": "6f9b5d6ecc34d8723ad281155cc789be3b2663ee9fb2a7f629ce60d225728256",
+            "file_size_bytes": 617186
+          },
+          {
+            "id": "mix",
+            "file": "mix.wav",
+            "wav_sha256": "d738182b8caef91fbe83e0f2e27d36a8607512e3fde123f0936bbb06cc524a27",
+            "file_size_bytes": 1247708
+          }
+        ],
+        "tap_analysis": {
+          "piano_raw": {
+            "selection_frames": [
+              0,
+              207944
+            ],
+            "peak_dbfs": -17.4334085366,
+            "rms_dbfs": -26.5840343933,
+            "full_scale_count": 0
+          },
+          "guitar_raw": {
+            "selection_frames": [
+              0,
+              207944
+            ],
+            "peak_dbfs": -25.4038555123,
+            "rms_dbfs": -51.4725943715,
+            "full_scale_count": 0
+          },
+          "guitar_level": {
+            "selection_frames": [
+              0,
+              207944
+            ],
+            "peak_dbfs": -7.9026212428,
+            "rms_dbfs": -33.9713694697,
+            "full_scale_count": 0
+          },
+          "percussion": {
+            "selection_frames": [
+              0,
+              205714
+            ],
+            "peak_dbfs": -5.6809430574,
+            "rms_dbfs": -22.8458292141,
+            "full_scale_count": 0
+          },
+          "mix": {
+            "selection_frames": [
+              0,
+              207944
+            ],
+            "peak_dbfs": -6.5192428696,
+            "rms_dbfs": -25.3975459303,
+            "full_scale_count": 0
+          }
+        }
+      }
+    },
+    "manifest_files_match": {
+      "v1": true,
+      "v2": true
+    }
+  },
+  "matched_note_node_taps": {
+    "project_sha256": "4bdf4876bbb3e872da63ca3ab7682c145324c0132cc08161b9c1637e5f535abb",
+    "sample_rate": 48000,
+    "channels": 1,
+    "pcm": "PCM24",
+    "domain": "pcm_wav",
+    "midi_note": 64,
+    "pitch": "E4",
+    "velocity_amplitude": 0.3,
+    "tempo_bpm": 112,
+    "gate_frames": 12857,
+    "envelope": {
+      "attack_frames": 12,
+      "release_frames": 4800
+    },
+    "range_frames": [
+      0,
+      12857
+    ],
+    "measurements": {
+      "piano_e4": {
+        "peak_dbfs": -12.9904100155,
+        "rms_dbfs": -17.3598721841,
+        "range_frames": [
+          0,
+          12857
+        ],
+        "wav_sha256": "5c70a41d34ff5eb877f60fc6d53c7bffa4c2a48d8d13c10f3157132a3792064f"
+      },
+      "muted_guitar_e4": {
+        "peak_dbfs": -21.9403832393,
+        "rms_dbfs": -40.8041871945,
+        "range_frames": [
+          0,
+          12857
+        ],
+        "wav_sha256": "3b93287d2df45469146de3eb85e7a5e5cbb29d5dfd69a69de1a4c7f3a412f118"
+      }
+    },
+    "resource_profile": "standard",
+    "stem_render_status": "success",
+    "selected_frames": 25714
+  },
+  "native_authoring_t03_repeat3": {
+    "source_project_is_external": true,
+    "source_generation": "benchmarks/ai6b3b/run_benchmarks.py::make_t03_repeat(repeat=3)",
+    "derived_project_sha256": "7a91b4e92c198130f9963b1bf4e54756daba41cb36ef0374d61b4ddb2252c0c8",
+    "large": {
+      "exit_code": 2,
+      "valid": false,
+      "resource_usage_status": "partial",
+      "diagnostic": {
+        "code": "resource_limit_exceeded",
+        "severity": "error",
+        "resource": "intermediate_channel_frames",
+        "used": 128315072,
+        "limit": 128000000,
+        "remaining": 0,
+        "excess": 315072,
+        "usage_ratio": 1.0024615,
+        "unit": "channel_frames",
+        "message": "Resource limit exceeded: intermediate_channel_frames requires 128315072 (limit 128000000)",
+        "stage": "runtime",
+        "pointer": null,
+        "source_span": null,
+        "details": {
+          "resource": "intermediate_channel_frames",
+          "used": 128315072,
+          "limit": 128000000,
+          "remaining": 0,
+          "excess": 315072,
+          "usage_ratio": 1.0024615,
+          "unit": "channel_frames",
+          "basis": "estimated"
+        },
+        "blocked_operations": [
+          "render"
+        ]
+      }
+    },
+    "native_validation": {
+      "valid": true,
+      "resource_usage": {
+        "expanded_notes": {
+          "used": 1164,
+          "limit": 8192,
+          "basis": "exact",
+          "availability": "available"
+        },
+        "output_frames": {
+          "used": 9367648,
+          "limit": 32000000,
+          "basis": "estimated",
+          "availability": "available"
+        },
+        "renderer_output_frames_sum": {
+          "used": 45758240,
+          "limit": 128000000,
+          "basis": "exact",
+          "availability": "available"
+        },
+        "cumulative_voice_graph_node_frames": {
+          "used": 81396806,
+          "limit": 128000000,
+          "basis": "exact",
+          "availability": "available"
+        },
+        "intermediate_channel_frames": {
+          "used": 368561920,
+          "limit": 512000000,
+          "basis": "estimated",
+          "availability": "available"
+        }
+      }
+    },
+    "native_full_render": {
+      "sample_rate": 48000,
+      "channels": 2,
+      "frames": 9367648,
+      "duration_seconds": 195.15933333,
+      "encoding": "PCM24",
+      "sha256": "77f6cd71f805d59f0ee1196f56365a8fa682790f8c2040e220e1eb5b6a9a20e4",
+      "elapsed_ms": 22217.473
+    },
+    "six_root_stem_request": {
+      "root_count": 6,
+      "diagnostic": {
+        "code": "resource_limit_exceeded",
+        "severity": "error",
+        "message": "Resource limit exceeded: selected_root_channel_frames requires 73405184 (limit 64000000)",
+        "resource": "selected_root_channel_frames",
+        "used": 73405184,
+        "limit": 64000000
+      }
+    }
+  },
+  "human_listening": "not performed; numeric analysis only"
+}

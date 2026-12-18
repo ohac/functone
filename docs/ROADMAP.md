@@ -525,8 +525,8 @@ Preview boundary as documented by the CLI.
 | AI6b.4c | Native Authoring Profile Calibration | M–L | Complete / Adopted |
 | AI6b.4 | Resource Improvements | M–L | Complete |
 | AI6b.5 | GM Reference Measurements | S–M | Complete |
-| AI6b.6 | Workflow Verification | S–M | Not started |
-| AI6b | Usability & Workflow Improvements | M–L | In progress |
+| AI6b.6 | Workflow Verification | S–M | Complete |
+| AI6b | Usability & Workflow Improvements | M–L | Complete |
 | AI6c | Distribution & Discovery | M–L | Not started |
 | AI6d | Agent Integration & Artifact Delivery | M–L | Not started |
 | AI6e | Independent Acceptance Trial | M | Not started |
@@ -563,9 +563,19 @@ AI6b.4 is complete. AI6b.5 measured six representative GM Source presets and
 reproduced a 23.435 dB Program 5/29 relative RMS gap under a matched single-
 note condition. The historical private Node Tap absolute values differ by
 about 6.02 dB from the direct Source probe, so the two scopes remain separate;
-no global gain correction is proposed. AI6b.6 and AI6c–AI6f have not started.
-The operator kit is not provided to a first-time authoring AI before its
-initial task. The records are in [`AI6B4A_COMPLETION.md`](AI6B4A_COMPLETION.md),
+no global gain correction is proposed. AI6b.6 completed a development-team
+empty-Song-Directory workflow using public Instrument/Percussion Envelope
+Examples, matched GM Node Taps, a managed part-Gain edit, and repeat-render
+hash verification. It also verified that one ~195-second T03-shaped Project
+fails `large` at the unchanged `intermediate_channel_frames` cap but validates
+and Full-renders under `native_authoring`; the six-root Stem request remains
+blocked by its independent selected-root cap. The same-host measurements are
+bounded evidence, not listening or independent acceptance. Detailed workflow,
+finding dispositions, and checks are recorded in
+[`AI6B6_COMPLETION.md`](AI6B6_COMPLETION.md). AI6b is complete. AI6c–AI6f
+have not started; AI6 remains in progress. The operator kit is not provided
+to a first-time authoring AI before its initial task. The records are in
+[`AI6B4A_COMPLETION.md`](AI6B4A_COMPLETION.md),
 [`AI6B4B_COMPLETION.md`](AI6B4B_COMPLETION.md),
 [`AI6B4C_COMPLETION.md`](AI6B4C_COMPLETION.md), and
 [`AI6B5_COMPLETION.md`](AI6B5_COMPLETION.md).

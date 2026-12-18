@@ -29,8 +29,16 @@ and runnable Examples. AI6b.3a Resource Accounting & Buffer Lifetime Audit,
 AI6b.3b Scaling & Memory Benchmark, and AI6b.3c Resource Architecture Decision
 are complete; AI6b.3 is complete. AI6b.4a Runtime DAG last-consumer output
 release, AI6b.4b borrowed Graph Mix inputs, and AI6b.4c finite Native profile
-are adopted; AI6b.4 and AI6b.5 are complete. AI6b.6 and later AI6 stages have
-not started, so AI6 remains in progress.
+are adopted; AI6b.4 and AI6b.5 are complete. AI6b.6 has now completed a
+development-team workflow check: a fresh Song Directory was built from the
+public Envelope Examples, matched GM Node Taps were analyzed under the same
+PCM/window/domain conditions, a part Gain was edited and re-rendered, and a
+second render reproduced the edited WAV hash. A T03-derived ~195-second
+Project was rejected under `large` at the intermediate channel-frame limit
+and accepted/rendered under `native_authoring`; the multi-root Stem request
+still hits its separate selected-root limit. No listening or independent
+acceptance claim is made. AI6b is complete; AI6c–AI6f have not started, and
+AI6 remains in progress. See [`AI6B6_COMPLETION.md`](AI6B6_COMPLETION.md).
 AI6b.2b implements the narrow explicit-envelope path
 for GM Percussion whose source frame binding follows Gate. Regression
 coverage exercises all 47 GM Percussion presets. The 47-preset source survey
