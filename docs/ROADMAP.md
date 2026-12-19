@@ -539,8 +539,8 @@ Preview boundary as documented by the CLI.
 | AI6f | Final Review & Next Roadmap | S–M | Complete |
 | AI6 | AI authoring integration and delivery, evidence-led | L | Complete |
 | AI7a | Existing-song independent revision and Release reproducibility | M | Complete; one-listener blind impression is supplementary and further listening is optional |
-| AI7b | Long-form multi-output Stem resource investigation | M–L | Complete for measured Early CLI scope; exact supported Preflight now rejects the first over-cap multi-root request before Runtime rendering; split output remains a documented workaround |
-| AI7 | Evidence-led next authoring evaluation | TBD | In progress |
+| AI7b | Long-form multi-output Stem resource investigation | M–L | Complete for measured Early CLI scope; exact supported Preflight rejects the first over-cap multi-root request before Runtime rendering; six outputs use two requests |
+| AI7 | Evidence-led next authoring evaluation | TBD | Complete for the AI7a/AI7b scope documented below |
 
 AI5 is complete for the bounded Early CLI scope. AI5d Persistent Render Cache
 remains Deferred and is not required for AI5 completion. AI6a.1–AI6a.3c
@@ -714,10 +714,15 @@ fixture, Composition Preflight now rejects a request at the first selected
 Root that exceeds the existing aggregate channel-frame cap; 4- and 6-root
 requests report 73,405,184 / 64,000,000 before Runtime rendering and publish no
 artifacts. The successful 3-root prefix and two-group split retain byte-equal
-per-Root WAVs. Range and non-Composition paths retain their Runtime-time check.
-No cap changed; split group 2's high observed RSS and the single-request WAV
-size cap remain constraints. See [`AI7B_LONGFORM_STEMS.md`](AI7B_LONGFORM_STEMS.md)
-and [`AI7B_SPLIT_STEMS.md`](AI7B_SPLIT_STEMS.md).
+per-Root WAVs. The six outputs are produced as two requests in original order:
+Roots 1–3, then Roots 4–6. Range and non-Composition paths retain their
+Runtime-time check. No cap changed; split group 2's high observed RSS and the
+single-request WAV size cap remain constraints. AI7 is **Complete** for this
+measured scope, based on AI7a's independent revision and Release reproduction
+and AI7b's long-form Stem measurements and early refusal. This is not a claim
+that unrestricted multi-Stem rendering is supported. See
+[`AI7B_LONGFORM_STEMS.md`](AI7B_LONGFORM_STEMS.md) and
+[`AI7B_SPLIT_STEMS.md`](AI7B_SPLIT_STEMS.md).
 
 AI6b.1 is complete as a documentation, Example, and workflow-verification
 milestone. AI6b.2a documented the Gate/Voice extent asymmetry and AI6b.2b
