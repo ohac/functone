@@ -1,7 +1,7 @@
 # AI6c.3 — First Release Preparation
 
-Status: **Candidate preparation complete; explicit publication approval is
-pending. No tag or GitHub Release has been created.**
+Status: **Publication approved; candidate tag pushed. GitHub Release creation
+is blocked because no authenticated GitHub API session is available here.**
 
 ## Baseline and decisions
 
@@ -35,7 +35,7 @@ approval gate is passed.
 ## Candidate verification
 
 - Candidate source commit: `5726865007ab7161a1466a425f7dab14916602b2`
-- Proposed tag: `v0.1.0` (unused and not created)
+- Tag: `v0.1.0`, pushed and pointing to the candidate source commit
 - CI Run 235: [GitHub Actions](https://github.com/ohac/functone/actions/runs/50424639032)
 - Run conclusion: success. Both `rust` and `linux-x86_64-artifact` jobs passed.
 - Actions artifact ID: `17282134948`, name `functone-linux-x86_64-musl`,
@@ -72,12 +72,20 @@ for this exact commit were confirmed by CI. No local Rust toolchain was
 available in the host shell, so the full Rust matrix was not duplicated
 locally.
 
-## Approval gate
+## Publication status
 
-Before tagging or publishing, present and receive approval for the exact
-source commit, proposed tag, archive and sidecar checksums, and final Release
-Notes. After approval only, create the tag/Release, attach these exact
-CI-produced files, then download the public assets as a user would and verify
-their hashes and links. This milestone does not create a tag or GitHub
-Release. AI6c remains in progress until publication or an explicit decision
-to stop without publishing.
+The owner approved publication after the candidate commit, files, checksums,
+and notes were presented. The annotated `v0.1.0` tag was pushed over the
+existing SSH remote and resolves to candidate commit
+`5726865007ab7161a1466a425f7dab14916602b2`. GitHub's public Git Ref API
+confirmed the tag. The Release lookup returned 404, so no Release or public
+assets exist yet.
+
+Creating the Release and uploading the files was attempted with GitHub CLI
+2.106.1, but `gh auth status` found no authenticated session. `gh release
+create` stopped with the instruction to run `gh auth login` or provide
+`GH_TOKEN`; no credential was available in this environment. Do not treat the
+tag as a published Release. Once an authorized GitHub CLI session is made
+available, create the Release for the existing tag, attach the exact archive
+and sidecar above, and verify both by downloading from the public Release
+page. Until that is done, AI6c.3 and AI6c remain in progress.
