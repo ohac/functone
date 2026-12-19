@@ -1,9 +1,8 @@
 # AI7a — Existing-song Revision and Listening Evaluation
 
-Status: **Complete for a one-listener evaluation.** The NixOS rehearsal and a
-fresh-session revision were independently reproduced with the public v0.1.0
-Release, and one blind listener completed the comparison. This is a limited
-qualitative observation, not a general acceptance claim.
+Status: **Complete.** The independent revision and its reproduction with the
+public v0.1.0 Release satisfy AI7a. One listener's blind impression is retained
+as supplementary qualitative evidence; additional listening is optional.
 
 ## Scope and environment
 
@@ -64,9 +63,10 @@ Playback device, listening setup, and other listener metadata were not
 reported. The listening record and blind mapping remain in the private Trial
 Kit.
 
-This completes AI7a as a one-listener evaluation only. Numeric analysis is not
-a substitute for listening. Session isolation is classified I2 only to the
-extent supported by setup and participant declaration; the exact
+AI7a completion is based on the independent revision and Release
+reproducibility; the single-listener note is supplementary. Numeric analysis
+is not a substitute for listening. Session isolation is classified I2 only to
+the extent supported by setup and participant declaration; the exact
 provider-side model build is unavailable. The evidence is one listener on one
 NixOS host and supports no statistical, cross-platform, or broad musical
 quality generalization.
@@ -92,7 +92,8 @@ quality generalization.
 
 ## Completion condition
 
-AI7a is complete for the single recorded listener review. Keep technical
-reproduction, participant report, and listener judgment distinct. Do not claim
-general musical acceptance from this one review or from amplitude, RMS, LUFS,
-or True Peak alone.
+AI7a is complete based on independent revision and Release reproducibility.
+Keep technical reproduction, participant report, and listener judgment
+distinct. Do not claim
+general musical acceptance from the single supplementary review or from
+amplitude, RMS, LUFS, or True Peak alone. Further listening is optional.

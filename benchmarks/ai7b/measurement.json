@@ -1,0 +1,251 @@
+{
+  "binary_sha256": "d0408ee029f3a28648df852f637995bfcfb669af8ffb426e8187eb5a89f9df26",
+  "cli_version": "functone 0.1.0",
+  "fixture": {
+    "derived_project_bytes": 45607,
+    "description": "T03 arrangement repeated 3 times with AI6b3b helper",
+    "duration_seconds": 195.15933333,
+    "frames": 9367648,
+    "repeat_count": 3,
+    "root_count": 6,
+    "sample_rate": 48000
+  },
+  "full_render": {
+    "cli_output": {
+      "channels": 2,
+      "duration_seconds": 195.15933333,
+      "encoding": "PCM24",
+      "frames": 9367648,
+      "sample_rate": 48000,
+      "sha256": "77f6cd71f805d59f0ee1196f56365a8fa682790f8c2040e220e1eb5b6a9a20e4"
+    },
+    "cli_timing_ms": 22436.416,
+    "profile": "native_authoring",
+    "runs": [
+      {
+        "artifact": {
+          "bytes": 56205932,
+          "sha256": "77f6cd71f805d59f0ee1196f56365a8fa682790f8c2040e220e1eb5b6a9a20e4"
+        },
+        "exit_status": 0,
+        "peak_rss_kib": 826388,
+        "system_cpu_seconds": 1.495937,
+        "user_cpu_seconds": 20.810016,
+        "wall_seconds": 22.442203075
+      },
+      {
+        "artifact": {
+          "bytes": 56205932,
+          "sha256": "77f6cd71f805d59f0ee1196f56365a8fa682790f8c2040e220e1eb5b6a9a20e4"
+        },
+        "exit_status": 0,
+        "peak_rss_kib": 826376,
+        "system_cpu_seconds": 1.499085,
+        "user_cpu_seconds": 20.802023,
+        "wall_seconds": 22.440860938
+      },
+      {
+        "artifact": {
+          "bytes": 56205932,
+          "sha256": "77f6cd71f805d59f0ee1196f56365a8fa682790f8c2040e220e1eb5b6a9a20e4"
+        },
+        "exit_status": 0,
+        "peak_rss_kib": 826808,
+        "system_cpu_seconds": 1.480812,
+        "user_cpu_seconds": 20.818842,
+        "wall_seconds": 22.460041097
+      }
+    ],
+    "summary": {
+      "peak_rss_kib": {
+        "max": 826808.0,
+        "median": 826388.0,
+        "min": 826376.0
+      },
+      "system_cpu_seconds": {
+        "max": 1.499085,
+        "median": 1.495937,
+        "min": 1.480812
+      },
+      "user_cpu_seconds": {
+        "max": 20.818842,
+        "median": 20.810016,
+        "min": 20.802023
+      },
+      "wall_seconds": {
+        "max": 22.460041097,
+        "median": 22.442203075,
+        "min": 22.440860938
+      }
+    },
+    "warmup": {
+      "peak_rss_kib": 826820,
+      "system_cpu_seconds": 1.474393,
+      "user_cpu_seconds": 20.708907,
+      "wall_seconds": 22.301839222
+    }
+  },
+  "host": {
+    "cgroup_memory_limit": "not obtained (cgroup files not readable in this environment)",
+    "cpu_count": 24,
+    "cpu_model": "AMD Ryzen 9 5900X 12-Core Processor",
+    "distribution": "NixOS 27.05.20261209.a349d4b (Axolotl)",
+    "kernel": "6.18.67",
+    "machine": "x86_64",
+    "mem_available_kib_at_inspection": 53852900,
+    "mem_total_kib_at_inspection": 65724328,
+    "os": "Linux-6.18.67-x86_64-with-glibc2.44",
+    "python": "3.13.18",
+    "rust_toolchain": "1.85.1 (flake pin; host rustc/cargo not on PATH)"
+  },
+  "large_full_render_attempt": {
+    "artifact_created": false,
+    "diagnostic": {
+      "blocked_operations": [
+        "render"
+      ],
+      "code": "resource_limit_exceeded",
+      "details": {
+        "basis": "estimated",
+        "excess": 315072,
+        "limit": 128000000,
+        "remaining": 0,
+        "resource": "intermediate_channel_frames",
+        "unit": "channel_frames",
+        "usage_ratio": 1.0024615,
+        "used": 128315072
+      },
+      "message": "Resource limit exceeded: intermediate_channel_frames requires 128315072 (limit 128000000)",
+      "pointer": null,
+      "severity": "error",
+      "source_span": null,
+      "stage": "preflight"
+    },
+    "exit_status": 2,
+    "peak_rss_kib": 14884,
+    "system_cpu_seconds": 0.002144,
+    "user_cpu_seconds": 0.004288,
+    "wall_seconds": 0.007009027
+  },
+  "limitations": [
+    "Resource Usage is an admission estimate, not measured heap/RSS.",
+    "One host and one fixture do not establish general long-form or RAM guarantees."
+  ],
+  "method": "One ordinary Release binary; Linux fork/exec+wait4 child timing/RSS; one Full Render warmup then independent measured children; six-root rejection measured in independent children; no profiler or resource override.",
+  "profiles": {
+    "large": {
+      "first_used": 128315072,
+      "intermediate_channel_frames_limit": 128000000,
+      "status": "partial_fail_fast",
+      "validation_exit": 2
+    },
+    "native_authoring": {
+      "intermediate_channel_frames_limit": 512000000,
+      "resource_usage": {
+        "cumulative_voice_graph_node_frames": {
+          "limit": 128000000,
+          "unit": "node_frames",
+          "used": 81396806
+        },
+        "expanded_notes": {
+          "limit": 8192,
+          "unit": "notes",
+          "used": 1164
+        },
+        "expanded_sample_placements": {
+          "limit": 8192,
+          "unit": "placements",
+          "used": 0
+        },
+        "harmonic_stack_partial_frames": {
+          "limit": 256000000,
+          "unit": "partial_frames",
+          "used": 0
+        },
+        "intermediate_channel_frames": {
+          "limit": 512000000,
+          "unit": "channel_frames",
+          "used": 368561920
+        },
+        "maximum_gate_polyphony": {
+          "limit": 128,
+          "unit": "voices",
+          "used": 12
+        },
+        "output_frames": {
+          "limit": 32000000,
+          "unit": "frames",
+          "used": 9367648
+        },
+        "renderer_output_frames_sum": {
+          "limit": 128000000,
+          "unit": "frames",
+          "used": 45758240
+        }
+      },
+      "validation_exit": 0
+    }
+  },
+  "schema_version": 1,
+  "six_root_stems": {
+    "diagnostic": {
+      "code": "resource_limit_exceeded",
+      "limit": 64000000,
+      "message": "Resource limit exceeded: selected_root_channel_frames requires 73405184 (limit 64000000)",
+      "resource": "selected_root_channel_frames",
+      "severity": "error",
+      "used": 73405184
+    },
+    "independent_runs": [
+      {
+        "artifact_bytes": 0,
+        "exit_status": 2,
+        "peak_rss_kib": 852968,
+        "system_cpu_seconds": 0.7048409999999999,
+        "user_cpu_seconds": 17.478748,
+        "wall_seconds": 18.29356529
+      },
+      {
+        "artifact_bytes": 0,
+        "exit_status": 2,
+        "peak_rss_kib": 852976,
+        "system_cpu_seconds": 0.710029,
+        "user_cpu_seconds": 17.519192,
+        "wall_seconds": 18.343936759
+      },
+      {
+        "artifact_bytes": 0,
+        "exit_status": 2,
+        "peak_rss_kib": 853368,
+        "system_cpu_seconds": 0.677318,
+        "user_cpu_seconds": 17.481171,
+        "wall_seconds": 18.256105424
+      }
+    ],
+    "profile": "native_authoring",
+    "summary": {
+      "peak_rss_kib": {
+        "max": 853368.0,
+        "median": 852976.0,
+        "min": 852968.0
+      },
+      "system_cpu_seconds": {
+        "max": 0.710029,
+        "median": 0.7048409999999999,
+        "min": 0.677318
+      },
+      "user_cpu_seconds": {
+        "max": 17.519192,
+        "median": 17.481171,
+        "min": 17.478748
+      },
+      "wall_seconds": {
+        "max": 18.343936759,
+        "median": 18.29356529,
+        "min": 18.256105424
+      }
+    }
+  },
+  "source_commit": "9c52e4c27990e3656a7148f5868eab623fa85889",
+  "task": "AI7b initial long-form multi-output measurement"
+}

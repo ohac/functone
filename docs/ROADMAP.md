@@ -538,7 +538,8 @@ Preview boundary as documented by the CLI.
 | AI6e | Independent Acceptance Trial | M | Complete |
 | AI6f | Final Review & Next Roadmap | S–M | Complete |
 | AI6 | AI authoring integration and delivery, evidence-led | L | Complete |
-| AI7a | Existing-song independent revision and listening evaluation | M | Complete; one-listener blind review recorded, limited qualitative evidence |
+| AI7a | Existing-song independent revision and Release reproducibility | M | Complete; one-listener blind impression is supplementary and further listening is optional |
+| AI7b | Long-form multi-output Stem resource investigation | M–L | In progress; ~195 s Full Render reproduced, six-root Stem request rejected at its independent selected-root channel-frame cap |
 | AI7 | Evidence-led next authoring evaluation | TBD | In progress |
 
 AI5 is complete for the bounded Early CLI scope. AI5d Persistent Render Cache
@@ -674,8 +675,7 @@ candidates:
 
 | Order | Candidate | User benefit and existing substitute | Size / entry condition |
 |---|---|---|---|
-| 1 | Existing-song independent revision and listening evaluation (AI7a) | Check whether a fresh session can make a narrow part-balance change while preserving the rest; evaluate it with a human listener. Current CLI and Release are sufficient. | Complete for one listener: B was perceived as slightly bass-heavier, the difference was barely noticeable, and no balance concern was reported. One NixOS host and one listener do not support generalization; a second Linux environment is deferred and is not an AI7a gate. |
-| 2 | Long-form multi-output Stem resource investigation | Address the gap between a tested ~195-second `native_authoring` Full Render and the separate selected-root cap that rejects the tested six-root Stem request. Fewer roots or shorter ranges are partial current workarounds, not equivalent to a complete long-form Stem delivery. | M–L; first collect representative multi-output plans, RSS and output costs, then decide whether a bounded implementation is justified. Preserve independent Stem and global limits. |
+| 1 | Long-form multi-output Stem resource investigation (AI7b) | Measure the gap between a ~195-second `native_authoring` Full Render and the separate selected-root cap; fewer roots or shorter ranges are partial workarounds, not equivalent to a complete long-form Stem delivery. | M–L; initial same-host reproduction is recorded in [`AI7B_LONGFORM_STEMS.md`](AI7B_LONGFORM_STEMS.md). Collect representative plans, RSS and output costs before considering changes; preserve independent Stem and global limits. |
 
 Defer other feature proposals until acceptance work shows repeated user need:
 
@@ -703,12 +703,17 @@ Defer other feature proposals until acceptance work shows repeated user need:
 The final review and evidence boundaries are in
 [`AI6F_COMPLETION.md`](AI6F_COMPLETION.md).
 
-AI7a is **Complete for a one-listener evaluation**. The selected
-public-Project rehearsal and fresh-session revision reproduce with the v0.1.0
-Release. One blind listener reported a barely noticeable increase in bass
-prominence for the revision and no balance concern. This small qualitative
-sample is not a general audio-quality or acceptance claim. See
-[`AI7A_STATUS.md`](AI7A_STATUS.md).
+AI7a is **Complete** based on the selected public-Project independent revision
+and reproducibility with the v0.1.0 Release. One blind listener's impression
+(revision bass slightly louder, difference barely noticeable, no balance
+concern) is supplementary evidence; future listening is optional. This is not
+a general audio-quality claim. See [`AI7A_STATUS.md`](AI7A_STATUS.md).
+
+AI7b is **In progress**. Its first measurement reproduced a ~195-second Full
+Render under `native_authoring` and a six-root Stem rejection at the independent
+`selected_root_channel_frames` cap. The rejected request still incurred
+substantial work and memory in this run; no limit or implementation change is
+made in this measurement stage. See [`AI7B_LONGFORM_STEMS.md`](AI7B_LONGFORM_STEMS.md).
 
 AI6b.1 is complete as a documentation, Example, and workflow-verification
 milestone. AI6b.2a documented the Gate/Voice extent asymmetry and AI6b.2b
