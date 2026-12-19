@@ -41,11 +41,19 @@ acceptance claim is made. AI6b is complete. AI6c.1 then verified pinned public
 GitHub Flake and Cargo Git installations on NixOS x86_64: discovery, embedded
 Example retrieval, limits, validation, render and analysis succeeded, and the
 same fixture produced identical WAV bytes. It exposed and corrected invalid
-Cargo `--package` syntax in the README and Quickstart. Executable hashes
-differed between build paths; no non-Nix Linux host or published release
-artifact was tested. AI6c.1 is complete; AI6c.2 and AI6d–AI6f have not started,
-and AI6 remains in progress. See [`AI6B6_COMPLETION.md`](AI6B6_COMPLETION.md)
-and [`AI6C1_COMPLETION.md`](AI6C1_COMPLETION.md).
+Cargo `--package` syntax in the README and Quickstart. AI6c.2 added public
+canonical audio/Stem CI checks and tested a Linux x86_64 artifact on Ubuntu
+22.04 and NixOS 27.05. AI6c.3 published Release v0.1.0 and verified its
+archive. AI6d.1 added and exercised a portable generator handoff example;
+AI6d.2 verified a revised copy and deferred a supported Python Helper and a
+generic handoff Manifest schema pending stronger need. AI6c is complete,
+AI6d is in progress, AI6e–AI6f have not started, and AI6 remains in progress.
+See [`AI6B6_COMPLETION.md`](AI6B6_COMPLETION.md),
+[`AI6C1_COMPLETION.md`](AI6C1_COMPLETION.md),
+[`AI6C2_COMPLETION.md`](AI6C2_COMPLETION.md),
+[`AI6C3_COMPLETION.md`](AI6C3_COMPLETION.md),
+[`AI6D1_COMPLETION.md`](AI6D1_COMPLETION.md), and
+[`AI6D2_COMPLETION.md`](AI6D2_COMPLETION.md).
 AI6b.2b implements the narrow explicit-envelope path
 for GM Percussion whose source frame binding follows Gate. Regression
 coverage exercises all 47 GM Percussion presets. The 47-preset source survey

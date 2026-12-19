@@ -532,6 +532,7 @@ Preview boundary as documented by the CLI.
 | AI6c.3 | Release Candidate Decision & Publication | M | Complete / Published |
 | AI6c | Distribution & Discovery | M–L | Complete |
 | AI6d.1 | Generator-driven Song Handoff Example | S–M | Complete |
+| AI6d.2 | Python Helper & Render Manifest Decision | S–M | Complete; both deferred |
 | AI6d | Agent Integration & Artifact Delivery | M–L | In progress |
 | AI6e | Independent Acceptance Trial | M | Not started |
 | AI6f | Final Review & Next Roadmap | S–M | Not started |
@@ -592,8 +593,15 @@ and checksum. Its release record is in
 completed a public deterministic Generator-driven handoff package,
 verified with the published v0.1.0 CLI through direct-JSON and regenerated-JSON
 routes. The package and results are in
-[`AI6D1_COMPLETION.md`](AI6D1_COMPLETION.md). AI6d is in progress; AI6e and
-AI6f have not started, and AI6 remains in progress. The operator kit is not
+[`AI6D1_COMPLETION.md`](AI6D1_COMPLETION.md). AI6d.2 compared a versioned
+generator handoff and found README plus
+SHA256SUMS adequate for a small package. A supported Python Helper/SDK and a
+generic Render/Handoff Manifest schema are deferred because repeated
+boilerplate has not yet demonstrated a stable shared API or enough delivery
+automation demand. Existing CLI Render reports and AI4c Stem/Analysis
+Manifests remain scoped to their current contracts. See
+[`AI6D2_COMPLETION.md`](AI6D2_COMPLETION.md). AI6e and AI6f have not started,
+and AI6 remains in progress. The operator kit is not
 provided to a first-time authoring AI before its initial task. The records are in
 [`AI6B4A_COMPLETION.md`](AI6B4A_COMPLETION.md),
 [`AI6B4B_COMPLETION.md`](AI6B4B_COMPLETION.md),
@@ -629,7 +637,8 @@ provided to a first-time authoring AI before its initial task. The records are i
 | AI6c.3 Release Candidate Decision & Publication | Resolve licensing/version/support policy and decide whether to publish a candidate artifact | AI6c.2 | M | Publish only if legal metadata, artifact integrity and intended compatibility claims are approved; tags and Releases remain optional decisions |
 | AI6c Distribution & Discovery | Evaluate Linux/Nix, source and binary acquisition, CI, versions and compatibility | AI6a; informed by AI6b | M–L | Distribution choice tested and documented; no all-platform binary obligation |
 | AI6d.1 Generator-driven Song Handoff Example | Provide a portable package with a deterministic generator, generated Project and replay/provenance instructions; verify direct-Project and generator paths using the published CLI | AI6c | S–M | Both paths validate and render on a clean copy with matching Project/WAV hashes and no Engine checkout or external Python dependency |
-| AI6d Agent Integration & Artifact Delivery | Evaluate Generator-driven workflows, Python helper demand, song AGENTS, Render Manifest and artifact delivery; consider Skill/Adapter/MCP only if evidence warrants | AI6a–AI6c evidence | M–L | Narrow integration and delivery plan validated; optional technologies are not requirements |
+| AI6d.2 Python Helper & Render Manifest Decision | Compare repeated generator code and versioned handoff metadata; decide whether supported helper or generic manifest is justified | AI6d.1; AI6a findings | S–M | Decision backed by a revision handoff; existing Stem/Analysis Manifest scope and manual mismatch detection evaluated |
+| AI6d Agent Integration & Artifact Delivery | Evaluate Generator-driven workflows, Python helper demand, song AGENTS, Render Manifest and artifact delivery; consider Skill/Adapter/MCP only if evidence warrants | AI6a–AI6d.2 evidence | M–L | Narrow integration and delivery plan validated; optional technologies are not requirements |
 | AI6e Independent Acceptance Trial | Test selected AI6b–AI6d changes with fresh agents; include generator-free existing-Project handoff/edit as a candidate | Selected AI6b–AI6d work | M | Independent reproduction, editing and delivery evidence with limitations recorded |
 | AI6f Final Review & Next Roadmap | Review acceptance evidence and unresolved findings, then select the next roadmap | AI6e | S–M | AI6 decision and follow-on scope recorded |
 | AI6 overall | Evidence-led AI authoring integration, distribution and delivery | AI6a–AI6f | L | Selected AI6 scope is accepted with independent evidence, explicit limitations and no unverified capability claims |
