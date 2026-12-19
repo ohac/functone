@@ -538,7 +538,7 @@ Preview boundary as documented by the CLI.
 | AI6e | Independent Acceptance Trial | M | Complete |
 | AI6f | Final Review & Next Roadmap | S–M | Complete |
 | AI6 | AI authoring integration and delivery, evidence-led | L | Complete |
-| AI7a | Existing-song independent revision and listening evaluation | M | In progress; fresh-session revision verified, human listening pending |
+| AI7a | Existing-song independent revision and listening evaluation | M | Complete; one-listener blind review recorded, limited qualitative evidence |
 | AI7 | Evidence-led next authoring evaluation | TBD | In progress |
 
 AI5 is complete for the bounded Early CLI scope. AI5d Persistent Render Cache
@@ -674,7 +674,7 @@ candidates:
 
 | Order | Candidate | User benefit and existing substitute | Size / entry condition |
 |---|---|---|---|
-| 1 | Existing-song independent revision and listening evaluation (AI7a) | Check whether a fresh session can make a narrow part-balance change while preserving the rest; evaluate it with a human listener. Current CLI and Release are sufficient. | M; rehearsal and fresh-session revision are done on NixOS; human listening is pending. A second Linux environment is deferred and is not an AI7a gate. |
+| 1 | Existing-song independent revision and listening evaluation (AI7a) | Check whether a fresh session can make a narrow part-balance change while preserving the rest; evaluate it with a human listener. Current CLI and Release are sufficient. | Complete for one listener: B was perceived as slightly bass-heavier, the difference was barely noticeable, and no balance concern was reported. One NixOS host and one listener do not support generalization; a second Linux environment is deferred and is not an AI7a gate. |
 | 2 | Long-form multi-output Stem resource investigation | Address the gap between a tested ~195-second `native_authoring` Full Render and the separate selected-root cap that rejects the tested six-root Stem request. Fewer roots or shorter ranges are partial current workarounds, not equivalent to a complete long-form Stem delivery. | M–L; first collect representative multi-output plans, RSS and output costs, then decide whether a bounded implementation is justified. Preserve independent Stem and global limits. |
 
 Defer other feature proposals until acceptance work shows repeated user need:
@@ -703,10 +703,12 @@ Defer other feature proposals until acceptance work shows repeated user need:
 The final review and evidence boundaries are in
 [`AI6F_COMPLETION.md`](AI6F_COMPLETION.md).
 
-AI7a is **In progress**. The selected public-Project rehearsal and fresh-session
-revision reproduce with the v0.1.0 Release; human listening has not been
-completed. See [`AI7A_STATUS.md`](AI7A_STATUS.md). No audio-quality judgment is
-inferred from the successful edit, render or numeric analysis.
+AI7a is **Complete for a one-listener evaluation**. The selected
+public-Project rehearsal and fresh-session revision reproduce with the v0.1.0
+Release. One blind listener reported a barely noticeable increase in bass
+prominence for the revision and no balance concern. This small qualitative
+sample is not a general audio-quality or acceptance claim. See
+[`AI7A_STATUS.md`](AI7A_STATUS.md).
 
 AI6b.1 is complete as a documentation, Example, and workflow-verification
 milestone. AI6b.2a documented the Gate/Voice extent asymmetry and AI6b.2b
