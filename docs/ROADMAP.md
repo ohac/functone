@@ -536,8 +536,8 @@ Preview boundary as documented by the CLI.
 | AI6d.3 | Handoff Workflow Integration Verification | S–M | Complete |
 | AI6d | Agent Integration & Artifact Delivery | M–L | Complete |
 | AI6e | Independent Acceptance Trial | M | Complete |
-| AI6f | Final Review & Next Roadmap | S–M | Not started |
-| AI6 | AI authoring integration and delivery, evidence-led | L | In progress |
+| AI6f | Final Review & Next Roadmap | S–M | Complete |
+| AI6 | AI authoring integration and delivery, evidence-led | L | Complete |
 
 AI5 is complete for the bounded Early CLI scope. AI5d Persistent Render Cache
 remains Deferred and is not required for AI5 completion. AI6a.1–AI6a.3c
@@ -616,9 +616,13 @@ generalization. One handoff request named a chord part absent from its input;
 this was recorded as a task/input mismatch. Neither submission received human
 listening scores, so musical acceptance remains unevaluated. Detailed prompts,
 submissions, hashes and operator evidence remain outside this repository. See
-[`AI6E_COMPLETION.md`](AI6E_COMPLETION.md). AI6e is complete; AI6f has not
-started, and AI6 remains in progress. The operator kit is not provided to a
-first-time authoring AI before its initial task. The records are in
+[`AI6E_COMPLETION.md`](AI6E_COMPLETION.md). AI6e is complete. AI6f reviewed
+the adopted changes, distribution evidence, remaining constraints and the
+two acceptance trials; it records two bounded next-work candidates without
+starting them. AI6a–AI6f and AI6 are complete for the selected Early CLI
+integration scope. This does not close AI5d, M5.1, H.3, or H.3g.8b.2 Step 3.
+The operator kit is not provided to a first-time authoring AI before its
+initial task. See [`AI6F_COMPLETION.md`](AI6F_COMPLETION.md). The records are in
 [`AI6B4A_COMPLETION.md`](AI6B4A_COMPLETION.md),
 [`AI6B4B_COMPLETION.md`](AI6B4B_COMPLETION.md),
 [`AI6B4C_COMPLETION.md`](AI6B4C_COMPLETION.md), and
@@ -660,6 +664,43 @@ first-time authoring AI before its initial task. The records are in
 | AI6f Final Review & Next Roadmap | Review acceptance evidence and unresolved findings, then select the next roadmap | AI6e | S–M | AI6 decision and follow-on scope recorded |
 | AI6 overall | Evidence-led AI authoring integration, distribution and delivery | AI6a–AI6f | L | Selected AI6 scope is accepted with independent evidence, explicit limitations and no unverified capability claims |
 
+## AI6 final review and proposed next work
+
+AI6 is complete for the selected Early CLI scope. The next work is not
+committed as implementation requirements. Prioritize only these evidence-led
+candidates:
+
+| Order | Candidate | User benefit and existing substitute | Size / entry condition |
+|---|---|---|---|
+| 1 | Broader independent acceptance with human listening and a second Linux environment | Establish whether v0.1.0 workflows and sound are acceptable beyond two I2 sessions on one NixOS host. Current CLI, Release artifact and workflow guides support this without new product features. | S–M; use fresh sessions, record setup separately, include human listening, and check task/input inventory before dispatch. |
+| 2 | Long-form multi-output Stem resource investigation | Address the gap between a tested ~195-second `native_authoring` Full Render and the separate selected-root cap that rejects the tested six-root Stem request. Fewer roots or shorter ranges are partial current workarounds, not equivalent to a complete long-form Stem delivery. | M–L; first collect representative multi-output plans, RSS and output costs, then decide whether a bounded implementation is justified. Preserve independent Stem and global limits. |
+
+Defer other feature proposals until acceptance work shows repeated user need:
+
+- **Python Helper/SDK:** self-contained Python generators and ordinary Project
+  JSON work today. Reconsider only if independent song repositories repeat the
+  same serialization work and show concrete authoring or maintenance cost.
+- **Generic handoff Manifest:** README, SHA256SUMS and existing Render, Stem
+  and Analysis reports cover tested handoffs. Reconsider when a receiving tool
+  needs machine-readable records across many artifact types.
+- **MIDI interchange:** generated or edited Project JSON is the current
+  substitute. Reconsider if independent users demonstrate an import/export
+  workflow that JSON authoring does not serve.
+- **Visualization and expanded performance-expression controls:** current
+  Inspection/Timeline reports and Note amplitude, Gate, Pan, Swing, Tempo Map
+  and Voice Envelope controls cover bounded workflows. Reconsider specific
+  additions only from repeated navigation or expression findings; no GUI or
+  new DSP is implied.
+- **Freeze and persistent render cache:** reopen only after repeated
+  cross-process recomputation and a stable invalidation/identity requirement
+  are demonstrated. AI5d Persistent Render Cache remains Deferred.
+- **M5.1 / H.3 / allocation verification:** these remain incomplete or
+  deferred and are not prerequisites for this Early CLI scope. Resume only
+  against a separately approved serialization or allocation objective.
+
+The final review and evidence boundaries are in
+[`AI6F_COMPLETION.md`](AI6F_COMPLETION.md).
+
 AI6b.1 is complete as a documentation, Example, and workflow-verification
 milestone. AI6b.2a documented the Gate/Voice extent asymmetry and AI6b.2b
 implemented its narrow GM Percussion counterpart to the existing
@@ -669,9 +710,9 @@ the behavior with derived real-song Projects, Release Range crops, Resource
 boundary checks, cache profiling, and a runnable percussion Example. The
 comparison audio and trial-specific analysis remain outside this repository.
 Note-level Release Override is a conditional design question after 2b/2c,
-not part of the percussion fix. AI6b–AI6f remain evidence-led. The former Local-first AI adapter, Render
-Manifest, Artifact Delivery and end-to-end trial items are evaluated across
-AI6d/AI6e; they do not mandate a new protocol, particular JSON shape, MCP
+not part of the percussion fix. The former Local-first AI adapter, Render
+Manifest, Artifact Delivery and end-to-end trial items were evaluated across
+AI6d/AI6e; they did not mandate a new protocol, particular JSON shape, MCP
 Server, Skill, API, Python SDK, new sound source or Persistent Render Cache.
 AI6c evaluates the current source/Nix/Cargo path before proposing binary
 distribution. AI6a's aggregate conclusion and limitations are recorded in

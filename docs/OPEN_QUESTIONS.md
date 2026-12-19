@@ -48,8 +48,15 @@ archive. AI6d.1 added and exercised a portable generator handoff example;
 AI6d.2 verified a revised copy and deferred a supported Python Helper and a
 generic handoff Manifest schema pending stronger need. AI6d.3 verified
 generator-included and Project-only revision handoffs and completed AI6d.
-AI6c and AI6d are complete; AI6e–AI6f have not started, and AI6 remains in
-progress.
+AI6e completed two fresh-session acceptance trials and operator reproduction;
+both were bounded I2 sessions on the same NixOS x86_64 host, and no human
+listening was performed. E02's requested chord part was absent from the input
+Project, so task fit was partial. AI6f completed the final review and recorded
+two prioritized next-work candidates. AI6a–AI6f and AI6 are complete for the
+selected Early CLI scope; AI5d, M5.1, H.3 and H.3g.8b.2 Step 3 retain their
+separate Deferred/Incomplete states. See
+[`AI6E_COMPLETION.md`](AI6E_COMPLETION.md) and
+[`AI6F_COMPLETION.md`](AI6F_COMPLETION.md).
 See [`AI6B6_COMPLETION.md`](AI6B6_COMPLETION.md),
 [`AI6C1_COMPLETION.md`](AI6C1_COMPLETION.md),
 [`AI6C2_COMPLETION.md`](AI6C2_COMPLETION.md),
