@@ -535,7 +535,7 @@ Preview boundary as documented by the CLI.
 | AI6d.2 | Python Helper & Render Manifest Decision | S–M | Complete; both deferred |
 | AI6d.3 | Handoff Workflow Integration Verification | S–M | Complete |
 | AI6d | Agent Integration & Artifact Delivery | M–L | Complete |
-| AI6e | Independent Acceptance Trial | M | Not started |
+| AI6e | Independent Acceptance Trial | M | Complete |
 | AI6f | Final Review & Next Roadmap | S–M | Not started |
 | AI6 | AI authoring integration and delivery, evidence-led | L | In progress |
 
@@ -605,9 +605,20 @@ Manifests remain scoped to their current contracts. See
 generator-included and Project-only revision handoffs with the public v0.1.0
 CLI and completed the bounded AI6d scope. The exact
 operator edit and expected outputs remain outside the public candidate
-materials. See [`AI6D3_COMPLETION.md`](AI6D3_COMPLETION.md). AI6d is complete;
-AI6e and AI6f have not started, and AI6 remains in progress. The operator kit is not
-provided to a first-time authoring AI before its initial task. The records are in
+materials. See [`AI6D3_COMPLETION.md`](AI6D3_COMPLETION.md). AI6d is complete.
+AI6e completed two fresh-session acceptance trials: one new-song task from the
+public repository and one generator-free Project handoff/edit. Both submitted
+Projects validated and rendered with the published v0.1.0 CLI in isolated
+copies; the handoff revision preserved its original and reproduced on repeat.
+The trials shared a NixOS x86_64 host and the same reported model family, so the
+small sample supports workflow observations only, not model or platform
+generalization. One handoff request named a chord part absent from its input;
+this was recorded as a task/input mismatch. Neither submission received human
+listening scores, so musical acceptance remains unevaluated. Detailed prompts,
+submissions, hashes and operator evidence remain outside this repository. See
+[`AI6E_COMPLETION.md`](AI6E_COMPLETION.md). AI6e is complete; AI6f has not
+started, and AI6 remains in progress. The operator kit is not provided to a
+first-time authoring AI before its initial task. The records are in
 [`AI6B4A_COMPLETION.md`](AI6B4A_COMPLETION.md),
 [`AI6B4B_COMPLETION.md`](AI6B4B_COMPLETION.md),
 [`AI6B4C_COMPLETION.md`](AI6B4C_COMPLETION.md), and
