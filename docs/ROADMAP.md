@@ -539,7 +539,7 @@ Preview boundary as documented by the CLI.
 | AI6f | Final Review & Next Roadmap | S–M | Complete |
 | AI6 | AI authoring integration and delivery, evidence-led | L | Complete |
 | AI7a | Existing-song independent revision and Release reproducibility | M | Complete; one-listener blind impression is supplementary and further listening is optional |
-| AI7b | Long-form multi-output Stem resource investigation | M–L | In progress; ~195 s Full Render reproduced, six-root Stem request rejected at its independent selected-root channel-frame cap |
+| AI7b | Long-form multi-output Stem resource investigation | M–L | In progress; ~195 s Full Render and first six-root crossing reproduced; all six outputs fit as two requests, with high measured RSS requiring further evaluation |
 | AI7 | Evidence-led next authoring evaluation | TBD | In progress |
 
 AI5 is complete for the bounded Early CLI scope. AI5d Persistent Render Cache
@@ -709,11 +709,16 @@ and reproducibility with the v0.1.0 Release. One blind listener's impression
 concern) is supplementary evidence; future listening is optional. This is not
 a general audio-quality claim. See [`AI7A_STATUS.md`](AI7A_STATUS.md).
 
-AI7b is **In progress**. Its first measurement reproduced a ~195-second Full
-Render under `native_authoring` and a six-root Stem rejection at the independent
-`selected_root_channel_frames` cap. The rejected request still incurred
-substantial work and memory in this run; no limit or implementation change is
-made in this measurement stage. See [`AI7B_LONGFORM_STEMS.md`](AI7B_LONGFORM_STEMS.md).
+AI7b is **In progress**. The ~195-second `native_authoring` Full Render remains
+valid, and a follow-up localized the first six-root crossing to the fourth
+requested Root. The six outputs can be obtained in two requests within current
+caps, with exact WAV equality to single-root output; the second group showed
+high peak RSS in a single observation. Current preflight dimensions support
+exact size estimates for the tested full PCM WAV subset, but a pre-render
+aggregate refusal is not implemented and manifest size is not exactly known
+from dimensions alone. No limits or Production behavior changed. See
+[`AI7B_LONGFORM_STEMS.md`](AI7B_LONGFORM_STEMS.md) and
+[`AI7B_SPLIT_STEMS.md`](AI7B_SPLIT_STEMS.md).
 
 AI6b.1 is complete as a documentation, Example, and workflow-verification
 milestone. AI6b.2a documented the Gate/Voice extent asymmetry and AI6b.2b

@@ -109,9 +109,17 @@ decision.
   prevents it), another host, profiler phases, live heap/allocator state, or a
   range of Root counts to isolate the first crossing. No headroom, limit
   increase or memory requirement is inferred from this single fixture/host.
-- AI7b next: measure representative long projects and smaller Root subsets,
-  including output sizes and resource accounting, before considering whether
-  limits or implementation order should change.
+- AI7b follow-up: six roots were measured individually, the first crossing was
+  localized to Root 4 (`bass_lpf`), and the six outputs were successfully
+  emitted in two requests that each fit the existing fixed caps. Details are
+  in the [bounded split measurement](AI7B_SPLIT_STEMS.md). Splitting is a
+  practical workaround for these outputs, but its high observed peak RSS in
+  the second group means it is not evidence that splitting is a generally
+  low-memory solution. Root dimensions and PCM WAV payload sizes appear
+  computable from the current preflight plan for this supported full-render
+  subset; early refusal is not implemented. One-shot output would require
+  additional evidence about independent caps and total artifacts, not a limit
+  increase inferred from this fixture.
 
 AI7a is complete based on independent revision and public Release
 reproducibility. The single blind-listener impression is supplementary; future

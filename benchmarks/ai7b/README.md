@@ -32,3 +32,28 @@ The key comparison is that `large` rejects the Full Render at its
 `intermediate_channel_frames` cap while explicit `native_authoring` admits it;
 the six-root Stem request still fails its independent
 `selected_root_channel_frames` cap. No override or limit bypass is used.
+
+## Six-root extent and split probe
+
+`run_split_stem_probe.py` measures the six requested Roots individually in
+request order, confirms the first aggregate boundary using the CLI diagnostic,
+and renders the largest successful prefix plus the remaining Roots as two
+separate requests. It checks each group's PCM WAV bytes, header, and manifest
+timeline against the matching single-root output.
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 python3 benchmarks/ai7b/run_split_stem_probe.py \
+  --binary ./result/bin/functone \
+  --project /tmp/functone-ai7b-probe/t03-repeat3.json \
+  --request /tmp/functone-ai7b-probe/t03-six-roots-request.json \
+  --output-dir /tmp/functone-ai7b-split-probe
+```
+
+The project, request, generated WAVs, and process logs are trial-derived and
+belong in the external output directory, not in this repository. The committed
+[`split_measurement.json`](split_measurement.json) is a path-free measurement
+summary. Each root and group was measured once in this targeted follow-up;
+those observations are not a repeated performance benchmark. The command
+rerenders the fixture, so allow several minutes and substantial temporary disk
+space. The existing 64,000,000 selected-root channel-frame and 256 MiB WAV
+limits are unchanged.

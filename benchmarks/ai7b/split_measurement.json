@@ -1,0 +1,346 @@
+{
+  "all_group_wavs_match_single_root": true,
+  "binary_sha256": "d0408ee029f3a28648df852f637995bfcfb669af8ffb426e8187eb5a89f9df26",
+  "first_crossing": {
+    "crossing_prefix_channel_frames": 73405184,
+    "diagnostic": {
+      "code": "resource_limit_exceeded",
+      "limit": 64000000,
+      "message": "Resource limit exceeded: selected_root_channel_frames requires 73405184 (limit 64000000)",
+      "resource": "selected_root_channel_frames",
+      "severity": "error",
+      "used": 73405184
+    },
+    "index": 4,
+    "node_id": "bass_lpf",
+    "previous_prefix_channel_frames": 55101888,
+    "stem_id": "bass",
+    "timing": {
+      "peak_rss_kib": 826512,
+      "system_cpu_seconds": 0.9416019999999999,
+      "user_cpu_seconds": 17.42598,
+      "wall_seconds": 18.461327419
+    }
+  },
+  "limitations": [
+    "Each standalone and grouped render is a single child-process observation, not a repeated benchmark.",
+    "Project, request, and WAV files are private trial-derived artifacts and are not included.",
+    "Peak RSS does not identify a particular allocation or copy."
+  ],
+  "measurements_per_case": 1,
+  "pcm_format": "pcm24",
+  "profile": "native_authoring",
+  "schema_version": 1,
+  "selected_root_limit_channel_frames": 64000000,
+  "single_roots_in_request_order": [
+    {
+      "cumulative_channel_frames_in_request_order": 18303296,
+      "manifest_end_frame": 9151648,
+      "manifest_output_frames": 9151648,
+      "manifest_start_frame": 0,
+      "node_id": "epiano_hpf",
+      "request_index": 1,
+      "runtime_channel_frames": 18303296,
+      "runtime_channels": 2,
+      "runtime_frames": 9151648,
+      "stem_id": "epiano",
+      "timing": {
+        "peak_rss_kib": 494300,
+        "system_cpu_seconds": 0.583248,
+        "user_cpu_seconds": 15.689108,
+        "wall_seconds": 16.375974563
+      },
+      "wav_bytes": 54909932,
+      "wav_header": {
+        "channels": 2,
+        "compression": "NONE",
+        "frames": 9151648,
+        "sample_rate": 48000,
+        "sample_width_bytes": 3
+      },
+      "wav_sha256": "fa756e16b001fecb5af8d4854c612f2d28c454f76dd594fa9a6b47485eb33a79"
+    },
+    {
+      "cumulative_channel_frames_in_request_order": 36606592,
+      "manifest_end_frame": 9151648,
+      "manifest_output_frames": 9151648,
+      "manifest_start_frame": 0,
+      "node_id": "pad_lpf",
+      "request_index": 2,
+      "runtime_channel_frames": 18303296,
+      "runtime_channels": 2,
+      "runtime_frames": 9151648,
+      "stem_id": "pad",
+      "timing": {
+        "peak_rss_kib": 566116,
+        "system_cpu_seconds": 0.5958,
+        "user_cpu_seconds": 16.046318,
+        "wall_seconds": 16.723061007
+      },
+      "wav_bytes": 54909932,
+      "wav_header": {
+        "channels": 2,
+        "compression": "NONE",
+        "frames": 9151648,
+        "sample_rate": 48000,
+        "sample_width_bytes": 3
+      },
+      "wav_sha256": "d02d3cc3411d4c3c44b318d8be30a62c893fe0d38a1db80404cb00ca2ded3936"
+    },
+    {
+      "cumulative_channel_frames_in_request_order": 55101888,
+      "manifest_end_frame": 9247648,
+      "manifest_output_frames": 9247648,
+      "manifest_start_frame": 0,
+      "node_id": "bell_delay",
+      "request_index": 3,
+      "runtime_channel_frames": 18495296,
+      "runtime_channels": 2,
+      "runtime_frames": 9247648,
+      "stem_id": "bell",
+      "timing": {
+        "peak_rss_kib": 567480,
+        "system_cpu_seconds": 0.550582,
+        "user_cpu_seconds": 15.701591,
+        "wall_seconds": 16.348097088
+      },
+      "wav_bytes": 55485932,
+      "wav_header": {
+        "channels": 2,
+        "compression": "NONE",
+        "frames": 9247648,
+        "sample_rate": 48000,
+        "sample_width_bytes": 3
+      },
+      "wav_sha256": "d9f1bece068e0ff4e51a67e87dedb3a5eb5e7ad5b830ada0f0484cb269c37254"
+    },
+    {
+      "cumulative_channel_frames_in_request_order": 73405184,
+      "manifest_end_frame": 9151648,
+      "manifest_output_frames": 9151648,
+      "manifest_start_frame": 0,
+      "node_id": "bass_lpf",
+      "request_index": 4,
+      "runtime_channel_frames": 18303296,
+      "runtime_channels": 2,
+      "runtime_frames": 9151648,
+      "stem_id": "bass",
+      "timing": {
+        "peak_rss_kib": 494696,
+        "system_cpu_seconds": 0.5261589999999999,
+        "user_cpu_seconds": 15.687844,
+        "wall_seconds": 16.297247778
+      },
+      "wav_bytes": 54909932,
+      "wav_header": {
+        "channels": 2,
+        "compression": "NONE",
+        "frames": 9151648,
+        "sample_rate": 48000,
+        "sample_width_bytes": 3
+      },
+      "wav_sha256": "fe3185c1c71866cf531a3f1f7d3936245cd6924d15fc851c404a23ea6055277f"
+    },
+    {
+      "cumulative_channel_frames_in_request_order": 91708480,
+      "manifest_end_frame": 9151648,
+      "manifest_output_frames": 9151648,
+      "manifest_start_frame": 0,
+      "node_id": "perc_delay",
+      "request_index": 5,
+      "runtime_channel_frames": 18303296,
+      "runtime_channels": 2,
+      "runtime_frames": 9151648,
+      "stem_id": "perc",
+      "timing": {
+        "peak_rss_kib": 565952,
+        "system_cpu_seconds": 0.693187,
+        "user_cpu_seconds": 16.461408,
+        "wall_seconds": 17.239576615
+      },
+      "wav_bytes": 54909932,
+      "wav_header": {
+        "channels": 2,
+        "compression": "NONE",
+        "frames": 9151648,
+        "sample_rate": 48000,
+        "sample_width_bytes": 3
+      },
+      "wav_sha256": "879385e17cf8ccd4503737ade89f9b8e42d432a98c03b31ed5be364020716140"
+    },
+    {
+      "cumulative_channel_frames_in_request_order": 110443776,
+      "manifest_end_frame": 9367648,
+      "manifest_output_frames": 9367648,
+      "manifest_start_frame": 0,
+      "node_id": "master_limiter",
+      "request_index": 6,
+      "runtime_channel_frames": 18735296,
+      "runtime_channels": 2,
+      "runtime_frames": 9367648,
+      "stem_id": "final_master",
+      "timing": {
+        "peak_rss_kib": 852744,
+        "system_cpu_seconds": 1.18714,
+        "user_cpu_seconds": 20.922106,
+        "wall_seconds": 22.221864436
+      },
+      "wav_bytes": 56205932,
+      "wav_header": {
+        "channels": 2,
+        "compression": "NONE",
+        "frames": 9367648,
+        "sample_rate": 48000,
+        "sample_width_bytes": 3
+      },
+      "wav_sha256": "77f6cd71f805d59f0ee1196f56365a8fa682790f8c2040e220e1eb5b6a9a20e4"
+    }
+  ],
+  "source_commit": "451dfe6c0b7888df5f4cd1dd73aab80a8749c313",
+  "successful_groups": [
+    {
+      "directory_file_bytes_including_manifest": 165309614,
+      "label": "group-1",
+      "manifest_stem_count": 3,
+      "reported_total_artifact_bytes": 165309614,
+      "roots": [
+        {
+          "channels": 2,
+          "end_frame": 9151648,
+          "frames": 9151648,
+          "id": "epiano",
+          "matches_single_root": {
+            "manifest_timeline_equal": true,
+            "wav_bytes_equal": true,
+            "wav_header_equal": true,
+            "wav_sha256_equal": true
+          },
+          "output_frames": 9151648,
+          "start_frame": 0,
+          "wav_bytes": 54909932,
+          "wav_sha256": "fa756e16b001fecb5af8d4854c612f2d28c454f76dd594fa9a6b47485eb33a79"
+        },
+        {
+          "channels": 2,
+          "end_frame": 9151648,
+          "frames": 9151648,
+          "id": "pad",
+          "matches_single_root": {
+            "manifest_timeline_equal": true,
+            "wav_bytes_equal": true,
+            "wav_header_equal": true,
+            "wav_sha256_equal": true
+          },
+          "output_frames": 9151648,
+          "start_frame": 0,
+          "wav_bytes": 54909932,
+          "wav_sha256": "d02d3cc3411d4c3c44b318d8be30a62c893fe0d38a1db80404cb00ca2ded3936"
+        },
+        {
+          "channels": 2,
+          "end_frame": 9247648,
+          "frames": 9247648,
+          "id": "bell",
+          "matches_single_root": {
+            "manifest_timeline_equal": true,
+            "wav_bytes_equal": true,
+            "wav_header_equal": true,
+            "wav_sha256_equal": true
+          },
+          "output_frames": 9247648,
+          "start_frame": 0,
+          "wav_bytes": 55485932,
+          "wav_sha256": "d9f1bece068e0ff4e51a67e87dedb3a5eb5e7ad5b830ada0f0484cb269c37254"
+        }
+      ],
+      "selected_root_channel_frames": 55101888,
+      "selected_root_channel_frames_limit": 64000000,
+      "stem_ids": [
+        "epiano",
+        "pad",
+        "bell"
+      ],
+      "timing": {
+        "peak_rss_kib": 754372,
+        "system_cpu_seconds": 1.094703,
+        "user_cpu_seconds": 18.073892,
+        "wall_seconds": 19.277895406
+      },
+      "wav_bytes_only": 165305796
+    },
+    {
+      "directory_file_bytes_including_manifest": 166029632,
+      "label": "group-2",
+      "manifest_stem_count": 3,
+      "reported_total_artifact_bytes": 166029632,
+      "roots": [
+        {
+          "channels": 2,
+          "end_frame": 9151648,
+          "frames": 9151648,
+          "id": "bass",
+          "matches_single_root": {
+            "manifest_timeline_equal": true,
+            "wav_bytes_equal": true,
+            "wav_header_equal": true,
+            "wav_sha256_equal": true
+          },
+          "output_frames": 9151648,
+          "start_frame": 0,
+          "wav_bytes": 54909932,
+          "wav_sha256": "fe3185c1c71866cf531a3f1f7d3936245cd6924d15fc851c404a23ea6055277f"
+        },
+        {
+          "channels": 2,
+          "end_frame": 9151648,
+          "frames": 9151648,
+          "id": "perc",
+          "matches_single_root": {
+            "manifest_timeline_equal": true,
+            "wav_bytes_equal": true,
+            "wav_header_equal": true,
+            "wav_sha256_equal": true
+          },
+          "output_frames": 9151648,
+          "start_frame": 0,
+          "wav_bytes": 54909932,
+          "wav_sha256": "879385e17cf8ccd4503737ade89f9b8e42d432a98c03b31ed5be364020716140"
+        },
+        {
+          "channels": 2,
+          "end_frame": 9367648,
+          "frames": 9367648,
+          "id": "final_master",
+          "matches_single_root": {
+            "manifest_timeline_equal": true,
+            "wav_bytes_equal": true,
+            "wav_header_equal": true,
+            "wav_sha256_equal": true
+          },
+          "output_frames": 9367648,
+          "start_frame": 0,
+          "wav_bytes": 56205932,
+          "wav_sha256": "77f6cd71f805d59f0ee1196f56365a8fa682790f8c2040e220e1eb5b6a9a20e4"
+        }
+      ],
+      "selected_root_channel_frames": 55341888,
+      "selected_root_channel_frames_limit": 64000000,
+      "stem_ids": [
+        "bass",
+        "perc",
+        "final_master"
+      ],
+      "timing": {
+        "peak_rss_kib": 1577984,
+        "system_cpu_seconds": 1.261191,
+        "user_cpu_seconds": 23.299256,
+        "wall_seconds": 24.688746606
+      },
+      "wav_bytes_only": 166025796
+    }
+  ],
+  "task": "AI7b split multi-root Stem measurement",
+  "two_group_total_directory_bytes": 331339246,
+  "two_group_total_wall_seconds": 43.966642011999994,
+  "two_group_total_wav_bytes": 331331592
+}
