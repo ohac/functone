@@ -529,8 +529,8 @@ Preview boundary as documented by the CLI.
 | AI6b | Usability & Workflow Improvements | M–L | Complete |
 | AI6c.1 | Public Install Path Verification | S–M | Complete |
 | AI6c.2 | Distribution Artifact & CI | M–L | Complete |
-| AI6c.3 | Release Candidate Decision & Publication | M | Publication approved; tagged, Release blocked on GitHub API authentication |
-| AI6c | Distribution & Discovery | M–L | In progress |
+| AI6c.3 | Release Candidate Decision & Publication | M | Complete / Published |
+| AI6c | Distribution & Discovery | M–L | Complete |
 | AI6d | Agent Integration & Artifact Delivery | M–L | Not started |
 | AI6e | Independent Acceptance Trial | M | Not started |
 | AI6f | Final Review & Next Roadmap | S–M | Not started |
@@ -584,13 +584,11 @@ AI6c.1 added no Release artifact or CI; its source-install result is in
 [`AI6C1_COMPLETION.md`](AI6C1_COMPLETION.md). AI6c.2 added public canonical
 WAV/Stem checks and a tested static x86_64 Linux CI artifact; the exact
 artifact passed on Ubuntu 22.04 and NixOS 27.05. It did not publish a tag or
-Release. See [`AI6C2_COMPLETION.md`](AI6C2_COMPLETION.md). AI6c.3 prepared the
-v0.1.0 candidate, obtained publication approval, and pushed its annotated tag.
-GitHub Release creation and asset upload remain blocked because no authenticated
-GitHub API session was available. The exact commit, artifact, checksums, and
-verification evidence are in [`AI6C3_COMPLETION.md`](AI6C3_COMPLETION.md).
-AI6d–AI6f have not started;
-AI6 remains in progress. The operator kit is not
+Release. See [`AI6C2_COMPLETION.md`](AI6C2_COMPLETION.md). AI6c.3 published
+Functone 0.1.0 for Linux x86_64 musl and verified the public archive download
+and checksum. Its release record is in
+[`AI6C3_COMPLETION.md`](AI6C3_COMPLETION.md). AI6c is complete; AI6d–AI6f have
+not started, and AI6 remains in progress. The operator kit is not
 provided to a first-time authoring AI before its initial task. The records are in
 [`AI6B4A_COMPLETION.md`](AI6B4A_COMPLETION.md),
 [`AI6B4B_COMPLETION.md`](AI6B4B_COMPLETION.md),

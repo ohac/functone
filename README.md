@@ -34,7 +34,7 @@ AI5b.2's uncached input-hash elimination and before/after benchmark are
 recorded in [AI5B2_COMPLETION.md](docs/AI5B2_COMPLETION.md), with raw results
 under [benchmarks/ai5b2](benchmarks/ai5b2/README.md).
 
-License intent: MIT. Copyright holder/year must be confirmed before public release.
+License: MIT. Copyright (c) 2026 OHASHI Hideya.
 
 ## Use Functone
 
@@ -47,9 +47,16 @@ nix run github:ohac/functone -- capabilities --json
 nix run github:ohac/functone -- examples list --json
 ```
 
-This builds the current repository source through Nix; it is not a published
-GitHub Release binary. Flake evaluation may fetch the pinned Nix inputs on the
-first run. To build the package and keep the executable locally:
+The first Linux x86_64 musl CLI release is available as
+[Functone 0.1.0 on GitHub Releases](https://github.com/ohac/functone/releases/tag/v0.1.0).
+Download the archive and matching SHA-256 sidecar, then follow the
+[binary installation and first-render guide](docs/LINUX_BINARY_INSTALL.md).
+The binary archive has been tested on Ubuntu 22.04 x86_64 and NixOS 27.05
+x86_64; other distributions, kernels, and CPUs are not covered by those tests.
+
+These Nix commands build the current repository source. Flake evaluation may
+fetch the pinned Nix inputs on the first run. To build the package and keep
+the executable locally:
 
 ```sh
 nix build github:ohac/functone#functone
@@ -69,8 +76,8 @@ in [AI6C1_COMPLETION.md](docs/AI6C1_COMPLETION.md).
 
 For a local checkout, `nix run . -- --version` runs the flake app. Use
 `nix develop` for Engine development and checks; a song repository only needs
-the `functone` executable. There is no published binary-release channel yet.
-See [AI Quickstart](docs/AI_QUICKSTART.md) for the first Project and Render.
+the `functone` executable. See [AI Quickstart](docs/AI_QUICKSTART.md) for the
+first Project and Render.
 
 ## Development (M5.1 policy)
 
