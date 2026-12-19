@@ -10,7 +10,7 @@ use functone_core::SampleRate;
 use functone_project::JsonLimits;
 use functone_seq::{
     Rational,
-    midi::{MidiNote, MidiSong, import_smf},
+    midi::{MidiImport, MidiNote, MidiNoteImportInfo, import_smf_with_programs},
 };
 
 use crate::{ResourceLimits, resource_limits::ResourceProfile, validate_selected_project};
@@ -21,6 +21,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
     let mut sample_rate = 48_000u32;
     let mut profile = ResourceProfile::Standard;
     let mut json = false;
+    let mut use_gm_programs = false;
     let mut seen = std::collections::BTreeSet::new();
     let mut index = 2;
     while index < args.len() {
@@ -61,6 +62,13 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
                 }
                 index += 1;
             }
+            "--gm" => {
+                if use_gm_programs {
+                    return Err("--gm may be specified once".into());
+                }
+                use_gm_programs = true;
+                index += 1;
+            }
             option if option.starts_with('-') => {
                 return Err(format!("unknown project import-midi option `{option}`"));
             }
@@ -97,9 +105,9 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
         ));
     }
     let rate = SampleRate::new(sample_rate).ok_or("--sample-rate must be positive")?;
-    let song =
-        import_smf(&bytes, rate).map_err(|error| format!("MIDI import failed: {error:?}"))?;
-    let project = project_json(&song, sample_rate)?;
+    let imported = import_smf_with_programs(&bytes, rate)
+        .map_err(|error| format!("MIDI import failed: {error:?}"))?;
+    let project = project_json(&imported, sample_rate, use_gm_programs)?;
     if project.len() > max_bytes {
         return Err(format!(
             "generated Project exceeds the {max_bytes}-byte Project input limit"
@@ -122,31 +130,117 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
     })?;
 
     crate::output::write_atomic_new(&output, project.as_bytes())?;
-    for diagnostic in &song.diagnostics {
-        eprintln!(
-            "warning: MIDI track {} tick {}: {:?} was not imported; the part uses the default GM piano",
-            diagnostic.track, diagnostic.tick, diagnostic.kind
-        );
+    for diagnostic in &imported.song.diagnostics {
+        if use_gm_programs
+            && matches!(
+                diagnostic.kind,
+                functone_seq::midi::MidiDiagnosticKind::ProgramChange
+                    | functone_seq::midi::MidiDiagnosticKind::ControlChange
+            )
+        {
+            continue;
+        }
+        if use_gm_programs {
+            eprintln!(
+                "warning: MIDI track {} tick {}: {:?} was not applied",
+                diagnostic.track, diagnostic.tick, diagnostic.kind
+            );
+        } else {
+            eprintln!(
+                "warning: MIDI track {} tick {}: {:?} was not imported; the part uses the default GM piano",
+                diagnostic.track, diagnostic.tick, diagnostic.kind
+            );
+        }
+    }
+    if use_gm_programs {
+        for event in &imported.control_changes {
+            let label = match event.controller {
+                0 | 32 => "Bank Select",
+                64 => "Sustain Pedal",
+                _ => "Control Change",
+            };
+            eprintln!(
+                "warning: MIDI track {} tick {}: {label} controller {} on channel {} (value {}) was not applied",
+                event.track, event.tick, event.controller, event.channel, event.value
+            );
+        }
+        for change in imported
+            .program_changes
+            .iter()
+            .filter(|change| change.channel == 9)
+        {
+            eprintln!(
+                "warning: MIDI track {} tick {}: Program Change on Channel 10 does not select a drum kit; GM percussion note numbers are used",
+                change.track, change.tick
+            );
+        }
+        if imported
+            .midi_port_events
+            .iter()
+            .any(|event| event.port != 0)
+        {
+            eprintln!(
+                "warning: MIDI Port metadata is unsupported; import assumes a single MIDI Port"
+            );
+        }
     }
     if json {
-        println!("{}", summary_json(&song, &output, sample_rate));
+        println!(
+            "{}",
+            summary_json(&imported, &output, sample_rate, use_gm_programs)?
+        );
     } else {
-        let note_count = song
+        let note_count = imported
+            .song
             .tracks
             .iter()
             .map(|track| track.notes.len())
             .sum::<usize>();
+        let mapping = if use_gm_programs {
+            "GM Program mapping enabled"
+        } else {
+            "GM piano defaults"
+        };
         println!(
-            "Imported {} MIDI note(s) in {} track/channel part(s) to {} ({} Hz, GM piano defaults).",
+            "Imported {} MIDI note(s) in {} part(s) to {} ({} Hz, {mapping}).",
             note_count,
-            part_count(&song),
+            part_count(&imported, use_gm_programs),
             output.display(),
             sample_rate
         );
-        if !song.diagnostics.is_empty() {
+        let base_unsupported_count = imported
+            .song
+            .diagnostics
+            .iter()
+            .filter(|diagnostic| {
+                !(use_gm_programs
+                    && matches!(
+                        diagnostic.kind,
+                        functone_seq::midi::MidiDiagnosticKind::ProgramChange
+                            | functone_seq::midi::MidiDiagnosticKind::ControlChange
+                    ))
+            })
+            .count();
+        let unsupported_count = if use_gm_programs {
+            base_unsupported_count
+                + imported.control_changes.len()
+                + imported
+                    .midi_port_events
+                    .iter()
+                    .filter(|event| event.port != 0)
+                    .count()
+                + imported
+                    .program_changes
+                    .iter()
+                    .filter(|change| change.channel == 9)
+                    .count()
+        } else {
+            base_unsupported_count
+        };
+        if unsupported_count > 0 {
             println!(
                 "{} unsupported MIDI event(s) were reported to stderr and omitted.",
-                song.diagnostics.len()
+                unsupported_count
             );
         }
     }
@@ -154,7 +248,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
 }
 
 pub(crate) fn usage() -> &'static str {
-    "Convert a Standard MIDI File into a validated Early CLI Project v1.\nUsage: functone project import-midi INPUT.mid [-o PROJECT.json] [--sample-rate HZ] [--profile standard|large|native_authoring] [--json]\nSupports SMF Format 0/1 with PPQ timing. Each non-empty track/channel pair becomes a Sequence Renderer; all parts start with GM Acoustic Grand Piano and may be changed in the generated JSON. Program Change, Control Change, Pitch Bend, pressure, and SysEx are reported and omitted. Existing output files are never overwritten."
+    "Convert a Standard MIDI File into a validated Early CLI Project v1.\nUsage: functone project import-midi INPUT.mid [-o PROJECT.json] [--gm] [--sample-rate HZ] [--profile standard|large|native_authoring] [--json]\nSupports SMF Format 0/1 with PPQ timing. Each non-empty track/channel/GM Program part becomes a Sequence Renderer. Without --gm, the MP6a behavior is retained and all parts use GM Acoustic Grand Piano. With --gm, Program Change is applied at each Note On (default MIDI Program 0); MIDI Program 0..127 maps to Functone GM Program 1..128. Channel 10 uses GM percussion note numbers 35..81. Bank Select, Control Change, Pitch Bend, pressure, SysEx and unsupported MIDI Port routing are not applied and are diagnosed. Existing output files are never overwritten."
 }
 
 fn same_path(input: &Path, output: &Path) -> bool {
@@ -175,37 +269,89 @@ fn limits_for(profile: ResourceProfile) -> ResourceLimits {
     }
 }
 
-fn part_count(song: &MidiSong) -> usize {
-    let mut parts = BTreeMap::<(usize, u8), ()>::new();
-    for track in &song.tracks {
-        for note in &track.notes {
-            parts.insert((note.track, note.channel), ());
-        }
-    }
-    parts.len()
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+struct PartKey {
+    track: usize,
+    channel: u8,
+    /// None denotes the fixed GM Percussion voice on MIDI Channel 10.
+    program: Option<u8>,
 }
 
-fn project_json(song: &MidiSong, sample_rate: u32) -> Result<String, String> {
-    let mut parts = BTreeMap::<(usize, u8), Vec<&MidiNote>>::new();
-    for track in &song.tracks {
-        for note in &track.notes {
-            parts
-                .entry((note.track, note.channel))
-                .or_default()
-                .push(note);
+type PartNotes<'a> = BTreeMap<PartKey, Vec<(&'a MidiNote, MidiNoteImportInfo)>>;
+
+fn collect_parts(imported: &MidiImport, use_gm_programs: bool) -> Result<PartNotes<'_>, String> {
+    let mut parts = BTreeMap::<PartKey, Vec<(&MidiNote, MidiNoteImportInfo)>>::new();
+    for (track_index, track) in imported.song.tracks.iter().enumerate() {
+        let note_info = imported
+            .note_info
+            .get(track_index)
+            .ok_or("MIDI importer returned inconsistent Note metadata")?;
+        if note_info.len() != track.notes.len() {
+            return Err("MIDI importer returned inconsistent Note metadata".into());
         }
-    }
-    if parts.is_empty() {
-        return Err("MIDI contains no paired Note On/Note Off events".into());
+        for (note, info) in track.notes.iter().zip(note_info.iter().copied()) {
+            let percussion = use_gm_programs && note.channel == 9;
+            if percussion && !(35..=81).contains(&note.note_number) {
+                return Err(format!(
+                    "MIDI percussion note {} at track {} tick {} is outside the supported GM range 35..=81; no Project was written",
+                    note.note_number, note.track, info.start_tick
+                ));
+            }
+            let program = if percussion {
+                None
+            } else if use_gm_programs {
+                Some(info.program_number)
+            } else {
+                // Preserve MP6a's generated Project exactly when --gm is absent.
+                Some(0)
+            };
+            parts
+                .entry(PartKey {
+                    track: note.track,
+                    channel: note.channel,
+                    program,
+                })
+                .or_default()
+                .push((note, info));
+        }
     }
     if parts.len() + 1 > 256 {
         return Err("MIDI requires more than the Early CLI 256-node Graph limit".into());
     }
+    Ok(parts)
+}
 
+fn part_count(imported: &MidiImport, use_gm_programs: bool) -> usize {
+    collect_parts(imported, use_gm_programs).map_or(0, |parts| parts.len())
+}
+
+fn part_id(key: PartKey, use_gm_programs: bool) -> String {
+    let base = format!("track_{}_channel_{}", key.track, key.channel);
+    match (use_gm_programs, key.program) {
+        (true, Some(program)) => format!("{base}_program_{}", u16::from(program) + 1),
+        _ => base,
+    }
+}
+
+fn project_json(
+    imported: &MidiImport,
+    sample_rate: u32,
+    use_gm_programs: bool,
+) -> Result<String, String> {
+    let song = &imported.song;
+    let parts = collect_parts(imported, use_gm_programs)?;
+    if parts.is_empty() {
+        return Err("MIDI contains no paired Note On/Note Off events".into());
+    }
     let mut out = String::new();
+    let description = if use_gm_programs {
+        "Generated deterministically by functone project import-midi --gm. Melodic parts use the MIDI Program active at each Note On; Channel 10 uses GM percussion."
+    } else {
+        "Generated deterministically by functone project import-midi. Edit each part's GM Voice Graph program_number after import."
+    };
     writeln!(
         out,
-        "{{\n  \"format_version\": 1,\n  \"metadata\": {{\"name\": \"Imported MIDI\", \"description\": \"Generated deterministically by functone project import-midi. Edit each part's GM Voice Graph program_number after import.\"}},\n  \"settings\": {{\"sample_rate\": {sample_rate}}},"
+        "{{\n  \"format_version\": 1,\n  \"metadata\": {{\"name\": \"Imported MIDI\", \"description\": \"{description}\"}},\n  \"settings\": {{\"sample_rate\": {sample_rate}}},"
     )
     .unwrap();
     out.push_str(
@@ -231,12 +377,12 @@ fn project_json(song: &MidiSong, sample_rate: u32) -> Result<String, String> {
     }
     out.push_str("]}},\n  \"sequences\": {\n");
 
-    for (part_index, ((track_index, channel), notes)) in parts.iter().enumerate() {
+    for (part_index, (key, notes)) in parts.iter().enumerate() {
         if part_index > 0 {
             out.push_str(",\n");
         }
-        let sequence_id = part_id(*track_index, *channel);
-        let end = notes.iter().try_fold(Rational::zero(), |end, note| {
+        let sequence_id = part_id(*key, use_gm_programs);
+        let end = notes.iter().try_fold(Rational::zero(), |end, (note, _)| {
             let note_end = note
                 .event
                 .start()
@@ -252,13 +398,14 @@ fn project_json(song: &MidiSong, sample_rate: u32) -> Result<String, String> {
         .unwrap();
         let mut ordered = notes.clone();
         ordered.sort_by(|left, right| {
-            left.event
+            left.0
+                .event
                 .start()
                 .rational()
-                .cmp(&right.event.start().rational())
-                .then_with(|| left.note_number.cmp(&right.note_number))
+                .cmp(&right.0.event.start().rational())
+                .then_with(|| left.0.note_number.cmp(&right.0.note_number))
         });
-        for (note_index, note) in ordered.iter().enumerate() {
+        for (note_index, (note, _info)) in ordered.iter().enumerate() {
             if note_index > 0 {
                 out.push_str(",\n");
             }
@@ -269,38 +416,53 @@ fn project_json(song: &MidiSong, sample_rate: u32) -> Result<String, String> {
             if !amplitude.is_finite() || !(0.0..=1.0).contains(&amplitude) {
                 return Err("MIDI velocity could not be represented as Project amplitude".into());
             }
+            let pitch = if use_gm_programs && key.channel == 9 {
+                format!(
+                    "{{\"kind\":\"gm_percussion\",\"value\":{}}}",
+                    note.note_number
+                )
+            } else {
+                format!("{{\"kind\":\"degree\",\"value\":\"{}\"}}", note.note_number)
+            };
             writeln!(
                 out,
-                "      {{\"id\":\"note_{note_index}\",\"start\":\"{start}\",\"duration\":\"{duration}\",\"gate\":\"{gate}\",\"pitch\":{{\"kind\":\"degree\",\"value\":\"{}\"}},\"amplitude\":{amplitude}}}",
-                note.note_number
+                "      {{\"id\":\"note_{note_index}\",\"start\":\"{start}\",\"duration\":\"{duration}\",\"gate\":\"{gate}\",\"pitch\":{pitch},\"amplitude\":{amplitude}}}"
             )
             .unwrap();
         }
         out.push_str("    ], \"instances\": []}");
     }
     out.push_str("\n  },\n  \"graphs\": {\n    \"main\": {\"parameters\": {}, \"inputs\": {}, \"nodes\": {\n");
-    for (part_index, (track_index, channel)) in parts.keys().enumerate() {
+    for (part_index, key) in parts.keys().enumerate() {
         if part_index > 0 {
             out.push_str(",\n");
         }
-        let id = part_id(*track_index, *channel);
+        let id = part_id(*key, use_gm_programs);
         let voice_id = format!("voice_{id}");
-        writeln!(
-            out,
-            "      \"{id}\": {{\"kind\":\"sequence_renderer\",\"mode\":\"per_note\",\"sequence\":{{\"kind\":\"literal\",\"value\":\"{id}\"}},\"tuning\":{{\"kind\":\"literal\",\"value\":\"twelve_tet\"}},\"tempo_map\":{{\"kind\":\"literal\",\"value\":\"midi_tempo\"}},\"output_channels\":{{\"kind\":\"literal\",\"value\":1}},\"voice\":{{\"graph\":\"{voice_id}\",\"output\":\"audio\",\"arguments\":{{\"frequency_hz\":{{\"kind\":\"note_field\",\"field\":\"frequency_hz\"}},\"velocity\":{{\"kind\":\"note_field\",\"field\":\"amplitude\"}},\"frames\":{{\"kind\":\"note_field\",\"field\":\"gate_frames\"}}}},\"inputs\":{{}}}}}}"
-        )
-        .unwrap();
+        if use_gm_programs && key.channel == 9 {
+            write!(
+                out,
+                "      \"{id}\": {{\"kind\":\"sequence_renderer\",\"mode\":\"per_note\",\"sequence\":{{\"kind\":\"literal\",\"value\":\"{id}\"}},\"tuning\":{{\"kind\":\"literal\",\"value\":\"twelve_tet\"}},\"tempo_map\":{{\"kind\":\"literal\",\"value\":\"midi_tempo\"}},\"output_channels\":{{\"kind\":\"literal\",\"value\":1}},\"voice\":{{\"graph\":\"{voice_id}\",\"output\":\"audio\",\"arguments\":{{\"note_number\":{{\"kind\":\"note_field\",\"field\":\"gm_percussion_note_number\"}},\"velocity\":{{\"kind\":\"note_field\",\"field\":\"amplitude\"}},\"frames\":{{\"kind\":\"note_field\",\"field\":\"gate_frames\"}}}},\"inputs\":{{}}}}}}"
+            )
+            .unwrap();
+        } else {
+            write!(
+                out,
+                "      \"{id}\": {{\"kind\":\"sequence_renderer\",\"mode\":\"per_note\",\"sequence\":{{\"kind\":\"literal\",\"value\":\"{id}\"}},\"tuning\":{{\"kind\":\"literal\",\"value\":\"twelve_tet\"}},\"tempo_map\":{{\"kind\":\"literal\",\"value\":\"midi_tempo\"}},\"output_channels\":{{\"kind\":\"literal\",\"value\":1}},\"voice\":{{\"graph\":\"{voice_id}\",\"output\":\"audio\",\"arguments\":{{\"frequency_hz\":{{\"kind\":\"note_field\",\"field\":\"frequency_hz\"}},\"velocity\":{{\"kind\":\"note_field\",\"field\":\"amplitude\"}},\"frames\":{{\"kind\":\"note_field\",\"field\":\"gate_frames\"}}}},\"inputs\":{{}}}}}}"
+            )
+            .unwrap();
+        }
+        out.push('\n');
     }
     let part_names = parts
         .keys()
-        .map(|(track, channel)| {
+        .map(|key| {
             format!(
                 "\"kind\":\"node_output\",\"node\":\"{}\",\"port\":\"audio\"",
-                part_id(*track, *channel)
+                part_id(*key, use_gm_programs)
             )
         })
         .collect::<Vec<_>>();
-    let coefficient = 1.0;
     write!(
         out,
         ",\n      \"stereo_mix\": {{\"kind\":\"primitive\",\"op\":\"mix_matrix\",\"parameters\":{{\"matrix\":{{\"kind\":\"literal\",\"value\":[["
@@ -314,7 +476,7 @@ fn project_json(song: &MidiSong, sample_rate: u32) -> Result<String, String> {
             if input > 0 {
                 out.push(',');
             }
-            write!(out, "{coefficient}").unwrap();
+            write!(out, "1").unwrap();
         }
     }
     out.push_str("]]}},\"inputs\":{\"audio\":[");
@@ -325,29 +487,49 @@ fn project_json(song: &MidiSong, sample_rate: u32) -> Result<String, String> {
         write!(out, "{{{reference}}}").unwrap();
     }
     out.push_str("]}}\n    },\n    \"outputs\": {\"audio\": {\"type\": {\"kind\": \"audio\"}, \"source\": {\"kind\": \"node_output\", \"node\": \"stereo_mix\", \"port\": \"audio\"}}}\n    },\n");
-    for (part_index, (track_index, channel)) in parts.keys().enumerate() {
+    for (part_index, key) in parts.keys().enumerate() {
         if part_index > 0 {
             out.push_str(",\n");
         }
-        let voice_id = format!("voice_{}", part_id(*track_index, *channel));
-        write!(
-            out,
-            "    \"{voice_id}\": {{\"parameters\": {{\"frequency_hz\": {{\"type\": {{\"kind\": \"f64\"}}}}, \"velocity\": {{\"type\": {{\"kind\": \"f64\"}}}}, \"frames\": {{\"type\": {{\"kind\": \"frame_count\"}}}}}}, \"inputs\": {{}}, \"nodes\": {{\"tone\": {{\"kind\": \"primitive\", \"op\": \"gm_instrument\", \"parameters\": {{\"program_number\": {{\"kind\": \"literal\", \"value\": 1}}, \"frequency_hz\": {{\"kind\": \"parameter\", \"parameter\": \"frequency_hz\"}}, \"velocity\": {{\"kind\": \"parameter\", \"parameter\": \"velocity\"}}, \"frames\": {{\"kind\": \"parameter\", \"parameter\": \"frames\"}}}}, \"inputs\": {{}}}}}}, \"outputs\": {{\"audio\": {{\"type\": {{\"kind\": \"audio\"}}, \"source\": {{\"kind\": \"node_output\", \"node\": \"tone\", \"port\": \"audio\"}}}}}}}}"
-        )
-        .unwrap();
+        let id = part_id(*key, use_gm_programs);
+        let voice_id = format!("voice_{id}");
+        if use_gm_programs && key.channel == 9 {
+            write!(
+                out,
+                "    \"{voice_id}\": {{\"parameters\": {{\"note_number\": {{\"type\": {{\"kind\": \"u32\"}}}}, \"velocity\": {{\"type\": {{\"kind\": \"f64\"}}}}, \"frames\": {{\"type\": {{\"kind\": \"frame_count\"}}}}}}, \"inputs\": {{}}, \"nodes\": {{\"hit\": {{\"kind\": \"primitive\", \"op\": \"gm_percussion\", \"parameters\": {{\"note_number\": {{\"kind\": \"parameter\", \"parameter\": \"note_number\"}}, \"velocity\": {{\"kind\": \"parameter\", \"parameter\": \"velocity\"}}, \"frames\": {{\"kind\": \"parameter\", \"parameter\": \"frames\"}}}}, \"inputs\": {{}}}}}}, \"outputs\": {{\"audio\": {{\"type\": {{\"kind\": \"audio\"}}, \"source\": {{\"kind\": \"node_output\", \"node\": \"hit\", \"port\": \"audio\"}}}}}}}}"
+            )
+            .unwrap();
+        } else {
+            let gm_program_number = u16::from(key.program.unwrap_or(0)) + 1;
+            write!(
+                out,
+                "    \"{voice_id}\": {{\"parameters\": {{\"frequency_hz\": {{\"type\": {{\"kind\": \"f64\"}}}}, \"velocity\": {{\"type\": {{\"kind\": \"f64\"}}}}, \"frames\": {{\"type\": {{\"kind\": \"frame_count\"}}}}}}, \"inputs\": {{}}, \"nodes\": {{\"tone\": {{\"kind\": \"primitive\", \"op\": \"gm_instrument\", \"parameters\": {{\"program_number\": {{\"kind\": \"literal\", \"value\": {gm_program_number}}}, \"frequency_hz\": {{\"kind\": \"parameter\", \"parameter\": \"frequency_hz\"}}, \"velocity\": {{\"kind\": \"parameter\", \"parameter\": \"velocity\"}}, \"frames\": {{\"kind\": \"parameter\", \"parameter\": \"frames\"}}}}, \"inputs\": {{}}}}}}, \"outputs\": {{\"audio\": {{\"type\": {{\"kind\": \"audio\"}}, \"source\": {{\"kind\": \"node_output\", \"node\": \"tone\", \"port\": \"audio\"}}}}}}}}"
+            )
+            .unwrap();
+        }
     }
     out.push_str("\n  }\n}\n");
     Ok(out)
 }
 
-fn part_id(track: usize, channel: u8) -> String {
-    format!("track_{track}_channel_{channel}")
-}
-
-fn summary_json(song: &MidiSong, output: &Path, sample_rate: u32) -> String {
+fn summary_json(
+    imported: &MidiImport,
+    output: &Path,
+    sample_rate: u32,
+    use_gm_programs: bool,
+) -> Result<String, String> {
+    let song = &imported.song;
+    let parts = collect_parts(imported, use_gm_programs)?;
     let mut diagnostics = String::new();
-    for (index, diagnostic) in song.diagnostics.iter().enumerate() {
-        if index > 0 {
+    for diagnostic in song.diagnostics.iter().filter(|diagnostic| {
+        !(use_gm_programs
+            && matches!(
+                diagnostic.kind,
+                functone_seq::midi::MidiDiagnosticKind::ProgramChange
+                    | functone_seq::midi::MidiDiagnosticKind::ControlChange
+            ))
+    }) {
+        if !diagnostics.is_empty() {
             diagnostics.push(',');
         }
         write!(
@@ -357,17 +539,96 @@ fn summary_json(song: &MidiSong, output: &Path, sample_rate: u32) -> String {
         )
         .unwrap();
     }
-    format!(
-        "{{\"format_version\":1,\"output\":{},\"sample_rate\":{},\"parts\":{},\"notes\":{},\"diagnostics\":[{}]}}",
+    if use_gm_programs {
+        for event in &imported.control_changes {
+            if !diagnostics.is_empty() {
+                diagnostics.push(',');
+            }
+            let kind = match event.controller {
+                0 | 32 => "BankSelectUnsupported",
+                64 => "SustainPedalUnsupported",
+                _ => "ControlChangeUnsupported",
+            };
+            write!(
+                diagnostics,
+                "{{\"track\":{},\"tick\":{},\"kind\":\"{kind}\",\"channel\":{},\"controller\":{},\"value\":{}}}",
+                event.track, event.tick, event.channel, event.controller, event.value
+            )
+            .unwrap();
+        }
+        for event in imported
+            .midi_port_events
+            .iter()
+            .filter(|event| event.port != 0)
+        {
+            if !diagnostics.is_empty() {
+                diagnostics.push(',');
+            }
+            write!(
+                diagnostics,
+                "{{\"track\":{},\"tick\":{},\"kind\":\"MidiPortUnsupported\",\"port\":{}}}",
+                event.track, event.tick, event.port
+            )
+            .unwrap();
+        }
+        for change in imported
+            .program_changes
+            .iter()
+            .filter(|change| change.channel == 9)
+        {
+            if !diagnostics.is_empty() {
+                diagnostics.push(',');
+            }
+            write!(
+                diagnostics,
+                "{{\"track\":{},\"tick\":{},\"kind\":\"ProgramChangeIgnoredOnChannel10\"}}",
+                change.track, change.tick
+            )
+            .unwrap();
+        }
+    }
+    let mut assignments = String::new();
+    let mut note_count = 0usize;
+    for (index, (key, notes)) in parts.iter().enumerate() {
+        if index > 0 {
+            assignments.push(',');
+        }
+        note_count += notes.len();
+        let id = part_id(*key, use_gm_programs);
+        if let Some(program) = key.program {
+            write!(
+                assignments,
+                "{{\"id\":{},\"track\":{},\"channel\":{},\"kind\":\"gm_instrument\",\"midi_program_number\":{},\"gm_program_number\":{},\"notes\":{}}}",
+                json_string(&id),
+                key.track,
+                key.channel,
+                program,
+                u16::from(program) + 1,
+                notes.len()
+            )
+            .unwrap();
+        } else {
+            write!(
+                assignments,
+                "{{\"id\":{},\"track\":{},\"channel\":{},\"kind\":\"gm_percussion\",\"note_range\":\"35..=81\",\"notes\":{}}}",
+                json_string(&id),
+                key.track,
+                key.channel,
+                notes.len()
+            )
+            .unwrap();
+        }
+    }
+    Ok(format!(
+        "{{\"format_version\":1,\"output\":{},\"sample_rate\":{},\"parts\":{},\"notes\":{},\"gm_mapping_enabled\":{},\"part_assignments\":[{}],\"diagnostics\":[{}]}}",
         json_string(&output.to_string_lossy()),
         sample_rate,
-        part_count(song),
-        song.tracks
-            .iter()
-            .map(|track| track.notes.len())
-            .sum::<usize>(),
+        parts.len(),
+        note_count,
+        use_gm_programs,
+        assignments,
         diagnostics
-    )
+    ))
 }
 
 fn json_string(value: &str) -> String {
@@ -390,77 +651,22 @@ fn json_string(value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use functone_seq::midi::MidiDiagnosticKind;
-    use functone_seq::{BeatDuration, BeatPosition, Bpm, Rational, TempoChange, TempoMap};
 
     #[test]
     fn project_json_groups_track_channels_and_preserves_rational_notes_and_tempo() {
         let sample_rate = SampleRate::new(48_000).unwrap();
-        let tempo = TempoMap::new(
+        let imported = import_smf_with_programs(
+            include_bytes!("../../../examples/midi/format1_tempo_channels.mid"),
             sample_rate,
-            Bpm::new(Rational::new(120, 1).unwrap()).unwrap(),
-            vec![TempoChange {
-                at: BeatPosition::new(Rational::new(4, 1).unwrap()),
-                bpm: Bpm::new(Rational::new(90, 1).unwrap()).unwrap(),
-            }],
         )
         .unwrap();
-        let note = |start, duration, amplitude| {
-            functone_seq::NoteEvent::new(
-                BeatPosition::new(Rational::new(start, 2).unwrap()),
-                BeatDuration::new(Rational::new(duration, 2).unwrap()).unwrap(),
-                BeatDuration::new(Rational::new(duration, 2).unwrap()).unwrap(),
-                functone_seq::Pitch::Hertz(440.0),
-                amplitude,
-            )
-            .unwrap()
-        };
-        let song = MidiSong {
-            ppq: 480,
-            tracks: vec![
-                functone_seq::midi::MidiTrack {
-                    name: None,
-                    notes: vec![
-                        MidiNote {
-                            event: note(0, 1, 100.0 / 127.0),
-                            track: 0,
-                            channel: 0,
-                            note_number: 60,
-                            velocity: 100,
-                            note_off_velocity: 0,
-                        },
-                        MidiNote {
-                            event: note(0, 1, 90.0 / 127.0),
-                            track: 0,
-                            channel: 1,
-                            note_number: 64,
-                            velocity: 90,
-                            note_off_velocity: 0,
-                        },
-                    ],
-                },
-                functone_seq::midi::MidiTrack {
-                    name: None,
-                    notes: vec![MidiNote {
-                        event: note(2, 2, 80.0 / 127.0),
-                        track: 1,
-                        channel: 0,
-                        note_number: 67,
-                        velocity: 80,
-                        note_off_velocity: 0,
-                    }],
-                },
-            ],
-            tempo,
-            diagnostics: Vec::new(),
-        };
-        let generated = project_json(&song, 48_000).unwrap();
-        assert_eq!(generated, project_json(&song, 48_000).unwrap());
-        assert!(generated.contains("\"at\":\"4/1\",\"bpm\":\"90/1\""));
-        assert!(generated.contains("track_0_channel_0"));
-        assert!(generated.contains("track_0_channel_1"));
+        let generated = project_json(&imported, 48_000, false).unwrap();
+        assert_eq!(generated, project_json(&imported, 48_000, false).unwrap());
+        assert!(generated.contains("\"at\":\"1/1\",\"bpm\":\"150/1\""));
         assert!(generated.contains("track_1_channel_0"));
+        assert!(generated.contains("track_2_channel_1"));
         assert!(generated.contains("\"value\":\"60\""));
+        assert!(generated.contains("\"program_number\": {\"kind\": \"literal\", \"value\": 1}"));
         crate::validate_selected_project(
             generated.as_bytes(),
             "generated-midi.json",
@@ -473,23 +679,15 @@ mod tests {
 
     #[test]
     fn json_summary_escapes_paths_and_reports_existing_midi_diagnostics() {
-        let song = MidiSong {
-            ppq: 480,
-            tracks: Vec::new(),
-            tempo: TempoMap::new(
-                SampleRate::new(48_000).unwrap(),
-                Bpm::new(Rational::new(120, 1).unwrap()).unwrap(),
-                Vec::new(),
-            )
-            .unwrap(),
-            diagnostics: vec![functone_seq::midi::MidiDiagnostic {
-                track: 1,
-                tick: 120,
-                kind: MidiDiagnosticKind::ProgramChange,
-            }],
-        };
-        let summary = summary_json(&song, Path::new("song \"one\".json"), 48_000);
+        let imported = import_smf_with_programs(
+            include_bytes!("../../../examples/midi/format1_tempo_channels.mid"),
+            SampleRate::new(48_000).unwrap(),
+        )
+        .unwrap();
+        let summary =
+            summary_json(&imported, Path::new("song \"one\".json"), 48_000, false).unwrap();
         assert!(summary.contains("song \\\"one\\\".json"));
         assert!(summary.contains("ProgramChange"));
+        assert!(summary.contains("\"part_assignments\""));
     }
 }

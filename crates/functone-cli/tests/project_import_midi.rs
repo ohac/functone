@@ -1,3 +1,4 @@
+use sha2::Digest;
 use std::{
     fs,
     path::PathBuf,
@@ -6,6 +7,7 @@ use std::{
 };
 
 const FORMAT1: &[u8] = include_bytes!("../../../examples/midi/format1_tempo_channels.mid");
+const FORMAT1_GM: &[u8] = include_bytes!("../../../examples/midi/program_mapping_and_drums.mid");
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 
 fn dir() -> PathBuf {
@@ -55,6 +57,58 @@ fn format0() -> Vec<u8> {
     bytes
 }
 
+fn midi_event(delta: u32, message: &[u8], track: &mut Vec<u8>) {
+    track.extend(varlen(delta));
+    track.extend_from_slice(message);
+}
+
+fn midi_track(events: Vec<u8>, bytes: &mut Vec<u8>) {
+    bytes.extend(b"MTrk");
+    bytes.extend((events.len() as u32).to_be_bytes());
+    bytes.extend(events);
+}
+
+fn gm_format1(drum_note: u8) -> Vec<u8> {
+    let mut bytes = b"MThd".to_vec();
+    bytes.extend(6u32.to_be_bytes());
+    bytes.extend(1u16.to_be_bytes());
+    bytes.extend(3u16.to_be_bytes());
+    bytes.extend(480u16.to_be_bytes());
+
+    let mut melody = Vec::new();
+    midi_event(0, &[0xc0, 0], &mut melody); // MIDI Program 0 -> GM 1
+    midi_event(0, &[0x90, 60, 100], &mut melody);
+    midi_event(240, &[0x80, 60, 0], &mut melody);
+    midi_event(0, &[0x90, 62, 90], &mut melody); // sees track 1 Program 29
+    midi_event(240, &[0x80, 62, 0], &mut melody);
+    midi_event(0, &[0xc0, 127], &mut melody); // same-tick ordering, track 0 first
+    midi_event(0, &[0x90, 64, 90], &mut melody); // MIDI Program 127 -> GM 128
+    midi_event(240, &[0x80, 64, 0], &mut melody);
+    midi_event(0, &[0x90, 67, 90], &mut melody); // held across track 1's Program 0
+    midi_event(240, &[0x80, 67, 0], &mut melody);
+    midi_event(0, &[0xff, 0x2f, 0], &mut melody);
+    midi_track(melody, &mut bytes);
+
+    let mut programs = Vec::new();
+    midi_event(0, &[0xb0, 0, 0], &mut programs); // Bank Select MSB is diagnosed
+    midi_event(0, &[0xb0, 64, 127], &mut programs); // Sustain is diagnosed
+    midi_event(0, &[0xc0, 29], &mut programs);
+    midi_event(240, &[0xc0, 0], &mut programs);
+    midi_event(240, &[0xc0, 0], &mut programs);
+    midi_event(0, &[0xff, 0x2f, 0], &mut programs);
+    midi_track(programs, &mut bytes);
+
+    let mut drums = Vec::new();
+    midi_event(0, &[0xc9, 5], &mut drums); // Program Change does not select a kit
+    midi_event(0, &[0x99, drum_note, 100], &mut drums);
+    midi_event(120, &[0x89, drum_note, 0], &mut drums);
+    midi_event(120, &[0x99, 81, 80], &mut drums);
+    midi_event(120, &[0x89, 81, 0], &mut drums);
+    midi_event(0, &[0xff, 0x2f, 0], &mut drums);
+    midi_track(drums, &mut bytes);
+    bytes
+}
+
 #[test]
 fn format1_import_is_deterministic_validatable_renderable_and_non_overwriting() {
     let cwd = dir();
@@ -84,6 +138,11 @@ fn format1_import_is_deterministic_validatable_renderable_and_non_overwriting() 
     assert!(warnings.contains("PitchBend"), "{warnings}");
 
     let generated = fs::read(cwd.join("first.json")).unwrap();
+    assert_eq!(
+        format!("{:x}", sha2::Sha256::digest(&generated)),
+        "aa86effa2c597cc7cb477fb35b65787a80c247c8b1c073496d06d60fb26d4cc4",
+        "MP6a no-option Project bytes must remain unchanged"
+    );
     let project = String::from_utf8(generated.clone()).unwrap();
     assert!(project.contains("\"base_bpm\": \"120/1\""));
     assert!(project.contains("\"at\":\"1/1\",\"bpm\":\"150/1\""));
@@ -131,6 +190,14 @@ fn format1_import_is_deterministic_validatable_renderable_and_non_overwriting() 
         fs::read(cwd.join("first.wav")).unwrap(),
         fs::read(cwd.join("second.wav")).unwrap()
     );
+    assert_eq!(
+        format!(
+            "{:x}",
+            sha2::Sha256::digest(fs::read(cwd.join("first.wav")).unwrap())
+        ),
+        "aa1b729b3337351aac2242d4ad7facaaa4f46bc865d87d5f14be6a1b40bbd020",
+        "MP6a no-option WAV bytes must remain unchanged"
+    );
 
     let overwrite = cli(
         &cwd,
@@ -167,6 +234,39 @@ fn format0_is_supported_and_malformed_smf_reports_an_error_without_output() {
         String::from_utf8_lossy(&validate.stderr)
     );
 
+    let gm = cli(
+        &cwd,
+        &[
+            "project",
+            "import-midi",
+            "format0.mid",
+            "--gm",
+            "-o",
+            "format0-gm.json",
+            "--json",
+        ],
+    );
+    assert!(
+        gm.status.success(),
+        "{}",
+        String::from_utf8_lossy(&gm.stderr)
+    );
+    let gm_summary = String::from_utf8(gm.stdout).unwrap();
+    assert!(gm_summary.contains("\"gm_mapping_enabled\":true"));
+    assert!(gm_summary.contains("\"midi_program_number\":0,\"gm_program_number\":1"));
+    let validate = cli(&cwd, &["validate", "format0-gm.json"]);
+    assert!(
+        validate.status.success(),
+        "{}",
+        String::from_utf8_lossy(&validate.stderr)
+    );
+    let render = cli(&cwd, &["render", "format0-gm.json", "-o", "format0-gm.wav"]);
+    assert!(
+        render.status.success(),
+        "{}",
+        String::from_utf8_lossy(&render.stderr)
+    );
+
     let mut format2 = format0();
     format2[8..10].copy_from_slice(&2u16.to_be_bytes());
     fs::write(cwd.join("format2.mid"), format2).unwrap();
@@ -191,5 +291,151 @@ fn format0_is_supported_and_malformed_smf_reports_an_error_without_output() {
     assert!(!broken.status.success());
     assert!(String::from_utf8_lossy(&broken.stderr).contains("MIDI import failed"));
     assert!(!cwd.join("broken.json").exists());
+    let _ = fs::remove_dir_all(cwd);
+}
+
+#[test]
+fn gm_option_maps_program_state_and_channel_ten_percussion_deterministically() {
+    let cwd = dir();
+    fs::write(cwd.join("gm.mid"), FORMAT1_GM).unwrap();
+    let imported = cli(
+        &cwd,
+        &[
+            "project",
+            "import-midi",
+            "gm.mid",
+            "--gm",
+            "-o",
+            "gm.json",
+            "--json",
+        ],
+    );
+    assert!(
+        imported.status.success(),
+        "{}",
+        String::from_utf8_lossy(&imported.stderr)
+    );
+    let summary = String::from_utf8(imported.stdout).unwrap();
+    assert!(summary.contains("\"midi_program_number\":0,\"gm_program_number\":1"));
+    assert!(summary.contains("\"midi_program_number\":29,\"gm_program_number\":30"));
+    assert!(summary.contains("\"midi_program_number\":127,\"gm_program_number\":128"));
+    assert!(summary.contains("\"kind\":\"gm_percussion\""));
+    assert!(summary.contains("\"gm_mapping_enabled\":true"));
+    assert!(summary.contains("\"kind\":\"MidiPortUnsupported\",\"port\":1"));
+    assert!(String::from_utf8_lossy(&imported.stderr).contains("single MIDI Port"));
+
+    let project = fs::read(cwd.join("gm.json")).unwrap();
+    let json = String::from_utf8(project.clone()).unwrap();
+    assert!(json.contains("\"track_0_channel_0_program_1\""));
+    assert!(json.contains("\"track_0_channel_0_program_30\""));
+    assert!(json.contains("\"track_0_channel_0_program_128\""));
+    assert!(json.contains("\"kind\":\"gm_percussion\",\"value\":35"));
+    assert!(json.contains("\"kind\":\"gm_percussion\",\"value\":81"));
+    assert!(json.contains("\"field\":\"gm_percussion_note_number\""));
+    let validate = cli(&cwd, &["validate", "gm.json"]);
+    assert!(
+        validate.status.success(),
+        "{}",
+        String::from_utf8_lossy(&validate.stderr)
+    );
+    let first = cli(&cwd, &["render", "gm.json", "-o", "gm.wav"]);
+    assert!(
+        first.status.success(),
+        "{}",
+        String::from_utf8_lossy(&first.stderr)
+    );
+    let first_wav = fs::read(cwd.join("gm.wav")).unwrap();
+
+    let second = cli(
+        &cwd,
+        &[
+            "project",
+            "import-midi",
+            "gm.mid",
+            "--gm",
+            "-o",
+            "gm-again.json",
+        ],
+    );
+    assert!(second.status.success());
+    assert_eq!(project, fs::read(cwd.join("gm-again.json")).unwrap());
+    let second = cli(&cwd, &["render", "gm-again.json", "-o", "gm-again.wav"]);
+    assert!(second.status.success());
+    assert_eq!(first_wav, fs::read(cwd.join("gm-again.wav")).unwrap());
+
+    fs::write(cwd.join("diagnostics.mid"), gm_format1(35)).unwrap();
+    let diagnostics = cli(
+        &cwd,
+        &[
+            "project",
+            "import-midi",
+            "diagnostics.mid",
+            "--gm",
+            "-o",
+            "diagnostics.json",
+            "--json",
+        ],
+    );
+    assert!(diagnostics.status.success());
+    let diagnostics_summary = String::from_utf8(diagnostics.stdout).unwrap();
+    assert!(diagnostics_summary.contains("\"kind\":\"BankSelectUnsupported\""));
+    assert!(diagnostics_summary.contains("\"kind\":\"SustainPedalUnsupported\""));
+    assert!(diagnostics_summary.contains("\"kind\":\"ProgramChangeIgnoredOnChannel10\""));
+    let warnings = String::from_utf8_lossy(&diagnostics.stderr);
+    assert!(warnings.contains("Bank Select"));
+    assert!(warnings.contains("Sustain Pedal"));
+    assert!(warnings.contains("does not select a drum kit"));
+
+    fs::write(cwd.join("controls.mid"), FORMAT1).unwrap();
+    let controls = cli(
+        &cwd,
+        &[
+            "project",
+            "import-midi",
+            "controls.mid",
+            "--gm",
+            "-o",
+            "controls.json",
+            "--json",
+        ],
+    );
+    assert!(controls.status.success());
+    let controls_summary = String::from_utf8(controls.stdout).unwrap();
+    assert!(controls_summary.contains("\"kind\":\"ControlChangeUnsupported\""));
+    assert!(controls_summary.contains("\"kind\":\"PitchBend\""));
+    assert!(
+        controls_summary.contains("track_1_channel_0_program_5"),
+        "{controls_summary}"
+    );
+    assert!(
+        controls_summary.contains("track_2_channel_1_program_1"),
+        "{controls_summary}"
+    );
+    let _ = fs::remove_dir_all(cwd);
+}
+
+#[test]
+fn gm_percussion_out_of_range_is_diagnosed_and_no_project_is_written() {
+    let cwd = dir();
+    for (note, output) in [(34, "too-low.json"), (82, "too-high.json")] {
+        fs::write(cwd.join("bad-drum.mid"), gm_format1(note)).unwrap();
+        let rejected = cli(
+            &cwd,
+            &[
+                "project",
+                "import-midi",
+                "bad-drum.mid",
+                "--gm",
+                "-o",
+                output,
+            ],
+        );
+        assert!(!rejected.status.success());
+        assert!(
+            String::from_utf8_lossy(&rejected.stderr)
+                .contains("outside the supported GM range 35..=81")
+        );
+        assert!(!cwd.join(output).exists());
+    }
     let _ = fs::remove_dir_all(cwd);
 }

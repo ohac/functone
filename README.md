@@ -79,6 +79,8 @@ For a local checkout, `nix run . -- --version` runs the flake app. Use
 the `functone` executable. See [AI Quickstart](docs/AI_QUICKSTART.md) for the
 first Project and Render. To convert a Standard MIDI File into a validated
 Early CLI Project, see the [MIDI import guide](docs/MIDI_IMPORT.md).
+Use the **--gm** option to map MIDI Program Changes and Channel 10 percussion;
+the guide documents the supported ranges and unsupported MIDI events.
 
 ## Development (M5.1 policy)
 

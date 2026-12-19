@@ -14,6 +14,8 @@ use std::collections::VecDeque;
 
 pub const MAX_MIDI_EVENTS: usize = 2_000_000;
 
+type NoteQueues = Vec<Vec<VecDeque<(u64, u8, usize)>>>;
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct MidiNote {
     pub event: NoteEvent,
@@ -53,6 +55,59 @@ pub struct MidiSong {
     pub tracks: Vec<MidiTrack>,
     pub tempo: TempoMap,
     pub diagnostics: Vec<MidiDiagnostic>,
+}
+
+/// A Program Change with the SMF source ordering needed to resolve channel
+/// state across Format 1 tracks. `program_number` is MIDI's zero-based value.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct MidiProgramChange {
+    pub track: usize,
+    pub tick: u64,
+    pub event_index: usize,
+    pub channel: u8,
+    pub program_number: u8,
+}
+
+/// Source location and resolved channel Program for one imported Note. Entries
+/// are aligned with `MidiSong::tracks[track].notes`.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct MidiNoteImportInfo {
+    pub start_tick: u64,
+    pub event_index: usize,
+    pub program_number: u8,
+}
+
+/// Additional event information returned by the opt-in detailed importer.
+/// MIDI Port metadata does not change channel routing; it is exposed so a
+/// caller can diagnose files that violate the single-port import assumption.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct MidiPortEvent {
+    pub track: usize,
+    pub tick: u64,
+    pub event_index: usize,
+    pub port: u8,
+}
+
+/// Controller details exposed by the detailed importer. Legacy
+/// ControlChange diagnostics remain unchanged.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct MidiControlChange {
+    pub track: usize,
+    pub tick: u64,
+    pub event_index: usize,
+    pub channel: u8,
+    pub controller: u8,
+    pub value: u8,
+}
+
+/// Existing parsed song plus Program Change snapshots and MIDI Port metadata.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MidiImport {
+    pub song: MidiSong,
+    pub program_changes: Vec<MidiProgramChange>,
+    pub note_info: Vec<Vec<MidiNoteImportInfo>>,
+    pub midi_port_events: Vec<MidiPortEvent>,
+    pub control_changes: Vec<MidiControlChange>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -137,6 +192,35 @@ pub fn import_smf_with_options(
     sample_rate: SampleRate,
     pitch_map: ImportOptions,
 ) -> Result<MidiSong, MidiError> {
+    import_smf_internal(bytes, sample_rate, pitch_map, false).map(|import| import.song)
+}
+
+/// Decode Format 0/1 PPQ SMF and resolve the channel Program active at each
+/// Note On. Program state is shared across tracks and same-tick events are
+/// ordered by `(tick, track index, event index)`. MIDI's default Program is 0.
+pub fn import_smf_with_programs(
+    bytes: &[u8],
+    sample_rate: SampleRate,
+) -> Result<MidiImport, MidiError> {
+    import_smf_with_programs_and_options(bytes, sample_rate, ImportOptions::default())
+}
+
+/// Detailed variant of [`import_smf_with_options`]. The original importer API
+/// and `MidiSong` data model remain unchanged.
+pub fn import_smf_with_programs_and_options(
+    bytes: &[u8],
+    sample_rate: SampleRate,
+    pitch_map: ImportOptions,
+) -> Result<MidiImport, MidiError> {
+    import_smf_internal(bytes, sample_rate, pitch_map, true)
+}
+
+fn import_smf_internal(
+    bytes: &[u8],
+    sample_rate: SampleRate,
+    pitch_map: ImportOptions,
+    include_program_details: bool,
+) -> Result<MidiImport, MidiError> {
     if !pitch_map.reference_hz.is_finite() || pitch_map.reference_hz <= 0.0 {
         return Err(MidiError::InvalidSequence);
     }
@@ -149,16 +233,25 @@ pub fn import_smf_with_options(
         _ => return Err(MidiError::UnsupportedTiming),
     };
     let mut tempo_events = Vec::<(u64, usize, usize, u32)>::new();
+    let mut program_changes = Vec::<MidiProgramChange>::new();
+    let mut midi_port_events = Vec::<MidiPortEvent>::new();
+    let mut control_changes = Vec::<MidiControlChange>::new();
     let mut tracks = Vec::with_capacity(smf.tracks.len());
+    let mut note_origins = if include_program_details {
+        Vec::<Vec<(u64, usize)>>::with_capacity(smf.tracks.len())
+    } else {
+        Vec::new()
+    };
     let mut diagnostics = Vec::new();
     let mut event_count = 0usize;
     for (track_index, track) in smf.tracks.iter().enumerate() {
         let mut tick = 0u64;
         let mut name = None;
-        let mut queues: Vec<Vec<VecDeque<(u64, u8)>>> = (0..16)
+        let mut queues: Vec<Vec<VecDeque<(u64, u8, usize)>>> = (0..16)
             .map(|_| (0..128).map(|_| VecDeque::new()).collect())
             .collect();
         let mut notes = Vec::new();
+        let mut note_origins_for_track = Vec::new();
         for (event_index, event) in track.iter().enumerate() {
             event_count += 1;
             if event_count > MAX_MIDI_EVENTS {
@@ -178,12 +271,25 @@ pub fn import_smf_with_options(
                 TrackEventKind::Meta(MetaMessage::TrackName(text)) => {
                     name = Some(String::from_utf8_lossy(text).into_owned())
                 }
+                TrackEventKind::Meta(MetaMessage::MidiPort(port)) => {
+                    if include_program_details {
+                        midi_port_events.push(MidiPortEvent {
+                            track: track_index,
+                            tick,
+                            event_index,
+                            port: port.as_int(),
+                        });
+                    }
+                }
                 TrackEventKind::Midi {
                     channel,
                     message: MidiMessage::NoteOn { key, vel },
                 } if vel.as_int() != 0 => {
-                    queues[channel.as_int() as usize][key.as_int() as usize]
-                        .push_back((tick, vel.as_int()));
+                    queues[channel.as_int() as usize][key.as_int() as usize].push_back((
+                        tick,
+                        vel.as_int(),
+                        event_index,
+                    ));
                 }
                 TrackEventKind::Midi {
                     channel,
@@ -192,6 +298,7 @@ pub fn import_smf_with_options(
                     close_note(
                         &mut queues,
                         &mut notes,
+                        include_program_details.then_some(&mut note_origins_for_track),
                         track_index,
                         tick,
                         ppq,
@@ -208,6 +315,7 @@ pub fn import_smf_with_options(
                     close_note(
                         &mut queues,
                         &mut notes,
+                        include_program_details.then_some(&mut note_origins_for_track),
                         track_index,
                         tick,
                         ppq,
@@ -217,11 +325,48 @@ pub fn import_smf_with_options(
                         pitch_map,
                     )?;
                 }
+                TrackEventKind::Midi {
+                    channel,
+                    message: MidiMessage::ProgramChange { program },
+                } => {
+                    if include_program_details {
+                        program_changes.push(MidiProgramChange {
+                            track: track_index,
+                            tick,
+                            event_index,
+                            channel: channel.as_int(),
+                            program_number: program.as_int(),
+                        });
+                    }
+                    diagnostics.push(MidiDiagnostic {
+                        track: track_index,
+                        tick,
+                        kind: MidiDiagnosticKind::ProgramChange,
+                    });
+                }
+                TrackEventKind::Midi {
+                    channel,
+                    message: MidiMessage::Controller { controller, value },
+                } => {
+                    if include_program_details {
+                        control_changes.push(MidiControlChange {
+                            track: track_index,
+                            tick,
+                            event_index,
+                            channel: channel.as_int(),
+                            controller: controller.as_int(),
+                            value: value.as_int(),
+                        });
+                    }
+                    diagnostics.push(MidiDiagnostic {
+                        track: track_index,
+                        tick,
+                        kind: MidiDiagnosticKind::ControlChange,
+                    });
+                }
                 TrackEventKind::Midi { channel, message } => {
                     let kind = match message {
-                        MidiMessage::ProgramChange { .. } => MidiDiagnosticKind::ProgramChange,
                         MidiMessage::PitchBend { .. } => MidiDiagnosticKind::PitchBend,
-                        MidiMessage::Controller { .. } => MidiDiagnosticKind::ControlChange,
                         MidiMessage::ChannelAftertouch { .. } | MidiMessage::Aftertouch { .. } => {
                             MidiDiagnosticKind::Pressure
                         }
@@ -255,6 +400,9 @@ pub fn import_smf_with_options(
                 }
             }
         }
+        if include_program_details {
+            note_origins.push(note_origins_for_track);
+        }
         tracks.push(MidiTrack { name, notes });
     }
     tempo_events.sort_by_key(|&(tick, track, order, _)| (tick, track, order));
@@ -285,11 +433,53 @@ pub fn import_smf_with_options(
     }
     let tempo =
         TempoMap::new(sample_rate, base, changes).map_err(|_| MidiError::InvalidSequence)?;
-    Ok(MidiSong {
-        ppq,
-        tracks,
-        tempo,
-        diagnostics,
+    let note_info = if include_program_details {
+        program_changes.sort_by_key(|change| (change.tick, change.track, change.event_index));
+        let mut changes_by_channel: [Vec<MidiProgramChange>; 16] =
+            std::array::from_fn(|_| Vec::new());
+        for change in &program_changes {
+            changes_by_channel[usize::from(change.channel)].push(*change);
+        }
+        tracks
+            .iter()
+            .enumerate()
+            .map(|(track, midi_track)| {
+                midi_track
+                    .notes
+                    .iter()
+                    .zip(&note_origins[track])
+                    .map(|(note, &(start_tick, event_index))| {
+                        let key = (start_tick, track, event_index);
+                        let channel_changes = &changes_by_channel[usize::from(note.channel)];
+                        let active = channel_changes.partition_point(|change| {
+                            (change.tick, change.track, change.event_index) <= key
+                        });
+                        MidiNoteImportInfo {
+                            start_tick,
+                            event_index,
+                            program_number: active
+                                .checked_sub(1)
+                                .map(|index| channel_changes[index].program_number)
+                                .unwrap_or(0),
+                        }
+                    })
+                    .collect()
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+    Ok(MidiImport {
+        song: MidiSong {
+            ppq,
+            tracks,
+            tempo,
+            diagnostics,
+        },
+        program_changes,
+        note_info,
+        midi_port_events,
+        control_changes,
     })
 }
 
@@ -641,6 +831,248 @@ mod tests {
         smf.write_std(&mut out).unwrap();
         out
     }
+
+    fn program_state_bytes() -> Vec<u8> {
+        let channel = u4::new(0);
+        let notes = vec![
+            TrackEvent {
+                delta: u28::new(0),
+                kind: TrackEventKind::Midi {
+                    channel,
+                    message: MidiMessage::NoteOn {
+                        key: u7::new(60),
+                        vel: u7::new(100),
+                    },
+                },
+            },
+            TrackEvent {
+                delta: u28::new(0),
+                kind: TrackEventKind::Midi {
+                    channel,
+                    message: MidiMessage::NoteOn {
+                        key: u7::new(65),
+                        vel: u7::new(80),
+                    },
+                },
+            },
+            TrackEvent {
+                delta: u28::new(240),
+                kind: TrackEventKind::Midi {
+                    channel,
+                    message: MidiMessage::NoteOff {
+                        key: u7::new(60),
+                        vel: u7::new(0),
+                    },
+                },
+            },
+            TrackEvent {
+                delta: u28::new(0),
+                kind: TrackEventKind::Midi {
+                    channel,
+                    message: MidiMessage::NoteOn {
+                        key: u7::new(62),
+                        vel: u7::new(90),
+                    },
+                },
+            },
+            TrackEvent {
+                delta: u28::new(240),
+                kind: TrackEventKind::Midi {
+                    channel,
+                    message: MidiMessage::NoteOff {
+                        key: u7::new(62),
+                        vel: u7::new(0),
+                    },
+                },
+            },
+            TrackEvent {
+                delta: u28::new(0),
+                kind: TrackEventKind::Midi {
+                    channel,
+                    message: MidiMessage::ProgramChange {
+                        program: u7::new(127),
+                    },
+                },
+            },
+            TrackEvent {
+                delta: u28::new(0),
+                kind: TrackEventKind::Midi {
+                    channel,
+                    message: MidiMessage::NoteOn {
+                        key: u7::new(64),
+                        vel: u7::new(90),
+                    },
+                },
+            },
+            TrackEvent {
+                delta: u28::new(240),
+                kind: TrackEventKind::Midi {
+                    channel,
+                    message: MidiMessage::NoteOff {
+                        key: u7::new(64),
+                        vel: u7::new(0),
+                    },
+                },
+            },
+            TrackEvent {
+                delta: u28::new(0),
+                kind: TrackEventKind::Midi {
+                    channel,
+                    message: MidiMessage::NoteOff {
+                        key: u7::new(65),
+                        vel: u7::new(0),
+                    },
+                },
+            },
+            TrackEvent {
+                delta: u28::new(0),
+                kind: TrackEventKind::Midi {
+                    channel,
+                    message: MidiMessage::NoteOn {
+                        key: u7::new(67),
+                        vel: u7::new(100),
+                    },
+                },
+            },
+            TrackEvent {
+                delta: u28::new(240),
+                kind: TrackEventKind::Midi {
+                    channel,
+                    message: MidiMessage::NoteOff {
+                        key: u7::new(67),
+                        vel: u7::new(0),
+                    },
+                },
+            },
+            TrackEvent {
+                delta: u28::new(0),
+                kind: TrackEventKind::Meta(MetaMessage::EndOfTrack),
+            },
+        ];
+        let mut changes = vec![
+            TrackEvent {
+                delta: u28::new(0),
+                kind: TrackEventKind::Midi {
+                    channel,
+                    message: MidiMessage::ProgramChange {
+                        program: u7::new(127),
+                    },
+                },
+            },
+            TrackEvent {
+                delta: u28::new(240),
+                kind: TrackEventKind::Midi {
+                    channel,
+                    message: MidiMessage::ProgramChange {
+                        program: u7::new(0),
+                    },
+                },
+            },
+            TrackEvent {
+                delta: u28::new(0),
+                kind: TrackEventKind::Midi {
+                    channel,
+                    message: MidiMessage::NoteOn {
+                        key: u7::new(61),
+                        vel: u7::new(88),
+                    },
+                },
+            },
+            TrackEvent {
+                delta: u28::new(240),
+                kind: TrackEventKind::Midi {
+                    channel,
+                    message: MidiMessage::NoteOff {
+                        key: u7::new(61),
+                        vel: u7::new(0),
+                    },
+                },
+            },
+            TrackEvent {
+                delta: u28::new(0),
+                kind: TrackEventKind::Midi {
+                    channel,
+                    message: MidiMessage::ProgramChange {
+                        program: u7::new(127),
+                    },
+                },
+            },
+            TrackEvent {
+                delta: u28::new(240),
+                kind: TrackEventKind::Midi {
+                    channel,
+                    message: MidiMessage::ProgramChange {
+                        program: u7::new(0),
+                    },
+                },
+            },
+        ];
+        changes.push(TrackEvent {
+            delta: u28::new(0),
+            kind: TrackEventKind::Meta(MetaMessage::EndOfTrack),
+        });
+        // The Format 1 state test deliberately keeps each track's own order.
+        let smf = Smf {
+            header: Header::new(Format::Parallel, Timing::Metrical(u15::new(480))),
+            tracks: vec![notes, changes],
+        };
+        let mut out = Vec::new();
+        smf.write_std(&mut out).unwrap();
+        out
+    }
+
+    #[test]
+    fn detailed_import_resolves_global_format1_program_state_at_note_on_order() {
+        let imported =
+            import_smf_with_programs(&program_state_bytes(), SampleRate::new(48_000).unwrap())
+                .unwrap();
+        let notes = &imported.song.tracks[0].notes;
+        let info = &imported.note_info[0];
+        assert_eq!(notes.len(), 5);
+        assert_eq!(
+            notes
+                .iter()
+                .map(|note| note.note_number)
+                .collect::<Vec<_>>(),
+            [60, 62, 64, 65, 67]
+        );
+        // Track 0 sorts before track 1 at equal ticks. The same-tick program
+        // event therefore affects later note-ons, but not earlier ones.
+        assert_eq!(
+            info.iter()
+                .map(|info| info.program_number)
+                .collect::<Vec<_>>(),
+            [0, 127, 127, 0, 127]
+        );
+        assert_eq!(
+            info.iter().map(|info| info.start_tick).collect::<Vec<_>>(),
+            [0, 240, 480, 0, 720]
+        );
+        assert_eq!(
+            imported
+                .program_changes
+                .iter()
+                .map(|event| (
+                    event.tick,
+                    event.track,
+                    event.event_index,
+                    event.program_number
+                ))
+                .collect::<Vec<_>>(),
+            [
+                (0, 1, 0, 127),
+                (240, 1, 1, 0),
+                (480, 0, 5, 127),
+                (480, 1, 4, 127),
+                (720, 1, 5, 0)
+            ]
+        );
+        // The key-65 Note starts with Program 0 and remains there while a
+        // later Program Change occurs before its Note Off.
+        assert_eq!(info[3].program_number, 0);
+        assert_eq!(imported.song.tracks[1].notes[0].note_number, 61);
+        assert_eq!(imported.note_info[1][0].program_number, 0);
+    }
     #[test]
     fn imports_ppq_velocity_zero_and_pairs_duplicates_fifo() {
         let song = import_smf(&bytes(), SampleRate::new(48_000).unwrap()).unwrap();
@@ -688,8 +1120,9 @@ mod tests {
 
 #[allow(clippy::too_many_arguments)]
 fn close_note(
-    queues: &mut [Vec<VecDeque<(u64, u8)>>],
+    queues: &mut NoteQueues,
     notes: &mut Vec<MidiNote>,
+    note_origins: Option<&mut Vec<(u64, usize)>>,
     track: usize,
     tick: u64,
     ppq: u16,
@@ -699,7 +1132,7 @@ fn close_note(
     pitch_map: ImportOptions,
 ) -> Result<(), MidiError> {
     let queue = &mut queues[channel as usize][key as usize];
-    let Some((start, velocity)) = queue.pop_front() else {
+    let Some((start, velocity, start_event_index)) = queue.pop_front() else {
         return Err(MidiError::UnmatchedNoteOff {
             track,
             channel,
@@ -744,6 +1177,9 @@ fn close_note(
         velocity,
         note_off_velocity: off_velocity,
     });
+    if let Some(note_origins) = note_origins {
+        note_origins.push((start, start_event_index));
+    }
     Ok(())
 }
 

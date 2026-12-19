@@ -41,7 +41,20 @@ separately, release tails / render duration, arbitrary Hz without explicit
 pitch approximation, or arbitrary Control signals. Diagnostics identify
 unsupported Program Change, Pitch Bend, Control Change, pressure, and SysEx
 with track and absolute tick. Such events do not choose instruments or alter
-the imported notes. Full byte-for-byte round trips are not promised.
+the imported notes through the legacy API. Full byte-for-byte round trips are
+not promised.
+
+The additive `import_smf_with_programs` and
+`import_smf_with_programs_and_options` APIs retain the existing `MidiSong` and
+`import_smf` interfaces while also exposing Program Change track/tick/event
+order and the Program active at each Note On. Format 1 uses channel-wide
+Program state across tracks, with same-tick ordering by track index and then
+track-local event order. The Early CLI applies this data only when
+`project import-midi --gm` is selected: MIDI Programs 0–127 map to GM Programs
+1–128, and MIDI Channel 10 maps to the existing GM percussion voice for note
+numbers 35–81. Without `--gm`, the previous piano-default Project conversion
+and diagnostics are retained. See [MIDI import to an Early CLI Project](MIDI_IMPORT.md)
+for command usage and diagnostics.
 
 ## Limitations and implementation choices
 

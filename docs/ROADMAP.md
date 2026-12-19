@@ -141,6 +141,7 @@ advance H.3g.8b.2 Step 3 (not started), F-H3G8A-01 (Open), H.3g, H.3, or M5.1
 | MP4b | Per-note Stereo Positioning | M | Complete |
 | MP5 | Rendering Efficiency and Range Render | M | Complete (bounded Preview; Exact uses full-render fallback) |
 | MP6a | MIDI Import to Early CLI Project | M | Complete |
+| MP6b | GM Instrument and Percussion Mapping | M | Complete |
 
 MP6a adds `functone project import-midi` on top of the existing
 `functone-seq::midi::import_smf` API. SMF Format 0/1 PPQ notes and Tempo Maps
@@ -150,6 +151,16 @@ each non-empty track/channel pair; each starts with GM Acoustic Grand Piano
 and has its own editable `program_number` argument. Program Change and other
 unsupported events retain the existing MIDI diagnostics and are omitted. See
 the [MIDI import guide](MIDI_IMPORT.md) and its runnable Format 1 fixture.
+
+MP6b adds opt-in GM mapping with `--gm`. The detailed SMF importer preserves
+the existing MidiSong API while exposing ordered Program Change events and
+the Program active at each Note On across Format 1 tracks. Melodic parts split
+by track/channel/Program and map MIDI 0–127 to GM 1–128. Channel 10 uses the
+existing GM percussion Note Field for keys 35–81; unsupported drum keys are
+rejected before Project publication. The no-option MP6a Project bytes,
+diagnostics, and rendered WAV remain unchanged. Unsupported bank, controller,
+port routing, pitch, pressure, and SysEx features remain diagnostic-only; see
+the [MIDI import guide](MIDI_IMPORT.md).
 
 MP2 is estimated L overall; MP3 is estimated M overall. MP5 was not advanced
 before MP2–MP4. MP0 Release measurements on NixOS 26.11, Linux 6.18.64,
