@@ -117,9 +117,11 @@ decision.
   the second group means it is not evidence that splitting is a generally
   low-memory solution. Root dimensions and PCM WAV payload sizes appear
   computable from the current preflight plan for this supported full-render
-  subset; early refusal is not implemented. One-shot output would require
-  additional evidence about independent caps and total artifacts, not a limit
-  increase inferred from this fixture.
+  subset. Early `selected_root_channel_frames` refusal now reuses those exact
+  dimensions for eligible non-range Sequence Composition requests; other
+  paths retain the Runtime check. One-shot output would require additional
+  evidence about independent caps and total artifacts, not a limit increase
+  inferred from this fixture.
 
 AI7a is complete based on independent revision and public Release
 reproducibility. The single blind-listener impression is supplementary; future

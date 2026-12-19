@@ -298,6 +298,9 @@ pub(crate) struct PreflightSummary {
     pub harmonic_stack_partial_frames: Option<u64>,
     pub intermediate_channel_frames: Option<u64>,
     pub sample_rate: u32,
+    /// Exact top-level Audio dimensions available only for the supported
+    /// Sequence Composition preflight path. Not part of the public report.
+    pub node_audio_dimensions: Option<std::collections::BTreeMap<NodeId, (i64, i64, usize)>>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -324,6 +327,7 @@ struct CompositionEstimate {
     output_channels: usize,
     intermediate_channel_frames: u64,
     harmonic_partial_frames: u64,
+    node_audio_dimensions: std::collections::BTreeMap<NodeId, (i64, i64, usize)>,
 }
 
 #[derive(Clone)]
@@ -733,6 +737,7 @@ fn validate_project_selection_and_samples(
         harmonic_stack_partial_frames: Some(harmonic_stack_partial_frames),
         intermediate_channel_frames: Some(total_intermediate),
         sample_rate: rate.get(),
+        node_audio_dimensions: Some(composition.node_audio_dimensions),
     };
     Ok((summary, samples))
 }
@@ -2699,6 +2704,7 @@ fn preflight_composition_graph_dimensions(
         output_channels: channels,
         intermediate_channel_frames: accounted_samples,
         harmonic_partial_frames: accounted_harmonic_work,
+        node_audio_dimensions: dimensions,
     })
 }
 

@@ -1,0 +1,235 @@
+{
+  "all_group_wavs_match_single_root": true,
+  "baseline_commit": "f1adbf7bc7954c9e23786acc8adddccddbb57613",
+  "baseline_comparison": {
+    "four_root_rejection": {
+      "measurement_count": 1,
+      "peak_rss_kib": 826512,
+      "source": "AI7b pre-change split probe",
+      "wall_seconds": 18.461327419
+    },
+    "group_1": {
+      "measurement_count": 1,
+      "peak_rss_kib": 754372,
+      "source": "AI7b pre-change split probe",
+      "wall_seconds": 19.277895406
+    },
+    "group_2": {
+      "measurement_count": 1,
+      "peak_rss_kib": 1577984,
+      "source": "AI7b pre-change split probe",
+      "wall_seconds": 24.688746606
+    },
+    "six_root_rejection": {
+      "measurement_count": 3,
+      "peak_rss_kib_median": 852976,
+      "peak_rss_kib_range": [
+        852968,
+        853368
+      ],
+      "source": "docs/AI7B_LONGFORM_STEMS.md",
+      "wall_seconds_median": 18.294,
+      "wall_seconds_range": [
+        18.256,
+        18.344
+      ]
+    }
+  },
+  "candidate_binary_sha256": "4c6aa29c3702ec82ae0b088b7c496c4e823fb60eec3d2eece245fe7c9e10e6b6",
+  "candidate_measurements_per_case": 1,
+  "cli_version": "functone 0.1.0",
+  "first_crossing": {
+    "crossing_prefix_channel_frames": 73405184,
+    "diagnostic": {
+      "code": "resource_limit_exceeded",
+      "limit": 64000000,
+      "message": "Resource limit exceeded: selected_root_channel_frames requires 73405184 (limit 64000000)",
+      "resource": "selected_root_channel_frames",
+      "severity": "error",
+      "used": 73405184
+    },
+    "index": 4,
+    "node_id": "bass_lpf",
+    "output_directory_published": false,
+    "previous_prefix_channel_frames": 55101888,
+    "stem_id": "bass",
+    "timing": {
+      "peak_rss_kib": 14580,
+      "system_cpu_seconds": 0.0028829999999999997,
+      "user_cpu_seconds": 0.0057729999999999995,
+      "wall_seconds": 0.009367526
+    }
+  },
+  "limitations": [
+    "Candidate rejection timings/RSS are one-run observations, compared with a three-run baseline only for six-root rejection.",
+    "Private Project, request, and generated WAVs are not included.",
+    "Peak RSS does not identify a particular allocation."
+  ],
+  "pcm_format": "pcm24",
+  "profile": "native_authoring",
+  "schema_version": 1,
+  "selected_root_limit_channel_frames": 64000000,
+  "six_root_rejection": {
+    "diagnostic": {
+      "code": "resource_limit_exceeded",
+      "limit": 64000000,
+      "message": "Resource limit exceeded: selected_root_channel_frames requires 73405184 (limit 64000000)",
+      "resource": "selected_root_channel_frames",
+      "severity": "error",
+      "used": 73405184
+    },
+    "output_directory_published": false,
+    "timing": {
+      "peak_rss_kib": 14580,
+      "system_cpu_seconds": 0.001895,
+      "user_cpu_seconds": 0.00667,
+      "wall_seconds": 0.009161155
+    }
+  },
+  "successful_groups": [
+    {
+      "directory_file_bytes_including_manifest": 165309614,
+      "label": "group-1",
+      "manifest_stem_count": 3,
+      "reported_total_artifact_bytes": 165309614,
+      "roots": [
+        {
+          "channels": 2,
+          "end_frame": 9151648,
+          "frames": 9151648,
+          "id": "epiano",
+          "matches_single_root": {
+            "manifest_timeline_equal": true,
+            "wav_bytes_equal": true,
+            "wav_header_equal": true,
+            "wav_sha256_equal": true
+          },
+          "output_frames": 9151648,
+          "start_frame": 0,
+          "wav_bytes": 54909932,
+          "wav_sha256": "fa756e16b001fecb5af8d4854c612f2d28c454f76dd594fa9a6b47485eb33a79"
+        },
+        {
+          "channels": 2,
+          "end_frame": 9151648,
+          "frames": 9151648,
+          "id": "pad",
+          "matches_single_root": {
+            "manifest_timeline_equal": true,
+            "wav_bytes_equal": true,
+            "wav_header_equal": true,
+            "wav_sha256_equal": true
+          },
+          "output_frames": 9151648,
+          "start_frame": 0,
+          "wav_bytes": 54909932,
+          "wav_sha256": "d02d3cc3411d4c3c44b318d8be30a62c893fe0d38a1db80404cb00ca2ded3936"
+        },
+        {
+          "channels": 2,
+          "end_frame": 9247648,
+          "frames": 9247648,
+          "id": "bell",
+          "matches_single_root": {
+            "manifest_timeline_equal": true,
+            "wav_bytes_equal": true,
+            "wav_header_equal": true,
+            "wav_sha256_equal": true
+          },
+          "output_frames": 9247648,
+          "start_frame": 0,
+          "wav_bytes": 55485932,
+          "wav_sha256": "d9f1bece068e0ff4e51a67e87dedb3a5eb5e7ad5b830ada0f0484cb269c37254"
+        }
+      ],
+      "selected_root_channel_frames": 55101888,
+      "selected_root_channel_frames_limit": 64000000,
+      "stem_ids": [
+        "epiano",
+        "pad",
+        "bell"
+      ],
+      "timing": {
+        "peak_rss_kib": 755500,
+        "system_cpu_seconds": 1.115498,
+        "user_cpu_seconds": 18.014025,
+        "wall_seconds": 19.267824319
+      },
+      "wav_bytes_only": 165305796
+    },
+    {
+      "directory_file_bytes_including_manifest": 166029632,
+      "label": "group-2",
+      "manifest_stem_count": 3,
+      "reported_total_artifact_bytes": 166029632,
+      "roots": [
+        {
+          "channels": 2,
+          "end_frame": 9151648,
+          "frames": 9151648,
+          "id": "bass",
+          "matches_single_root": {
+            "manifest_timeline_equal": true,
+            "wav_bytes_equal": true,
+            "wav_header_equal": true,
+            "wav_sha256_equal": true
+          },
+          "output_frames": 9151648,
+          "start_frame": 0,
+          "wav_bytes": 54909932,
+          "wav_sha256": "fe3185c1c71866cf531a3f1f7d3936245cd6924d15fc851c404a23ea6055277f"
+        },
+        {
+          "channels": 2,
+          "end_frame": 9151648,
+          "frames": 9151648,
+          "id": "perc",
+          "matches_single_root": {
+            "manifest_timeline_equal": true,
+            "wav_bytes_equal": true,
+            "wav_header_equal": true,
+            "wav_sha256_equal": true
+          },
+          "output_frames": 9151648,
+          "start_frame": 0,
+          "wav_bytes": 54909932,
+          "wav_sha256": "879385e17cf8ccd4503737ade89f9b8e42d432a98c03b31ed5be364020716140"
+        },
+        {
+          "channels": 2,
+          "end_frame": 9367648,
+          "frames": 9367648,
+          "id": "final_master",
+          "matches_single_root": {
+            "manifest_timeline_equal": true,
+            "wav_bytes_equal": true,
+            "wav_header_equal": true,
+            "wav_sha256_equal": true
+          },
+          "output_frames": 9367648,
+          "start_frame": 0,
+          "wav_bytes": 56205932,
+          "wav_sha256": "77f6cd71f805d59f0ee1196f56365a8fa682790f8c2040e220e1eb5b6a9a20e4"
+        }
+      ],
+      "selected_root_channel_frames": 55341888,
+      "selected_root_channel_frames_limit": 64000000,
+      "stem_ids": [
+        "bass",
+        "perc",
+        "final_master"
+      ],
+      "timing": {
+        "peak_rss_kib": 1577716,
+        "system_cpu_seconds": 1.22925,
+        "user_cpu_seconds": 23.512958,
+        "wall_seconds": 24.925833116
+      },
+      "wav_bytes_only": 166025796
+    }
+  ],
+  "task": "AI7b selected_root_channel_frames early refusal validation",
+  "two_group_total_directory_bytes": 331339246,
+  "two_group_total_wall_seconds": 44.193657435,
+  "two_group_total_wav_bytes": 331331592
+}

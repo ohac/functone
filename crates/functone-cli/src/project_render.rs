@@ -310,6 +310,7 @@ fn validate_project_selection(
         harmonic_stack_partial_frames: Some(harmonic_partial_frames),
         intermediate_channel_frames: Some(intermediate),
         sample_rate: rate.get(),
+        node_audio_dimensions: None,
     })
 }
 
@@ -544,7 +545,7 @@ where
         ));
     }
     let path = input_path;
-    let (plan, audio_outputs, rate, definitions, cache_stats) =
+    let (plan, audio_outputs, rate, definitions, cache_stats, preflight_root_extents) =
         match crate::sequence_render::validate_node_output_and_samples(
             input,
             path,
@@ -574,6 +575,23 @@ where
                         Ok(node_operation_id(definition))
                     })
                     .collect::<Result<Vec<_>, String>>()?;
+                // Composition Preflight has exact full-output dimensions for
+                // its supported node subset. Use them only for non-range
+                // multi-root requests; all other paths retain the Runtime
+                // extent check below.
+                let preflight_root_extents = if range.is_none() {
+                    plan.node_audio_dimensions
+                        .as_ref()
+                        .and_then(|dimensions| exact_preflight_root_extents(selections, dimensions))
+                } else {
+                    None
+                };
+                if let Some(extents) = &preflight_root_extents {
+                    preflight_selected_root_channel_frames(
+                        extents,
+                        MAX_STEM_OUTPUT_CHANNEL_FRAMES,
+                    )?;
+                }
                 let (audio, rate, cache_stats) = crate::sequence_render::render_project_multi(
                     input,
                     path,
@@ -588,7 +606,14 @@ where
                     },
                     selections,
                 )?;
-                (plan, audio, rate, definitions, cache_stats)
+                (
+                    plan,
+                    audio,
+                    rate,
+                    definitions,
+                    cache_stats,
+                    preflight_root_extents,
+                )
             }
             Err(sequence_error) => {
                 let plan =
@@ -624,15 +649,33 @@ where
                 .collect::<Result<Vec<_>, String>>()?;
                 let (audio, rate, cache_stats) =
                     render_project_multi(&project, &graph_id, limits, selections)?;
-                (plan, audio, rate, definitions, cache_stats)
+                (plan, audio, rate, definitions, cache_stats, None)
             }
         };
     if audio_outputs.len() != selections.len() || definitions.len() != selections.len() {
         return Err("multi-output Runtime returned a mismatched result count".into());
     }
-    for (((node_name, _), audio), (node_kind, operation_id)) in
-        selections.iter().zip(audio_outputs).zip(definitions)
+    for (index, (((node_name, _), audio), (node_kind, operation_id))) in selections
+        .iter()
+        .zip(audio_outputs)
+        .zip(definitions)
+        .enumerate()
     {
+        if let Some(expected) = preflight_root_extents
+            .as_ref()
+            .and_then(|extents| extents.get(index))
+        {
+            let actual = (
+                audio.buffer().frame_count() as u64,
+                audio.buffer().channel_count(),
+            );
+            if actual != *expected {
+                return Err(format!(
+                    "selected Node Output `{node_name}` Runtime dimensions {:?} differ from exact Preflight dimensions {:?}",
+                    actual, expected
+                ));
+            }
+        }
         if audio.start().get() != 0 {
             return Err(format!(
                 "selected Node Output `{node_name}` has nonzero time origin {}; this output path requires frame-zero origin",
@@ -719,6 +762,54 @@ where
         )?;
     }
     Ok((plan, cache_stats))
+}
+
+fn exact_preflight_root_extents(
+    selections: &[(String, String)],
+    dimensions: &std::collections::BTreeMap<NodeId, (i64, i64, usize)>,
+) -> Option<Vec<(u64, usize)>> {
+    if selections.len() <= 1 {
+        return None;
+    }
+    selections
+        .iter()
+        .map(|(node_name, port_name)| {
+            if port_name != "audio" {
+                return None;
+            }
+            let node_id = node_name.parse::<NodeId>().ok()?;
+            let &(start, end, channels) = dimensions.get(&node_id)?;
+            if start != 0 || end < start {
+                return None;
+            }
+            let frames = u64::try_from(end as i128 - start as i128).ok()?;
+            u64::try_from(channels).ok()?;
+            Some((frames, channels))
+        })
+        .collect()
+}
+
+fn preflight_selected_root_channel_frames(
+    extents: &[(u64, usize)],
+    limit: u64,
+) -> Result<(), String> {
+    let mut selected_root_channel_frames = 0_u64;
+    for &(frames, channels) in extents {
+        let channels = u64::try_from(channels)
+            .map_err(|_| "Resource limit exceeded: selected_root_channel_frames overflows u64")?;
+        let root_channel_frames = frames
+            .checked_mul(channels)
+            .ok_or("Resource limit exceeded: selected_root_channel_frames overflows u64")?;
+        selected_root_channel_frames = selected_root_channel_frames
+            .checked_add(root_channel_frames)
+            .ok_or("Resource limit exceeded: selected_root_channel_frames overflows u64")?;
+        if selected_root_channel_frames > limit {
+            return Err(format!(
+                "Resource limit exceeded: selected_root_channel_frames requires {selected_root_channel_frames} (limit {limit})"
+            ));
+        }
+    }
+    Ok(())
 }
 
 fn node_operation_id(definition: &NodeDefinition) -> (&'static str, Option<String>) {
@@ -2527,6 +2618,47 @@ mod tests {
     use functone_dsp::presets::gm::{ALL_GM_PERCUSSION_PRESETS, ALL_GM_PRESETS};
     use functone_project::FiniteF64;
     use std::io::Cursor;
+
+    #[test]
+    fn selected_root_preflight_reports_first_crossing_in_request_order() {
+        let extents = [(5, 2), (6, 2), (100, 1)];
+        let error = preflight_selected_root_channel_frames(&extents, 15).unwrap_err();
+        assert_eq!(
+            error,
+            "Resource limit exceeded: selected_root_channel_frames requires 22 (limit 15)"
+        );
+    }
+
+    #[test]
+    fn selected_root_preflight_counts_repeated_roots_and_checks_overflow() {
+        let repeated = [(10, 1), (10, 1)];
+        let error = preflight_selected_root_channel_frames(&repeated, 15).unwrap_err();
+        assert!(error.contains("requires 20 (limit 15)"));
+
+        let overflow = [(u64::MAX, 2)];
+        let error = preflight_selected_root_channel_frames(&overflow, u64::MAX).unwrap_err();
+        assert!(error.contains("selected_root_channel_frames overflows u64"));
+    }
+
+    #[test]
+    fn root_extent_is_only_early_checked_when_every_output_is_exact_and_frame_zero() {
+        let mut dimensions = std::collections::BTreeMap::new();
+        dimensions.insert("first".parse::<NodeId>().unwrap(), (0, 10, 2));
+        dimensions.insert("second".parse::<NodeId>().unwrap(), (0, 20, 1));
+        let selections = vec![
+            ("first".to_owned(), "audio".to_owned()),
+            ("second".to_owned(), "audio".to_owned()),
+        ];
+        assert_eq!(
+            exact_preflight_root_extents(&selections, &dimensions),
+            Some(vec![(10, 2), (20, 1)])
+        );
+
+        dimensions.insert("second".parse::<NodeId>().unwrap(), (1, 21, 1));
+        assert_eq!(exact_preflight_root_extents(&selections, &dimensions), None);
+        dimensions.remove(&"second".parse::<NodeId>().unwrap());
+        assert_eq!(exact_preflight_root_extents(&selections, &dimensions), None);
+    }
 
     #[test]
     fn file_input_limit_is_applied_before_full_read() {

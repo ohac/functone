@@ -51,9 +51,17 @@ PYTHONDONTWRITEBYTECODE=1 python3 benchmarks/ai7b/run_split_stem_probe.py \
 
 The project, request, generated WAVs, and process logs are trial-derived and
 belong in the external output directory, not in this repository. The committed
-[`split_measurement.json`](split_measurement.json) is a path-free measurement
-summary. Each root and group was measured once in this targeted follow-up;
-those observations are not a repeated performance benchmark. The command
+[`split_measurement.json`](split_measurement.json) is a path-free baseline
+summary, and [`early_rejection_measurement.json`](early_rejection_measurement.json)
+records the candidate early-rejection measurements. Each root and group in
+the initial follow-up was measured once; those observations are not a repeated
+performance benchmark. The command
 rerenders the fixture, so allow several minutes and substantial temporary disk
 space. The existing 64,000,000 selected-root channel-frame and 256 MiB WAV
 limits are unchanged.
+
+The supported non-range Sequence Composition path reuses its exact Preflight
+node dimensions to reject an over-cap multi-root request before Runtime
+rendering. The Runtime aggregate check remains as a guard. Generic Graph
+fallbacks, ranged requests, and selections without exact frame-zero dimensions
+retain the Runtime-time check.

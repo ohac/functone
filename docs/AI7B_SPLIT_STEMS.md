@@ -1,9 +1,10 @@
 # AI7b — Six-root measurement and bounded split
 
-Status: **measurement only; AI7b remains in progress**. This follow-up used
-the same T03-derived 195.159-second Project, six-root request, Native Release
-CLI, and `native_authoring` Profile as the initial AI7b probe. No Production
-code, Resource limit, WAV contract, or Cache contract changed.
+Status: **AI7b complete**. This follow-up uses exact Composition Preflight
+dimensions to reject over-cap multi-root requests before Runtime rendering on
+the supported non-range path. It used the same T03-derived 195.159-second
+Project, six-root request, Native Release CLI, and `native_authoring` Profile.
+Resource limits, WAV contract, and Cache contract are unchanged.
 
 ## Conditions and evidence
 
@@ -15,10 +16,15 @@ code, Resource limit, WAV contract, or Cache contract changed.
 - Profile/format: `native_authoring`, PCM24, 48 kHz. Each standalone root and
   each group was run once as an independent child process; these are targeted
   functional measurements, not repeated performance estimates.
+- Updated candidate CLI: Functone `0.1.0`, binary SHA-256
+  `4c6aa29c3702ec82ae0b088b7c496c4e823fb60eec3d2eece245fe7c9e10e6b6`, built
+  from changes on baseline `f1adbf7bc7954c9e23786acc8adddccddbb57613`.
 - The project, request, and output WAVs remain outside the Engine Repository.
-  The re-runnable harness and sanitized result summary are
-  [`benchmarks/ai7b/run_split_stem_probe.py`](../benchmarks/ai7b/run_split_stem_probe.py)
-  and [`benchmarks/ai7b/split_measurement.json`](../benchmarks/ai7b/split_measurement.json).
+  The re-runnable harness is
+  [`run_split_stem_probe.py`](../benchmarks/ai7b/run_split_stem_probe.py).
+  Sanitized baseline and candidate summaries are
+  [`split_measurement.json`](../benchmarks/ai7b/split_measurement.json) and
+  [`early_rejection_measurement.json`](../benchmarks/ai7b/early_rejection_measurement.json).
 
 ## Runtime extents and first crossing
 
@@ -42,9 +48,10 @@ count and `output_frames` for this no-range request.
 The fixed `selected_root_channel_frames` cap is 64,000,000. Roots 1–3 were
 successfully rendered as a request (55,101,888). Requesting Roots 1–4 returned
 the expected error with `used=73,405,184`, `limit=64,000,000`; Root 4 is the
-first crossing. The diagnostic was produced after rendering the crossing
-root, consistent with the existing implementation order. No output directory
-was published for the rejected request.
+first crossing. On the baseline implementation, the diagnostic was produced
+after rendering the crossing root. The updated candidate reports the same
+crossing from Preflight before Runtime rendering and publishes no output
+directory.
 
 ## Two-request output
 
@@ -72,6 +79,43 @@ not evidence of a specific allocation, nor does splitting guarantee lower
 peak memory. Keep the measured time and RSS as one-run observations; repeat
 under controlled, alternating runs before making a performance claim.
 
+## Early aggregate rejection
+
+`PreflightSummary` now retains per-node audio dimensions from
+`preflight_composition_graph_dimensions`. The CLI uses them only for multi-root
+requests where every selected Root is in that exact map, starts at frame zero,
+and no Range was requested. It sums dimensions in request order with checked
+arithmetic and returns the existing diagnostic at the first crossing.
+Repeated selections are counted repeatedly, matching the Runtime loop. After
+successful rendering, Runtime dimensions are compared with the plan and the
+existing Runtime aggregate limit check remains in place. Generic Graph paths,
+unknown or nonzero-origin extents, and ranged requests keep the Runtime-time
+check. The CLI still validates the request, project/profile, full Sequence
+Composition preflight, and every selected Root's existence before this gate;
+Runtime lowering and signal evaluation are skipped only when the proven
+aggregate already exceeds the cap.
+
+| Case | Baseline measurement | Updated candidate | Artifact result |
+|---|---:|---:|---|
+| First 3 Roots | 19.278 s, 754,372 KiB | 19.268 s, 755,500 KiB | Success; WAV bytes and Manifest timeline match standalone output |
+| First 4 Roots | 18.461 s, 826,512 KiB (one run) | 0.00937 s, 14,580 KiB (one run) | None |
+| All 6 Roots | 18.294 s median [18.256, 18.344], 852,976 KiB median [852,968, 853,368] (3 runs) | 0.00916 s, 14,580 KiB (one run) | None |
+| Roots 4–6 split group | 24.689 s, 1,577,984 KiB | 24.926 s, 1,577,716 KiB | Success; WAV bytes and Manifest timeline match standalone output |
+
+Both 4- and 6-root candidate requests report
+`selected_root_channel_frames requires 73405184 (limit 64000000)` and publish
+no output directory. The baseline six-root request spent about 18.3 seconds
+before refusing; the updated request refused in about 9 ms. This compares a
+single candidate run against the previous three-run baseline, not a matched
+repeated benchmark. Group timings and RSS are also one-run observations; they
+show no material runtime change in these measured groups but do not establish
+generalized performance.
+
+Unit tests cover first crossing in order, duplicate selections, overflow, and
+fallback for extents that are not exact frame-zero outputs. The long-form
+harness checks 3/4/6-root behavior, absence of rejected artifacts, and output
+equality.
+
 ## Can Stem output size be known before rendering?
 
 For the currently exercised full PCM16/PCM24 Stem path, the exact WAV byte
@@ -86,15 +130,12 @@ wav_bytes = 44 + frames * channels * bytes_per_sample
 arithmetic for data length, RIFF length, alignment, and byte rate. Here the
 dimensions are nonnegative, start at zero, and unchanged by output formatting;
 the harness confirmed all six planned/runtime dimensions against manifest and
-WAV headers. The current composition preflight builds a per-node dimensions
-map in `preflight_composition_graph_dimensions`, but returns only the final
-output dimensions and aggregate intermediate count. The Stem renderer then
-checks `selected_root_channel_frames` after each `runtime.render` in
-`render_project_outputs`; it does not use a preflighted sum for the requested
-roots. This is why early refusal appears implementable for the supported
-composition subset by retaining or returning the exact per-root dimensions
-and checking the requested sum before rendering. This measurement does not
-implement that change or prove it for every accepted Project path.
+WAV headers. The composition preflight builds a per-node dimensions map in
+`preflight_composition_graph_dimensions`. The updated Stem path retains that
+map and uses it for the requested-root sum only under the exact-extent
+conditions described above. Runtime dimensions are checked against the plan
+after successful rendering, and the Runtime cap remains authoritative for
+fallback paths.
 
 The calculation must remain checked and follow exactly the same Root selection,
 range, channel, and frame semantics as the eventual WAV. A general early
@@ -117,15 +158,15 @@ header constraints, overflow/error parity, and manifest/report bytes.
 - The second group's high single-run RSS makes a general resource-safety or
   memory-benefit claim premature. Output retention across multiple roots and
   graph evaluation are possible contributors; this run cannot isolate them.
-- Exact root dimensions already exist during preflight for the supported
-  composition subset, so pre-render rejection can be investigated without
-  changing any limit. A production change should first prove parity with
-  runtime values and diagnostics, including ranges and failure ordering.
+- Exact root dimensions are reused for pre-render rejection on the supported
+  non-range Sequence Composition path. This is intentionally not generalized
+  to all accepted Graph or Range paths.
 - A single six-output request would exceed both current aggregate Stem caps
   from the measured dimensions/PCM output sizes. A limit increase or another
   output delivery architecture is not justified by this measurement alone.
 
-AI7b remains **In progress**. The next step should decide whether to prioritize
-pre-render refusal (to avoid wasted work) or investigate memory behavior of
-successful split groups. Do not infer that splitting makes long multi-Stem
-rendering fit a particular machine.
+AI7b is **Complete** for the measured Early CLI scope. The first over-cap Root
+is rejected from exact Preflight dimensions, with the Runtime check retained
+as a guard and fallback. Limits are unchanged. The high observed split-group
+RSS remains a constraint; this result does not establish that long multi-Stem
+rendering fits a particular machine.

@@ -137,6 +137,16 @@ def main() -> int:
     if prefix_out.exists():
         raise SystemExit("rejected prefix unexpectedly published an output directory")
 
+    six_out = work / "six-root-output"
+    six = invoke(binary, project, request_path, six_out, work, "six-root")
+    six_diagnostic = (six["report"].get("diagnostics") or [{}])[0]
+    if six["exit_status"] == 0 or six_diagnostic.get("resource") != "selected_root_channel_frames":
+        raise SystemExit(f"expected six-root early rejection at root {first_over}, got {six_diagnostic}")
+    if six_diagnostic.get("used") != expected_prefix or six_diagnostic.get("limit") != ROOT_LIMIT:
+        raise SystemExit(f"six-root rejection differs from first-crossing extent: {six_diagnostic}; expected {expected_prefix}")
+    if six_out.exists():
+        raise SystemExit("rejected six-root request unexpectedly published an output directory")
+
     # Keep the successful prefix (roots before first crossing) and render the
     # remaining roots as a second bounded request, preserving original order.
     groups = [("group-1", roots[:prefix_count]), ("group-2", roots[prefix_count:])]
@@ -202,6 +212,8 @@ def main() -> int:
         "source_commit": __import__("subprocess").run(
             ["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True,
             text=True, check=True).stdout.strip(),
+        "source_worktree_modified": __import__("subprocess").run(
+            ["git", "diff", "--quiet", "HEAD", "--"], cwd=ROOT).returncode != 0,
         "binary_sha256": sha(binary),
         "profile": PROFILE,
         "encoding": FORMAT,
@@ -217,6 +229,12 @@ def main() -> int:
             "crossing_prefix_channel_frames": expected_prefix,
             "diagnostic": diagnostic,
             "timing": timing_summary(prefix),
+            "output_directory_published": prefix_out.exists(),
+        },
+        "six_root_rejection": {
+            "diagnostic": six_diagnostic,
+            "timing": timing_summary(six),
+            "output_directory_published": six_out.exists(),
         },
         "successful_groups": group_results,
         "two_group_total_wall_seconds": sum(group["timing"]["wall_seconds"] for group in group_results),
@@ -230,6 +248,7 @@ def main() -> int:
     (work / "split-results.json").write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
     print(json.dumps({
         "first_crossing": result["first_crossing"],
+        "six_root_rejection": result["six_root_rejection"],
         "groups": [{k: group[k] for k in ("label", "stem_ids", "selected_root_channel_frames", "reported_total_artifact_bytes", "timing", "wav_bytes_only", "directory_file_bytes_including_manifest")} for group in group_results],
         "two_group_total_wall_seconds": result["two_group_total_wall_seconds"],
         "two_group_total_wav_bytes": result["two_group_total_wav_bytes"],
