@@ -529,7 +529,7 @@ Preview boundary as documented by the CLI.
 | AI6b | Usability & Workflow Improvements | M–L | Complete |
 | AI6c.1 | Public Install Path Verification | S–M | Complete |
 | AI6c.2 | Distribution Artifact & CI | M–L | Complete |
-| AI6c.3 | Release Candidate Decision & Publication | M | In progress (preparation; publication pending explicit approval) |
+| AI6c.3 | Release Candidate Decision & Publication | M | Preparation complete; publication pending explicit approval |
 | AI6c | Distribution & Discovery | M–L | In progress |
 | AI6d | Agent Integration & Artifact Delivery | M–L | Not started |
 | AI6e | Independent Acceptance Trial | M | Not started |
