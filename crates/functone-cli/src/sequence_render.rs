@@ -24,7 +24,9 @@ use functone_project::{
     },
 };
 use functone_seq::{
-    BeatDuration, BeatPosition, Bpm, Rational, TempoChange as RuntimeTempoChange, TempoMap, Tuning,
+    BeatDuration, BeatPosition, Bpm, NoteEvent as RuntimeNoteEvent, Pitch as RuntimePitch,
+    Rational, TempoChange as RuntimeTempoChange, TempoMap, Tuning,
+    midi::{MidiNote, MidiSong, MidiTrack},
 };
 
 const GM_SOURCE_CACHE_MAX_ENTRIES: usize = 256;
@@ -414,6 +416,457 @@ struct SequenceOccurrencePathStep {
     instance_id: String,
     sequence_id: SequenceId,
     repeat_index: u32,
+}
+
+/// MIDI-facing projection of one top-level Sequence Renderer. Audio DSP is
+/// deliberately not evaluated while preparing this interchange view.
+pub(crate) struct MidiExportPart {
+    pub renderer_id: String,
+    pub kind: &'static str,
+    pub program_number: Option<u8>,
+    pub channel: u8,
+    pub notes: Vec<MidiNote>,
+}
+
+pub(crate) struct PreparedMidiExport {
+    pub song: MidiSong,
+    pub sample_rate: u32,
+    /// One optional MIDI Program Change per `song.tracks` entry.
+    pub track_programs: Vec<Option<u8>>,
+    pub parts: Vec<MidiExportPart>,
+    pub losses: Vec<String>,
+}
+
+/// Expand and plan the selected Early CLI Sequence Project using the same
+/// transforms and tempo/tuning lowering as the audio preflight, then project
+/// renderable note data into the existing MIDI model. This function performs
+/// validation/preflight only; it never constructs or renders Audio buffers.
+pub(crate) fn prepare_midi_export(
+    input: &[u8],
+    project_path: &str,
+    graph_id: &str,
+    output_id: &str,
+    limits: &ResourceLimits,
+) -> Result<PreparedMidiExport, String> {
+    let _ = validate_project_and_samples(input, project_path, graph_id, output_id, limits)?;
+    let project =
+        read_early_sequence_composition_project(input, JsonLimits::default(), graph_id, output_id)
+            .map_err(|error| format!("cannot read Sequence Project: {error}"))?;
+    let rate = SampleRate::new(project.settings.sample_rate)
+        .ok_or("settings.sample_rate must be positive")?;
+    let tempo = lower_tempo_map(&project.tempo_map, rate)?;
+    let tuning = lower_tuning(&project.tuning)?;
+    let reachable = reachable_composition_nodes(&project)?;
+    let mut melodic = Vec::<MidiExportPart>::new();
+    let mut percussion_notes = Vec::<MidiNote>::new();
+    let mut losses = Vec::new();
+    let mut expanded_total = 0_u64;
+
+    for (renderer_id, renderer) in &project.renderers {
+        if !reachable.contains(renderer_id) {
+            continue;
+        }
+        project.sequences.get(&renderer.sequence).ok_or_else(|| {
+            format!("Sequence Renderer `{renderer_id}` references missing Sequence")
+        })?;
+        let remaining = limits
+            .expanded_notes
+            .checked_sub(expanded_total)
+            .ok_or("expanded Note budget accounting is inconsistent")?;
+        let expanded = expand_sequence(
+            &project,
+            &renderer.sequence,
+            remaining,
+            expanded_total,
+            limits.expanded_notes,
+        )?;
+        expanded_total = expanded_total
+            .checked_add(expanded.len() as u64)
+            .ok_or("expanded Note count overflow")?;
+        let plans = plan_project_sequence(
+            &expanded
+                .iter()
+                .map(|item| item.note.clone())
+                .collect::<Vec<_>>(),
+            renderer.amplitude_scale.get(),
+            &tempo,
+            &tuning,
+            rate,
+        )?;
+        let voice = project
+            .voice_graphs
+            .get(&renderer.voice_graph)
+            .ok_or_else(|| format!("Voice Graph `{}` is missing", renderer.voice_graph))?;
+        let voice_reachable = reachable_voice_nodes(voice, &renderer.voice_output)?;
+        let (kind, program_number) =
+            identify_midi_voice(voice, &voice_reachable, &renderer.voice_arguments);
+        let gm_source_count = voice_reachable
+            .iter()
+            .filter_map(|node_id| voice.nodes.get(node_id))
+            .filter(|node| matches!(node, NodeDefinition::Primitive(primitive) if matches!(primitive.operation.as_str(), "gm_instrument" | "gm_percussion")))
+            .count();
+        if gm_source_count == 1 && voice_reachable.len() != 1 {
+            losses.push(format!(
+                "renderer `{renderer_id}` Voice Graph includes DSP or routing Nodes that are not represented in MIDI"
+            ));
+        }
+        let channel = if kind == "gm_percussion" { 9 } else { 0 };
+        let mut notes = Vec::with_capacity(expanded.len());
+        for (item, plan) in expanded.iter().zip(plans) {
+            if item.note.duration != item.note.gate {
+                losses.push(format!(
+                    "renderer `{renderer_id}` Note `{}` has Duration {} and Gate {}; MIDI Note Off can represent Gate only",
+                    item.note.id, item.note.duration, item.note.gate
+                ));
+            }
+            if item.note.pan.is_some() {
+                losses.push(format!(
+                    "renderer `{renderer_id}` Note `{}` Pan is not represented in MIDI",
+                    item.note.id
+                ));
+            }
+            if renderer.envelope.is_some() {
+                losses.push(format!(
+                    "renderer `{renderer_id}` Voice Envelope is not represented in MIDI"
+                ));
+            }
+            let pitch = match plan.pitch {
+                PlannedPitch::FrequencyHz(frequency) => RuntimePitch::Hertz(frequency),
+                PlannedPitch::GmPercussion(number) => {
+                    RuntimePitch::Hertz(440.0 * 2.0f64.powf((f64::from(number) - 69.0) / 12.0))
+                }
+            };
+            let note_event = RuntimeNoteEvent::new(
+                BeatPosition::new(item.note.start),
+                BeatDuration::new(item.note.duration)
+                    .map_err(|error| format!("MIDI Note Duration is invalid: {error:?}"))?,
+                BeatDuration::new(item.note.gate)
+                    .map_err(|error| format!("MIDI Note Gate is invalid: {error:?}"))?,
+                pitch,
+                plan.amplitude,
+            )
+            .map_err(|error| {
+                format!(
+                    "cannot represent Note `{}` in MIDI: {error:?}",
+                    item.note.id
+                )
+            })?;
+            let (key, velocity) = match plan.pitch {
+                PlannedPitch::GmPercussion(number) => {
+                    if !(35..=81).contains(&number) {
+                        return Err(format!(
+                            "renderer `{renderer_id}` has GM percussion Note {number} outside 35..=81"
+                        ));
+                    }
+                    let velocity = (plan.amplitude.clamp(0.0, 1.0) * 127.0).round_ties_even() as u8;
+                    (number, velocity)
+                }
+                PlannedPitch::FrequencyHz(frequency) => {
+                    let midi_float = 69.0 + 12.0 * (frequency / 440.0).log2();
+                    let nearest = midi_float.round_ties_even();
+                    if !(0.0..=127.0).contains(&nearest) {
+                        return Err(format!(
+                            "renderer `{renderer_id}` Note pitch is outside MIDI range"
+                        ));
+                    }
+                    let velocity = (plan.amplitude.clamp(0.0, 1.0) * 127.0).round_ties_even() as u8;
+                    (nearest as u8, velocity)
+                }
+            };
+            if velocity == 0 {
+                return Err(format!(
+                    "renderer `{renderer_id}` Note `{}` maps to MIDI velocity 0, which MIDI interprets as Note Off; no MIDI was written",
+                    item.note.id
+                ));
+            }
+            let midi_note = MidiNote {
+                event: note_event,
+                track: 0,
+                channel,
+                note_number: key,
+                velocity,
+                note_off_velocity: 0,
+            };
+            if kind == "gm_percussion" {
+                percussion_notes.push(midi_note);
+            } else {
+                notes.push(midi_note);
+            }
+        }
+        if !notes.is_empty() {
+            if kind == "unknown" {
+                losses.push(format!(
+                    "renderer `{renderer_id}` Voice Graph has no single identifiable GM Instrument; MIDI playback defaults to Program 0"
+                ));
+            }
+            melodic.push(MidiExportPart {
+                renderer_id: renderer_id.to_string(),
+                kind,
+                program_number,
+                channel: 0,
+                notes,
+            });
+        }
+    }
+    for node_id in &reachable {
+        let node = &project.graph.nodes[node_id];
+        if let NodeDefinition::Primitive(primitive) = node {
+            if primitive.operation.as_str() == "mix_matrix" {
+                if !mix_matrix_is_unity(primitive.parameters.get("matrix")) {
+                    losses
+                        .push("composition Mix Matrix gain/pan is not represented in MIDI".into());
+                }
+            } else if !matches!(
+                primitive.operation.as_str(),
+                "sequence_renderer" | "sample_renderer"
+            ) {
+                losses.push(format!(
+                    "composition operation `{}` is not represented in MIDI",
+                    primitive.operation
+                ));
+            }
+        }
+    }
+    for (renderer_id, renderer) in &project.sample_renderers {
+        if !reachable.contains(renderer_id) {
+            continue;
+        }
+        if project
+            .sample_placements
+            .get(&renderer.sequence)
+            .is_some_and(|placements| !placements.is_empty())
+        {
+            losses.push(format!(
+                "Sample Renderer `{renderer_id}` uses external Audio Assets and is omitted from MIDI"
+            ));
+        }
+    }
+
+    let channels = [0_u8, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15];
+    if melodic.len() > channels.len() {
+        return Err(format!(
+            "MIDI export requires {} melodic channels, but only 15 are available outside Channel 10",
+            melodic.len()
+        ));
+    }
+    let mut tracks = Vec::with_capacity(melodic.len() + usize::from(!percussion_notes.is_empty()));
+    let mut track_programs = Vec::with_capacity(tracks.capacity());
+    for (index, part) in melodic.iter_mut().enumerate() {
+        part.channel = channels[index];
+        for note in &mut part.notes {
+            note.channel = part.channel;
+            note.track = index;
+        }
+        tracks.push(MidiTrack {
+            name: Some(part.renderer_id.clone()),
+            notes: part.notes.clone(),
+        });
+        track_programs.push(part.program_number);
+    }
+    let mut parts = melodic;
+    if !percussion_notes.is_empty() {
+        let track_index = tracks.len();
+        for note in &mut percussion_notes {
+            note.channel = 9;
+            note.track = track_index;
+        }
+        tracks.push(MidiTrack {
+            name: Some("gm_percussion".to_owned()),
+            notes: percussion_notes.clone(),
+        });
+        track_programs.push(None);
+        parts.push(MidiExportPart {
+            renderer_id: "gm_percussion".to_owned(),
+            kind: "gm_percussion",
+            program_number: None,
+            channel: 9,
+            notes: percussion_notes,
+        });
+    }
+    let song = MidiSong {
+        ppq: 480,
+        tracks,
+        tempo,
+        diagnostics: Vec::new(),
+    };
+    Ok(PreparedMidiExport {
+        song,
+        sample_rate: rate.get(),
+        track_programs,
+        parts,
+        losses,
+    })
+}
+
+fn reachable_composition_nodes(
+    project: &EarlySequenceCompositionProject,
+) -> Result<std::collections::BTreeSet<NodeId>, String> {
+    fn visit(
+        project: &EarlySequenceCompositionProject,
+        node_id: &NodeId,
+        visited: &mut std::collections::BTreeSet<NodeId>,
+    ) -> Result<(), String> {
+        if !visited.insert(node_id.clone()) {
+            return Ok(());
+        }
+        let node = project
+            .graph
+            .nodes
+            .get(node_id)
+            .ok_or_else(|| format!("Graph references missing Node `{node_id}`"))?;
+        let mut sources = Vec::new();
+        let mut push_signal = |signal: &SignalBinding| {
+            if let SignalBinding::NodeOutput(reference) = signal {
+                sources.push(reference.node.clone());
+            }
+        };
+        match node {
+            NodeDefinition::Primitive(primitive) => {
+                for binding in primitive.inputs.values() {
+                    match binding {
+                        PrimitiveInputBinding::Single(signal) => push_signal(signal),
+                        PrimitiveInputBinding::Multiple(signals) => {
+                            for signal in signals {
+                                push_signal(signal);
+                            }
+                        }
+                    }
+                }
+            }
+            NodeDefinition::GraphInstance(instance) => {
+                for signal in instance.inputs.values() {
+                    push_signal(signal);
+                }
+            }
+            NodeDefinition::SequenceRenderer(_) | NodeDefinition::SampleRenderer(_) => {}
+        }
+        for source in sources {
+            visit(project, &source, visited)?;
+        }
+        Ok(())
+    }
+    let output = project
+        .graph
+        .outputs
+        .get(&project.output_id)
+        .ok_or_else(|| format!("Graph Output `{}` is missing", project.output_id))?;
+    let Some(SignalBinding::NodeOutput(source)) = output.source.as_ref() else {
+        return Err("selected Graph Output is not a Node Output".into());
+    };
+    let mut visited = std::collections::BTreeSet::new();
+    visit(project, &source.node, &mut visited)?;
+    Ok(visited)
+}
+
+fn mix_matrix_is_unity(binding: Option<&StaticBinding>) -> bool {
+    fn all_ones(value: &TypedLiteral) -> bool {
+        match value {
+            TypedLiteral::F64(value) => value.get() == 1.0,
+            TypedLiteral::I32(value) => *value == 1,
+            TypedLiteral::U32(value) => *value == 1,
+            TypedLiteral::I64(value) => *value == 1,
+            TypedLiteral::U64(value) => *value == 1,
+            TypedLiteral::Rational(value) => value.numerator() == 1 && value.denominator() == 1,
+            TypedLiteral::Array(values) => !values.is_empty() && values.iter().all(all_ones),
+            _ => false,
+        }
+    }
+    matches!(binding, Some(StaticBinding::Literal(LiteralValue::Typed(value))) if all_ones(value))
+}
+
+fn reachable_voice_nodes(
+    graph: &GraphDefinition,
+    output_id: &functone_project::model::OutputPortId,
+) -> Result<std::collections::BTreeSet<NodeId>, String> {
+    fn visit(
+        graph: &GraphDefinition,
+        node_id: &NodeId,
+        visited: &mut std::collections::BTreeSet<NodeId>,
+    ) -> Result<(), String> {
+        if !visited.insert(node_id.clone()) {
+            return Ok(());
+        }
+        let node = graph
+            .nodes
+            .get(node_id)
+            .ok_or_else(|| format!("Voice Graph references missing Node `{node_id}`"))?;
+        if let NodeDefinition::Primitive(primitive) = node {
+            for binding in primitive.inputs.values() {
+                match binding {
+                    PrimitiveInputBinding::Single(SignalBinding::NodeOutput(reference)) => {
+                        visit(graph, &reference.node, visited)?;
+                    }
+                    PrimitiveInputBinding::Multiple(signals) => {
+                        for signal in signals {
+                            if let SignalBinding::NodeOutput(reference) = signal {
+                                visit(graph, &reference.node, visited)?;
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        Ok(())
+    }
+    let output = graph
+        .outputs
+        .get(output_id)
+        .ok_or_else(|| format!("Voice Graph Output `{output_id}` is missing"))?;
+    let Some(SignalBinding::NodeOutput(source)) = output.source.as_ref() else {
+        return Err("Voice Graph Output is not a Node Output".into());
+    };
+    let mut visited = std::collections::BTreeSet::new();
+    visit(graph, &source.node, &mut visited)?;
+    Ok(visited)
+}
+
+fn identify_midi_voice(
+    graph: &GraphDefinition,
+    reachable: &std::collections::BTreeSet<NodeId>,
+    arguments: &std::collections::BTreeMap<ParameterId, StaticBinding>,
+) -> (&'static str, Option<u8>) {
+    let mut instruments = Vec::new();
+    let mut percussion = 0_u8;
+    for node in reachable
+        .iter()
+        .filter_map(|node_id| graph.nodes.get(node_id))
+    {
+        let NodeDefinition::Primitive(primitive) = node else {
+            continue;
+        };
+        match primitive.operation.as_str() {
+            "gm_instrument" => {
+                let Some(binding) = primitive.parameters.get("program_number") else {
+                    continue;
+                };
+                let value = match binding {
+                    StaticBinding::Literal(LiteralValue::Typed(TypedLiteral::U32(value))) => {
+                        Some(*value)
+                    }
+                    StaticBinding::Parameter(id) => {
+                        arguments.get(id).and_then(|argument| match argument {
+                            StaticBinding::Literal(LiteralValue::Typed(TypedLiteral::U32(
+                                value,
+                            ))) => Some(*value),
+                            _ => None,
+                        })
+                    }
+                    _ => None,
+                };
+                if let Some(value) = value.filter(|value| (1..=128).contains(value)) {
+                    instruments.push((value - 1) as u8);
+                }
+            }
+            "gm_percussion" => percussion = percussion.saturating_add(1),
+            _ => {}
+        }
+    }
+    match (instruments.as_slice(), percussion) {
+        ([program], 0) => ("gm_instrument", Some(*program)),
+        ([], 1) => ("gm_percussion", None),
+        _ => ("unknown", None),
+    }
 }
 
 impl ProjectScheduledNote {

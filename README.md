@@ -81,6 +81,8 @@ first Project and Render. To convert a Standard MIDI File into a validated
 Early CLI Project, see the [MIDI import guide](docs/MIDI_IMPORT.md).
 Use the **--gm** option to map MIDI Program Changes and Channel 10 percussion;
 the guide documents the supported ranges and unsupported MIDI events.
+To export an Early CLI Project to Format 1 MIDI, see the
+[MIDI export guide](docs/MIDI_EXPORT.md).
 
 ## Development (M5.1 policy)
 
@@ -217,8 +219,8 @@ AI4b.3; these measurements do not alter Project rendering. FFT and analysis
 results are Pure and not promised bit-identical across execution environments.
 
 M4.6 provides Standard MIDI File Format 0/1 import and export at the
-`functone-seq` boundary. It preserves track/channel provenance and maps MIDI
-ticks to rational beats. MIDI remains an interchange format. Run the
+`functone-seq` boundary. The Early CLI also provides Project import and
+deterministic Format 1 Project export. MIDI remains an interchange format. Run the
 self-contained MIDI round-trip and PCM24 render example with:
 
 ```sh

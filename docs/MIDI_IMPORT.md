@@ -23,6 +23,11 @@ functone validate mapped.json
 functone render mapped.json -o mapped.wav --stats
 ```
 
+Projects created by the Early CLI can also be exported back to Standard MIDI
+Format. The exporter reuses the same Sequence expansion, Tempo Map, and
+Tuning planning; see the [Project MIDI export guide](MIDI_EXPORT.md) for
+supported mappings and explicit opt-ins for lossy conversion.
+
 The default command intentionally retains MP6a's mapping and diagnostics:
 every part uses Acoustic Grand Piano and Program Change remains a diagnostic.
 With **--gm**, MIDI Programs 0–127 map to Functone GM Instrument Programs

@@ -58,15 +58,25 @@ for command usage and diagnostics.
 
 ## Limitations and implementation choices
 
-The current public export model is `MidiSong`/`MidiNote`, retaining note
+The lower-level public export model is `MidiSong`/`MidiNote`, retaining note
 provenance from import. Format 1 output has a tempo conductor track plus one
-track per supplied sequence track. Explicit arbitrary tuning-to-MIDI pitch
-encoding is not implicit: only the A440 equal-tempered conversion or opted-in
-nearest-note approximation is used. Tempo-map entries that cannot fit the
-SMF 24-bit microsecond field fail. Time Signature, Key Signature, controller
-reconstruction, pitch bend, MPE and SysEx round trips are not implemented.
+track per supplied sequence track. The additive
+`export_smf_with_track_programs` API can add one static zero-based GM Program
+Change per note track; the Early CLI uses it for renderer Programs. Explicit
+arbitrary tuning-to-MIDI pitch encoding is not implicit: the CLI uses the
+existing Project Tuning plan, then exact A440 equal-tempered mapping or
+opted-in nearest-note approximation. Tempo-map entries are encoded as SMF
+24-bit microseconds per quarter and approximation is reported. Time
+Signature, Key Signature, controller reconstruction, pitch bend, MPE and
+SysEx round trips are not implemented.
 
 The example `cargo run -p functone-seq --example m4_6_midi -- OUT [INPUT.mid]`
 creates a four-note demo when no input is given; otherwise it imports INPUT.
 It writes `roundtrip.mid`, `notes.tsv`, and `rendered.wav` (PCM24). MIDI
 generation/import and audio rendering are deliberately separate operations.
+
+The Early CLI's `functone project export-midi` applies the same bounded
+Sequence expansion and Tempo Map/Tuning planning used for rendering, then
+delegates SMF serialization to `functone-seq::midi`. See the [Project MIDI
+export guide](MIDI_EXPORT.md) for strict/loss opt-ins, GM channel mapping,
+FIFO re-import safety checks, and Project features that MIDI cannot represent.

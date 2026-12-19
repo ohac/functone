@@ -142,6 +142,7 @@ advance H.3g.8b.2 Step 3 (not started), F-H3G8A-01 (Open), H.3g, H.3, or M5.1
 | MP5 | Rendering Efficiency and Range Render | M | Complete (bounded Preview; Exact uses full-render fallback) |
 | MP6a | MIDI Import to Early CLI Project | M | Complete |
 | MP6b | GM Instrument and Percussion Mapping | M | Complete |
+| MP6c | MIDI Export from Early CLI Project | M | Complete |
 
 MP6a adds `functone project import-midi` on top of the existing
 `functone-seq::midi::import_smf` API. SMF Format 0/1 PPQ notes and Tempo Maps
@@ -161,6 +162,16 @@ rejected before Project publication. The no-option MP6a Project bytes,
 diagnostics, and rendered WAV remain unchanged. Unsupported bank, controller,
 port routing, pitch, pressure, and SysEx features remain diagnostic-only; see
 the [MIDI import guide](MIDI_IMPORT.md).
+
+MP6c adds `functone project export-midi PROJECT.json -o OUTPUT.mid`. The CLI
+uses the selected Graph Output's bounded Sequence expansion and existing
+Tempo Map/Tuning conversion, then the `functone-seq::midi` Format 1 exporter.
+It writes GM Program Changes, reserves MIDI Channel 10 for GM Percussion,
+reports non-MIDI Project data, supports explicit quantization/loss opt-ins,
+checks FIFO Note pairing by re-importing before publication, and never renders
+audio. Existing Resource Preflight and no-overwrite behavior apply. See the
+[MIDI export guide](MIDI_EXPORT.md). MP6 is complete as MIDI interchange;
+MIDI remains an interchange format rather than the native Project format.
 
 MP2 is estimated L overall; MP3 is estimated M overall. MP5 was not advanced
 before MP2–MP4. MP0 Release measurements on NixOS 26.11, Linux 6.18.64,
@@ -706,9 +717,9 @@ Defer other feature proposals until acceptance work shows repeated user need:
 - **Generic handoff Manifest:** README, SHA256SUMS and existing Render, Stem
   and Analysis reports cover tested handoffs. Reconsider when a receiving tool
   needs machine-readable records across many artifact types.
-- **MIDI interchange:** generated or edited Project JSON is the current
-  substitute. Reconsider if independent users demonstrate an import/export
-  workflow that JSON authoring does not serve.
+- **MIDI interchange:** MP6a/MP6b/MP6c provide bounded Format 0/1 import and
+  Format 1 export for Early CLI Sequence Projects. Full MIDI controller,
+  automation, MPE and arbitrary audio-graph round-trip remain unsupported.
 - **Visualization and expanded performance-expression controls:** current
   Inspection/Timeline reports and Note amplitude, Gate, Pan, Swing, Tempo Map
   and Voice Envelope controls cover bounded workflows. Reconsider specific

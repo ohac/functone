@@ -500,13 +500,67 @@ pub fn export_smf_with_options(
     song: &MidiSong,
     options: ExportOptions,
 ) -> Result<ExportedSmf, MidiError> {
-    let ppq = options.ppq.unwrap_or(choose_ppq(song)?);
+    export_smf_with_track_programs(song, &vec![None; song.tracks.len()], options)
+}
+
+/// Export a Format 1 SMF and optionally write a zero-based GM Program Change
+/// at tick zero for each supplied MIDI track. `None` leaves the channel's
+/// default program unchanged (used for percussion channel 10).
+pub fn export_smf_with_track_programs(
+    song: &MidiSong,
+    track_programs: &[Option<u8>],
+    options: ExportOptions,
+) -> Result<ExportedSmf, MidiError> {
+    export_smf_with_track_programs_and_tempo_approximation(song, track_programs, options, false)
+}
+
+/// Variant of [`export_smf_with_track_programs`] that can encode a base tempo
+/// whose microseconds-per-quarter value is not integral, reporting the rounded
+/// value through `MidiLoss::Tempo`. Existing strict API behavior is unchanged.
+pub fn export_smf_with_track_programs_and_tempo_approximation(
+    song: &MidiSong,
+    track_programs: &[Option<u8>],
+    options: ExportOptions,
+    allow_base_tempo_approximation: bool,
+) -> Result<ExportedSmf, MidiError> {
+    if track_programs.len() != song.tracks.len() {
+        return Err(MidiError::InvalidSequence);
+    }
+    if song
+        .tracks
+        .iter()
+        .zip(track_programs)
+        .any(|(track, program)| {
+            program.is_some()
+                && track.notes.first().is_none_or(|first| {
+                    track.notes.iter().any(|note| note.channel != first.channel)
+                })
+        })
+    {
+        return Err(MidiError::InvalidSequence);
+    }
+    let ppq = match options.ppq {
+        Some(ppq) => ppq,
+        None => match choose_ppq(song) {
+            Ok(ppq) => ppq,
+            Err(MidiError::InvalidSequence) if options.allow_time_quantization => 32767,
+            Err(error) => return Err(error),
+        },
+    };
     if ppq == 0 || ppq > 32767 {
         return Err(MidiError::InvalidSequence);
     }
     let mut losses = Vec::new();
     let mut tracks = Vec::new();
-    let base_us = tempo_us(song.tempo.base_bpm())?;
+    let base_us = match tempo_us(song.tempo.base_bpm()) {
+        Ok(value) => value,
+        Err(MidiError::InvalidTempo) if allow_base_tempo_approximation => {
+            let encoded = tempo_us_approx(song.tempo.base_bpm())?;
+            losses.push(tempo_loss(song.tempo.base_bpm(), encoded));
+            encoded
+        }
+        Err(error) => return Err(error),
+    };
     let mut tempos = vec![(0u64, base_us)];
     for change in song.tempo.changes() {
         let (tick, encoded) = beat_tick(
@@ -518,13 +572,7 @@ pub fn export_smf_with_options(
         )?;
         let us = tempo_us_approx(change.bpm)?;
         if us != tempo_us(change.bpm).unwrap_or(u32::MAX) {
-            losses.push(MidiLoss::Tempo {
-                source_bpm: change.bpm.rational(),
-                encoded_microseconds: us,
-                bpm_error: 60_000_000.0 / f64::from(us)
-                    - (change.bpm.rational().numerator() as f64
-                        / change.bpm.rational().denominator() as f64),
-            });
+            losses.push(tempo_loss(change.bpm, us));
         }
         let _ = encoded;
         tempos.push((tick, us));
@@ -620,6 +668,22 @@ pub fn export_smf_with_options(
         events.sort_by_key(|&(tick, on, ch, key, _)| (tick, on, ch, key)); // off(false) first
         let mut previous = 0u64;
         let mut out = Vec::new();
+        if let Some(program) = track_programs[track_index] {
+            let channel = track
+                .notes
+                .first()
+                .map(|note| note.channel)
+                .ok_or(MidiError::InvalidSequence)?;
+            out.push(midly::TrackEvent {
+                delta: u28::new(0),
+                kind: TrackEventKind::Midi {
+                    channel: u4::new(channel),
+                    message: MidiMessage::ProgramChange {
+                        program: u7::new(program),
+                    },
+                },
+            });
+        }
         for (tick, on, channel, key, velocity) in events {
             let delta = tick
                 .checked_sub(previous)
@@ -660,6 +724,15 @@ pub fn export_smf_with_options(
     let mut bytes = Vec::new();
     smf.write_std(&mut bytes).map_err(|_| MidiError::Encode)?;
     Ok(ExportedSmf { bytes, ppq, losses })
+}
+
+fn tempo_loss(bpm: Bpm, encoded_microseconds: u32) -> MidiLoss {
+    MidiLoss::Tempo {
+        source_bpm: bpm.rational(),
+        encoded_microseconds,
+        bpm_error: 60_000_000.0 / f64::from(encoded_microseconds)
+            - (bpm.rational().numerator() as f64 / bpm.rational().denominator() as f64),
+    }
 }
 
 fn choose_ppq(song: &MidiSong) -> Result<u16, MidiError> {
