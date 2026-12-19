@@ -528,6 +528,7 @@ Preview boundary as documented by the CLI.
 | AI6b.6 | Workflow Verification | S–M | Complete |
 | AI6b | Usability & Workflow Improvements | M–L | Complete |
 | AI6c.1 | Public Install Path Verification | S–M | Complete |
+| AI6c.2 | Distribution Artifact & CI | M–L | In progress |
 | AI6c | Distribution & Discovery | M–L | In progress |
 | AI6d | Agent Integration & Artifact Delivery | M–L | Not started |
 | AI6e | Independent Acceptance Trial | M | Not started |
@@ -578,11 +579,13 @@ verified a baseline-pinned GitHub Flake build and Cargo Git install on the
 available NixOS x86_64 host, then ran the same public Example workflow through
 both. Rendered WAVs matched although executable hashes differed. It also
 corrected an invalid Cargo `--package` example in the README and Quickstart.
-No Release artifact or CI was added; non-Nix Linux compatibility and optional
-x86_64 distribution remain for AI6c.2. See
-[`AI6C1_COMPLETION.md`](AI6C1_COMPLETION.md). AI6c.2 and AI6d–AI6f have not
-started; AI6 remains in progress. The operator kit is not provided to a
-first-time authoring AI before its initial task. The records are in
+AI6c.1 added no Release artifact or CI; its source-install result is in
+[`AI6C1_COMPLETION.md`](AI6C1_COMPLETION.md). AI6c.2 adds public canonical
+WAV/Stem checks and evaluates a static x86_64 Linux CI artifact; completion is
+pending the target run and exact-artifact host verification. It does not
+publish a tag or Release. See [`AI6C2_COMPLETION.md`](AI6C2_COMPLETION.md).
+AI6d–AI6f have not started; AI6 remains in progress. The operator kit is not
+provided to a first-time authoring AI before its initial task. The records are in
 [`AI6B4A_COMPLETION.md`](AI6B4A_COMPLETION.md),
 [`AI6B4B_COMPLETION.md`](AI6B4B_COMPLETION.md),
 [`AI6B4C_COMPLETION.md`](AI6B4C_COMPLETION.md), and

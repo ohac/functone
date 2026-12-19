@@ -16,13 +16,108 @@ jobs:
       - uses: bytecodealliance/actions/wasmtime/setup@v1
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --all -- --check
-      - run: cargo clippy --workspace --all-targets -- -D warnings
-      - run: cargo test --workspace
-      - run: cargo test --workspace --release
-      - run: cargo run -p functone-cli -- --version
-      - run: cargo check --target wasm32-unknown-unknown -p functone-core -p functone-dsp -p functone-seq -p functone-project -p functone-wasm
-      - run: cargo build --target wasm32-unknown-unknown -p functone-wasm --release
-      - run: cargo build --target wasm32-wasip1 -p functone-wasm --bin wasm-smoke --release
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+      - run: cargo test --workspace --release --locked
+      - run: cargo run --locked -p functone-cli -- --version
+      - run: cargo build --release --locked -p functone-cli --bin functone
+      - name: Verify canonical WAV and Stem artifacts
+        run: |
+          python3 benchmarks/ai6b4a/run_canonical_regression.py \
+            --binary target/release/functone \
+            --output "$RUNNER_TEMP/functone-canonical.json"
+      - run: cargo check --locked --target wasm32-unknown-unknown -p functone-core -p functone-dsp -p functone-seq -p functone-project -p functone-wasm
+      - run: cargo build --locked --target wasm32-unknown-unknown -p functone-wasm --release
+      - run: cargo build --locked --target wasm32-wasip1 -p functone-wasm --bin wasm-smoke --release
       - run: wasmtime target/wasm32-wasip1/release/wasm-smoke.wasm
-      - run: cargo build --target wasm32-wasip1 -p functone-wasm --bin wasm-smoke
+      - run: cargo build --locked --target wasm32-wasip1 -p functone-wasm --bin wasm-smoke
       - run: wasmtime target/wasm32-wasip1/debug/wasm-smoke.wasm
+
+  linux-x86_64-artifact:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.85.1
+        with:
+          targets: x86_64-unknown-linux-musl
+      - name: Install musl linker
+        run: sudo apt-get update && sudo apt-get install --yes musl-tools
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: x86_64-unknown-linux-musl
+      - name: Build locked musl Release CLI
+        run: cargo build --release --locked --target x86_64-unknown-linux-musl -p functone-cli --bin functone
+      - name: Verify static ELF and runtime metadata
+        run: |
+          file target/x86_64-unknown-linux-musl/release/functone
+          if readelf -l target/x86_64-unknown-linux-musl/release/functone | grep -q INTERP; then
+            echo "musl candidate unexpectedly has a program interpreter" >&2
+            exit 1
+          fi
+          if readelf -d target/x86_64-unknown-linux-musl/release/functone 2>/dev/null | grep -q NEEDED; then
+            echo "musl candidate has a dynamic dependency" >&2
+            exit 1
+          fi
+      - name: Package candidate archive
+        env:
+          SOURCE_COMMIT: ${{ github.sha }}
+        run: |
+          set -eu
+          version="$(target/x86_64-unknown-linux-musl/release/functone --version | awk '{print $2}')"
+          target="x86_64-unknown-linux-musl"
+          package="functone-${version}-${target}"
+          mkdir -p "$RUNNER_TEMP/package/$package"
+          install -m 0755 target/x86_64-unknown-linux-musl/release/functone "$RUNNER_TEMP/package/$package/functone"
+          install -m 0644 LICENSE "$RUNNER_TEMP/package/$package/LICENSE"
+          cat > "$RUNNER_TEMP/package/$package/INSTALL.md" <<'EOF'
+          # Install this CI candidate
+
+          This archive contains a statically linked x86_64 Linux CLI candidate.
+          Verify the downloaded archive with its `.sha256` sidecar, extract it,
+          then run `./functone --version`. `BUILD-INFO.txt` identifies the
+          source commit, target, toolchain, and executable checksum. This is a
+          CI artifact, not a published release. See the repository README for
+          current support and release status.
+          EOF
+          {
+            echo "cli_version=$version"
+            echo "target=$target"
+            echo "source_commit=$SOURCE_COMMIT"
+            rustc -Vv
+            cargo -V
+            sha256sum "$RUNNER_TEMP/package/$package/functone"
+          } > "$RUNNER_TEMP/package/$package/BUILD-INFO.txt"
+          (
+            cd "$RUNNER_TEMP/package/$package"
+            sha256sum functone > SHA256SUMS
+          )
+          mkdir -p "$RUNNER_TEMP/artifact"
+          tar -C "$RUNNER_TEMP/package" -czf "$RUNNER_TEMP/artifact/$package.tar.gz" "$package"
+          sha256sum "$RUNNER_TEMP/artifact/$package.tar.gz" > "$RUNNER_TEMP/artifact/$package.tar.gz.sha256"
+          echo "ARCHIVE=$RUNNER_TEMP/artifact/$package.tar.gz" >> "$GITHUB_ENV"
+          echo "ARCHIVE_CHECKSUM=$RUNNER_TEMP/artifact/$package.tar.gz.sha256" >> "$GITHUB_ENV"
+          echo "PACKAGE_DIR=$RUNNER_TEMP/package/$package" >> "$GITHUB_ENV"
+      - name: Test the extracted candidate on Ubuntu
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/extracted"
+          tar -xzf "$ARCHIVE" -C "$RUNNER_TEMP/extracted"
+          package_dir="$RUNNER_TEMP/extracted/$(basename "$PACKAGE_DIR")"
+          (cd "$(dirname "$ARCHIVE")" && sha256sum -c "$(basename "$ARCHIVE_CHECKSUM")")
+          (cd "$package_dir" && sha256sum -c SHA256SUMS)
+          python3 benchmarks/ai6c2/verify_release_binary.py \
+            --binary "$package_dir/functone" \
+            --output "$RUNNER_TEMP/artifact-smoke"
+          python3 benchmarks/ai6b4a/run_canonical_regression.py \
+            --binary "$package_dir/functone" \
+            --output "$RUNNER_TEMP/artifact-canonical.json"
+          echo "Candidate archive SHA-256: $(cut -d ' ' -f1 "$ARCHIVE_CHECKSUM")"
+          cat "$package_dir/BUILD-INFO.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: functone-linux-x86_64-musl
+          path: |
+            ${{ runner.temp }}/artifact/*.tar.gz
+            ${{ runner.temp }}/artifact/*.tar.gz.sha256
+          if-no-files-found: error
+          retention-days: 14
