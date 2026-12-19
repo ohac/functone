@@ -93,7 +93,10 @@ jobs:
           )
           mkdir -p "$RUNNER_TEMP/artifact"
           tar -C "$RUNNER_TEMP/package" -czf "$RUNNER_TEMP/artifact/$package.tar.gz" "$package"
-          sha256sum "$RUNNER_TEMP/artifact/$package.tar.gz" > "$RUNNER_TEMP/artifact/$package.tar.gz.sha256"
+          (
+            cd "$RUNNER_TEMP/artifact"
+            sha256sum "$package.tar.gz" > "$package.tar.gz.sha256"
+          )
           echo "ARCHIVE=$RUNNER_TEMP/artifact/$package.tar.gz" >> "$GITHUB_ENV"
           echo "ARCHIVE_CHECKSUM=$RUNNER_TEMP/artifact/$package.tar.gz.sha256" >> "$GITHUB_ENV"
           echo "PACKAGE_DIR=$RUNNER_TEMP/package/$package" >> "$GITHUB_ENV"
