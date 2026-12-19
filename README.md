@@ -77,7 +77,8 @@ in [AI6C1_COMPLETION.md](docs/AI6C1_COMPLETION.md).
 For a local checkout, `nix run . -- --version` runs the flake app. Use
 `nix develop` for Engine development and checks; a song repository only needs
 the `functone` executable. See [AI Quickstart](docs/AI_QUICKSTART.md) for the
-first Project and Render.
+first Project and Render. To convert a Standard MIDI File into a validated
+Early CLI Project, see the [MIDI import guide](docs/MIDI_IMPORT.md).
 
 ## Development (M5.1 policy)
 
