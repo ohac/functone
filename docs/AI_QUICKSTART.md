@@ -15,6 +15,9 @@ nix run github:ohac/functone -- capabilities --json
 ```
 
 This builds from repository source; it is not a prebuilt GitHub Release.
+For the released Linux x86_64 binary and checksum-verified installation steps,
+see the [Functone 0.1.0 Release](https://github.com/ohac/functone/releases/tag/v0.1.0)
+and [Linux binary guide](LINUX_BINARY_INSTALL.md).
 Alternatively, install the CLI with Cargo on Linux:
 
 ```sh

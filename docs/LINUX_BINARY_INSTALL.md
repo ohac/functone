@@ -1,9 +1,9 @@
-# Linux x86_64 CLI installation (release candidate)
+# Linux x86_64 CLI installation
 
-This document describes the first-party Linux x86_64 musl archive prepared
-for Functone 0.1.0. It becomes a user download procedure only if the project
-publishes the corresponding GitHub Release. Until then, use the source-based
-Nix or Cargo routes below.
+Functone 0.1.0 is published as a first-party Linux x86_64 musl archive on
+[GitHub Releases](https://github.com/ohac/functone/releases/tag/v0.1.0).
+This guide verifies that archive before running it. The source-based Nix and
+Cargo routes remain available below.
 
 ## Verify and unpack a published archive
 

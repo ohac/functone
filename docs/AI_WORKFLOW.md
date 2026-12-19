@@ -7,6 +7,9 @@ sound-quality guidance. Use detailed format/catalog documents only when a
 field or contract is unclear. Functone does not execute authoring scripts:
 Generator-driven Projects and direct Project editing are both supported
 workflows, with the source of truth recorded by the song author.
+The [`generator_handoff` example](../examples/generator_handoff/README.md)
+shows a portable package containing a generator, generated Project, and
+provenance/reproduction instructions without Engine Repository dependencies.
 
 ## 1. Explore, then plan
 

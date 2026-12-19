@@ -3,8 +3,10 @@
 - Use Functone's installed `functone` CLI and `docs/AI_QUICKSTART.md` as the
   authoring interface; this is a song repository, not the Functone engine.
 - For composition, GM Instrument Voice Envelopes, mixing, and Resource advice,
-  consult `docs/AI_AUTHORING_GUIDE.md`; do not assume GM Percussion accepts the
-  GM Instrument Envelope configuration.
+  consult `docs/AI_AUTHORING_GUIDE.md`. GM Instrument and GM Percussion both
+  support explicit paired Voice Attack/Release envelopes when the renderer's
+  Frames follow the Note Gate; do not copy settings without checking each
+  instrument's Gate and intended tail.
 - Begin with `functone capabilities --json` and `functone examples list --json`.
   Copy a suitable complete Project with `examples show ID`; query only the
   needed Operation/Preset details and partial Schema instead of loading every
@@ -88,6 +90,11 @@
 - Keep Projects, licensed source assets, and useful render notes under version
   control. Avoid committing temporary preview files or large WAVs unless they
   are intentional deliverables.
+- If a Python or other generator is canonical, keep it with the generated
+  Project, state what regeneration overwrites, and record interpreter,
+  dependencies, seeds, CLI version and render conditions. The public
+  [`generator_handoff` example](../examples/generator_handoff/README.md) shows
+  a dependency-free deterministic package; it is an example, not an SDK.
 - Do not claim to have listened to a render unless it was actually played and
   auditioned.
 - For an analysis-guided edit, state an objective and hypothesis, preserve
