@@ -18,7 +18,7 @@ This builds from repository source; it is not a prebuilt GitHub Release.
 Alternatively, install the CLI with Cargo on Linux:
 
 ```sh
-cargo install --git https://github.com/ohac/functone --package functone-cli --locked
+cargo install --git https://github.com/ohac/functone functone-cli --locked
 functone --version
 ```
 

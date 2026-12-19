@@ -37,8 +37,15 @@ second render reproduced the edited WAV hash. A T03-derived ~195-second
 Project was rejected under `large` at the intermediate channel-frame limit
 and accepted/rendered under `native_authoring`; the multi-root Stem request
 still hits its separate selected-root limit. No listening or independent
-acceptance claim is made. AI6b is complete; AI6c–AI6f have not started, and
-AI6 remains in progress. See [`AI6B6_COMPLETION.md`](AI6B6_COMPLETION.md).
+acceptance claim is made. AI6b is complete. AI6c.1 then verified pinned public
+GitHub Flake and Cargo Git installations on NixOS x86_64: discovery, embedded
+Example retrieval, limits, validation, render and analysis succeeded, and the
+same fixture produced identical WAV bytes. It exposed and corrected invalid
+Cargo `--package` syntax in the README and Quickstart. Executable hashes
+differed between build paths; no non-Nix Linux host or published release
+artifact was tested. AI6c.1 is complete; AI6c.2 and AI6d–AI6f have not started,
+and AI6 remains in progress. See [`AI6B6_COMPLETION.md`](AI6B6_COMPLETION.md)
+and [`AI6C1_COMPLETION.md`](AI6C1_COMPLETION.md).
 AI6b.2b implements the narrow explicit-envelope path
 for GM Percussion whose source frame binding follows Gate. Regression
 coverage exercises all 47 GM Percussion presets. The 47-preset source survey

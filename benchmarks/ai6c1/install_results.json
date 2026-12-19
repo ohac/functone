@@ -1,0 +1,126 @@
+{
+  "schema_version": 1,
+  "source_commit": "23fc53c2675af0931258616d1b1c5fa1ca492a35",
+  "host": {
+    "os": "NixOS 27.05",
+    "kernel": "Linux 6.18.67",
+    "architecture": "x86_64",
+    "nix": "2.35.6",
+    "rustc": "1.85.1 (4eb161250 2025-03-15)",
+    "cargo": "1.85.1 (d73d2caf9 2024-12-31)",
+    "non_nix_linux_available": false
+  },
+  "flake": {
+    "source_url": "github:ohac/functone/23fc53c2675af0931258616d1b1c5fa1ca492a35",
+    "resolved_revision": "23fc53c2675af0931258616d1b1c5fa1ca492a35",
+    "nixpkgs_revision": "619c39f6eac5d1ed6b8f073a9414baf7034b2356",
+    "rust_overlay_revision": "8771c4aba509d6efb8bf376fd8cb657cce52b013",
+    "cache_note": "Remote source fetched/unpacked into Nix Git cache; Nix store reused available locked inputs/build dependencies. The package derivation built successfully."
+  },
+  "cargo_install": {
+    "source_url": "https://github.com/ohac/functone",
+    "resolved_revision": "23fc53c2675af0931258616d1b1c5fa1ca492a35",
+    "command": "cargo install --git https://github.com/ohac/functone --rev 23fc53c2675af0931258616d1b1c5fa1ca492a35 functone-cli --locked --root <temporary-root>",
+    "cargo_home": "fresh temporary directory; no pre-existing Cargo registry or Git checkout cache",
+    "cache_note": "Fetched the public repository and downloaded locked crates.io dependencies."
+  },
+  "installations": {
+    "nix_flake": {
+      "version": "functone 0.1.0",
+      "binary_sha256": "d0408ee029f3a28648df852f637995bfcfb669af8ffb426e8187eb5a89f9df26",
+      "binary_bytes": 6181312,
+      "build_mode": "Nix buildRustPackage, Release, Cargo.lock"
+    },
+    "cargo_git": {
+      "version": "functone 0.1.0",
+      "binary_sha256": "4f3cbe55308426b24698dfa9a8351bff2f037ca14b337acb5e044ca8bebfc037",
+      "binary_bytes": 6314928,
+      "build_mode": "cargo install Release, --locked, explicit Git revision"
+    },
+    "binary_hashes_match": false,
+    "difference_observation": "Both are x86_64 ELF binaries with the same Rust and GCC comment versions. Inspection found /build/source crate paths in the Nix artifact and temporary CARGO_HOME checkout/registry paths in the Cargo artifact's embedded diagnostic/source strings. The different source/build paths explain at least some differing bytes; the full artifact difference was not normalized or proven reproducible across machines."
+  },
+  "fixture": {
+    "id": "arrangement",
+    "public_embedded_example_count": 8,
+    "project_sha256_both": "32016ba267a3029c901252ce9f1e025aa6b4fcf1db090490dd8f435473cd4d2c",
+    "project_bytes": 6663,
+    "self_contained": true
+  },
+  "workflow": {
+    "commands_succeeded_both": [
+      "capabilities --json",
+      "examples list --json",
+      "examples show arrangement",
+      "limits --profile standard|large|native_authoring --json",
+      "validate project.json --json",
+      "render project.json --stats --json -o output.wav",
+      "info output.wav --stats --json",
+      "analyze output.wav --json"
+    ],
+    "default_profile_both": "standard",
+    "advertised_profiles_both": ["standard", "large", "native_authoring"],
+    "limits_match_per_profile": true,
+    "profile_work_limits_both": {
+      "standard": {
+        "expanded_notes": 1024,
+        "output_frames": 8000000,
+        "renderer_output_frames_sum": 16000000,
+        "cumulative_voice_graph_node_frames": 16000000,
+        "intermediate_channel_frames": 16000000
+      },
+      "large": {
+        "expanded_notes": 8192,
+        "output_frames": 32000000,
+        "renderer_output_frames_sum": 128000000,
+        "cumulative_voice_graph_node_frames": 128000000,
+        "intermediate_channel_frames": 128000000
+      },
+      "native_authoring": {
+        "expanded_notes": 8192,
+        "output_frames": 32000000,
+        "renderer_output_frames_sum": 128000000,
+        "cumulative_voice_graph_node_frames": 128000000,
+        "intermediate_channel_frames": 512000000
+      }
+    },
+    "example_list_and_project_match": true,
+    "validation_report_equal": true,
+    "render_output": {
+      "status_both": "success",
+      "sample_rate": 48000,
+      "channels": 2,
+      "frames": 192000,
+      "duration_seconds": 4.0,
+      "pcm_bits": 24,
+      "wav_bytes": 1152044,
+      "wav_sha256_both": "705f4865c1858cba9d0d70d250755508cd9e493f781237b6057ad13598f61261",
+      "render_elapsed_ms": {
+        "nix_package": 36.387,
+        "cargo_install": 35.511,
+        "note": "single run per path; not a performance comparison"
+      },
+      "info_report_equal": true,
+      "analysis_values_equal_after_ignoring_source_path": true,
+      "render_report_difference": "Elapsed time and temporary input/output paths differ; common result/statistics and output WAV hash match."
+    },
+    "audio_analysis": {
+      "left_peak_dbfs": -18.2268749606,
+      "left_rms_dbfs": -23.5751497996,
+      "right_peak_dbfs": -17.3998547968,
+      "right_rms_dbfs": -23.2929845682
+    }
+  },
+  "readme_issue": {
+    "before": "cargo install --git https://github.com/ohac/functone --package functone-cli --locked",
+    "observed": "Cargo 1.85.1 rejects --package as an unexpected argument.",
+    "corrected": "cargo install --git https://github.com/ohac/functone functone-cli --locked"
+  },
+  "verification_scope": {
+    "remote_flake_version_invocation": "nix run github:ohac/functone/<revision> -- --version succeeded.",
+    "full_nix_workflow": "Used the package output built from the same public GitHub Flake revision.",
+    "full_cargo_workflow": "Used the binary installed from the public Git URL at the same revision.",
+    "ci_run": false,
+    "non_nix_linux_run": false
+  }
+}

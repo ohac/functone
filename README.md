@@ -59,9 +59,13 @@ nix build github:ohac/functone#functone
 On Linux with Cargo, install directly from the repository source:
 
 ```sh
-cargo install --git https://github.com/ohac/functone --package functone-cli --locked
+cargo install --git https://github.com/ohac/functone functone-cli --locked
 functone --version
 ```
+
+The crate name is a positional argument to `cargo install`. For a
+commit-pinned installation command, see the verified public-source procedure
+in [AI6C1_COMPLETION.md](docs/AI6C1_COMPLETION.md).
 
 For a local checkout, `nix run . -- --version` runs the flake app. Use
 `nix develop` for Engine development and checks; a song repository only needs
