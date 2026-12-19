@@ -528,7 +528,8 @@ Preview boundary as documented by the CLI.
 | AI6b.6 | Workflow Verification | S–M | Complete |
 | AI6b | Usability & Workflow Improvements | M–L | Complete |
 | AI6c.1 | Public Install Path Verification | S–M | Complete |
-| AI6c.2 | Distribution Artifact & CI | M–L | In progress |
+| AI6c.2 | Distribution Artifact & CI | M–L | Complete |
+| AI6c.3 | Release Candidate Decision & Publication | M | Not started |
 | AI6c | Distribution & Discovery | M–L | In progress |
 | AI6d | Agent Integration & Artifact Delivery | M–L | Not started |
 | AI6e | Independent Acceptance Trial | M | Not started |
@@ -580,10 +581,10 @@ available NixOS x86_64 host, then ran the same public Example workflow through
 both. Rendered WAVs matched although executable hashes differed. It also
 corrected an invalid Cargo `--package` example in the README and Quickstart.
 AI6c.1 added no Release artifact or CI; its source-install result is in
-[`AI6C1_COMPLETION.md`](AI6C1_COMPLETION.md). AI6c.2 adds public canonical
-WAV/Stem checks and evaluates a static x86_64 Linux CI artifact; completion is
-pending the target run and exact-artifact host verification. It does not
-publish a tag or Release. See [`AI6C2_COMPLETION.md`](AI6C2_COMPLETION.md).
+[`AI6C1_COMPLETION.md`](AI6C1_COMPLETION.md). AI6c.2 added public canonical
+WAV/Stem checks and a tested static x86_64 Linux CI artifact; the exact
+artifact passed on Ubuntu 22.04 and NixOS 27.05. It did not publish a tag or
+Release. See [`AI6C2_COMPLETION.md`](AI6C2_COMPLETION.md). AI6c.3 and
 AI6d–AI6f have not started; AI6 remains in progress. The operator kit is not
 provided to a first-time authoring AI before its initial task. The records are in
 [`AI6B4A_COMPLETION.md`](AI6B4A_COMPLETION.md),
@@ -616,7 +617,8 @@ provided to a first-time authoring AI before its initial task. The records are i
 | AI6b.6 Workflow Verification | Recheck selected findings and author workflows after chosen AI6b changes | AI6b selected work | S–M | Targeted findings reproduced or closed with evidence |
 | AI6b Usability & Workflow Improvements | Select and address evidence-backed authoring/discovery/resource issues | AI6a | M–L | Each chosen finding fixed or deferred with verification; optional SDK/Helper work justified separately |
 | AI6c.1 Public Install Path Verification | Fetch one public source revision through the GitHub Flake and Cargo Git paths; verify Discovery through first render | AI6b | S–M | Both paths work on the available host or blockers are recorded; source revision, toolchain, Profiles and output identity are compared |
-| AI6c.2 Distribution & Compatibility Decision | Decide whether to publish a Linux x86_64 artifact; test host compatibility, versions and public audio regression in CI | AI6c.1 | M–L | Artifact need is evidence-based; compatibility matrix and release-time WAV/Stem regression plan are documented before distribution changes |
+| AI6c.2 Distribution Artifact & CI | Add public canonical audio/Stem checks and evaluate a Linux x86_64 CI artifact across tested hosts | AI6c.1 | M–L | Locked artifact and canonical checks pass; exact artifact checksum, discovery/render workflow and tested host scope are recorded; no Release required |
+| AI6c.3 Release Candidate Decision & Publication | Resolve licensing/version/support policy and decide whether to publish a candidate artifact | AI6c.2 | M | Publish only if legal metadata, artifact integrity and intended compatibility claims are approved; tags and Releases remain optional decisions |
 | AI6c Distribution & Discovery | Evaluate Linux/Nix, source and binary acquisition, CI, versions and compatibility | AI6a; informed by AI6b | M–L | Distribution choice tested and documented; no all-platform binary obligation |
 | AI6d Agent Integration & Artifact Delivery | Evaluate Generator-driven workflows, Python helper demand, song AGENTS, Render Manifest and artifact delivery; consider Skill/Adapter/MCP only if evidence warrants | AI6a–AI6c evidence | M–L | Narrow integration and delivery plan validated; optional technologies are not requirements |
 | AI6e Independent Acceptance Trial | Test selected AI6b–AI6d changes with fresh agents; include generator-free existing-Project handoff/edit as a candidate | Selected AI6b–AI6d work | M | Independent reproduction, editing and delivery evidence with limitations recorded |
