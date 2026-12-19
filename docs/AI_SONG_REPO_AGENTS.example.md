@@ -69,9 +69,9 @@
   full Project and crops it.
 - A nonzero voice sample cut at a hard Gate can produce an audible step.
   Where appropriate, test the existing paired Voice Attack/Release Envelope
-  on GM Instrument Renderers, then revalidate Resource use and listen. It is
-  Renderer-wide, not Note-specific; the current GM Percussion path rejects
-  the paired Envelope extent.
+  on GM Instrument or GM Percussion Renderers whose source Frames follow the
+  Note Gate, then revalidate Resource use and listen. It is Renderer-wide,
+  not Note-specific; Note Release overrides remain unavailable.
 - For several existing top-level Audio Outputs, request `functone schema
   stem-request` and use `functone stems render FILE --request REQUEST.json
   --output-dir NEW_DIRECTORY --json`. Request order is preserved. The command

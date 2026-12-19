@@ -11,6 +11,31 @@ The [`generator_handoff` example](../examples/generator_handoff/README.md)
 shows a portable package containing a generator, generated Project, and
 provenance/reproduction instructions without Engine Repository dependencies.
 
+## Hand off a Project for revision
+
+Keep the handoff mode explicit so a recipient knows which file is canonical.
+
+- **Generator included:** send the generator, its generated Project, README,
+  and checksums together. Preserve the received version, inspect the generator
+  before running it, edit the generator when it is the declared source of
+  truth, regenerate into a new revision, then validate and render. Refresh the
+  revision's hashes and record the CLI version, Profile, command, dependencies,
+  and output format. Do not hand-edit generated JSON and later rerun an older
+  generator over it.
+- **Project only:** treat the received JSON as the canonical baseline. Copy it
+  to a new versioned directory before editing; do not invent or use a missing
+  generator. Inspect the target, make a narrow edit in the copy, validate and
+  render to new output paths, and keep the baseline untouched. Record the
+  before/after Project and WAV hashes with the same CLI, Profile, and render
+  settings so another recipient can reproduce the candidate.
+
+In either mode, keep each revision's Project, notes, checksums and any
+intentional WAV together, and state whether the WAV was rendered from that
+exact Project. The public [`generator_handoff` package](../examples/generator_handoff/README.md)
+demonstrates the generator-included mode; AI6d.3 verified both modes with the
+published v0.1.0 CLI. These steps are handoff guidance, not a new CLI feature
+or independent acceptance result.
+
 ## 1. Explore, then plan
 
 1. Run `functone capabilities --json` for the compact implemented-feature
