@@ -34,6 +34,9 @@ pub const MAX_EARLY_SEQUENCE_GRAPHS: usize = 257;
 pub const MAX_EARLY_SEQUENCE_SAMPLES: usize = 1024;
 const MAX_EARLY_MIX_INPUTS: usize = 256;
 
+/// Early CLI Note Release overrides keyed by their authored Sequence and Note.
+pub type EarlyNoteReleaseOverrides = BTreeMap<(SequenceId, NoteEventId), u64>;
+
 /// The Project fields retained by the early Graph-rendering reader.
 ///
 /// This projection preserves root metadata, settings, defaults, and Graph
@@ -946,6 +949,9 @@ pub struct EarlySequenceCompositionProject {
     pub settings: ProjectSettings,
     /// Sequence definitions keyed by their persistent IDs.
     pub sequences: BTreeMap<SequenceId, SequenceDefinition>,
+    /// Optional per-note Release overrides authored by the Early CLI reader.
+    /// The core Project Note model remains shared with other formats.
+    pub note_release_frames: EarlyNoteReleaseOverrides,
     /// Sample placements retained separately from pitch-bearing Note Events.
     pub sample_placements: BTreeMap<SequenceId, Vec<EarlySequenceSamplePlacement>>,
     /// Declared external Assets. File access and hash verification remain in
@@ -1112,6 +1118,7 @@ pub fn read_early_sequence_project(
         sequences.value,
         "$.sequences.<id>",
         &mut sample_placements,
+        None,
     )?;
     if !sample_placements.is_empty() {
         return Err(EarlyProjectReadError::new(
@@ -1362,6 +1369,7 @@ pub fn read_early_sequence_composition_project(
     }
     let mut sequences = BTreeMap::new();
     let mut sample_placements = BTreeMap::new();
+    let mut note_release_frames = EarlyNoteReleaseOverrides::new();
     for member in sequence_members {
         let id = parse_id::<SequenceId>(&member.key, "$.sequences key")?;
         let mut placements = Vec::new();
@@ -1372,6 +1380,7 @@ pub fn read_early_sequence_composition_project(
                 member.value,
                 &format!("$.sequences.{}", member.key),
                 &mut placements,
+                Some((&id, &mut note_release_frames)),
             )?,
         );
         sample_placements.insert(id, placements);
@@ -1638,6 +1647,7 @@ pub fn read_early_sequence_composition_project(
     Ok(EarlySequenceCompositionProject {
         settings,
         sequences,
+        note_release_frames,
         sample_placements,
         assets,
         tuning_id: tuning_member,
@@ -1809,6 +1819,7 @@ fn read_early_sequence(
     id: JsonNodeId,
     path: &str,
     sample_placements: &mut Vec<EarlySequenceSamplePlacement>,
+    mut note_release_frames: Option<(&SequenceId, &mut EarlyNoteReleaseOverrides)>,
 ) -> Result<SequenceDefinition, EarlyProjectReadError> {
     fields(
         document,
@@ -1908,6 +1919,7 @@ fn read_early_sequence(
                 "pitch",
                 "amplitude",
                 "pan",
+                "release_frames",
             ],
         )?;
         let id_text = string(
@@ -1973,6 +1985,26 @@ fn read_early_sequence(
                 &format!("{note_path}.pan"),
                 "pan must be in [-1, 1]",
             ));
+        }
+        if let Some(value) = optional(document, *note_id, "release_frames") {
+            let release_path = format!("{note_path}.release_frames");
+            let release_text = string(document, value, &release_path)?;
+            let release = parse_u64_decimal(&release_text)
+                .map_err(|error| EarlyProjectReadError::new(&release_path, error))?;
+            if release == 0 {
+                return Err(EarlyProjectReadError::new(
+                    &release_path,
+                    "release_frames must be positive",
+                ));
+            }
+            if let Some((sequence_id, overrides)) = note_release_frames.as_mut() {
+                overrides.insert(((*sequence_id).clone(), id.clone()), release);
+            } else {
+                return Err(EarlyProjectReadError::new(
+                    &release_path,
+                    "per-note release_frames requires the Sequence Composition reader",
+                ));
+            }
         }
         sequence.notes.push(NoteEvent {
             id,

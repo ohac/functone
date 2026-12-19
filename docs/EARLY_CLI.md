@@ -1976,3 +1976,30 @@ Sequence Voice Cache, partial Sample synthesis, stateful-effect preroll,
 per-stage profiling, and memory-bounded streaming remain candidates for later
 work. H.3g.8b.2 Step 3 remains unstarted, F-H3G8A-01 remains Open, and H.3g,
 H.3, and M5.1 remain incomplete.
+
+## MP7a per-note Release override
+
+The Early Sequence Composition Reader accepts an optional positive decimal
+string `release_frames` on an authored Note. It is a sample-frame count and
+overrides only the Release value of that Note's Sequence Renderer. A valid
+positive Renderer Attack/Release pair is required; when the Note field is
+absent, the Renderer Release is inherited. Attack, Gate, and Duration retain
+their existing meanings, and Attack must not exceed the Note's resolved Gate.
+
+For a paired Envelope, the per-Note Voice extent is `Gate + effective Release
++ 1`; the final frame is the zero endpoint. Gate-following GM Instrument, GM
+Percussion, Sine, Oscillator, HarmonicStack, and supported Source Preset paths
+use that same extent in validation, Resource Preflight, Source generation,
+Envelope application, sequence placement, Full Render, and Range Render.
+Instance, Repeat, and Swing expansion retain the authored override. Other
+Voice Graph extent mismatches remain errors. Different Source generation
+lengths are distinct Cache inputs; same-source reuse does not share the
+per-Note Envelope result.
+
+`project timeline --all --json` reports the effective per-Note
+`release_frames`, or `null` when the Renderer has no Envelope. Semantic Edit
+accepts `set_note_release_frames` with a positive decimal-string
+`release_frames`. MIDI Export reports this setting as unrepresented loss and
+requires `--allow-lossy`, as it already does for the Renderer Envelope.
+Envelope-free Notes without the new field retain their prior audio behavior.
+See the runnable [`per-note-release` example](../examples/authoring/gm_percussion_per_note_release.json).

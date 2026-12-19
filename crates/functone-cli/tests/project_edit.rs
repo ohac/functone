@@ -10,6 +10,8 @@ const TEMPO: &str = include_str!("../../../examples/early_cli/tempo_map_discover
 const ARRANGEMENT: &str = include_str!("../../../examples/early_cli/multi_part_project.json");
 const PERCUSSION: &str =
     include_str!("../../../examples/early_cli/gm_percussion_sequence_project.json");
+const PERCUSSION_RELEASE: &str =
+    include_str!("../../../examples/authoring/gm_percussion_per_note_release.json");
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 
 fn dir() -> PathBuf {
@@ -276,6 +278,66 @@ fn note_edit_batch_dry_run_then_atomic_output_is_semantic_and_source_is_unchange
         candidate
     );
     let _ = fs::remove_dir_all(cwd);
+}
+
+#[test]
+fn semantic_edit_sets_per_note_release_as_a_frame_count_string() {
+    let cwd = dir();
+    fs::write(cwd.join("source.json"), PERCUSSION_RELEASE).unwrap();
+    fs::write(
+        cwd.join("edits.json"),
+        r#"{"edit_version":1,"operations":[{"action":"set_note_release_frames","selection":{"sequence_id":"beat","note_ids":["kick"]},"release_frames":"960"}]}"#,
+    )
+    .unwrap();
+    let original = fs::read(cwd.join("source.json")).unwrap();
+    let edited = cli(
+        &cwd,
+        &[
+            "project",
+            "edit",
+            "source.json",
+            "--edits",
+            "edits.json",
+            "--output",
+            "revised.json",
+            "--json",
+        ],
+    );
+    assert!(
+        edited.status.success(),
+        "{}",
+        String::from_utf8_lossy(&edited.stdout)
+    );
+    assert!(String::from_utf8_lossy(&edited.stdout).contains("set_note_release_frames"));
+    assert_eq!(fs::read(cwd.join("source.json")).unwrap(), original);
+    let revised = fs::read_to_string(cwd.join("revised.json")).unwrap();
+    assert!(revised.contains("\"release_frames\": \"960\""));
+
+    let validation = cli(&cwd, &["validate", "revised.json", "--json"]);
+    assert!(
+        validation.status.success(),
+        "{}",
+        String::from_utf8_lossy(&validation.stdout)
+    );
+    let timeline = cli(
+        &cwd,
+        &[
+            "project",
+            "timeline",
+            "revised.json",
+            "--sequence",
+            "beat",
+            "--all",
+            "--json",
+        ],
+    );
+    assert!(
+        timeline.status.success(),
+        "{}",
+        String::from_utf8_lossy(&timeline.stdout)
+    );
+    assert!(String::from_utf8_lossy(&timeline.stdout).contains("\"release_frames\":960"));
+    fs::remove_dir_all(cwd).unwrap();
 }
 
 #[test]

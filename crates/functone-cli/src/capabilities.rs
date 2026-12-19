@@ -23,6 +23,10 @@ const FEATURES: &[(&str, &str)] = &[
     ("swing", "Per-instance Swing mapping"),
     ("amplitude_ramp", "Per-instance Note amplitude ramp"),
     (
+        "per_note_release_frames",
+        "Optional positive frame-count Release override per authored Note; requires a Renderer Attack/Release Envelope pair",
+    ),
+    (
         "per_note_pan",
         "Fixed per-note Equal Power Pan for stereo Sequence renderers",
     ),

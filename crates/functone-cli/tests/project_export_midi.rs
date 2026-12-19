@@ -12,6 +12,8 @@ const MP6A: &[u8] = include_bytes!("../../../examples/midi/format1_tempo_channel
 const MP6B: &[u8] = include_bytes!("../../../examples/midi/program_mapping_and_drums.mid");
 const SWING_PROJECT: &[u8] =
     include_bytes!("../../../examples/early_cli/mp3b_swing_amplitude_ramp_project.json");
+const PER_NOTE_RELEASE: &[u8] =
+    include_bytes!("../../../examples/authoring/gm_percussion_per_note_release.json");
 const SAMPLE_WAV: &[u8] =
     include_bytes!("../../../examples/early_cli/one_shot/assets/generated_cymbal.wav");
 static NEXT: AtomicUsize = AtomicUsize::new(0);
@@ -429,6 +431,52 @@ fn exact_default_reports_timing_and_tempo_losses_before_publication() {
     assert!(report.contains("Timing"), "{report}");
     assert!(report.contains("Tempo"), "{report}");
     let _ = fs::remove_dir_all(cwd);
+}
+
+#[test]
+fn per_note_release_is_reported_as_midi_loss_and_requires_opt_in() {
+    let cwd = dir();
+    fs::write(cwd.join("release.json"), PER_NOTE_RELEASE).unwrap();
+    let strict = cli(
+        &cwd,
+        &[
+            "project",
+            "export-midi",
+            "release.json",
+            "-o",
+            "strict.mid",
+            "--json",
+        ],
+    );
+    assert!(!strict.status.success());
+    assert!(!cwd.join("strict.mid").exists());
+
+    let lossy = cli(
+        &cwd,
+        &[
+            "project",
+            "export-midi",
+            "release.json",
+            "-o",
+            "lossy.mid",
+            "--allow-time-quantization",
+            "--allow-pitch-approximation",
+            "--allow-lossy",
+            "--json",
+        ],
+    );
+    assert!(
+        lossy.status.success(),
+        "{}",
+        String::from_utf8_lossy(&lossy.stdout)
+    );
+    let report = String::from_utf8_lossy(&lossy.stdout);
+    assert!(
+        report.contains("release_frames override is not represented in MIDI"),
+        "{report}"
+    );
+    assert!(cwd.join("lossy.mid").exists());
+    fs::remove_dir_all(cwd).unwrap();
 }
 
 fn semantic_signature(

@@ -400,6 +400,7 @@ struct ProjectScheduledNote {
     pitch: PlannedPitch,
     amplitude: f64,
     pan: Option<f64>,
+    envelope: Option<EarlySequenceEnvelope>,
 }
 
 #[derive(Clone)]
@@ -408,6 +409,7 @@ struct ExpandedProjectNote {
     source_sequence: SequenceId,
     authored_start: Rational,
     instance_path: Vec<SequenceOccurrencePathStep>,
+    release_frames_override: Option<u64>,
 }
 
 #[derive(Clone)]
@@ -488,6 +490,11 @@ pub(crate) fn prepare_midi_export(
                 .iter()
                 .map(|item| item.note.clone())
                 .collect::<Vec<_>>(),
+            &expanded
+                .iter()
+                .map(|item| item.release_frames_override)
+                .collect::<Vec<_>>(),
+            renderer.envelope,
             renderer.amplitude_scale.get(),
             &tempo,
             &tuning,
@@ -528,6 +535,12 @@ pub(crate) fn prepare_midi_export(
             if renderer.envelope.is_some() {
                 losses.push(format!(
                     "renderer `{renderer_id}` Voice Envelope is not represented in MIDI"
+                ));
+            }
+            if item.release_frames_override.is_some() {
+                losses.push(format!(
+                    "renderer `{renderer_id}` Note `{}` release_frames override is not represented in MIDI",
+                    item.note.id
                 ));
             }
             let pitch = match plan.pitch {
@@ -1000,6 +1013,11 @@ fn validate_project_selection_and_samples(
                 .iter()
                 .map(|item| item.note.clone())
                 .collect::<Vec<_>>(),
+            &expanded
+                .iter()
+                .map(|item| item.release_frames_override)
+                .collect::<Vec<_>>(),
+            renderer.envelope,
             renderer.amplitude_scale.get(),
             &tempo,
             &tuning,
@@ -1022,7 +1040,6 @@ fn validate_project_selection_and_samples(
         }
         preflight(
             &plans,
-            renderer.envelope,
             project
                 .voice_graphs
                 .get(&renderer.voice_graph)
@@ -1051,8 +1068,8 @@ fn validate_project_selection_and_samples(
                 return Err("Note Gate rounds to zero sample frames at this tempo".into());
             }
             let voice_frames = gate
-                .checked_add(renderer.envelope.map_or(0, |env| env.release_frames))
-                .and_then(|frames| frames.checked_add(u64::from(renderer.envelope.is_some())))
+                .checked_add(plan.envelope.map_or(0, |env| env.release_frames))
+                .and_then(|frames| frames.checked_add(u64::from(plan.envelope.is_some())))
                 .ok_or_else(|| "Voice render length overflow".to_owned())?;
             let end = u64::try_from(plan.start_frame.get() as i128 + voice_frames as i128)
                 .map_err(|_| "Voice end frame exceeds supported range".to_owned())?;
@@ -1090,7 +1107,7 @@ fn validate_project_selection_and_samples(
                 rate,
                 gate,
                 voice_frames,
-                renderer.envelope,
+                plan.envelope,
                 renderer.output_channels as usize,
                 true,
                 limits,
@@ -1345,6 +1362,11 @@ fn render_project_outputs(
                 .iter()
                 .map(|item| item.note.clone())
                 .collect::<Vec<_>>(),
+            &expanded
+                .iter()
+                .map(|item| item.release_frames_override)
+                .collect::<Vec<_>>(),
+            renderer.envelope,
             renderer.amplitude_scale.get(),
             &tempo,
             &tuning,
@@ -1369,8 +1391,8 @@ fn render_project_outputs(
             let voice_frames = plan
                 .gate_duration_frames()
                 .get()
-                .checked_add(renderer.envelope.map_or(0, |env| env.release_frames))
-                .and_then(|frames| frames.checked_add(u64::from(renderer.envelope.is_some())))
+                .checked_add(plan.envelope.map_or(0, |env| env.release_frames))
+                .and_then(|frames| frames.checked_add(u64::from(plan.envelope.is_some())))
                 .ok_or("Sequence Renderer extent overflow")?;
             let note_end = (plan.start_frame.get() as i128) + (voice_frames as i128);
             let note_end = u64::try_from(note_end)
@@ -1391,7 +1413,7 @@ fn render_project_outputs(
             .get(&renderer.voice_graph)
             .ok_or_else(|| format!("Voice Graph `{}` is missing", renderer.voice_graph))?;
         let harmonic_partials = voice_harmonic_partials(voice_graph)?;
-        preflight(&plans, renderer.envelope, voice_graph.nodes.len(), limits)?;
+        preflight(&plans, voice_graph.nodes.len(), limits)?;
         for plan in &plans {
             validate_pitch_voice_compatibility(plan, voice_graph)?;
         }
@@ -1399,8 +1421,8 @@ fn render_project_outputs(
             let frames = plan
                 .gate_duration_frames()
                 .get()
-                .checked_add(renderer.envelope.map_or(0, |env| env.release_frames))
-                .and_then(|n| n.checked_add(u64::from(renderer.envelope.is_some())))
+                .checked_add(plan.envelope.map_or(0, |env| env.release_frames))
+                .and_then(|n| n.checked_add(u64::from(plan.envelope.is_some())))
                 .ok_or("cumulative Voice render length overflow")?;
             total_harmonic_work = total_harmonic_work
                 .checked_add(
@@ -1446,8 +1468,8 @@ fn render_project_outputs(
                 return Err("Note Gate rounds to zero sample frames at this tempo".to_owned());
             }
             let voice_frames = gate_frames
-                .checked_add(renderer.envelope.map_or(0, |value| value.release_frames))
-                .and_then(|frames| frames.checked_add(u64::from(renderer.envelope.is_some())))
+                .checked_add(plan.envelope.map_or(0, |value| value.release_frames))
+                .and_then(|frames| frames.checked_add(u64::from(plan.envelope.is_some())))
                 .ok_or_else(|| "Voice envelope frame count overflow".to_owned())?;
             if let Some(range) = preview_range {
                 let voice_start = plan.start_frame.get() as i128;
@@ -1476,7 +1498,7 @@ fn render_project_outputs(
                 rate,
                 gate_frames,
                 voice_frames,
-                renderer.envelope,
+                plan.envelope,
                 renderer.output_channels as usize,
                 false,
                 limits,
@@ -1486,7 +1508,7 @@ fn render_project_outputs(
             drop(_phase);
             let local_start = audio.start();
             let _phase = crate::profile::scope_units("note_envelope_apply", voice_units);
-            let audio = if let Some(envelope) = renderer.envelope {
+            let audio = if let Some(envelope) = plan.envelope {
                 let gate_end = i64::try_from(gate_frames)
                     .map_err(|_| "Voice Gate exceeds the frame coordinate range".to_owned())?;
                 let attack_end = i64::try_from(envelope.attack_frames)
@@ -1965,6 +1987,10 @@ fn expand_sequence(
                 source_sequence: id.clone(),
                 authored_start,
                 instance_path: instance_path.clone(),
+                release_frames_override: project
+                    .note_release_frames
+                    .get(&(id.clone(), note.id.clone()))
+                    .copied(),
             });
         }
         for instance in &seq.instances {
@@ -2195,6 +2221,11 @@ pub(crate) fn timeline_report(
             .collect::<Vec<_>>();
         let plans = plan_project_sequence(
             &notes,
+            &expanded
+                .iter()
+                .map(|item| item.release_frames_override)
+                .collect::<Vec<_>>(),
+            renderer.envelope,
             renderer.amplitude_scale.get(),
             &tempo,
             &tuning,
@@ -2274,11 +2305,14 @@ pub(crate) fn timeline_report(
                         ("gm_percussion_note", number.to_string())
                     }
                 };
+                let release_frames = plan
+                    .envelope
+                    .map_or("null".to_owned(), |value| value.release_frames.to_string());
                 occurrence_reports.push((start_frame, format!(
-                    "{{\"renderer_id\":{},\"source\":{{\"sequence_id\":{},\"note_id\":{},\"json_pointer\":{}}},\"instance_path\":[{}],\"time\":{{\"authored_relative_start_beat\":{},\"effective_start_beat\":{},\"duration_beats\":{},\"gate_beats\":{},\"start_frame\":{},\"end_frame\":{},\"gate_end_frame\":{},\"duration_frames\":{}}},\"effective\":{{\"pitch_kind\":{},\"pitch\":{},\"amplitude\":{:.12},\"pan\":{}}}}}",
+                    "{{\"renderer_id\":{},\"source\":{{\"sequence_id\":{},\"note_id\":{},\"json_pointer\":{}}},\"instance_path\":[{}],\"time\":{{\"authored_relative_start_beat\":{},\"effective_start_beat\":{},\"duration_beats\":{},\"gate_beats\":{},\"start_frame\":{},\"end_frame\":{},\"gate_end_frame\":{},\"duration_frames\":{}}},\"effective\":{{\"pitch_kind\":{},\"pitch\":{},\"amplitude\":{:.12},\"pan\":{},\"release_frames\":{}}}}}",
                     crate::main_json_string(renderer_id.as_str()), crate::main_json_string(item.source_sequence.as_str()), crate::main_json_string(&note_id), source_pointer, path,
                     crate::main_json_string(&rational_text(item.authored_start)), crate::main_json_string(&rational_text(item.note.start)), crate::main_json_string(&rational_text(item.note.duration)), crate::main_json_string(&rational_text(item.note.gate)), start_frame, end_frame, plan.gate_end_frame.get(), end_frame.saturating_sub(start_frame),
-                    crate::main_json_string(pitch_kind), pitch_value, plan.amplitude, plan.pan.map_or("null".to_owned(), |value| format!("{value:.12}"))
+                    crate::main_json_string(pitch_kind), pitch_value, plan.amplitude, plan.pan.map_or("null".to_owned(), |value| format!("{value:.12}")), release_frames
                 )));
             }
         }
@@ -4160,17 +4194,23 @@ fn lower_tuning(definition: &functone_project::model::TuningDefinition) -> Resul
 
 fn plan_project_sequence(
     authored: &[functone_project::model::NoteEvent],
+    release_overrides: &[Option<u64>],
+    renderer_envelope: Option<EarlySequenceEnvelope>,
     amplitude_scale: f64,
     tempo: &TempoMap,
     tuning: &Tuning,
     rate: SampleRate,
 ) -> Result<Vec<ProjectScheduledNote>, String> {
+    if authored.len() != release_overrides.len() {
+        return Err("Note Release override plan length does not match authored Notes".into());
+    }
     if !amplitude_scale.is_finite() {
         return Err("Sequence Renderer amplitude_scale must be finite".into());
     }
     authored
         .iter()
-        .map(|note| {
+        .zip(release_overrides.iter())
+        .map(|(note, release_override)| {
             let pitch = match note.pitch {
                 ProjectPitch::Degree(degree) => PlannedPitch::FrequencyHz(
                     tuning
@@ -4225,6 +4265,20 @@ fn plan_project_sequence(
             if matches!(pitch, PlannedPitch::FrequencyHz(frequency) if frequency >= f64::from(rate.get()) / 2.0) {
                 return Err(format!("Note `{}` frequency is at or above Nyquist", note.id));
             }
+            let envelope = match (renderer_envelope, release_override) {
+                (Some(default), Some(release_frames)) => Some(EarlySequenceEnvelope {
+                    release_frames: *release_frames,
+                    ..default
+                }),
+                (Some(default), None) => Some(default),
+                (None, Some(_)) => {
+                    return Err(format!(
+                        "Note `{}` release_frames requires a Sequence Renderer Attack/Release Envelope",
+                        note.id
+                    ));
+                }
+                (None, None) => None,
+            };
             Ok(ProjectScheduledNote {
                 start_frame,
                 note_end_frame,
@@ -4232,6 +4286,7 @@ fn plan_project_sequence(
                 pitch,
                 amplitude,
                 pan: note.pan.map(|value| value.get()),
+                envelope,
             })
         })
         .collect()
@@ -4239,7 +4294,6 @@ fn plan_project_sequence(
 
 fn preflight(
     plans: &[ProjectScheduledNote],
-    envelope: Option<EarlySequenceEnvelope>,
     voice_node_count: usize,
     limits: &ResourceLimits,
 ) -> Result<(), String> {
@@ -4250,6 +4304,7 @@ fn preflight(
     let mut edges = Vec::with_capacity(plans.len().saturating_mul(2));
     for plan in plans {
         let gate_frames = plan.gate_duration_frames().get();
+        let envelope = plan.envelope;
         let frames = match envelope {
             Some(envelope) => {
                 if envelope.attack_frames > gate_frames {

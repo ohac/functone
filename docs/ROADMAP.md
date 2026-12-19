@@ -143,6 +143,7 @@ advance H.3g.8b.2 Step 3 (not started), F-H3G8A-01 (Open), H.3g, H.3, or M5.1
 | MP6a | MIDI Import to Early CLI Project | M | Complete |
 | MP6b | GM Instrument and Percussion Mapping | M | Complete |
 | MP6c | MIDI Export from Early CLI Project | M | Complete |
+| MP7a | Per-note Release Override | M | Complete |
 
 MP6a adds `functone project import-midi` on top of the existing
 `functone-seq::midi::import_smf` API. SMF Format 0/1 PPQ notes and Tempo Maps
@@ -172,6 +173,15 @@ checks FIFO Note pairing by re-importing before publication, and never renders
 audio. Existing Resource Preflight and no-overwrite behavior apply. See the
 [MIDI export guide](MIDI_EXPORT.md). MP6 is complete as MIDI interchange;
 MIDI remains an interchange format rather than the native Project format.
+
+MP7a adds the optional positive decimal-string Note field `release_frames`.
+It overrides the Release of an existing paired Renderer Envelope, while an
+omitted field inherits the Renderer value. The resolved Release is carried
+through Note planning, Resource Preflight, gate-following source generation,
+rendering, Timeline, semantic editing, and MIDI loss reporting. Gate, Attack,
+Duration, Resource limits, and field-omitted output behavior remain unchanged.
+The runnable [per-note Release example](../examples/authoring/gm_percussion_per_note_release.json)
+is embedded as `functone examples show per-note-release`.
 
 MP2 is estimated L overall; MP3 is estimated M overall. MP5 was not advanced
 before MP2–MP4. MP0 Release measurements on NixOS 26.11, Linux 6.18.64,

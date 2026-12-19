@@ -42,6 +42,10 @@ const GM_PERCUSSION_SEQUENCE_FIXTURE: &str =
     include_str!("../../../examples/early_cli/gm_percussion_sequence_project.json");
 const GM_PERCUSSION_ENVELOPE_EXAMPLE: &str =
     include_str!("../../../examples/authoring/gm_percussion_envelope.json");
+const GM_PERCUSSION_PER_NOTE_RELEASE_EXAMPLE: &str =
+    include_str!("../../../examples/authoring/gm_percussion_per_note_release.json");
+const GM_EP_ENVELOPE_EXAMPLE: &str =
+    include_str!("../../../examples/authoring/gm_electric_piano_envelope.json");
 const GM_PERCUSSION_ENVELOPE_CACHE_FIXTURE: &str =
     include_str!("fixtures/gm_percussion_envelope_cache_sharing.json");
 const MP4B_STEREO_DRUM_FIXTURE: &str =
@@ -1819,6 +1823,183 @@ fn public_gm_percussion_envelope_example_validates_and_renders_repeatably() {
     let _ = fs::remove_file(project);
     let _ = fs::remove_file(output);
     let _ = fs::remove_file(repeated);
+}
+
+#[test]
+fn per_note_release_overrides_inherit_renderer_defaults_and_survive_repeat_expansion() {
+    let (project, output) = paths();
+    let second = output.with_extension("second.wav");
+    let range = output.with_extension("range.wav");
+    fs::write(&project, GM_PERCUSSION_PER_NOTE_RELEASE_EXAMPLE).unwrap();
+
+    let validation = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args(["project", "validate", project.to_str().unwrap(), "--json"])
+        .output()
+        .unwrap();
+    assert!(
+        validation.status.success(),
+        "{}",
+        String::from_utf8_lossy(&validation.stdout)
+    );
+    let report = String::from_utf8(validation.stdout).unwrap();
+    assert!(report.contains("\"expanded_notes\":10"));
+    assert!(report.contains(
+        "\"id\":\"cumulative_voice_graph_node_frames\",\"unit\":\"node_frames\",\"used\":116970"
+    ));
+
+    for (limit, succeeds) in [("116970", true), ("116969", false)] {
+        let bounded = Command::new(env!("CARGO_BIN_EXE_functone"))
+            .args([
+                "project",
+                "validate",
+                project.to_str().unwrap(),
+                "--limit",
+                &format!("cumulative_voice_graph_node_frames={limit}"),
+                "--json",
+            ])
+            .output()
+            .unwrap();
+        assert_eq!(
+            bounded.status.success(),
+            succeeds,
+            "limit={limit}: {}",
+            String::from_utf8_lossy(&bounded.stdout)
+        );
+        if !succeeds {
+            let diagnostic = format!(
+                "{}{}",
+                String::from_utf8_lossy(&bounded.stdout),
+                String::from_utf8_lossy(&bounded.stderr)
+            );
+            assert!(diagnostic.contains("cumulative_voice_graph_node_frames"));
+        }
+    }
+
+    let timeline = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args([
+            "project",
+            "timeline",
+            project.to_str().unwrap(),
+            "--all",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        timeline.status.success(),
+        "{}",
+        String::from_utf8_lossy(&timeline.stdout)
+    );
+    let timeline = String::from_utf8(timeline.stdout).unwrap();
+    assert!(timeline.contains("\"release_frames\":480"));
+    assert!(timeline.contains("\"release_frames\":1200"));
+    assert!(timeline.contains("\"release_frames\":2400"));
+
+    for destination in [&output, &second] {
+        let rendered = run(&project, destination);
+        assert!(
+            rendered.status.success(),
+            "{}",
+            String::from_utf8_lossy(&rendered.stderr)
+        );
+    }
+    let bytes = fs::read(&output).unwrap();
+    assert_eq!(bytes, fs::read(&second).unwrap());
+    assert_ne!(bytes, render_contents(GM_PERCUSSION_ENVELOPE_EXAMPLE));
+
+    let exact = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args([
+            "render",
+            project.to_str().unwrap(),
+            "--range",
+            "0f:24000f",
+            "-o",
+            range.to_str().unwrap(),
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        exact.status.success(),
+        "{}",
+        String::from_utf8_lossy(&exact.stderr)
+    );
+    let (full_audio, _, _) = decode_wav(&bytes).unwrap();
+    let (range_audio, _, _) = decode_wav(&fs::read(&range).unwrap()).unwrap();
+    assert_eq!(
+        range_audio.channel(0).unwrap(),
+        &full_audio.channel(0).unwrap()[..24_000]
+    );
+
+    let without_envelope = GM_PERCUSSION_SEQUENCE_FIXTURE.replace(
+        "\"id\": \"kick\",",
+        "\"id\": \"kick\", \"release_frames\": \"480\",",
+    );
+    let (failed, _) = run_invalid(&without_envelope);
+    assert!(!failed.status.success());
+    let diagnostic = format!(
+        "{}{}",
+        String::from_utf8_lossy(&failed.stdout),
+        String::from_utf8_lossy(&failed.stderr)
+    );
+    assert!(
+        diagnostic.contains("requires a Sequence Renderer Attack/Release Envelope"),
+        "{diagnostic}"
+    );
+
+    let zero = GM_PERCUSSION_PER_NOTE_RELEASE_EXAMPLE
+        .replace("\"release_frames\": \"480\"", "\"release_frames\": \"0\"");
+    let (failed, _) = run_invalid(&zero);
+    assert!(!failed.status.success());
+    let diagnostic = format!(
+        "{}{}",
+        String::from_utf8_lossy(&failed.stdout),
+        String::from_utf8_lossy(&failed.stderr)
+    );
+    assert!(
+        diagnostic.contains("release_frames must be positive"),
+        "{diagnostic}"
+    );
+
+    for path in [project, output, second, range] {
+        let _ = fs::remove_file(path);
+    }
+}
+
+#[test]
+fn per_note_release_override_applies_to_gm_instrument_and_sine_voice_sources() {
+    for (source, note_id, release) in [
+        (GM_EP_ENVELOPE_EXAMPLE, "melody-1_1", "2400"),
+        (TWINKLE_FIXTURE, "melody-1_1", "600"),
+    ] {
+        let overridden = source.replace(
+            &format!("\"id\": \"{note_id}\","),
+            &format!("\"id\": \"{note_id}\", \"release_frames\": \"{release}\","),
+        );
+        assert_ne!(overridden, source);
+        let baseline = render_contents(source);
+        let first = render_contents(&overridden);
+        assert_ne!(first, baseline);
+        assert_eq!(render_contents(&overridden), first);
+        let (project, _) = paths();
+        fs::write(&project, &overridden).unwrap();
+        let timeline = Command::new(env!("CARGO_BIN_EXE_functone"))
+            .args([
+                "project",
+                "timeline",
+                project.to_str().unwrap(),
+                "--all",
+                "--json",
+            ])
+            .output()
+            .unwrap();
+        assert!(timeline.status.success());
+        assert!(
+            String::from_utf8_lossy(&timeline.stdout)
+                .contains(&format!("\"release_frames\":{release}"))
+        );
+        let _ = fs::remove_file(project);
+    }
 }
 
 #[test]

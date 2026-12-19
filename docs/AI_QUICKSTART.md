@@ -148,6 +148,11 @@ functone project edit song.json --edits changes.json --dry-run --json
 functone project edit song.json --edits changes.json --output song-edited.json --json
 ```
 
+For an explicit Sequence Renderer Attack/Release Envelope, a selected Note's
+positive decimal-string `release_frames` can be changed with the
+`set_note_release_frames` semantic edit. The field overrides the Renderer
+Release for that authored Note; see the [per-note Release example](../examples/authoring/gm_percussion_per_note_release.json).
+
 Edit Request v1 supports Definition-scoped Note transpose, amplitude scaling,
 Pan, Rational beat shifting, Sequence clone and Instance detach. It validates
 the candidate with the normal Reader and Preflight; it does not implement a
