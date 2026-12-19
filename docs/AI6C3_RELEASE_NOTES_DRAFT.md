@@ -1,20 +1,20 @@
 # Functone 0.1.0 — Release Notes (draft; not published)
 
 **Proposed tag:** `v0.1.0`
-**Proposed source commit:** `b815412ecf74ab50c6510b73938451e4b3eefc7f`
+**Proposed source commit:** `5726865007ab7161a1466a425f7dab14916602b2`
 **Proposed Linux asset:** `functone-0.1.0-x86_64-unknown-linux-musl.tar.gz`
 **SHA-256 sidecar:** `functone-0.1.0-x86_64-unknown-linux-musl.tar.gz.sha256`
 
 This would be the first published x86_64 Linux CLI archive. The archive is a
 statically linked musl Release build and contains the `functone` executable,
 the MIT License, installation instructions, and build identity/checksum.
-Candidate archive SHA-256: `3a06f04e72e282672868367d2edf853a21804292bc014b1d10aa4e2639f49bb6`.
+Candidate archive SHA-256: `37c469be386eef14b1917bebaca059f37b10d8b070b1bd161c7a10d0b358cbf3`.
 Its CI artifact ZIP SHA-256 is
-`d67b913bbe5e046276be5abd57b7cc1bf6b8cdcdf8ef320a5ad46ec3c09a936e`.
+`a85d291446af21938f0135ce611cb24cd6a2c314af84b6f53901acd75d5a32f9`.
 
 ## Tested workflow
 
-The exact candidate artifact from CI Run 234 has been exercised on Ubuntu
+The exact candidate artifact from CI Run 235 has been exercised on Ubuntu
 22.04 x86_64 and NixOS 27.05
 x86_64. The public `arrangement` Example was discovered, validated, rendered,
 and inspected from an empty Song Directory. CI also checked four canonical

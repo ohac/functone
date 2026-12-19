@@ -34,15 +34,15 @@ approval gate is passed.
 
 ## Candidate verification
 
-- Candidate source commit: `b815412ecf74ab50c6510b73938451e4b3eefc7f`
+- Candidate source commit: `5726865007ab7161a1466a425f7dab14916602b2`
 - Proposed tag: `v0.1.0` (unused and not created)
-- CI Run 234: [GitHub Actions](https://github.com/ohac/functone/actions/runs/50423681467)
+- CI Run 235: [GitHub Actions](https://github.com/ohac/functone/actions/runs/50424639032)
 - Run conclusion: success. Both `rust` and `linux-x86_64-artifact` jobs passed.
-- Actions artifact ID: `17282329437`, name `functone-linux-x86_64-musl`,
-  SHA-256 `d67b913bbe5e046276be5abd57b7cc1bf6b8cdcdf8ef320a5ad46ec3c09a936e`
+- Actions artifact ID: `17282134948`, name `functone-linux-x86_64-musl`,
+  SHA-256 `a85d291446af21938f0135ce611cb24cd6a2c314af84b6f53901acd75d5a32f9`
 - Archive: `functone-0.1.0-x86_64-unknown-linux-musl.tar.gz`,
   2,355,929 bytes, SHA-256
-  `3a06f04e72e282672868367d2edf853a21804292bc014b1d10aa4e2639f49bb6`
+  `37c469be386eef14b1917bebaca059f37b10d8b070b1bd161c7a10d0b358cbf3`
 - Sidecar: `functone-0.1.0-x86_64-unknown-linux-musl.tar.gz.sha256`
 - Executable SHA-256: `42e00d2882cb4af708eb67be1a71a9c878f7769d9dfdefd2021b2c2be40b6bc0`
 - Target/version/toolchain: `x86_64-unknown-linux-musl`, CLI `0.1.0`,
@@ -50,8 +50,8 @@ approval gate is passed.
 - Embedded `BUILD-INFO.txt` identifies the candidate source commit and the
   same executable SHA-256. The embedded LICENSE contains the approved notice.
 
-The exact CI artifact was downloaded once and was not rebuilt for the
-second-host check. Its outer ZIP digest matched the Actions artifact digest;
+The exact CI artifact for the candidate source commit was downloaded once
+and was not rebuilt for the second-host check. Its outer ZIP digest matched the Actions artifact digest;
 the archive sidecar and internal `SHA256SUMS` both verified. The binary is an
 x86_64 static PIE with no interpreter or dynamic `NEEDED` libraries.
 
