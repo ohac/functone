@@ -875,6 +875,34 @@ Curve and remain Mono. See the
 [`ipa-vowel-catalog` example](../examples/authoring/ipa_vowel_catalog_comparison.json)
 and [MP9a record](MP9A_COMPLETION.md).
 
+### MP9b Formant Curve generation
+
+To create an existing Note `formant_curve` array from any two IPA catalog
+entries, use the JSON-only helper:
+
+```sh
+functone presets formant-curve \
+  --from source:ipa_vowel_script_a --to source:ipa_vowel_small_i --json
+```
+
+The exact rational defaults are `transition-start=2/3` and
+`transition-end=1/1`. The generated array starts with the first vowel at
+`0/1`, repeats it at the transition start, and places the second vowel at the
+transition end. If start is `0/1`, it is not duplicated. A transition end
+before `1/1` holds the final snapshot for the rest of Gate and Release. The
+helper writes JSON only and does not alter a Project. It accepts only IPA
+`source:ipa_vowel_*` IDs, including the same ID at both ends.
+
+`formant_curve` is applied only when a Note's Voice Graph contains exactly one
+explicit `formant_synth`. It replaces that Source's Voice-local keyframes for
+the Note. It can be combined with `pitch_curve` and `amplitude_curve`; Pitch
+Curve changes glottal F0 while the Formant Curve moves resonances. The
+[five-transition example](../examples/authoring/ipa_diphthong_formant_curves.json)
+shows approximate `/aɪ/`, `/aʊ/`, `/ɔɪ/`, `/eɪ/`, and `/oʊ/` transitions using
+one FormantSynth Voice Graph. These are synthesis approximations from the
+static catalog, not complete language, dialect, or speaker models. See the
+[MP9b record](MP9B_COMPLETION.md).
+
 GM velocity is normalized intensity, not a universal equivalence between
 Project amplitude and MIDI velocity. Values outside [0,1] are rejected. GM
 rendering and source preset generation use deterministic existing functions

@@ -464,11 +464,25 @@ in a secondary table based on Assmann and Katz (2000) / Katz (2013); they are
 not universal targets for every dialect. `/ə/` is a stated estimate. Shared
 bandwidths and resonator gains are synthesis design estimates, not measured
 speaker values. `/ɝ/` uses three static resonators and approximates a rhotic
-vowel; it is not a complete rhotic vocal-tract model. This is a compact
-catalog, not language coverage, speaker modeling, diphthong automation,
-coarticulation, consonant synthesis, or automatic phoneme-to-lyrics
-conversion. The legacy `formant_vowel_a/i/u/e/o` identities and PCM behavior
-are unchanged.
+vowel; it is not a complete rhotic vocal-tract model. The catalog is not
+language coverage or speaker modeling; generated transitions are endpoint-
+based synthesis approximations. There is no coarticulation, consonant
+synthesis, or automatic phoneme-to-lyrics conversion. The legacy
+`formant_vowel_a/i/u/e/o` identities and PCM behavior are unchanged.
+
+Use `functone presets formant-curve` to generate an existing Note
+`formant_curve` value from any two IPA Source Preset IDs. Fractions are exact
+Rationals; by default the first vowel is held through `2/3` Gate and the
+second begins at `1/1`. The output is a JSON array only and can be copied into
+the Note. A `formant_curve` requires exactly one explicit `formant_synth` in
+that Note's Voice Graph; it overrides that Source's Voice-local keyframes.
+It can be combined with Pitch and Amplitude Curves because those control F0
+and gain independently. The
+[IPA transition example](../examples/authoring/ipa_diphthong_formant_curves.json)
+plays five catalog-based approximations sequentially in one FormantSynth
+Voice Graph. It does not model complete diphthong phonetics, a language,
+dialect, or speaker. Choose musical amplitude and headroom for the full
+phrase; the catalog's relative Formant gains are shared synthesis settings.
 
 ## Configurable FormantSynth
 

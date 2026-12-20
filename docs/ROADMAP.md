@@ -164,7 +164,7 @@ advance H.3g.8b.2 Step 3 (not started), F-H3G8A-01 (Open), H.3g, H.3, or M5.1
 | MP8d | Stereo Reverb Presets and Integration Review | S–M | Complete |
 | MP8 | Stereo FDN Reverb and Early Reflections | — | Complete |
 | MP9a | IPA Vowel Catalog and Static Presets | M | Complete |
-| MP9b | Diphthong Authoring | M | Not started |
+| MP9b | Diphthong Authoring | M | Complete |
 | MP9c | Multilingual Vowel Integration Review | M | Not started |
 | MP9 | Multilingual Vowel Synthesis | — | In progress |
 
@@ -179,6 +179,16 @@ diphthong automation, consonants, coarticulation, speaker models, or
 language-wide phoneme coverage. Existing Japanese vowel presets retain their
 IDs and PCM. See [MP9a completion](MP9A_COMPLETION.md). AI5d remains Deferred;
 M5.1 and H.3 remain incomplete/deferred as recorded.
+
+MP9b adds `functone presets formant-curve`, a deterministic JSON-only helper
+that takes any two `source:ipa_vowel_*` IDs and exact rational Gate fractions.
+It emits existing Note `formant_curve` snapshots from the shared IPA catalog;
+it adds no Project field or DSP path. The public
+[five-transition example](../examples/authoring/ipa_diphthong_formant_curves.json)
+uses one FormantSynth Voice Graph and combines a Note Pitch Curve. These
+transitions are catalog-based synthesis approximations, not language, dialect,
+or speaker models. See [MP9b completion](MP9B_COMPLETION.md). MP9c remains
+not started and MP9 remains in progress.
 
 MP6a adds `functone project import-midi` on top of the existing
 `functone-seq::midi::import_smf` API. SMF Format 0/1 PPQ notes and Tempo Maps

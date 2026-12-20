@@ -200,6 +200,19 @@ fn catalog() -> Vec<Example> {
             ),
         },
         Example {
+            id: "ipa-diphthong-formant-curves",
+            name: "IPA-reference Diphthong Formant Curves",
+            summary: "One FormantSynth Voice Graph performs five sequential, Gate-relative vowel transitions; the first Note also includes a Pitch Curve.",
+            features: &[
+                "ipa_vowel_catalog",
+                "per_note_formant_curve",
+                "pitch_curve",
+                "voice_envelope",
+            ],
+            operations: &["formant_synth"],
+            project: include_str!("../../../examples/authoring/ipa_diphthong_formant_curves.json"),
+        },
+        Example {
             id: "per-note-amplitude-curve",
             name: "Per-note Amplitude Curves",
             summary: "Gate-relative crescendo and diminuendo curves on GM, FormantSynth, and an un-enveloped Sine Voice, with stereo Pan and Pitch/Formant Curve combinations.",
@@ -330,7 +343,7 @@ mod tests {
         ids.sort_unstable();
         ids.dedup();
         assert_eq!(ids.len(), examples.len());
-        assert_eq!(examples.len(), 20);
+        assert_eq!(examples.len(), 21);
         let pitch_curve = examples
             .iter()
             .find(|example| example.id == "sine-pitch-curve")
@@ -397,6 +410,13 @@ mod tests {
                 .contains(&"per_note_formant_curve")
         );
         assert!(note_formant_curves.operations.contains(&"formant_synth"));
+        let diphthongs = examples
+            .iter()
+            .find(|example| example.id == "ipa-diphthong-formant-curves")
+            .expect("IPA transition example is discoverable");
+        assert!(diphthongs.features.contains(&"per_note_formant_curve"));
+        assert!(diphthongs.features.contains(&"pitch_curve"));
+        assert_eq!(diphthongs.operations, &["formant_synth"]);
         let amplitude_curve = examples
             .iter()
             .find(|example| example.id == "per-note-amplitude-curve")

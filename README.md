@@ -843,6 +843,12 @@ Suite Operations remain unsupported. E4c Preview supports all GM instruments,
 GM percussion, source presets, and effect presets. Allocation Verification
 remains paused and F-H3G8A-01 remains Open.
 
+The 13 IPA-reference Formant Presets can seed per-note vowel transitions
+without a new Project field. `functone presets formant-curve` prints an
+existing `formant_curve` JSON array from two IPA preset IDs and exact rational
+Gate fractions. See the [five-transition authoring example](examples/authoring/ipa_diphthong_formant_curves.json)
+and [MP9b completion record](docs/MP9B_COMPLETION.md).
+
 ## Nix CLI package
 
 The flake exposes the native CLI as `packages.<system>.functone` and the

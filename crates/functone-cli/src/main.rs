@@ -20,6 +20,7 @@ use std::{
 mod analyze;
 mod capabilities;
 mod examples;
+mod formant_curve;
 mod init;
 mod operation_descriptors;
 mod operations;
@@ -2413,7 +2414,7 @@ fn print_help(command: &str) {
             "Analyze a standalone PCM16/PCM24 WAV without modifying it.\nUsage: functone analyze FILE [--range START:END] [--window LENGTH] [--silence-threshold-dbfs DB] [--min-silence-duration LENGTH] [--spectral [--fft-size N] [--fft-hop N] [--spectral-peaks N] [--spectrum-bins] [--spectral-features] [--spectral-window LENGTH [--spectral-detail compact|detailed]]] [--json]\nRange endpoints and lengths accept decimal seconds (`8s`, `0.1s`) or integer frames (`48000f`). Ranges are half-open and must fit inside the WAV. Time-domain windows are non-overlapping from range start; the last may be shorter. Spectral FFT is opt-in; default size 4096 and half-size hop. `--window` and `--spectral-window` are independent."
         }
         "presets" => {
-            "Inspect and preview available presets.\nUsage: functone presets list [--kind gm|percussion|source|effect] [--search TEXT] [--json]\n       functone presets info ID [--json]\n       functone presets preview ID [OPTIONS]"
+            "Inspect presets and generate IPA Formant Curves.\nUsage: functone presets list [--kind gm|percussion|source|effect] [--search TEXT] [--json]\n       functone presets info ID [--json]\n       functone presets preview ID [OPTIONS]\n       functone presets formant-curve --from source:IPA_PRESET --to source:IPA_PRESET [--transition-start RATIONAL] [--transition-end RATIONAL] --json\nDefaults: transition start=2/3, end=1/1. Outputs a JSON array for a Note formant_curve field. No project or file is modified."
         }
         "operations" => {
             "Inspect operations accepted by the Early CLI Project subset.\nUsage: functone operations list [--json]\n       functone operations info OPERATION [--json]"
@@ -2475,6 +2476,9 @@ fn run() -> Result<(), String> {
         Some("stems") => stems::run(&args),
         Some("presets") if args.get(1).is_some_and(|s| s == "preview") => {
             preset_preview::run(&args)
+        }
+        Some("presets") if args.get(1).is_some_and(|s| s == "formant-curve") => {
+            formant_curve::run(&args)
         }
         Some("presets") if args.iter().any(|a| a == "--help" || a == "-h") => {
             print_help("presets");

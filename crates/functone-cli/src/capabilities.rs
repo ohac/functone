@@ -59,6 +59,10 @@ const FEATURES: &[(&str, &str)] = &[
         "13 static three-Formant IPA-category Source Presets; presets info --json exposes IPA symbol, F1-F3 reference centers, shared synthesis bandwidth/gain estimates, and data basis; compact adult-male-oriented reference, not language or dialect coverage",
     ),
     (
+        "ipa_formant_curve_generator",
+        "functone presets formant-curve generates existing per-note Formant Curve JSON from any two IPA Source Preset IDs using exact Gate-relative Rational fractions; it does not create or modify a Project",
+    ),
+    (
         "per_note_pan",
         "Fixed per-note Equal Power Pan for stereo Sequence renderers",
     ),
@@ -184,6 +188,10 @@ fn document() -> String {
         r#""import_midi":"functone project import-midi INPUT.mid [-o PROJECT.json] [--gm] [--sustain] [--pitch-bend] [--expression] [--sample-rate HZ] [--profile standard|large|native_authoring] [--json]","stems""#,
         r#""import_midi":"functone project import-midi INPUT.mid [-o PROJECT.json] [--gm] [--sustain] [--pitch-bend] [--expression] [--sample-rate HZ] [--profile standard|large|native_authoring] [--json]","export_midi":"functone project export-midi PROJECT.json [-o OUTPUT.mid] [--profile standard|large|native_authoring] [--allow-time-quantization] [--allow-pitch-approximation] [--allow-lossy] [--json]","stems""#,
     );
+    document = document.replace(
+        r#""presets":"functone presets list --json","project_inspection""#,
+        r#""presets":"functone presets list --json","formant_curve":"functone presets formant-curve --from source:IPA_PRESET --to source:IPA_PRESET [--transition-start RATIONAL] [--transition-end RATIONAL] --json (defaults 2/3 to 1/1)","project_inspection""#,
+    );
     document
 }
 
@@ -207,6 +215,8 @@ mod tests {
         assert!(output.contains("\"export_midi\":\"functone project export-midi"));
         assert!(output.contains("midi_smf_project_export"));
         assert!(output.contains("\"midi_smf_import\""));
+        assert!(output.contains("\"ipa_formant_curve_generator\""));
+        assert!(output.contains("functone presets formant-curve"));
         assert!(output.contains("\"time_domain_wav_analysis\""));
         assert!(output.contains("\"spectral_wav_analysis\""));
         assert!(!output.contains("FFT/spectral analysis"));

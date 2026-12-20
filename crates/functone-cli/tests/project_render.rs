@@ -60,6 +60,8 @@ const FORMANT_VOWEL_PITCH_CURVES_EXAMPLE: &str =
     include_str!("../../../examples/authoring/formant_vowel_pitch_curves.json");
 const FORMANT_SYNTH_NOTE_FORMANT_CURVES_EXAMPLE: &str =
     include_str!("../../../examples/authoring/formant_synth_note_formant_curves.json");
+const IPA_DIPHTHONG_FORMANT_CURVES_EXAMPLE: &str =
+    include_str!("../../../examples/authoring/ipa_diphthong_formant_curves.json");
 const PER_NOTE_AMPLITUDE_CURVE_EXAMPLE: &str =
     include_str!("../../../examples/authoring/per_note_amplitude_curve.json");
 const PITCH_CURVE_MIXED_FREQUENCY_SOURCES: &str =
@@ -92,6 +94,43 @@ fn paths() -> (PathBuf, PathBuf) {
         root.join(format!("{stem}.json")),
         root.join(format!("{stem}.wav")),
     )
+}
+
+fn replace_first_formant_curve(project: &str, replacement: &str) -> String {
+    let key = "\"formant_curve\":";
+    let key_start = project.find(key).expect("fixture has a Note Formant Curve");
+    let start = project[key_start + key.len()..]
+        .find('[')
+        .map(|offset| key_start + key.len() + offset)
+        .expect("Formant Curve is an array");
+    let mut depth = 0_usize;
+    let mut in_string = false;
+    let mut escaped = false;
+    for (offset, byte) in project.as_bytes()[start..].iter().copied().enumerate() {
+        if in_string {
+            if escaped {
+                escaped = false;
+            } else if byte == b'\\' {
+                escaped = true;
+            } else if byte == b'"' {
+                in_string = false;
+            }
+            continue;
+        }
+        match byte {
+            b'"' => in_string = true,
+            b'[' => depth += 1,
+            b']' => {
+                depth -= 1;
+                if depth == 0 {
+                    let end = start + offset + 1;
+                    return format!("{}{}{}", &project[..start], replacement, &project[end..]);
+                }
+            }
+            _ => {}
+        }
+    }
+    panic!("unterminated Formant Curve array");
 }
 
 fn json_value<'a>(source: &'a str, key: &str) -> &'a str {
@@ -4328,6 +4367,119 @@ fn five_formant_vowel_pitch_curves_render_deterministically_and_reject_other_pre
     let _ = fs::remove_file(output);
     let _ = fs::remove_file(range_path);
     let _ = fs::remove_file(repeat);
+}
+
+#[test]
+fn ipa_diphthong_formant_curves_example_validates_and_renders_deterministically() {
+    let (project, output) = paths();
+    fs::write(&project, IPA_DIPHTHONG_FORMANT_CURVES_EXAMPLE).unwrap();
+    let validation = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args([
+            "project",
+            "validate",
+            project.to_str().unwrap(),
+            "--profile",
+            "standard",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        validation.status.success(),
+        "{}",
+        String::from_utf8_lossy(&validation.stderr)
+    );
+    let report = String::from_utf8(validation.stdout).unwrap();
+    assert!(report.contains("\"valid\":true"));
+    assert!(report.contains("\"expanded_notes\":5"));
+    let first = run(&project, &output);
+    assert!(
+        first.status.success(),
+        "{}",
+        String::from_utf8_lossy(&first.stderr)
+    );
+    let bytes = fs::read(&output).unwrap();
+    let generated = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args([
+            "presets",
+            "formant-curve",
+            "--from",
+            "source:ipa_vowel_script_a",
+            "--to",
+            "source:ipa_vowel_small_i",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(generated.status.success());
+    let generated_project = project.with_extension("generated.json");
+    fs::write(
+        &generated_project,
+        replace_first_formant_curve(
+            IPA_DIPHTHONG_FORMANT_CURVES_EXAMPLE,
+            std::str::from_utf8(&generated.stdout).unwrap().trim(),
+        ),
+    )
+    .unwrap();
+    let generated_output = output.with_extension("generated.wav");
+    let generated_render = run(&generated_project, &generated_output);
+    assert!(
+        generated_render.status.success(),
+        "{}",
+        String::from_utf8_lossy(&generated_render.stderr)
+    );
+    assert_eq!(bytes, fs::read(&generated_output).unwrap());
+    let (audio, rate, format) = decode_wav(&bytes).unwrap();
+    assert_eq!(rate, SampleRate::new(48_000).unwrap());
+    assert_eq!(format, PcmFormat::Pcm24);
+    assert_eq!(audio.channel_count(), 1);
+    assert_eq!(audio.frame_count(), 120_000);
+    assert!(
+        audio
+            .channel(0)
+            .unwrap()
+            .iter()
+            .any(|sample| *sample != Sample::SILENCE)
+    );
+    let repeat = output.with_extension("repeat.wav");
+    let repeated = run(&project, &repeat);
+    assert!(repeated.status.success());
+    assert_eq!(bytes, fs::read(&repeat).unwrap());
+    let range = output.with_extension("range.wav");
+    let ranged = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args([
+            "project",
+            "render",
+            project.to_str().unwrap(),
+            "--range",
+            "12000f:108000f",
+            "-o",
+            range.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        ranged.status.success(),
+        "{}",
+        String::from_utf8_lossy(&ranged.stderr)
+    );
+    let (cropped, _, _) = decode_wav(&fs::read(&range).unwrap()).unwrap();
+    for channel in 0..audio.channel_count() {
+        assert_eq!(
+            cropped.channel(channel).unwrap(),
+            &audio.channel(channel).unwrap()[12_000..108_000]
+        );
+    }
+    for path in [
+        project,
+        generated_project,
+        output,
+        generated_output,
+        repeat,
+        range,
+    ] {
+        let _ = fs::remove_file(path);
+    }
 }
 
 #[test]
