@@ -118,7 +118,10 @@ graph singing several vowel-like phrases.
 Gate-relative per-note linear volume curves are available independently of
 Note amplitude, Pitch/Formant Curves, and Attack/Release; see
 `functone examples show per-note-amplitude-curve` for GM piano, FormantSynth,
-an un-enveloped Sine, stereo Pan, and crescendo/diminuendo examples.
+an un-enveloped Sine, stereo Pan, and crescendo/diminuendo examples. Their
+points default to linear interpolation and may opt into `step`. See the
+[MP7 integrated contract](docs/MP7_COMPLETION.md) for the MIDI interchange
+boundaries and verification summary.
 
 ## Development (M5.1 policy)
 

@@ -177,6 +177,39 @@ fn format0_expression_with_pitch_bend() -> Vec<u8> {
     bytes
 }
 
+fn format1_all_import_options() -> Vec<u8> {
+    let mut bytes = b"MThd".to_vec();
+    bytes.extend(6u32.to_be_bytes());
+    bytes.extend(1u16.to_be_bytes());
+    bytes.extend(3u16.to_be_bytes());
+    bytes.extend(480u16.to_be_bytes());
+
+    let mut conductor = Vec::new();
+    midi_event(0, &[0xff, 0x51, 3, 0x07, 0xa1, 0x20], &mut conductor);
+    midi_event(480, &[0xff, 0x51, 3, 0x0f, 0x42, 0x40], &mut conductor);
+    midi_event(480, &[0xff, 0x2f, 0], &mut conductor);
+    midi_track(conductor, &mut bytes);
+
+    let mut notes = Vec::new();
+    midi_event(0, &[0xc0, 38], &mut notes); // MIDI 38 -> GM Program 39.
+    midi_event(0, &[0x90, 60, 96], &mut notes);
+    midi_event(240, &[0xb0, 64, 127], &mut notes);
+    midi_event(0, &[0xe0, 0, 96], &mut notes);
+    midi_event(240, &[0x80, 60, 0], &mut notes);
+    midi_event(480, &[0xb0, 64, 0], &mut notes);
+    midi_event(0, &[0xff, 0x2f, 0], &mut notes);
+    midi_track(notes, &mut bytes);
+
+    let mut controllers = Vec::new();
+    midi_event(120, &[0xb0, 7, 64], &mut controllers);
+    midi_event(240, &[0xb0, 11, 64], &mut controllers);
+    midi_event(240, &[0xb0, 7, 127], &mut controllers);
+    midi_event(240, &[0xb0, 11, 127], &mut controllers);
+    midi_event(120, &[0xff, 0x2f, 0], &mut controllers);
+    midi_track(controllers, &mut bytes);
+    bytes
+}
+
 fn format0_single_expression_controller(controller: u8, value: u8) -> Vec<u8> {
     let mut track = Vec::new();
     midi_event(0, &[0xb0, controller, value], &mut track);
@@ -1308,6 +1341,58 @@ fn expression_import_maps_cc7_cc11_by_channel_through_tempo_and_sustain() {
         cli(&cwd, &["validate", "expression-sustain.json"])
             .status
             .success()
+    );
+    fs::remove_dir_all(cwd).unwrap();
+}
+
+#[test]
+fn midi_import_all_supported_options_compose_with_shared_format1_state() {
+    let cwd = dir();
+    fs::write(cwd.join("combined.mid"), format1_all_import_options()).unwrap();
+    let imported = cli(
+        &cwd,
+        &[
+            "project",
+            "import-midi",
+            "combined.mid",
+            "--gm",
+            "--sustain",
+            "--pitch-bend",
+            "--expression",
+            "-o",
+            "combined.json",
+            "--json",
+        ],
+    );
+    assert!(
+        imported.status.success(),
+        "{}",
+        String::from_utf8_lossy(&imported.stderr)
+    );
+    let summary = String::from_utf8(imported.stdout).unwrap();
+    assert!(summary.contains("\"sustain_applied\":true"), "{summary}");
+    assert!(summary.contains("\"pitch_bend_applied\":true"), "{summary}");
+    assert!(summary.contains("\"expression_applied\":true"), "{summary}");
+    let project = fs::read_to_string(cwd.join("combined.json")).unwrap();
+    assert!(project.contains("\"program_number\": {\"kind\": \"literal\", \"value\": 39}"));
+    assert!(project.contains("\"duration\":\"2/1\",\"gate\":\"2/1\""));
+    assert!(project.contains("\"pitch_curve\":["));
+    assert!(project.contains("\"amplitude_curve\":["));
+    assert!(cli(&cwd, &["validate", "combined.json"]).status.success());
+    let render = cli(&cwd, &["render", "combined.json", "-o", "combined.wav"]);
+    assert!(
+        render.status.success(),
+        "{}",
+        String::from_utf8_lossy(&render.stderr)
+    );
+    let rerender = cli(
+        &cwd,
+        &["render", "combined.json", "-o", "combined-again.wav"],
+    );
+    assert!(rerender.status.success());
+    assert_eq!(
+        fs::read(cwd.join("combined.wav")).unwrap(),
+        fs::read(cwd.join("combined-again.wav")).unwrap()
     );
     fs::remove_dir_all(cwd).unwrap();
 }

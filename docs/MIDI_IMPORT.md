@@ -149,8 +149,10 @@ generated JSON. The output Mix Matrix centers and sums the mono parts; it does
 not apply automatic gain normalization. Without `--gm`, MIDI Program Change
 is reported as an unsupported event and is not applied automatically.
 Control Change, Pitch Bend (unless `--pitch-bend` is enabled), pressure, SysEx
-and other diagnosed events are also reported to stderr and omitted. Track names are not currently retained;
-generated renderer IDs identify the zero-based track and channel.
+and other diagnosed events are also reported to stderr and omitted; CC64,
+CC7, and CC11 are applied only when their respective opt-in is enabled. Track
+names are not currently retained; generated renderer IDs identify the
+zero-based track and channel.
 
 The example file [`examples/midi/format1_tempo_channels.mid`](../examples/midi/format1_tempo_channels.mid)
 contains two note tracks, multiple channels, a chord, repeated overlapping
@@ -180,15 +182,17 @@ Change on Channel 10 does not select a kit; the drum key selects the sound.
 Melodic renderer IDs include their one-based GM Program, and each melodic
 part has its own editable Voice Graph program_number.
 
-Bank Select (Control Change 0/32), Control Changes other than an applied CC64
-or opted-in Pitch Bend, pressure, SysEx, and unsupported events continue to
-use MIDI diagnostics and are not applied. All Sound Off, Reset All Controllers, and All
-Notes Off remain unsupported and are diagnosed separately from applied CC64.
-When `--sustain` or `--pitch-bend` is enabled, a nonzero MIDI Port is rejected
-because channel state cannot safely be shared across ports. If the file ends with the pedal on
-and one or more released Notes still waiting for pedal-off, import is rejected
-instead of inventing an endpoint. Track names,
-bank/kit selection, controller automation other than the documented CC64/Pitch Bend opt-ins, meter-aware bar
+Bank Select (Control Change 0/32), Control Changes other than an applied CC64,
+CC7/CC11, or opted-in Pitch Bend, pressure, SysEx, and unsupported events
+continue to use MIDI diagnostics and are not applied. All Sound Off, Reset All
+Controllers, and All Notes Off remain unsupported and are diagnosed separately
+from applied CC64. When `--sustain`, `--pitch-bend`, or `--expression` is
+enabled, a nonzero MIDI Port is rejected because channel state cannot safely
+be shared across ports. If the file ends with the pedal on and one or more
+released Notes still waiting for pedal-off, import is rejected instead of
+inventing an endpoint. Track names,
+bank/kit selection, controller automation other than the documented CC64,
+CC7/CC11, and Pitch Bend opt-ins, meter-aware bar
 metadata, SMPTE-timed files, and realtime MIDI are not imported. Unsupported
 SMF format/division and malformed or unmatched note events are rejected by
 the existing MIDI importer. Generated Projects pass the normal Early CLI

@@ -33,10 +33,11 @@ interprets Note On velocity zero as Note Off.
 
 Use `--allow-lossy` only when accepting Project data MIDI cannot carry. The JSON
 report lists these losses, including Note Duration distinct from Gate, Voice
-Envelope/release, Pan, DSP/routing, Mix Matrix changes, and Sample Renderer
-audio. Exact Gate is written as Note Off. Tempo Map values that need integer
-microseconds are rounded and reported as `MidiLoss::Tempo`; this requires
-`--allow-lossy`.
+Envelope/release, Pitch/Formant/Amplitude Curves (linear and step Amplitude
+Curves are equally unrepresentable), Pan, DSP/routing, Mix Matrix changes, and
+Sample Renderer audio. Exact Gate is written as Note Off. Tempo Map values that
+need integer microseconds are rounded and reported as `MidiLoss::Tempo`; this
+requires `--allow-lossy`.
 
 The selected Graph Output determines which Sequence and Sample Renderers are
 exported. Nested Sequence Instances, Repeat, transpose, amplitude transforms,
@@ -60,8 +61,13 @@ MIDI does not contain audio DSP, Voice Envelopes, Sample Assets, effect tails,
 arbitrary per-note Pan, or an independent Note Duration in addition to Gate.
 One static GM Program per Renderer is supported; time-varying Program Change,
 Bank Select, controllers, Sustain Pedal, Pitch Bend, pressure, SysEx, MPE and
-multiple MIDI Ports are not reconstructed from Project data. Non-GM source
-graphs cannot be identified as a GM timbre. Format 1 is always used, with a
+multiple MIDI Ports are not reconstructed from Project data. A Project
+imported with `--sustain` contains the resulting extended Gate; export writes
+that duration as an ordinary Note On/Off interval. The original physical Note
+Off and CC64 events are not retained and cannot be reconstructed. Likewise,
+CC7 and CC11 source events are not retained separately from an imported
+Amplitude Curve. Non-GM source graphs cannot be identified as a GM timbre.
+Format 1 is always used, with a
 conductor track and separate note tracks. No WAV or other audio is produced.
 
 For the reverse direction and import diagnostics, see the [MIDI import

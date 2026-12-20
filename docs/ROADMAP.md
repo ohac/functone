@@ -156,6 +156,8 @@ advance H.3g.8b.2 Step 3 (not started), F-H3G8A-01 (Open), H.3g, H.3, or M5.1
 | MP7e.1 | MIDI Sustain Pedal Import | M | Complete |
 | MP7e.2 | MIDI Pitch Bend Import | M | Complete |
 | MP7e.3 | MIDI Expression / Volume Import | M | Complete |
+| MP7e.4 | MIDI Integration Review and MP7 Finalization | S–M | Complete |
+| MP7 | Per-note Musical Expression and MIDI Interchange | — | Complete |
 
 MP6a adds `functone project import-midi` on top of the existing
 `functone-seq::midi::import_smf` API. SMF Format 0/1 PPQ notes and Tempo Maps
@@ -295,8 +297,7 @@ Program mapping, and normal Resource Preflight. It does not add a Project
 pedal event or model half-pedaling/damper resonance; `--sustain` is independent
 of `--gm`, and GM Channel 10 percussion is not sustained. See the
 [MP7e.1 completion record](MP7E1_COMPLETION.md) and
-[MIDI import guide](MIDI_IMPORT.md). MP7e.1 is complete; MP7e and MP7 remain
-in progress.
+[MIDI import guide](MIDI_IMPORT.md).
 
 MP7e.2 adds opt-in `project import-midi --pitch-bend`. The detailed importer
 retains raw 14-bit bend values and the existing `(absolute tick, track,
@@ -309,8 +310,7 @@ bends up to their pedal-off endpoint. Only GM Program 39 accepts variable-pitch
 Notes; unsupported programs and RPN bend-sensitivity changes are rejected,
 while GM Channel 10 percussion bends are diagnosed and ignored. See
 [MP7e.2 completion](MP7E2_COMPLETION.md) and the
-[MIDI import guide](MIDI_IMPORT.md). MP7e.2 is complete; MP7e and MP7 remain
-in progress.
+[MIDI import guide](MIDI_IMPORT.md).
 
 MP7e.3 adds the opt-in `project import-midi --expression` conversion for
 channel CC7 Volume and CC11 Expression. Both channel controllers start at
@@ -323,7 +323,21 @@ Amplitude Curve point interpolation is now explicit `linear` or `step`, with
 omission preserving the prior linear rendering. This convention does not
 emulate individual MIDI synthesizer volume laws. See the
 [MP7e.3 completion record](MP7E3_COMPLETION.md) and [MIDI import guide](MIDI_IMPORT.md).
-MP7e.3 is complete; MP7e and MP7 remain in progress.
+
+MP7e.4 reviewed the MIDI import/export boundary and consolidated MP7 status.
+Import composes GM mapping, Sustain duration extension, fixed-range Pitch Bend,
+and CC7/CC11 Amplitude Curves while retaining explicit diagnostics and
+Preflight. Export remains strict for Project data MIDI cannot encode and
+requires `--allow-lossy` for Pitch, Formant, Amplitude, Attack/Release and
+other lossy features. A Sustain-imported Project exports its extended Gate as
+ordinary Note On/Off timing; original CC64, physical Note Off, and individual
+CC7/CC11 events are not reconstructed because those events are not stored by
+Project Format v1. MP7 is complete for the documented implementation scope,
+not a claim of complete General MIDI or SMF support. GM Pitch Curve support
+beyond Program 39, RPN-configured bend range, MIDI Controller Export, MPE,
+dynamic channel allocation, half-pedaling, MIDI Port routing, and Pitch Curve
+plus Vibrato LFO remain deferred. See the [MP7 completion record](MP7_COMPLETION.md)
+for the integrated contract and verification source list.
 
 MP2 is estimated L overall; MP3 is estimated M overall. MP5 was not advanced
 before MP2–MP4. MP0 Release measurements on NixOS 26.11, Linux 6.18.64,

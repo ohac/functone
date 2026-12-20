@@ -10,6 +10,7 @@ use functone_seq::{Rational, midi::import_smf_with_programs};
 
 const MP6A: &[u8] = include_bytes!("../../../examples/midi/format1_tempo_channels.mid");
 const MP6B: &[u8] = include_bytes!("../../../examples/midi/program_mapping_and_drums.mid");
+const SUSTAIN_FORMAT0: &[u8] = include_bytes!("../../../examples/midi/sustain_format0.mid");
 const SWING_PROJECT: &[u8] =
     include_bytes!("../../../examples/early_cli/mp3b_swing_amplitude_ramp_project.json");
 const PER_NOTE_RELEASE: &[u8] =
@@ -575,7 +576,104 @@ fn amplitude_curve_export_uses_existing_loss_opt_in() {
         String::from_utf8_lossy(&accepted.stdout)
     );
     assert!(cwd.join("amplitude.mid").is_file());
+
+    let step = String::from_utf8(AMPLITUDE_CURVE.to_vec())
+        .unwrap()
+        .replacen(
+            "\"gain\": 0.3",
+            "\"gain\": 0.3, \"interpolation\": \"step\"",
+            1,
+        );
+    fs::write(cwd.join("step-amplitude.json"), step).unwrap();
+    let step_rejected = cli(
+        &cwd,
+        &[
+            "project",
+            "export-midi",
+            "step-amplitude.json",
+            "-o",
+            "step-amplitude.mid",
+            "--json",
+        ],
+    );
+    assert_eq!(step_rejected.status.code(), Some(2));
+    assert!(
+        String::from_utf8_lossy(&step_rejected.stdout)
+            .contains("Amplitude Curve is not represented in MIDI")
+    );
+    assert!(!cwd.join("step-amplitude.mid").exists());
+    let step_allowed = cli(
+        &cwd,
+        &[
+            "project",
+            "export-midi",
+            "step-amplitude.json",
+            "-o",
+            "step-amplitude.mid",
+            "--allow-lossy",
+            "--allow-time-quantization",
+            "--allow-pitch-approximation",
+            "--json",
+        ],
+    );
+    assert!(
+        step_allowed.status.success(),
+        "{}",
+        String::from_utf8_lossy(&step_allowed.stdout)
+    );
     let _ = fs::remove_dir_all(cwd);
+}
+
+#[test]
+fn sustain_imported_gate_exports_as_ordinary_note_off_without_restoring_pedal_data() {
+    let cwd = dir();
+    fs::write(cwd.join("sustain.mid"), SUSTAIN_FORMAT0).unwrap();
+    let imported = cli(
+        &cwd,
+        &[
+            "project",
+            "import-midi",
+            "sustain.mid",
+            "--sustain",
+            "-o",
+            "sustain.json",
+        ],
+    );
+    assert!(
+        imported.status.success(),
+        "{}",
+        String::from_utf8_lossy(&imported.stderr)
+    );
+    let project = fs::read_to_string(cwd.join("sustain.json")).unwrap();
+    assert!(project.contains("\"duration\":\"1/1\",\"gate\":\"1/1\""));
+    let exported = cli(
+        &cwd,
+        &[
+            "project",
+            "export-midi",
+            "sustain.json",
+            "-o",
+            "sustain-export.mid",
+            "--json",
+        ],
+    );
+    assert!(
+        exported.status.success(),
+        "{}",
+        String::from_utf8_lossy(&exported.stdout)
+    );
+    let midi = import_smf_with_programs(
+        &fs::read(cwd.join("sustain-export.mid")).unwrap(),
+        SampleRate::new(48_000).unwrap(),
+    )
+    .unwrap();
+    let signature = semantic_signature(&midi);
+    assert_eq!(signature.len(), 1);
+    assert_eq!(signature[0].1, 60);
+    assert_eq!(signature[0].2, Rational::new(0, 1).unwrap());
+    assert_eq!(signature[0].3, Rational::new(1, 1).unwrap());
+    assert!(midi.control_changes.is_empty());
+    fs::remove_dir_all(cwd).unwrap();
 }
 
 #[test]
