@@ -401,9 +401,14 @@ fn semantic_edit_sets_per_note_attack_as_a_frame_count_string() {
 }
 
 #[test]
-fn semantic_edits_preserve_amplitude_curve_fields_on_untouched_notes() {
+fn semantic_edits_preserve_amplitude_and_pitch_interpolation_fields_on_untouched_notes() {
     let cwd = dir();
-    fs::write(cwd.join("source.json"), AMPLITUDE_CURVE).unwrap();
+    let with_step_pitch = AMPLITUDE_CURVE.replacen(
+        "\"ratio\": 0.96",
+        "\"ratio\": 0.96, \"interpolation\": \"step\"",
+        1,
+    );
+    fs::write(cwd.join("source.json"), with_step_pitch).unwrap();
     fs::write(
         cwd.join("edits.json"),
         r#"{"edit_version":1,"operations":[{"action":"set_note_pan","selection":{"sequence_id":"phrase","note_ids":["ah_to_ee"]},"pan":0.35}]}"#,
@@ -434,6 +439,7 @@ fn semantic_edits_preserve_amplitude_curve_fields_on_untouched_notes() {
     assert!(revised.contains("\"amplitude_curve\": ["));
     assert!(revised.contains("\"gain\": 1.0"));
     assert!(revised.contains("\"gain\": 0.2"));
+    assert!(revised.contains("\"interpolation\": \"step\""));
     let validation = cli(&cwd, &["validate", "revised.json", "--json"]);
     assert!(
         validation.status.success(),

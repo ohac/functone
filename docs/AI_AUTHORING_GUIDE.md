@@ -346,13 +346,15 @@ An authored Note may include `pitch_curve`, an ordered list of one to 256
 points. Each point has a rational `at_gate_fraction` in `[0,1]` and a finite
 positive `ratio`. The first fraction must be `0/1`; later fractions must be
 strictly greater. Ratios multiply the Note's resolved frequency after Tuning
-and Instance Transpose. Between points the ratio is linearly interpolated;
-the last ratio is held after its point, including through any Voice Release.
+and Instance Transpose. Each point may set `interpolation` to `linear` or
+`step`; omission means `linear`. The setting controls the interval from that
+point to the next. The last ratio is held after its point, including through
+any Voice Release.
 
 ```json
 "pitch_curve": [
-  { "at_gate_fraction": "0/1", "ratio": 1.0 },
-  { "at_gate_fraction": "1/2", "ratio": 1.0594630943592953 },
+  { "at_gate_fraction": "0/1", "ratio": 1.0, "interpolation": "linear" },
+  { "at_gate_fraction": "1/2", "ratio": 1.0594630943592953, "interpolation": "step" },
   { "at_gate_fraction": "1/1", "ratio": 1.0 }
 ]
 ```

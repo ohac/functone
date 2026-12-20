@@ -154,6 +154,7 @@ advance H.3g.8b.2 Step 3 (not started), F-H3G8A-01 (Open), H.3g, H.3, or M5.1
 | MP7c.4c | Per-note Gate-relative Formant Curve | M | Complete |
 | MP7d | Per-note Amplitude Curve | M | Complete |
 | MP7e.1 | MIDI Sustain Pedal Import | M | Complete |
+| MP7e.2 | MIDI Pitch Bend Import | M | Complete |
 
 MP6a adds `functone project import-midi` on top of the existing
 `functone-seq::midi::import_smf` API. SMF Format 0/1 PPQ notes and Tempo Maps
@@ -294,6 +295,20 @@ pedal event or model half-pedaling/damper resonance; `--sustain` is independent
 of `--gm`, and GM Channel 10 percussion is not sustained. See the
 [MP7e.1 completion record](MP7E1_COMPLETION.md) and
 [MIDI import guide](MIDI_IMPORT.md). MP7e.1 is complete; MP7e and MP7 remain
+in progress.
+
+MP7e.2 adds opt-in `project import-midi --pitch-bend`. The detailed importer
+retains raw 14-bit bend values and the existing `(absolute tick, track,
+event order)` ordering; Format 1 bend state is shared across tracks. The fixed
+range is ±2 semitones with endpoints normalized to -1 and +1. Bends are
+converted through the imported Tempo Map to Gate-relative rational points and
+use the new optional per-point `interpolation: "step"`; omitted interpolation
+continues to mean the existing linear behavior. Sustain-extended Notes retain
+bends up to their pedal-off endpoint. Only GM Program 39 accepts variable-pitch
+Notes; unsupported programs and RPN bend-sensitivity changes are rejected,
+while GM Channel 10 percussion bends are diagnosed and ignored. See
+[MP7e.2 completion](MP7E2_COMPLETION.md) and the
+[MIDI import guide](MIDI_IMPORT.md). MP7e.2 is complete; MP7e and MP7 remain
 in progress.
 
 MP2 is estimated L overall; MP3 is estimated M overall. MP5 was not advanced

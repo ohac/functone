@@ -9,10 +9,10 @@ use std::{
 use functone_core::SampleRate;
 use functone_project::JsonLimits;
 use functone_seq::{
-    BeatDuration, NoteEvent, Rational,
+    BeatDuration, BeatPosition, NoteEvent, Rational,
     midi::{
-        MidiImport, MidiImportWithNoteEnds, MidiNote, MidiNoteImportInfo, import_smf_with_programs,
-        import_smf_with_sustain_details,
+        MidiImport, MidiImportWithPitchBends, MidiNote, MidiNoteImportInfo, MidiPitchBend,
+        import_smf_with_pitch_bends, import_smf_with_programs,
     },
 };
 
@@ -26,6 +26,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
     let mut json = false;
     let mut use_gm_programs = false;
     let mut use_sustain = false;
+    let mut use_pitch_bend = false;
     let mut seen = std::collections::BTreeSet::new();
     let mut index = 2;
     while index < args.len() {
@@ -80,6 +81,13 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
                 use_sustain = true;
                 index += 1;
             }
+            "--pitch-bend" => {
+                if use_pitch_bend {
+                    return Err("--pitch-bend may be specified once".into());
+                }
+                use_pitch_bend = true;
+                index += 1;
+            }
             option if option.starts_with('-') => {
                 return Err(format!("unknown project import-midi option `{option}`"));
             }
@@ -116,8 +124,10 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
         ));
     }
     let rate = SampleRate::new(sample_rate).ok_or("--sample-rate must be positive")?;
-    let (imported, sustain_extended_notes) = if use_sustain {
-        let details = import_smf_with_sustain_details(&bytes, rate)
+    let (imported, sustain_extended_notes, pitch_curves, pitch_frame_collisions) = if use_sustain
+        || use_pitch_bend
+    {
+        let mut details = import_smf_with_pitch_bends(&bytes, rate)
             .map_err(|error| format!("MIDI import failed: {error:?}"))?;
         if details
             .import
@@ -126,19 +136,38 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
             .any(|event| event.port != 0)
         {
             return Err(
-                "MIDI sustain import cannot resolve channel state across nonzero MIDI Port metadata; no Project was written"
-                    .into(),
+                "MIDI sustain/pitch-bend import cannot resolve channel state across nonzero MIDI Port metadata; no Project was written".into(),
             );
         }
-        apply_sustain(details, use_gm_programs)?
+        let mut end_ticks = details
+            .note_end_info
+            .iter()
+            .map(|track| track.iter().map(|end| end.tick).collect::<Vec<_>>())
+            .collect::<Vec<_>>();
+        let extended = if use_sustain {
+            let (next, ends, count) = apply_sustain(details, use_gm_programs)?;
+            details = next;
+            end_ticks = ends;
+            count
+        } else {
+            0
+        };
+        let (curves, frame_collisions) = if use_pitch_bend {
+            build_pitch_curves(&details, &end_ticks, use_gm_programs)?
+        } else {
+            (BTreeMap::new(), 0)
+        };
+        (details.import, extended, curves, frame_collisions)
     } else {
         (
             import_smf_with_programs(&bytes, rate)
                 .map_err(|error| format!("MIDI import failed: {error:?}"))?,
             0,
+            BTreeMap::new(),
+            0,
         )
     };
-    let project = project_json(&imported, sample_rate, use_gm_programs)?;
+    let project = project_json(&imported, sample_rate, use_gm_programs, &pitch_curves)?;
     if project.len() > max_bytes {
         return Err(format!(
             "generated Project exceeds the {max_bytes}-byte Project input limit"
@@ -164,8 +193,10 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
     for diagnostic in &imported.song.diagnostics {
         if (use_gm_programs
             && diagnostic.kind == functone_seq::midi::MidiDiagnosticKind::ProgramChange)
-            || ((use_gm_programs || use_sustain)
+            || ((use_gm_programs || use_sustain || use_pitch_bend)
                 && diagnostic.kind == functone_seq::midi::MidiDiagnosticKind::ControlChange)
+            || (use_pitch_bend
+                && diagnostic.kind == functone_seq::midi::MidiDiagnosticKind::PitchBend)
         {
             continue;
         }
@@ -181,7 +212,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
             );
         }
     }
-    if use_gm_programs || use_sustain {
+    if use_gm_programs || use_sustain || use_pitch_bend {
         for event in &imported.control_changes {
             if use_sustain && event.controller == 64 {
                 continue;
@@ -228,9 +259,14 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
                 &imported,
                 &output,
                 sample_rate,
-                use_gm_programs,
-                use_sustain,
-                sustain_extended_notes,
+                ImportSummaryOptions {
+                    use_gm_programs,
+                    use_sustain,
+                    sustain_extended_notes,
+                    use_pitch_bend,
+                    pitch_bent_notes: pitch_curves.len(),
+                    pitch_frame_collisions,
+                },
             )?
         );
     } else {
@@ -259,12 +295,14 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
             .filter(|diagnostic| {
                 !(use_gm_programs
                     && diagnostic.kind == functone_seq::midi::MidiDiagnosticKind::ProgramChange)
-                    && !((use_gm_programs || use_sustain)
+                    && !((use_gm_programs || use_sustain || use_pitch_bend)
                         && diagnostic.kind == functone_seq::midi::MidiDiagnosticKind::ControlChange)
+                    && !(use_pitch_bend
+                        && diagnostic.kind == functone_seq::midi::MidiDiagnosticKind::PitchBend)
             })
             .count();
         let unsupported_count = base_unsupported_count
-            + if use_gm_programs || use_sustain {
+            + if use_gm_programs || use_sustain || use_pitch_bend {
                 imported
                     .control_changes
                     .iter()
@@ -303,7 +341,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
 }
 
 pub(crate) fn usage() -> &'static str {
-    "Convert a Standard MIDI File into a validated Early CLI Project v1.\nUsage: functone project import-midi INPUT.mid [-o PROJECT.json] [--gm] [--sustain] [--sample-rate HZ] [--profile standard|large|native_authoring] [--json]\nSupports SMF Format 0/1 with PPQ timing. Each non-empty track/channel/GM Program part becomes a Sequence Renderer. Without --gm, the MP6a behavior is retained and all parts use GM Acoustic Grand Piano. With --gm, Program Change is applied at each Note On (default MIDI Program 0); MIDI Program 0..127 maps to Functone GM Program 1..128. Channel 10 uses GM percussion note numbers 35..81. With --sustain, CC64 values 64..127 hold released Notes until pedal-off; pedal extension changes rendered Note duration and does not model damper resonance or half-pedaling. Bank Select, other Control Change, Pitch Bend, pressure, SysEx and unsupported MIDI Port routing are diagnosed. Existing output files are never overwritten."
+    "Convert a Standard MIDI File into a validated Early CLI Project v1.\nUsage: functone project import-midi INPUT.mid [-o PROJECT.json] [--gm] [--sustain] [--pitch-bend] [--sample-rate HZ] [--profile standard|large|native_authoring] [--json]\nSupports SMF Format 0/1 with PPQ timing. Each non-empty track/channel/GM Program part becomes a Sequence Renderer. Without --gm, the MP6a behavior is retained and all parts use GM Acoustic Grand Piano. With --gm, Program Change is applied at each Note On (default MIDI Program 0); MIDI Program 0..127 maps to Functone GM Program 1..128. Channel 10 uses GM percussion note numbers 35..81. With --sustain, CC64 values 64..127 hold released Notes until pedal-off; pedal extension changes rendered Note duration and does not model damper resonance or half-pedaling. With --pitch-bend, 14-bit bends become Step-interpolated per-note Pitch Curves using a fixed ±2 semitone range; only GM Program 39 supports bent Notes and RPN sensitivity changes are rejected. Pitch Bend is ignored with a warning for GM Channel 10 percussion. Bank Select, other Control Change, pressure, SysEx and unsupported MIDI Port routing are diagnosed. Existing output files are never overwritten."
 }
 
 fn same_path(input: &Path, output: &Path) -> bool {
@@ -339,9 +377,9 @@ struct SustainEvent {
 }
 
 fn apply_sustain(
-    details: MidiImportWithNoteEnds,
+    details: MidiImportWithPitchBends,
     use_gm_programs: bool,
-) -> Result<(MidiImport, usize), String> {
+) -> Result<(MidiImportWithPitchBends, Vec<Vec<u64>>, usize), String> {
     if details.note_end_info.len() != details.import.song.tracks.len()
         || details.import.note_info.len() != details.import.song.tracks.len()
     {
@@ -463,7 +501,223 @@ fn apply_sustain(
             extended_note_count += 1;
         }
     }
-    Ok((imported, extended_note_count))
+    let details = MidiImportWithPitchBends {
+        import: imported,
+        note_end_info: details.note_end_info,
+        pitch_bends: details.pitch_bends,
+    };
+    Ok((details, effective_end_ticks, extended_note_count))
+}
+
+type ImportedPitchCurves = BTreeMap<(usize, usize), Vec<(Rational, f64)>>;
+
+fn build_pitch_curves(
+    details: &MidiImportWithPitchBends,
+    effective_end_ticks: &[Vec<u64>],
+    use_gm_programs: bool,
+) -> Result<(ImportedPitchCurves, usize), String> {
+    validate_pitch_bend_range(&details.import)?;
+    let imported = &details.import;
+    if details.note_end_info.len() != imported.song.tracks.len()
+        || effective_end_ticks.len() != imported.song.tracks.len()
+        || imported.note_info.len() != imported.song.tracks.len()
+    {
+        return Err("MIDI importer returned inconsistent Pitch Bend timing metadata".into());
+    }
+    let ppq = u64::from(imported.song.ppq);
+    let frame_at_tick = |tick: u64| -> Result<i64, String> {
+        let beat = Rational::new(
+            i64::try_from(tick).map_err(|_| "MIDI tick exceeds the supported range")?,
+            ppq,
+        )
+        .map_err(|error| format!("MIDI tick conversion failed: {error:?}"))?;
+        imported
+            .song
+            .tempo
+            .frame_at(BeatPosition::new(beat))
+            .map(|frame| frame.get())
+            .map_err(|error| format!("MIDI Tempo Map frame conversion failed: {error:?}"))
+    };
+    let mut by_channel = (0..16)
+        .map(|_| Vec::<MidiPitchBend>::new())
+        .collect::<Vec<_>>();
+    for bend in &details.pitch_bends {
+        let channel = usize::from(bend.channel);
+        if channel >= by_channel.len() || bend.value > 16_383 {
+            return Err("MIDI Pitch Bend event contains an invalid channel or 14-bit value".into());
+        }
+        by_channel[channel].push(*bend);
+    }
+    for bends in &mut by_channel {
+        bends.sort_by_key(|bend| (bend.tick, bend.track, bend.event_index));
+    }
+    if use_gm_programs {
+        for bend in details
+            .pitch_bends
+            .iter()
+            .filter(|bend| bend.channel == 9 && bend.value != 8192)
+        {
+            eprintln!(
+                "warning: MIDI track {} tick {}: Pitch Bend on Channel 10 is ignored for GM percussion",
+                bend.track, bend.tick
+            );
+        }
+    }
+
+    let mut curves = BTreeMap::new();
+    let mut unsupported = Vec::new();
+    let mut total_frame_collisions = 0usize;
+    for (track_index, track) in imported.song.tracks.iter().enumerate() {
+        let notes = &imported.note_info[track_index];
+        if notes.len() != track.notes.len()
+            || effective_end_ticks[track_index].len() != track.notes.len()
+        {
+            return Err("MIDI importer returned inconsistent Note timing metadata".into());
+        }
+        for (note_index, (note, info)) in track.notes.iter().zip(notes).enumerate() {
+            let start_key = (info.start_tick, track_index, info.event_index);
+            let end_tick = effective_end_ticks[track_index][note_index];
+            if use_gm_programs && note.channel == 9 {
+                continue;
+            }
+            let start_frame = frame_at_tick(info.start_tick)?;
+            let end_frame = frame_at_tick(end_tick)?;
+            let gate_frames = end_frame
+                .checked_sub(start_frame)
+                .ok_or("Pitch Bend Note frame extent overflow")?;
+            if gate_frames <= 0 {
+                return Err(format!(
+                    "Pitch Bend Note {} on track {} has no positive Gate Frame extent after Tempo Map conversion",
+                    note.note_number, note.track
+                ));
+            }
+            let gate_u64 = u64::try_from(gate_frames)
+                .map_err(|_| "Pitch Bend Gate exceeds supported frame range")?;
+            let bends = &by_channel[usize::from(note.channel)];
+            let mut raw = 8192u16;
+            let mut updates = BTreeMap::<u64, u16>::new();
+            let mut note_frame_collisions = 0usize;
+            let mut has_noncentral = false;
+            for bend in bends {
+                let key = (bend.tick, bend.track, bend.event_index);
+                if key <= start_key {
+                    raw = bend.value;
+                    continue;
+                }
+                if bend.tick > end_tick {
+                    break;
+                }
+                let offset = frame_at_tick(bend.tick)?
+                    .checked_sub(start_frame)
+                    .ok_or("Pitch Bend offset overflow")?;
+                if offset < 0 || u64::try_from(offset).unwrap_or(u64::MAX) > gate_u64 {
+                    continue;
+                }
+                if updates.insert(offset as u64, bend.value).is_some() {
+                    note_frame_collisions += 1;
+                }
+            }
+            let initial_raw = raw;
+            let mut collapsed = Vec::<(u64, u16)>::new();
+            let mut last = initial_raw;
+            for (offset, value) in updates {
+                if value == last {
+                    continue;
+                }
+                has_noncentral |= value != 8192;
+                last = value;
+                collapsed.push((offset, value));
+            }
+            has_noncentral |= initial_raw != 8192;
+            if !has_noncentral {
+                continue;
+            }
+            if note_frame_collisions > 0 {
+                eprintln!(
+                    "warning: MIDI track {} note {}: {note_frame_collisions} Pitch Bend event(s) shared a converted frame; the final (tick, track, event order) value is used",
+                    note.track, note.note_number
+                );
+                total_frame_collisions = total_frame_collisions
+                    .checked_add(note_frame_collisions)
+                    .ok_or("Pitch Bend collision count overflow")?;
+            }
+            let program = if use_gm_programs {
+                u16::from(info.program_number) + 1
+            } else {
+                1
+            };
+            if program != 39 {
+                unsupported.push(format!(
+                    "GM Program {program}, MIDI Note {} on track {} cannot receive Pitch Bend: only GM Program 39 (Synth Bass 1) currently supports Pitch Curve",
+                    note.note_number, note.track
+                ));
+                continue;
+            }
+            let point_count = 1 + collapsed.iter().filter(|(offset, _)| *offset != 0).count();
+            if point_count > 256 {
+                return Err(format!(
+                    "Pitch Bend for MIDI Note {} on track {} requires more than 256 Pitch Curve points",
+                    note.note_number, note.track
+                ));
+            }
+            let mut points = Vec::with_capacity(collapsed.len() + 1);
+            points.push((Rational::zero(), bend_ratio(initial_raw)));
+            let mut previous_offset = 0u64;
+            for (offset, value) in collapsed {
+                if offset == previous_offset {
+                    if let Some(last) = points.last_mut() {
+                        last.1 = bend_ratio(value);
+                    }
+                    continue;
+                }
+                let fraction = Rational::new(
+                    i64::try_from(offset).map_err(|_| "Pitch Bend frame exceeds rational range")?,
+                    gate_u64,
+                )
+                .map_err(|error| format!("Pitch Bend fraction overflow: {error:?}"))?;
+                points.push((fraction, bend_ratio(value)));
+                previous_offset = offset;
+            }
+            curves.insert((track_index, info.event_index), points);
+        }
+    }
+    if let Some(message) = unsupported.into_iter().next() {
+        return Err(format!("{message}; no Project was written"));
+    }
+    Ok((curves, total_frame_collisions))
+}
+
+fn bend_ratio(value: u16) -> f64 {
+    // MIDI's asymmetric endpoints map exactly to -1 and +1 respectively.
+    let normalized = if value <= 8192 {
+        (f64::from(value) - 8192.0) / 8192.0
+    } else {
+        (f64::from(value) - 8192.0) / 8191.0
+    };
+    let semitones = normalized * 2.0;
+    2.0_f64.powf(semitones / 12.0)
+}
+
+fn validate_pitch_bend_range(imported: &MidiImport) -> Result<(), String> {
+    let mut controls = imported.control_changes.to_vec();
+    controls.sort_by_key(|event| (event.tick, event.track, event.event_index));
+    let mut rpn_msb = [127u8; 16];
+    let mut rpn_lsb = [127u8; 16];
+    for event in controls {
+        let channel = usize::from(event.channel);
+        match event.controller {
+            101 => rpn_msb[channel] = event.value,
+            100 => rpn_lsb[channel] = event.value,
+            6 | 38 | 96 | 97 if rpn_msb[channel] == 0 && rpn_lsb[channel] == 0 => {
+                return Err(format!(
+                    "MIDI track {} tick {} changes Pitch Bend Sensitivity through RPN 0,0; import uses a fixed ±2 semitone range and no Project was written",
+                    event.track, event.tick
+                ));
+            }
+            _ => {}
+        }
+    }
+    Ok(())
 }
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -534,6 +788,7 @@ fn project_json(
     imported: &MidiImport,
     sample_rate: u32,
     use_gm_programs: bool,
+    pitch_curves: &ImportedPitchCurves,
 ) -> Result<String, String> {
     let song = &imported.song;
     let parts = collect_parts(imported, use_gm_programs)?;
@@ -602,7 +857,7 @@ fn project_json(
                 .cmp(&right.0.event.start().rational())
                 .then_with(|| left.0.note_number.cmp(&right.0.note_number))
         });
-        for (note_index, (note, _info)) in ordered.iter().enumerate() {
+        for (note_index, (note, info)) in ordered.iter().enumerate() {
             if note_index > 0 {
                 out.push_str(",\n");
             }
@@ -621,11 +876,26 @@ fn project_json(
             } else {
                 format!("{{\"kind\":\"degree\",\"value\":\"{}\"}}", note.note_number)
             };
-            writeln!(
+            write!(
                 out,
-                "      {{\"id\":\"note_{note_index}\",\"start\":\"{start}\",\"duration\":\"{duration}\",\"gate\":\"{gate}\",\"pitch\":{pitch},\"amplitude\":{amplitude}}}"
+                "      {{\"id\":\"note_{note_index}\",\"start\":\"{start}\",\"duration\":\"{duration}\",\"gate\":\"{gate}\",\"pitch\":{pitch},\"amplitude\":{amplitude}"
             )
             .unwrap();
+            if let Some(curve) = pitch_curves.get(&(key.track, info.event_index)) {
+                out.push_str(",\"pitch_curve\":[");
+                for (curve_index, (fraction, ratio)) in curve.iter().enumerate() {
+                    if curve_index > 0 {
+                        out.push(',');
+                    }
+                    write!(
+                        out,
+                        "{{\"at_gate_fraction\":\"{fraction}\",\"ratio\":{ratio:.17},\"interpolation\":\"step\"}}"
+                    )
+                    .unwrap();
+                }
+                out.push(']');
+            }
+            out.push_str("}\n");
         }
         out.push_str("    ], \"instances\": []}");
     }
@@ -709,14 +979,29 @@ fn project_json(
     Ok(out)
 }
 
+struct ImportSummaryOptions {
+    use_gm_programs: bool,
+    use_sustain: bool,
+    sustain_extended_notes: usize,
+    use_pitch_bend: bool,
+    pitch_bent_notes: usize,
+    pitch_frame_collisions: usize,
+}
+
 fn summary_json(
     imported: &MidiImport,
     output: &Path,
     sample_rate: u32,
-    use_gm_programs: bool,
-    use_sustain: bool,
-    sustain_extended_notes: usize,
+    options: ImportSummaryOptions,
 ) -> Result<String, String> {
+    let ImportSummaryOptions {
+        use_gm_programs,
+        use_sustain,
+        sustain_extended_notes,
+        use_pitch_bend,
+        pitch_bent_notes,
+        pitch_frame_collisions,
+    } = options;
     let song = &imported.song;
     let parts = collect_parts(imported, use_gm_programs)?;
     let mut diagnostics = String::new();
@@ -725,6 +1010,8 @@ fn summary_json(
             && diagnostic.kind == functone_seq::midi::MidiDiagnosticKind::ProgramChange)
             && !((use_gm_programs || use_sustain)
                 && diagnostic.kind == functone_seq::midi::MidiDiagnosticKind::ControlChange)
+            && !(use_pitch_bend
+                && diagnostic.kind == functone_seq::midi::MidiDiagnosticKind::PitchBend)
     }) {
         if !diagnostics.is_empty() {
             diagnostics.push(',');
@@ -736,7 +1023,7 @@ fn summary_json(
         )
         .unwrap();
     }
-    if use_gm_programs || use_sustain {
+    if use_gm_programs || use_sustain || use_pitch_bend {
         for event in &imported.control_changes {
             if use_sustain && event.controller == 64 {
                 continue;
@@ -829,8 +1116,15 @@ fn summary_json(
     } else {
         String::new()
     };
+    let pitch_bend_summary = if use_pitch_bend {
+        format!(
+            ",\"pitch_bend_applied\":true,\"pitch_bend_range_semitones\":2,\"pitch_bent_notes\":{pitch_bent_notes},\"pitch_bend_collapsed_frame_events\":{pitch_frame_collisions}"
+        )
+    } else {
+        String::new()
+    };
     Ok(format!(
-        "{{\"format_version\":1,\"output\":{},\"sample_rate\":{},\"parts\":{},\"notes\":{},\"gm_mapping_enabled\":{}{sustain_summary},\"part_assignments\":[{}],\"diagnostics\":[{}]}}",
+        "{{\"format_version\":1,\"output\":{},\"sample_rate\":{},\"parts\":{},\"notes\":{},\"gm_mapping_enabled\":{}{sustain_summary}{pitch_bend_summary},\"part_assignments\":[{}],\"diagnostics\":[{}]}}",
         json_string(&output.to_string_lossy()),
         sample_rate,
         parts.len(),
@@ -863,6 +1157,13 @@ mod tests {
     use super::*;
 
     #[test]
+    fn pitch_bend_normalization_includes_asymmetric_endpoints() {
+        assert_eq!(bend_ratio(8192), 1.0);
+        assert!((bend_ratio(0) - 2.0_f64.powf(-2.0 / 12.0)).abs() < 1e-15);
+        assert!((bend_ratio(16_383) - 2.0_f64.powf(2.0 / 12.0)).abs() < 1e-15);
+    }
+
+    #[test]
     fn project_json_groups_track_channels_and_preserves_rational_notes_and_tempo() {
         let sample_rate = SampleRate::new(48_000).unwrap();
         let imported = import_smf_with_programs(
@@ -870,8 +1171,11 @@ mod tests {
             sample_rate,
         )
         .unwrap();
-        let generated = project_json(&imported, 48_000, false).unwrap();
-        assert_eq!(generated, project_json(&imported, 48_000, false).unwrap());
+        let generated = project_json(&imported, 48_000, false, &BTreeMap::new()).unwrap();
+        assert_eq!(
+            generated,
+            project_json(&imported, 48_000, false, &BTreeMap::new()).unwrap()
+        );
         assert!(generated.contains("\"at\":\"1/1\",\"bpm\":\"150/1\""));
         assert!(generated.contains("track_1_channel_0"));
         assert!(generated.contains("track_2_channel_1"));
@@ -898,9 +1202,14 @@ mod tests {
             &imported,
             Path::new("song \"one\".json"),
             48_000,
-            false,
-            false,
-            0,
+            ImportSummaryOptions {
+                use_gm_programs: false,
+                use_sustain: false,
+                sustain_extended_notes: 0,
+                use_pitch_bend: false,
+                pitch_bent_notes: 0,
+                pitch_frame_collisions: 0,
+            },
         )
         .unwrap();
         assert!(summary.contains("song \\\"one\\\".json"));

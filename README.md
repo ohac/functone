@@ -96,6 +96,10 @@ Oscillator curves are available with `functone examples show
 oscillator-pitch-curves`. A fundamental pitch curve for a HarmonicStack Voice,
 with its partial set selected from the maximum curve frequency, is shown by
 `functone examples show harmonic-stack-pitch-curve`.
+Pitch Curve points default to the existing linear interpolation and may opt
+into `step` to hold each MIDI-style value until the next event. The
+[MIDI import guide](docs/MIDI_IMPORT.md) documents `--pitch-bend`, its fixed
+±2-semitone range, and the current GM Program 39 support boundary.
 GM Program 39 (Synth Bass 1) also supports NoteField-frequency curves; try
 `functone examples show gm-synth-bass-pitch-curve`. Other GM programs currently
 report an unsupported-source diagnostic for Pitch Curve Notes. The five

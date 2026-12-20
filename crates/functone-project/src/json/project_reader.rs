@@ -11,14 +11,15 @@ use crate::{
     },
     model::{
         AmplitudeRamp, AssetDefinition, AssetId, AssetPath, AudioAssetFormat, BuiltinValue,
-        CompressorKnee, FileHash, FormantSynthFormant, FormantSynthKeyframe, GraphDefinition,
-        GraphId, LiteralValue, NodeId, NodeOutputRef, NoteEvent, NoteEventId, NoteField,
-        OperationId, OutputPortDefinition, OutputPortId, ParameterDefinition, ParameterId,
-        ParameterType, Pitch, PortType, PrimitiveNodeDefinition, ProjectDefaults, ProjectMetadata,
-        ProjectSettings, Ratio, SampleRendererDefinition, SequenceDefinition, SequenceId,
-        SequenceInstance, SequenceInstanceId, SequenceRendererDefinition, SequenceRendererMode,
-        SignalBinding, StaticBinding, Swing, SwingSubdivision, TempoChange, TempoMapDefinition,
-        TempoMapId, TuningDefinition, TuningId, TuningScale, TypedLiteral, VoiceDefinition,
+        CompressorKnee, ControlInterpolation, FileHash, FormantSynthFormant, FormantSynthKeyframe,
+        GraphDefinition, GraphId, LiteralValue, NodeId, NodeOutputRef, NoteEvent, NoteEventId,
+        NoteField, OperationId, OutputPortDefinition, OutputPortId, ParameterDefinition,
+        ParameterId, ParameterType, Pitch, PortType, PrimitiveNodeDefinition, ProjectDefaults,
+        ProjectMetadata, ProjectSettings, Ratio, SampleRendererDefinition, SequenceDefinition,
+        SequenceId, SequenceInstance, SequenceInstanceId, SequenceRendererDefinition,
+        SequenceRendererMode, SignalBinding, StaticBinding, Swing, SwingSubdivision, TempoChange,
+        TempoMapDefinition, TempoMapId, TuningDefinition, TuningId, TuningScale, TypedLiteral,
+        VoiceDefinition,
     },
     parse_i64_decimal, parse_rational, parse_u64_decimal,
     types::{FiniteF64, LogicalId},
@@ -47,6 +48,7 @@ pub type EarlyNoteAttackOverrides = BTreeMap<(SequenceId, NoteEventId), u64>;
 pub struct EarlyPitchCurvePoint {
     pub at_gate_fraction: Rational,
     pub ratio: FiniteF64,
+    pub interpolation: ControlInterpolation,
 }
 /// Early CLI Note pitch curves keyed by their authored Sequence and Note.
 pub type EarlyNotePitchCurves = BTreeMap<(SequenceId, NoteEventId), Vec<EarlyPitchCurvePoint>>;
@@ -2117,7 +2119,7 @@ fn read_early_sequence(
                     document,
                     *point_id,
                     &point_path,
-                    &["at_gate_fraction", "ratio"],
+                    &["at_gate_fraction", "ratio", "interpolation"],
                 )?;
                 let fraction = rational_string(
                     document,
@@ -2149,9 +2151,24 @@ fn read_early_sequence(
                         "pitch_curve ratio must be finite and positive",
                     ));
                 }
+                let interpolation = optional(document, *point_id, "interpolation")
+                    .map(|value| {
+                        let interpolation_path = format!("{point_path}.interpolation");
+                        match string(document, value, &interpolation_path)?.as_str() {
+                            "linear" => Ok(ControlInterpolation::Linear),
+                            "step" => Ok(ControlInterpolation::Step),
+                            _ => Err(EarlyProjectReadError::new(
+                                &interpolation_path,
+                                "pitch_curve interpolation must be `linear` or `step`",
+                            )),
+                        }
+                    })
+                    .transpose()?
+                    .unwrap_or(ControlInterpolation::Linear);
                 points.push(EarlyPitchCurvePoint {
                     at_gate_fraction: fraction,
                     ratio,
+                    interpolation,
                 });
             }
             if let Some((sequence_id, _, _, curves, _, _)) = note_frame_overrides.as_mut() {

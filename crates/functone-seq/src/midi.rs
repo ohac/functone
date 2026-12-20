@@ -100,6 +100,17 @@ pub struct MidiControlChange {
     pub value: u8,
 }
 
+/// Pitch Bend event with its 14-bit raw value and absolute SMF ordering.
+/// `value` ranges from 0 through 16383; center is 8192.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct MidiPitchBend {
+    pub track: usize,
+    pub tick: u64,
+    pub event_index: usize,
+    pub channel: u8,
+    pub value: u16,
+}
+
 /// Existing parsed song plus Program Change snapshots and MIDI Port metadata.
 #[derive(Clone, Debug, PartialEq)]
 pub struct MidiImport {
@@ -124,6 +135,15 @@ pub struct MidiNoteEndInfo {
 pub struct MidiImportWithNoteEnds {
     pub import: MidiImport,
     pub note_end_info: Vec<Vec<MidiNoteEndInfo>>,
+}
+
+/// Detailed import for ordered Pitch Bend conversion. Note ends are included
+/// so a caller can combine Pitch Bend with duration-based Sustain handling.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MidiImportWithPitchBends {
+    pub import: MidiImport,
+    pub note_end_info: Vec<Vec<MidiNoteEndInfo>>,
+    pub pitch_bends: Vec<MidiPitchBend>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -208,7 +228,7 @@ pub fn import_smf_with_options(
     sample_rate: SampleRate,
     pitch_map: ImportOptions,
 ) -> Result<MidiSong, MidiError> {
-    import_smf_internal(bytes, sample_rate, pitch_map, false, false)
+    import_smf_internal(bytes, sample_rate, pitch_map, false, false, false)
         .map(|details| details.import.song)
 }
 
@@ -229,7 +249,8 @@ pub fn import_smf_with_programs_and_options(
     sample_rate: SampleRate,
     pitch_map: ImportOptions,
 ) -> Result<MidiImport, MidiError> {
-    import_smf_internal(bytes, sample_rate, pitch_map, true, false).map(|details| details.import)
+    import_smf_internal(bytes, sample_rate, pitch_map, true, false, false)
+        .map(|details| details.import)
 }
 
 /// Decode Format 0/1 PPQ SMF with Program, Controller, and physical Note Off
@@ -248,7 +269,30 @@ pub fn import_smf_with_sustain_details_and_options(
     sample_rate: SampleRate,
     pitch_map: ImportOptions,
 ) -> Result<MidiImportWithNoteEnds, MidiError> {
-    import_smf_internal(bytes, sample_rate, pitch_map, true, true)
+    import_smf_internal(bytes, sample_rate, pitch_map, true, true, false).map(|details| {
+        MidiImportWithNoteEnds {
+            import: details.import,
+            note_end_info: details.note_end_info,
+        }
+    })
+}
+
+/// Decode SMF Format 0/1 and retain ordered Pitch Bend events with FIFO-paired
+/// Note Off locations. Existing importer APIs and return types are unchanged.
+pub fn import_smf_with_pitch_bends(
+    bytes: &[u8],
+    sample_rate: SampleRate,
+) -> Result<MidiImportWithPitchBends, MidiError> {
+    import_smf_with_pitch_bends_and_options(bytes, sample_rate, ImportOptions::default())
+}
+
+/// Options variant of [`import_smf_with_pitch_bends`].
+pub fn import_smf_with_pitch_bends_and_options(
+    bytes: &[u8],
+    sample_rate: SampleRate,
+    pitch_map: ImportOptions,
+) -> Result<MidiImportWithPitchBends, MidiError> {
+    import_smf_internal(bytes, sample_rate, pitch_map, true, true, true)
 }
 
 fn import_smf_internal(
@@ -257,7 +301,8 @@ fn import_smf_internal(
     pitch_map: ImportOptions,
     include_program_details: bool,
     include_note_end_details: bool,
-) -> Result<MidiImportWithNoteEnds, MidiError> {
+    include_pitch_bend_details: bool,
+) -> Result<MidiImportWithPitchBends, MidiError> {
     if !pitch_map.reference_hz.is_finite() || pitch_map.reference_hz <= 0.0 {
         return Err(MidiError::InvalidSequence);
     }
@@ -273,6 +318,7 @@ fn import_smf_internal(
     let mut program_changes = Vec::<MidiProgramChange>::new();
     let mut midi_port_events = Vec::<MidiPortEvent>::new();
     let mut control_changes = Vec::<MidiControlChange>::new();
+    let mut pitch_bends = Vec::<MidiPitchBend>::new();
     let mut tracks = Vec::with_capacity(smf.tracks.len());
     let mut note_end_info = if include_note_end_details {
         Vec::<Vec<MidiNoteEndInfo>>::with_capacity(smf.tracks.len())
@@ -411,9 +457,28 @@ fn import_smf_internal(
                         kind: MidiDiagnosticKind::ControlChange,
                     });
                 }
+                TrackEventKind::Midi {
+                    channel,
+                    message: MidiMessage::PitchBend { bend },
+                } => {
+                    if include_pitch_bend_details {
+                        pitch_bends.push(MidiPitchBend {
+                            track: track_index,
+                            tick,
+                            event_index,
+                            channel: channel.as_int(),
+                            value: u16::try_from(i32::from(bend.as_int()) + 8192)
+                                .map_err(|_| MidiError::InvalidSequence)?,
+                        });
+                    }
+                    diagnostics.push(MidiDiagnostic {
+                        track: track_index,
+                        tick,
+                        kind: MidiDiagnosticKind::PitchBend,
+                    });
+                }
                 TrackEventKind::Midi { channel, message } => {
                     let kind = match message {
-                        MidiMessage::PitchBend { .. } => MidiDiagnosticKind::PitchBend,
                         MidiMessage::ChannelAftertouch { .. } | MidiMessage::Aftertouch { .. } => {
                             MidiDiagnosticKind::Pressure
                         }
@@ -519,7 +584,7 @@ fn import_smf_internal(
     } else {
         Vec::new()
     };
-    Ok(MidiImportWithNoteEnds {
+    Ok(MidiImportWithPitchBends {
         import: MidiImport {
             song: MidiSong {
                 ppq,
@@ -533,6 +598,7 @@ fn import_smf_internal(
             control_changes,
         },
         note_end_info,
+        pitch_bends,
     })
 }
 
@@ -956,6 +1022,28 @@ mod tests {
         let mut out = Vec::new();
         smf.write_std(&mut out).unwrap();
         out
+    }
+
+    #[test]
+    fn detailed_pitch_bend_import_keeps_raw_values_and_absolute_order() {
+        let details = import_smf_with_pitch_bends(
+            include_bytes!("../../../examples/midi/pitch_bend_format1_gm39.mid"),
+            SampleRate::new(48_000).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(details.pitch_bends.len(), 3);
+        assert_eq!(
+            details
+                .pitch_bends
+                .iter()
+                .map(|bend| (bend.track, bend.tick, bend.channel, bend.value))
+                .collect::<Vec<_>>(),
+            [(0, 0, 0, 10_240), (0, 240, 0, 12_288), (0, 480, 0, 8_192)]
+        );
+        assert!(details.pitch_bends.windows(2).all(|pair| {
+            (pair[0].tick, pair[0].track, pair[0].event_index)
+                < (pair[1].tick, pair[1].track, pair[1].event_index)
+        }));
     }
 
     fn program_state_bytes() -> Vec<u8> {

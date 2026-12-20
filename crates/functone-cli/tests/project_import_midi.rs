@@ -1,3 +1,4 @@
+use functone_core::decode_wav;
 use sha2::Digest;
 use std::{
     fs,
@@ -10,6 +11,12 @@ const FORMAT1: &[u8] = include_bytes!("../../../examples/midi/format1_tempo_chan
 const FORMAT1_GM: &[u8] = include_bytes!("../../../examples/midi/program_mapping_and_drums.mid");
 const SUSTAIN_FORMAT0: &[u8] = include_bytes!("../../../examples/midi/sustain_format0.mid");
 const SUSTAIN_FORMAT1: &[u8] = include_bytes!("../../../examples/midi/sustain_format1.mid");
+const PITCH_BEND_FORMAT0: &[u8] =
+    include_bytes!("../../../examples/midi/pitch_bend_format0_gm39.mid");
+const PITCH_BEND_FORMAT1: &[u8] =
+    include_bytes!("../../../examples/midi/pitch_bend_format1_gm39.mid");
+const PITCH_BEND_SUSTAIN_FORMAT1: &[u8] =
+    include_bytes!("../../../examples/midi/pitch_bend_sustain_format1_gm39.mid");
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 
 fn dir() -> PathBuf {
@@ -56,6 +63,42 @@ fn format0() -> Vec<u8> {
     bytes.extend(b"MTrk");
     bytes.extend((track.len() as u32).to_be_bytes());
     bytes.extend(track);
+    bytes
+}
+
+fn format0_with_pitch_range_rpn() -> Vec<u8> {
+    let mut track = Vec::new();
+    midi_event(0, &[0xc0, 38], &mut track);
+    midi_event(0, &[0xb0, 101, 0], &mut track);
+    midi_event(0, &[0xb0, 100, 0], &mut track);
+    midi_event(0, &[0xb0, 6, 12], &mut track);
+    midi_event(0, &[0xe0, 0, 80], &mut track);
+    midi_event(0, &[0x90, 60, 100], &mut track);
+    midi_event(480, &[0x80, 60, 0], &mut track);
+    midi_event(0, &[0xff, 0x2f, 0], &mut track);
+    let mut bytes = b"MThd".to_vec();
+    bytes.extend(6u32.to_be_bytes());
+    bytes.extend(0u16.to_be_bytes());
+    bytes.extend(1u16.to_be_bytes());
+    bytes.extend(480u16.to_be_bytes());
+    midi_track(track, &mut bytes);
+    bytes
+}
+
+fn format0_bends_quantizing_to_one_frame() -> Vec<u8> {
+    let mut track = Vec::new();
+    midi_event(0, &[0xc0, 38], &mut track);
+    midi_event(0, &[0x90, 60, 100], &mut track);
+    midi_event(1, &[0xe0, 0, 80], &mut track); // +0.5 semitone
+    midi_event(1, &[0xe0, 0, 96], &mut track); // +1 semitone, same output frame
+    midi_event(478, &[0x80, 60, 0], &mut track);
+    midi_event(0, &[0xff, 0x2f, 0], &mut track);
+    let mut bytes = b"MThd".to_vec();
+    bytes.extend(6u32.to_be_bytes());
+    bytes.extend(0u16.to_be_bytes());
+    bytes.extend(1u16.to_be_bytes());
+    bytes.extend(32_767u16.to_be_bytes());
+    midi_track(track, &mut bytes);
     bytes
 }
 
@@ -246,6 +289,294 @@ fn format1_import_is_deterministic_validatable_renderable_and_non_overwriting() 
     assert!(!overwrite.status.success());
     assert_eq!(generated, fs::read(cwd.join("first.json")).unwrap());
     let _ = fs::remove_dir_all(cwd);
+}
+
+#[test]
+fn pitch_bend_import_supports_format0_and_shared_format1_channel_state() {
+    for (index, bytes) in [PITCH_BEND_FORMAT0, PITCH_BEND_FORMAT1]
+        .into_iter()
+        .enumerate()
+    {
+        let cwd = dir();
+        fs::write(cwd.join("source.mid"), bytes).unwrap();
+        let first = cli(
+            &cwd,
+            &[
+                "project",
+                "import-midi",
+                "source.mid",
+                "--gm",
+                "--pitch-bend",
+                "-o",
+                "first.json",
+                "--json",
+            ],
+        );
+        assert!(
+            first.status.success(),
+            "{}",
+            String::from_utf8_lossy(&first.stderr)
+        );
+        let json = fs::read(cwd.join("first.json")).unwrap();
+        let text = String::from_utf8(json.clone()).unwrap();
+        assert!(text.contains("\"pitch_curve\":["), "{text}");
+        assert!(text.contains("\"interpolation\":\"step\""), "{text}");
+        if index == 1 {
+            assert!(text.contains("\"at\":\"1/2\",\"bpm\":\"60/1\""), "{text}");
+            assert!(text.contains("\"at_gate_fraction\":\"1/7\""), "{text}");
+            assert!(text.contains("\"at_gate_fraction\":\"3/7\""), "{text}");
+        }
+        let summary = String::from_utf8(first.stdout.clone()).unwrap();
+        assert!(summary.contains("\"pitch_bend_range_semitones\":2"));
+        assert!(summary.contains("\"gm_program_number\":39"));
+        let validate = cli(&cwd, &["validate", "first.json"]);
+        assert!(
+            validate.status.success(),
+            "{}",
+            String::from_utf8_lossy(&validate.stderr)
+        );
+        let timeline = cli(
+            &cwd,
+            &["project", "timeline", "first.json", "--all", "--json"],
+        );
+        assert!(
+            timeline.status.success(),
+            "{}",
+            String::from_utf8_lossy(&timeline.stderr)
+        );
+        assert!(String::from_utf8_lossy(&timeline.stdout).contains("\"interpolation\":\"step\""));
+        let render = cli(&cwd, &["render", "first.json", "-o", "first.wav"]);
+        assert!(
+            render.status.success(),
+            "{}",
+            String::from_utf8_lossy(&render.stderr)
+        );
+        let range = cli(
+            &cwd,
+            &[
+                "render",
+                "first.json",
+                "-o",
+                "range.wav",
+                "--range",
+                "0s:1s",
+            ],
+        );
+        assert!(
+            range.status.success(),
+            "{}",
+            String::from_utf8_lossy(&range.stderr)
+        );
+        let (full_audio, _, _) = decode_wav(&fs::read(cwd.join("first.wav")).unwrap()).unwrap();
+        let (range_audio, _, _) = decode_wav(&fs::read(cwd.join("range.wav")).unwrap()).unwrap();
+        assert_eq!(range_audio.frame_count(), 48_000);
+        for channel in 0..full_audio.channel_count() {
+            assert_eq!(
+                range_audio.channel(channel).unwrap(),
+                &full_audio.channel(channel).unwrap()[..48_000]
+            );
+        }
+        let second = cli(
+            &cwd,
+            &[
+                "project",
+                "import-midi",
+                "source.mid",
+                "--gm",
+                "--pitch-bend",
+                "-o",
+                "second.json",
+            ],
+        );
+        assert!(
+            second.status.success(),
+            "{}",
+            String::from_utf8_lossy(&second.stderr)
+        );
+        assert_eq!(json, fs::read(cwd.join("second.json")).unwrap());
+        let render = cli(&cwd, &["render", "second.json", "-o", "second.wav"]);
+        assert!(
+            render.status.success(),
+            "{}",
+            String::from_utf8_lossy(&render.stderr)
+        );
+        assert_eq!(
+            fs::read(cwd.join("first.wav")).unwrap(),
+            fs::read(cwd.join("second.wav")).unwrap()
+        );
+        assert!(index < 2);
+    }
+}
+
+#[test]
+fn pitch_bend_extends_through_sustain_and_rejects_non_pitch_capable_programs() {
+    let cwd = dir();
+    fs::write(cwd.join("source.mid"), PITCH_BEND_SUSTAIN_FORMAT1).unwrap();
+    let output = cli(
+        &cwd,
+        &[
+            "project",
+            "import-midi",
+            "source.mid",
+            "--gm",
+            "--sustain",
+            "--pitch-bend",
+            "-o",
+            "sustained.json",
+            "--json",
+        ],
+    );
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let text = fs::read_to_string(cwd.join("sustained.json")).unwrap();
+    let summary = String::from_utf8(output.stdout).unwrap();
+    assert!(
+        summary.contains("\"sustain_extended_notes\":1"),
+        "{summary}"
+    );
+    assert!(text.contains("\"at_gate_fraction\":\"3/7\""), "{text}");
+    assert!(summary.contains("\"pitch_bent_notes\":1"));
+
+    // MIDI Program 0 maps to GM 1, which deliberately has no variable-pitch support.
+    let mut unsupported = PITCH_BEND_FORMAT0.to_vec();
+    let program_event = unsupported
+        .windows(2)
+        .position(|w| w == [0xc0, 38])
+        .unwrap();
+    unsupported[program_event + 1] = 0;
+    fs::write(cwd.join("unsupported.mid"), unsupported).unwrap();
+    let output = cli(
+        &cwd,
+        &[
+            "project",
+            "import-midi",
+            "unsupported.mid",
+            "--gm",
+            "--pitch-bend",
+            "-o",
+            "unsupported.json",
+        ],
+    );
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("only GM Program 39"));
+    assert!(!cwd.join("unsupported.json").exists());
+
+    fs::write(cwd.join("default-piano.mid"), PITCH_BEND_FORMAT0).unwrap();
+    let output = cli(
+        &cwd,
+        &[
+            "project",
+            "import-midi",
+            "default-piano.mid",
+            "--pitch-bend",
+            "-o",
+            "default-piano.json",
+        ],
+    );
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("GM Program 1"));
+    assert!(!cwd.join("default-piano.json").exists());
+}
+
+#[test]
+fn pitch_bend_rejects_rpn_range_changes_and_ignores_channel_ten_percussion() {
+    let cwd = dir();
+    fs::write(cwd.join("rpn.mid"), format0_with_pitch_range_rpn()).unwrap();
+    let output = cli(
+        &cwd,
+        &[
+            "project",
+            "import-midi",
+            "rpn.mid",
+            "--gm",
+            "--pitch-bend",
+            "-o",
+            "rpn.json",
+        ],
+    );
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("fixed ±2 semitone range"));
+    assert!(!cwd.join("rpn.json").exists());
+
+    let mut percussion = PITCH_BEND_FORMAT0.to_vec();
+    let program = percussion
+        .windows(2)
+        .position(|pair| pair == [0xc0, 38])
+        .unwrap();
+    percussion[program] = 0xc9;
+    // Rewrite the channel nibble on all event statuses, leaving meta data intact.
+    for byte in &mut percussion {
+        *byte = match *byte {
+            0xe0 => 0xe9,
+            0x90 => 0x99,
+            0x80 => 0x89,
+            value => value,
+        };
+    }
+    fs::write(cwd.join("percussion.mid"), percussion).unwrap();
+    let output = cli(
+        &cwd,
+        &[
+            "project",
+            "import-midi",
+            "percussion.mid",
+            "--gm",
+            "--pitch-bend",
+            "-o",
+            "percussion.json",
+        ],
+    );
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(
+        String::from_utf8_lossy(&output.stderr)
+            .contains("Pitch Bend on Channel 10 is ignored for GM percussion")
+    );
+    let project = fs::read_to_string(cwd.join("percussion.json")).unwrap();
+    assert!(!project.contains("pitch_curve"));
+}
+
+#[test]
+fn pitch_bend_collapses_same_frame_events_to_the_last_ordered_value() {
+    let cwd = dir();
+    fs::write(
+        cwd.join("collision.mid"),
+        format0_bends_quantizing_to_one_frame(),
+    )
+    .unwrap();
+    let output = cli(
+        &cwd,
+        &[
+            "project",
+            "import-midi",
+            "collision.mid",
+            "--gm",
+            "--pitch-bend",
+            "-o",
+            "collision.json",
+            "--json",
+        ],
+    );
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(String::from_utf8_lossy(&output.stderr).contains("shared a converted frame"));
+    let summary = String::from_utf8(output.stdout).unwrap();
+    assert!(summary.contains("\"pitch_bend_collapsed_frame_events\":1"));
+    let project = fs::read_to_string(cwd.join("collision.json")).unwrap();
+    assert!(project.contains("\"ratio\":1.059470565633113"), "{project}");
+    assert!(
+        !project.contains("\"ratio\":1.029305865927671"),
+        "{project}"
+    );
 }
 
 #[test]

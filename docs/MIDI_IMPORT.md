@@ -5,8 +5,9 @@ timing into a Project Format v1 document that the current Early CLI can
 validate and render. It reuses the `functone-seq::midi` parser and retains the
 existing `import_smf` API. The additive `import_smf_with_programs` API exposes
 ordered Program Change and Note On resolution details for GM mapping; no
-separate MIDI parser is introduced. `--sustain` uses the same detailed parser
-to retain physical Note Off positions and ordered CC64 events.
+separate MIDI parser is introduced. Opt-in `--sustain` and `--pitch-bend`
+reuse additive detailed imports that retain physical Note Off positions,
+ordered CC64 controls and raw Pitch Bend values.
 
 ```sh
 functone project import-midi song.mid -o song.json
@@ -100,8 +101,8 @@ to GM program 1 (Acoustic Grand Piano) and can be changed independently in the
 generated JSON. The output Mix Matrix centers and sums the mono parts; it does
 not apply automatic gain normalization. Without `--gm`, MIDI Program Change
 is reported as an unsupported event and is not applied automatically.
-Control Change, Pitch Bend, pressure, SysEx and other diagnosed events are
-also reported to stderr and omitted. Track names are not currently retained;
+Control Change, Pitch Bend (unless `--pitch-bend` is enabled), pressure, SysEx
+and other diagnosed events are also reported to stderr and omitted. Track names are not currently retained;
 generated renderer IDs identify the zero-based track and channel.
 
 The example file [`examples/midi/format1_tempo_channels.mid`](../examples/midi/format1_tempo_channels.mid)
@@ -132,19 +133,71 @@ Change on Channel 10 does not select a kit; the drum key selects the sound.
 Melodic renderer IDs include their one-based GM Program, and each melodic
 part has its own editable Voice Graph program_number.
 
-Bank Select (Control Change 0/32), Control Changes other than an applied CC64,
-Pitch Bend, pressure, SysEx, and unsupported events continue to use MIDI
-diagnostics and are not applied. All Sound Off, Reset All Controllers, and All
+Bank Select (Control Change 0/32), Control Changes other than an applied CC64
+or opted-in Pitch Bend, pressure, SysEx, and unsupported events continue to
+use MIDI diagnostics and are not applied. All Sound Off, Reset All Controllers, and All
 Notes Off remain unsupported and are diagnosed separately from applied CC64.
-When `--sustain` is enabled, a nonzero MIDI Port is rejected because channel
-state cannot safely be shared across ports. If the file ends with the pedal on
+When `--sustain` or `--pitch-bend` is enabled, a nonzero MIDI Port is rejected
+because channel state cannot safely be shared across ports. If the file ends with the pedal on
 and one or more released Notes still waiting for pedal-off, import is rejected
 instead of inventing an endpoint. Track names,
-bank/kit selection, controller automation, pitch bend, meter-aware bar
+bank/kit selection, controller automation other than the documented CC64/Pitch Bend opt-ins, meter-aware bar
 metadata, SMPTE-timed files, and realtime MIDI are not imported. Unsupported
 SMF format/division and malformed or unmatched note events are rejected by
 the existing MIDI importer. Generated Projects pass the normal Early CLI
 structural, semantic and Resource Preflight checks before output creation.
+
+## Pitch Bend import
+
+Pitch Bend import is opt-in and composes with GM mapping and CC64 Sustain:
+
+```sh
+functone project import-midi song.mid --gm --sustain --pitch-bend \
+  -o bent.json --json
+functone validate bent.json
+functone render bent.json -o bent.wav --stats
+```
+
+The additive detailed MIDI API retains each bend's 14-bit value, channel,
+absolute tick, track and event order. Format 1 shares channel bend state across
+tracks using `(tick, track, event order)`, including the state already active
+before Note On. Every Note on that channel receives the same event stream; a
+Sustain-extended Note continues to collect bends through its pedal-off
+endpoint. Same-frame bend events are collapsed in that ordering and the last
+value wins. Unchanged values are omitted. A center-only Note receives no
+`pitch_curve`.
+
+The raw MIDI range 0..=16383 is centered at 8192. Values 0..=8192 map
+linearly to -1..=0 and 8192..=16383 map to 0..=+1, so both endpoints are
+exactly -1 and +1. This normalized value is scaled to a fixed ±2 semitones and
+converted to a frequency ratio with `2^(semitones/12)`. RPN 0,0 Data Entry or
+increment/decrement that changes Pitch Bend Sensitivity is rejected because
+this import mode does not interpret a file-specific bend range.
+
+Converted bends are `pitch_curve` points using `step` interpolation. MIDI
+ticks are mapped through the imported Tempo Map to absolute sample frames;
+the frame offset from Note start is divided by the expanded Gate Frame count
+to produce the rational `at_gate_fraction`. This preserves tempo changes
+inside a Note. If distinct bend values quantize to one frame, the final event
+in MIDI ordering represents that frame. The existing 256-point limit,
+ties-to-even fraction mapping, frame collision checks and Nyquist validation
+remain active. The last bend value is held during Release.
+
+Only GM Program 39 (Synth Bass 1) currently accepts variable-frequency
+Notes. A Note requiring Pitch Bend on another GM Program, including the
+default Piano, is rejected before Project publication with its program and
+Note identified. Pitch Bend on GM Channel 10 percussion is ignored with a
+warning. Nonzero MIDI Port metadata is rejected for stateful bend import.
+Other controllers remain diagnostics. The fixed ±2 semitone assumption does
+not model RPN-configured sensitivity.
+
+Public fixtures cover Format 0, Format 1 cross-track channel state, and
+Pitch Bend combined with Sustain:
+[`pitch_bend_format0_gm39.mid`](../examples/midi/pitch_bend_format0_gm39.mid),
+[`pitch_bend_format1_gm39.mid`](../examples/midi/pitch_bend_format1_gm39.mid),
+and
+[`pitch_bend_sustain_format1_gm39.mid`](../examples/midi/pitch_bend_sustain_format1_gm39.mid).
+Use a fresh output directory because import never overwrites an existing file.
 
 The runnable
 [program_mapping_and_drums.mid](../examples/midi/program_mapping_and_drums.mid)

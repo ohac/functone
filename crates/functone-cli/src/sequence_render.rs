@@ -22,10 +22,10 @@ use functone_dsp::{
 use functone_project::{
     FiniteF64, JsonLimits,
     model::{
-        AmplitudeRamp, AssetId, BuiltinValue, GraphDefinition, LiteralValue, NodeDefinition,
-        NodeId, NodeOutputRef, NoteEvent as ProjectNoteEvent, NoteField, ParameterId,
-        Pitch as ProjectPitch, PrimitiveInputBinding, SequenceId, SignalBinding, StaticBinding,
-        Swing, SwingSubdivision, TypedLiteral,
+        AmplitudeRamp, AssetId, BuiltinValue, ControlInterpolation, GraphDefinition, LiteralValue,
+        NodeDefinition, NodeId, NodeOutputRef, NoteEvent as ProjectNoteEvent, NoteField,
+        ParameterId, Pitch as ProjectPitch, PrimitiveInputBinding, SequenceId, SignalBinding,
+        StaticBinding, Swing, SwingSubdivision, TypedLiteral,
     },
     reader::{
         EarlyAmplitudeCurvePoint, EarlyFormantCurvePoint, EarlyPitchCurvePoint,
@@ -432,6 +432,7 @@ struct PlannedPitchCurvePoint {
     at_gate_fraction: Rational,
     frame_offset: u64,
     ratio: f64,
+    interpolation: ControlInterpolation,
 }
 
 #[derive(Clone)]
@@ -2512,11 +2513,12 @@ pub(crate) fn timeline_report(
                         points
                             .iter()
                             .map(|point| format!(
-                                "{{\"at_gate_fraction\":{},\"frame_offset\":{},\"ratio\":{:.12},\"frequency_hz\":{:.12}}}",
+                                "{{\"at_gate_fraction\":{},\"frame_offset\":{},\"ratio\":{:.12},\"frequency_hz\":{:.12},\"interpolation\":{}}}",
                                 crate::main_json_string(&rational_text(point.at_gate_fraction)),
                                 point.frame_offset,
                                 point.ratio,
-                                base_frequency * point.ratio
+                                base_frequency * point.ratio,
+                                crate::main_json_string(point.interpolation.as_str())
                             ))
                             .collect::<Vec<_>>()
                             .join(",")
@@ -5034,7 +5036,10 @@ fn pitch_curve_control(
                         .map_err(|_| "Pitch Curve frame exceeds FramePosition")?,
                 ),
                 value: base_frequency_hz * point.ratio,
-                interpolation: Interpolation::Linear,
+                interpolation: match point.interpolation {
+                    ControlInterpolation::Linear => Interpolation::Linear,
+                    ControlInterpolation::Step => Interpolation::Step,
+                },
             })
         })
         .collect::<Result<Vec<_>, &str>>()
@@ -5486,6 +5491,7 @@ fn plan_pitch_curve(
             at_gate_fraction: point.at_gate_fraction,
             frame_offset,
             ratio,
+            interpolation: point.interpolation,
         });
     }
     Ok(planned)
@@ -5934,6 +5940,40 @@ mod mp3b_tests {
         let key_b = melodic_pitch_curve_key(39, 110.0, 0.6, 12_001, 48_000, &curve_b);
         assert_eq!(key_a, key_same);
         assert_ne!(key_a, key_b);
+
+        let step_curve = ControlSignal::curve(
+            Envelope::new(vec![
+                ControlPoint {
+                    position: FramePosition::new(0),
+                    value: 110.0,
+                    interpolation: Interpolation::Step,
+                },
+                ControlPoint {
+                    position: FramePosition::new(12_000),
+                    value: 220.0,
+                    interpolation: Interpolation::Step,
+                },
+            ])
+            .unwrap(),
+        );
+        assert_eq!(step_curve.value_at(FramePosition::new(6_000)), 110.0);
+        let linear_curve = ControlSignal::curve(
+            Envelope::new(vec![
+                ControlPoint {
+                    position: FramePosition::new(0),
+                    value: 110.0,
+                    interpolation: Interpolation::Linear,
+                },
+                ControlPoint {
+                    position: FramePosition::new(12_000),
+                    value: 220.0,
+                    interpolation: Interpolation::Linear,
+                },
+            ])
+            .unwrap(),
+        );
+        assert_ne!(step_curve.canonical_hash(), linear_curve.canonical_hash());
+        assert_eq!(linear_curve.value_at(FramePosition::new(6_000)), 165.0);
 
         let mut cache = GmSourceCache::new();
         let mut generated = 0;

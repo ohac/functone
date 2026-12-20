@@ -63,6 +63,14 @@ The final snapshot is held through Release. See
 [`formant_synth_note_formant_curves.json`](../examples/authoring/formant_synth_note_formant_curves.json)
 and the [MP7c.4c completion record](MP7C4C_COMPLETION.md).
 
+MP7e.2 extends Note `pitch_curve` points with optional `interpolation` values
+`linear` and `step`. Omission retains the existing linear behavior. The value
+on a point controls the interval up to the next point; the final ratio remains
+held through Release. The Project Reader, timeline and generated Project
+Schema expose the same enum. See the
+[MIDI Pitch Bend import guide](MIDI_IMPORT.md) and
+[MP7e.2 completion record](MP7E2_COMPLETION.md).
+
 MP7d adds optional Note `amplitude_curve` points with the same rational
 `at_gate_fraction` bounds and ordering, a nonnegative numeric `gain`, and a
 1–256 point structural bound. Finite-number validation, strict fractions,
