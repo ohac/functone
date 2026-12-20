@@ -702,7 +702,7 @@ pub(crate) const DESCRIPTORS: &[OperationDescriptor] = &[
             true,
             DefaultSpec::None,
             "stable effect preset ID",
-            "One of the 10 IDs returned by presets list --kind effect",
+            "Stable effect preset ID returned by presets list --kind effect",
             LITERAL
         ),],
         &[port!(
@@ -714,12 +714,12 @@ pub(crate) const DESCRIPTORS: &[OperationDescriptor] = &[
             "Vocoder preset requires exactly two ordered inputs",
             EFFECT_AUDIO_BINDINGS
         )],
-        "preserve_effect_contract",
+        "catalog_defined_effect_contract",
         "catalog_defined",
         "Selected preset operation defines Pure/determinism for this source revision; see Preset info.",
         &[
             "Preset internals cannot be overridden.",
-            "Vocoder requires two ordered Audio inputs; other presets require one.",
+            "Vocoder requires two ordered Audio inputs; other presets require one. Stereo FDN effect presets accept Mono or Stereo and always output Stereo.",
             "Sequence Voice context uses the same preset-specific input arity."
         ],
         r#"{"kind":"primitive","op":"effect_preset","parameters":{"preset_id":{"kind":"literal","value":"reverb_small_room"}},"inputs":{"audio":{"kind":"node_output","node":"mono_source","port":"audio"}}}"#

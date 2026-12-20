@@ -161,7 +161,8 @@ advance H.3g.8b.2 Step 3 (not started), F-H3G8A-01 (Open), H.3g, H.3, or M5.1
 | MP8a | Stereo FDN Reverb DSP | M | Complete |
 | MP8b | Stereo FDN Early CLI / Graph / Resource Integration | M | Complete |
 | MP8c | Stereo Early Reflections | M | Complete |
-| MP8d | Stereo Reverb Presets and Integration Review | S–M | Not started |
+| MP8d | Stereo Reverb Presets and Integration Review | S–M | Complete |
+| MP8 | Stereo FDN Reverb and Early Reflections | — | Complete |
 
 MP6a adds `functone project import-midi` on top of the existing
 `functone-seq::midi::import_smf` API. SMF Format 0/1 PPQ notes and Tempo Maps
@@ -357,8 +358,14 @@ input extent and start frame, and requires explicit `audio_pad` before the
 effect for a longer tail. It is distinct from `fdn_reverb`; no preset or early
 reflection stage is included. See the [MP8b completion record](MP8B_COMPLETION.md).
 MP8c adds the fixed deterministic feedforward early-tap path in parallel with
-the late FDN while preserving the existing zero-Early-Mix path; MP8d handles
-reverb presets and a broader integration review.
+the late FDN while preserving the existing zero-Early-Mix path. MP8d adds
+four fixed Stereo FDN effect presets and a generic Functone Agent Skill, and
+completes the MP8 integration review. The presets accept Mono or Stereo and
+always output Stereo, preserve the input extent, and require explicit
+`audio_pad` for a longer tail. See the [MP8d completion record](MP8D_COMPLETION.md)
+for exact parameter values and deterministic measurements. MP8a through MP8d
+and MP8 are Complete. AI5d, M5.1 and H.3 remain Deferred/Incomplete as
+previously recorded.
 
 MP2 is estimated L overall; MP3 is estimated M overall. MP5 was not advanced
 before MP2–MP4. MP0 Release measurements on NixOS 26.11, Linux 6.18.64,

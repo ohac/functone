@@ -16,7 +16,11 @@ struct Entry {
 }
 
 fn entries() -> Vec<Entry> {
-    let mut all = Vec::with_capacity(198);
+    let capacity = ALL_GM_PRESETS.len()
+        + ALL_GM_PERCUSSION_PRESETS.len()
+        + ALL_SOURCE_PRESETS.len()
+        + ALL_EFFECT_PRESETS.len();
+    let mut all = Vec::with_capacity(capacity);
     for preset in ALL_GM_PRESETS {
         let number = preset.program_number();
         let name = preset
@@ -70,7 +74,11 @@ fn entries() -> Vec<Entry> {
             kind: "effect_preset",
             family: "effect",
             project_supported: true,
-            details: "\"parameters\":[{\"id\":\"preset_id\",\"type\":\"string\",\"required\":true}],\"preset_values_overridable\":false,\"inputs\":\"one audio input; vocoder uses two ordered inputs\",\"tail\":\"Runtime operation contract\"".to_owned(),
+            details: if preset.name().starts_with("stereo_fdn_reverb_") {
+                "\"parameters\":[{\"id\":\"preset_id\",\"type\":\"string\",\"required\":true}],\"preset_values_overridable\":false,\"inputs\":\"one Mono or Stereo Audio input\",\"output_channels\":\"always stereo\",\"tail\":\"preserves input frame extent; no automatic extension\"".to_owned()
+            } else {
+                "\"parameters\":[{\"id\":\"preset_id\",\"type\":\"string\",\"required\":true}],\"preset_values_overridable\":false,\"inputs\":\"one audio input; vocoder uses two ordered inputs\",\"tail\":\"Runtime operation contract\"".to_owned()
+            },
         });
     }
     all
@@ -88,6 +96,13 @@ pub(crate) fn counts_json() -> String {
             + ALL_SOURCE_PRESETS.len()
             + ALL_EFFECT_PRESETS.len()
     )
+}
+
+pub(crate) fn total_count() -> usize {
+    ALL_GM_PRESETS.len()
+        + ALL_GM_PERCUSSION_PRESETS.len()
+        + ALL_SOURCE_PRESETS.len()
+        + ALL_EFFECT_PRESETS.len()
 }
 
 fn gm_family(program: u8) -> &'static str {
@@ -176,9 +191,15 @@ fn info_json(entry: &Entry) -> String {
             (
                 "effect_preset",
                 "graph,sequence_voice",
-                "preserves input channels",
+                if entry.id.starts_with("effect:stereo_fdn_reverb_") {
+                    "accepts Mono or Stereo; always outputs Stereo"
+                } else {
+                    "preserves input channels"
+                },
                 example,
-                if entry.id == "effect:vocoder_talking_synth" {
+                if entry.id.starts_with("effect:stereo_fdn_reverb_") {
+                    "Fixed typed Stereo FDN parameters; no overrides. Use a Stereo Sequence Renderer for a Stereo Voice output; per-note Pan cannot be combined with Stereo Voice output. No automatic tail extension; Preview adds an explicit audio_pad. Plate Style is not a physical plate model."
+                } else if entry.id == "effect:vocoder_talking_synth" {
                     "Vocoder requires two ordered Audio inputs; no internal overrides."
                 } else {
                     "Requires one Audio input; preset internals cannot be overridden."
@@ -351,14 +372,26 @@ mod tests {
             .iter()
             .map(|entry| entry.id.as_str())
             .collect::<std::collections::BTreeSet<_>>();
-        assert_eq!(values.len(), 198);
-        assert_eq!(ids.len(), 198);
+        assert_eq!(values.len(), 202);
+        assert_eq!(ids.len(), values.len());
+        assert_eq!(ALL_EFFECT_PRESETS.len(), 14);
         assert!(ids.contains("gm:001"));
         assert!(ids.contains("gm:128"));
         assert!(ids.contains("drum:035"));
         assert!(ids.contains("drum:081"));
         assert!(ids.contains("source:karplus_nylon"));
         assert!(ids.contains("effect:reverb_small_room"));
+        for id in [
+            "effect:stereo_fdn_reverb_small_room",
+            "effect:stereo_fdn_reverb_chamber",
+            "effect:stereo_fdn_reverb_hall",
+            "effect:stereo_fdn_reverb_plate_style",
+        ] {
+            let entry = values.iter().find(|entry| entry.id == id).unwrap();
+            let detail = info_json(entry);
+            assert!(detail.contains("always outputs Stereo"));
+            assert!(detail.contains("no overrides"));
+        }
     }
 
     #[test]
@@ -384,7 +417,7 @@ mod tests {
             all.iter()
                 .filter(|entry| kind_matches("effect", entry))
                 .count(),
-            10
+            14
         );
         let find = |needle: &str| {
             all.iter()

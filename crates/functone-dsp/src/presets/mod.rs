@@ -153,10 +153,14 @@ pub enum EffectPresetId {
     VocoderTalkingSynth,
     RotarySlow,
     RotaryFast,
+    StereoFdnReverbSmallRoom,
+    StereoFdnReverbChamber,
+    StereoFdnReverbHall,
+    StereoFdnReverbPlateStyle,
 }
 
 /// Complete catalog of all built-in effect presets.
-pub const ALL_EFFECT_PRESETS: [EffectPresetId; 10] = [
+pub const ALL_EFFECT_PRESETS: [EffectPresetId; 14] = [
     EffectPresetId::ReverbSmallRoom,
     EffectPresetId::ReverbHall,
     EffectPresetId::FdnReverbNaturalHall,
@@ -167,6 +171,10 @@ pub const ALL_EFFECT_PRESETS: [EffectPresetId; 10] = [
     EffectPresetId::VocoderTalkingSynth,
     EffectPresetId::RotarySlow,
     EffectPresetId::RotaryFast,
+    EffectPresetId::StereoFdnReverbSmallRoom,
+    EffectPresetId::StereoFdnReverbChamber,
+    EffectPresetId::StereoFdnReverbHall,
+    EffectPresetId::StereoFdnReverbPlateStyle,
 ];
 
 impl EffectPresetId {
@@ -176,6 +184,10 @@ impl EffectPresetId {
             Self::ReverbSmallRoom => "reverb_small_room",
             Self::ReverbHall => "reverb_hall",
             Self::FdnReverbNaturalHall => "fdn_reverb_natural_hall",
+            Self::StereoFdnReverbSmallRoom => "stereo_fdn_reverb_small_room",
+            Self::StereoFdnReverbChamber => "stereo_fdn_reverb_chamber",
+            Self::StereoFdnReverbHall => "stereo_fdn_reverb_hall",
+            Self::StereoFdnReverbPlateStyle => "stereo_fdn_reverb_plate_style",
             Self::TapeSubtle => "tape_subtle",
             Self::TapeWorn => "tape_worn",
             Self::DistortionLightDrive => "distortion_light_drive",
@@ -194,6 +206,18 @@ impl EffectPresetId {
             Self::FdnReverbNaturalHall => {
                 AudioOp::FdnReverb(effects::fdn_reverb_natural_hall(sample_rate))
             }
+            Self::StereoFdnReverbSmallRoom => AudioOp::StereoFdnReverbEarlyReflections(
+                effects::stereo_fdn_reverb_small_room(sample_rate),
+            ),
+            Self::StereoFdnReverbChamber => AudioOp::StereoFdnReverbEarlyReflections(
+                effects::stereo_fdn_reverb_chamber(sample_rate),
+            ),
+            Self::StereoFdnReverbHall => AudioOp::StereoFdnReverbEarlyReflections(
+                effects::stereo_fdn_reverb_hall(sample_rate),
+            ),
+            Self::StereoFdnReverbPlateStyle => AudioOp::StereoFdnReverbEarlyReflections(
+                effects::stereo_fdn_reverb_plate_style(sample_rate),
+            ),
             Self::TapeSubtle => AudioOp::TapeSim(effects::tape_subtle(sample_rate)),
             Self::TapeWorn => AudioOp::TapeSim(effects::tape_worn(sample_rate)),
             Self::DistortionLightDrive => {
@@ -213,12 +237,13 @@ impl EffectPresetId {
 mod tests {
     use super::*;
     use crate::{
-        ControlSignal, SineSpec, bowed_string, damped_sine, distortion, fdn_reverb, formant_synth,
-        glottal_pulse_lf_rd, harmonic_stack, karplus_strong, reverb, rotary_speaker, sine,
-        tape_sim, vocoder,
+        AudioGraph, AudioOp, ControlSignal, SineSpec, bowed_string, damped_sine, distortion,
+        fdn_reverb, formant_synth, glottal_pulse_lf_rd, harmonic_stack, karplus_strong, reverb,
+        rotary_speaker, sine, tape_sim, vocoder,
     };
-    use functone_core::Sample;
+    use functone_core::{AudioBuffer, FramePosition, PositionedAudio, Sample};
     use std::collections::BTreeSet;
+    use std::sync::Arc;
 
     fn sample_rate() -> SampleRate {
         SampleRate::new(48_000).unwrap()
@@ -377,6 +402,26 @@ mod tests {
         let mut seen_names = BTreeSet::new();
         let mut tested = 0_usize;
 
+        assert_eq!(
+            ALL_EFFECT_PRESETS[..10]
+                .iter()
+                .copied()
+                .map(EffectPresetId::name)
+                .collect::<Vec<_>>(),
+            [
+                "reverb_small_room",
+                "reverb_hall",
+                "fdn_reverb_natural_hall",
+                "tape_subtle",
+                "tape_worn",
+                "distortion_light_drive",
+                "distortion_heavy",
+                "vocoder_talking_synth",
+                "rotary_slow",
+                "rotary_fast",
+            ]
+        );
+
         for &preset in &ALL_EFFECT_PRESETS {
             assert!(
                 seen_names.insert(preset.name()),
@@ -393,6 +438,34 @@ mod tests {
                 }
                 EffectPresetId::FdnReverbNaturalHall => {
                     fdn_reverb(&test_signal, effects::fdn_reverb_natural_hall(rate)).unwrap()
+                }
+                EffectPresetId::StereoFdnReverbSmallRoom => {
+                    crate::stereo_fdn_reverb_with_early_reflections(
+                        &test_signal,
+                        effects::stereo_fdn_reverb_small_room(rate),
+                    )
+                    .unwrap()
+                }
+                EffectPresetId::StereoFdnReverbChamber => {
+                    crate::stereo_fdn_reverb_with_early_reflections(
+                        &test_signal,
+                        effects::stereo_fdn_reverb_chamber(rate),
+                    )
+                    .unwrap()
+                }
+                EffectPresetId::StereoFdnReverbHall => {
+                    crate::stereo_fdn_reverb_with_early_reflections(
+                        &test_signal,
+                        effects::stereo_fdn_reverb_hall(rate),
+                    )
+                    .unwrap()
+                }
+                EffectPresetId::StereoFdnReverbPlateStyle => {
+                    crate::stereo_fdn_reverb_with_early_reflections(
+                        &test_signal,
+                        effects::stereo_fdn_reverb_plate_style(rate),
+                    )
+                    .unwrap()
                 }
                 EffectPresetId::TapeSubtle => {
                     tape_sim(&test_signal, effects::tape_subtle(rate)).unwrap()
@@ -420,7 +493,14 @@ mod tests {
                 }
             };
 
-            assert_eq!(out.channel_count(), 1, "preset {}", preset.name());
+            let channels = match preset {
+                EffectPresetId::StereoFdnReverbSmallRoom
+                | EffectPresetId::StereoFdnReverbChamber
+                | EffectPresetId::StereoFdnReverbHall
+                | EffectPresetId::StereoFdnReverbPlateStyle => 2,
+                _ => 1,
+            };
+            assert_eq!(out.channel_count(), channels, "preset {}", preset.name());
             assert_eq!(out.frame_count(), 4_800, "preset {}", preset.name());
             let ch = out.channel(0).unwrap();
             assert!(
@@ -434,7 +514,67 @@ mod tests {
                 preset.name()
             );
 
-            let _op = preset.to_audio_op(rate);
+            let operation = preset.to_audio_op(rate);
+            let mut graph = AudioGraph::default();
+            graph
+                .add_node(
+                    1,
+                    AudioOp::Source(Arc::new(
+                        PositionedAudio::new(FramePosition::new(0), test_signal.clone()).unwrap(),
+                    )),
+                    0,
+                    1,
+                )
+                .unwrap();
+            let input_count =
+                usize::from(matches!(preset, EffectPresetId::VocoderTalkingSynth)) + 1;
+            graph.add_node(3, operation, input_count, 1).unwrap();
+            graph.connect(1, 0, 3, 0).unwrap();
+            if input_count == 2 {
+                graph
+                    .add_node(
+                        2,
+                        AudioOp::Source(Arc::new(
+                            PositionedAudio::new(FramePosition::new(0), carrier_signal.clone())
+                                .unwrap(),
+                        )),
+                        0,
+                        1,
+                    )
+                    .unwrap();
+                graph.connect(2, 0, 3, 1).unwrap();
+            }
+            let graph_output = graph.render((3, 0)).unwrap();
+            assert_eq!(
+                graph_output.buffer(),
+                &out,
+                "graph mismatch for {}",
+                preset.name()
+            );
+            if channels == 2 {
+                let three_channel = AudioBuffer::from_channels(vec![
+                    vec![Sample::SILENCE; 4_800],
+                    vec![Sample::SILENCE; 4_800],
+                    vec![Sample::SILENCE; 4_800],
+                ])
+                .unwrap();
+                let mut invalid_graph = AudioGraph::default();
+                invalid_graph
+                    .add_node(
+                        10,
+                        AudioOp::Source(Arc::new(
+                            PositionedAudio::new(FramePosition::new(0), three_channel).unwrap(),
+                        )),
+                        0,
+                        1,
+                    )
+                    .unwrap();
+                invalid_graph
+                    .add_node(11, preset.to_audio_op(rate), 1, 1)
+                    .unwrap();
+                invalid_graph.connect(10, 0, 11, 0).unwrap();
+                assert!(invalid_graph.render((11, 0)).is_err(), "{}", preset.name());
+            }
             tested += 1;
         }
 

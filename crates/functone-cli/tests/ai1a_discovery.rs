@@ -90,7 +90,7 @@ fn preset_filters_and_details_cover_the_catalog_without_changing_list_shape() {
     assert!(all.status.success());
     let all = String::from_utf8(all.stdout).unwrap();
     assert!(all.starts_with("[{") && all.ends_with("]\n"));
-    assert_eq!(all.matches("\"project_supported\":true").count(), 198);
+    assert_eq!(all.matches("\"project_supported\":true").count(), 202);
     let stable_ids = [
         "gm:001",
         "gm:128",
@@ -109,7 +109,7 @@ fn preset_filters_and_details_cover_the_catalog_without_changing_list_shape() {
         ("gm", 128),
         ("percussion", 47),
         ("source", 13),
-        ("effect", 10),
+        ("effect", 14),
     ] {
         let output = run(&cwd, &["presets", "list", "--kind", kind, "--json"]);
         assert!(output.status.success());

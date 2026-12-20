@@ -118,7 +118,8 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
             DESCRIPTORS.len()
         );
         println!(
-            "Presets: 198 (filter/search: functone presets list; details: functone presets info ID)"
+            "Presets: {} (filter/search: functone presets list; details: functone presets info ID)",
+            crate::preset_catalog::total_count()
         );
         println!(
             "Discovery: schema project|graph|sequence; examples list|show ID; project inspect/references/timeline/edit/import-midi/export-midi (--gm enables GM mapping; --sustain applies CC64 duration extension)."
@@ -188,7 +189,8 @@ mod tests {
     fn capabilities_derive_operation_and_preset_counts_from_catalogs() {
         let output = super::document();
         assert!(output.contains("\"count\":21"));
-        assert!(output.contains("\"total\":198"));
+        assert!(output.contains("\"effect\":14"));
+        assert!(output.contains("\"total\":202"));
         assert!(!output.contains("Draft 2020-12"));
         assert!(output.contains("draft/2020-12/schema"));
         assert!(output.contains("\"semantic_editing\""));

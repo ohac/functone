@@ -1,0 +1,151 @@
+---
+name: functone
+description: Compose, edit, validate, analyze, and render music with Functone, an offline reproducible audio rendering engine. Use for original music composition, deterministic score-based rendering, MIDI import/export, and editing Functone JSON projects.
+---
+
+# Functone
+
+Functone treats audio rendering as a reproducible build. Author or edit a JSON
+project, validate it, render audio, measure the result, and iterate. The agent
+is responsible for musical composition; the engine performs synthesis,
+mixing, effects, and analysis.
+
+Functone supports function-based synthesis, GM instruments and percussion,
+typed source and effect presets, and supported PCM WAV assets. An audio-
+generation model is not required.
+
+## Setup and discovery
+
+Prefer an available compatible Functone binary. Check its capabilities before
+authoring. Use an official release binary when it supports the required
+features. Otherwise build a suitable repository revision using Cargo or Nix.
+
+```sh
+functone capabilities --json
+functone examples list --json
+functone examples show minimal
+functone operations list --json
+functone presets list --json
+functone schema project
+```
+
+Use operation descriptions, preset information, embedded examples, and the
+repository documentation instead of guessing JSON fields. Record the
+Functone version or repository revision used for a project.
+
+## Workflow
+
+1. Understand the intended composition, arrangement, duration, instrumentation,
+   and delivery requirements.
+2. Start from a compatible embedded example or initialization template.
+3. Write original musical material into sequences and voice graphs, then
+   arrange and mix in the main graph.
+4. Validate using the intended Resource Profile.
+5. Render the project and inspect audio statistics.
+6. Analyze and revise the composition and mix as needed.
+
+```sh
+functone validate functone.json --profile standard --json
+functone render functone.json --profile standard --stats --json -o functone.wav
+functone analyze functone.wav --window 1s --json
+```
+
+Inspect validation diagnostics before changing musical content. For resource
+limit failures, inspect `functone limits --json` and select a supported
+profile such as `large` or, on Native builds, `native_authoring` when its
+additional finite intermediate-work budget is relevant. These profiles are
+finite. Use the same profile for validation and rendering.
+
+## Authoring
+
+- Use timing, pitch, tuning, gate, and tempo representations supported by the
+  current schema.
+- Use rational beat positions and tempo maps where appropriate.
+- Consult matching examples before using per-note Pitch, Amplitude, Formant,
+  Pan, Attack, or Release controls.
+- Pay attention to Voice parameter bindings and supported Pitch Curve source
+  operations.
+- Use supported GM instruments, percussion, synthesis operations, and source
+  and effect presets.
+- PCM sample assets are supported under the documented asset constraints.
+- Use instrument placement, `pan_mono`, `stereo_balance`, and `mix_matrix` as
+  appropriate.
+- For stereo reverb, use `stereo_fdn_reverb` or a Stereo FDN effect preset.
+  These accept Mono or Stereo and always output Stereo. Check channel
+  requirements before mixing. Preset internals are fixed; use the operation
+  for explicit settings. The `plate_style` preset is not a physical metal
+  plate simulation.
+- Add `audio_pad` before time-dependent effects when an extended tail is
+  required. Effects preserve their input frame extent.
+- Measure peak levels and headroom. Adjust gains for the arrangement; use a
+  limiter only when it serves the intended dynamics. A limiter is not a
+  substitute for balanced mixing.
+
+There is no universal target for stereo correlation. Interpret measurements
+in the context of the arrangement and mono compatibility.
+
+## MIDI interchange
+
+```sh
+functone project import-midi song.mid --gm --sustain --pitch-bend --expression --profile large -o functone.json
+functone project export-midi functone.json -o song.mid
+```
+
+Use MIDI import options appropriate to the source material. Inspect the
+imported arrangement and adjust instrumentation, dynamics, stereo placement,
+and effects where necessary.
+
+MIDI export is strict by default. Consult its help and documented loss
+diagnostics rather than silently allowing lossy conversion.
+
+## Inspection and iterative editing
+
+Use `project inspect`, `project references`, and `project timeline` to
+understand existing projects.
+
+Use semantic editing when its supported edit operations match the task. Prefer
+a dry run and a separate output file to preserve the original project.
+
+Use Node Output and Stem rendering or analysis to investigate individual
+signals. Node taps are not necessarily solo renders or additive mix
+contributions.
+
+Use Exact Range rendering when previous effect history matters. Preview Range
+may reset composition-effect history at the range boundary.
+
+## Composition and measurement
+
+Create original musical material or use source material authorized for the
+intended use. Use motifs, phrasing, arrangement, harmonic development,
+contrast, and intentional endings. Choose timbres and synthesis methods for
+the musical goal rather than imposing one preferred genre.
+
+When using randomized composition scripts, record the seed and preserve the
+script.
+
+Use audio analysis to verify duration, headroom, clipping, stereo balance,
+silence, and other relevant measurements. RMS, loudness, sample peak, and
+true peak are distinct measurements.
+
+## Reproducibility and deliverables
+
+Preserve the project JSON, relevant source assets, generation scripts, and a
+README describing the title, musical structure, Functone revision, Resource
+Profile, and render command. Record output hashes when exact artifact
+verification is required.
+
+Distinguish Exact, Pure, and Impure operations. Do not promise universal
+bit-identical output across unrelated execution environments for Pure
+floating-point operations. Verify the intended reproducibility contract with
+the same relevant project, assets, binary, settings, and execution
+environment.
+
+Manage generated audio and large assets according to the repository or user's
+storage policy. Render WAV files using Functone; create compressed
+distribution copies separately when requested.
+
+## Documentation
+
+For more detail, consult the Functone repository documentation, particularly
+`README.md`, `docs/EARLY_CLI.md`, `docs/AI_AUTHORING_GUIDE.md`,
+`docs/OPERATION_CATALOG.md`, and current CLI discovery commands.

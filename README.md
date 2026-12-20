@@ -13,6 +13,7 @@ I/O; recording is a separate tool.
 
 See [architecture](docs/ARCHITECTURE.md), [decisions](docs/DECISIONS.md), [reproducibility](docs/REPRODUCIBILITY.md), [open questions](docs/OPEN_QUESTIONS.md), and [roadmap](docs/ROADMAP.md).
 For AI-assisted composition, start with the [AI Quickstart](docs/AI_QUICKSTART.md), then use the [AI Authoring Guide](docs/AI_AUTHORING_GUIDE.md) and [AI workflow](docs/AI_WORKFLOW.md).
+The generic [Functone Agent Skill](skills/functone/SKILL.md) packages these discovery, authoring, validation, and delivery practices for compatible agent tooling.
 M4.4's normative filter and dynamics equations are in [DSP_M4_4.md](docs/DSP_M4_4.md).
 M4.5's analysis definitions and resource limits are in [DSP_M4_5.md](docs/DSP_M4_5.md).
 AI4b.3 Loudness and True Peak scope and measurements are recorded in
@@ -796,7 +797,13 @@ See [MP3b Swing and Amplitude Ramp syntax](docs/EARLY_CLI.md#mp3b-swing-and-note
 ### DSP preset catalog and Project support
 
 The CLI catalog lists 128 Functone GM-named instrument syntheses, 47 GM
-percussion syntheses, 13 typed source presets, and 10 typed effect presets.
+percussion syntheses, 13 typed source presets, and 14 typed effect presets
+(202 entries total). Four Stereo FDN effect presets accept Mono or Stereo and
+always output Stereo: `stereo_fdn_reverb_small_room`,
+`stereo_fdn_reverb_chamber`, `stereo_fdn_reverb_hall`, and
+`stereo_fdn_reverb_plate_style`. Plate Style is a bright FDN preset, not a
+physical metal-plate simulation. Their typed internals cannot be overridden;
+use the `stereo_fdn_reverb` Operation when explicit parameters are needed.
 GM Program numbers are one-based (`gm:001`–`gm:128`); percussion uses note
 numbers (`drum:035`–`drum:081`). These are Functone synthesis definitions,
 not a promise of standard Sound Set compatibility.

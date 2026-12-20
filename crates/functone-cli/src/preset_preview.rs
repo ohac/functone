@@ -39,6 +39,17 @@ fn drum_project(note: u8) -> String {
 }
 
 fn effect_project(name: &str) -> String {
+    if let Some(decay_seconds) = stereo_fdn_decay_seconds(name) {
+        // Render one additional T60 after the source via an explicit pad before
+        // the effect. This is preview policy, not automatic effect tail growth.
+        let tail_frames = (decay_seconds * f64::from(RATE)).ceil() as u64;
+        let nodes = format!(
+            r#""signal":{{"kind":"primitive","op":"sine","parameters":{{"frequency_hz":{{"kind":"literal","value":440.0}},"amplitude":{{"kind":"literal","value":0.6}},"frames":{{"kind":"literal","value":"{FRAMES}"}}}},"inputs":{{}}}},"tail":{{"kind":"primitive","op":"audio_pad","parameters":{{"tail_frames":{{"kind":"literal","value":"{tail_frames}"}}}},"inputs":{{"audio":{{"kind":"node_output","node":"signal","port":"audio"}}}}}},"effect":{{"kind":"primitive","op":"effect_preset","parameters":{{"preset_id":{{"kind":"literal","value":"{name}"}}}},"inputs":{{"audio":{{"kind":"node_output","node":"tail","port":"audio"}}}}}}"#
+        );
+        return format!(
+            r#"{{"format_version":1,"settings":{{"sample_rate":{RATE}}},"graphs":{{"main":{{"nodes":{{{nodes}}},"outputs":{{"audio":{{"type":{{"kind":"audio"}},"source":{{"kind":"node_output","node":"effect","port":"audio"}}}}}}}}}}}}"#
+        );
+    }
     let mut nodes = format!(
         r#""signal":{{"kind":"primitive","op":"sine","parameters":{{"frequency_hz":{{"kind":"literal","value":440.0}},"amplitude":{{"kind":"literal","value":0.6}},"frames":{{"kind":"literal","value":"{FRAMES}"}}}},"inputs":{{}}}},"effect":{{"kind":"primitive","op":"effect_preset","parameters":{{"preset_id":{{"kind":"literal","value":"{name}"}}}},"inputs":{{"audio":{{"kind":"node_output","node":"signal","port":"audio"}}}}}}"#
     );
@@ -50,6 +61,20 @@ fn effect_project(name: &str) -> String {
     format!(
         r#"{{"format_version":1,"settings":{{"sample_rate":{RATE}}},"graphs":{{"main":{{"nodes":{{{nodes}}},"outputs":{{"audio":{{"type":{{"kind":"audio"}},"source":{{"kind":"node_output","node":"effect","port":"audio"}}}}}}}}}}}}"#
     )
+}
+
+fn stereo_fdn_decay_seconds(name: &str) -> Option<f64> {
+    match name {
+        "stereo_fdn_reverb_small_room" => Some(0.7),
+        "stereo_fdn_reverb_chamber" => Some(1.3),
+        "stereo_fdn_reverb_hall" => Some(2.4),
+        "stereo_fdn_reverb_plate_style" => Some(1.8),
+        _ => None,
+    }
+}
+
+fn effect_output_channels(name: &str) -> usize {
+    usize::from(stereo_fdn_decay_seconds(name).is_some()) + 1
 }
 
 fn default_path(id: &str) -> String {
@@ -209,7 +234,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
                 &limits,
                 format,
             )?,
-            10,
+            ALL_EFFECT_PRESETS.len(),
         )
     } else {
         return Err(format!(
@@ -217,14 +242,20 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
         ));
     };
     let info = inspect_wav(&bytes).map_err(|e| format!("preview WAV validation failed: {e:?}"))?;
-    if info.frames == 0 || info.channels != 1 {
+    let expected_channels = if let Some(effect_id) = id.strip_prefix("effect:") {
+        effect_output_channels(effect_id)
+    } else {
+        1
+    };
+    if info.frames == 0 || info.channels != expected_channels {
         return Err("preview produced an empty or unexpected WAV".into());
     }
     crate::output::write_atomic(path, &bytes)?;
     eprintln!(
-        "wrote {id} preview: {} frames, {} Hz, mono PCM{} (catalog class size {count}) -> {output}",
+        "wrote {id} preview: {} frames, {} Hz, {} PCM{} (catalog class size {count}) -> {output}",
         info.frames,
         info.sample_rate.get(),
+        if info.channels == 2 { "stereo" } else { "mono" },
         info.format.bits_per_sample()
     );
     Ok(())
@@ -320,11 +351,28 @@ mod tests {
             )
             .unwrap();
             let info = inspect_wav(&wav).unwrap();
-            assert_eq!(info.frames, FRAMES as usize);
-            assert_eq!(info.channels, 1);
+            let channels = effect_output_channels(preset.name());
+            let frames = FRAMES as usize
+                + stereo_fdn_decay_seconds(preset.name())
+                    .map(|decay| (decay * f64::from(RATE)).ceil() as usize)
+                    .unwrap_or(0);
+            assert_eq!(info.frames, frames, "{}", preset.name());
+            assert_eq!(info.channels, channels, "{}", preset.name());
             assert_audible_preview(&wav);
+            if stereo_fdn_decay_seconds(preset.name()).is_some() {
+                let (audio, _, _) = decode_wav(&wav).unwrap();
+                let tail_start = FRAMES as usize;
+                assert!(
+                    audio.channel(0).unwrap()[tail_start..]
+                        .iter()
+                        .any(|sample| *sample != functone_core::Sample::SILENCE),
+                    "{} preview should include a rendered tail after audio_pad",
+                    preset.name()
+                );
+                assert_eq!(audio.channel_count(), 2);
+            }
             count += 1;
         }
-        assert_eq!(count, 198);
+        assert_eq!(count, 202);
     }
 }

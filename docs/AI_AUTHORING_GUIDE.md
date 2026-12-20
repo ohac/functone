@@ -266,6 +266,15 @@ output or feed the FDN. `width` continues to affect only Wet Side. These taps
 are a compact fixed effect, not a configurable room-geometry model. See the
 [`MP8c example`](../examples/early_cli/stereo_fdn_reverb_early_reflections_project.json).
 
+The effect preset catalog also includes Stereo FDN `small_room`, `chamber`,
+`hall`, and `plate_style` variants. They accept Mono/Stereo, always output
+Stereo, and preserve the input extent. Preset internals are fixed; use the
+`stereo_fdn_reverb` Operation for explicit settings. The plate-style name is
+an audible design target, not a physical plate model. Add `audio_pad` before
+the effect when the rendered Project needs an explicit tail interval. The
+bounded Preset Preview builds that pad for these four previews only. See the
+[`MP8d completion record`](MP8D_COMPLETION.md).
+
 ## 7. Resource profiles and safe recovery
 
 `standard` is the default; `large` admits larger bounded workloads. Native

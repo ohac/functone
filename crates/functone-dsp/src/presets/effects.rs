@@ -1,10 +1,54 @@
 //! Typed effect presets returning `functone-dsp` effect `*Spec` structs.
 
 use crate::{
-    DistortionSpec, FdnReverbSpec, ReverbSpec, RotarySpeakerSpec, TapeSimSpec, VocoderSpec,
+    DistortionSpec, FdnReverbSpec, ReverbSpec, RotarySpeakerSpec,
+    StereoFdnReverbEarlyReflectionsSpec, StereoFdnReverbSpec, TapeSimSpec, VocoderSpec,
     WaveshaperKind,
 };
 use functone_core::SampleRate;
+
+/// Compact fixed-tap room using the shared stereo FDN. Always outputs stereo.
+pub fn stereo_fdn_reverb_small_room(
+    sample_rate: SampleRate,
+) -> StereoFdnReverbEarlyReflectionsSpec {
+    stereo_fdn_preset([0.7, 0.55, 0.25, 0.22, 0.75, 0.006], 0.45, sample_rate)
+}
+
+/// Mid-sized chamber using the shared stereo FDN. Always outputs stereo.
+pub fn stereo_fdn_reverb_chamber(sample_rate: SampleRate) -> StereoFdnReverbEarlyReflectionsSpec {
+    stereo_fdn_preset([1.3, 0.42, 0.50, 0.28, 0.85, 0.012], 0.35, sample_rate)
+}
+
+/// Long, wide hall using the shared stereo FDN. Always outputs stereo.
+pub fn stereo_fdn_reverb_hall(sample_rate: SampleRate) -> StereoFdnReverbEarlyReflectionsSpec {
+    stereo_fdn_preset([2.4, 0.35, 0.80, 0.28, 1.00, 0.022], 0.20, sample_rate)
+}
+
+/// Bright plate-style preset; it is not a physical metal-plate simulation.
+pub fn stereo_fdn_reverb_plate_style(
+    sample_rate: SampleRate,
+) -> StereoFdnReverbEarlyReflectionsSpec {
+    stereo_fdn_preset([1.8, 0.22, 0.65, 0.25, 0.95, 0.010], 0.10, sample_rate)
+}
+
+fn stereo_fdn_preset(
+    [decay_seconds, damping, size, mix, width, predelay_seconds]: [f64; 6],
+    early_reflections_mix: f64,
+    sample_rate: SampleRate,
+) -> StereoFdnReverbEarlyReflectionsSpec {
+    StereoFdnReverbEarlyReflectionsSpec {
+        reverb: StereoFdnReverbSpec {
+            decay_seconds,
+            damping,
+            size,
+            mix,
+            width,
+            predelay_seconds,
+            sample_rate,
+        },
+        early_reflections_mix,
+    }
+}
 
 /// Tight, warm small-room algorithmic reverb (`Reverb`).
 ///

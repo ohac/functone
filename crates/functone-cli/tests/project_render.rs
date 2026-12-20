@@ -1473,6 +1473,10 @@ fn source_and_effect_presets_use_the_project_graph_path() {
         "rotary_slow",
         "rotary_fast",
         "vocoder_talking_synth",
+        "stereo_fdn_reverb_small_room",
+        "stereo_fdn_reverb_chamber",
+        "stereo_fdn_reverb_hall",
+        "stereo_fdn_reverb_plate_style",
     ];
     for id in effect_ids {
         let mut project = GAIN_FIXTURE
@@ -1490,7 +1494,12 @@ fn source_and_effect_presets_use_the_project_graph_path() {
         let rendered = render_contents(&project);
         let info = inspect_wav(&rendered).unwrap();
         assert_eq!(info.frames, 48_000, "{id}");
-        assert_eq!(info.channels, 1, "{id}");
+        let expected_channels = if id.starts_with("stereo_fdn_reverb_") {
+            2
+        } else {
+            1
+        };
+        assert_eq!(info.channels, expected_channels, "{id}");
     }
 }
 
@@ -1953,6 +1962,72 @@ fn stereo_fdn_reverb_project_preflights_and_renders_stereo_with_explicit_tail() 
 }
 
 #[test]
+fn stereo_fdn_effect_presets_match_explicit_operation_parameters() {
+    let presets = [
+        (
+            "stereo_fdn_reverb_small_room",
+            "0.7,0.55,0.25,0.22,0.75,0.006,0.45",
+        ),
+        (
+            "stereo_fdn_reverb_chamber",
+            "1.3,0.42,0.5,0.28,0.85,0.012,0.35",
+        ),
+        ("stereo_fdn_reverb_hall", "2.4,0.35,0.8,0.28,1.0,0.022,0.2"),
+        (
+            "stereo_fdn_reverb_plate_style",
+            "1.8,0.22,0.65,0.25,0.95,0.01,0.1",
+        ),
+    ];
+    for (preset, values) in presets {
+        let values = values.split(',').collect::<Vec<_>>();
+        let [decay, damping, size, mix, width, predelay, early] = values.as_slice() else {
+            panic!("expected seven explicit Stereo FDN parameters");
+        };
+        let project = |operation: &str, parameters: &str| {
+            let template = r#"{
+              "format_version":1,
+              "settings":{"sample_rate":48000},
+              "graphs":{"main":{
+                "nodes":{
+                  "source":{"kind":"primitive","op":"sine","parameters":{"frequency_hz":{"kind":"literal","value":220.0},"amplitude":{"kind":"literal","value":0.35},"frames":{"kind":"literal","value":"4800"}},"inputs":{}},
+                  "pad":{"kind":"primitive","op":"audio_pad","parameters":{"tail_frames":{"kind":"literal","value":"12000"}},"inputs":{"audio":{"kind":"node_output","node":"source","port":"audio"}}},
+                  "fx":{"kind":"primitive","op":"OPERATION","parameters":{PARAMETERS},"inputs":{"audio":{"kind":"node_output","node":"pad","port":"audio"}}}
+                },
+                "outputs":{"audio":{"type":{"kind":"audio"},"source":{"kind":"node_output","node":"fx","port":"audio"}}}
+              }}
+            }"#;
+            template
+                .replace("OPERATION", operation)
+                .replace("{PARAMETERS}", &format!("{{{parameters}}}"))
+        };
+        let preset_project = project(
+            "effect_preset",
+            &format!("\"preset_id\":{{\"kind\":\"literal\",\"value\":\"{preset}\"}}"),
+        );
+        let explicit_project = project(
+            "stereo_fdn_reverb",
+            &format!(
+                "\"decay_seconds\":{{\"kind\":\"literal\",\"value\":{decay}}},\
+                 \"damping\":{{\"kind\":\"literal\",\"value\":{damping}}},\
+                 \"size\":{{\"kind\":\"literal\",\"value\":{size}}},\
+                 \"mix\":{{\"kind\":\"literal\",\"value\":{mix}}},\
+                 \"width\":{{\"kind\":\"literal\",\"value\":{width}}},\
+                 \"predelay_seconds\":{{\"kind\":\"literal\",\"value\":{predelay}}},\
+                 \"early_reflections_mix\":{{\"kind\":\"literal\",\"value\":{early}}}"
+            ),
+        );
+        let preset_wav = render_contents(&preset_project);
+        let explicit_wav = render_contents(&explicit_project);
+        let info = inspect_wav(&preset_wav).unwrap();
+        assert_eq!(info.channels, 2, "{preset}");
+        assert_eq!(info.frames, 16_800, "{preset}");
+        assert_eq!(info.format, PcmFormat::Pcm24, "{preset}");
+        assert_eq!(preset_wav, explicit_wav, "{preset}");
+        assert_eq!(preset_wav, render_contents(&preset_project), "{preset}");
+    }
+}
+
+#[test]
 fn stereo_fdn_early_reflections_project_is_deterministic_and_keeps_zero_compatible() {
     let (project, output) = paths();
     let repeated = output.with_extension("repeat.wav");
@@ -2116,7 +2191,7 @@ fn stereo_fdn_reverb_rejects_missing_invalid_and_unknown_parameters_before_rende
 }
 
 #[test]
-fn stereo_fdn_reverb_is_allowed_after_a_pitch_curve_voice_source() {
+fn stereo_fdn_preset_is_allowed_after_a_pitch_curve_voice_source() {
     let mut fixture = SINE_PITCH_CURVE_EXAMPLE.replace(
         "\"output_channels\": { \"kind\": \"literal\", \"value\": 1 },",
         "\"output_channels\": { \"kind\": \"literal\", \"value\": 2 },",
@@ -2129,16 +2204,8 @@ fn stereo_fdn_reverb_is_allowed_after_a_pitch_curve_voice_source() {
         concat!(
             ",\n        \"room\": {\n",
             "          \"kind\": \"primitive\",\n",
-            "          \"op\": \"stereo_fdn_reverb\",\n",
-            "          \"parameters\": {\n",
-            "            \"decay_seconds\": { \"kind\": \"literal\", \"value\": 1.5 },\n",
-            "            \"damping\": { \"kind\": \"literal\", \"value\": 0.4 },\n",
-            "            \"size\": { \"kind\": \"literal\", \"value\": 0.7 },\n",
-            "            \"mix\": { \"kind\": \"literal\", \"value\": 0.3 },\n",
-            "            \"width\": { \"kind\": \"literal\", \"value\": 0.8 },\n",
-            "            \"predelay_seconds\": { \"kind\": \"literal\", \"value\": 0.01 },\n",
-            "            \"early_reflections_mix\": { \"kind\": \"literal\", \"value\": 0.3 }\n",
-            "          },\n",
+            "          \"op\": \"effect_preset\",\n",
+            "          \"parameters\": { \"preset_id\": { \"kind\": \"literal\", \"value\": \"stereo_fdn_reverb_small_room\" } },\n",
             "          \"inputs\": { \"audio\": { \"kind\": \"node_output\", \"node\": \"tone\", \"port\": \"audio\" } }\n",
             "        }\n"
         ),
@@ -2178,7 +2245,7 @@ fn stereo_fdn_reverb_is_allowed_after_a_pitch_curve_voice_source() {
 }
 
 #[test]
-fn stereo_fdn_reverb_preflights_after_a_composed_sequence_graph() {
+fn stereo_fdn_preset_preflights_after_a_composed_sequence_graph() {
     let mut fixture = MULTI_PART_FIXTURE.to_owned();
     let output = fixture
         .find("\"outputs\": { \"audio\": { \"type\": { \"kind\": \"audio\" }, \"source\": { \"kind\": \"node_output\", \"node\": \"stereo\"")
@@ -2191,16 +2258,8 @@ fn stereo_fdn_reverb_preflights_after_a_composed_sequence_graph() {
         concat!(
             ",\n        \"room\": {\n",
             "          \"kind\": \"primitive\",\n",
-            "          \"op\": \"stereo_fdn_reverb\",\n",
-            "          \"parameters\": {\n",
-            "            \"decay_seconds\": { \"kind\": \"literal\", \"value\": 1.5 },\n",
-            "            \"damping\": { \"kind\": \"literal\", \"value\": 0.4 },\n",
-            "            \"size\": { \"kind\": \"literal\", \"value\": 0.7 },\n",
-            "            \"mix\": { \"kind\": \"literal\", \"value\": 0.3 },\n",
-            "            \"width\": { \"kind\": \"literal\", \"value\": 0.8 },\n",
-            "            \"predelay_seconds\": { \"kind\": \"literal\", \"value\": 0.01 },\n",
-            "            \"early_reflections_mix\": { \"kind\": \"literal\", \"value\": 0.3 }\n",
-            "          },\n",
+            "          \"op\": \"effect_preset\",\n",
+            "          \"parameters\": { \"preset_id\": { \"kind\": \"literal\", \"value\": \"stereo_fdn_reverb_small_room\" } },\n",
             "          \"inputs\": { \"audio\": { \"kind\": \"node_output\", \"node\": \"stereo\", \"port\": \"audio\" } }\n",
             "        }\n"
         ),

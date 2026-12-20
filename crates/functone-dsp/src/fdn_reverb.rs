@@ -260,7 +260,8 @@ pub fn fdn_reverb(input: &AudioBuffer, spec: FdnReverbSpec) -> Result<AudioBuffe
 /// Parameters for a shared-network stereo 8-line Hadamard FDN reverb.
 ///
 /// The input transform is `Mid=(L+R)/2`, `Side=(L-R)/2`; the subsequent
-/// Hadamard injection/output vectors are orthonormal. The operation always
+/// Hadamard injection/output vectors are distinct normalized orthogonal rows.
+/// The operation always
 /// returns stereo audio. `predelay_seconds` delays only the signal injected
 /// into the network; the dry path remains at its original frame positions.
 #[derive(Clone, Copy, Debug, PartialEq)]

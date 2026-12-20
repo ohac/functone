@@ -814,7 +814,8 @@ extent and resource requirements but does not render sample or effect audio.
 
 The CLI catalog is generated from the DSP crate's typed preset ID arrays. It
 contains 128 GM instrument entries (`gm:001`–`gm:128`), 47 GM percussion
-entries (`drum:035`–`drum:081`), 13 source presets, and 10 effect presets.
+entries (`drum:035`–`drum:081`), 13 source presets, and 14 effect presets
+(202 entries total).
 Program numbers are one-based; drum IDs are GM percussion note numbers. These
 names identify Functone's own deterministic synthesis definitions and do not
 promise standard Sound Set audio compatibility.
@@ -847,7 +848,13 @@ frames. Effect presets use a stable `preset_id`
 and one audio input, except `vocoder_talking_synth`, which requires two
 ordered Audio inputs. Existing typed preset defaults, seed choices, effect
 tail, channel, and length behavior are retained. Preset internals are not
-individually overrideable in this subset.
+individually overrideable in this subset. `stereo_fdn_reverb_small_room`,
+`stereo_fdn_reverb_chamber`, `stereo_fdn_reverb_hall`, and
+`stereo_fdn_reverb_plate_style` accept Mono or Stereo and always output
+Stereo. Plate Style aims for a brighter decay; it does not model a physical
+metal plate. These effects preserve input frame extent, so put `audio_pad`
+before a Stereo FDN effect when a longer tail is required. A Stereo Voice
+output still requires a Stereo Sequence Renderer and cannot use per-note Pan.
 
 Render the practical mixed-kit example with:
 
@@ -867,9 +874,9 @@ Render Key behavior is unchanged.
 
 The D3 tests dispatch every GM instrument and percussion ID through the shared
 source path, render representative GM percussion through Project to PCM24 WAV,
-exercise all 13 source presets and 10 effect presets through the Project graph
-path, and verify the catalog's 198 unique IDs. E4c adds Preview dispatch for
-128 GM, 47 percussion, 13 source, and 10 effect presets through the bounded
+exercise all 13 source presets and 14 effect presets through the Project graph
+path, and verify the catalog's 202 unique IDs. E4c adds Preview dispatch for
+128 GM, 47 percussion, 13 source, and 14 effect presets through the bounded
 Project render paths. Unrestricted per-operation Parameters, full
 Project validation, and the other DSP Suite Operations remain unsupported.
 Allocation Verification remains paused and F-H3G8A-01 remains Open.
@@ -902,8 +909,9 @@ functone presets info effect:vocoder_talking_synth --json
 
 Preset kinds are `gm`, `percussion`, `source`, and `effect`. `--search TEXT`
 matches a case-insensitive substring of stable ID or name; kind and search may
-be combined, and no matches yield `[]`. The original unfiltered list retains
-its 198-entry ordering and per-entry structure. Preset info extends its prior
+be combined, and no matches yield `[]`. The original entries retain their
+relative order and per-entry structure; the four Stereo FDN IDs are appended.
+Preset info extends its prior
 JSON record with a factual description, related Operation, contexts, channel
 notes, exposed override limits and an illustrative primitive-node fragment.
 The fragment is not a complete Project; some Operation examples require graph
@@ -931,8 +939,8 @@ functone examples list --json
 functone examples show minimal > new-project.json
 ```
 
-Capabilities reports 19 supported Operation IDs, 198 Presets (128 GM, 47 GM
-percussion, 13 source, 10 effect), the supported musical/audio features, range
+Capabilities reports 19 supported Operation IDs, 202 Presets (128 GM, 47 GM
+percussion, 13 source, 14 effect), the supported musical/audio features, range
 semantics, Resource Profile discovery, and available authoring/discovery
 commands. It does not embed all Operation or Preset details; use the AI1a
 commands for those records. `examples list` reports metadata and byte length
@@ -967,7 +975,7 @@ the Graph Schema is large enough that Example Discovery is a better default
 graph reference.
 
 The trial's complete Project and the eight public Examples pass an independent
-Draft 2020-12 Validator. All 19 Operation and 198 Preset node examples also
+Draft 2020-12 Validator. All 19 Operation and 202 Preset node examples also
 pass Project Schema validation when embedded in complete Project/Graph
 documents; existing descriptor/catalog tests separately exercise their
 Reader/Preflight acceptance. Those fragments are not complete standalone
@@ -1651,9 +1659,17 @@ and never feed the feedback network. Tap delays are independently ties-to-even
 converted after Size scaling and then added to Predelay. Early Mix zero lowers
 to the unchanged MP8b Runtime Graph operation. See the
 [Early Reflections example](../examples/early_cli/stereo_fdn_reverb_early_reflections_project.json)
-and [MP8c completion record](MP8C_COMPLETION.md).
+and [MP8c completion record](MP8C_COMPLETION.md). The `effect_preset`
+catalog also includes `stereo_fdn_reverb_small_room`,
+`stereo_fdn_reverb_chamber`, `stereo_fdn_reverb_hall`, and
+`stereo_fdn_reverb_plate_style`. These accept Mono/Stereo and always output
+Stereo, preserve the supplied extent, and have fixed parameters. Plate Style
+is not a physical metal-plate simulation. Preview adds a deterministic
+`audio_pad` before each of these effects; ordinary Project rendering must pad
+the input explicitly if a tail interval is needed.
 The MP8a standalone specification is summarized in
-[`MP8A_COMPLETION.md`](MP8A_COMPLETION.md); no preset is provided until MP8d.
+[`MP8A_COMPLETION.md`](MP8A_COMPLETION.md); the four presets are recorded in
+[`MP8D_COMPLETION.md`](MP8D_COMPLETION.md).
 
 `audio_pad.tail_frames` is a required nonnegative decimal frame-count string.
 It appends exactly that many digital-zero frames to every planar channel while
