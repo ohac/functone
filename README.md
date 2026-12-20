@@ -89,6 +89,10 @@ Per-note Attack and Release overrides are supported when a Sequence Renderer
 has an explicit paired Voice Envelope; discover the runnable example with
 `functone examples show per-note-envelope` or read the
 [AI Authoring Guide](docs/AI_AUTHORING_GUIDE.md).
+The Early CLI also exposes the shared-network `stereo_fdn_reverb` Graph
+Operation for Mono/Stereo input with Stereo output; inspect it with
+`functone operations info stereo_fdn_reverb --json` or use the
+[Stereo FDN example](examples/early_cli/stereo_fdn_reverb_project.json).
 Gate-relative per-note Pitch Curves are available for Voice Graphs whose Sine,
 basic Oscillator, or HarmonicStack frequency follows the Note Field; run
 `functone examples show sine-pitch-curve` for bend/vibrato, Release, Instance,

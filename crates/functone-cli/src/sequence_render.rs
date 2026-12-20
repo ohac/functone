@@ -1755,8 +1755,12 @@ fn render_project_outputs(
                     matrix[0][column] = pan[0][0];
                     matrix[1][column] = pan[1][0];
                 }
-                (2, 2, _) => {
-                    return Err("two-channel Sequence Renderer requires a mono Voice output".into());
+                (2, 2, None) => {
+                    matrix[0][column] = Sample::ONE;
+                    matrix[1][column + 1] = Sample::ONE;
+                }
+                (2, 2, Some(_)) => {
+                    return Err("Note Pan cannot be applied to a stereo Voice output".into());
                 }
                 _ => return Err("Sequence Renderer Voice channel count is unsupported".into()),
             }
@@ -3342,6 +3346,26 @@ fn preflight_composition_graph_dimensions(
                                         [&crate::project_render::audio_reference(&inputs[0])?.node],
                                 )
                             }
+                            AudioOp::StereoFdnReverb(spec) => {
+                                if inputs.len() != 1 {
+                                    return Err(format!(
+                                        "Stereo FDN Reverb `{id}` requires one input"
+                                    ));
+                                }
+                                let (start, end, channels) = dimensions
+                                    [&crate::project_render::audio_reference(&inputs[0])?.node];
+                                if !(1..=2).contains(&channels) {
+                                    return Err(format!(
+                                        "Stereo FDN Reverb `{id}` accepts Mono or Stereo input"
+                                    ));
+                                }
+                                let frames = u64::try_from(end as i128 - start as i128)
+                                    .map_err(|_| "Stereo FDN frame extent is invalid")?;
+                                crate::project_render::check_stereo_fdn_internal_buffers(
+                                    spec, frames, limits,
+                                )?;
+                                Some((start, end, 2))
+                            }
                             AudioOp::AudioPad { tail_frames } => {
                                 if inputs.len() != 1 {
                                     return Err(format!("Audio Pad `{id}` requires one input"));
@@ -3600,7 +3624,7 @@ fn validate_pitch_curve_voice_graph(
                     .ok_or("Pitch Curve frequency source count overflow")?;
             }
             "gain" | "mix_matrix" | "reverse" | "biquad" | "compressor" | "limiter" | "delay"
-            | "reverb" | "fdn_reverb" | "audio_pad" | "effect_preset" => {}
+            | "reverb" | "fdn_reverb" | "stereo_fdn_reverb" | "audio_pad" | "effect_preset" => {}
             _ => {
                 return Err(format!(
                     "Pitch Curve is not supported by Voice Node `{id}` operation `{}`",
@@ -4411,6 +4435,40 @@ fn render_voice_graph(
                 };
                 (operation, inputs)
             }
+            "stereo_fdn_reverb" => {
+                if node.parameters.keys().any(|key| {
+                    !matches!(
+                        key.as_str(),
+                        "decay_seconds" | "damping" | "size" | "mix" | "width" | "predelay_seconds"
+                    )
+                }) {
+                    return Err(format!(
+                        "Stereo FDN Reverb Node `{project_id}` has an unsupported Parameter"
+                    ));
+                }
+                let spec = functone_dsp::StereoFdnReverbSpec {
+                    decay_seconds: voice_f64(node, "decay_seconds", &values, plan)?
+                        .ok_or("Stereo FDN Reverb requires decay_seconds")?,
+                    damping: voice_f64(node, "damping", &values, plan)?
+                        .ok_or("Stereo FDN Reverb requires damping")?,
+                    size: voice_f64(node, "size", &values, plan)?
+                        .ok_or("Stereo FDN Reverb requires size")?,
+                    mix: voice_f64(node, "mix", &values, plan)?
+                        .ok_or("Stereo FDN Reverb requires mix")?,
+                    width: voice_f64(node, "width", &values, plan)?
+                        .ok_or("Stereo FDN Reverb requires width")?,
+                    predelay_seconds: voice_f64(node, "predelay_seconds", &values, plan)?
+                        .ok_or("Stereo FDN Reverb requires predelay_seconds")?,
+                    sample_rate: rate,
+                };
+                functone_dsp::stereo_fdn_reverb_buffer_plan(spec, 0).map_err(|error| {
+                    format!("Stereo FDN Reverb Node `{project_id}` is invalid: {error}")
+                })?;
+                (
+                    AudioOp::StereoFdnReverb(spec),
+                    voice_single_input(node, "Stereo FDN Reverb")?,
+                )
+            }
             "gm_instrument" => {
                 if !node.inputs.is_empty() {
                     return Err(format!(
@@ -4737,13 +4795,18 @@ fn render_voice_graph(
         .get(&source.node)
         .ok_or_else(|| format!("Voice Output references missing Node `{}`", source.node))?;
     let channels = resolve_voice_output_channels(&lowered, &source.node)?;
+    for node in &lowered {
+        if let AudioOp::StereoFdnReverb(spec) = &node.operation {
+            crate::project_render::check_stereo_fdn_internal_buffers(*spec, voice_frames, limits)
+                .map_err(|error| format!("Voice Node `{}`: {error}", node.project_id))?;
+        }
+    }
     match (renderer_channels, channels, plan.pan.is_some()) {
         (1, 1, _) => {}
         (1, _, _) => return Err("mono Sequence Renderer requires a mono Voice output".into()),
         (2, 1, _) => {}
-        (2, 2, _) => {
-            return Err("two-channel Sequence Renderer requires a mono Voice output".into());
-        }
+        (2, 2, false) => {}
+        (2, 2, true) => return Err("Note Pan cannot be applied to a stereo Voice output".into()),
         _ => return Err("Sequence Renderer Voice channel count is unsupported".into()),
     }
     if validation_only {
@@ -4784,7 +4847,15 @@ fn resolve_voice_output_channels(
             else {
                 continue;
             };
-            let count = if let AudioOp::Mix { matrix } = &node.operation {
+            let count = if matches!(&node.operation, AudioOp::StereoFdnReverb(_)) {
+                if input_channels.len() != 1 || !(1..=2).contains(&input_channels[0]) {
+                    return Err(format!(
+                        "Stereo FDN Reverb Voice Node `{}` requires one Mono or Stereo input",
+                        node.project_id
+                    ));
+                }
+                2
+            } else if let AudioOp::Mix { matrix } = &node.operation {
                 let input_count = input_channels.iter().sum::<usize>();
                 if matrix.iter().any(|row| row.len() != input_count) || matrix.is_empty() {
                     return Err(format!(

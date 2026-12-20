@@ -95,7 +95,7 @@ The reproducible harness is
 [`benchmarks/mp8a/README.md`](../benchmarks/mp8a/README.md), with source at
 [`mp8a_compare.rs`](../crates/functone-dsp/examples/mp8a_compare.rs). It uses
 the same 48 kHz, 480,000-frame stereo signal and T60/Damping/Size/Mix values
-for legacy `fdn_reverb()` and the new stereo path (Width 1, zero predelay).
+for legacy `fdn_reverb()` and the new stereo path (Width 0.75, zero predelay).
 One warm-up is followed by five timed renders in each child. Three independent
 children per mode were run in alternating order.
 
@@ -113,6 +113,15 @@ within each mode hashes were identical across all three children:
 
 - legacy: `176520b95089b1bcbd49bc66220d473938ce3203fe798c79a0804f7d8e691bc2`
 - stereo: `92a4b9ba27e4a38ea06436f98c36e96de2332646029407ed46dc3f1b5906a25e`
+
+MP8b re-ran the paired harness after reconciling the documented width with the
+fixture's actual `width=0.75`. The rebuilt harness SHA-256 was
+`040d0afc589c694f8e7fc94abfa6db7bff79c02dbec21b83148424ca1a5b53be`; all
+three child outputs per mode retained the same Q4.28 hashes above. The new
+per-child render medians were 36.389 ms (35.877–36.573) for legacy and 25.580
+ms (25.458–26.004) for shared stereo. Peak RSS ranges were 13,868–14,060 KiB
+and 13,068–13,984 KiB respectively and overlap. See the benchmark README for
+per-process wall, CPU, RSS values and conditions.
 
 ## Verification
 

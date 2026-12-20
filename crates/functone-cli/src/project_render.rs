@@ -5,7 +5,7 @@ use functone_core::{
 use functone_dsp::{
     AudioGraph, AudioOp, BiquadKind, BiquadSpec, CompressorSpec, ControlSignal, DelaySpec,
     FdnReverbSpec, Formant, FormantKeyframe, FormantSynthSpec, GraphError, HarmonicStackSpec, Knee,
-    LimiterSpec, OscillatorSpec, OscillatorWaveform, ReverbSpec, SineSpec,
+    LimiterSpec, OscillatorSpec, OscillatorWaveform, ReverbSpec, SineSpec, StereoFdnReverbSpec,
     oscillator_duty_threshold, oscillator_phase_increment,
     presets::{
         ALL_EFFECT_PRESETS, ALL_SOURCE_PRESETS,
@@ -1309,6 +1309,31 @@ pub(crate) fn lower_primitive_for_preflight_with_limits(
     lower_primitive_mode(node, rate, true, limits)
 }
 
+pub(crate) fn check_stereo_fdn_internal_buffers(
+    spec: StereoFdnReverbSpec,
+    input_frames: u64,
+    limits: &ResourceLimits,
+) -> Result<(), String> {
+    let input_frames = usize::try_from(input_frames)
+        .map_err(|_| "Stereo FDN input frame count exceeds platform usize".to_owned())?;
+    let plan = functone_dsp::stereo_fdn_reverb_buffer_plan(spec, input_frames)
+        .map_err(|error| format!("Stereo FDN Reverb parameters are invalid: {error}"))?;
+    if plan.internal_f64_frames > limits.intermediate_channel_frames {
+        return Err(format!(
+            "Resource limit exceeded: stereo_fdn_internal_f64_frames requires {} f64 elements (limit {})",
+            plan.internal_f64_frames, limits.intermediate_channel_frames
+        ));
+    }
+    let bytes = usize::try_from(plan.internal_f64_frames)
+        .ok()
+        .and_then(|elements| elements.checked_mul(std::mem::size_of::<f64>()))
+        .ok_or_else(|| "Stereo FDN internal buffer byte size exceeds platform usize".to_owned())?;
+    if bytes > isize::MAX as usize {
+        return Err("Stereo FDN internal buffer exceeds platform allocation capacity".into());
+    }
+    Ok(())
+}
+
 pub(crate) fn lower_primitive_with_limits(
     node: &PrimitiveNodeDefinition,
     rate: SampleRate,
@@ -1813,6 +1838,26 @@ fn lower_primitive_mode(
                 one_audio_input(node, "FDN Reverb")?,
             ))
         }
+        "stereo_fdn_reverb" => {
+            let spec = StereoFdnReverbSpec {
+                decay_seconds: f64_parameter(node, "decay_seconds")?
+                    .ok_or("Stereo FDN Reverb requires `decay_seconds`")?,
+                damping: f64_parameter(node, "damping")?
+                    .ok_or("Stereo FDN Reverb requires `damping`")?,
+                size: f64_parameter(node, "size")?.ok_or("Stereo FDN Reverb requires `size`")?,
+                mix: f64_parameter(node, "mix")?.ok_or("Stereo FDN Reverb requires `mix`")?,
+                width: f64_parameter(node, "width")?.ok_or("Stereo FDN Reverb requires `width`")?,
+                predelay_seconds: f64_parameter(node, "predelay_seconds")?
+                    .ok_or("Stereo FDN Reverb requires `predelay_seconds`")?,
+                sample_rate: rate,
+            };
+            functone_dsp::stereo_fdn_reverb_buffer_plan(spec, 0)
+                .map_err(|error| format!("Stereo FDN Reverb parameters are invalid: {error}"))?;
+            Ok((
+                AudioOp::StereoFdnReverb(spec),
+                one_audio_input(node, "Stereo FDN Reverb")?,
+            ))
+        }
         "audio_pad" => {
             let tail_frames = frame_count_parameter(node, "tail_frames")?
                 .ok_or("Audio Pad requires `tail_frames`")?;
@@ -2029,6 +2074,7 @@ fn validate_node_output(
             | "delay"
             | "reverb"
             | "fdn_reverb"
+            | "stereo_fdn_reverb"
             | "audio_pad"
     ) {
         return Err(format!(
@@ -2370,6 +2416,23 @@ fn resolve_dimensions(
                         ));
                     }
                     dimensions[&audio_reference(&node.inputs[0])?.node]
+                }
+                AudioOp::StereoFdnReverb(spec) => {
+                    if node.inputs.len() != 1 {
+                        return Err(format!(
+                            "Stereo FDN Reverb `{}` requires one input",
+                            node.project_id
+                        ));
+                    }
+                    let (frames, channels) = dimensions[&audio_reference(&node.inputs[0])?.node];
+                    if !(1..=2).contains(&channels) {
+                        return Err(format!(
+                            "Stereo FDN Reverb `{}` accepts Mono or Stereo input",
+                            node.project_id
+                        ));
+                    }
+                    check_stereo_fdn_internal_buffers(*spec, frames, limits)?;
+                    (frames, 2)
                 }
                 AudioOp::AudioPad { tail_frames } => {
                     if node.inputs.len() != 1 {
@@ -2728,6 +2791,31 @@ mod tests {
     use functone_dsp::{formant_synth, presets::sources};
     use functone_project::FiniteF64;
     use std::io::Cursor;
+
+    #[test]
+    fn stereo_fdn_auxiliary_buffers_are_checked_without_counting_pcm_output() {
+        let spec = StereoFdnReverbSpec {
+            decay_seconds: 1.8,
+            damping: 0.45,
+            size: 0.7,
+            mix: 0.38,
+            width: 0.8,
+            predelay_seconds: 0.018,
+            sample_rate: SampleRate::new(48_000).unwrap(),
+        };
+        let plan = functone_dsp::stereo_fdn_reverb_buffer_plan(spec, 72_000).unwrap();
+        assert!(plan.internal_f64_frames > 1);
+        let mut limits = ResourceLimits::standard();
+        limits.intermediate_channel_frames = plan.internal_f64_frames - 1;
+        let error = check_stereo_fdn_internal_buffers(spec, 72_000, &limits).unwrap_err();
+        assert!(error.contains("stereo_fdn_internal_f64_frames"));
+        assert!(error.contains(&plan.internal_f64_frames.to_string()));
+        assert!(error.contains(&limits.intermediate_channel_frames.to_string()));
+
+        let dry = StereoFdnReverbSpec { mix: 0.0, ..spec };
+        assert!(check_stereo_fdn_internal_buffers(dry, 72_000, &limits).is_ok());
+        assert!(check_stereo_fdn_internal_buffers(spec, 0, &limits).is_ok());
+    }
 
     #[test]
     fn selected_root_preflight_reports_first_crossing_in_request_order() {

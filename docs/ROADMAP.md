@@ -159,7 +159,7 @@ advance H.3g.8b.2 Step 3 (not started), F-H3G8A-01 (Open), H.3g, H.3, or M5.1
 | MP7e.4 | MIDI Integration Review and MP7 Finalization | S–M | Complete |
 | MP7 | Per-note Musical Expression and MIDI Interchange | — | Complete |
 | MP8a | Stereo FDN Reverb DSP | M | Complete |
-| MP8b | Stereo FDN Early CLI / Graph / Resource Integration | M | Not started |
+| MP8b | Stereo FDN Early CLI / Graph / Resource Integration | M | Complete |
 | MP8c | Stereo Early Reflections | M | Not started |
 | MP8d | Stereo Reverb Presets and Integration Review | S–M | Not started |
 
@@ -350,7 +350,12 @@ It accepts Mono or Stereo and emits Stereo without extending the input frame
 count. The existing `fdn_reverb()` implementation and its output remain
 unchanged. MP8a does not register a Project Operation or alter Runtime,
 Preflight, Resource Profiles, or Presets. See the [MP8a completion
-record](MP8A_COMPLETION.md). MP8b integrates the Operation and Resource plan;
+record](MP8A_COMPLETION.md). MP8b adds `stereo_fdn_reverb` to Runtime Graph,
+the Early CLI Project subset, Preflight dimensions, finite auxiliary-buffer
+checks, and Operation Discovery. It always plans two output channels, keeps
+input extent and start frame, and requires explicit `audio_pad` before the
+effect for a longer tail. It is distinct from `fdn_reverb`; no preset or early
+reflection stage is included. See the [MP8b completion record](MP8B_COMPLETION.md).
 MP8c considers Stereo early reflections; MP8d handles presets and an
 integration review.
 

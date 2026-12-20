@@ -1634,6 +1634,19 @@ and channel extent. No automatic gain compensation or normalization is
 applied; use an explicit `gain` Operation if needed. Existing effect preset
 IDs, defaults, and behavior are unchanged.
 
+MP8b adds the separate `stereo_fdn_reverb` Operation. It accepts one Mono or
+Stereo input and always outputs Stereo while preserving the input start frame
+and frame count. Its six required finite `f64` parameters are `decay_seconds`
+(positive; derived feedback must remain below 1), `damping` `[0,1)`, `size`
+`[0,1]`, `mix` `[0,1]`, `width` `[0,1]`, and `predelay_seconds` `[0,0.25]`.
+Predelay affects only the Wet input; Width affects only Wet Side. It has no
+automatic tail extension: place `audio_pad` before it. The small runnable
+[`stereo_fdn_reverb_project.json`](../examples/early_cli/stereo_fdn_reverb_project.json)
+shows Mono-to-Stereo conversion and an explicit 24,000-frame tail window.
+`functone operations info stereo_fdn_reverb --json` exposes its descriptor.
+The MP8a standalone specification is summarized in
+[`MP8A_COMPLETION.md`](MP8A_COMPLETION.md); no preset is provided until MP8d.
+
 `audio_pad.tail_frames` is a required nonnegative decimal frame-count string.
 It appends exactly that many digital-zero frames to every planar channel while
 preserving the input audio. Connect the pad before an effect when that effect

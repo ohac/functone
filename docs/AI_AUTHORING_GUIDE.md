@@ -251,6 +251,14 @@ the final frames at several documented thresholds, inspect the signal before
 and after effects, and listen where possible. A silent tail can be intentional;
 do not treat it as an error by default.
 
+For a shared-network stereo field, `stereo_fdn_reverb` accepts Mono or Stereo
+and always returns Stereo. Its Wet Side width control does not alter Dry
+positioning, and its predelay delays only the Wet input. It is a distinct
+operation from the existing per-channel `fdn_reverb`. Use the
+[`Stereo FDN example`](../examples/early_cli/stereo_fdn_reverb_project.json)
+to inspect explicit padding before the effect; `audio_pad` controls how long
+the effect can process, but does not guarantee silence by the end.
+
 ## 7. Resource profiles and safe recovery
 
 `standard` is the default; `large` admits larger bounded workloads. Native

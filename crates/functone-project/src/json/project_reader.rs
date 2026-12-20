@@ -3421,6 +3421,10 @@ fn validate_voice_node_parameters(
             ("gm_percussion", "note_number") => Some(ParameterType::U32),
             ("gm_percussion", "velocity") => Some(ParameterType::F64),
             ("gm_percussion", "frames") => Some(ParameterType::FrameCount),
+            (
+                "stereo_fdn_reverb",
+                "decay_seconds" | "damping" | "size" | "mix" | "width" | "predelay_seconds",
+            ) => Some(ParameterType::F64),
             ("effect_preset", "preset_id") => Some(ParameterType::String),
             ("mix_matrix", "matrix") => None,
             _ => {
@@ -3729,6 +3733,7 @@ fn read_early_node(
             | "delay"
             | "reverb"
             | "fdn_reverb"
+            | "stereo_fdn_reverb"
             | "audio_pad"
     ) {
         let message = format!("{path}.op: unsupported Operation `{operation}`");
@@ -3860,6 +3865,18 @@ fn read_early_node(
         }
         "fdn_reverb" => {
             for name in ["decay_seconds", "damping", "size", "mix"] {
+                require_parameter(&node, name, path)?;
+            }
+        }
+        "stereo_fdn_reverb" => {
+            for name in [
+                "decay_seconds",
+                "damping",
+                "size",
+                "mix",
+                "width",
+                "predelay_seconds",
+            ] {
                 require_parameter(&node, name, path)?;
             }
         }
@@ -4010,6 +4027,10 @@ fn read_early_parameter(
         "delay" => matches!(parameter, "delay_seconds" | "feedback" | "mix"),
         "reverb" => matches!(parameter, "room_size" | "damping" | "mix"),
         "fdn_reverb" => matches!(parameter, "decay_seconds" | "damping" | "size" | "mix"),
+        "stereo_fdn_reverb" => matches!(
+            parameter,
+            "decay_seconds" | "damping" | "size" | "mix" | "width" | "predelay_seconds"
+        ),
         "audio_pad" => parameter == "tail_frames",
         _ => false,
     };
@@ -4052,6 +4073,7 @@ fn read_early_parameter(
                     | "delay"
                     | "reverb"
                     | "fdn_reverb"
+                    | "stereo_fdn_reverb"
                     | "audio_pad"
             )
         {
@@ -4100,6 +4122,7 @@ fn read_early_parameter(
                     | "delay"
                     | "reverb"
                     | "fdn_reverb"
+                    | "stereo_fdn_reverb"
                     | "audio_pad"
             )
         {

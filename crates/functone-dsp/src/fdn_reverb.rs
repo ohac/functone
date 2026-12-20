@@ -259,7 +259,8 @@ pub fn fdn_reverb(input: &AudioBuffer, spec: FdnReverbSpec) -> Result<AudioBuffe
 
 /// Parameters for a shared-network stereo 8-line Hadamard FDN reverb.
 ///
-/// The network is driven in orthonormal Mid/Side coordinates and always
+/// The input transform is `Mid=(L+R)/2`, `Side=(L-R)/2`; the subsequent
+/// Hadamard injection/output vectors are orthonormal. The operation always
 /// returns stereo audio. `predelay_seconds` delays only the signal injected
 /// into the network; the dry path remains at its original frame positions.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -279,6 +280,15 @@ pub struct StereoFdnReverbSpec {
     pub predelay_seconds: f64,
     /// Sample rate used for delay scaling, T60, and predelay conversion.
     pub sample_rate: SampleRate,
+}
+
+/// Internal f64 buffer dimensions for a Stereo FDN render. These values are
+/// not PCM channel-frames and do not include the output buffer.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct StereoFdnReverbBufferPlan {
+    pub delay_line_frames: [usize; NUM_LINES],
+    pub predelay_frames: usize,
+    pub internal_f64_frames: u64,
 }
 
 /// Errors returned by [`stereo_fdn_reverb`].
@@ -325,7 +335,7 @@ const MS_OUTPUT_SIDE: [f64; NUM_LINES] = [1.0, -1.0, -1.0, 1.0, 1.0, -1.0, -1.0,
 
 /// Applies one 8-line Hadamard FDN to mono or stereo input in Mid/Side space.
 ///
-/// The Mid and Side injection vectors are distinct normalized Hadamard rows 0
+/// The `1/2` Mid/Side transform is followed by distinct normalized Hadamard rows 0
 /// and 1. Wet Mid and Side are decoded using rows 2 and 3 respectively. Every
 /// vector has coefficient magnitude `1/sqrt(8)`. The input transform is
 /// `Mid=(L+R)/2`, `Side=(L-R)/2`; mono uses its sample as Mid and zero as Side.
@@ -337,30 +347,12 @@ pub fn stereo_fdn_reverb(
     input: &AudioBuffer,
     spec: StereoFdnReverbSpec,
 ) -> Result<AudioBuffer, StereoFdnReverbError> {
-    if !spec.decay_seconds.is_finite() || spec.decay_seconds <= 0.0 {
-        return Err(StereoFdnReverbError::InvalidDecay);
-    }
-    if !spec.damping.is_finite() || !(0.0..1.0).contains(&spec.damping) {
-        return Err(StereoFdnReverbError::InvalidDamping);
-    }
-    if !spec.size.is_finite() || !(0.0..=1.0).contains(&spec.size) {
-        return Err(StereoFdnReverbError::InvalidSize);
-    }
-    if !spec.mix.is_finite() || !(0.0..=1.0).contains(&spec.mix) {
-        return Err(StereoFdnReverbError::InvalidMix);
-    }
-    if !spec.width.is_finite() || !(0.0..=1.0).contains(&spec.width) {
-        return Err(StereoFdnReverbError::InvalidWidth);
-    }
-    if !spec.predelay_seconds.is_finite() || !(0.0..=0.25).contains(&spec.predelay_seconds) {
-        return Err(StereoFdnReverbError::InvalidPredelay);
-    }
-
     let channels = input.channel_count();
     if !(1..=2).contains(&channels) {
         return Err(StereoFdnReverbError::UnsupportedChannelCount);
     }
     let frames = input.frame_count();
+    let buffer_plan = stereo_fdn_reverb_buffer_plan(spec, frames)?;
     if spec.mix == 0.0 {
         let mut output = Vec::new();
         output
@@ -396,29 +388,12 @@ pub fn stereo_fdn_reverb(
     }
 
     let rate = f64::from(spec.sample_rate.get());
-    let predelay_frames_f64 = (spec.predelay_seconds * rate).round_ties_even();
-    let max_predelay_frames = (rate * 0.25).round_ties_even();
-    if !predelay_frames_f64.is_finite()
-        || predelay_frames_f64 < 0.0
-        || predelay_frames_f64 > max_predelay_frames
-        || predelay_frames_f64 > usize::MAX as f64
-    {
-        return Err(StereoFdnReverbError::InvalidPredelay);
-    }
-    let predelay_frames = predelay_frames_f64 as usize;
-
-    let size_scale = SIZE_SCALE_MIN + SIZE_SCALE_SPAN * spec.size;
-    let rate_scale = rate / REFERENCE_SAMPLE_RATE;
+    let predelay_frames = buffer_plan.predelay_frames;
     let mut lines = Vec::new();
     lines
         .try_reserve_exact(NUM_LINES)
         .map_err(|_| StereoFdnReverbError::Allocation)?;
-    for &base_len in &BASE_DELAYS_48000 {
-        let scaled = (base_len as f64 * rate_scale * size_scale).round();
-        if !scaled.is_finite() || scaled > usize::MAX as f64 {
-            return Err(StereoFdnReverbError::Allocation);
-        }
-        let delay_frames = (scaled as usize).max(1);
+    for &delay_frames in &buffer_plan.delay_line_frames {
         let delay_seconds = delay_frames as f64 / rate;
         let gain = 10.0_f64.powf(-3.0 * delay_seconds / spec.decay_seconds);
         if !gain.is_finite() {
@@ -535,6 +510,85 @@ pub fn stereo_fdn_reverb(
 
     AudioBuffer::from_channels(vec![out_left, out_right])
         .map_err(|_| StereoFdnReverbError::Allocation)
+}
+
+/// Validates a Stereo FDN specification and computes exact internal buffer
+/// dimensions using the same conversions and feedback-stability check as the
+/// renderer. `internal_f64_frames` is a count of f64 elements, not PCM
+/// channel-frames or bytes. It excludes the output planes.
+pub fn stereo_fdn_reverb_buffer_plan(
+    spec: StereoFdnReverbSpec,
+    input_frames: usize,
+) -> Result<StereoFdnReverbBufferPlan, StereoFdnReverbError> {
+    if !spec.decay_seconds.is_finite() || spec.decay_seconds <= 0.0 {
+        return Err(StereoFdnReverbError::InvalidDecay);
+    }
+    if !spec.damping.is_finite() || !(0.0..1.0).contains(&spec.damping) {
+        return Err(StereoFdnReverbError::InvalidDamping);
+    }
+    if !spec.size.is_finite() || !(0.0..=1.0).contains(&spec.size) {
+        return Err(StereoFdnReverbError::InvalidSize);
+    }
+    if !spec.mix.is_finite() || !(0.0..=1.0).contains(&spec.mix) {
+        return Err(StereoFdnReverbError::InvalidMix);
+    }
+    if !spec.width.is_finite() || !(0.0..=1.0).contains(&spec.width) {
+        return Err(StereoFdnReverbError::InvalidWidth);
+    }
+    if !spec.predelay_seconds.is_finite() || !(0.0..=0.25).contains(&spec.predelay_seconds) {
+        return Err(StereoFdnReverbError::InvalidPredelay);
+    }
+
+    let mut plan = StereoFdnReverbBufferPlan {
+        delay_line_frames: [0; NUM_LINES],
+        predelay_frames: 0,
+        internal_f64_frames: 0,
+    };
+    if spec.mix == 0.0 || input_frames == 0 {
+        return Ok(plan);
+    }
+
+    let rate = f64::from(spec.sample_rate.get());
+    let predelay_frames = (spec.predelay_seconds * rate).round_ties_even();
+    let maximum = (rate * 0.25).round_ties_even();
+    if !predelay_frames.is_finite()
+        || predelay_frames < 0.0
+        || predelay_frames > maximum
+        || predelay_frames > usize::MAX as f64
+    {
+        return Err(StereoFdnReverbError::InvalidPredelay);
+    }
+    plan.predelay_frames = predelay_frames as usize;
+    let size_scale = SIZE_SCALE_MIN + SIZE_SCALE_SPAN * spec.size;
+    let rate_scale = rate / REFERENCE_SAMPLE_RATE;
+    let mut count = 0_u64;
+    for (index, &base_len) in BASE_DELAYS_48000.iter().enumerate() {
+        let scaled = (base_len as f64 * rate_scale * size_scale).round();
+        if !scaled.is_finite() || scaled > usize::MAX as f64 {
+            return Err(StereoFdnReverbError::Allocation);
+        }
+        let delay_frames = (scaled as usize).max(1);
+        let delay_seconds = delay_frames as f64 / rate;
+        let gain = 10.0_f64.powf(-3.0 * delay_seconds / spec.decay_seconds);
+        if !gain.is_finite() {
+            return Err(StereoFdnReverbError::NonFinite);
+        }
+        if !(0.0..1.0).contains(&gain) {
+            return Err(StereoFdnReverbError::UnstableFeedback);
+        }
+        plan.delay_line_frames[index] = delay_frames;
+        count = count
+            .checked_add(u64::try_from(delay_frames).map_err(|_| StereoFdnReverbError::Allocation)?)
+            .ok_or(StereoFdnReverbError::Allocation)?;
+    }
+    let predelay_count = u64::try_from(plan.predelay_frames)
+        .map_err(|_| StereoFdnReverbError::Allocation)?
+        .checked_mul(2)
+        .ok_or(StereoFdnReverbError::Allocation)?;
+    plan.internal_f64_frames = count
+        .checked_add(predelay_count)
+        .ok_or(StereoFdnReverbError::Allocation)?;
+    Ok(plan)
 }
 
 #[cfg(test)]
@@ -935,6 +989,129 @@ mod tests {
             .unwrap();
         bad_graph.connect(1, 0, 2, 0).unwrap();
         assert_eq!(bad_graph.render((2, 0)), Err(GraphError::RenderFailure));
+    }
+
+    #[test]
+    fn stereo_graph_node_preserves_extent_is_pure_and_keys_all_parameters() {
+        let rate = sample_rate();
+        let spec = StereoFdnReverbSpec {
+            decay_seconds: 1.8,
+            damping: 0.45,
+            size: 0.7,
+            mix: 0.38,
+            width: 0.8,
+            predelay_seconds: 0.018,
+            sample_rate: rate,
+        };
+        let source_audio = AudioBuffer::from_channels(vec![
+            impulse(4_096).channel(0).unwrap().to_vec(),
+            vec![Sample::SILENCE; 4_096],
+        ])
+        .unwrap();
+        let source = Arc::new(PositionedAudio::new(FramePosition::new(-72), source_audio).unwrap());
+        let make_graph = |spec| {
+            let mut graph = AudioGraph::default();
+            graph
+                .add_node(1, AudioOp::Source(source.clone()), 0, 1)
+                .unwrap();
+            graph
+                .add_node(2, AudioOp::StereoFdnReverb(spec), 1, 1)
+                .unwrap();
+            graph.connect(1, 0, 2, 0).unwrap();
+            graph
+        };
+        let mut graph = make_graph(spec);
+        assert_eq!(
+            graph.add_node(3, AudioOp::StereoFdnReverb(spec), 0, 1),
+            Err(GraphError::InvalidPort)
+        );
+        assert_eq!(
+            graph.add_node(3, AudioOp::StereoFdnReverb(spec), 2, 1),
+            Err(GraphError::InvalidPort)
+        );
+        assert_eq!(
+            graph.intrinsic_reproducibility(2),
+            Ok(Reproducibility::Pure)
+        );
+        assert_eq!(
+            graph.effective_reproducibility((2, 0)),
+            Ok(Reproducibility::Pure)
+        );
+        let output = graph.render((2, 0)).unwrap();
+        assert_eq!(output.start(), FramePosition::new(-72));
+        assert_eq!(output.buffer().channel_count(), 2);
+        assert_eq!(output.buffer().frame_count(), 4_096);
+        assert_eq!(
+            output.buffer(),
+            &stereo_fdn_reverb(source.buffer(), spec).unwrap()
+        );
+
+        let mono_source = Arc::new(
+            PositionedAudio::new(
+                FramePosition::new(9),
+                AudioBuffer::from_channels(vec![impulse(256).channel(0).unwrap().to_vec()])
+                    .unwrap(),
+            )
+            .unwrap(),
+        );
+        let mut mono_graph = AudioGraph::default();
+        mono_graph
+            .add_node(10, AudioOp::Source(mono_source.clone()), 0, 1)
+            .unwrap();
+        let dry_spec = StereoFdnReverbSpec { mix: 0.0, ..spec };
+        mono_graph
+            .add_node(11, AudioOp::StereoFdnReverb(dry_spec), 1, 1)
+            .unwrap();
+        mono_graph.connect(10, 0, 11, 0).unwrap();
+        let mono_output = mono_graph.render((11, 0)).unwrap();
+        assert_eq!(mono_output.start(), FramePosition::new(9));
+        assert_eq!(mono_output.buffer().frame_count(), 256);
+        assert_eq!(mono_output.buffer().channel_count(), 2);
+        assert_eq!(
+            mono_output.buffer().channel(0),
+            mono_output.buffer().channel(1)
+        );
+        assert_eq!(
+            mono_output.buffer().channel(0),
+            mono_source.buffer().channel(0)
+        );
+
+        let mut cache = MemoryRenderCache::default();
+        let cached = graph
+            .render_cached((2, 0), rate, "stereo-fdn-v1", &mut cache)
+            .unwrap();
+        assert_eq!(*cached, *output);
+        let variants = vec![
+            StereoFdnReverbSpec {
+                decay_seconds: 2.1,
+                ..spec
+            },
+            StereoFdnReverbSpec {
+                damping: 0.6,
+                ..spec
+            },
+            StereoFdnReverbSpec { size: 0.9, ..spec },
+            StereoFdnReverbSpec { mix: 0.7, ..spec },
+            StereoFdnReverbSpec { width: 0.2, ..spec },
+            StereoFdnReverbSpec {
+                predelay_seconds: 0.006,
+                ..spec
+            },
+            StereoFdnReverbSpec {
+                sample_rate: SampleRate::new(44_100).unwrap(),
+                ..spec
+            },
+        ];
+        for variant in variants {
+            let graph = make_graph(variant);
+            let rendered = graph
+                .render_cached((2, 0), rate, "stereo-fdn-v1", &mut cache)
+                .unwrap();
+            assert_ne!(
+                *rendered, *cached,
+                "variant {variant:?} was cache-conflated"
+            );
+        }
     }
 
     fn stereo_spec(rate: SampleRate) -> StereoFdnReverbSpec {

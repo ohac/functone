@@ -72,6 +72,8 @@ const MP2A_EFFECTS_FIXTURE: &str =
     include_str!("../../../examples/early_cli/mp2a_effects_project.json");
 const MP2B_EFFECTS_FIXTURE: &str =
     include_str!("../../../examples/early_cli/mp2b_delay_reverb_project.json");
+const STEREO_FDN_REVERB_FIXTURE: &str =
+    include_str!("../../../examples/early_cli/stereo_fdn_reverb_project.json");
 const MP2C_CHIPTUNE_FIXTURE: &str =
     include_str!("../../../examples/early_cli/mp2c_basic_oscillator_chiptune.json");
 const MP2D_ONE_SHOT_FIXTURE: &str =
@@ -1852,6 +1854,264 @@ fn public_gm_percussion_envelope_example_validates_and_renders_repeatably() {
     let _ = fs::remove_file(project);
     let _ = fs::remove_file(output);
     let _ = fs::remove_file(repeated);
+}
+
+#[test]
+fn stereo_fdn_reverb_project_preflights_and_renders_stereo_with_explicit_tail() {
+    let (project, output) = paths();
+    let repeated = output.with_extension("repeat.wav");
+    let exact = output.with_extension("exact.wav");
+    fs::write(&project, STEREO_FDN_REVERB_FIXTURE).unwrap();
+
+    let validation = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args(["project", "validate", project.to_str().unwrap(), "--json"])
+        .output()
+        .unwrap();
+    assert!(
+        validation.status.success(),
+        "{}",
+        String::from_utf8_lossy(&validation.stdout)
+    );
+    let report = String::from_utf8(validation.stdout).unwrap();
+    assert!(report.contains("\"output_channels\":2"), "{report}");
+    assert!(report.contains("\"output_frames\":72000"), "{report}");
+    assert!(report.contains("\"audio_rendered\":false"), "{report}");
+
+    let first = run(&project, &output);
+    assert!(
+        first.status.success(),
+        "{}",
+        String::from_utf8_lossy(&first.stderr)
+    );
+    let second = run(&project, &repeated);
+    assert!(
+        second.status.success(),
+        "{}",
+        String::from_utf8_lossy(&second.stderr)
+    );
+    let bytes = fs::read(&output).unwrap();
+    assert_eq!(bytes, fs::read(&repeated).unwrap());
+    let (audio, _, format) = decode_wav(&bytes).unwrap();
+    assert_eq!(format, PcmFormat::Pcm24);
+    assert_eq!(audio.channel_count(), 2);
+    assert_eq!(audio.frame_count(), 72_000);
+    assert!(
+        audio
+            .channel(1)
+            .unwrap()
+            .iter()
+            .any(|sample| *sample != Sample::SILENCE)
+    );
+
+    let range = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args([
+            "render",
+            project.to_str().unwrap(),
+            "--graph",
+            "main",
+            "--node",
+            "room",
+            "--port",
+            "audio",
+            "--range",
+            "48000f:72000f",
+            "-o",
+            exact.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        range.status.success(),
+        "{}",
+        String::from_utf8_lossy(&range.stderr)
+    );
+    let (exact_audio, _, _) = decode_wav(&fs::read(&exact).unwrap()).unwrap();
+    assert_eq!(exact_audio.frame_count(), 24_000);
+    for channel in 0..2 {
+        assert_eq!(
+            exact_audio.channel(channel).unwrap(),
+            &audio.channel(channel).unwrap()[48_000..72_000]
+        );
+    }
+
+    let analysis = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args(["analyze", output.to_str().unwrap(), "--json"])
+        .output()
+        .unwrap();
+    assert!(
+        analysis.status.success(),
+        "{}",
+        String::from_utf8_lossy(&analysis.stderr)
+    );
+    assert!(String::from_utf8_lossy(&analysis.stdout).contains("\"channel_count\":2"));
+
+    for path in [project, output, repeated, exact] {
+        let _ = fs::remove_file(path);
+    }
+}
+
+#[test]
+fn stereo_fdn_reverb_rejects_missing_invalid_and_unknown_parameters_before_render() {
+    let invalid_projects = [
+        STEREO_FDN_REVERB_FIXTURE.replace(
+            "\"value\": 0.45",
+            "\"value\": 1.0",
+        ),
+        STEREO_FDN_REVERB_FIXTURE.replace(
+            "            \"width\": { \"kind\": \"literal\", \"value\": 0.8 },\n",
+            "",
+        ),
+        STEREO_FDN_REVERB_FIXTURE.replace(
+            "            \"width\": { \"kind\": \"literal\", \"value\": 0.8 },",
+            "            \"width\": { \"kind\": \"literal\", \"value\": 0.8 },\n            \"unknown\": { \"kind\": \"literal\", \"value\": 1.0 },",
+        ),
+        STEREO_FDN_REVERB_FIXTURE.replace(
+            "\"node\": \"tail_pad\"",
+            "\"node\": \"missing_node\"",
+        ),
+    ];
+
+    for (index, contents) in invalid_projects.iter().enumerate() {
+        let (project, output) = paths();
+        fs::write(&project, contents).unwrap();
+        let validation = Command::new(env!("CARGO_BIN_EXE_functone"))
+            .args(["project", "validate", project.to_str().unwrap(), "--json"])
+            .output()
+            .unwrap();
+        assert!(
+            !validation.status.success(),
+            "invalid Stereo FDN case {index} unexpectedly validated"
+        );
+        assert!(
+            !output.exists(),
+            "validation created an audio output for case {index}"
+        );
+        let _ = fs::remove_file(project);
+    }
+}
+
+#[test]
+fn stereo_fdn_reverb_is_allowed_after_a_pitch_curve_voice_source() {
+    let mut fixture = SINE_PITCH_CURVE_EXAMPLE.replace(
+        "\"output_channels\": { \"kind\": \"literal\", \"value\": 1 },",
+        "\"output_channels\": { \"kind\": \"literal\", \"value\": 2 },",
+    );
+    let graph_close = fixture
+        .rfind("      },\n      \"outputs\": {")
+        .expect("sine Voice Graph node map and outputs");
+    fixture.insert_str(
+        graph_close,
+        concat!(
+            ",\n        \"room\": {\n",
+            "          \"kind\": \"primitive\",\n",
+            "          \"op\": \"stereo_fdn_reverb\",\n",
+            "          \"parameters\": {\n",
+            "            \"decay_seconds\": { \"kind\": \"literal\", \"value\": 1.5 },\n",
+            "            \"damping\": { \"kind\": \"literal\", \"value\": 0.4 },\n",
+            "            \"size\": { \"kind\": \"literal\", \"value\": 0.7 },\n",
+            "            \"mix\": { \"kind\": \"literal\", \"value\": 0.3 },\n",
+            "            \"width\": { \"kind\": \"literal\", \"value\": 0.8 },\n",
+            "            \"predelay_seconds\": { \"kind\": \"literal\", \"value\": 0.01 }\n",
+            "          },\n",
+            "          \"inputs\": { \"audio\": { \"kind\": \"node_output\", \"node\": \"tone\", \"port\": \"audio\" } }\n",
+            "        }\n"
+        ),
+    );
+    let outputs = fixture.rfind("\"outputs\": {").unwrap();
+    let output_source = fixture[outputs..]
+        .find("\"node\": \"tone\"")
+        .map(|offset| outputs + offset)
+        .expect("sine Voice Graph Output source");
+    fixture.replace_range(
+        output_source..output_source + "\"node\": \"tone\"".len(),
+        "\"node\": \"room\"",
+    );
+
+    let (project, output) = paths();
+    fs::write(&project, fixture).unwrap();
+    let validation = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args(["project", "validate", project.to_str().unwrap(), "--json"])
+        .output()
+        .unwrap();
+    assert!(
+        validation.status.success(),
+        "{}",
+        String::from_utf8_lossy(&validation.stdout)
+    );
+    let rendered = run(&project, &output);
+    assert!(
+        rendered.status.success(),
+        "{}",
+        String::from_utf8_lossy(&rendered.stderr)
+    );
+    let (audio, _, _) = decode_wav(&fs::read(&output).unwrap()).unwrap();
+    assert_eq!(audio.channel_count(), 2);
+    assert!(audio.frame_count() > 0);
+    fs::remove_file(project).unwrap();
+    fs::remove_file(output).unwrap();
+}
+
+#[test]
+fn stereo_fdn_reverb_preflights_after_a_composed_sequence_graph() {
+    let mut fixture = MULTI_PART_FIXTURE.to_owned();
+    let output = fixture
+        .find("\"outputs\": { \"audio\": { \"type\": { \"kind\": \"audio\" }, \"source\": { \"kind\": \"node_output\", \"node\": \"stereo\"")
+        .expect("main composed graph output");
+    let graph_close = fixture[..output]
+        .rfind("      },\n")
+        .expect("composed graph node map and outputs");
+    fixture.insert_str(
+        graph_close,
+        concat!(
+            ",\n        \"room\": {\n",
+            "          \"kind\": \"primitive\",\n",
+            "          \"op\": \"stereo_fdn_reverb\",\n",
+            "          \"parameters\": {\n",
+            "            \"decay_seconds\": { \"kind\": \"literal\", \"value\": 1.5 },\n",
+            "            \"damping\": { \"kind\": \"literal\", \"value\": 0.4 },\n",
+            "            \"size\": { \"kind\": \"literal\", \"value\": 0.7 },\n",
+            "            \"mix\": { \"kind\": \"literal\", \"value\": 0.3 },\n",
+            "            \"width\": { \"kind\": \"literal\", \"value\": 0.8 },\n",
+            "            \"predelay_seconds\": { \"kind\": \"literal\", \"value\": 0.01 }\n",
+            "          },\n",
+            "          \"inputs\": { \"audio\": { \"kind\": \"node_output\", \"node\": \"stereo\", \"port\": \"audio\" } }\n",
+            "        }\n"
+        ),
+    );
+    let main_output = fixture
+        .find("\"outputs\": { \"audio\": { \"type\": { \"kind\": \"audio\" }, \"source\": { \"kind\": \"node_output\", \"node\": \"stereo\"")
+        .unwrap();
+    let source_node = fixture[main_output..]
+        .find("\"node\": \"stereo\"")
+        .map(|offset| main_output + offset)
+        .unwrap();
+    fixture.replace_range(
+        source_node..source_node + "\"node\": \"stereo\"".len(),
+        "\"node\": \"room\"",
+    );
+
+    let (project, output) = paths();
+    fs::write(&project, fixture).unwrap();
+    let validation = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args(["project", "validate", project.to_str().unwrap(), "--json"])
+        .output()
+        .unwrap();
+    assert!(
+        validation.status.success(),
+        "{}",
+        String::from_utf8_lossy(&validation.stdout)
+    );
+    let rendered = run(&project, &output);
+    assert!(
+        rendered.status.success(),
+        "{}",
+        String::from_utf8_lossy(&rendered.stderr)
+    );
+    let (audio, _, _) = decode_wav(&fs::read(&output).unwrap()).unwrap();
+    assert_eq!(audio.channel_count(), 2);
+    assert!(audio.frame_count() > 0);
+    fs::remove_file(project).unwrap();
+    fs::remove_file(output).unwrap();
 }
 
 #[test]

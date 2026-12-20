@@ -5,7 +5,7 @@ comparison harness. It uses 48 kHz, 480,000 stereo frames, a fixed two-tone
 per-channel input, `decay_seconds=2.4`, `damping=0.42`, `size=0.67`, and
 `mix=0.35`. The `legacy` mode runs the existing FDN, which independently
 processes the two channels. The `stereo` mode runs one shared Mid/Side FDN with
-`width=1` and zero predelay. Each child warms once, drops the warm-up output,
+`width=0.75` and zero predelay. Each child warms once, drops the warm-up output,
 then measures five complete renders and reports their median and range. The
 process output includes peak, per-channel RMS, active-window L/R correlation,
 Side/Mid RMS ratio, Q4.28 output hash, and saturated sample count.
@@ -20,9 +20,9 @@ for mode in legacy stereo legacy stereo legacy stereo; do
 done
 ```
 
-The recorded run used NixOS 27.05, Linux 6.18.67, x86_64, AMD Ryzen 9 5900X,
-Rust/Cargo 1.85.1. The Release harness SHA-256 was
-`19bb8c457404b9506c1028f4f025e0b562d4dddd7d47ae3e67c931a31b0dca36`.
+The MP8b re-run used NixOS 27.05, Linux 6.18.67, x86_64, AMD Ryzen 9 5900X,
+Rust/Cargo 1.85.1. The re-built Release harness SHA-256 was
+`040d0afc589c694f8e7fc94abfa6db7bff79c02dbec21b83148424ca1a5b53be`.
 
 ## Recorded paired run
 
@@ -32,11 +32,12 @@ Wall/CPU/RSS values include input creation, warm-up, output and analysis.
 
 | Mode | Per-child render median ms (range) | Process wall s | User s | Sys s | Peak RSS KiB | Q4.28 output SHA-256 |
 |---|---:|---:|---:|---:|---:|---|
-| Legacy two independent channel FDNs | 35.692 (35.627–35.812) | 0.26, 0.26, 0.26 | 0.25, 0.25, 0.25 | 0.00, 0.01, 0.01 | 13836, 13300, 14168 | `176520b95089b1bcbd49bc66220d473938ce3203fe798c79a0804f7d8e691bc2` |
-| Shared stereo FDN | 28.099 (28.036–28.247) | 0.23, 0.22, 0.22 | 0.21, 0.21, 0.21 | 0.01, 0.00, 0.00 | 13500, 13488, 14084 | `92a4b9ba27e4a38ea06436f98c36e96de2332646029407ed46dc3f1b5906a25e` |
+| Legacy two independent channel FDNs | child medians 36.389 (35.877–36.573) | 0.26, 0.27, 0.26 | 0.25, 0.25, 0.26 | 0.01, 0.01, 0.00 | 13868–14060 (median 14004) | `176520b95089b1bcbd49bc66220d473938ce3203fe798c79a0804f7d8e691bc2` |
+| Shared stereo FDN | child medians 25.580 (25.458–26.004) | 0.21, 0.21, 0.21 | 0.20, 0.20, 0.20 | 0.00, 0.00, 0.00 | 13068–13984 (median 13900) | `92a4b9ba27e4a38ea06436f98c36e96de2332646029407ed46dc3f1b5906a25e` |
 
-The measured render time was lower for this fixture; peak-RSS ranges overlap
-and do not establish a memory reduction. The two output hashes are expected to
+The re-run kept the same Q4.28 hashes as the earlier source-level run at
+`width=0.75`. The measured render time was lower for this fixture; peak-RSS
+ranges overlap and do not establish a memory reduction. The two output hashes are expected to
 differ because the stereo network intentionally couples Mid and Side and has
 different wet decoding. Existing `fdn_reverb()` already reuses one set of eight
 line buffers sequentially between input channels, so this is not evidence of

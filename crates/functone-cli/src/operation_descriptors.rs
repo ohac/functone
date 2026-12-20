@@ -1274,6 +1274,100 @@ pub(crate) const DESCRIPTORS: &[OperationDescriptor] = &[
         r#"{"kind":"primitive","op":"fdn_reverb","parameters":{"decay_seconds":{"kind":"literal","value":1.2},"damping":{"kind":"literal","value":0.3},"size":{"kind":"literal","value":0.7},"mix":{"kind":"literal","value":0.2}},"inputs":{"audio":{"kind":"node_output","node":"mono_source","port":"audio"}}}"#
     ),
     op!(
+        "stereo_fdn_reverb",
+        "Stereo FDN Reverb",
+        "Shared-network Mid/Side stereo feedback-delay-network reverb",
+        "processing",
+        GRAPH,
+        &[
+            p!(
+                "decay_seconds",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "seconds (T60)",
+                "Finite and > 0; derived feedback must remain < 1",
+                LITERAL
+            ),
+            pr!(
+                "damping",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "normalized",
+                "0",
+                true,
+                "1",
+                false,
+                "Damping must be less than 1",
+                LITERAL
+            ),
+            pr!(
+                "size",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "normalized",
+                "0",
+                true,
+                "1",
+                true,
+                "Normalized size",
+                LITERAL
+            ),
+            pr!(
+                "mix",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "dry/wet ratio",
+                "0",
+                true,
+                "1",
+                true,
+                "Dry/wet ratio",
+                LITERAL
+            ),
+            pr!(
+                "width",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "wet Side multiplier",
+                "0",
+                true,
+                "1",
+                true,
+                "Wet-only width",
+                LITERAL
+            ),
+            pr!(
+                "predelay_seconds",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "seconds",
+                "0",
+                true,
+                "0.25",
+                true,
+                "Wet input predelay",
+                LITERAL
+            ),
+        ],
+        AUDIO_INPUT,
+        "stereo",
+        "Pure",
+        "MP8a shared 8-line Mid/Side FDN; same-environment deterministic rendering.",
+        &[
+            "Requires one Mono or Stereo Audio input and always outputs Stereo.",
+            "Preserves input start frame and frame count; Width applies only to Wet Side and Predelay delays only FDN input.",
+            "No automatic tail extension; put audio_pad before this Operation to render an explicit tail.",
+            "Distinct from fdn_reverb; no preset is provided in this stage."
+        ],
+        r#"{"kind":"primitive","op":"stereo_fdn_reverb","parameters":{"decay_seconds":{"kind":"literal","value":1.8},"damping":{"kind":"literal","value":0.45},"size":{"kind":"literal","value":0.7},"mix":{"kind":"literal","value":0.32},"width":{"kind":"literal","value":0.8},"predelay_seconds":{"kind":"literal","value":0.018}},"inputs":{"audio":{"kind":"node_output","node":"mono_source","port":"audio"}}}"#
+    ),
+    op!(
         "audio_pad",
         "Audio Pad",
         "Append exact digital-zero frames",
@@ -1466,7 +1560,7 @@ mod tests {
         ids.sort_unstable();
         ids.dedup();
         assert_eq!(ids.len(), DESCRIPTORS.len());
-        assert_eq!(DESCRIPTORS.len(), 20);
+        assert_eq!(DESCRIPTORS.len(), 21);
 
         for descriptor in DESCRIPTORS {
             assert!(

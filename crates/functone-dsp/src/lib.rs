@@ -89,8 +89,8 @@ pub use delay::{DelayError, DelaySpec, delay};
 pub use distortion::{DistortionError, DistortionSpec, distortion};
 pub use exp_chirplet::{ExpChirpletError, ExpChirpletSpec, exp_chirplet};
 pub use fdn_reverb::{
-    FdnReverbError, FdnReverbSpec, StereoFdnReverbError, StereoFdnReverbSpec, fdn_reverb,
-    stereo_fdn_reverb,
+    FdnReverbError, FdnReverbSpec, StereoFdnReverbBufferPlan, StereoFdnReverbError,
+    StereoFdnReverbSpec, fdn_reverb, stereo_fdn_reverb, stereo_fdn_reverb_buffer_plan,
 };
 pub use formant_shift::{FormantShiftError, FormantShiftSpec, formant_shift};
 pub use formant_synth::{
@@ -610,6 +610,8 @@ pub enum AudioOp {
     ModulatedDelay(ModulatedDelaySpec),
     Reverb(ReverbSpec),
     FdnReverb(FdnReverbSpec),
+    /// Shared-network stereo 8-line Hadamard FDN reverb.
+    StereoFdnReverb(StereoFdnReverbSpec),
     ReverseReverb(ReverseReverbSpec),
     ResonatorBank(ResonatorBankSpec),
     Resampler(ResamplerSpec),
@@ -1025,6 +1027,16 @@ fn op_key(op: &AudioOp, rate: SampleRate) -> (&'static str, Vec<u8>) {
             p.extend_from_slice(&spec.sample_rate.get().to_le_bytes());
             "dsp.fdn-reverb.hadamard8.v1"
         }
+        AudioOp::StereoFdnReverb(spec) => {
+            p.extend_from_slice(&spec.decay_seconds.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.damping.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.size.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.mix.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.width.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.predelay_seconds.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.sample_rate.get().to_le_bytes());
+            "dsp.stereo-fdn-reverb.hadamard8-mid-side.v1"
+        }
         AudioOp::ReverseReverb(spec) => {
             p.extend_from_slice(&spec.room_size.to_bits().to_le_bytes());
             p.extend_from_slice(&spec.damping.to_bits().to_le_bytes());
@@ -1262,6 +1274,7 @@ impl AudioGraph {
             | AudioOp::ModulatedDelay(_)
             | AudioOp::Reverb(_)
             | AudioOp::FdnReverb(_)
+            | AudioOp::StereoFdnReverb(_)
             | AudioOp::ReverseReverb(_)
             | AudioOp::ResonatorBank(_)
             | AudioOp::Resampler(_)
@@ -1329,6 +1342,7 @@ impl AudioGraph {
             | AudioOp::ModulatedDelay(_)
             | AudioOp::Reverb(_)
             | AudioOp::FdnReverb(_)
+            | AudioOp::StereoFdnReverb(_)
             | AudioOp::ReverseReverb(_)
             | AudioOp::ResonatorBank(_)
             | AudioOp::Resampler(_)
@@ -1412,6 +1426,7 @@ impl AudioGraph {
             | AudioOp::ModulatedDelay(_)
             | AudioOp::Reverb(_)
             | AudioOp::FdnReverb(_)
+            | AudioOp::StereoFdnReverb(_)
             | AudioOp::ReverseReverb(_)
             | AudioOp::ResonatorBank(_)
             | AudioOp::Resampler(_)
@@ -2104,6 +2119,13 @@ fn render_audio_node(op: &AudioOp, args: &[SignalValue]) -> Result<PositionedAud
             let input = audio_arg(args, 0)?;
             positioned(
                 fdn_reverb(input.buffer(), *spec).map_err(|_| GraphError::RenderFailure)?,
+                input.start(),
+            )
+        }
+        AudioOp::StereoFdnReverb(spec) => {
+            let input = audio_arg(args, 0)?;
+            positioned(
+                stereo_fdn_reverb(input.buffer(), *spec).map_err(|_| GraphError::RenderFailure)?,
                 input.start(),
             )
         }

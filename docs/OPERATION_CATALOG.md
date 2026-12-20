@@ -148,6 +148,7 @@ reproducibility, Render Keys, caching, or runtime port ordering.
 | `delay` | Processing | `AudioOp::Delay(DelaySpec)` | Pure |
 | `reverb` | Processing | `AudioOp::Reverb(ReverbSpec)` | Pure |
 | `fdn_reverb` | Processing | `AudioOp::FdnReverb(FdnReverbSpec)` | Pure |
+| `stereo_fdn_reverb` | Processing | `AudioOp::StereoFdnReverb(StereoFdnReverbSpec)` | Pure |
 | `audio_pad` | Processing | `AudioOp::AudioPad { tail_frames }` | Exact |
 | `analyze` | Analysis | `AudioOp::Analyze(AnalysisNodeSpec)` | Peaks/Waveform Exact; other kinds Pure |
 | `analysis_to_control` | Analysis | `AudioOp::AnalysisToControl` | Pure |
@@ -553,6 +554,28 @@ channel. Wet/dry uses the Runtime's `dry * (1 - mix) + wet * mix` blend. No
 automatic gain compensation or normalization is applied. `mix = 0` selects
 dry and `mix = 1` selects wet. Use `audio_pad` before FDN Reverb to render an
 explicit tail. Intrinsic class is Pure.
+
+#### `stereo_fdn_reverb`
+
+| Parameter | Project type | Default | Runtime type / constraint |
+| --- | --- | --- | --- |
+| `decay_seconds` | `f64` | required | finite, `> 0`; derived per-line feedback must be finite and `< 1` |
+| `damping` | `f64` | required | finite, `[0, 1)` |
+| `size` | `f64` | required | finite, `[0, 1]` |
+| `mix` | `f64` | required | finite, `[0, 1]` |
+| `width` | `f64` | required | finite, `[0, 1]`; applies to Wet Side only |
+| `predelay_seconds` | `f64` | required | finite, `[0, 0.25]`; ties-to-even frame conversion at Project rate |
+
+One required `audio` input accepts Mono or Stereo and output is always Stereo.
+The shared eight-line normalized Hadamard FDN receives `Mid=(L+R)/2` and
+`Side=(L-R)/2` through distinct orthonormal injection vectors, then decodes
+Wet Mid/Side with another pair of orthonormal vectors. Dry channels retain
+their positions independently of Width. Predelay delays only the Wet FDN
+input. Start frame and frame count are preserved, including when `mix=0`;
+there is no automatic tail extension. Put `audio_pad` before this Operation
+to choose the processing window for a tail. It is separate from `fdn_reverb`,
+which processes channels independently and preserves channel count. Intrinsic
+class is Pure. No Stereo FDN preset is registered in MP8b.
 
 #### `audio_pad`
 

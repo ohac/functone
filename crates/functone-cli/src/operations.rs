@@ -85,6 +85,13 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
                     "Sequence Voice Node supported where documented in EARLY_CLI.md",
                     true,
                 ),
+                "stereo_fdn_reverb" => (
+                    "{\"schema_reference\":\"docs/OPERATION_CATALOG.md\"}",
+                    "decay_seconds, damping, size, mix, width, predelay_seconds: all required finite f64 values; see OPERATION_CATALOG.md for ranges",
+                    "audio: Mono or Stereo Audio",
+                    "Always outputs Stereo, preserving input start frame and frame count; Width affects Wet Side only; use audio_pad before it for a tail",
+                    false,
+                ),
                 "effect_preset" | "biquad" | "compressor" | "limiter" | "delay" | "reverb"
                 | "fdn_reverb" => (
                     "{\"schema_reference\":\"docs/OPERATION_CATALOG.md\"}",
