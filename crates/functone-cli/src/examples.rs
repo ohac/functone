@@ -149,6 +149,19 @@ fn catalog() -> Vec<Example> {
             project: include_str!("../../../examples/authoring/formant_vowel_pitch_curves.json"),
         },
         Example {
+            id: "ipa-vowel-catalog",
+            name: "IPA Vowel Catalog Comparison",
+            summary: "Six static IPA vowel presets rendered at the same F0, with named mono outputs and a stereo comparison mix.",
+            features: &[
+                "source_preset",
+                "ipa_vowel_catalog",
+                "formant_synth",
+                "pitch_curve",
+            ],
+            operations: &["source_preset", "mix_matrix"],
+            project: include_str!("../../../examples/authoring/ipa_vowel_catalog_comparison.json"),
+        },
+        Example {
             id: "configurable-formant-synth",
             name: "Configurable FormantSynth",
             summary: "An authored three-formant resonator bank transitioning between vowel-like configurations.",
@@ -317,7 +330,7 @@ mod tests {
         ids.sort_unstable();
         ids.dedup();
         assert_eq!(ids.len(), examples.len());
-        assert_eq!(examples.len(), 19);
+        assert_eq!(examples.len(), 20);
         let pitch_curve = examples
             .iter()
             .find(|example| example.id == "sine-pitch-curve")
@@ -394,6 +407,13 @@ mod tests {
                 .contains(&"per_note_amplitude_curve")
         );
         assert!(amplitude_curve.operations.contains(&"gm_instrument"));
+        let ipa_vowels = examples
+            .iter()
+            .find(|example| example.id == "ipa-vowel-catalog")
+            .expect("IPA Vowel catalog example is discoverable");
+        assert!(ipa_vowels.features.contains(&"ipa_vowel_catalog"));
+        assert!(ipa_vowels.operations.contains(&"source_preset"));
+        assert!(ipa_vowels.project.contains("ipa_vowel_schwa"));
         assert!(
             formant_vowel_pitch_curves
                 .operations

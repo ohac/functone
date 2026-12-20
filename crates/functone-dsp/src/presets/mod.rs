@@ -14,6 +14,64 @@ pub mod sources;
 use crate::AudioOp;
 use functone_core::{FrameCount, SampleRate};
 
+/// Stable identities for entries in the initial IPA vowel catalog.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+pub enum IpaVowelPresetId {
+    I,
+    SmallI,
+    E,
+    Epsilon,
+    Ash,
+    ScriptA,
+    OpenO,
+    O,
+    Upsilon,
+    U,
+    Wedge,
+    Schwa,
+    RhoticSchwa,
+}
+
+impl IpaVowelPresetId {
+    /// Index in the static catalog.
+    pub const fn index(self) -> usize {
+        match self {
+            Self::I => 0,
+            Self::SmallI => 1,
+            Self::E => 2,
+            Self::Epsilon => 3,
+            Self::Ash => 4,
+            Self::ScriptA => 5,
+            Self::OpenO => 6,
+            Self::O => 7,
+            Self::Upsilon => 8,
+            Self::U => 9,
+            Self::Wedge => 10,
+            Self::Schwa => 11,
+            Self::RhoticSchwa => 12,
+        }
+    }
+
+    const fn from_index(index: usize) -> Option<Self> {
+        Some(match index {
+            0 => Self::I,
+            1 => Self::SmallI,
+            2 => Self::E,
+            3 => Self::Epsilon,
+            4 => Self::Ash,
+            5 => Self::ScriptA,
+            6 => Self::OpenO,
+            7 => Self::O,
+            8 => Self::Upsilon,
+            9 => Self::U,
+            10 => Self::Wedge,
+            11 => Self::Schwa,
+            12 => Self::RhoticSchwa,
+            _ => return None,
+        })
+    }
+}
+
 /// Enumerates every built-in source preset in [`sources`].
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub enum SourcePresetId {
@@ -26,6 +84,19 @@ pub enum SourcePresetId {
     FormantVowelU,
     FormantVowelE,
     FormantVowelO,
+    IpaVowelI,
+    IpaVowelSmallI,
+    IpaVowelE,
+    IpaVowelEpsilon,
+    IpaVowelAsh,
+    IpaVowelScriptA,
+    IpaVowelOpenO,
+    IpaVowelO,
+    IpaVowelUpsilon,
+    IpaVowelU,
+    IpaVowelWedge,
+    IpaVowelSchwa,
+    IpaVowelRhoticSchwa,
     GlottalLfPressed,
     GlottalLfModal,
     GlottalLfBreathy,
@@ -33,7 +104,7 @@ pub enum SourcePresetId {
 }
 
 /// Complete catalog of all built-in source presets.
-pub const ALL_SOURCE_PRESETS: [SourcePresetId; 13] = [
+pub const ALL_SOURCE_PRESETS: [SourcePresetId; 26] = [
     SourcePresetId::KarplusNylon,
     SourcePresetId::KarplusSteel,
     SourcePresetId::HarmonicPiano,
@@ -43,6 +114,19 @@ pub const ALL_SOURCE_PRESETS: [SourcePresetId; 13] = [
     SourcePresetId::FormantVowelU,
     SourcePresetId::FormantVowelE,
     SourcePresetId::FormantVowelO,
+    SourcePresetId::IpaVowelI,
+    SourcePresetId::IpaVowelSmallI,
+    SourcePresetId::IpaVowelE,
+    SourcePresetId::IpaVowelEpsilon,
+    SourcePresetId::IpaVowelAsh,
+    SourcePresetId::IpaVowelScriptA,
+    SourcePresetId::IpaVowelOpenO,
+    SourcePresetId::IpaVowelO,
+    SourcePresetId::IpaVowelUpsilon,
+    SourcePresetId::IpaVowelU,
+    SourcePresetId::IpaVowelWedge,
+    SourcePresetId::IpaVowelSchwa,
+    SourcePresetId::IpaVowelRhoticSchwa,
     SourcePresetId::GlottalLfPressed,
     SourcePresetId::GlottalLfModal,
     SourcePresetId::GlottalLfBreathy,
@@ -60,7 +144,66 @@ impl SourcePresetId {
                 | Self::FormantVowelU
                 | Self::FormantVowelE
                 | Self::FormantVowelO
+                | Self::IpaVowelI
+                | Self::IpaVowelSmallI
+                | Self::IpaVowelE
+                | Self::IpaVowelEpsilon
+                | Self::IpaVowelAsh
+                | Self::IpaVowelScriptA
+                | Self::IpaVowelOpenO
+                | Self::IpaVowelO
+                | Self::IpaVowelUpsilon
+                | Self::IpaVowelU
+                | Self::IpaVowelWedge
+                | Self::IpaVowelSchwa
+                | Self::IpaVowelRhoticSchwa
         )
+    }
+
+    /// IPA definition for catalog entries; legacy Japanese presets return `None`.
+    pub fn ipa_vowel_definition(self) -> Option<&'static sources::IpaVowelDefinition> {
+        sources::IPA_VOWEL_CATALOG.get(self.ipa_vowel_index()?)
+    }
+
+    /// Builds a FormantSynth spec for static vowel presets only.
+    pub fn formant_synth_spec(
+        self,
+        frequency_hz: f64,
+        frames: FrameCount,
+        sample_rate: SampleRate,
+    ) -> Option<crate::FormantSynthSpec> {
+        Some(match self {
+            Self::FormantVowelA => sources::formant_vowel_a(frequency_hz, frames, sample_rate),
+            Self::FormantVowelI => sources::formant_vowel_i(frequency_hz, frames, sample_rate),
+            Self::FormantVowelU => sources::formant_vowel_u(frequency_hz, frames, sample_rate),
+            Self::FormantVowelE => sources::formant_vowel_e(frequency_hz, frames, sample_rate),
+            Self::FormantVowelO => sources::formant_vowel_o(frequency_hz, frames, sample_rate),
+            _ => sources::ipa_vowel(
+                IpaVowelPresetId::from_index(self.ipa_vowel_index()?)?,
+                frequency_hz,
+                frames,
+                sample_rate,
+            ),
+        })
+    }
+
+    const fn ipa_vowel_index(self) -> Option<usize> {
+        match self {
+            Self::IpaVowelI => Some(0),
+            Self::IpaVowelSmallI => Some(1),
+            Self::IpaVowelE => Some(2),
+            Self::IpaVowelEpsilon => Some(3),
+            Self::IpaVowelAsh => Some(4),
+            Self::IpaVowelScriptA => Some(5),
+            Self::IpaVowelOpenO => Some(6),
+            Self::IpaVowelO => Some(7),
+            Self::IpaVowelUpsilon => Some(8),
+            Self::IpaVowelU => Some(9),
+            Self::IpaVowelWedge => Some(10),
+            Self::IpaVowelSchwa => Some(11),
+            Self::IpaVowelRhoticSchwa => Some(12),
+            _ => None,
+        }
     }
 
     /// Stable snake_case identifier matching the corresponding function in [`sources`].
@@ -75,6 +218,19 @@ impl SourcePresetId {
             Self::FormantVowelU => "formant_vowel_u",
             Self::FormantVowelE => "formant_vowel_e",
             Self::FormantVowelO => "formant_vowel_o",
+            Self::IpaVowelI => "ipa_vowel_i",
+            Self::IpaVowelSmallI => "ipa_vowel_small_i",
+            Self::IpaVowelE => "ipa_vowel_e",
+            Self::IpaVowelEpsilon => "ipa_vowel_epsilon",
+            Self::IpaVowelAsh => "ipa_vowel_ash",
+            Self::IpaVowelScriptA => "ipa_vowel_script_a",
+            Self::IpaVowelOpenO => "ipa_vowel_open_o",
+            Self::IpaVowelO => "ipa_vowel_o",
+            Self::IpaVowelUpsilon => "ipa_vowel_upsilon",
+            Self::IpaVowelU => "ipa_vowel_u",
+            Self::IpaVowelWedge => "ipa_vowel_wedge",
+            Self::IpaVowelSchwa => "ipa_vowel_schwa",
+            Self::IpaVowelRhoticSchwa => "ipa_vowel_rhotic_schwa",
             Self::GlottalLfPressed => "glottal_lf_pressed",
             Self::GlottalLfModal => "glottal_lf_modal",
             Self::GlottalLfBreathy => "glottal_lf_breathy",
@@ -116,6 +272,22 @@ impl SourcePresetId {
             Self::FormantVowelO => {
                 AudioOp::FormantSynth(sources::formant_vowel_o(frequency_hz, frames, sample_rate))
             }
+            Self::IpaVowelI
+            | Self::IpaVowelSmallI
+            | Self::IpaVowelE
+            | Self::IpaVowelEpsilon
+            | Self::IpaVowelAsh
+            | Self::IpaVowelScriptA
+            | Self::IpaVowelOpenO
+            | Self::IpaVowelO
+            | Self::IpaVowelUpsilon
+            | Self::IpaVowelU
+            | Self::IpaVowelWedge
+            | Self::IpaVowelSchwa
+            | Self::IpaVowelRhoticSchwa => AudioOp::FormantSynth(
+                self.formant_synth_spec(frequency_hz, frames, sample_rate)
+                    .expect("IPA source preset includes static formant data"),
+            ),
             Self::GlottalLfPressed => AudioOp::GlottalPulseLfRd(sources::glottal_lf_pressed(
                 frequency_hz,
                 frames,
@@ -294,6 +466,22 @@ mod tests {
                 SourcePresetId::FormantVowelO => {
                     formant_synth(&sources::formant_vowel_o(pitch_hz, frames, rate)).unwrap()
                 }
+                SourcePresetId::IpaVowelI
+                | SourcePresetId::IpaVowelSmallI
+                | SourcePresetId::IpaVowelE
+                | SourcePresetId::IpaVowelEpsilon
+                | SourcePresetId::IpaVowelAsh
+                | SourcePresetId::IpaVowelScriptA
+                | SourcePresetId::IpaVowelOpenO
+                | SourcePresetId::IpaVowelO
+                | SourcePresetId::IpaVowelUpsilon
+                | SourcePresetId::IpaVowelU
+                | SourcePresetId::IpaVowelWedge
+                | SourcePresetId::IpaVowelSchwa
+                | SourcePresetId::IpaVowelRhoticSchwa => {
+                    formant_synth(&preset.formant_synth_spec(pitch_hz, frames, rate).unwrap())
+                        .unwrap()
+                }
                 SourcePresetId::GlottalLfPressed => {
                     glottal_pulse_lf_rd(sources::glottal_lf_pressed(pitch_hz, frames, rate))
                         .unwrap()
@@ -333,7 +521,7 @@ mod tests {
     }
 
     #[test]
-    fn only_five_formant_vowels_advertise_pitch_curve_support_and_keep_fixed_output() {
+    fn static_vowels_advertise_pitch_curve_support_and_keep_fixed_output() {
         let rate = sample_rate();
         let frames = FrameCount::new(4_800);
         let supported = ALL_SOURCE_PRESETS
@@ -341,16 +529,7 @@ mod tests {
             .copied()
             .filter(|preset| preset.supports_pitch_curve())
             .collect::<Vec<_>>();
-        assert_eq!(
-            supported,
-            vec![
-                SourcePresetId::FormantVowelA,
-                SourcePresetId::FormantVowelI,
-                SourcePresetId::FormantVowelU,
-                SourcePresetId::FormantVowelE,
-                SourcePresetId::FormantVowelO,
-            ]
-        );
+        assert_eq!(supported.len(), 18);
         let fixed = [
             (
                 SourcePresetId::FormantVowelA,
@@ -381,6 +560,49 @@ mod tests {
                 "{} constant control changes existing output",
                 preset.name()
             );
+        }
+
+        assert_eq!(sources::IPA_VOWEL_CATALOG.len(), 13);
+        for preset in ALL_SOURCE_PRESETS
+            .iter()
+            .copied()
+            .filter(|id| id.ipa_vowel_definition().is_some())
+        {
+            assert!(preset.supports_pitch_curve());
+            let spec = preset.formant_synth_spec(220.0, frames, rate).unwrap();
+            let control = ControlSignal::constant(spec.frequency_hz).unwrap();
+            assert_eq!(
+                crate::formant_synth_with_frequency_control(&spec, &control).unwrap(),
+                formant_synth(&spec).unwrap(),
+                "{} constant control changes catalog output",
+                preset.name()
+            );
+        }
+    }
+
+    #[test]
+    fn ipa_vowels_render_across_rates_and_representative_f0_values() {
+        for hz in [44_100, 48_000, 96_000] {
+            let rate = SampleRate::new(hz).unwrap();
+            for frequency_hz in [80.0, 220.0, 880.0] {
+                let frames = FrameCount::new(u64::from(hz / 20)); // 50 ms
+                for preset in ALL_SOURCE_PRESETS
+                    .iter()
+                    .copied()
+                    .filter(|preset| preset.ipa_vowel_definition().is_some())
+                {
+                    let audio = crate::formant_synth(
+                        &preset
+                            .formant_synth_spec(frequency_hz, frames, rate)
+                            .expect("IPA preset is a FormantSynth"),
+                    )
+                    .unwrap_or_else(|error| panic!("{} @ {hz} Hz: {error}", preset.name()));
+                    let channel = audio.channel(0).unwrap();
+                    assert_eq!(channel.len(), frames.get() as usize, "{}", preset.name());
+                    assert!(channel.iter().all(|sample| sample.to_f64().is_finite()));
+                    assert!(channel.iter().any(|sample| *sample != Sample::SILENCE));
+                }
+            }
         }
     }
 

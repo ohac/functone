@@ -814,8 +814,8 @@ extent and resource requirements but does not render sample or effect audio.
 
 The CLI catalog is generated from the DSP crate's typed preset ID arrays. It
 contains 128 GM instrument entries (`gm:001`–`gm:128`), 47 GM percussion
-entries (`drum:035`–`drum:081`), 13 source presets, and 14 effect presets
-(202 entries total).
+entries (`drum:035`–`drum:081`), 26 source presets, and 14 effect presets
+(215 entries total).
 Program numbers are one-based; drum IDs are GM percussion note numbers. These
 names identify Functone's own deterministic synthesis definitions and do not
 promise standard Sound Set audio compatibility.
@@ -864,6 +864,17 @@ nix run . -- project render \
   --graph main --output audio -o /tmp/functone-drum-kit.wav
 ```
 
+The 13 `ipa_vowel_*` Source Presets are static three-Formant `FormantSynth`
+definitions. `presets info source:ipa_vowel_i --json` (substitute another ID)
+exposes each IPA symbol, F1–F3 center frequencies, shared synthesis bandwidths
+and gains, and a data-basis label. Twelve English-category centers are adult-
+male reference means reproduced in a secondary table; `/ə/` is an explicit
+estimate. They are a compact reference catalog, not complete language,
+dialect, or speaker models. All 13 support the existing NoteField F0 Pitch
+Curve and remain Mono. See the
+[`ipa-vowel-catalog` example](../examples/authoring/ipa_vowel_catalog_comparison.json)
+and [MP9a record](MP9A_COMPLETION.md).
+
 GM velocity is normalized intensity, not a universal equivalence between
 Project amplitude and MIDI velocity. Values outside [0,1] are rejected. GM
 rendering and source preset generation use deterministic existing functions
@@ -874,9 +885,9 @@ Render Key behavior is unchanged.
 
 The D3 tests dispatch every GM instrument and percussion ID through the shared
 source path, render representative GM percussion through Project to PCM24 WAV,
-exercise all 13 source presets and 14 effect presets through the Project graph
-path, and verify the catalog's 202 unique IDs. E4c adds Preview dispatch for
-128 GM, 47 percussion, 13 source, and 14 effect presets through the bounded
+exercise all 26 source presets and 14 effect presets through the Project graph
+path, and verify the catalog's 215 unique IDs. E4c adds Preview dispatch for
+128 GM, 47 percussion, 26 source, and 14 effect presets through the bounded
 Project render paths. Unrestricted per-operation Parameters, full
 Project validation, and the other DSP Suite Operations remain unsupported.
 Allocation Verification remains paused and F-H3G8A-01 remains Open.
@@ -939,8 +950,8 @@ functone examples list --json
 functone examples show minimal > new-project.json
 ```
 
-Capabilities reports 19 supported Operation IDs, 202 Presets (128 GM, 47 GM
-percussion, 13 source, 14 effect), the supported musical/audio features, range
+Capabilities reports 19 supported Operation IDs, 215 Presets (128 GM, 47 GM
+percussion, 26 source, 14 effect), the supported musical/audio features, range
 semantics, Resource Profile discovery, and available authoring/discovery
 commands. It does not embed all Operation or Preset details; use the AI1a
 commands for those records. `examples list` reports metadata and byte length
@@ -975,7 +986,7 @@ the Graph Schema is large enough that Example Discovery is a better default
 graph reference.
 
 The trial's complete Project and the eight public Examples pass an independent
-Draft 2020-12 Validator. All 19 Operation and 202 Preset node examples also
+Draft 2020-12 Validator. All 19 Operation and 215 Preset node examples also
 pass Project Schema validation when embedded in complete Project/Graph
 documents; existing descriptor/catalog tests separately exercise their
 Reader/Preflight acceptance. Those fragments are not complete standalone
@@ -2118,7 +2129,8 @@ frequency with a Pitch Curve. Curves change Rosenberg glottal F0 only: each
 preset's formant frequencies, bandwidths, and gains stay fixed. The external
 curve cannot be combined with an active Vibrato LFO. See the runnable
 [five-vowel example](../examples/authoring/formant_vowel_pitch_curves.json),
-discoverable as `formant-vowel-pitch-curves`. Other Source Presets are
+discoverable as `formant-vowel-pitch-curves`. The 13 static `ipa_vowel_*`
+Source Presets added by MP9a are also supported. Other Source Presets are
 rejected for Pitch Curve use. MP7c.4b now provides configurable FormantSynth.
 
 ### MP7c.4b Configurable FormantSynth

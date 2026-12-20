@@ -1,0 +1,28 @@
+{
+  "format_version": 1,
+  "settings": { "sample_rate": 48000 },
+  "graphs": {
+    "main": {
+      "parameters": {},
+      "inputs": {},
+      "nodes": {
+        "ipa_i": { "kind": "primitive", "op": "source_preset", "parameters": { "preset_id": { "kind": "literal", "value": "ipa_vowel_i" }, "frequency_hz": { "kind": "literal", "value": 220.0 }, "frames": { "kind": "literal", "value": "48000" } }, "inputs": {} },
+        "ipa_small_i": { "kind": "primitive", "op": "source_preset", "parameters": { "preset_id": { "kind": "literal", "value": "ipa_vowel_small_i" }, "frequency_hz": { "kind": "literal", "value": 220.0 }, "frames": { "kind": "literal", "value": "48000" } }, "inputs": {} },
+        "ipa_epsilon": { "kind": "primitive", "op": "source_preset", "parameters": { "preset_id": { "kind": "literal", "value": "ipa_vowel_epsilon" }, "frequency_hz": { "kind": "literal", "value": 220.0 }, "frames": { "kind": "literal", "value": "48000" } }, "inputs": {} },
+        "ipa_ash": { "kind": "primitive", "op": "source_preset", "parameters": { "preset_id": { "kind": "literal", "value": "ipa_vowel_ash" }, "frequency_hz": { "kind": "literal", "value": 220.0 }, "frames": { "kind": "literal", "value": "48000" } }, "inputs": {} },
+        "ipa_schwa": { "kind": "primitive", "op": "source_preset", "parameters": { "preset_id": { "kind": "literal", "value": "ipa_vowel_schwa" }, "frequency_hz": { "kind": "literal", "value": 220.0 }, "frames": { "kind": "literal", "value": "48000" } }, "inputs": {} },
+        "ipa_u": { "kind": "primitive", "op": "source_preset", "parameters": { "preset_id": { "kind": "literal", "value": "ipa_vowel_u" }, "frequency_hz": { "kind": "literal", "value": 220.0 }, "frames": { "kind": "literal", "value": "48000" } }, "inputs": {} },
+        "comparison": { "kind": "primitive", "op": "mix_matrix", "parameters": { "matrix": { "kind": "literal", "value": [[0.30, 0.25, 0.20, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.20, 0.25, 0.30]] } }, "inputs": { "audio": [{ "kind": "node_output", "node": "ipa_i", "port": "audio" }, { "kind": "node_output", "node": "ipa_small_i", "port": "audio" }, { "kind": "node_output", "node": "ipa_epsilon", "port": "audio" }, { "kind": "node_output", "node": "ipa_ash", "port": "audio" }, { "kind": "node_output", "node": "ipa_schwa", "port": "audio" }, { "kind": "node_output", "node": "ipa_u", "port": "audio" }] } }
+      },
+      "outputs": {
+        "audio": { "type": { "kind": "audio" }, "source": { "kind": "node_output", "node": "comparison", "port": "audio" } },
+        "vowel_i": { "type": { "kind": "audio" }, "source": { "kind": "node_output", "node": "ipa_i", "port": "audio" } },
+        "vowel_small_i": { "type": { "kind": "audio" }, "source": { "kind": "node_output", "node": "ipa_small_i", "port": "audio" } },
+        "vowel_epsilon": { "type": { "kind": "audio" }, "source": { "kind": "node_output", "node": "ipa_epsilon", "port": "audio" } },
+        "vowel_ash": { "type": { "kind": "audio" }, "source": { "kind": "node_output", "node": "ipa_ash", "port": "audio" } },
+        "vowel_schwa": { "type": { "kind": "audio" }, "source": { "kind": "node_output", "node": "ipa_schwa", "port": "audio" } },
+        "vowel_u": { "type": { "kind": "audio" }, "source": { "kind": "node_output", "node": "ipa_u", "port": "audio" } }
+      }
+    }
+  }
+}

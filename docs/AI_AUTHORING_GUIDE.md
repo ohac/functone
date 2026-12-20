@@ -438,10 +438,37 @@ frequency (F0). The preset's Formant center frequencies, bandwidths, and
 gains remain fixed, so bending F0 does not move the vowel resonances. Phase
 accumulates continuously through the curve and Release. These presets have
 their Vibrato LFO disabled; a source with active Vibrato and an external Pitch
-Curve is rejected because no LFO/curve combination rule is defined. Other
-Source Presets remain unsupported for Pitch Curves. See the runnable
+Curve is rejected because no LFO/curve combination rule is defined. The 13
+MP9a IPA Source Presets are also supported; other Source Presets remain
+unsupported for Pitch Curves. See the runnable
 [`formant-vowel-pitch-curves` example](../examples/authoring/formant_vowel_pitch_curves.json),
 which plays all five presets in sequence with different F0 gestures.
+
+### Static IPA vowel source presets
+
+MP9a adds 13 `ipa_vowel_*` Source Presets to the existing `source_preset`
+Operation. Each is a static three-Formant `FormantSynth` definition with the
+same voice-shape, bandwidth, and relative-gain design; only F1–F3 centers
+vary. All 13 support the existing NoteField-frequency Pitch Curve path, so a
+curve changes glottal F0 while the selected vowel resonances stay fixed.
+Discover exact values rather than guessing:
+
+```sh
+functone presets list --kind source --json
+functone presets info source:ipa_vowel_schwa --json
+functone examples show ipa-vowel-catalog
+```
+
+The 12 English-category center sets are adult-male reference means reproduced
+in a secondary table based on Assmann and Katz (2000) / Katz (2013); they are
+not universal targets for every dialect. `/ə/` is a stated estimate. Shared
+bandwidths and resonator gains are synthesis design estimates, not measured
+speaker values. `/ɝ/` uses three static resonators and approximates a rhotic
+vowel; it is not a complete rhotic vocal-tract model. This is a compact
+catalog, not language coverage, speaker modeling, diphthong automation,
+coarticulation, consonant synthesis, or automatic phoneme-to-lyrics
+conversion. The legacy `formant_vowel_a/i/u/e/o` identities and PCM behavior
+are unchanged.
 
 ## Configurable FormantSynth
 

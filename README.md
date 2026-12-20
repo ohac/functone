@@ -123,6 +123,16 @@ Per-note Gate-relative `formant_curve` snapshots can override the Voice-local
 FormantSynth keyframes independently for each Note; see
 `functone examples show formant-synth-note-formant-curves` for a single voice
 graph singing several vowel-like phrases.
+An additional static IPA vowel catalog is available through the same
+`source_preset` operation: `ipa_vowel_i`, `ipa_vowel_small_i`, `ipa_vowel_e`,
+`ipa_vowel_epsilon`, `ipa_vowel_ash`, `ipa_vowel_script_a`,
+`ipa_vowel_open_o`, `ipa_vowel_o`, `ipa_vowel_upsilon`, `ipa_vowel_u`,
+`ipa_vowel_wedge`, `ipa_vowel_schwa`, and `ipa_vowel_rhotic_schwa`.
+`functone presets info source:ipa_vowel_i --json` reports the IPA symbol,
+formant centers, shared bandwidth/gain estimates, and reference basis. These
+are compact adult-male-oriented reference presets, not complete language or
+dialect models; `/ə/` is explicitly an estimate. Existing Japanese vowel IDs
+remain unchanged. Try the [IPA comparison example](examples/authoring/ipa_vowel_catalog_comparison.json).
 Gate-relative per-note linear volume curves are available independently of
 Note amplitude, Pitch/Formant Curves, and Attack/Release; see
 `functone examples show per-note-amplitude-curve` for GM piano, FormantSynth,
@@ -797,8 +807,8 @@ See [MP3b Swing and Amplitude Ramp syntax](docs/EARLY_CLI.md#mp3b-swing-and-note
 ### DSP preset catalog and Project support
 
 The CLI catalog lists 128 Functone GM-named instrument syntheses, 47 GM
-percussion syntheses, 13 typed source presets, and 14 typed effect presets
-(202 entries total). Four Stereo FDN effect presets accept Mono or Stereo and
+percussion syntheses, 26 typed source presets, and 14 typed effect presets
+(215 entries total). Four Stereo FDN effect presets accept Mono or Stereo and
 always output Stereo: `stereo_fdn_reverb_small_room`,
 `stereo_fdn_reverb_chamber`, `stereo_fdn_reverb_hall`, and
 `stereo_fdn_reverb_plate_style`. Plate Style is a bright FDN preset, not a

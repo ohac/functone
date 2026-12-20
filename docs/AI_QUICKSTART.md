@@ -244,7 +244,7 @@ functone operations info reverb --json
 ```
 
 The catalog contains GM instruments (`gm:001`–`gm:128`), percussion
-(`drum:035`–`drum:081`), 13 source presets and 14 effect presets (202 total).
+(`drum:035`–`drum:081`), 26 source presets and 14 effect presets (215 total).
 Four Stereo FDN effect presets accept Mono/Stereo and always output Stereo;
 their internals are fixed. The names
 identify Functone's implementations, not a promise of compatibility with a

@@ -657,7 +657,7 @@ pub(crate) const DESCRIPTORS: &[OperationDescriptor] = &[
                 true,
                 DefaultSpec::None,
                 "stable source preset ID",
-                "One of the 13 IDs returned by presets list --kind source",
+                "One of the IDs returned by presets list --kind source; source preset info may include IPA vowel formant reference data",
                 LITERAL
             ),
             p!(

@@ -1452,6 +1452,19 @@ fn source_and_effect_presets_use_the_project_graph_path() {
         "formant_vowel_u",
         "formant_vowel_e",
         "formant_vowel_o",
+        "ipa_vowel_i",
+        "ipa_vowel_small_i",
+        "ipa_vowel_e",
+        "ipa_vowel_epsilon",
+        "ipa_vowel_ash",
+        "ipa_vowel_script_a",
+        "ipa_vowel_open_o",
+        "ipa_vowel_o",
+        "ipa_vowel_upsilon",
+        "ipa_vowel_u",
+        "ipa_vowel_wedge",
+        "ipa_vowel_schwa",
+        "ipa_vowel_rhotic_schwa",
         "glottal_lf_pressed",
         "glottal_lf_modal",
         "glottal_lf_breathy",
@@ -4245,6 +4258,30 @@ fn five_formant_vowel_pitch_curves_render_deterministically_and_reject_other_pre
     assert!(repeated.status.success());
     assert_eq!(fs::read(&output).unwrap(), bytes);
 
+    // The shared NoteField-controlled FormantSynth lowering also handles the
+    // IPA catalog source while retaining its per-Note F0 curve.
+    let ipa_project = FORMANT_VOWEL_PITCH_CURVES_EXAMPLE.replace(
+        "\"value\": \"formant_vowel_a\"",
+        "\"value\": \"ipa_vowel_schwa\"",
+    );
+    fs::write(&project, &ipa_project).unwrap();
+    let ipa_validation = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args(["project", "validate", project.to_str().unwrap(), "--json"])
+        .output()
+        .unwrap();
+    assert!(
+        ipa_validation.status.success(),
+        "{}",
+        String::from_utf8_lossy(&ipa_validation.stderr)
+    );
+    assert!(String::from_utf8_lossy(&ipa_validation.stdout).contains("\"valid\":true"));
+    assert!(run(&project, &output).status.success());
+    let ipa_render = fs::read(&output).unwrap();
+    let (ipa_whole, _, _) = decode_wav(&ipa_render).unwrap();
+    let repeat = output.with_extension("ipa-repeat.wav");
+    assert!(run(&project, &repeat).status.success());
+    assert_eq!(ipa_render, fs::read(&repeat).unwrap());
+
     let range_path = output.with_extension("formant-pitch-range.wav");
     let range = Command::new(env!("CARGO_BIN_EXE_functone"))
         .args([
@@ -4266,7 +4303,7 @@ fn five_formant_vowel_pitch_curves_render_deterministically_and_reject_other_pre
     let (ranged, _, _) = decode_wav(&fs::read(&range_path).unwrap()).unwrap();
     assert_eq!(
         ranged.channel(0).unwrap(),
-        &whole.channel(0).unwrap()[12_000..156_000]
+        &ipa_whole.channel(0).unwrap()[12_000..156_000]
     );
 
     let unsupported = FORMANT_VOWEL_PITCH_CURVES_EXAMPLE.replace(
@@ -4290,6 +4327,7 @@ fn five_formant_vowel_pitch_curves_render_deterministically_and_reject_other_pre
     let _ = fs::remove_file(project);
     let _ = fs::remove_file(output);
     let _ = fs::remove_file(range_path);
+    let _ = fs::remove_file(repeat);
 }
 
 #[test]

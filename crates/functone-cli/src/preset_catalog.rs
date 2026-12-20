@@ -58,13 +58,44 @@ fn entries() -> Vec<Entry> {
         });
     }
     for preset in ALL_SOURCE_PRESETS {
+        let vowel_details = preset.ipa_vowel_definition().map(|vowel| {
+            let (reference, data_basis, limitations) = if vowel.preset_id == "ipa_vowel_schwa" {
+                (
+                    "uniform-tube male vocal-tract reference; approximate design target, not a cohort mean",
+                    "F1-F3 centers are a stated design estimate; bandwidth, resonator gains, and excitation amplitude are shared synthesis estimates",
+                    "Schwa is an approximate static target, not a measured cohort mean",
+                )
+            } else if vowel.preset_id == "ipa_vowel_rhotic_schwa" {
+                (
+                    "Assmann and Katz (2000) adult-male mean table, reproduced as Katz (2013) Table 12-1; underlying token context not assumed",
+                    "F1-F3 centers are reference values; three static resonators approximate rhoticity but do not model its time-varying vocal-tract shape",
+                    "Rhotic vowel is a static three-formant approximation, not a complete rhotic vocal-tract model",
+                )
+            } else {
+                (
+                    "Assmann and Katz (2000) adult-male mean table, reproduced as Katz (2013) Table 12-1; underlying token context not assumed",
+                    "F1-F3 centers are reference values; bandwidth, resonator gains, and excitation amplitude are shared synthesis estimates",
+                    "Compact adult-male-oriented reference target, not a universal dialect or speaker model",
+                )
+            };
+            format!(
+                ",\"ipa_symbol\":{},\"formant_hz\":[{},{},{}],\"bandwidth_hz\":[80,120,180],\"relative_amplitudes\":[1,0.55,0.25],\"excitation_amplitude\":0.01,\"reference\":{},\"data_basis\":{},\"catalog_limitations\":{}",
+                quote_json(vowel.ipa_symbol),
+                vowel.formant_hz[0],
+                vowel.formant_hz[1],
+                vowel.formant_hz[2],
+                quote_json(reference),
+                quote_json(data_basis),
+                quote_json(limitations),
+            )
+        }).unwrap_or_default();
         all.push(Entry {
             id: format!("source:{}", preset.name()),
             name: preset.name(),
             kind: "source_preset",
             family: "source",
             project_supported: true,
-            details: "\"parameters\":[{\"id\":\"preset_id\",\"type\":\"string\",\"required\":true},{\"id\":\"frequency_hz\",\"type\":\"f64\",\"required\":true,\"unit\":\"Hz\"},{\"id\":\"frames\",\"type\":\"frame_count\",\"required\":true}],\"preset_values_overridable\":false,\"seed_policy\":\"fixed_by_preset_implementation\"".to_owned(),
+            details: format!("\"parameters\":[{{\"id\":\"preset_id\",\"type\":\"string\",\"required\":true}},{{\"id\":\"frequency_hz\",\"type\":\"f64\",\"required\":true,\"unit\":\"Hz\"}},{{\"id\":\"frames\",\"type\":\"frame_count\",\"required\":true}}],\"preset_values_overridable\":false,\"seed_policy\":\"fixed_by_preset_implementation\"{}", vowel_details),
         });
     }
     for preset in ALL_EFFECT_PRESETS {
@@ -372,7 +403,7 @@ mod tests {
             .iter()
             .map(|entry| entry.id.as_str())
             .collect::<std::collections::BTreeSet<_>>();
-        assert_eq!(values.len(), 202);
+        assert_eq!(values.len(), 215);
         assert_eq!(ids.len(), values.len());
         assert_eq!(ALL_EFFECT_PRESETS.len(), 14);
         assert!(ids.contains("gm:001"));
@@ -411,7 +442,7 @@ mod tests {
             all.iter()
                 .filter(|entry| kind_matches("source", entry))
                 .count(),
-            13
+            26
         );
         assert_eq!(
             all.iter()
@@ -458,6 +489,39 @@ mod tests {
                     entry.id
                 )
             });
+        }
+    }
+
+    #[test]
+    fn ipa_source_info_exposes_reference_data_and_shared_design_values() {
+        let entry = entries()
+            .into_iter()
+            .find(|entry| entry.id == "source:ipa_vowel_schwa")
+            .expect("IPA source preset is catalogued");
+        let details = json(&entry);
+        assert!(details.contains("\"ipa_symbol\":\"ə\""));
+        assert!(details.contains("\"formant_hz\":[500,1500,2500]"));
+        assert!(details.contains("\"bandwidth_hz\":[80,120,180]"));
+        assert!(details.contains("\"relative_amplitudes\":[1,0.55,0.25]"));
+        assert!(details.contains("not a cohort mean"));
+
+        let rhotic = entries()
+            .into_iter()
+            .find(|entry| entry.id == "source:ipa_vowel_rhotic_schwa")
+            .expect("rhotic approximation is catalogued");
+        let rhotic_details = json(&rhotic);
+        assert!(rhotic_details.contains("static three-formant approximation"));
+        assert!(rhotic_details.contains("time-varying vocal-tract shape"));
+
+        for symbol in [
+            "i", "ɪ", "e", "ɛ", "æ", "ɑ", "ɔ", "o", "ʊ", "u", "ʌ", "ə", "ɝ",
+        ] {
+            assert!(details.contains("\"data_basis\":"));
+            assert!(
+                functone_dsp::presets::sources::IPA_VOWEL_CATALOG
+                    .iter()
+                    .any(|vowel| vowel.ipa_symbol == symbol)
+            );
         }
     }
 }

@@ -90,13 +90,15 @@ fn preset_filters_and_details_cover_the_catalog_without_changing_list_shape() {
     assert!(all.status.success());
     let all = String::from_utf8(all.stdout).unwrap();
     assert!(all.starts_with("[{") && all.ends_with("]\n"));
-    assert_eq!(all.matches("\"project_supported\":true").count(), 202);
+    assert_eq!(all.matches("\"project_supported\":true").count(), 215);
     let stable_ids = [
         "gm:001",
         "gm:128",
         "drum:035",
         "drum:081",
         "source:karplus_nylon",
+        "source:ipa_vowel_i",
+        "source:ipa_vowel_rhotic_schwa",
         "effect:reverb_small_room",
     ];
     let positions = stable_ids
@@ -108,7 +110,7 @@ fn preset_filters_and_details_cover_the_catalog_without_changing_list_shape() {
     for (kind, count) in [
         ("gm", 128),
         ("percussion", 47),
-        ("source", 13),
+        ("source", 26),
         ("effect", 14),
     ] {
         let output = run(&cwd, &["presets", "list", "--kind", kind, "--json"]);

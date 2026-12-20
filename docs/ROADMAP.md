@@ -163,6 +163,22 @@ advance H.3g.8b.2 Step 3 (not started), F-H3G8A-01 (Open), H.3g, H.3, or M5.1
 | MP8c | Stereo Early Reflections | M | Complete |
 | MP8d | Stereo Reverb Presets and Integration Review | S–M | Complete |
 | MP8 | Stereo FDN Reverb and Early Reflections | — | Complete |
+| MP9a | IPA Vowel Catalog and Static Presets | M | Complete |
+| MP9b | Diphthong Authoring | M | Not started |
+| MP9c | Multilingual Vowel Integration Review | M | Not started |
+| MP9 | Multilingual Vowel Synthesis | — | In progress |
+
+MP9a adds a compact IPA-referenced catalog of 13 static three-Formant vowel
+presets through the existing `source_preset` operation. Twelve English vowel
+center sets are adult-male reference means from the Assmann and Katz table
+reproduced in Katz (2013); `/ə/` is identified as an estimate. Shared
+bandwidths, resonator gains, excitation shape, and amplitude are synthesis
+design settings, not fitted speaker measurements. The presets are deterministic,
+mono, and support the existing NoteField F0 Pitch Curve path. They do not add
+diphthong automation, consonants, coarticulation, speaker models, or
+language-wide phoneme coverage. Existing Japanese vowel presets retain their
+IDs and PCM. See [MP9a completion](MP9A_COMPLETION.md). AI5d remains Deferred;
+M5.1 and H.3 remain incomplete/deferred as recorded.
 
 MP6a adds `functone project import-midi` on top of the existing
 `functone-seq::midi::import_smf` API. SMF Format 0/1 PPQ notes and Tempo Maps

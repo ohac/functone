@@ -15,7 +15,6 @@ use functone_dsp::{
     presets::{
         ALL_EFFECT_PRESETS, ALL_SOURCE_PRESETS, SourcePresetId,
         gm::{ALL_GM_PRESETS, GmPresetId},
-        sources,
     },
     sampler,
 };
@@ -3602,7 +3601,7 @@ fn validate_pitch_curve_voice_graph(
                 let preset = source_preset_for_name(&preset_id)?;
                 if !preset.supports_pitch_curve() {
                     return Err(format!(
-                        "Pitch Curve is not supported by Source Preset `{preset_id}`; supported presets: formant_vowel_a, formant_vowel_i, formant_vowel_u, formant_vowel_e, formant_vowel_o"
+                        "Pitch Curve is not supported by Source Preset `{preset_id}`; inspect `functone presets list --kind source --json` for supported definitions"
                     ));
                 }
                 frequency_sources = frequency_sources
@@ -4381,7 +4380,7 @@ fn render_voice_graph(
                 if let Some(curve) = plan.pitch_curve.as_ref() {
                     if !preset.supports_pitch_curve() {
                         return Err(format!(
-                            "Pitch Curve is not supported by Source Preset `{id}`; supported presets: formant_vowel_a, formant_vowel_i, formant_vowel_u, formant_vowel_e, formant_vowel_o"
+                            "Pitch Curve is not supported by Source Preset `{id}`; inspect `functone presets list --kind source --json` for supported definitions"
                         ));
                     }
                     if validation_only {
@@ -5071,30 +5070,14 @@ fn formant_spec_for_source_preset(
     frames: FrameCount,
     sample_rate: SampleRate,
 ) -> Result<FormantSynthSpec, String> {
-    let spec = match preset {
-        SourcePresetId::FormantVowelA => {
-            sources::formant_vowel_a(frequency_hz, frames, sample_rate)
-        }
-        SourcePresetId::FormantVowelI => {
-            sources::formant_vowel_i(frequency_hz, frames, sample_rate)
-        }
-        SourcePresetId::FormantVowelU => {
-            sources::formant_vowel_u(frequency_hz, frames, sample_rate)
-        }
-        SourcePresetId::FormantVowelE => {
-            sources::formant_vowel_e(frequency_hz, frames, sample_rate)
-        }
-        SourcePresetId::FormantVowelO => {
-            sources::formant_vowel_o(frequency_hz, frames, sample_rate)
-        }
-        _ => {
-            return Err(format!(
+    preset
+        .formant_synth_spec(frequency_hz, frames, sample_rate)
+        .ok_or_else(|| {
+            format!(
                 "Source Preset `{}` is not a supported formant vowel",
                 preset.name()
-            ));
-        }
-    };
-    Ok(spec)
+            )
+        })
 }
 
 fn voice_formant_work(

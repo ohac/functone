@@ -32,7 +32,7 @@ const FEATURES: &[(&str, &str)] = &[
     ),
     (
         "per_note_pitch_curve",
-        "Optional Gate-relative rational frequency-ratio curve per Note for NoteField-following Sine, basic Oscillator, HarmonicStack, GM Program 39 Synth Bass 1, and formant_vowel_a/i/u/e/o Source Presets; linear or step interpolation (linear by default), held through Release, maximum 256 points",
+        "Optional Gate-relative rational frequency-ratio curve per Note for NoteField-following Sine, basic Oscillator, HarmonicStack, GM Program 39 Synth Bass 1, legacy formant_vowel_a/i/u/e/o, and 13 static ipa_vowel_* Source Presets; linear or step interpolation (linear by default), held through Release, maximum 256 points",
     ),
     (
         "midi_pitch_bend_import",
@@ -52,7 +52,11 @@ const FEATURES: &[(&str, &str)] = &[
     ),
     (
         "formant_vowel_pitch_curve",
-        "Pitch Curve changes Rosenberg glottal F0 for formant_vowel_a/i/u/e/o; preset formant frequencies and bandwidths stay fixed; external curve and Vibrato LFO cannot be combined",
+        "Pitch Curve changes Rosenberg glottal F0 for the five legacy Japanese vowels and 13 IPA-referenced static vowel Source Presets; preset formant frequencies and bandwidths stay fixed; external curve and Vibrato LFO cannot be combined",
+    ),
+    (
+        "ipa_vowel_catalog",
+        "13 static three-Formant IPA-category Source Presets; presets info --json exposes IPA symbol, F1-F3 reference centers, shared synthesis bandwidth/gain estimates, and data basis; compact adult-male-oriented reference, not language or dialect coverage",
     ),
     (
         "per_note_pan",
@@ -190,7 +194,7 @@ mod tests {
         let output = super::document();
         assert!(output.contains("\"count\":21"));
         assert!(output.contains("\"effect\":14"));
-        assert!(output.contains("\"total\":202"));
+        assert!(output.contains("\"total\":215"));
         assert!(!output.contains("Draft 2020-12"));
         assert!(output.contains("draft/2020-12/schema"));
         assert!(output.contains("\"semantic_editing\""));

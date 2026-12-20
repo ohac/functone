@@ -1,10 +1,165 @@
 //! Typed source presets returning `functone-dsp` source `*Spec` structs.
 
+use super::IpaVowelPresetId;
 use crate::{
     BowedStringSpec, DampedSineSpec, Formant, FormantKeyframe, FormantSynthSpec,
     GlottalPulseLfRdSpec, HarmonicStackSpec, KarplusStrongSpec,
 };
 use functone_core::{FrameCount, Sample, SampleRate};
+
+/// Static adult-male reference data for one IPA vowel preset.
+///
+/// Center frequencies are reference means; bandwidth and relative gain values
+/// are explicitly synthesis design estimates rather than measured speech data.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct IpaVowelDefinition {
+    /// IPA category used by the reference table.
+    pub ipa_symbol: &'static str,
+    /// Stable ASCII Source Preset name.
+    pub preset_id: &'static str,
+    /// First three formant centers in Hz, F1 through F3.
+    pub formant_hz: [f64; 3],
+}
+
+/// Small static catalog of American-English monophthong references.
+///
+/// F1–F3 for the 12 English categories are transcribed from the adult-male
+/// means in the American-English vowel table attributed to Assmann & Katz
+/// (2000), reproduced in Katz (2013), *Phonetics for Dummies*, Table 12-1.
+/// No underlying token context or raw speaker data are assumed here. The /ə/
+/// entry is a clearly marked design estimate based on the uniform-tube
+/// male-vocal-tract reference (approximately 500/1500/2500 Hz), not a mean from
+/// that 12-vowel study. See the repository MP9a record for full citations and
+/// limitations.
+pub const IPA_VOWEL_CATALOG: [IpaVowelDefinition; 13] = [
+    IpaVowelDefinition {
+        ipa_symbol: "i",
+        preset_id: "ipa_vowel_i",
+        formant_hz: [300.0, 2_345.0, 3_003.0],
+    },
+    IpaVowelDefinition {
+        ipa_symbol: "ɪ",
+        preset_id: "ipa_vowel_small_i",
+        formant_hz: [445.0, 1_974.0, 2_654.0],
+    },
+    IpaVowelDefinition {
+        ipa_symbol: "e",
+        preset_id: "ipa_vowel_e",
+        formant_hz: [497.0, 1_982.0, 2_557.0],
+    },
+    IpaVowelDefinition {
+        ipa_symbol: "ɛ",
+        preset_id: "ipa_vowel_epsilon",
+        formant_hz: [534.0, 1_855.0, 2_643.0],
+    },
+    IpaVowelDefinition {
+        ipa_symbol: "æ",
+        preset_id: "ipa_vowel_ash",
+        formant_hz: [694.0, 1_809.0, 2_580.0],
+    },
+    IpaVowelDefinition {
+        ipa_symbol: "ɑ",
+        preset_id: "ipa_vowel_script_a",
+        formant_hz: [754.0, 1_214.0, 2_468.0],
+    },
+    IpaVowelDefinition {
+        ipa_symbol: "ɔ",
+        preset_id: "ipa_vowel_open_o",
+        formant_hz: [654.0, 1_081.0, 2_564.0],
+    },
+    IpaVowelDefinition {
+        ipa_symbol: "o",
+        preset_id: "ipa_vowel_o",
+        formant_hz: [523.0, 1_182.0, 2_390.0],
+    },
+    IpaVowelDefinition {
+        ipa_symbol: "ʊ",
+        preset_id: "ipa_vowel_upsilon",
+        formant_hz: [426.0, 1_376.0, 2_364.0],
+    },
+    IpaVowelDefinition {
+        ipa_symbol: "u",
+        preset_id: "ipa_vowel_u",
+        formant_hz: [353.0, 1_373.0, 2_321.0],
+    },
+    IpaVowelDefinition {
+        ipa_symbol: "ʌ",
+        preset_id: "ipa_vowel_wedge",
+        formant_hz: [638.0, 1_455.0, 2_539.0],
+    },
+    IpaVowelDefinition {
+        ipa_symbol: "ə",
+        preset_id: "ipa_vowel_schwa",
+        formant_hz: [500.0, 1_500.0, 2_500.0],
+    },
+    IpaVowelDefinition {
+        ipa_symbol: "ɝ",
+        preset_id: "ipa_vowel_rhotic_schwa",
+        formant_hz: [523.0, 1_457.0, 1_686.0],
+    },
+];
+
+/// Shared estimated 3 dB bandwidths used by the IPA catalog (F1..F3, Hz).
+pub const IPA_VOWEL_BANDWIDTH_HZ: [f64; 3] = [80.0, 120.0, 180.0];
+
+/// Shared estimated linear resonator gains used by the IPA catalog (F1..F3).
+pub const IPA_VOWEL_RELATIVE_AMPLITUDES: [f64; 3] = [1.0, 0.55, 0.25];
+
+/// Builds an IPA catalog vowel with the shared static FormantSynth design.
+///
+/// Center values come from [`IPA_VOWEL_CATALOG`]. Bandwidths (80/120/180 Hz),
+/// relative gains (1/0.55/0.25), and the excitation settings are design
+/// estimates shared by all entries, not speaker measurements. The shared
+/// excitation amplitude is 0.01 to preserve output headroom across the
+/// selected resonances.
+pub fn ipa_vowel(
+    vowel: IpaVowelPresetId,
+    frequency_hz: f64,
+    frames: FrameCount,
+    sample_rate: SampleRate,
+) -> FormantSynthSpec {
+    let definition = IPA_VOWEL_CATALOG[vowel.index()];
+    static_ipa_vowel(frequency_hz, definition.formant_hz, frames, sample_rate)
+}
+
+fn static_ipa_vowel(
+    frequency_hz: f64,
+    centers: [f64; 3],
+    frames: FrameCount,
+    sample_rate: SampleRate,
+) -> FormantSynthSpec {
+    FormantSynthSpec {
+        frequency_hz,
+        open_quotient: 0.6,
+        skew: 0.7,
+        amplitude: Sample::from_f64(0.01).expect("0.01 is finite and within Q4.28 range"),
+        keyframes: vec![FormantKeyframe {
+            at_frame: 0,
+            formants: [
+                Formant {
+                    frequency_hz: centers[0],
+                    bandwidth_hz: IPA_VOWEL_BANDWIDTH_HZ[0],
+                    amplitude: IPA_VOWEL_RELATIVE_AMPLITUDES[0],
+                },
+                Formant {
+                    frequency_hz: centers[1],
+                    bandwidth_hz: IPA_VOWEL_BANDWIDTH_HZ[1],
+                    amplitude: IPA_VOWEL_RELATIVE_AMPLITUDES[1],
+                },
+                Formant {
+                    frequency_hz: centers[2],
+                    bandwidth_hz: IPA_VOWEL_BANDWIDTH_HZ[2],
+                    amplitude: IPA_VOWEL_RELATIVE_AMPLITUDES[2],
+                },
+            ]
+            .to_vec(),
+        }],
+        vibrato_rate_hz: 0.0,
+        vibrato_depth: 0.0,
+        frames,
+        sample_rate,
+    }
+}
 
 /// Soft, warm classical nylon-string plucked tone (`KarplusStrong`).
 ///
