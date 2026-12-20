@@ -7,13 +7,15 @@ use functone_core::{
 };
 use functone_dsp::{
     AudioGraph, AudioOp, ControlPoint, ControlSignal, ControlledHarmonicStackSpec,
-    ControlledOscillatorSpec, ControlledSineSpec, Envelope, GraphError, HarmonicStackSpec,
-    Interpolation, Reproducibility, SamplerInterpolation, SamplerLoop, SamplerRange, SamplerSpec,
-    SineSpec, control_gain, controlled_harmonic_stack, controlled_oscillator, mix_in_range,
-    mix_in_range_refs, oscillator_phase_increment,
+    ControlledOscillatorSpec, ControlledSineSpec, Envelope, FormantSynthSpec, GraphError,
+    HarmonicStackSpec, Interpolation, Reproducibility, SamplerInterpolation, SamplerLoop,
+    SamplerRange, SamplerSpec, SineSpec, control_gain, controlled_harmonic_stack,
+    controlled_oscillator, formant_synth_with_frequency_control, mix_in_range, mix_in_range_refs,
+    oscillator_phase_increment,
     presets::{
-        ALL_EFFECT_PRESETS, ALL_SOURCE_PRESETS,
+        ALL_EFFECT_PRESETS, ALL_SOURCE_PRESETS, SourcePresetId,
         gm::{ALL_GM_PRESETS, GmPresetId},
+        sources,
     },
     sampler,
 };
@@ -3375,6 +3377,45 @@ fn validate_pitch_curve_voice_graph(
                     .checked_add(1)
                     .ok_or("Pitch Curve frequency source count overflow")?;
             }
+            "source_preset" => {
+                let follows_note_frequency =
+                    node.parameters
+                        .get("frequency_hz")
+                        .is_some_and(|binding| match binding {
+                            StaticBinding::NoteField(NoteField::FrequencyHz) => true,
+                            StaticBinding::Parameter(parameter) => {
+                                arguments.get(parameter).is_some_and(|argument| {
+                                    matches!(
+                                        argument,
+                                        StaticBinding::NoteField(NoteField::FrequencyHz)
+                                    )
+                                })
+                            }
+                            _ => false,
+                        });
+                if !follows_note_frequency {
+                    return Err(format!(
+                        "Pitch Curve requires Source Preset Node `{id}` frequency_hz to use Note Field `frequency_hz`"
+                    ));
+                }
+                let preset_id = match voice_value(node, "preset_id", values, plan)? {
+                    Some(TypedLiteral::String(value) | TypedLiteral::Enum(value)) => value,
+                    _ => {
+                        return Err(format!(
+                            "Source Preset Node `{id}` requires a string preset_id"
+                        ));
+                    }
+                };
+                let preset = source_preset_for_name(&preset_id)?;
+                if !preset.supports_pitch_curve() {
+                    return Err(format!(
+                        "Pitch Curve is not supported by Source Preset `{preset_id}`; supported presets: formant_vowel_a, formant_vowel_i, formant_vowel_u, formant_vowel_e, formant_vowel_o"
+                    ));
+                }
+                frequency_sources = frequency_sources
+                    .checked_add(1)
+                    .ok_or("Pitch Curve frequency source count overflow")?;
+            }
             "gm_instrument" => {
                 let follows_note_frequency =
                     node.parameters
@@ -3973,10 +4014,44 @@ fn render_voice_graph(
                         limits.output_frames
                     ));
                 }
-                (
-                    preset.to_audio_op(frequency_hz, FrameCount::new(frames), rate),
-                    Vec::new(),
-                )
+                if let Some(curve) = plan.pitch_curve.as_ref() {
+                    if !preset.supports_pitch_curve() {
+                        return Err(format!(
+                            "Pitch Curve is not supported by Source Preset `{id}`; supported presets: formant_vowel_a, formant_vowel_i, formant_vowel_u, formant_vowel_e, formant_vowel_o"
+                        ));
+                    }
+                    if validation_only {
+                        (
+                            preset.to_audio_op(frequency_hz, FrameCount::new(frames), rate),
+                            Vec::new(),
+                        )
+                    } else {
+                        let frequency = pitch_curve_control(curve, frequency_hz)?;
+                        let spec = formant_spec_for_source_preset(
+                            preset,
+                            frequency_hz,
+                            FrameCount::new(frames),
+                            rate,
+                        )?;
+                        let buffer = formant_synth_with_frequency_control(&spec, &frequency)
+                            .map_err(|error| {
+                                format!("Source Preset `{id}` Pitch Curve render failed: {error}")
+                            })?;
+                        let source = std::sync::Arc::new(
+                            PositionedAudio::new(FramePosition::new(0), buffer)
+                                .ok_or("Formant Pitch Curve extent is invalid")?,
+                        );
+                        (
+                            AudioOp::SourceWithReproducibility(source, Reproducibility::Pure),
+                            Vec::new(),
+                        )
+                    }
+                } else {
+                    (
+                        preset.to_audio_op(frequency_hz, FrameCount::new(frames), rate),
+                        Vec::new(),
+                    )
+                }
             }
             "effect_preset" => {
                 if node
@@ -4533,6 +4608,46 @@ fn gm_preset_for_program(program_number: u32) -> Result<GmPresetId, String> {
         .copied()
         .find(|preset| u32::from(preset.program_number()) == program_number)
         .ok_or_else(|| format!("GM program_number must be in 1..=128, got {program_number}"))
+}
+
+fn source_preset_for_name(name: &str) -> Result<SourcePresetId, String> {
+    ALL_SOURCE_PRESETS
+        .iter()
+        .copied()
+        .find(|preset| preset.name() == name)
+        .ok_or_else(|| format!("unknown Source Preset `{name}`"))
+}
+
+fn formant_spec_for_source_preset(
+    preset: SourcePresetId,
+    frequency_hz: f64,
+    frames: FrameCount,
+    sample_rate: SampleRate,
+) -> Result<FormantSynthSpec, String> {
+    let spec = match preset {
+        SourcePresetId::FormantVowelA => {
+            sources::formant_vowel_a(frequency_hz, frames, sample_rate)
+        }
+        SourcePresetId::FormantVowelI => {
+            sources::formant_vowel_i(frequency_hz, frames, sample_rate)
+        }
+        SourcePresetId::FormantVowelU => {
+            sources::formant_vowel_u(frequency_hz, frames, sample_rate)
+        }
+        SourcePresetId::FormantVowelE => {
+            sources::formant_vowel_e(frequency_hz, frames, sample_rate)
+        }
+        SourcePresetId::FormantVowelO => {
+            sources::formant_vowel_o(frequency_hz, frames, sample_rate)
+        }
+        _ => {
+            return Err(format!(
+                "Source Preset `{}` is not a supported formant vowel",
+                preset.name()
+            ));
+        }
+    };
+    Ok(spec)
 }
 
 fn pitch_curve_control(

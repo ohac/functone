@@ -97,7 +97,10 @@ with its partial set selected from the maximum curve frequency, is shown by
 `functone examples show harmonic-stack-pitch-curve`.
 GM Program 39 (Synth Bass 1) also supports NoteField-frequency curves; try
 `functone examples show gm-synth-bass-pitch-curve`. Other GM programs currently
-report an unsupported-source diagnostic for Pitch Curve Notes.
+report an unsupported-source diagnostic for Pitch Curve Notes. The five
+`formant_vowel_a/i/u/e/o` Source Presets also support NoteField-frequency
+curves on the Rosenberg glottal F0 while preserving their formant settings;
+try `functone examples show formant-vowel-pitch-curves`.
 
 ## Development (M5.1 policy)
 

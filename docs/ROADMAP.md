@@ -149,6 +149,9 @@ advance H.3g.8b.2 Step 3 (not started), F-H3G8A-01 (Open), H.3g, H.3, or M5.1
 | MP7c.2a | Per-note Pitch Curve — Basic Oscillator Integration | M | Complete |
 | MP7c.2b | Per-note Pitch Curve — HarmonicStack Integration | M | Complete |
 | MP7c.3a | GM Instrument Pitch Curve — Synth Bass 1 | M | Complete |
+| MP7c.4a | Formant Vowel Pitch Curve Integration | M | Complete |
+| MP7c.4b | Optional Formant Settings | M | Not started |
+| MP7c.4c | Vowel Preset Transitions | M | Not started |
 
 MP6a adds `functone project import-midi` on top of the existing
 `functone-seq::midi::import_smf` API. SMF Format 0/1 PPQ notes and Tempo Maps
@@ -244,6 +247,20 @@ is present. Other GM programs remain explicitly unsupported pending later
 evaluation. The [`gm-synth-bass-pitch-curve` example](../examples/authoring/gm_synth_bass_pitch_curve.json)
 is discoverable through `functone examples show`; verification is in the
 [MP7c.3a completion record](MP7C3A_COMPLETION.md).
+
+MP7c.4a adds NoteField-frequency Pitch Curves to `formant_vowel_a`,
+`formant_vowel_i`, `formant_vowel_u`, `formant_vowel_e`, and
+`formant_vowel_o`. The curve drives only the Rosenberg glottal F0; the preset
+formant frequencies, bandwidths, and gains remain unchanged. Phase integrates
+continuously, the last curve ratio is held through Release, and a constant
+frequency control uses the original FormantSynth path. The external curve is
+not combined with an enabled Vibrato LFO. Other Source Presets remain
+unsupported. The sequential five-vowel example is discoverable as
+`formant-vowel-pitch-curves`. Optional Formant configuration (MP7c.4b) and
+transitions between vowel presets (MP7c.4c) remain separate candidate stages;
+neither is included in this completion.
+See the [MP7c.4a completion record](MP7C4A_COMPLETION.md) for its example
+measurements, repeated-render Hash, and verification results.
 
 MP2 is estimated L overall; MP3 is estimated M overall. MP5 was not advanced
 before MP2–MP4. MP0 Release measurements on NixOS 26.11, Linux 6.18.64,

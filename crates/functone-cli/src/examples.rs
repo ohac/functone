@@ -136,6 +136,19 @@ fn catalog() -> Vec<Example> {
             project: include_str!("../../../examples/authoring/gm_synth_bass_pitch_curve.json"),
         },
         Example {
+            id: "formant-vowel-pitch-curves",
+            name: "Five Formant Vowel Pitch Curves",
+            summary: "Five sequential Japanese vowel Source Presets with independent NoteField F0 bends and unchanged formants.",
+            features: &[
+                "sequence",
+                "pitch_curve",
+                "voice_envelope",
+                "formant_vowel_pitch_curve",
+            ],
+            operations: &["source_preset"],
+            project: include_str!("../../../examples/authoring/formant_vowel_pitch_curves.json"),
+        },
+        Example {
             id: "effects",
             name: "Effects",
             summary: "Sequence composition with Project-level effects.",
@@ -252,7 +265,7 @@ mod tests {
         ids.sort_unstable();
         ids.dedup();
         assert_eq!(ids.len(), examples.len());
-        assert_eq!(examples.len(), 14);
+        assert_eq!(examples.len(), 15);
         let pitch_curve = examples
             .iter()
             .find(|example| example.id == "sine-pitch-curve")
@@ -287,6 +300,20 @@ mod tests {
             gm_synth_bass_pitch_curve
                 .operations
                 .contains(&"gm_instrument")
+        );
+        let formant_vowel_pitch_curves = examples
+            .iter()
+            .find(|example| example.id == "formant-vowel-pitch-curves")
+            .expect("Formant Vowel Pitch Curves example is discoverable");
+        assert!(
+            formant_vowel_pitch_curves
+                .features
+                .contains(&"formant_vowel_pitch_curve")
+        );
+        assert!(
+            formant_vowel_pitch_curves
+                .operations
+                .contains(&"source_preset")
         );
         assert!(examples.iter().all(|example| !example.project.is_empty()));
     }

@@ -6,8 +6,8 @@
 //! resonators matching [`crate::resonator_bank`]'s difference equation and pole
 //! damping relationship `damping_rate_per_second = π * bandwidth_hz`.
 
-use crate::{GlottalPulseError, GlottalPulseSpec, glottal_pulse};
-use functone_core::{AudioBuffer, FrameCount, Sample, SampleRate};
+use crate::{ControlSignal, GlottalPulseError, GlottalPulseSpec, glottal_pulse};
+use functone_core::{AudioBuffer, FrameCount, FramePosition, Sample, SampleRate};
 
 /// Parameters for one vocal-tract formant resonator at a keyframe.
 ///
@@ -120,8 +120,17 @@ fn rosenberg_pulse(p: f64, t_open: f64, t_peak: f64, t_close: f64) -> f64 {
     }
 }
 
-fn generate_glottal_excitation(spec: &FormantSynthSpec) -> Result<AudioBuffer, FormantSynthError> {
+fn generate_glottal_excitation(
+    spec: &FormantSynthSpec,
+    frequency_control: Option<&ControlSignal>,
+) -> Result<AudioBuffer, FormantSynthError> {
     let vibrato_active = spec.vibrato_depth > 0.0 && spec.vibrato_rate_hz > 0.0;
+    if let Some(control) = frequency_control {
+        if vibrato_active {
+            return Err(FormantSynthError::InvalidVibrato);
+        }
+        return generate_controlled_glottal_excitation(spec, control);
+    }
     if !vibrato_active {
         return glottal_pulse(GlottalPulseSpec {
             frequency_hz: spec.frequency_hz,
@@ -181,6 +190,44 @@ fn generate_glottal_excitation(spec: &FormantSynthSpec) -> Result<AudioBuffer, F
     AudioBuffer::from_channels(vec![channel]).map_err(|_| FormantSynthError::Allocation)
 }
 
+fn generate_controlled_glottal_excitation(
+    spec: &FormantSynthSpec,
+    frequency_control: &ControlSignal,
+) -> Result<AudioBuffer, FormantSynthError> {
+    let frames = usize::try_from(spec.frames.get()).map_err(|_| FormantSynthError::Allocation)?;
+    let rate = f64::from(spec.sample_rate.get());
+    let nyquist = rate / 2.0;
+    let mut channel = Vec::new();
+    channel
+        .try_reserve_exact(frames)
+        .map_err(|_| FormantSynthError::Allocation)?;
+
+    let t_open = spec.open_quotient;
+    let t_peak = t_open * spec.skew;
+    let t_close = t_open * (1.0 - spec.skew);
+    if !t_peak.is_finite() || t_peak <= 0.0 || !t_close.is_finite() || t_close <= 0.0 {
+        return Err(FormantSynthError::InvalidSkew);
+    }
+    let amplitude = spec.amplitude.to_f64();
+    let mut phase_cycles = 0.0_f64;
+
+    for frame in 0..frames {
+        let frame_i64 = i64::try_from(frame).map_err(|_| FormantSynthError::Allocation)?;
+        let frequency_hz = frequency_control.value_at(FramePosition::new(frame_i64));
+        if !frequency_hz.is_finite() || frequency_hz <= 0.0 || frequency_hz >= nyquist {
+            return Err(FormantSynthError::InvalidFrequency);
+        }
+        let phase = phase_cycles.rem_euclid(1.0);
+        let value = amplitude * rosenberg_pulse(phase, t_open, t_peak, t_close);
+        channel.push(Sample::from_f64(value).ok_or(FormantSynthError::NonFinite)?);
+        phase_cycles += frequency_hz / rate;
+        if !phase_cycles.is_finite() {
+            return Err(FormantSynthError::NonFinite);
+        }
+    }
+    AudioBuffer::from_channels(vec![channel]).map_err(|_| FormantSynthError::Allocation)
+}
+
 /// Synthesizes one mono buffer by driving a time-varying parallel 2-pole
 /// formant resonator bank with a Rosenberg glottal pulse source.
 ///
@@ -188,6 +235,43 @@ fn generate_glottal_excitation(spec: &FormantSynthSpec) -> Result<AudioBuffer, F
 /// recursion classify this operation as `Pure`. Each output sample is quantized
 /// once to signed Q4.28 using ties-to-even rounding and saturation.
 pub fn formant_synth(spec: &FormantSynthSpec) -> Result<AudioBuffer, FormantSynthError> {
+    formant_synth_inner(spec, None)
+}
+
+/// Synthesizes a vowel using a Note-local time-varying glottal fundamental.
+/// Formant center frequencies and bandwidth keyframes remain independent of
+/// this control. Existing Vibrato is rejected while the external control is
+/// active so the two frequency trajectories are never combined implicitly.
+/// A constant control uses the original analytic fixed-frequency path.
+pub fn formant_synth_with_frequency_control(
+    spec: &FormantSynthSpec,
+    frequency_control: &ControlSignal,
+) -> Result<AudioBuffer, FormantSynthError> {
+    if spec.vibrato_depth > 0.0 && spec.vibrato_rate_hz > 0.0 {
+        return Err(FormantSynthError::InvalidVibrato);
+    }
+    if let Some(frequency_hz) = frequency_control.constant_value() {
+        let mut fixed = spec.clone();
+        fixed.frequency_hz = frequency_hz;
+        return formant_synth(&fixed);
+    }
+    let nyquist = f64::from(spec.sample_rate.get()) / 2.0;
+    for frame in 0..spec.frames.get() {
+        let frame = i64::try_from(frame).map_err(|_| FormantSynthError::Allocation)?;
+        let frequency_hz = frequency_control.value_at(FramePosition::new(frame));
+        if !frequency_hz.is_finite() || frequency_hz <= 0.0 || frequency_hz >= nyquist {
+            return Err(FormantSynthError::InvalidFrequency);
+        }
+    }
+    let mut controlled = spec.clone();
+    controlled.frequency_hz = frequency_control.value_at(FramePosition::new(0));
+    formant_synth_inner(&controlled, Some(frequency_control))
+}
+
+fn formant_synth_inner(
+    spec: &FormantSynthSpec,
+    frequency_control: Option<&ControlSignal>,
+) -> Result<AudioBuffer, FormantSynthError> {
     let rate = spec.sample_rate.get() as f64;
     let nyquist = rate / 2.0;
 
@@ -246,11 +330,11 @@ pub fn formant_synth(spec: &FormantSynthSpec) -> Result<AudioBuffer, FormantSynt
     let frames = usize::try_from(spec.frames.get()).map_err(|_| FormantSynthError::Allocation)?;
     if frames == 0 {
         // Still validate Rosenberg boundaries via `glottal_pulse` (e.g. underflow in t_peak/t_close).
-        let _ = generate_glottal_excitation(spec)?;
+        let _ = generate_glottal_excitation(spec, frequency_control)?;
         return AudioBuffer::silence(1, 0).map_err(|_| FormantSynthError::Allocation);
     }
 
-    let excitation = generate_glottal_excitation(spec)?;
+    let excitation = generate_glottal_excitation(spec, frequency_control)?;
     let exc_ch = excitation.channel(0).ok_or(FormantSynthError::Allocation)?;
 
     let mut states = Vec::new();
@@ -407,6 +491,113 @@ mod tests {
             frames: FrameCount::new(24_000),
             sample_rate: sample_rate(),
         }
+    }
+
+    #[test]
+    fn controlled_formant_vowel_is_deterministic_and_constant_control_uses_legacy_path() {
+        let frames = FrameCount::new(4_800);
+        let spec = base_spec();
+        let fixed_control = ControlSignal::constant(spec.frequency_hz).unwrap();
+        assert_eq!(
+            formant_synth_with_frequency_control(&spec, &fixed_control).unwrap(),
+            formant_synth(&spec).unwrap()
+        );
+
+        let curve = ControlSignal::curve(
+            crate::Envelope::new(vec![
+                crate::ControlPoint {
+                    position: FramePosition::new(0),
+                    value: 120.0,
+                    interpolation: crate::Interpolation::Linear,
+                },
+                crate::ControlPoint {
+                    position: FramePosition::new(2_400),
+                    value: 240.0,
+                    interpolation: crate::Interpolation::Linear,
+                },
+            ])
+            .unwrap(),
+        );
+        let mut variable_spec = spec.clone();
+        variable_spec.frames = frames;
+        let first = formant_synth_with_frequency_control(&variable_spec, &curve).unwrap();
+        let repeated = formant_synth_with_frequency_control(&variable_spec, &curve).unwrap();
+        let fixed = formant_synth(&variable_spec).unwrap();
+        assert_eq!(first, repeated);
+        assert_ne!(first, fixed);
+        assert_eq!(first.frame_count(), frames.get() as usize);
+
+        let mut shifted_formant = variable_spec.clone();
+        shifted_formant.keyframes[0].formants[0].frequency_hz += 300.0;
+        let shifted = formant_synth_with_frequency_control(&shifted_formant, &curve).unwrap();
+        assert_ne!(first, shifted);
+        assert_eq!(
+            variable_spec.keyframes[0].formants[0].frequency_hz,
+            spec.keyframes[0].formants[0].frequency_hz
+        );
+    }
+
+    #[test]
+    fn controlled_glottal_phase_is_continuous_at_pitch_keyframes() {
+        let mut spec = base_spec();
+        spec.frames = FrameCount::new(500);
+        let control = ControlSignal::curve(
+            crate::Envelope::new(vec![
+                crate::ControlPoint {
+                    position: FramePosition::new(0),
+                    value: 120.0,
+                    interpolation: crate::Interpolation::Linear,
+                },
+                crate::ControlPoint {
+                    position: FramePosition::new(199),
+                    value: 120.0,
+                    interpolation: crate::Interpolation::Linear,
+                },
+                crate::ControlPoint {
+                    position: FramePosition::new(200),
+                    value: 240.0,
+                    interpolation: crate::Interpolation::Linear,
+                },
+                crate::ControlPoint {
+                    position: FramePosition::new(400),
+                    value: 180.0,
+                    interpolation: crate::Interpolation::Linear,
+                },
+            ])
+            .unwrap(),
+        );
+        let excitation = generate_controlled_glottal_excitation(&spec, &control).unwrap();
+        let phase_at_200 = 120.0 * 200.0 / f64::from(spec.sample_rate.get());
+        let expected = Sample::from_f64(
+            spec.amplitude.to_f64()
+                * rosenberg_pulse(
+                    phase_at_200.rem_euclid(1.0),
+                    spec.open_quotient,
+                    spec.open_quotient * spec.skew,
+                    spec.open_quotient * (1.0 - spec.skew),
+                ),
+        )
+        .unwrap();
+        assert_eq!(excitation.channel(0).unwrap()[200], expected);
+    }
+
+    #[test]
+    fn controlled_formant_frequency_rejects_nyquist_and_active_vibrato() {
+        let spec = base_spec();
+        let nyquist = ControlSignal::constant(24_000.0).unwrap();
+        assert_eq!(
+            formant_synth_with_frequency_control(&spec, &nyquist),
+            Err(FormantSynthError::InvalidFrequency)
+        );
+
+        let control = ControlSignal::constant(spec.frequency_hz).unwrap();
+        let mut vibrato = spec;
+        vibrato.vibrato_rate_hz = 5.0;
+        vibrato.vibrato_depth = 0.02;
+        assert_eq!(
+            formant_synth_with_frequency_control(&vibrato, &control),
+            Err(FormantSynthError::InvalidVibrato)
+        );
     }
 
     fn band_peak_hz(

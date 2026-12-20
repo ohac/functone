@@ -32,7 +32,11 @@ const FEATURES: &[(&str, &str)] = &[
     ),
     (
         "per_note_pitch_curve",
-        "Optional Gate-relative rational frequency-ratio curve per Note for NoteField-following Sine, basic Oscillator, HarmonicStack, and GM Program 39 Synth Bass 1; linear interpolation, held through Release, maximum 256 points",
+        "Optional Gate-relative rational frequency-ratio curve per Note for NoteField-following Sine, basic Oscillator, HarmonicStack, GM Program 39 Synth Bass 1, and formant_vowel_a/i/u/e/o Source Presets; linear interpolation, held through Release, maximum 256 points",
+    ),
+    (
+        "formant_vowel_pitch_curve",
+        "Pitch Curve changes Rosenberg glottal F0 for formant_vowel_a/i/u/e/o; preset formant frequencies and bandwidths stay fixed; external curve and Vibrato LFO cannot be combined",
     ),
     (
         "per_note_pan",

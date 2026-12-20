@@ -50,6 +50,19 @@ pub const ALL_SOURCE_PRESETS: [SourcePresetId; 13] = [
 ];
 
 impl SourcePresetId {
+    /// Whether this built-in Source Preset currently supports a NoteField
+    /// frequency Pitch Curve.
+    pub const fn supports_pitch_curve(self) -> bool {
+        matches!(
+            self,
+            Self::FormantVowelA
+                | Self::FormantVowelI
+                | Self::FormantVowelU
+                | Self::FormantVowelE
+                | Self::FormantVowelO
+        )
+    }
+
     /// Stable snake_case identifier matching the corresponding function in [`sources`].
     pub const fn name(self) -> &'static str {
         match self {
@@ -200,7 +213,7 @@ impl EffectPresetId {
 mod tests {
     use super::*;
     use crate::{
-        SineSpec, bowed_string, damped_sine, distortion, fdn_reverb, formant_synth,
+        ControlSignal, SineSpec, bowed_string, damped_sine, distortion, fdn_reverb, formant_synth,
         glottal_pulse_lf_rd, harmonic_stack, karplus_strong, reverb, rotary_speaker, sine,
         tape_sim, vocoder,
     };
@@ -292,6 +305,58 @@ mod tests {
         }
 
         assert_eq!(tested, ALL_SOURCE_PRESETS.len());
+    }
+
+    #[test]
+    fn only_five_formant_vowels_advertise_pitch_curve_support_and_keep_fixed_output() {
+        let rate = sample_rate();
+        let frames = FrameCount::new(4_800);
+        let supported = ALL_SOURCE_PRESETS
+            .iter()
+            .copied()
+            .filter(|preset| preset.supports_pitch_curve())
+            .collect::<Vec<_>>();
+        assert_eq!(
+            supported,
+            vec![
+                SourcePresetId::FormantVowelA,
+                SourcePresetId::FormantVowelI,
+                SourcePresetId::FormantVowelU,
+                SourcePresetId::FormantVowelE,
+                SourcePresetId::FormantVowelO,
+            ]
+        );
+        let fixed = [
+            (
+                SourcePresetId::FormantVowelA,
+                sources::formant_vowel_a(220.0, frames, rate),
+            ),
+            (
+                SourcePresetId::FormantVowelI,
+                sources::formant_vowel_i(220.0, frames, rate),
+            ),
+            (
+                SourcePresetId::FormantVowelU,
+                sources::formant_vowel_u(220.0, frames, rate),
+            ),
+            (
+                SourcePresetId::FormantVowelE,
+                sources::formant_vowel_e(220.0, frames, rate),
+            ),
+            (
+                SourcePresetId::FormantVowelO,
+                sources::formant_vowel_o(220.0, frames, rate),
+            ),
+        ];
+        for (preset, spec) in fixed {
+            let control = ControlSignal::constant(spec.frequency_hz).unwrap();
+            assert_eq!(
+                crate::formant_synth_with_frequency_control(&spec, &control).unwrap(),
+                formant_synth(&spec).unwrap(),
+                "{} constant control changes existing output",
+                preset.name()
+            );
+        }
     }
 
     #[test]

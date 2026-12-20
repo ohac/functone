@@ -2048,10 +2048,10 @@ fundamental phase and derives each partial's phase from it. Its active partial
 set is selected once from the maximum effective fundamental frequency over the
 whole Voice extent; partials at or above Nyquist are omitted, including those
 exactly at Nyquist, and the set is held constant through Release. Notes without
-the field retain their existing fixed-frequency source path. Curve use with a
+Notes without `pitch_curve` retain their existing fixed-frequency source path. Curve use with a
 fixed-frequency source, unsupported Voice graph/source, GM Instrument other
-than Program 39 (Synth Bass 1), or GM Percussion is rejected; no fixed-pitch
-fallback is used. GM Program 39 reuses the Controlled HarmonicStack and keeps
+than Program 39 (Synth Bass 1), unsupported Source Preset, or GM Percussion is
+rejected; no fixed-pitch fallback is used. GM Program 39 reuses the Controlled HarmonicStack and keeps
 the preset's 16 partials, rolloff, decay, velocity scaling, internal Envelope,
 and Waveshaper. Its effective frequency Control content participates in the
 existing GM Source Cache key. Each expanded Note
@@ -2075,3 +2075,12 @@ rising and falling fundamental curves with a fixed partial set per Note.
 The [GM Synth Bass 1 example](../examples/authoring/gm_synth_bass_pitch_curve.json)
 is discoverable as `gm-synth-bass-pitch-curve`; it includes repeated and
 transposed curves with Swing. Other GM Programs remain unsupported.
+The five `formant_vowel_a`, `formant_vowel_i`, `formant_vowel_u`,
+`formant_vowel_e`, and `formant_vowel_o` Source Presets also follow NoteField
+frequency with a Pitch Curve. Curves change Rosenberg glottal F0 only: each
+preset's formant frequencies, bandwidths, and gains stay fixed. The external
+curve cannot be combined with an active Vibrato LFO. See the runnable
+[five-vowel example](../examples/authoring/formant_vowel_pitch_curves.json),
+discoverable as `formant-vowel-pitch-curves`. Other Source Presets are
+rejected for Pitch Curve use. Optional Formant settings and vowel transitions
+are deferred to later stages.

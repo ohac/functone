@@ -1,0 +1,817 @@
+{
+  "format_version": 1,
+  "metadata": {
+    "name": "Five Vowel Pitch Curve Phrase",
+    "description": "Five Japanese formant vowel presets sing a short sequential phrase with independent Gate-relative pitch bends; the curves affect F0 while each preset keeps its fixed formant settings."
+  },
+  "settings": {
+    "sample_rate": 48000
+  },
+  "tunings": {
+    "twelve_tet": {
+      "kind": "equal_divisions",
+      "name": "12-TET A440",
+      "reference_hz": 440.0,
+      "reference_degree": "69",
+      "period_ratio": {
+        "kind": "rational",
+        "value": "2/1"
+      },
+      "divisions": 12
+    }
+  },
+  "tempo_maps": {
+    "main_tempo": {
+      "base_bpm": "120/1",
+      "changes": []
+    }
+  },
+  "sequences": {
+    "phrase_a": {
+      "length": "1/1",
+      "notes": [
+        {
+          "id": "note_a",
+          "start": "0/1",
+          "duration": "3/4",
+          "gate": "1/2",
+          "pitch": {
+            "kind": "degree",
+            "value": "60"
+          },
+          "amplitude": 0.2,
+          "pitch_curve": [
+            {
+              "at_gate_fraction": "0/1",
+              "ratio": 1.0
+            },
+            {
+              "at_gate_fraction": "1/2",
+              "ratio": 1.16
+            },
+            {
+              "at_gate_fraction": "1/1",
+              "ratio": 1.0
+            }
+          ]
+        }
+      ]
+    },
+    "arrangement_a": {
+      "length": "7/1",
+      "instances": [
+        {
+          "id": "instance_a",
+          "sequence": "phrase_a",
+          "start": "0/1",
+          "repeat": 2,
+          "transpose": "2",
+          "swing": {
+            "subdivision": "eighth",
+            "ratio": "2/3"
+          }
+        }
+      ]
+    },
+    "phrase_i": {
+      "length": "1/1",
+      "notes": [
+        {
+          "id": "note_i",
+          "start": "0/1",
+          "duration": "3/4",
+          "gate": "1/2",
+          "pitch": {
+            "kind": "degree",
+            "value": "62"
+          },
+          "amplitude": 0.2,
+          "pitch_curve": [
+            {
+              "at_gate_fraction": "0/1",
+              "ratio": 1.0
+            },
+            {
+              "at_gate_fraction": "1/2",
+              "ratio": 0.88
+            },
+            {
+              "at_gate_fraction": "1/1",
+              "ratio": 1.0
+            }
+          ]
+        }
+      ]
+    },
+    "arrangement_i": {
+      "length": "7/1",
+      "instances": [
+        {
+          "id": "instance_i",
+          "sequence": "phrase_i",
+          "start": "2/1"
+        }
+      ]
+    },
+    "phrase_u": {
+      "length": "1/1",
+      "notes": [
+        {
+          "id": "note_u",
+          "start": "0/1",
+          "duration": "3/4",
+          "gate": "1/2",
+          "pitch": {
+            "kind": "degree",
+            "value": "64"
+          },
+          "amplitude": 0.2,
+          "pitch_curve": [
+            {
+              "at_gate_fraction": "0/1",
+              "ratio": 1.0
+            },
+            {
+              "at_gate_fraction": "1/4",
+              "ratio": 1.06
+            },
+            {
+              "at_gate_fraction": "1/2",
+              "ratio": 0.96
+            },
+            {
+              "at_gate_fraction": "3/4",
+              "ratio": 1.04
+            },
+            {
+              "at_gate_fraction": "1/1",
+              "ratio": 1.0
+            }
+          ]
+        }
+      ]
+    },
+    "arrangement_u": {
+      "length": "7/1",
+      "instances": [
+        {
+          "id": "instance_u",
+          "sequence": "phrase_u",
+          "start": "3/1"
+        }
+      ]
+    },
+    "phrase_e": {
+      "length": "1/1",
+      "notes": [
+        {
+          "id": "note_e",
+          "start": "0/1",
+          "duration": "3/4",
+          "gate": "1/2",
+          "pitch": {
+            "kind": "degree",
+            "value": "65"
+          },
+          "amplitude": 0.2,
+          "pitch_curve": [
+            {
+              "at_gate_fraction": "0/1",
+              "ratio": 1.0
+            },
+            {
+              "at_gate_fraction": "1/2",
+              "ratio": 0.91
+            },
+            {
+              "at_gate_fraction": "1/1",
+              "ratio": 1.0
+            }
+          ]
+        }
+      ]
+    },
+    "arrangement_e": {
+      "length": "7/1",
+      "instances": [
+        {
+          "id": "instance_e",
+          "sequence": "phrase_e",
+          "start": "4/1"
+        }
+      ]
+    },
+    "phrase_o": {
+      "length": "1/1",
+      "notes": [
+        {
+          "id": "note_o",
+          "start": "0/1",
+          "duration": "3/4",
+          "gate": "1/2",
+          "pitch": {
+            "kind": "degree",
+            "value": "67"
+          },
+          "amplitude": 0.2,
+          "pitch_curve": [
+            {
+              "at_gate_fraction": "0/1",
+              "ratio": 1.0
+            },
+            {
+              "at_gate_fraction": "1/2",
+              "ratio": 1.14
+            },
+            {
+              "at_gate_fraction": "1/1",
+              "ratio": 1.0
+            }
+          ]
+        }
+      ]
+    },
+    "arrangement_o": {
+      "length": "7/1",
+      "instances": [
+        {
+          "id": "instance_o",
+          "sequence": "phrase_o",
+          "start": "5/1"
+        }
+      ]
+    }
+  },
+  "graphs": {
+    "main": {
+      "parameters": {},
+      "inputs": {},
+      "nodes": {
+        "vowel_a": {
+          "kind": "sequence_renderer",
+          "mode": "per_note",
+          "sequence": {
+            "kind": "literal",
+            "value": "arrangement_a"
+          },
+          "tuning": {
+            "kind": "literal",
+            "value": "twelve_tet"
+          },
+          "tempo_map": {
+            "kind": "literal",
+            "value": "main_tempo"
+          },
+          "output_channels": {
+            "kind": "literal",
+            "value": 1
+          },
+          "voice": {
+            "graph": "voice_a",
+            "output": "audio",
+            "arguments": {
+              "frequency_hz": {
+                "kind": "note_field",
+                "field": "frequency_hz"
+              },
+              "frames": {
+                "kind": "note_field",
+                "field": "gate_frames"
+              },
+              "envelope_attack_frames": {
+                "kind": "literal",
+                "value": "12"
+              },
+              "envelope_release_frames": {
+                "kind": "literal",
+                "value": "2400"
+              }
+            },
+            "inputs": {}
+          }
+        },
+        "vowel_i": {
+          "kind": "sequence_renderer",
+          "mode": "per_note",
+          "sequence": {
+            "kind": "literal",
+            "value": "arrangement_i"
+          },
+          "tuning": {
+            "kind": "literal",
+            "value": "twelve_tet"
+          },
+          "tempo_map": {
+            "kind": "literal",
+            "value": "main_tempo"
+          },
+          "output_channels": {
+            "kind": "literal",
+            "value": 1
+          },
+          "voice": {
+            "graph": "voice_i",
+            "output": "audio",
+            "arguments": {
+              "frequency_hz": {
+                "kind": "note_field",
+                "field": "frequency_hz"
+              },
+              "frames": {
+                "kind": "note_field",
+                "field": "gate_frames"
+              },
+              "envelope_attack_frames": {
+                "kind": "literal",
+                "value": "12"
+              },
+              "envelope_release_frames": {
+                "kind": "literal",
+                "value": "2400"
+              }
+            },
+            "inputs": {}
+          }
+        },
+        "vowel_u": {
+          "kind": "sequence_renderer",
+          "mode": "per_note",
+          "sequence": {
+            "kind": "literal",
+            "value": "arrangement_u"
+          },
+          "tuning": {
+            "kind": "literal",
+            "value": "twelve_tet"
+          },
+          "tempo_map": {
+            "kind": "literal",
+            "value": "main_tempo"
+          },
+          "output_channels": {
+            "kind": "literal",
+            "value": 1
+          },
+          "voice": {
+            "graph": "voice_u",
+            "output": "audio",
+            "arguments": {
+              "frequency_hz": {
+                "kind": "note_field",
+                "field": "frequency_hz"
+              },
+              "frames": {
+                "kind": "note_field",
+                "field": "gate_frames"
+              },
+              "envelope_attack_frames": {
+                "kind": "literal",
+                "value": "12"
+              },
+              "envelope_release_frames": {
+                "kind": "literal",
+                "value": "2400"
+              }
+            },
+            "inputs": {}
+          }
+        },
+        "vowel_e": {
+          "kind": "sequence_renderer",
+          "mode": "per_note",
+          "sequence": {
+            "kind": "literal",
+            "value": "arrangement_e"
+          },
+          "tuning": {
+            "kind": "literal",
+            "value": "twelve_tet"
+          },
+          "tempo_map": {
+            "kind": "literal",
+            "value": "main_tempo"
+          },
+          "output_channels": {
+            "kind": "literal",
+            "value": 1
+          },
+          "voice": {
+            "graph": "voice_e",
+            "output": "audio",
+            "arguments": {
+              "frequency_hz": {
+                "kind": "note_field",
+                "field": "frequency_hz"
+              },
+              "frames": {
+                "kind": "note_field",
+                "field": "gate_frames"
+              },
+              "envelope_attack_frames": {
+                "kind": "literal",
+                "value": "12"
+              },
+              "envelope_release_frames": {
+                "kind": "literal",
+                "value": "2400"
+              }
+            },
+            "inputs": {}
+          }
+        },
+        "vowel_o": {
+          "kind": "sequence_renderer",
+          "mode": "per_note",
+          "sequence": {
+            "kind": "literal",
+            "value": "arrangement_o"
+          },
+          "tuning": {
+            "kind": "literal",
+            "value": "twelve_tet"
+          },
+          "tempo_map": {
+            "kind": "literal",
+            "value": "main_tempo"
+          },
+          "output_channels": {
+            "kind": "literal",
+            "value": 1
+          },
+          "voice": {
+            "graph": "voice_o",
+            "output": "audio",
+            "arguments": {
+              "frequency_hz": {
+                "kind": "note_field",
+                "field": "frequency_hz"
+              },
+              "frames": {
+                "kind": "note_field",
+                "field": "gate_frames"
+              },
+              "envelope_attack_frames": {
+                "kind": "literal",
+                "value": "12"
+              },
+              "envelope_release_frames": {
+                "kind": "literal",
+                "value": "2400"
+              }
+            },
+            "inputs": {}
+          }
+        },
+        "vowel_mix": {
+          "kind": "primitive",
+          "op": "mix_matrix",
+          "parameters": {
+            "matrix": {
+              "kind": "literal",
+              "value": [
+                [
+                  0.01,
+                  0.01,
+                  0.01,
+                  0.01,
+                  0.01
+                ]
+              ]
+            }
+          },
+          "inputs": {
+            "audio": [
+              {
+                "kind": "node_output",
+                "node": "vowel_a",
+                "port": "audio"
+              },
+              {
+                "kind": "node_output",
+                "node": "vowel_i",
+                "port": "audio"
+              },
+              {
+                "kind": "node_output",
+                "node": "vowel_u",
+                "port": "audio"
+              },
+              {
+                "kind": "node_output",
+                "node": "vowel_e",
+                "port": "audio"
+              },
+              {
+                "kind": "node_output",
+                "node": "vowel_o",
+                "port": "audio"
+              }
+            ]
+          }
+        }
+      },
+      "outputs": {
+        "audio": {
+          "type": {
+            "kind": "audio"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "vowel_mix",
+            "port": "audio"
+          }
+        }
+      }
+    },
+    "voice_a": {
+      "parameters": {
+        "frequency_hz": {
+          "type": {
+            "kind": "f64"
+          }
+        },
+        "frames": {
+          "type": {
+            "kind": "frame_count"
+          }
+        },
+        "envelope_attack_frames": {
+          "type": {
+            "kind": "frame_count"
+          }
+        },
+        "envelope_release_frames": {
+          "type": {
+            "kind": "frame_count"
+          }
+        }
+      },
+      "inputs": {},
+      "nodes": {
+        "formant_source": {
+          "kind": "primitive",
+          "op": "source_preset",
+          "parameters": {
+            "preset_id": {
+              "kind": "literal",
+              "value": "formant_vowel_a"
+            },
+            "frequency_hz": {
+              "kind": "parameter",
+              "parameter": "frequency_hz"
+            },
+            "frames": {
+              "kind": "parameter",
+              "parameter": "frames"
+            }
+          },
+          "inputs": {}
+        }
+      },
+      "outputs": {
+        "audio": {
+          "type": {
+            "kind": "audio"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "formant_source",
+            "port": "audio"
+          }
+        }
+      }
+    },
+    "voice_i": {
+      "parameters": {
+        "frequency_hz": {
+          "type": {
+            "kind": "f64"
+          }
+        },
+        "frames": {
+          "type": {
+            "kind": "frame_count"
+          }
+        },
+        "envelope_attack_frames": {
+          "type": {
+            "kind": "frame_count"
+          }
+        },
+        "envelope_release_frames": {
+          "type": {
+            "kind": "frame_count"
+          }
+        }
+      },
+      "inputs": {},
+      "nodes": {
+        "formant_source": {
+          "kind": "primitive",
+          "op": "source_preset",
+          "parameters": {
+            "preset_id": {
+              "kind": "literal",
+              "value": "formant_vowel_i"
+            },
+            "frequency_hz": {
+              "kind": "parameter",
+              "parameter": "frequency_hz"
+            },
+            "frames": {
+              "kind": "parameter",
+              "parameter": "frames"
+            }
+          },
+          "inputs": {}
+        }
+      },
+      "outputs": {
+        "audio": {
+          "type": {
+            "kind": "audio"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "formant_source",
+            "port": "audio"
+          }
+        }
+      }
+    },
+    "voice_u": {
+      "parameters": {
+        "frequency_hz": {
+          "type": {
+            "kind": "f64"
+          }
+        },
+        "frames": {
+          "type": {
+            "kind": "frame_count"
+          }
+        },
+        "envelope_attack_frames": {
+          "type": {
+            "kind": "frame_count"
+          }
+        },
+        "envelope_release_frames": {
+          "type": {
+            "kind": "frame_count"
+          }
+        }
+      },
+      "inputs": {},
+      "nodes": {
+        "formant_source": {
+          "kind": "primitive",
+          "op": "source_preset",
+          "parameters": {
+            "preset_id": {
+              "kind": "literal",
+              "value": "formant_vowel_u"
+            },
+            "frequency_hz": {
+              "kind": "parameter",
+              "parameter": "frequency_hz"
+            },
+            "frames": {
+              "kind": "parameter",
+              "parameter": "frames"
+            }
+          },
+          "inputs": {}
+        }
+      },
+      "outputs": {
+        "audio": {
+          "type": {
+            "kind": "audio"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "formant_source",
+            "port": "audio"
+          }
+        }
+      }
+    },
+    "voice_e": {
+      "parameters": {
+        "frequency_hz": {
+          "type": {
+            "kind": "f64"
+          }
+        },
+        "frames": {
+          "type": {
+            "kind": "frame_count"
+          }
+        },
+        "envelope_attack_frames": {
+          "type": {
+            "kind": "frame_count"
+          }
+        },
+        "envelope_release_frames": {
+          "type": {
+            "kind": "frame_count"
+          }
+        }
+      },
+      "inputs": {},
+      "nodes": {
+        "formant_source": {
+          "kind": "primitive",
+          "op": "source_preset",
+          "parameters": {
+            "preset_id": {
+              "kind": "literal",
+              "value": "formant_vowel_e"
+            },
+            "frequency_hz": {
+              "kind": "parameter",
+              "parameter": "frequency_hz"
+            },
+            "frames": {
+              "kind": "parameter",
+              "parameter": "frames"
+            }
+          },
+          "inputs": {}
+        }
+      },
+      "outputs": {
+        "audio": {
+          "type": {
+            "kind": "audio"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "formant_source",
+            "port": "audio"
+          }
+        }
+      }
+    },
+    "voice_o": {
+      "parameters": {
+        "frequency_hz": {
+          "type": {
+            "kind": "f64"
+          }
+        },
+        "frames": {
+          "type": {
+            "kind": "frame_count"
+          }
+        },
+        "envelope_attack_frames": {
+          "type": {
+            "kind": "frame_count"
+          }
+        },
+        "envelope_release_frames": {
+          "type": {
+            "kind": "frame_count"
+          }
+        }
+      },
+      "inputs": {},
+      "nodes": {
+        "formant_source": {
+          "kind": "primitive",
+          "op": "source_preset",
+          "parameters": {
+            "preset_id": {
+              "kind": "literal",
+              "value": "formant_vowel_o"
+            },
+            "frequency_hz": {
+              "kind": "parameter",
+              "parameter": "frequency_hz"
+            },
+            "frames": {
+              "kind": "parameter",
+              "parameter": "frames"
+            }
+          },
+          "inputs": {}
+        }
+      },
+      "outputs": {
+        "audio": {
+          "type": {
+            "kind": "audio"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "formant_source",
+            "port": "audio"
+          }
+        }
+      }
+    }
+  }
+}

@@ -340,7 +340,7 @@ range and analysis settings for each version. Keep WAVs and Project versions
 paired. Use separate output directories; do not overwrite a baseline WAV or
 Manifest.
 
-## Per-note Sine, Basic Oscillator, HarmonicStack, and GM 39 pitch curves
+## Per-note Sine, Basic Oscillator, HarmonicStack, GM 39, and vowel pitch curves
 
 An authored Note may include `pitch_curve`, an ordered list of one to 256
 points. Each point has a rational `at_gate_fraction` in `[0,1]` and a finite
@@ -364,8 +364,9 @@ between zero and Nyquist. With an explicit Renderer Envelope, the curve
 continues through Release at its final ratio. A pitch curve is supported when
 the Voice graph contains a supported source whose `frequency_hz` follows Note
 Field `frequency_hz`: Sine, basic Oscillator, HarmonicStack, or GM Program 39
-(Synth Bass 1). Other GM programs and GM Percussion are rejected with a
-diagnostic; no fixed-frequency fallback is used.
+(Synth Bass 1), or one of the five Formant Vowel Source Presets listed below.
+Other GM programs, GM Percussion, and unsupported Source Presets are rejected
+with a diagnostic; no fixed-frequency fallback is used.
 
 The controlled Sine and the controlled basic Oscillator accumulate phase
 continuously across the curve rather than restarting at each point. The
@@ -404,6 +405,20 @@ retains the preset's 16 partials, rolloff, decay, velocity scaling, internal
 envelope, and Waveshaper. The effective frequency Control content participates
 in the existing per-render GM Source Cache key; identical generated conditions
 may share a source, while different curves cannot share it accidentally.
+
+`formant_vowel_a`, `formant_vowel_i`, `formant_vowel_u`, `formant_vowel_e`,
+and `formant_vowel_o` apply the curve to the Rosenberg glottal fundamental
+frequency (F0). The preset's Formant center frequencies, bandwidths, and
+gains remain fixed, so bending F0 does not move the vowel resonances. Phase
+accumulates continuously through the curve and Release. These presets have
+their Vibrato LFO disabled; a source with active Vibrato and an external Pitch
+Curve is rejected because no LFO/curve combination rule is defined. Other
+Source Presets remain unsupported for Pitch Curves. See the runnable
+[`formant-vowel-pitch-curves` example](../examples/authoring/formant_vowel_pitch_curves.json),
+which plays all five presets in sequence with different F0 gestures.
+
+Optional user-authored Formant settings and transitions between vowel
+presets remain future candidates; this feature does not morph formants.
 
 ## Further references
 

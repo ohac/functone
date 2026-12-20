@@ -56,6 +56,8 @@ const HARMONIC_STACK_PITCH_CURVE_EXAMPLE: &str =
     include_str!("../../../examples/authoring/harmonic_stack_pitch_curve.json");
 const GM_SYNTH_BASS_PITCH_CURVE_EXAMPLE: &str =
     include_str!("../../../examples/authoring/gm_synth_bass_pitch_curve.json");
+const FORMANT_VOWEL_PITCH_CURVES_EXAMPLE: &str =
+    include_str!("../../../examples/authoring/formant_vowel_pitch_curves.json");
 const PITCH_CURVE_MIXED_FREQUENCY_SOURCES: &str =
     include_str!("fixtures/pitch_curve_mixed_sine_oscillator.json");
 const GM_PERCUSSION_ENVELOPE_CACHE_FIXTURE: &str =
@@ -3739,4 +3741,92 @@ fn gm_synth_bass_1_pitch_curve_is_deterministic_cached_by_curve_and_resource_acc
     ] {
         let _ = fs::remove_file(path);
     }
+}
+
+#[test]
+fn five_formant_vowel_pitch_curves_render_deterministically_and_reject_other_presets() {
+    let (project, output) = paths();
+    fs::write(&project, FORMANT_VOWEL_PITCH_CURVES_EXAMPLE).unwrap();
+    let validation = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args(["project", "validate", project.to_str().unwrap(), "--json"])
+        .output()
+        .unwrap();
+    assert!(
+        validation.status.success(),
+        "{}",
+        String::from_utf8_lossy(&validation.stderr)
+    );
+    let report = String::from_utf8(validation.stdout).unwrap();
+    assert!(report.contains("\"valid\":true"));
+    assert!(report.contains("\"audio_rendered\":false"));
+    assert!(report.contains("\"expanded_notes\":6"));
+
+    let first = run(&project, &output);
+    assert!(
+        first.status.success(),
+        "{}",
+        String::from_utf8_lossy(&first.stderr)
+    );
+    let bytes = fs::read(&output).unwrap();
+    let (whole, rate, format) = decode_wav(&bytes).unwrap();
+    assert_eq!(rate, SampleRate::new(48_000).unwrap());
+    assert_eq!(format, PcmFormat::Pcm24);
+    assert_eq!(whole.channel_count(), 1);
+    assert_eq!(whole.frame_count(), 168_000);
+    assert!(
+        whole
+            .channel(0)
+            .unwrap()
+            .iter()
+            .any(|sample| *sample != Sample::SILENCE)
+    );
+    let repeated = run(&project, &output);
+    assert!(repeated.status.success());
+    assert_eq!(fs::read(&output).unwrap(), bytes);
+
+    let range_path = output.with_extension("formant-pitch-range.wav");
+    let range = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args([
+            "project",
+            "render",
+            project.to_str().unwrap(),
+            "--range",
+            "12000f:156000f",
+            "-o",
+            range_path.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        range.status.success(),
+        "{}",
+        String::from_utf8_lossy(&range.stderr)
+    );
+    let (ranged, _, _) = decode_wav(&fs::read(&range_path).unwrap()).unwrap();
+    assert_eq!(
+        ranged.channel(0).unwrap(),
+        &whole.channel(0).unwrap()[12_000..156_000]
+    );
+
+    let unsupported = FORMANT_VOWEL_PITCH_CURVES_EXAMPLE.replace(
+        "\"value\": \"formant_vowel_a\"",
+        "\"value\": \"glottal_lf_modal\"",
+    );
+    let (unsupported, retained) = run_invalid(&unsupported);
+    assert!(!unsupported.status.success());
+    assert!(
+        String::from_utf8_lossy(&unsupported.stderr)
+            .contains("Pitch Curve is not supported by Source Preset `glottal_lf_modal`")
+    );
+    assert_eq!(retained, b"existing-output-must-survive");
+
+    let nyquist = FORMANT_VOWEL_PITCH_CURVES_EXAMPLE.replace("\"ratio\": 1.16", "\"ratio\": 240.0");
+    let (invalid_frequency, retained) = run_invalid(&nyquist);
+    assert!(!invalid_frequency.status.success());
+    assert!(String::from_utf8_lossy(&invalid_frequency.stderr).contains("outside (0, Nyquist)"));
+    assert_eq!(retained, b"existing-output-must-survive");
+
+    let _ = fs::remove_file(project);
+    let _ = fs::remove_file(output);
+    let _ = fs::remove_file(range_path);
 }
