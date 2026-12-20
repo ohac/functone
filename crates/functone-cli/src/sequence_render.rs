@@ -4,10 +4,11 @@ use crate::resource_limits::ResourceLimits;
 use crate::sample_assets::{ResolvedAsset, resolve_assets};
 use functone_core::{FrameCount, FramePosition, PcmFormat, PositionedAudio, Sample, SampleRate};
 use functone_dsp::{
-    AudioGraph, AudioOp, ControlPoint, ControlSignal, ControlledOscillatorSpec, ControlledSineSpec,
-    Envelope, GraphError, HarmonicStackSpec, Interpolation, Reproducibility, SamplerInterpolation,
-    SamplerLoop, SamplerRange, SamplerSpec, SineSpec, control_gain, controlled_oscillator,
-    mix_in_range, mix_in_range_refs, oscillator_phase_increment,
+    AudioGraph, AudioOp, ControlPoint, ControlSignal, ControlledHarmonicStackSpec,
+    ControlledOscillatorSpec, ControlledSineSpec, Envelope, GraphError, HarmonicStackSpec,
+    Interpolation, Reproducibility, SamplerInterpolation, SamplerLoop, SamplerRange, SamplerSpec,
+    SineSpec, control_gain, controlled_harmonic_stack, controlled_oscillator, mix_in_range,
+    mix_in_range_refs, oscillator_phase_increment,
     presets::{ALL_EFFECT_PRESETS, ALL_SOURCE_PRESETS},
     sampler,
 };
@@ -3283,7 +3284,7 @@ fn validate_pitch_curve_voice_graph(
     definition: &GraphDefinition,
     arguments: &std::collections::BTreeMap<ParameterId, StaticBinding>,
 ) -> Result<(), String> {
-    let mut sine_sources = 0_usize;
+    let mut frequency_sources = 0_usize;
     for (id, node_definition) in &definition.nodes {
         let NodeDefinition::Primitive(node) = node_definition else {
             return Err(format!(
@@ -3291,7 +3292,7 @@ fn validate_pitch_curve_voice_graph(
             ));
         };
         match node.operation.as_str() {
-            "sine" | "oscillator" => {
+            "sine" | "oscillator" | "harmonic_stack" => {
                 let follows_note_frequency = node.parameters.iter().any(|(parameter, binding)| {
                     if parameter.as_str() != "frequency_hz" {
                         return false;
@@ -3312,9 +3313,9 @@ fn validate_pitch_curve_voice_graph(
                         node.operation
                     ));
                 }
-                sine_sources = sine_sources
+                frequency_sources = frequency_sources
                     .checked_add(1)
-                    .ok_or("Pitch Curve Sine source count overflow")?;
+                    .ok_or("Pitch Curve frequency source count overflow")?;
             }
             "gain" | "mix_matrix" | "reverse" | "biquad" | "compressor" | "limiter" | "delay"
             | "reverb" | "fdn_reverb" | "audio_pad" | "effect_preset" => {}
@@ -3326,8 +3327,10 @@ fn validate_pitch_curve_voice_graph(
             }
         }
     }
-    if sine_sources == 0 {
-        return Err("Pitch Curve requires at least one NoteField-frequency Sine Voice Node".into());
+    if frequency_sources == 0 {
+        return Err(
+            "Pitch Curve requires at least one NoteField-frequency Sine, Oscillator, or HarmonicStack Voice Node".into(),
+        );
     }
     Ok(())
 }
@@ -3663,12 +3666,27 @@ fn render_voice_graph(
                     voice_f64(node, "frequency_hz", &values, plan)?.ok_or_else(|| {
                         format!("HarmonicStack Node `{project_id}` is missing frequency_hz")
                     })?;
-                if !frequency_hz.is_finite()
-                    || frequency_hz <= 0.0
-                    || frequency_hz >= f64::from(rate.get()) / 2.0
-                {
+                let lowering_frequency_hz = plan
+                    .pitch_curve
+                    .as_ref()
+                    .and_then(|curve| curve.first())
+                    .map(|point| frequency_hz * point.ratio)
+                    .unwrap_or(frequency_hz);
+                let nyquist = f64::from(rate.get()) / 2.0;
+                let effective_frequencies = plan.pitch_curve.as_ref().map_or_else(
+                    || vec![frequency_hz],
+                    |curve| {
+                        curve
+                            .iter()
+                            .map(|point| frequency_hz * point.ratio)
+                            .collect()
+                    },
+                );
+                if effective_frequencies.iter().any(|frequency| {
+                    !frequency.is_finite() || *frequency <= 0.0 || *frequency >= nyquist
+                }) {
                     return Err(format!(
-                        "HarmonicStack Node `{project_id}` frequency is outside (0, Nyquist)"
+                        "HarmonicStack Node `{project_id}` Pitch Curve frequency is outside (0, Nyquist)"
                     ));
                 }
                 let partials = match voice_value(node, "partials", &values, plan)? {
@@ -3750,19 +3768,67 @@ fn render_voice_graph(
                         limits.harmonic_stack_partial_frames
                     ));
                 }
-                (
-                    AudioOp::HarmonicStack(HarmonicStackSpec {
-                        frequency_hz,
-                        partials,
-                        rolloff,
-                        decay_rate_per_second,
-                        amplitude,
-                        phase_cycles,
-                        frames: FrameCount::new(frames),
-                        sample_rate: rate,
-                    }),
-                    Vec::new(),
-                )
+                let spec = HarmonicStackSpec {
+                    frequency_hz: lowering_frequency_hz,
+                    partials,
+                    rolloff,
+                    decay_rate_per_second,
+                    amplitude,
+                    phase_cycles,
+                    frames: FrameCount::new(frames),
+                    sample_rate: rate,
+                };
+                if let Some(curve) = plan.pitch_curve.as_ref() {
+                    if validation_only {
+                        (AudioOp::HarmonicStack(spec), Vec::new())
+                    } else {
+                        let points = curve
+                            .iter()
+                            .map(|point| {
+                                Ok(ControlPoint {
+                                    position: FramePosition::new(
+                                        i64::try_from(point.frame_offset).map_err(
+                                            |_| "Pitch Curve frame exceeds FramePosition",
+                                        )?,
+                                    ),
+                                    value: frequency_hz * point.ratio,
+                                    interpolation: Interpolation::Linear,
+                                })
+                            })
+                            .collect::<Result<Vec<_>, &str>>()
+                            .map_err(str::to_owned)?;
+                        let frequency =
+                            ControlSignal::curve(Envelope::new(points).map_err(|error| {
+                                format!("Pitch Curve control is invalid: {error:?}")
+                            })?);
+                        let audio = controlled_harmonic_stack(
+                            &frequency,
+                            ControlledHarmonicStackSpec {
+                                partials: spec.partials,
+                                rolloff: spec.rolloff,
+                                decay_rate_per_second: spec.decay_rate_per_second,
+                                amplitude: spec.amplitude,
+                                phase_cycles: spec.phase_cycles,
+                                frames: spec.frames,
+                                sample_rate: spec.sample_rate,
+                            },
+                        )
+                        .map_err(|error| {
+                            format!("Pitch Curve HarmonicStack render failed: {error:?}")
+                        })?;
+                        let positioned = PositionedAudio::new(FramePosition::new(0), audio)
+                            .ok_or("Pitch Curve HarmonicStack extent is invalid")?;
+                        (
+                            AudioOp::SourceWithReproducibility(
+                                std::sync::Arc::new(positioned),
+                                Reproducibility::Pure,
+                            ),
+                            Vec::new(),
+                        )
+                    }
+                } else {
+                    (AudioOp::HarmonicStack(spec), Vec::new())
+                }
             }
             "source_preset" => {
                 if !node.inputs.is_empty() {

@@ -87,12 +87,14 @@ Per-note Attack and Release overrides are supported when a Sequence Renderer
 has an explicit paired Voice Envelope; discover the runnable example with
 `functone examples show per-note-envelope` or read the
 [AI Authoring Guide](docs/AI_AUTHORING_GUIDE.md).
-Gate-relative per-note Pitch Curves are available for Voice Graphs whose Sine
-or basic Oscillator frequency follows the Note Field; run
+Gate-relative per-note Pitch Curves are available for Voice Graphs whose Sine,
+basic Oscillator, or HarmonicStack frequency follows the Note Field; run
 `functone examples show sine-pitch-curve` for bend/vibrato, Release, Instance,
 Swing, and Transpose examples. Triangle, Square, Sawtooth, and Pulse
 Oscillator curves are available with `functone examples show
-oscillator-pitch-curves`.
+oscillator-pitch-curves`. A fundamental pitch curve for a HarmonicStack Voice,
+with its partial set selected from the maximum curve frequency, is shown by
+`functone examples show harmonic-stack-pitch-curve`.
 
 ## Development (M5.1 policy)
 

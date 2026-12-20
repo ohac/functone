@@ -159,6 +159,9 @@ complete Sine bend/vibrato example with `functone examples show sine-pitch-curve
 The same Note curve also supports NoteField-frequency Triangle, Square,
 Sawtooth, and Pulse Oscillator Voice Nodes; discover all four with
 `functone examples show oscillator-pitch-curves`.
+HarmonicStack also follows the curve on its fundamental while keeping a
+Nyquist-safe partial set fixed for that Note; discover it with
+`functone examples show harmonic-stack-pitch-curve`.
 
 Edit Request v1 supports Definition-scoped Note transpose, amplitude scaling,
 Pan, Rational beat shifting, Sequence clone and Instance detach. It validates

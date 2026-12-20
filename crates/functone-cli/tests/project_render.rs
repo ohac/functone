@@ -52,7 +52,9 @@ const SINE_PITCH_CURVE_EXAMPLE: &str =
     include_str!("../../../examples/authoring/sine_pitch_curve.json");
 const OSCILLATOR_PITCH_CURVES_EXAMPLE: &str =
     include_str!("../../../examples/authoring/oscillator_pitch_curves.json");
-const PITCH_CURVE_MIXED_SINE_OSCILLATOR: &str =
+const HARMONIC_STACK_PITCH_CURVE_EXAMPLE: &str =
+    include_str!("../../../examples/authoring/harmonic_stack_pitch_curve.json");
+const PITCH_CURVE_MIXED_FREQUENCY_SOURCES: &str =
     include_str!("fixtures/pitch_curve_mixed_sine_oscillator.json");
 const GM_PERCUSSION_ENVELOPE_CACHE_FIXTURE: &str =
     include_str!("fixtures/gm_percussion_envelope_cache_sharing.json");
@@ -3403,9 +3405,9 @@ fn per_note_oscillator_pitch_curves_cover_all_waveforms_and_match_exact_ranges()
 }
 
 #[test]
-fn pitch_curve_voice_graph_can_mix_note_frequency_sine_and_oscillator_sources() {
+fn pitch_curve_voice_graph_can_mix_note_frequency_sine_oscillator_and_harmonic_stack_sources() {
     let (project, output) = paths();
-    fs::write(&project, PITCH_CURVE_MIXED_SINE_OSCILLATOR).unwrap();
+    fs::write(&project, PITCH_CURVE_MIXED_FREQUENCY_SOURCES).unwrap();
     let first = run(&project, &output);
     assert!(
         first.status.success(),
@@ -3439,7 +3441,127 @@ fn pitch_curve_voice_graph_can_mix_note_frequency_sine_and_oscillator_sources() 
         ranged.channel(0).unwrap(),
         &whole.channel(0).unwrap()[6_000..24_000]
     );
+
     let _ = fs::remove_file(project);
     let _ = fs::remove_file(output);
     let _ = fs::remove_file(range_path);
+}
+
+#[test]
+fn harmonic_stack_pitch_curve_is_deterministic_nyquist_safe_and_exactly_ranged() {
+    let (project, output) = paths();
+    fs::write(&project, HARMONIC_STACK_PITCH_CURVE_EXAMPLE).unwrap();
+    let validation = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args(["project", "validate", project.to_str().unwrap(), "--json"])
+        .output()
+        .unwrap();
+    assert!(
+        validation.status.success(),
+        "{}",
+        String::from_utf8_lossy(&validation.stderr)
+    );
+    let report = String::from_utf8(validation.stdout).unwrap();
+    assert!(report.contains("\"valid\":true"));
+    assert!(report.contains("\"audio_rendered\":false"));
+    assert!(report.contains("\"harmonic_stack_partial_frames\":3379328"));
+
+    let first = run(&project, &output);
+    assert!(
+        first.status.success(),
+        "{}",
+        String::from_utf8_lossy(&first.stderr)
+    );
+    let bytes = fs::read(&output).unwrap();
+    let (whole, sample_rate, format) = decode_wav(&bytes).unwrap();
+    assert_eq!(sample_rate, SampleRate::new(48_000).unwrap());
+    assert_eq!(format, PcmFormat::Pcm24);
+    assert_eq!(whole.frame_count(), 96_000);
+    assert!(
+        whole
+            .channel(0)
+            .unwrap()
+            .iter()
+            .any(|sample| *sample != Sample::SILENCE)
+    );
+
+    let repeated = run(&project, &output);
+    assert!(repeated.status.success());
+    assert_eq!(fs::read(&output).unwrap(), bytes);
+    let range_path = output.with_extension("range.wav");
+    let range = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args([
+            "project",
+            "render",
+            project.to_str().unwrap(),
+            "--range",
+            "6000f:24000f",
+            "-o",
+            range_path.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(range.status.success());
+    let (ranged, _, _) = decode_wav(&fs::read(&range_path).unwrap()).unwrap();
+    assert_eq!(
+        ranged.channel(0).unwrap(),
+        &whole.channel(0).unwrap()[6_000..24_000]
+    );
+
+    let boundary_path = output.with_extension("resource-boundary.wav");
+    let boundary = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args([
+            "project",
+            "render",
+            project.to_str().unwrap(),
+            "--limit",
+            "harmonic_stack_partial_frames=3379328",
+            "-o",
+            boundary_path.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(boundary.status.success());
+    assert_eq!(fs::read(&boundary_path).unwrap(), bytes);
+    let over_limit_path = output.with_extension("over-resource-limit.wav");
+    fs::write(&over_limit_path, b"existing-output-must-survive").unwrap();
+    let over_limit = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args([
+            "project",
+            "render",
+            project.to_str().unwrap(),
+            "--limit",
+            "harmonic_stack_partial_frames=3379327",
+            "-o",
+            over_limit_path.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(!over_limit.status.success());
+    assert!(
+        String::from_utf8_lossy(&over_limit.stderr)
+            .contains("harmonic_stack_partial_frames requires 3379328 (limit 3379327)")
+    );
+    assert_eq!(
+        fs::read(&over_limit_path).unwrap(),
+        b"existing-output-must-survive"
+    );
+
+    let nyquist = HARMONIC_STACK_PITCH_CURVE_EXAMPLE.replace("\"ratio\": 1.5", "\"ratio\": 200.0");
+    let (invalid, retained) = run_invalid(&nyquist);
+    assert!(!invalid.status.success());
+    assert!(String::from_utf8_lossy(&invalid.stderr).contains("outside (0, Nyquist)"));
+    assert_eq!(retained, b"existing-output-must-survive");
+
+    let fixed_frequency = HARMONIC_STACK_PITCH_CURVE_EXAMPLE.replace(
+        "\"kind\": \"note_field\",\n                \"field\": \"frequency_hz\"",
+        "\"kind\": \"literal\",\n                \"value\": 440.0",
+    );
+    let (unsupported, retained) = run_invalid(&fixed_frequency);
+    assert!(!unsupported.status.success());
+    assert!(String::from_utf8_lossy(&unsupported.stderr).contains("Note Field `frequency_hz`"));
+    assert_eq!(retained, b"existing-output-must-survive");
+
+    for path in [project, output, range_path, boundary_path, over_limit_path] {
+        let _ = fs::remove_file(path);
+    }
 }

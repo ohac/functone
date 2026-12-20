@@ -1,8 +1,8 @@
 {
   "format_version": 1,
   "metadata": {
-    "name": "Per-note Oscillator Pitch Curves",
-    "description": "Triangle, square, sawtooth and pulse Voice Graph roots with independent NoteField pitch curves."
+    "name": "Mixed Sine, Oscillator, and HarmonicStack Pitch Curves",
+    "description": "One NoteField-frequency Voice graph with independently controlled Sine, basic Oscillator, and HarmonicStack sources."
   },
   "settings": {
     "sample_rate": 48000
@@ -448,8 +448,9 @@
               "kind": "literal",
               "value": [
                 [
-                  0.5,
-                  0.5
+                  0.3333333333333333,
+                  0.3333333333333333,
+                  0.3333333333333333
                 ]
               ]
             }
@@ -465,9 +466,49 @@
                 "kind": "node_output",
                 "node": "sine_layer",
                 "port": "audio"
+              },
+              {
+                "kind": "node_output",
+                "node": "harmonic_layer",
+                "port": "audio"
               }
             ]
           }
+        },
+        "harmonic_layer": {
+          "kind": "primitive",
+          "op": "harmonic_stack",
+          "parameters": {
+            "frequency_hz": {
+              "kind": "parameter",
+              "parameter": "frequency_hz"
+            },
+            "partials": {
+              "kind": "literal",
+              "value": 5
+            },
+            "rolloff": {
+              "kind": "literal",
+              "value": 1.0
+            },
+            "decay_rate_per_second": {
+              "kind": "literal",
+              "value": 0.15
+            },
+            "amplitude": {
+              "kind": "parameter",
+              "parameter": "amplitude"
+            },
+            "phase_cycles": {
+              "kind": "literal",
+              "value": 0.0
+            },
+            "frames": {
+              "kind": "parameter",
+              "parameter": "frames"
+            }
+          },
+          "inputs": {}
         }
       },
       "outputs": {

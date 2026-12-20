@@ -340,7 +340,7 @@ range and analysis settings for each version. Keep WAVs and Project versions
 paired. Use separate output directories; do not overwrite a baseline WAV or
 Manifest.
 
-## Per-note Sine and Basic Oscillator pitch curves
+## Per-note Sine, Basic Oscillator, and HarmonicStack pitch curves
 
 An authored Note may include `pitch_curve`, an ordered list of one to 256
 points. Each point has a rational `at_gate_fraction` in `[0,1]` and a finite
@@ -364,8 +364,8 @@ between zero and Nyquist. With an explicit Renderer Envelope, the curve
 continues through Release at its final ratio. A pitch curve is supported when
 the Voice graph's Sine or basic Oscillator `frequency_hz` follows the Note
 Field `frequency_hz`; the Early CLI does not silently substitute a
-fixed-frequency source for an unsupported graph. GM Instruments,
-GM Percussion, and HarmonicStack are not supported by this stage.
+fixed-frequency source for an unsupported graph. GM Instruments and
+GM Percussion are not supported by this stage.
 
 The controlled Sine and the controlled basic Oscillator accumulate phase
 continuously across the curve rather than restarting at each point. The
@@ -373,7 +373,15 @@ Oscillator path uses the existing integer phase increment conversion and
 Triangle, Square, Sawtooth, or Pulse waveform calculation; Pulse retains its
 existing Duty rule. Every keyed Oscillator frequency must also be representable
 by the existing phase accumulator. Notes without `pitch_curve` continue
-through their existing fixed-frequency path. Curves travel through Instance,
+through their existing fixed-frequency path. HarmonicStack integrates one
+continuous fundamental phase and derives every partial phase from that shared
+trajectory, preserving integer frequency ratios, common initial phase,
+rolloff and order-scaled decay. Its partial set is selected once using the
+maximum effective fundamental frequency over the complete Voice extent.
+Partials at or above Nyquist are omitted, including those exactly at Nyquist;
+the selected set remains fixed through Release. Resource planning remains
+conservative and counts the configured partial count for all Voice frames,
+even when rendering omits some partials. Curves travel through Instance,
 Repeat, Swing, and Transpose expansion, with each Note keeping its own curve.
 The bounded point count and existing expanded-Note and render-work Resource
 limits apply. A curve is not represented in Standard MIDI and uses the
@@ -386,7 +394,8 @@ available with `functone examples show oscillator-pitch-curves`. The Sine
 project shows a paired Attack/Release Envelope, polyphony, a tempo change,
 Swing, Repeat, and Transpose. The Oscillator project exposes all four
 waveforms as selectable Graph Outputs and uses independent curves on
-overlapping Notes. `functone project timeline --all --json` includes authored
+overlapping Notes. The [`harmonic-stack-pitch-curve` example](../examples/authoring/harmonic_stack_pitch_curve.json)
+demonstrates separate rising and falling fundamentals. `functone project timeline --all --json` includes authored
 fractions and resolved frame offsets and frequencies.
 
 ## Further references

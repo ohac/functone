@@ -1,0 +1,232 @@
+{
+  "format_version": 1,
+  "metadata": {
+    "name": "HarmonicStack Pitch Curve",
+    "description": "Two independent NoteField-following HarmonicStack bends with a fixed partial budget."
+  },
+  "settings": {
+    "sample_rate": 48000
+  },
+  "tunings": {
+    "twelve_tet": {
+      "kind": "equal_divisions",
+      "name": "12-TET A440",
+      "reference_hz": 440.0,
+      "reference_degree": "69",
+      "period_ratio": {
+        "kind": "rational",
+        "value": "2/1"
+      },
+      "divisions": 12
+    }
+  },
+  "tempo_maps": {
+    "main_tempo": {
+      "base_bpm": "120/1",
+      "changes": []
+    }
+  },
+  "sequences": {
+    "twinkle": {
+      "length": "4/1",
+      "notes": [
+        {
+          "id": "rising_c4",
+          "start": "0/1",
+          "duration": "3/2",
+          "gate": "1/1",
+          "pitch": {
+            "kind": "degree",
+            "value": "60"
+          },
+          "amplitude": 0.2,
+          "pitch_curve": [
+            {
+              "at_gate_fraction": "0/1",
+              "ratio": 1.0
+            },
+            {
+              "at_gate_fraction": "1/2",
+              "ratio": 1.5
+            },
+            {
+              "at_gate_fraction": "1/1",
+              "ratio": 1.0
+            }
+          ]
+        },
+        {
+          "id": "falling_g4",
+          "start": "2/1",
+          "duration": "3/2",
+          "gate": "1/1",
+          "pitch": {
+            "kind": "degree",
+            "value": "67"
+          },
+          "amplitude": 0.16,
+          "pitch_curve": [
+            {
+              "at_gate_fraction": "0/1",
+              "ratio": 1.0
+            },
+            {
+              "at_gate_fraction": "1/2",
+              "ratio": 0.8
+            },
+            {
+              "at_gate_fraction": "1/1",
+              "ratio": 1.0
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "graphs": {
+    "main": {
+      "parameters": {},
+      "inputs": {},
+      "nodes": {
+        "melody": {
+          "kind": "sequence_renderer",
+          "mode": "per_note",
+          "sequence": {
+            "kind": "literal",
+            "value": "twinkle"
+          },
+          "tuning": {
+            "kind": "literal",
+            "value": "twelve_tet"
+          },
+          "tempo_map": {
+            "kind": "literal",
+            "value": "main_tempo"
+          },
+          "output_channels": {
+            "kind": "literal",
+            "value": 1
+          },
+          "voice": {
+            "graph": "harmonic_stack_voice",
+            "output": "audio",
+            "arguments": {
+              "frequency_hz": {
+                "kind": "note_field",
+                "field": "frequency_hz"
+              },
+              "amplitude": {
+                "kind": "note_field",
+                "field": "amplitude"
+              },
+              "frames": {
+                "kind": "note_field",
+                "field": "gate_frames"
+              },
+              "envelope_attack_frames": {
+                "kind": "literal",
+                "value": "240"
+              },
+              "envelope_release_frames": {
+                "kind": "literal",
+                "value": "2400"
+              }
+            },
+            "inputs": {}
+          }
+        }
+      },
+      "outputs": {
+        "audio": {
+          "type": {
+            "kind": "audio"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "melody",
+            "port": "audio"
+          }
+        }
+      }
+    },
+    "harmonic_stack_voice": {
+      "parameters": {
+        "frequency_hz": {
+          "type": {
+            "kind": "f64"
+          }
+        },
+        "amplitude": {
+          "type": {
+            "kind": "f64"
+          }
+        },
+        "frames": {
+          "type": {
+            "kind": "frame_count"
+          }
+        },
+        "envelope_attack_frames": {
+          "type": {
+            "kind": "frame_count"
+          }
+        },
+        "envelope_release_frames": {
+          "type": {
+            "kind": "frame_count"
+          }
+        }
+      },
+      "inputs": {},
+      "nodes": {
+        "partials": {
+          "kind": "primitive",
+          "op": "harmonic_stack",
+          "parameters": {
+            "frequency_hz": {
+              "kind": "parameter",
+              "parameter": "frequency_hz"
+            },
+            "partials": {
+              "kind": "literal",
+              "value": 64
+            },
+            "rolloff": {
+              "kind": "literal",
+              "value": 1.0
+            },
+            "decay_rate_per_second": {
+              "kind": "literal",
+              "value": 0.15
+            },
+            "amplitude": {
+              "kind": "parameter",
+              "parameter": "amplitude"
+            },
+            "phase_cycles": {
+              "kind": "literal",
+              "value": 0.0
+            },
+            "frames": {
+              "kind": "parameter",
+              "parameter": "frames"
+            }
+          },
+          "inputs": {}
+        }
+      },
+      "outputs": {
+        "audio": {
+          "type": {
+            "kind": "audio"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "partials",
+            "port": "audio"
+          }
+        }
+      }
+    }
+  }
+}

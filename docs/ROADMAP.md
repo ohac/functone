@@ -147,6 +147,7 @@ advance H.3g.8b.2 Step 3 (not started), F-H3G8A-01 (Open), H.3g, H.3, or M5.1
 | MP7b | Per-note Attack Override | M | Complete |
 | MP7c.1 | Per-note Pitch Curve — Sine Integration | M | Complete |
 | MP7c.2a | Per-note Pitch Curve — Basic Oscillator Integration | M | Complete |
+| MP7c.2b | Per-note Pitch Curve — HarmonicStack Integration | M | Complete |
 
 MP6a adds `functone project import-midi` on top of the existing
 `functone-seq::midi::import_smf` API. SMF Format 0/1 PPQ notes and Tempo Maps
@@ -220,8 +221,17 @@ waveform, Pulse Duty, and Q4.28 contracts and does not add band-limiting. The
 runnable [`oscillator-pitch-curves` example](../examples/authoring/oscillator_pitch_curves.json)
 exposes all four waveforms, and its test covers deterministic rendering and
 Full/Exact Range PCM identity. HarmonicStack and GM Instrument frequency
-control remain later stages. See the
+control are staged separately. See the
 [MP7c.2a completion record](MP7C2A_COMPLETION.md) for details and checks.
+
+MP7c.2b extends the same NoteField-frequency Pitch Curve plan to HarmonicStack
+fundamentals. It integrates a single fundamental phase trajectory and derives
+partial phases from that trajectory, while keeping the configured partial
+work budget conservative. The set of active partials is selected once from
+the maximum effective fundamental frequency over a Note's full Voice extent
+and remains fixed through Release. See the
+[MP7c.2b completion record](MP7C2B_COMPLETION.md) for verification and the
+public example. GM Instrument frequency control remains MP7c.3 work.
 
 MP2 is estimated L overall; MP3 is estimated M overall. MP5 was not advanced
 before MP2–MP4. MP0 Release measurements on NixOS 26.11, Linux 6.18.64,

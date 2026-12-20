@@ -17,7 +17,8 @@
 //! (`sample_rate / 2`) is silently omitted rather than returning an error. If
 //! every partial exceeds Nyquist, the output is exact silence.
 
-use functone_core::{AudioBuffer, FrameCount, Sample, SampleRate};
+use crate::ControlSignal;
+use functone_core::{AudioBuffer, FrameCount, FramePosition, Sample, SampleRate};
 
 /// Parameters for a harmonic damped-sine stack mono atom.
 ///
@@ -45,6 +46,17 @@ pub struct HarmonicStackSpec {
     /// Number of mono output frames to generate.
     pub frames: FrameCount,
     /// Explicit sample rate for converting integer frame indices.
+    pub sample_rate: SampleRate,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ControlledHarmonicStackSpec {
+    pub partials: usize,
+    pub rolloff: f64,
+    pub decay_rate_per_second: f64,
+    pub amplitude: Sample,
+    pub phase_cycles: f64,
+    pub frames: FrameCount,
     pub sample_rate: SampleRate,
 }
 
@@ -158,13 +170,113 @@ pub fn harmonic_stack(spec: HarmonicStackSpec) -> Result<AudioBuffer, HarmonicSt
     AudioBuffer::from_channels(vec![channel]).map_err(|_| HarmonicStackError::Allocation)
 }
 
+/// Generates a harmonic stack whose fundamental follows a frame-indexed
+/// frequency control. One integrated fundamental phase is shared by all
+/// partials, so partial `k` uses `initial_phase + k * fundamental_phase`.
+/// The active partial set is selected once from the maximum fundamental over
+/// the complete output extent and remains fixed through the end of the Voice.
+///
+/// A constant frequency delegates to [`harmonic_stack`] to preserve its
+/// existing sample output exactly. Variable controls use floating-point
+/// accumulation and retain the existing Pure reproducibility classification.
+pub fn controlled_harmonic_stack(
+    frequency: &ControlSignal,
+    spec: ControlledHarmonicStackSpec,
+) -> Result<AudioBuffer, HarmonicStackError> {
+    if spec.partials == 0 {
+        return Err(HarmonicStackError::InvalidPartials);
+    }
+    if !spec.rolloff.is_finite() || spec.rolloff < 0.0 {
+        return Err(HarmonicStackError::InvalidRolloff);
+    }
+    if !spec.decay_rate_per_second.is_finite() || spec.decay_rate_per_second < 0.0 {
+        return Err(HarmonicStackError::InvalidDecayRate);
+    }
+    if !spec.phase_cycles.is_finite() {
+        return Err(HarmonicStackError::InvalidPhase);
+    }
+
+    if let Some(frequency_hz) = frequency.constant_value() {
+        return harmonic_stack(HarmonicStackSpec {
+            frequency_hz,
+            partials: spec.partials,
+            rolloff: spec.rolloff,
+            decay_rate_per_second: spec.decay_rate_per_second,
+            amplitude: spec.amplitude,
+            phase_cycles: spec.phase_cycles,
+            frames: spec.frames,
+            sample_rate: spec.sample_rate,
+        });
+    }
+
+    let frames = usize::try_from(spec.frames.get()).map_err(|_| HarmonicStackError::Allocation)?;
+    let rate = f64::from(spec.sample_rate.get());
+    let nyquist = rate / 2.0;
+    let mut maximum_frequency_hz = 0.0_f64;
+    for frame in 0..frames.max(1) {
+        let frame = i64::try_from(frame).map_err(|_| HarmonicStackError::Allocation)?;
+        let frequency_hz = frequency.value_at(FramePosition::new(frame));
+        if !frequency_hz.is_finite() || frequency_hz <= 0.0 || frequency_hz >= nyquist {
+            return Err(HarmonicStackError::InvalidFrequency);
+        }
+        maximum_frequency_hz = maximum_frequency_hz.max(frequency_hz);
+    }
+    if frames == 0 {
+        return AudioBuffer::silence(1, 0).map_err(|_| HarmonicStackError::Allocation);
+    }
+
+    let base_amp = spec.amplitude.to_f64();
+    let mut active = Vec::new();
+    for order in 1..=spec.partials {
+        let order_f64 = order as f64;
+        if order_f64 * maximum_frequency_hz >= nyquist {
+            break;
+        }
+        let amplitude = base_amp / order_f64.powf(spec.rolloff);
+        let decay_rate = spec.decay_rate_per_second * order_f64;
+        if !amplitude.is_finite() || !decay_rate.is_finite() {
+            return Err(HarmonicStackError::NonFinite);
+        }
+        active
+            .try_reserve(1)
+            .map_err(|_| HarmonicStackError::Allocation)?;
+        active.push((order_f64, amplitude, decay_rate));
+    }
+
+    let mut channel = Vec::new();
+    channel
+        .try_reserve_exact(frames)
+        .map_err(|_| HarmonicStackError::Allocation)?;
+    let initial_phase = spec.phase_cycles.rem_euclid(1.0);
+    let mut fundamental_phase = 0.0_f64;
+    for frame in 0..frames {
+        let frame_position =
+            FramePosition::new(i64::try_from(frame).map_err(|_| HarmonicStackError::Allocation)?);
+        let frequency_hz = frequency.value_at(frame_position);
+        let elapsed = frame as f64 / rate;
+        let mut sum = 0.0_f64;
+        for (order, amplitude, decay_rate) in &active {
+            let decay = (-decay_rate * elapsed).exp();
+            let phase = (initial_phase + order * fundamental_phase).rem_euclid(1.0);
+            sum += amplitude * decay * (core::f64::consts::TAU * phase).sin();
+        }
+        if !sum.is_finite() {
+            return Err(HarmonicStackError::NonFinite);
+        }
+        channel.push(Sample::from_f64(sum).ok_or(HarmonicStackError::NonFinite)?);
+        fundamental_phase = (fundamental_phase + frequency_hz / rate).rem_euclid(1.0);
+    }
+
+    AudioBuffer::from_channels(vec![channel]).map_err(|_| HarmonicStackError::Allocation)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::analysis::{AnalysisWindow, Measurement, level_statistics, spectrum};
     use crate::{
-        AudioGraph, AudioOp, DampedSineSpec, GraphError, MemoryRenderCache, Reproducibility,
-        damped_sine,
+        AudioGraph, AudioOp, ControlPoint, DampedSineSpec, Envelope, GraphError, MemoryRenderCache,
+        Reproducibility, damped_sine,
     };
     use functone_core::{FramePosition, FrameRange, PositionedAudio};
 
@@ -421,6 +533,197 @@ mod tests {
             let mut spec = base;
             spec.phase_cycles = bad_phase;
             assert_eq!(harmonic_stack(spec), Err(HarmonicStackError::InvalidPhase));
+        }
+    }
+
+    #[test]
+    fn constant_frequency_control_is_byte_identical_to_fixed_harmonic_stack() {
+        let spec = HarmonicStackSpec {
+            frequency_hz: 731.25,
+            partials: 9,
+            rolloff: 1.35,
+            decay_rate_per_second: 0.27,
+            amplitude: Sample::from_f64(0.61).unwrap(),
+            phase_cycles: 0.317,
+            frames: FrameCount::new(2_048),
+            sample_rate: SampleRate::new(48_000).unwrap(),
+        };
+        let controlled = controlled_harmonic_stack(
+            &ControlSignal::constant(spec.frequency_hz).unwrap(),
+            ControlledHarmonicStackSpec {
+                partials: spec.partials,
+                rolloff: spec.rolloff,
+                decay_rate_per_second: spec.decay_rate_per_second,
+                amplitude: spec.amplitude,
+                phase_cycles: spec.phase_cycles,
+                frames: spec.frames,
+                sample_rate: spec.sample_rate,
+            },
+        )
+        .unwrap();
+        assert_eq!(controlled, harmonic_stack(spec).unwrap());
+    }
+
+    #[test]
+    fn variable_frequency_integrates_one_fundamental_phase_for_all_partials() {
+        let sample_rate = SampleRate::new(1_000).unwrap();
+        let frequency = ControlSignal::curve(
+            Envelope::new(vec![
+                ControlPoint {
+                    position: FramePosition::new(0),
+                    value: 100.0,
+                    interpolation: crate::Interpolation::Linear,
+                },
+                ControlPoint {
+                    position: FramePosition::new(4),
+                    value: 200.0,
+                    interpolation: crate::Interpolation::Linear,
+                },
+            ])
+            .unwrap(),
+        );
+        let spec = ControlledHarmonicStackSpec {
+            partials: 2,
+            rolloff: 0.8,
+            decay_rate_per_second: 0.3,
+            amplitude: Sample::from_f64(0.4).unwrap(),
+            phase_cycles: 0.23,
+            frames: FrameCount::new(12),
+            sample_rate,
+        };
+        let audio = controlled_harmonic_stack(&frequency, spec).unwrap();
+        let samples = audio.channel(0).unwrap();
+        let initial_phase = spec.phase_cycles.rem_euclid(1.0);
+        let mut fundamental_phase = 0.0_f64;
+        for (frame, actual) in samples.iter().enumerate() {
+            let position = FramePosition::new(i64::try_from(frame).unwrap());
+            let frequency_hz = frequency.value_at(position);
+            let elapsed = frame as f64 / f64::from(sample_rate.get());
+            let expected = (1..=2)
+                .map(|order| {
+                    let order_f64 = order as f64;
+                    let phase = (initial_phase + order_f64 * fundamental_phase).rem_euclid(1.0);
+                    spec.amplitude.to_f64() / order_f64.powf(spec.rolloff)
+                        * (-spec.decay_rate_per_second * order_f64 * elapsed).exp()
+                        * (core::f64::consts::TAU * phase).sin()
+                })
+                .sum::<f64>();
+            assert_eq!(*actual, Sample::from_f64(expected).unwrap());
+            fundamental_phase =
+                (fundamental_phase + frequency_hz / f64::from(sample_rate.get())).rem_euclid(1.0);
+        }
+    }
+
+    #[test]
+    fn descending_curve_keeps_shared_phase_initialization_rolloff_and_decay() {
+        let sample_rate = SampleRate::new(1_000).unwrap();
+        let frequency = ControlSignal::curve(
+            Envelope::new(vec![
+                ControlPoint {
+                    position: FramePosition::new(0),
+                    value: 240.0,
+                    interpolation: crate::Interpolation::Linear,
+                },
+                ControlPoint {
+                    position: FramePosition::new(8),
+                    value: 80.0,
+                    interpolation: crate::Interpolation::Linear,
+                },
+            ])
+            .unwrap(),
+        );
+        let spec = ControlledHarmonicStackSpec {
+            partials: 3,
+            rolloff: 1.2,
+            decay_rate_per_second: 0.7,
+            amplitude: Sample::from_f64(0.35).unwrap(),
+            phase_cycles: 0.41,
+            frames: FrameCount::new(16),
+            sample_rate,
+        };
+        let audio = controlled_harmonic_stack(&frequency, spec).unwrap();
+        let samples = audio.channel(0).unwrap();
+        let mut fundamental_phase = 0.0_f64;
+        for (frame, actual) in samples.iter().enumerate() {
+            let frame_position = FramePosition::new(i64::try_from(frame).unwrap());
+            let frequency_hz = frequency.value_at(frame_position);
+            let elapsed = frame as f64 / f64::from(sample_rate.get());
+            // The active partial set is fixed from the maximum fundamental
+            // (240 Hz): the third partial would reach 720 Hz, above Nyquist.
+            let expected = (1..=2)
+                .map(|order| {
+                    let order_f64 = order as f64;
+                    let phase = (spec.phase_cycles.rem_euclid(1.0) + order_f64 * fundamental_phase)
+                        .rem_euclid(1.0);
+                    spec.amplitude.to_f64() / order_f64.powf(spec.rolloff)
+                        * (-spec.decay_rate_per_second * order_f64 * elapsed).exp()
+                        * (core::f64::consts::TAU * phase).sin()
+                })
+                .sum::<f64>();
+            assert_eq!(*actual, Sample::from_f64(expected).unwrap());
+            fundamental_phase =
+                (fundamental_phase + frequency_hz / f64::from(sample_rate.get())).rem_euclid(1.0);
+        }
+    }
+
+    #[test]
+    fn nyquist_partial_set_uses_the_whole_control_extent_and_excludes_equal_nyquist() {
+        let sample_rate = SampleRate::new(48_000).unwrap();
+        let frequency = ControlSignal::curve(
+            Envelope::new(vec![
+                ControlPoint {
+                    position: FramePosition::new(0),
+                    value: 1_000.0,
+                    interpolation: crate::Interpolation::Linear,
+                },
+                ControlPoint {
+                    position: FramePosition::new(8),
+                    value: 12_000.0,
+                    interpolation: crate::Interpolation::Linear,
+                },
+            ])
+            .unwrap(),
+        );
+        let spec = ControlledHarmonicStackSpec {
+            partials: 16,
+            rolloff: 0.0,
+            decay_rate_per_second: 0.0,
+            amplitude: Sample::from_f64(0.3).unwrap(),
+            phase_cycles: 0.11,
+            frames: FrameCount::new(16),
+            sample_rate,
+        };
+        let all_requested = controlled_harmonic_stack(&frequency, spec).unwrap();
+        let fundamental_only = controlled_harmonic_stack(
+            &frequency,
+            ControlledHarmonicStackSpec {
+                partials: 1,
+                ..spec
+            },
+        )
+        .unwrap();
+        assert_eq!(all_requested, fundamental_only);
+    }
+
+    #[test]
+    fn controlled_harmonic_stack_rejects_invalid_frequency_in_rendered_extent() {
+        for invalid_frequency in [0.0, -1.0, 500.0] {
+            let frequency =
+                ControlSignal::samples(FramePosition::new(0), vec![100.0, invalid_frequency])
+                    .unwrap();
+            let result = controlled_harmonic_stack(
+                &frequency,
+                ControlledHarmonicStackSpec {
+                    partials: 4,
+                    rolloff: 1.0,
+                    decay_rate_per_second: 0.0,
+                    amplitude: Sample::from_f64(0.3).unwrap(),
+                    phase_cycles: 0.0,
+                    frames: FrameCount::new(2),
+                    sample_rate: SampleRate::new(1_000).unwrap(),
+                },
+            );
+            assert_eq!(result, Err(HarmonicStackError::InvalidFrequency));
         }
     }
 

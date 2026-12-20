@@ -2037,21 +2037,27 @@ conversion. Between points the frequency multiplier is linear; the last ratio
 continues through the remaining Gate and any Release.
 
 Curve Notes use the resolved Tuning/Transpose frequency multiplied by the
-ratio. Each Sine or Oscillator in their Voice graph must have `frequency_hz`
-following Note Field `frequency_hz` (directly or through a Graph Parameter).
-Sine uses the existing Controlled Sine path. Oscillator supports Triangle,
-Square, Sawtooth, and Pulse with the existing integer phase accumulator,
-waveform calculation, and Pulse Duty validation; the phase remains continuous
-across points. Every Oscillator curve frequency must fit that phase
-accumulator's resolution. Notes without the field retain the existing fixed
-frequency source path. Curve use with a fixed-frequency source, unsupported
-Voice graph/source, GM Instrument, or GM Percussion is rejected; no fixed-pitch
-fallback is used. Each expanded Note gets its own curve, including under
-Instance, Repeat, Swing, and Transpose. Existing expanded-Note and render-work
-limits apply, plus a bounded maximum of 256 authored curve points per Note.
-Timeline reports rational fractions, resolved frame offsets, ratios, and
-frequencies. MIDI Export reports Pitch Curve loss through the existing strict
-diagnostic and `--allow-lossy` option.
+ratio. Each supported frequency source in their Voice graph must have
+`frequency_hz` following Note Field `frequency_hz` (directly or through a
+Graph Parameter). Sine uses the existing Controlled Sine path. Basic
+Oscillator supports Triangle, Square, Sawtooth, and Pulse with the existing
+integer phase accumulator, waveform calculation, and Pulse Duty validation;
+the phase remains continuous across points. Every Oscillator curve frequency
+must fit that phase accumulator's resolution. HarmonicStack integrates one
+fundamental phase and derives each partial's phase from it. Its active partial
+set is selected once from the maximum effective fundamental frequency over the
+whole Voice extent; partials at or above Nyquist are omitted, including those
+exactly at Nyquist, and the set is held constant through Release. Notes without
+the field retain their existing fixed-frequency source path. Curve use with a
+fixed-frequency source, unsupported Voice graph/source, GM Instrument, or GM
+Percussion is rejected; no fixed-pitch fallback is used. Each expanded Note
+gets its own curve, including under Instance, Repeat, Swing, and Transpose.
+Existing expanded-Note and render-work limits apply. HarmonicStack's
+`harmonic_stack_partial_frames` estimate remains based on the configured
+partial count and Voice frames, even if fewer partials are emitted. Timeline
+reports rational fractions, resolved frame offsets, ratios, and frequencies.
+MIDI Export reports Pitch Curve loss through the existing strict diagnostic
+and `--allow-lossy` option.
 
 The runnable [Sine Pitch Curve example](../examples/authoring/sine_pitch_curve.json)
 is listed by `functone examples show sine-pitch-curve`. Its structure is
@@ -2059,3 +2065,6 @@ covered by `functone schema project` and `functone schema sequence`. The
 [four-waveform Oscillator example](../examples/authoring/oscillator_pitch_curves.json)
 is discoverable as `oscillator-pitch-curves`; select Graph Outputs `audio`,
 `square`, `sawtooth`, or `pulse` with `project render --output ID`.
+The [HarmonicStack example](../examples/authoring/harmonic_stack_pitch_curve.json)
+is discoverable as `harmonic-stack-pitch-curve`; it demonstrates independent
+rising and falling fundamental curves with a fixed partial set per Note.

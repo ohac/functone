@@ -100,7 +100,10 @@ pub use glottal_pulse_lf::{
     glottal_pulse_lf, glottal_pulse_lf_rd,
 };
 pub use granular::{GranularError, GranularSpec, granular};
-pub use harmonic_stack::{HarmonicStackError, HarmonicStackSpec, harmonic_stack};
+pub use harmonic_stack::{
+    ControlledHarmonicStackSpec, HarmonicStackError, HarmonicStackSpec, controlled_harmonic_stack,
+    harmonic_stack,
+};
 pub use impulse_atom::{ImpulseAtomError, ImpulseAtomSpec, impulse_atom};
 pub use inharmonic_additive::{
     InharmonicAdditiveError, InharmonicAdditiveSpec, inharmonic_additive,
@@ -393,6 +396,13 @@ impl ControlSignal {
                     .copied()
                     .unwrap_or(0.0)
             }
+        }
+    }
+
+    pub(crate) fn constant_value(&self) -> Option<f64> {
+        match &self.kind {
+            ControlKind::Constant(value) => Some(*value),
+            ControlKind::Curve(_) | ControlKind::Samples { .. } => None,
         }
     }
 

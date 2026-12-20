@@ -110,6 +110,19 @@ fn catalog() -> Vec<Example> {
             project: include_str!("../../../examples/authoring/oscillator_pitch_curves.json"),
         },
         Example {
+            id: "harmonic-stack-pitch-curve",
+            name: "Per-note HarmonicStack Pitch Curve",
+            summary: "Independent fundamental bends while keeping each Voice's Nyquist-safe partial set fixed.",
+            features: &[
+                "sequence",
+                "pitch_curve",
+                "voice_envelope",
+                "harmonic_stack",
+            ],
+            operations: &["harmonic_stack"],
+            project: include_str!("../../../examples/authoring/harmonic_stack_pitch_curve.json"),
+        },
+        Example {
             id: "effects",
             name: "Effects",
             summary: "Sequence composition with Project-level effects.",
@@ -226,7 +239,7 @@ mod tests {
         ids.sort_unstable();
         ids.dedup();
         assert_eq!(ids.len(), examples.len());
-        assert_eq!(examples.len(), 12);
+        assert_eq!(examples.len(), 13);
         let pitch_curve = examples
             .iter()
             .find(|example| example.id == "sine-pitch-curve")
@@ -238,6 +251,16 @@ mod tests {
             .expect("four-waveform Oscillator Pitch Curve example is discoverable");
         assert!(oscillator_pitch_curves.features.contains(&"pitch_curve"));
         assert!(oscillator_pitch_curves.operations.contains(&"oscillator"));
+        let harmonic_stack_pitch_curve = examples
+            .iter()
+            .find(|example| example.id == "harmonic-stack-pitch-curve")
+            .expect("HarmonicStack Pitch Curve example is discoverable");
+        assert!(harmonic_stack_pitch_curve.features.contains(&"pitch_curve"));
+        assert!(
+            harmonic_stack_pitch_curve
+                .operations
+                .contains(&"harmonic_stack")
+        );
         assert!(examples.iter().all(|example| !example.project.is_empty()));
     }
 }

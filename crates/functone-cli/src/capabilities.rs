@@ -32,7 +32,7 @@ const FEATURES: &[(&str, &str)] = &[
     ),
     (
         "per_note_pitch_curve",
-        "Optional Gate-relative rational Sine or basic Oscillator frequency-ratio curve per Note; linear interpolation, held through Release, maximum 256 points",
+        "Optional Gate-relative rational Sine, basic Oscillator, or HarmonicStack fundamental frequency-ratio curve per Note; linear interpolation, held through Release, maximum 256 points",
     ),
     (
         "per_note_pan",
