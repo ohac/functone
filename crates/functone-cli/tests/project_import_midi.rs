@@ -8,6 +8,8 @@ use std::{
 
 const FORMAT1: &[u8] = include_bytes!("../../../examples/midi/format1_tempo_channels.mid");
 const FORMAT1_GM: &[u8] = include_bytes!("../../../examples/midi/program_mapping_and_drums.mid");
+const SUSTAIN_FORMAT0: &[u8] = include_bytes!("../../../examples/midi/sustain_format0.mid");
+const SUSTAIN_FORMAT1: &[u8] = include_bytes!("../../../examples/midi/sustain_format1.mid");
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 
 fn dir() -> PathBuf {
@@ -54,6 +56,44 @@ fn format0() -> Vec<u8> {
     bytes.extend(b"MTrk");
     bytes.extend((track.len() as u32).to_be_bytes());
     bytes.extend(track);
+    bytes
+}
+
+fn format0_sustain_without_release(pedal_off_tick: Option<u32>) -> Vec<u8> {
+    let mut track = Vec::new();
+    midi_event(0, &[0xb0, 64, 127], &mut track);
+    midi_event(0, &[0x90, 60, 100], &mut track);
+    midi_event(240, &[0x80, 60, 0], &mut track);
+    if let Some(tick) = pedal_off_tick {
+        midi_event(tick - 240, &[0xb0, 64, 0], &mut track);
+    }
+    midi_event(0, &[0xff, 0x2f, 0], &mut track);
+    let mut bytes = b"MThd".to_vec();
+    bytes.extend(6u32.to_be_bytes());
+    bytes.extend(0u16.to_be_bytes());
+    bytes.extend(1u16.to_be_bytes());
+    bytes.extend(480u16.to_be_bytes());
+    midi_track(track, &mut bytes);
+    bytes
+}
+
+fn format0_sustain_exceeds_standard_output_limit() -> Vec<u8> {
+    format0_sustain_without_release(Some(200_000))
+}
+
+fn format0_note_off_after_pedal_up() -> Vec<u8> {
+    let mut track = Vec::new();
+    midi_event(0, &[0xb0, 64, 127], &mut track);
+    midi_event(0, &[0x90, 60, 100], &mut track);
+    midi_event(240, &[0xb0, 64, 0], &mut track);
+    midi_event(240, &[0x80, 60, 0], &mut track);
+    midi_event(0, &[0xff, 0x2f, 0], &mut track);
+    let mut bytes = b"MThd".to_vec();
+    bytes.extend(6u32.to_be_bytes());
+    bytes.extend(0u16.to_be_bytes());
+    bytes.extend(1u16.to_be_bytes());
+    bytes.extend(480u16.to_be_bytes());
+    midi_track(track, &mut bytes);
     bytes
 }
 
@@ -437,5 +477,203 @@ fn gm_percussion_out_of_range_is_diagnosed_and_no_project_is_written() {
         );
         assert!(!cwd.join(output).exists());
     }
+    let _ = fs::remove_dir_all(cwd);
+}
+
+#[test]
+fn sustain_import_handles_format0_format1_channels_fifo_order_tempo_and_diagnostics() {
+    let cwd = dir();
+    fs::write(cwd.join("sustain0.mid"), SUSTAIN_FORMAT0).unwrap();
+    let format0 = cli(
+        &cwd,
+        &[
+            "project",
+            "import-midi",
+            "sustain0.mid",
+            "--sustain",
+            "-o",
+            "sustain0.json",
+            "--json",
+        ],
+    );
+    assert!(
+        format0.status.success(),
+        "{}",
+        String::from_utf8_lossy(&format0.stderr)
+    );
+    let format0_summary = String::from_utf8(format0.stdout).unwrap();
+    assert!(format0_summary.contains("\"sustain_applied\":true"));
+    assert!(format0_summary.contains("\"sustain_extended_notes\":1"));
+    assert!(!format0_summary.contains("SustainPedalUnsupported"));
+    let format0_project = fs::read(cwd.join("sustain0.json")).unwrap();
+    let format0_text = String::from_utf8(format0_project.clone()).unwrap();
+    assert!(format0_text.contains("\"length\": \"1/1\""));
+    assert!(format0_text.contains("\"duration\":\"1/1\",\"gate\":\"1/1\""));
+    assert!(cli(&cwd, &["validate", "sustain0.json"]).status.success());
+    for output in ["sustain0.wav", "sustain0-again.wav"] {
+        let rendered = cli(&cwd, &["render", "sustain0.json", "-o", output]);
+        assert!(
+            rendered.status.success(),
+            "{}",
+            String::from_utf8_lossy(&rendered.stderr)
+        );
+    }
+    assert_eq!(
+        fs::read(cwd.join("sustain0.wav")).unwrap(),
+        fs::read(cwd.join("sustain0-again.wav")).unwrap()
+    );
+
+    fs::write(cwd.join("sustain1.mid"), SUSTAIN_FORMAT1).unwrap();
+    let format1 = cli(
+        &cwd,
+        &[
+            "project",
+            "import-midi",
+            "sustain1.mid",
+            "--gm",
+            "--sustain",
+            "-o",
+            "sustain1.json",
+            "--json",
+        ],
+    );
+    assert!(
+        format1.status.success(),
+        "{}",
+        String::from_utf8_lossy(&format1.stderr)
+    );
+    let summary = String::from_utf8(format1.stdout).unwrap();
+    assert!(summary.contains("\"sustain_applied\":true"), "{summary}");
+    assert!(
+        summary.contains("\"sustain_extended_notes\":4"),
+        "{summary}"
+    );
+    assert!(!summary.contains("SustainPedalUnsupported"), "{summary}");
+    assert!(summary.contains("AllSoundOffUnsupported"), "{summary}");
+    assert!(
+        summary.contains("ResetAllControllersUnsupported"),
+        "{summary}"
+    );
+    assert!(summary.contains("AllNotesOffUnsupported"), "{summary}");
+    assert!(summary.contains("\"gm_program_number\":5"), "{summary}");
+    assert!(summary.contains("\"gm_program_number\":30"), "{summary}");
+    let project = fs::read(cwd.join("sustain1.json")).unwrap();
+    let project_text = String::from_utf8(project).unwrap();
+    assert!(project_text.contains("\"at\":\"1/2\",\"bpm\":\"150/1\""));
+    assert!(project_text.contains("\"track_1_channel_0_program_5\": {\"length\": \"1/1\""));
+    assert!(project_text.contains("\"track_1_channel_0_program_30\": {\"length\": \"3/2\""));
+    assert!(project_text.contains("\"duration\":\"3/4\",\"gate\":\"3/4\""));
+    assert!(project_text.contains("\"duration\":\"7/8\",\"gate\":\"7/8\""));
+    assert!(project_text.contains("\"duration\":\"2/3\",\"gate\":\"2/3\""));
+    assert!(project_text.contains("\"duration\":\"1/8\",\"gate\":\"1/8\""));
+    assert!(project_text.contains("\"track_1_channel_9\": {\"length\": \"1/2\""));
+    assert!(cli(&cwd, &["validate", "sustain1.json"]).status.success());
+    let first = cli(&cwd, &["render", "sustain1.json", "-o", "sustain1.wav"]);
+    let second = cli(
+        &cwd,
+        &["render", "sustain1.json", "-o", "sustain1-again.wav"],
+    );
+    assert!(first.status.success());
+    assert!(second.status.success());
+    assert_eq!(
+        fs::read(cwd.join("sustain1.wav")).unwrap(),
+        fs::read(cwd.join("sustain1-again.wav")).unwrap()
+    );
+    let repeated = cli(
+        &cwd,
+        &[
+            "project",
+            "import-midi",
+            "sustain1.mid",
+            "--gm",
+            "--sustain",
+            "-o",
+            "sustain1-again.json",
+        ],
+    );
+    assert!(repeated.status.success());
+    assert_eq!(
+        fs::read(cwd.join("sustain1.json")).unwrap(),
+        fs::read(cwd.join("sustain1-again.json")).unwrap()
+    );
+
+    fs::write(
+        cwd.join("held-through-pedal-off.mid"),
+        format0_note_off_after_pedal_up(),
+    )
+    .unwrap();
+    let held = cli(
+        &cwd,
+        &[
+            "project",
+            "import-midi",
+            "held-through-pedal-off.mid",
+            "--sustain",
+            "-o",
+            "held-through-pedal-off.json",
+            "--json",
+        ],
+    );
+    assert!(held.status.success());
+    let held_summary = String::from_utf8(held.stdout).unwrap();
+    assert!(held_summary.contains("\"sustain_extended_notes\":0"));
+    let held_project = fs::read_to_string(cwd.join("held-through-pedal-off.json")).unwrap();
+    assert!(held_project.contains("\"duration\":\"1/1\",\"gate\":\"1/1\""));
+
+    fs::write(cwd.join("ported.mid"), FORMAT1_GM).unwrap();
+    let ported = cli(
+        &cwd,
+        &[
+            "project",
+            "import-midi",
+            "ported.mid",
+            "--sustain",
+            "-o",
+            "ported-sustain.json",
+        ],
+    );
+    assert!(!ported.status.success());
+    assert!(String::from_utf8_lossy(&ported.stderr).contains("nonzero MIDI Port"));
+    assert!(!cwd.join("ported-sustain.json").exists());
+
+    fs::write(
+        cwd.join("unreleased.mid"),
+        format0_sustain_without_release(None),
+    )
+    .unwrap();
+    let unreleased = cli(
+        &cwd,
+        &[
+            "project",
+            "import-midi",
+            "unreleased.mid",
+            "--sustain",
+            "-o",
+            "unreleased.json",
+        ],
+    );
+    assert!(!unreleased.status.success());
+    assert!(String::from_utf8_lossy(&unreleased.stderr).contains("remains on at end of file"));
+    assert!(!cwd.join("unreleased.json").exists());
+
+    fs::write(
+        cwd.join("too-long.mid"),
+        format0_sustain_exceeds_standard_output_limit(),
+    )
+    .unwrap();
+    let over_limit = cli(
+        &cwd,
+        &[
+            "project",
+            "import-midi",
+            "too-long.mid",
+            "--sustain",
+            "-o",
+            "too-long.json",
+        ],
+    );
+    assert!(!over_limit.status.success());
+    assert!(String::from_utf8_lossy(&over_limit.stderr).contains("output_frames requires"));
+    assert!(!cwd.join("too-long.json").exists());
     let _ = fs::remove_dir_all(cwd);
 }

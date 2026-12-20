@@ -9,8 +9,11 @@ use std::{
 use functone_core::SampleRate;
 use functone_project::JsonLimits;
 use functone_seq::{
-    Rational,
-    midi::{MidiImport, MidiNote, MidiNoteImportInfo, import_smf_with_programs},
+    BeatDuration, NoteEvent, Rational,
+    midi::{
+        MidiImport, MidiImportWithNoteEnds, MidiNote, MidiNoteImportInfo, import_smf_with_programs,
+        import_smf_with_sustain_details,
+    },
 };
 
 use crate::{ResourceLimits, resource_limits::ResourceProfile, validate_selected_project};
@@ -22,6 +25,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
     let mut profile = ResourceProfile::Standard;
     let mut json = false;
     let mut use_gm_programs = false;
+    let mut use_sustain = false;
     let mut seen = std::collections::BTreeSet::new();
     let mut index = 2;
     while index < args.len() {
@@ -69,6 +73,13 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
                 use_gm_programs = true;
                 index += 1;
             }
+            "--sustain" => {
+                if use_sustain {
+                    return Err("--sustain may be specified once".into());
+                }
+                use_sustain = true;
+                index += 1;
+            }
             option if option.starts_with('-') => {
                 return Err(format!("unknown project import-midi option `{option}`"));
             }
@@ -105,8 +116,28 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
         ));
     }
     let rate = SampleRate::new(sample_rate).ok_or("--sample-rate must be positive")?;
-    let imported = import_smf_with_programs(&bytes, rate)
-        .map_err(|error| format!("MIDI import failed: {error:?}"))?;
+    let (imported, sustain_extended_notes) = if use_sustain {
+        let details = import_smf_with_sustain_details(&bytes, rate)
+            .map_err(|error| format!("MIDI import failed: {error:?}"))?;
+        if details
+            .import
+            .midi_port_events
+            .iter()
+            .any(|event| event.port != 0)
+        {
+            return Err(
+                "MIDI sustain import cannot resolve channel state across nonzero MIDI Port metadata; no Project was written"
+                    .into(),
+            );
+        }
+        apply_sustain(details, use_gm_programs)?
+    } else {
+        (
+            import_smf_with_programs(&bytes, rate)
+                .map_err(|error| format!("MIDI import failed: {error:?}"))?,
+            0,
+        )
+    };
     let project = project_json(&imported, sample_rate, use_gm_programs)?;
     if project.len() > max_bytes {
         return Err(format!(
@@ -131,12 +162,10 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
 
     crate::output::write_atomic_new(&output, project.as_bytes())?;
     for diagnostic in &imported.song.diagnostics {
-        if use_gm_programs
-            && matches!(
-                diagnostic.kind,
-                functone_seq::midi::MidiDiagnosticKind::ProgramChange
-                    | functone_seq::midi::MidiDiagnosticKind::ControlChange
-            )
+        if (use_gm_programs
+            && diagnostic.kind == functone_seq::midi::MidiDiagnosticKind::ProgramChange)
+            || ((use_gm_programs || use_sustain)
+                && diagnostic.kind == functone_seq::midi::MidiDiagnosticKind::ControlChange)
         {
             continue;
         }
@@ -152,11 +181,17 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
             );
         }
     }
-    if use_gm_programs {
+    if use_gm_programs || use_sustain {
         for event in &imported.control_changes {
+            if use_sustain && event.controller == 64 {
+                continue;
+            }
             let label = match event.controller {
                 0 | 32 => "Bank Select",
                 64 => "Sustain Pedal",
+                120 => "All Sound Off",
+                121 => "Reset All Controllers",
+                123 => "All Notes Off",
                 _ => "Control Change",
             };
             eprintln!(
@@ -164,30 +199,39 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
                 event.track, event.tick, event.controller, event.channel, event.value
             );
         }
-        for change in imported
-            .program_changes
-            .iter()
-            .filter(|change| change.channel == 9)
-        {
-            eprintln!(
-                "warning: MIDI track {} tick {}: Program Change on Channel 10 does not select a drum kit; GM percussion note numbers are used",
-                change.track, change.tick
-            );
-        }
-        if imported
-            .midi_port_events
-            .iter()
-            .any(|event| event.port != 0)
-        {
-            eprintln!(
-                "warning: MIDI Port metadata is unsupported; import assumes a single MIDI Port"
-            );
+        if use_gm_programs {
+            for change in imported
+                .program_changes
+                .iter()
+                .filter(|change| change.channel == 9)
+            {
+                eprintln!(
+                    "warning: MIDI track {} tick {}: Program Change on Channel 10 does not select a drum kit; GM percussion note numbers are used",
+                    change.track, change.tick
+                );
+            }
+            if imported
+                .midi_port_events
+                .iter()
+                .any(|event| event.port != 0)
+            {
+                eprintln!(
+                    "warning: MIDI Port metadata is unsupported; import assumes a single MIDI Port"
+                );
+            }
         }
     }
     if json {
         println!(
             "{}",
-            summary_json(&imported, &output, sample_rate, use_gm_programs)?
+            summary_json(
+                &imported,
+                &output,
+                sample_rate,
+                use_gm_programs,
+                use_sustain,
+                sustain_extended_notes,
+            )?
         );
     } else {
         let note_count = imported
@@ -214,33 +258,44 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
             .iter()
             .filter(|diagnostic| {
                 !(use_gm_programs
-                    && matches!(
-                        diagnostic.kind,
-                        functone_seq::midi::MidiDiagnosticKind::ProgramChange
-                            | functone_seq::midi::MidiDiagnosticKind::ControlChange
-                    ))
+                    && diagnostic.kind == functone_seq::midi::MidiDiagnosticKind::ProgramChange)
+                    && !((use_gm_programs || use_sustain)
+                        && diagnostic.kind == functone_seq::midi::MidiDiagnosticKind::ControlChange)
             })
             .count();
-        let unsupported_count = if use_gm_programs {
-            base_unsupported_count
-                + imported.control_changes.len()
-                + imported
-                    .midi_port_events
+        let unsupported_count = base_unsupported_count
+            + if use_gm_programs || use_sustain {
+                imported
+                    .control_changes
                     .iter()
-                    .filter(|event| event.port != 0)
+                    .filter(|event| !(use_sustain && event.controller == 64))
                     .count()
-                + imported
-                    .program_changes
-                    .iter()
-                    .filter(|change| change.channel == 9)
-                    .count()
-        } else {
-            base_unsupported_count
-        };
+                    + imported
+                        .midi_port_events
+                        .iter()
+                        .filter(|event| event.port != 0)
+                        .count()
+                    + if use_gm_programs {
+                        imported
+                            .program_changes
+                            .iter()
+                            .filter(|change| change.channel == 9)
+                            .count()
+                    } else {
+                        0
+                    }
+            } else {
+                0
+            };
         if unsupported_count > 0 {
             println!(
                 "{} unsupported MIDI event(s) were reported to stderr and omitted.",
                 unsupported_count
+            );
+        }
+        if use_sustain {
+            println!(
+                "Sustain Pedal import applied; {sustain_extended_notes} Note(s) were extended."
             );
         }
     }
@@ -248,7 +303,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
 }
 
 pub(crate) fn usage() -> &'static str {
-    "Convert a Standard MIDI File into a validated Early CLI Project v1.\nUsage: functone project import-midi INPUT.mid [-o PROJECT.json] [--gm] [--sample-rate HZ] [--profile standard|large|native_authoring] [--json]\nSupports SMF Format 0/1 with PPQ timing. Each non-empty track/channel/GM Program part becomes a Sequence Renderer. Without --gm, the MP6a behavior is retained and all parts use GM Acoustic Grand Piano. With --gm, Program Change is applied at each Note On (default MIDI Program 0); MIDI Program 0..127 maps to Functone GM Program 1..128. Channel 10 uses GM percussion note numbers 35..81. Bank Select, Control Change, Pitch Bend, pressure, SysEx and unsupported MIDI Port routing are not applied and are diagnosed. Existing output files are never overwritten."
+    "Convert a Standard MIDI File into a validated Early CLI Project v1.\nUsage: functone project import-midi INPUT.mid [-o PROJECT.json] [--gm] [--sustain] [--sample-rate HZ] [--profile standard|large|native_authoring] [--json]\nSupports SMF Format 0/1 with PPQ timing. Each non-empty track/channel/GM Program part becomes a Sequence Renderer. Without --gm, the MP6a behavior is retained and all parts use GM Acoustic Grand Piano. With --gm, Program Change is applied at each Note On (default MIDI Program 0); MIDI Program 0..127 maps to Functone GM Program 1..128. Channel 10 uses GM percussion note numbers 35..81. With --sustain, CC64 values 64..127 hold released Notes until pedal-off; pedal extension changes rendered Note duration and does not model damper resonance or half-pedaling. Bank Select, other Control Change, Pitch Bend, pressure, SysEx and unsupported MIDI Port routing are diagnosed. Existing output files are never overwritten."
 }
 
 fn same_path(input: &Path, output: &Path) -> bool {
@@ -267,6 +322,148 @@ fn limits_for(profile: ResourceProfile) -> ResourceLimits {
         ResourceProfile::Large => ResourceLimits::large(),
         ResourceProfile::NativeAuthoring => ResourceLimits::native_authoring(),
     }
+}
+
+#[derive(Clone, Copy)]
+enum SustainEventKind {
+    NoteOff { track: usize, note_index: usize },
+    Pedal { channel: u8, value: u8 },
+}
+
+#[derive(Clone, Copy)]
+struct SustainEvent {
+    tick: u64,
+    track: usize,
+    event_index: usize,
+    kind: SustainEventKind,
+}
+
+fn apply_sustain(
+    details: MidiImportWithNoteEnds,
+    use_gm_programs: bool,
+) -> Result<(MidiImport, usize), String> {
+    if details.note_end_info.len() != details.import.song.tracks.len()
+        || details.import.note_info.len() != details.import.song.tracks.len()
+    {
+        return Err("MIDI importer returned inconsistent Note timing metadata".into());
+    }
+    let mut events = Vec::new();
+    for (track_index, track) in details.import.song.tracks.iter().enumerate() {
+        let ends = &details.note_end_info[track_index];
+        if details.import.note_info[track_index].len() != track.notes.len()
+            || ends.len() != track.notes.len()
+        {
+            return Err("MIDI importer returned inconsistent Note timing metadata".into());
+        }
+        for (note_index, end) in ends.iter().enumerate() {
+            events.push(SustainEvent {
+                tick: end.tick,
+                track: track_index,
+                event_index: end.event_index,
+                kind: SustainEventKind::NoteOff {
+                    track: track_index,
+                    note_index,
+                },
+            });
+        }
+    }
+    for control in details
+        .import
+        .control_changes
+        .iter()
+        .filter(|event| event.controller == 64)
+    {
+        events.push(SustainEvent {
+            tick: control.tick,
+            track: control.track,
+            event_index: control.event_index,
+            kind: SustainEventKind::Pedal {
+                channel: control.channel,
+                value: control.value,
+            },
+        });
+    }
+    events.sort_by_key(|event| (event.tick, event.track, event.event_index));
+
+    let mut pedal_on = [false; 16];
+    let mut pending = (0..16)
+        .map(|_| Vec::<(usize, usize)>::new())
+        .collect::<Vec<_>>();
+    let mut effective_end_ticks = details
+        .note_end_info
+        .iter()
+        .map(|track| track.iter().map(|end| end.tick).collect::<Vec<_>>())
+        .collect::<Vec<_>>();
+    for event in events {
+        match event.kind {
+            SustainEventKind::NoteOff { track, note_index } => {
+                let note = &details.import.song.tracks[track].notes[note_index];
+                if !(use_gm_programs && note.channel == 9) && pedal_on[usize::from(note.channel)] {
+                    pending[usize::from(note.channel)].push((track, note_index));
+                }
+            }
+            SustainEventKind::Pedal { channel, value } => {
+                let channel_index = usize::from(channel);
+                let next_on = value >= 64;
+                let previous_on = pedal_on[channel_index];
+                pedal_on[channel_index] = next_on;
+                if previous_on && !next_on {
+                    for (track, note_index) in pending[channel_index].drain(..) {
+                        effective_end_ticks[track][note_index] = event.tick;
+                    }
+                }
+            }
+        }
+    }
+    for channel in 0..16 {
+        if pedal_on[channel] && !pending[channel].is_empty() {
+            return Err(format!(
+                "MIDI Sustain Pedal remains on at end of file on channel {channel}; {} released Note(s) have no pedal-off endpoint, so no Project was written",
+                pending[channel].len()
+            ));
+        }
+    }
+
+    let note_info = details.import.note_info.clone();
+    let note_end_info = details.note_end_info.clone();
+    let mut imported = details.import;
+    let ppq = u64::from(imported.song.ppq);
+    let mut extended_note_count = 0;
+    for (track_index, track) in imported.song.tracks.iter_mut().enumerate() {
+        for (note_index, note) in track.notes.iter_mut().enumerate() {
+            let original_end = note_end_info[track_index][note_index].tick;
+            let effective_end = effective_end_ticks[track_index][note_index];
+            if effective_end <= original_end {
+                continue;
+            }
+            let start_tick = note_info[track_index][note_index].start_tick;
+            let duration_ticks = effective_end
+                .checked_sub(start_tick)
+                .ok_or("Sustain-extended Note endpoint precedes its start")?;
+            if duration_ticks == 0 {
+                return Err("Sustain-extended Note has zero duration".into());
+            }
+            let duration = BeatDuration::new(
+                Rational::new(
+                    i64::try_from(duration_ticks)
+                        .map_err(|_| "Sustain-extended Note duration exceeds supported range")?,
+                    ppq,
+                )
+                .map_err(|error| format!("Sustain-extended Note duration overflow: {error:?}"))?,
+            )
+            .map_err(|error| format!("Invalid Sustain-extended Note duration: {error:?}"))?;
+            note.event = NoteEvent::new(
+                note.event.start(),
+                duration,
+                duration,
+                note.event.pitch(),
+                note.event.amplitude(),
+            )
+            .map_err(|error| format!("Invalid Sustain-extended Note: {error:?}"))?;
+            extended_note_count += 1;
+        }
+    }
+    Ok((imported, extended_note_count))
 }
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -517,17 +714,17 @@ fn summary_json(
     output: &Path,
     sample_rate: u32,
     use_gm_programs: bool,
+    use_sustain: bool,
+    sustain_extended_notes: usize,
 ) -> Result<String, String> {
     let song = &imported.song;
     let parts = collect_parts(imported, use_gm_programs)?;
     let mut diagnostics = String::new();
     for diagnostic in song.diagnostics.iter().filter(|diagnostic| {
         !(use_gm_programs
-            && matches!(
-                diagnostic.kind,
-                functone_seq::midi::MidiDiagnosticKind::ProgramChange
-                    | functone_seq::midi::MidiDiagnosticKind::ControlChange
-            ))
+            && diagnostic.kind == functone_seq::midi::MidiDiagnosticKind::ProgramChange)
+            && !((use_gm_programs || use_sustain)
+                && diagnostic.kind == functone_seq::midi::MidiDiagnosticKind::ControlChange)
     }) {
         if !diagnostics.is_empty() {
             diagnostics.push(',');
@@ -539,14 +736,20 @@ fn summary_json(
         )
         .unwrap();
     }
-    if use_gm_programs {
+    if use_gm_programs || use_sustain {
         for event in &imported.control_changes {
+            if use_sustain && event.controller == 64 {
+                continue;
+            }
             if !diagnostics.is_empty() {
                 diagnostics.push(',');
             }
             let kind = match event.controller {
                 0 | 32 => "BankSelectUnsupported",
                 64 => "SustainPedalUnsupported",
+                120 => "AllSoundOffUnsupported",
+                121 => "ResetAllControllersUnsupported",
+                123 => "AllNotesOffUnsupported",
                 _ => "ControlChangeUnsupported",
             };
             write!(
@@ -556,35 +759,37 @@ fn summary_json(
             )
             .unwrap();
         }
-        for event in imported
-            .midi_port_events
-            .iter()
-            .filter(|event| event.port != 0)
-        {
-            if !diagnostics.is_empty() {
-                diagnostics.push(',');
+        if use_gm_programs {
+            for event in imported
+                .midi_port_events
+                .iter()
+                .filter(|event| event.port != 0)
+            {
+                if !diagnostics.is_empty() {
+                    diagnostics.push(',');
+                }
+                write!(
+                    diagnostics,
+                    "{{\"track\":{},\"tick\":{},\"kind\":\"MidiPortUnsupported\",\"port\":{}}}",
+                    event.track, event.tick, event.port
+                )
+                .unwrap();
             }
-            write!(
-                diagnostics,
-                "{{\"track\":{},\"tick\":{},\"kind\":\"MidiPortUnsupported\",\"port\":{}}}",
-                event.track, event.tick, event.port
-            )
-            .unwrap();
-        }
-        for change in imported
-            .program_changes
-            .iter()
-            .filter(|change| change.channel == 9)
-        {
-            if !diagnostics.is_empty() {
-                diagnostics.push(',');
+            for change in imported
+                .program_changes
+                .iter()
+                .filter(|change| change.channel == 9)
+            {
+                if !diagnostics.is_empty() {
+                    diagnostics.push(',');
+                }
+                write!(
+                    diagnostics,
+                    "{{\"track\":{},\"tick\":{},\"kind\":\"ProgramChangeIgnoredOnChannel10\"}}",
+                    change.track, change.tick
+                )
+                .unwrap();
             }
-            write!(
-                diagnostics,
-                "{{\"track\":{},\"tick\":{},\"kind\":\"ProgramChangeIgnoredOnChannel10\"}}",
-                change.track, change.tick
-            )
-            .unwrap();
         }
     }
     let mut assignments = String::new();
@@ -619,8 +824,13 @@ fn summary_json(
             .unwrap();
         }
     }
+    let sustain_summary = if use_sustain {
+        format!(",\"sustain_applied\":true,\"sustain_extended_notes\":{sustain_extended_notes}")
+    } else {
+        String::new()
+    };
     Ok(format!(
-        "{{\"format_version\":1,\"output\":{},\"sample_rate\":{},\"parts\":{},\"notes\":{},\"gm_mapping_enabled\":{},\"part_assignments\":[{}],\"diagnostics\":[{}]}}",
+        "{{\"format_version\":1,\"output\":{},\"sample_rate\":{},\"parts\":{},\"notes\":{},\"gm_mapping_enabled\":{}{sustain_summary},\"part_assignments\":[{}],\"diagnostics\":[{}]}}",
         json_string(&output.to_string_lossy()),
         sample_rate,
         parts.len(),
@@ -684,8 +894,15 @@ mod tests {
             SampleRate::new(48_000).unwrap(),
         )
         .unwrap();
-        let summary =
-            summary_json(&imported, Path::new("song \"one\".json"), 48_000, false).unwrap();
+        let summary = summary_json(
+            &imported,
+            Path::new("song \"one\".json"),
+            48_000,
+            false,
+            false,
+            0,
+        )
+        .unwrap();
         assert!(summary.contains("song \\\"one\\\".json"));
         assert!(summary.contains("ProgramChange"));
         assert!(summary.contains("\"part_assignments\""));

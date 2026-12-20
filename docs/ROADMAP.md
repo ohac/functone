@@ -153,6 +153,7 @@ advance H.3g.8b.2 Step 3 (not started), F-H3G8A-01 (Open), H.3g, H.3, or M5.1
 | MP7c.4b | Configurable FormantSynth | M | Complete |
 | MP7c.4c | Per-note Gate-relative Formant Curve | M | Complete |
 | MP7d | Per-note Amplitude Curve | M | Complete |
+| MP7e.1 | MIDI Sustain Pedal Import | M | Complete |
 
 MP6a adds `functone project import-midi` on top of the existing
 `functone-seq::midi::import_smf` API. SMF Format 0/1 PPQ notes and Tempo Maps
@@ -284,6 +285,16 @@ demonstrates stereo GM piano, FormantSynth and un-enveloped Sine, with Pan,
 crescendo/diminuendo, and simultaneous Pitch/Formant changes. See the
 [MP7d completion record](MP7D_COMPLETION.md). MP7d is complete; the wider MP7
 roadmap remains in progress.
+
+MP7e.1 adds opt-in `project import-midi --sustain` for CC64 in SMF Format
+0/1. It extends existing Project Note duration and gate through pedal-off,
+retaining the established FIFO pairing, Format 1 channel ordering, Note On
+Program mapping, and normal Resource Preflight. It does not add a Project
+pedal event or model half-pedaling/damper resonance; `--sustain` is independent
+of `--gm`, and GM Channel 10 percussion is not sustained. See the
+[MP7e.1 completion record](MP7E1_COMPLETION.md) and
+[MIDI import guide](MIDI_IMPORT.md). MP7e.1 is complete; MP7e and MP7 remain
+in progress.
 
 MP2 is estimated L overall; MP3 is estimated M overall. MP5 was not advanced
 before MP2–MP4. MP0 Release measurements on NixOS 26.11, Linux 6.18.64,

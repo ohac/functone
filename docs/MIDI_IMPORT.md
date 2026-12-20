@@ -5,7 +5,8 @@ timing into a Project Format v1 document that the current Early CLI can
 validate and render. It reuses the `functone-seq::midi` parser and retains the
 existing `import_smf` API. The additive `import_smf_with_programs` API exposes
 ordered Program Change and Note On resolution details for GM mapping; no
-separate MIDI parser is introduced.
+separate MIDI parser is introduced. `--sustain` uses the same detailed parser
+to retain physical Note Off positions and ordered CC64 events.
 
 ```sh
 functone project import-midi song.mid -o song.json
@@ -22,6 +23,48 @@ functone project import-midi song.mid --gm -o mapped.json --json
 functone validate mapped.json
 functone render mapped.json -o mapped.wav --stats
 ```
+
+The public [`sustain_format0.mid`](../examples/midi/sustain_format0.mid) and
+[`sustain_format1.mid`](../examples/midi/sustain_format1.mid) fixtures cover
+Format 0 and 1, threshold values, repeated same-key Notes, cross-track
+channel-state ordering, Program Changes, tempo changes, percussion exclusion,
+and unsupported controller diagnostics. Try the Format 1 example in a fresh
+directory:
+
+```sh
+functone project import-midi \
+  examples/midi/sustain_format1.mid --gm --sustain -o sustained.json --json
+functone validate sustained.json
+functone render sustained.json -o sustained.wav --stats
+```
+
+CC64 Sustain Pedal handling is an independent opt-in and can be used with or
+without `--gm`:
+
+```sh
+functone project import-midi song.mid --sustain -o sustained.json --json
+functone project import-midi song.mid --gm --sustain -o mapped-sustained.json --json
+```
+
+Values 64–127 turn a channel's pedal on; values 0–63 turn it off. Each
+channel starts off. In Format 1, channel state is shared across tracks and
+events at the same absolute tick are processed by track index, then
+track-local event order. A Note Off while the pedal is on is held until the
+next pedal-off event. Pedal-off only closes Notes whose physical Note Off has
+already occurred; keys still held continue to their physical Note Off. The
+existing FIFO pairing for overlapping same-key Notes and the Program selected
+at each Note On are retained. With `--gm`, Channel 10 percussion is not held by
+CC64.
+
+The Project stores only the resulting longer Note duration and gate. It does
+not retain the physical Note Off and pedal-held endpoint as separate data.
+This is duration-based voice extension using existing GM playback; it does not
+model damper mechanics, sympathetic resonance, or half-pedaling. A sustain
+summary is added to `--json` only when `--sustain` is supplied:
+`sustain_applied` and `sustain_extended_notes` count Notes whose endpoint was
+actually moved later. Identical MIDI and options produce identical JSON, and
+the generated Project still passes the standard Validation and Resource
+Preflight before it is published.
 
 Projects created by the Early CLI can also be exported back to Standard MIDI
 Format. The exporter reuses the same Sequence expansion, Tempo Map, and
@@ -89,10 +132,14 @@ Change on Channel 10 does not select a kit; the drum key selects the sound.
 Melodic renderer IDs include their one-based GM Program, and each melodic
 part has its own editable Voice Graph program_number.
 
-Bank Select (Control Change 0/32), other Control Changes including Sustain
-Pedal, Pitch Bend, pressure, SysEx, and unsupported events continue to use the
-existing MIDI diagnostics and are not applied. MIDI Port metadata for a
-nonzero port is diagnosed; import assumes one MIDI Port. Track names,
+Bank Select (Control Change 0/32), Control Changes other than an applied CC64,
+Pitch Bend, pressure, SysEx, and unsupported events continue to use MIDI
+diagnostics and are not applied. All Sound Off, Reset All Controllers, and All
+Notes Off remain unsupported and are diagnosed separately from applied CC64.
+When `--sustain` is enabled, a nonzero MIDI Port is rejected because channel
+state cannot safely be shared across ports. If the file ends with the pedal on
+and one or more released Notes still waiting for pedal-off, import is rejected
+instead of inventing an endpoint. Track names,
 bank/kit selection, controller automation, pitch bend, meter-aware bar
 metadata, SMPTE-timed files, and realtime MIDI are not imported. Unsupported
 SMF format/division and malformed or unmatched note events are rejected by

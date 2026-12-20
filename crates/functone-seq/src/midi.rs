@@ -110,6 +110,22 @@ pub struct MidiImport {
     pub control_changes: Vec<MidiControlChange>,
 }
 
+/// Physical Note Off location aligned with one decoded MIDI Note. This
+/// additional type is returned by [`import_smf_with_sustain_details`] so the
+/// original detailed import structs and APIs remain source-compatible.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct MidiNoteEndInfo {
+    pub tick: u64,
+    pub event_index: usize,
+}
+
+/// Detailed import plus physical Note Off locations aligned per track.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MidiImportWithNoteEnds {
+    pub import: MidiImport,
+    pub note_end_info: Vec<Vec<MidiNoteEndInfo>>,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct ExportOptions {
     /// None chooses the smallest PPQ (LCM of event denominators) up to 32767.
@@ -192,7 +208,8 @@ pub fn import_smf_with_options(
     sample_rate: SampleRate,
     pitch_map: ImportOptions,
 ) -> Result<MidiSong, MidiError> {
-    import_smf_internal(bytes, sample_rate, pitch_map, false).map(|import| import.song)
+    import_smf_internal(bytes, sample_rate, pitch_map, false, false)
+        .map(|details| details.import.song)
 }
 
 /// Decode Format 0/1 PPQ SMF and resolve the channel Program active at each
@@ -212,7 +229,26 @@ pub fn import_smf_with_programs_and_options(
     sample_rate: SampleRate,
     pitch_map: ImportOptions,
 ) -> Result<MidiImport, MidiError> {
-    import_smf_internal(bytes, sample_rate, pitch_map, true)
+    import_smf_internal(bytes, sample_rate, pitch_map, true, false).map(|details| details.import)
+}
+
+/// Decode Format 0/1 PPQ SMF with Program, Controller, and physical Note Off
+/// details aligned to the imported Notes. Existing import return types are
+/// unchanged; this API supports consumers that need ordered sustain handling.
+pub fn import_smf_with_sustain_details(
+    bytes: &[u8],
+    sample_rate: SampleRate,
+) -> Result<MidiImportWithNoteEnds, MidiError> {
+    import_smf_with_sustain_details_and_options(bytes, sample_rate, ImportOptions::default())
+}
+
+/// Options variant of [`import_smf_with_sustain_details`].
+pub fn import_smf_with_sustain_details_and_options(
+    bytes: &[u8],
+    sample_rate: SampleRate,
+    pitch_map: ImportOptions,
+) -> Result<MidiImportWithNoteEnds, MidiError> {
+    import_smf_internal(bytes, sample_rate, pitch_map, true, true)
 }
 
 fn import_smf_internal(
@@ -220,7 +256,8 @@ fn import_smf_internal(
     sample_rate: SampleRate,
     pitch_map: ImportOptions,
     include_program_details: bool,
-) -> Result<MidiImport, MidiError> {
+    include_note_end_details: bool,
+) -> Result<MidiImportWithNoteEnds, MidiError> {
     if !pitch_map.reference_hz.is_finite() || pitch_map.reference_hz <= 0.0 {
         return Err(MidiError::InvalidSequence);
     }
@@ -237,6 +274,11 @@ fn import_smf_internal(
     let mut midi_port_events = Vec::<MidiPortEvent>::new();
     let mut control_changes = Vec::<MidiControlChange>::new();
     let mut tracks = Vec::with_capacity(smf.tracks.len());
+    let mut note_end_info = if include_note_end_details {
+        Vec::<Vec<MidiNoteEndInfo>>::with_capacity(smf.tracks.len())
+    } else {
+        Vec::new()
+    };
     let mut note_origins = if include_program_details {
         Vec::<Vec<(u64, usize)>>::with_capacity(smf.tracks.len())
     } else {
@@ -252,6 +294,7 @@ fn import_smf_internal(
             .collect();
         let mut notes = Vec::new();
         let mut note_origins_for_track = Vec::new();
+        let mut note_end_info_for_track = Vec::new();
         for (event_index, event) in track.iter().enumerate() {
             event_count += 1;
             if event_count > MAX_MIDI_EVENTS {
@@ -299,8 +342,10 @@ fn import_smf_internal(
                         &mut queues,
                         &mut notes,
                         include_program_details.then_some(&mut note_origins_for_track),
+                        include_note_end_details.then_some(&mut note_end_info_for_track),
                         track_index,
                         tick,
+                        event_index,
                         ppq,
                         channel.as_int(),
                         key.as_int(),
@@ -316,8 +361,10 @@ fn import_smf_internal(
                         &mut queues,
                         &mut notes,
                         include_program_details.then_some(&mut note_origins_for_track),
+                        include_note_end_details.then_some(&mut note_end_info_for_track),
                         track_index,
                         tick,
+                        event_index,
                         ppq,
                         channel.as_int(),
                         key.as_int(),
@@ -403,6 +450,9 @@ fn import_smf_internal(
         if include_program_details {
             note_origins.push(note_origins_for_track);
         }
+        if include_note_end_details {
+            note_end_info.push(note_end_info_for_track);
+        }
         tracks.push(MidiTrack { name, notes });
     }
     tempo_events.sort_by_key(|&(tick, track, order, _)| (tick, track, order));
@@ -469,17 +519,20 @@ fn import_smf_internal(
     } else {
         Vec::new()
     };
-    Ok(MidiImport {
-        song: MidiSong {
-            ppq,
-            tracks,
-            tempo,
-            diagnostics,
+    Ok(MidiImportWithNoteEnds {
+        import: MidiImport {
+            song: MidiSong {
+                ppq,
+                tracks,
+                tempo,
+                diagnostics,
+            },
+            program_changes,
+            note_info,
+            midi_port_events,
+            control_changes,
         },
-        program_changes,
-        note_info,
-        midi_port_events,
-        control_changes,
+        note_end_info,
     })
 }
 
@@ -1145,6 +1198,26 @@ mod tests {
         assert_eq!(info[3].program_number, 0);
         assert_eq!(imported.song.tracks[1].notes[0].note_number, 61);
         assert_eq!(imported.note_info[1][0].program_number, 0);
+
+        let sustain_details = import_smf_with_sustain_details(
+            &program_state_bytes(),
+            SampleRate::new(48_000).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            sustain_details.note_end_info[0]
+                .iter()
+                .map(|end| (end.tick, end.event_index))
+                .collect::<Vec<_>>(),
+            [(240, 2), (480, 4), (720, 7), (720, 8), (960, 10)]
+        );
+        assert_eq!(
+            sustain_details.note_end_info[1]
+                .iter()
+                .map(|end| (end.tick, end.event_index))
+                .collect::<Vec<_>>(),
+            [(480, 3)]
+        );
     }
     #[test]
     fn imports_ppq_velocity_zero_and_pairs_duplicates_fifo() {
@@ -1196,8 +1269,10 @@ fn close_note(
     queues: &mut NoteQueues,
     notes: &mut Vec<MidiNote>,
     note_origins: Option<&mut Vec<(u64, usize)>>,
+    note_end_info: Option<&mut Vec<MidiNoteEndInfo>>,
     track: usize,
     tick: u64,
+    event_index: usize,
     ppq: u16,
     channel: u8,
     key: u8,
@@ -1252,6 +1327,9 @@ fn close_note(
     });
     if let Some(note_origins) = note_origins {
         note_origins.push((start, start_event_index));
+    }
+    if let Some(note_end_info) = note_end_info {
+        note_end_info.push(MidiNoteEndInfo { tick, event_index });
     }
     Ok(())
 }
