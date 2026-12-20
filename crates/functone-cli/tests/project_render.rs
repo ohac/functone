@@ -44,6 +44,8 @@ const GM_PERCUSSION_ENVELOPE_EXAMPLE: &str =
     include_str!("../../../examples/authoring/gm_percussion_envelope.json");
 const GM_PERCUSSION_PER_NOTE_RELEASE_EXAMPLE: &str =
     include_str!("../../../examples/authoring/gm_percussion_per_note_release.json");
+const GM_PERCUSSION_PER_NOTE_ENVELOPE_EXAMPLE: &str =
+    include_str!("../../../examples/authoring/gm_percussion_per_note_envelope.json");
 const GM_EP_ENVELOPE_EXAMPLE: &str =
     include_str!("../../../examples/authoring/gm_electric_piano_envelope.json");
 const GM_PERCUSSION_ENVELOPE_CACHE_FIXTURE: &str =
@@ -2000,6 +2002,171 @@ fn per_note_release_override_applies_to_gm_instrument_and_sine_voice_sources() {
         );
         let _ = fs::remove_file(project);
     }
+}
+
+#[test]
+fn per_note_attack_and_release_overrides_compose_validate_and_survive_swing_repeat() {
+    let (project, output) = paths();
+    let repeated = output.with_extension("repeat.wav");
+    let range = output.with_extension("range.wav");
+    fs::write(&project, GM_PERCUSSION_PER_NOTE_ENVELOPE_EXAMPLE).unwrap();
+
+    let validation = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args(["project", "validate", project.to_str().unwrap(), "--json"])
+        .output()
+        .unwrap();
+    assert!(
+        validation.status.success(),
+        "{}",
+        String::from_utf8_lossy(&validation.stdout)
+    );
+    let report = String::from_utf8(validation.stdout).unwrap();
+    assert!(report.contains("\"expanded_notes\":10"));
+    assert!(report.contains(
+        "\"id\":\"cumulative_voice_graph_node_frames\",\"unit\":\"node_frames\",\"used\":116970"
+    ));
+
+    let timeline = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args([
+            "project",
+            "timeline",
+            project.to_str().unwrap(),
+            "--all",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(timeline.status.success());
+    let timeline = String::from_utf8(timeline.stdout).unwrap();
+    assert!(timeline.contains("\"attack_frames\":6,\"release_frames\":480"));
+    assert!(timeline.contains("\"attack_frames\":24,\"release_frames\":1200"));
+    assert!(timeline.contains("\"attack_frames\":12,\"release_frames\":2400"));
+    assert!(timeline.contains("\"attack_frames\":12,\"release_frames\":1200"));
+
+    for destination in [&output, &repeated] {
+        let rendered = run(&project, destination);
+        assert!(
+            rendered.status.success(),
+            "{}",
+            String::from_utf8_lossy(&rendered.stderr)
+        );
+    }
+    let bytes = fs::read(&output).unwrap();
+    assert_eq!(bytes, fs::read(&repeated).unwrap());
+    assert_ne!(
+        bytes,
+        render_contents(GM_PERCUSSION_PER_NOTE_RELEASE_EXAMPLE)
+    );
+
+    let exact = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args([
+            "render",
+            project.to_str().unwrap(),
+            "--range",
+            "0f:24000f",
+            "-o",
+            range.to_str().unwrap(),
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        exact.status.success(),
+        "{}",
+        String::from_utf8_lossy(&exact.stderr)
+    );
+    let (full_audio, _, _) = decode_wav(&bytes).unwrap();
+    let (range_audio, _, _) = decode_wav(&fs::read(&range).unwrap()).unwrap();
+    assert_eq!(
+        range_audio.channel(0).unwrap(),
+        &full_audio.channel(0).unwrap()[..24_000]
+    );
+
+    let no_envelope = GM_PERCUSSION_SEQUENCE_FIXTURE.replace(
+        "\"id\": \"kick\",",
+        "\"id\": \"kick\", \"attack_frames\": \"12\",",
+    );
+    let (failed, _) = run_invalid(&no_envelope);
+    assert!(!failed.status.success());
+    assert!(
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&failed.stdout),
+            String::from_utf8_lossy(&failed.stderr)
+        )
+        .contains("attack_frames requires a Sequence Renderer Attack/Release Envelope")
+    );
+
+    let zero = GM_PERCUSSION_PER_NOTE_ENVELOPE_EXAMPLE
+        .replace("\"attack_frames\": \"6\"", "\"attack_frames\": \"0\"");
+    let (failed, _) = run_invalid(&zero);
+    assert!(!failed.status.success());
+    assert!(
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&failed.stdout),
+            String::from_utf8_lossy(&failed.stderr)
+        )
+        .contains("attack_frames must be positive")
+    );
+
+    for path in [project, output, repeated, range] {
+        let _ = fs::remove_file(path);
+    }
+}
+
+#[test]
+fn per_note_attack_equal_to_gate_is_valid_and_excess_is_rejected_but_can_override_default() {
+    let (project, _) = paths();
+    let unswung = GM_PERCUSSION_PER_NOTE_ENVELOPE_EXAMPLE.replace(
+        "\"repeat\": 2,\n          \"swing\": {\n            \"subdivision\": \"sixteenth\",\n            \"ratio\": \"2/3\"\n          }",
+        "\"repeat\": 2",
+    );
+    let at_gate = unswung.replace("\"attack_frames\": \"24\"", "\"attack_frames\": \"6000\"");
+    fs::write(&project, &at_gate).unwrap();
+    let accepted = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args(["project", "validate", project.to_str().unwrap(), "--json"])
+        .output()
+        .unwrap();
+    assert!(
+        accepted.status.success(),
+        "{}",
+        String::from_utf8_lossy(&accepted.stdout)
+    );
+
+    let beyond_gate = at_gate.replace("\"attack_frames\": \"6000\"", "\"attack_frames\": \"6001\"");
+    fs::write(&project, &beyond_gate).unwrap();
+    let rejected = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args(["project", "validate", project.to_str().unwrap(), "--json"])
+        .output()
+        .unwrap();
+    assert!(!rejected.status.success());
+    assert!(
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&rejected.stdout),
+            String::from_utf8_lossy(&rejected.stderr)
+        )
+        .contains("Envelope Attack must not exceed a Note Gate")
+    );
+
+    let mut long_default = unswung.replace("\"value\": \"12\"", "\"value\": \"6001\"");
+    long_default = long_default.replace(
+        "\"id\": \"hat_open\",\n          \"start\": \"3/2\",\n          \"duration\": \"1/4\",\n          \"gate\": \"1/4\"",
+        "\"id\": \"hat_open\",\n          \"start\": \"3/2\",\n          \"duration\": \"1/2\",\n          \"gate\": \"1/2\"",
+    );
+    fs::write(&project, &long_default).unwrap();
+    let repaired = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args(["project", "validate", project.to_str().unwrap(), "--json"])
+        .output()
+        .unwrap();
+    assert!(
+        repaired.status.success(),
+        "{}",
+        String::from_utf8_lossy(&repaired.stdout)
+    );
+
+    let _ = fs::remove_file(project);
 }
 
 #[test]

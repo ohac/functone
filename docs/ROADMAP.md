@@ -144,6 +144,7 @@ advance H.3g.8b.2 Step 3 (not started), F-H3G8A-01 (Open), H.3g, H.3, or M5.1
 | MP6b | GM Instrument and Percussion Mapping | M | Complete |
 | MP6c | MIDI Export from Early CLI Project | M | Complete |
 | MP7a | Per-note Release Override | M | Complete |
+| MP7b | Per-note Attack Override | M | Complete |
 
 MP6a adds `functone project import-midi` on top of the existing
 `functone-seq::midi::import_smf` API. SMF Format 0/1 PPQ notes and Tempo Maps
@@ -182,6 +183,15 @@ rendering, Timeline, semantic editing, and MIDI loss reporting. Gate, Attack,
 Duration, Resource limits, and field-omitted output behavior remain unchanged.
 The runnable [per-note Release example](../examples/authoring/gm_percussion_per_note_release.json)
 is embedded as `functone examples show per-note-release`.
+
+MP7b adds the optional positive decimal-string Note field `attack_frames`.
+Attack and Release overrides independently inherit omitted values from a
+valid paired Renderer Envelope. Effective Attack is validated against each
+expanded Gate; Attack does not extend Source or Voice frames, while Release
+continues to determine the `Gate + Release + 1` Voice extent. Timeline,
+Semantic Edit, MIDI loss diagnostics, and a runnable mixed-override example
+include the new field. Discover it with `functone examples show
+per-note-envelope`.
 
 MP2 is estimated L overall; MP3 is estimated M overall. MP5 was not advanced
 before MP2–MP4. MP0 Release measurements on NixOS 26.11, Linux 6.18.64,

@@ -27,6 +27,10 @@ const FEATURES: &[(&str, &str)] = &[
         "Optional positive frame-count Release override per authored Note; requires a Renderer Attack/Release Envelope pair",
     ),
     (
+        "per_note_attack_frames",
+        "Optional positive frame-count Attack override per authored Note; requires a Renderer Attack/Release Envelope pair",
+    ),
+    (
         "per_note_pan",
         "Fixed per-note Equal Power Pan for stereo Sequence renderers",
     ),

@@ -327,6 +327,9 @@ fn edit_parameters_json(edit: &functone_project::reader::EarlyProjectEdit) -> St
         EarlyProjectEdit::SetNoteReleaseFrames { release_frames, .. } => {
             format!("{{\"release_frames\":{release_frames}}}")
         }
+        EarlyProjectEdit::SetNoteAttackFrames { attack_frames, .. } => {
+            format!("{{\"attack_frames\":{attack_frames}}}")
+        }
         EarlyProjectEdit::ShiftNotes { beats, .. } => format!(
             "{{\"beats\":{}}}",
             q(&format!("{}/{}", beats.numerator(), beats.denominator()))

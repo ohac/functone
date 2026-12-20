@@ -36,6 +36,8 @@ const MAX_EARLY_MIX_INPUTS: usize = 256;
 
 /// Early CLI Note Release overrides keyed by their authored Sequence and Note.
 pub type EarlyNoteReleaseOverrides = BTreeMap<(SequenceId, NoteEventId), u64>;
+/// Early CLI Note Attack overrides keyed by their authored Sequence and Note.
+pub type EarlyNoteAttackOverrides = BTreeMap<(SequenceId, NoteEventId), u64>;
 
 /// The Project fields retained by the early Graph-rendering reader.
 ///
@@ -952,6 +954,8 @@ pub struct EarlySequenceCompositionProject {
     /// Optional per-note Release overrides authored by the Early CLI reader.
     /// The core Project Note model remains shared with other formats.
     pub note_release_frames: EarlyNoteReleaseOverrides,
+    /// Optional per-note Attack overrides authored by the Early CLI reader.
+    pub note_attack_frames: EarlyNoteAttackOverrides,
     /// Sample placements retained separately from pitch-bearing Note Events.
     pub sample_placements: BTreeMap<SequenceId, Vec<EarlySequenceSamplePlacement>>,
     /// Declared external Assets. File access and hash verification remain in
@@ -1370,6 +1374,7 @@ pub fn read_early_sequence_composition_project(
     let mut sequences = BTreeMap::new();
     let mut sample_placements = BTreeMap::new();
     let mut note_release_frames = EarlyNoteReleaseOverrides::new();
+    let mut note_attack_frames = EarlyNoteAttackOverrides::new();
     for member in sequence_members {
         let id = parse_id::<SequenceId>(&member.key, "$.sequences key")?;
         let mut placements = Vec::new();
@@ -1380,7 +1385,7 @@ pub fn read_early_sequence_composition_project(
                 member.value,
                 &format!("$.sequences.{}", member.key),
                 &mut placements,
-                Some((&id, &mut note_release_frames)),
+                Some((&id, &mut note_release_frames, &mut note_attack_frames)),
             )?,
         );
         sample_placements.insert(id, placements);
@@ -1648,6 +1653,7 @@ pub fn read_early_sequence_composition_project(
         settings,
         sequences,
         note_release_frames,
+        note_attack_frames,
         sample_placements,
         assets,
         tuning_id: tuning_member,
@@ -1819,7 +1825,11 @@ fn read_early_sequence(
     id: JsonNodeId,
     path: &str,
     sample_placements: &mut Vec<EarlySequenceSamplePlacement>,
-    mut note_release_frames: Option<(&SequenceId, &mut EarlyNoteReleaseOverrides)>,
+    mut note_frame_overrides: Option<(
+        &SequenceId,
+        &mut EarlyNoteReleaseOverrides,
+        &mut EarlyNoteAttackOverrides,
+    )>,
 ) -> Result<SequenceDefinition, EarlyProjectReadError> {
     fields(
         document,
@@ -1920,6 +1930,7 @@ fn read_early_sequence(
                 "amplitude",
                 "pan",
                 "release_frames",
+                "attack_frames",
             ],
         )?;
         let id_text = string(
@@ -1997,12 +2008,32 @@ fn read_early_sequence(
                     "release_frames must be positive",
                 ));
             }
-            if let Some((sequence_id, overrides)) = note_release_frames.as_mut() {
+            if let Some((sequence_id, overrides, _)) = note_frame_overrides.as_mut() {
                 overrides.insert(((*sequence_id).clone(), id.clone()), release);
             } else {
                 return Err(EarlyProjectReadError::new(
                     &release_path,
                     "per-note release_frames requires the Sequence Composition reader",
+                ));
+            }
+        }
+        if let Some(value) = optional(document, *note_id, "attack_frames") {
+            let attack_path = format!("{note_path}.attack_frames");
+            let attack_text = string(document, value, &attack_path)?;
+            let attack = parse_u64_decimal(&attack_text)
+                .map_err(|error| EarlyProjectReadError::new(&attack_path, error))?;
+            if attack == 0 {
+                return Err(EarlyProjectReadError::new(
+                    &attack_path,
+                    "attack_frames must be positive",
+                ));
+            }
+            if let Some((sequence_id, _, overrides)) = note_frame_overrides.as_mut() {
+                overrides.insert(((*sequence_id).clone(), id.clone()), attack);
+            } else {
+                return Err(EarlyProjectReadError::new(
+                    &attack_path,
+                    "per-note attack_frames requires the Sequence Composition reader",
                 ));
             }
         }

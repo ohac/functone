@@ -67,6 +67,22 @@ fn catalog() -> Vec<Example> {
             ),
         },
         Example {
+            id: "per-note-envelope",
+            name: "Per-note Attack and Release overrides",
+            summary: "Repeated GM percussion with independently inherited and overridden Note Envelopes.",
+            features: &[
+                "gm_percussion",
+                "sequence",
+                "voice_envelope",
+                "per_note_attack_frames",
+                "per_note_release_frames",
+            ],
+            operations: &["gm_percussion"],
+            project: include_str!(
+                "../../../examples/authoring/gm_percussion_per_note_envelope.json"
+            ),
+        },
+        Example {
             id: "effects",
             name: "Effects",
             summary: "Sequence composition with Project-level effects.",
@@ -183,7 +199,7 @@ mod tests {
         ids.sort_unstable();
         ids.dedup();
         assert_eq!(ids.len(), examples.len());
-        assert_eq!(examples.len(), 9);
+        assert_eq!(examples.len(), 10);
         assert!(examples.iter().all(|example| !example.project.is_empty()));
     }
 }

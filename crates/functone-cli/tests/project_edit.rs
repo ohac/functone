@@ -12,6 +12,8 @@ const PERCUSSION: &str =
     include_str!("../../../examples/early_cli/gm_percussion_sequence_project.json");
 const PERCUSSION_RELEASE: &str =
     include_str!("../../../examples/authoring/gm_percussion_per_note_release.json");
+const PERCUSSION_ENVELOPE: &str =
+    include_str!("../../../examples/authoring/gm_percussion_per_note_envelope.json");
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 
 fn dir() -> PathBuf {
@@ -337,6 +339,62 @@ fn semantic_edit_sets_per_note_release_as_a_frame_count_string() {
         String::from_utf8_lossy(&timeline.stdout)
     );
     assert!(String::from_utf8_lossy(&timeline.stdout).contains("\"release_frames\":960"));
+    fs::remove_dir_all(cwd).unwrap();
+}
+
+#[test]
+fn semantic_edit_sets_per_note_attack_as_a_frame_count_string() {
+    let cwd = dir();
+    fs::write(cwd.join("source.json"), PERCUSSION_ENVELOPE).unwrap();
+    fs::write(
+        cwd.join("edits.json"),
+        r#"{"edit_version":1,"operations":[{"action":"set_note_attack_frames","selection":{"sequence_id":"beat","note_ids":["hat_open"]},"attack_frames":"36"}]}"#,
+    )
+    .unwrap();
+    let original = fs::read(cwd.join("source.json")).unwrap();
+    let edited = cli(
+        &cwd,
+        &[
+            "project",
+            "edit",
+            "source.json",
+            "--edits",
+            "edits.json",
+            "--output",
+            "revised.json",
+            "--json",
+        ],
+    );
+    assert!(
+        edited.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&edited.stdout),
+        String::from_utf8_lossy(&edited.stderr)
+    );
+    assert!(String::from_utf8_lossy(&edited.stdout).contains("set_note_attack_frames"));
+    assert_eq!(fs::read(cwd.join("source.json")).unwrap(), original);
+    let revised = fs::read_to_string(cwd.join("revised.json")).unwrap();
+    assert!(revised.contains("\"attack_frames\":\"36\""), "{revised}");
+    let validation = cli(&cwd, &["validate", "revised.json", "--json"]);
+    assert!(
+        validation.status.success(),
+        "{}",
+        String::from_utf8_lossy(&validation.stdout)
+    );
+    let timeline = cli(
+        &cwd,
+        &[
+            "project",
+            "timeline",
+            "revised.json",
+            "--sequence",
+            "beat",
+            "--all",
+            "--json",
+        ],
+    );
+    assert!(timeline.status.success());
+    assert!(String::from_utf8_lossy(&timeline.stdout).contains("\"attack_frames\":36"));
     fs::remove_dir_all(cwd).unwrap();
 }
 

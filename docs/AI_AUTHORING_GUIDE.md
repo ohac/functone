@@ -56,7 +56,7 @@ These lengths have different roles:
 | `duration` | Musical Note extent used in the authored Sequence. It is not a command to synthesize a release. |
 | `gate` / `gate_frames` | The half-open sounding/control interval from the resolved onset to Gate end. The Voice receives the Gate length as its `frames` NoteField in the common pattern. |
 | Voice generation frames | The per-Note Voice Graph extent required by the renderer. With a paired Envelope it includes Gate frames, Release frames, and the endpoint frame. |
-| Attack / Release | The current bounded Sequence Renderer amplitude Envelope. Attack rises from zero; Release goes from Gate end to zero. A Note can override Release when the Renderer has a valid paired Envelope. |
+| Attack / Release | The current bounded Sequence Renderer amplitude Envelope. Attack rises from zero; Release goes from Gate end to zero. A Note can independently override either value when the Renderer has a valid paired Envelope. |
 | Effect tail | Audio remaining after processing, such as Delay/Reverb output. Effects keep their input extent; they do not add frames by themselves. |
 | `audio_pad` | Appends an explicitly chosen number of zero frames before an Effect so the Effect can process that interval. It cannot restore a Voice release already cut off. |
 | Sequence / Renderer extent | The logical Sequence extent plus positioned Voice tails; the composition output covers the contributing extents. It is not an automatic song-length/tail estimator. |
@@ -115,16 +115,18 @@ literal decimal strings, and the Voice Graph declares matching types:
 At 48 kHz, 12 frames are 0.25 ms and 4,800 frames are 100 ms. Convert a
 desired time using `seconds × sample_rate` and choose a nonnegative integer
 frame count; use the actual Project sample rate. The Release is added after
-the Gate and increases Voice extent and Resource work. The Attack must not
-exceed each Note's Gate. The Renderer Envelope is the default; an authored
-Note may optionally override only its Release with a positive decimal-string
-frame count, for example `"release_frames": "2400"`. If omitted, the Renderer
-Release is inherited. Attack remains Renderer-wide. The override is carried
-through Instance, Repeat, and Swing expansion and requires the Renderer to
-declare the valid Attack/Release pair; a Note cannot enable an Envelope by
-itself. The per-note example is available with
-`functone examples show per-note-release` and at
-[`gm_percussion_per_note_release.json`](../examples/authoring/gm_percussion_per_note_release.json).
+the Gate and increases Voice extent and Resource work. The effective Attack
+must not exceed each expanded Note's Gate. The Renderer Envelope supplies
+both defaults; an authored Note may independently override either with a
+positive decimal-string frame count, for example
+`"attack_frames": "24"` and `"release_frames": "2400"`. Omitted fields
+inherit the corresponding Renderer value. A short per-Note Attack can make a
+Note valid when the Renderer default would exceed that Note's Gate. The
+overrides travel through Instance, Repeat, and Swing expansion and require
+the Renderer to declare its valid Attack/Release pair; neither field enables
+an Envelope by itself. The runnable example is available with
+`functone examples show per-note-envelope` and at
+[`gm_percussion_per_note_envelope.json`](../examples/authoring/gm_percussion_per_note_envelope.json).
 
 AI6a controlled Electric Piano comparisons found that the existing paired
 Voice Envelope reduced Gate-boundary sample steps in tested Projects. As
@@ -161,19 +163,22 @@ Example combines Kick, Snare, Closed Hi-Hat, and Crash over two bars at 48 kHz.
 Validate and render it with the commands above. The no-Envelope form remains
 available in [`gm_percussion_sequence_project.json`](../examples/early_cli/gm_percussion_sequence_project.json).
 
-This is a Renderer-wide Envelope with optional per-Note Release overrides.
-Explicit positive `frame_count` arguments are a pair, Attack may not exceed a
-Note's Gate, and the Gate-following source is generated for `Gate + effective
-Release + 1` frames. The last frame is the zero endpoint. A literal
+This is a Renderer-wide Envelope with optional per-Note Attack and Release
+overrides. Explicit positive `frame_count` arguments are a pair, effective
+Attack may not exceed a Note's Gate, and the Gate-following source is generated
+for `Gate + effective Release + 1` frames. The last frame is the zero endpoint. A literal
 `frames` value is not expanded, even when it happens to equal one Note's Gate;
 unrelated extent mismatches remain errors. Envelope-free Projects retain their
 previous rendering.
 
 GM Percussion presets can produce different samples before Gate when asked to
 generate different total frame counts. Matching a longer Envelope source to a
-shorter render's prefix is not guaranteed. A Note override changes its source
-generation frame count and can change pre-Gate samples for some presets. The
-longer source and Release add planned Voice work. Kick, Closed Hi-Hat, Ride,
+shorter render's prefix is not guaranteed. A Release override changes its
+source generation frame count and can change pre-Gate samples for some
+presets. An Attack-only override leaves source-generation frames unchanged, so
+the raw Source can still be reused while the per-Note Envelope is applied
+independently. The longer source and Release add planned Voice work; Attack
+does not extend Voice extent. Kick, Closed Hi-Hat, Ride,
 Crash, and other kit sounds have
 different decays; choose Gate and Release by musical intent and compare the
 render. Do not treat the optional Envelope as an automatic fix for every

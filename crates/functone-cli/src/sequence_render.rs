@@ -403,12 +403,19 @@ struct ProjectScheduledNote {
     envelope: Option<EarlySequenceEnvelope>,
 }
 
+#[derive(Clone, Copy)]
+struct ProjectNoteEnvelopeOverrides {
+    attack_frames: Option<u64>,
+    release_frames: Option<u64>,
+}
+
 #[derive(Clone)]
 struct ExpandedProjectNote {
     note: ProjectNoteEvent,
     source_sequence: SequenceId,
     authored_start: Rational,
     instance_path: Vec<SequenceOccurrencePathStep>,
+    attack_frames_override: Option<u64>,
     release_frames_override: Option<u64>,
 }
 
@@ -492,7 +499,10 @@ pub(crate) fn prepare_midi_export(
                 .collect::<Vec<_>>(),
             &expanded
                 .iter()
-                .map(|item| item.release_frames_override)
+                .map(|item| ProjectNoteEnvelopeOverrides {
+                    attack_frames: item.attack_frames_override,
+                    release_frames: item.release_frames_override,
+                })
                 .collect::<Vec<_>>(),
             renderer.envelope,
             renderer.amplitude_scale.get(),
@@ -540,6 +550,12 @@ pub(crate) fn prepare_midi_export(
             if item.release_frames_override.is_some() {
                 losses.push(format!(
                     "renderer `{renderer_id}` Note `{}` release_frames override is not represented in MIDI",
+                    item.note.id
+                ));
+            }
+            if item.attack_frames_override.is_some() {
+                losses.push(format!(
+                    "renderer `{renderer_id}` Note `{}` attack_frames override is not represented in MIDI",
                     item.note.id
                 ));
             }
@@ -1015,7 +1031,10 @@ fn validate_project_selection_and_samples(
                 .collect::<Vec<_>>(),
             &expanded
                 .iter()
-                .map(|item| item.release_frames_override)
+                .map(|item| ProjectNoteEnvelopeOverrides {
+                    attack_frames: item.attack_frames_override,
+                    release_frames: item.release_frames_override,
+                })
                 .collect::<Vec<_>>(),
             renderer.envelope,
             renderer.amplitude_scale.get(),
@@ -1364,7 +1383,10 @@ fn render_project_outputs(
                 .collect::<Vec<_>>(),
             &expanded
                 .iter()
-                .map(|item| item.release_frames_override)
+                .map(|item| ProjectNoteEnvelopeOverrides {
+                    attack_frames: item.attack_frames_override,
+                    release_frames: item.release_frames_override,
+                })
                 .collect::<Vec<_>>(),
             renderer.envelope,
             renderer.amplitude_scale.get(),
@@ -1987,6 +2009,10 @@ fn expand_sequence(
                 source_sequence: id.clone(),
                 authored_start,
                 instance_path: instance_path.clone(),
+                attack_frames_override: project
+                    .note_attack_frames
+                    .get(&(id.clone(), note.id.clone()))
+                    .copied(),
                 release_frames_override: project
                     .note_release_frames
                     .get(&(id.clone(), note.id.clone()))
@@ -2223,7 +2249,10 @@ pub(crate) fn timeline_report(
             &notes,
             &expanded
                 .iter()
-                .map(|item| item.release_frames_override)
+                .map(|item| ProjectNoteEnvelopeOverrides {
+                    attack_frames: item.attack_frames_override,
+                    release_frames: item.release_frames_override,
+                })
                 .collect::<Vec<_>>(),
             renderer.envelope,
             renderer.amplitude_scale.get(),
@@ -2308,11 +2337,14 @@ pub(crate) fn timeline_report(
                 let release_frames = plan
                     .envelope
                     .map_or("null".to_owned(), |value| value.release_frames.to_string());
+                let attack_frames = plan
+                    .envelope
+                    .map_or("null".to_owned(), |value| value.attack_frames.to_string());
                 occurrence_reports.push((start_frame, format!(
-                    "{{\"renderer_id\":{},\"source\":{{\"sequence_id\":{},\"note_id\":{},\"json_pointer\":{}}},\"instance_path\":[{}],\"time\":{{\"authored_relative_start_beat\":{},\"effective_start_beat\":{},\"duration_beats\":{},\"gate_beats\":{},\"start_frame\":{},\"end_frame\":{},\"gate_end_frame\":{},\"duration_frames\":{}}},\"effective\":{{\"pitch_kind\":{},\"pitch\":{},\"amplitude\":{:.12},\"pan\":{},\"release_frames\":{}}}}}",
+                    "{{\"renderer_id\":{},\"source\":{{\"sequence_id\":{},\"note_id\":{},\"json_pointer\":{}}},\"instance_path\":[{}],\"time\":{{\"authored_relative_start_beat\":{},\"effective_start_beat\":{},\"duration_beats\":{},\"gate_beats\":{},\"start_frame\":{},\"end_frame\":{},\"gate_end_frame\":{},\"duration_frames\":{}}},\"effective\":{{\"pitch_kind\":{},\"pitch\":{},\"amplitude\":{:.12},\"pan\":{},\"attack_frames\":{},\"release_frames\":{}}}}}",
                     crate::main_json_string(renderer_id.as_str()), crate::main_json_string(item.source_sequence.as_str()), crate::main_json_string(&note_id), source_pointer, path,
                     crate::main_json_string(&rational_text(item.authored_start)), crate::main_json_string(&rational_text(item.note.start)), crate::main_json_string(&rational_text(item.note.duration)), crate::main_json_string(&rational_text(item.note.gate)), start_frame, end_frame, plan.gate_end_frame.get(), end_frame.saturating_sub(start_frame),
-                    crate::main_json_string(pitch_kind), pitch_value, plan.amplitude, plan.pan.map_or("null".to_owned(), |value| format!("{value:.12}")), release_frames
+                    crate::main_json_string(pitch_kind), pitch_value, plan.amplitude, plan.pan.map_or("null".to_owned(), |value| format!("{value:.12}")), attack_frames, release_frames
                 )));
             }
         }
@@ -4194,23 +4226,23 @@ fn lower_tuning(definition: &functone_project::model::TuningDefinition) -> Resul
 
 fn plan_project_sequence(
     authored: &[functone_project::model::NoteEvent],
-    release_overrides: &[Option<u64>],
+    envelope_overrides: &[ProjectNoteEnvelopeOverrides],
     renderer_envelope: Option<EarlySequenceEnvelope>,
     amplitude_scale: f64,
     tempo: &TempoMap,
     tuning: &Tuning,
     rate: SampleRate,
 ) -> Result<Vec<ProjectScheduledNote>, String> {
-    if authored.len() != release_overrides.len() {
-        return Err("Note Release override plan length does not match authored Notes".into());
+    if authored.len() != envelope_overrides.len() {
+        return Err("Note Envelope override plan length does not match authored Notes".into());
     }
     if !amplitude_scale.is_finite() {
         return Err("Sequence Renderer amplitude_scale must be finite".into());
     }
     authored
         .iter()
-        .zip(release_overrides.iter())
-        .map(|(note, release_override)| {
+        .zip(envelope_overrides.iter())
+        .map(|(note, overrides)| {
             let pitch = match note.pitch {
                 ProjectPitch::Degree(degree) => PlannedPitch::FrequencyHz(
                     tuning
@@ -4265,19 +4297,30 @@ fn plan_project_sequence(
             if matches!(pitch, PlannedPitch::FrequencyHz(frequency) if frequency >= f64::from(rate.get()) / 2.0) {
                 return Err(format!("Note `{}` frequency is at or above Nyquist", note.id));
             }
-            let envelope = match (renderer_envelope, release_override) {
-                (Some(default), Some(release_frames)) => Some(EarlySequenceEnvelope {
-                    release_frames: *release_frames,
-                    ..default
+            let envelope = match renderer_envelope {
+                Some(default) => Some(EarlySequenceEnvelope {
+                    attack_frames: overrides.attack_frames.unwrap_or(default.attack_frames),
+                    release_frames: overrides.release_frames.unwrap_or(default.release_frames),
                 }),
-                (Some(default), None) => Some(default),
-                (None, Some(_)) => {
+                None if overrides.attack_frames.is_some() && overrides.release_frames.is_some() => {
+                    return Err(format!(
+                        "Note `{}` attack_frames and release_frames require a Sequence Renderer Attack/Release Envelope",
+                        note.id
+                    ));
+                }
+                None if overrides.attack_frames.is_some() => {
+                    return Err(format!(
+                        "Note `{}` attack_frames requires a Sequence Renderer Attack/Release Envelope",
+                        note.id
+                    ));
+                }
+                None if overrides.release_frames.is_some() => {
                     return Err(format!(
                         "Note `{}` release_frames requires a Sequence Renderer Attack/Release Envelope",
                         note.id
                     ));
                 }
-                (None, None) => None,
+                None => None,
             };
             Ok(ProjectScheduledNote {
                 start_frame,
@@ -4675,6 +4718,39 @@ mod mp3b_tests {
             melodic_key(1, 0.0, 0.5, 1, 48_000),
             melodic_key(1, -0.0, 0.5, 1, 48_000)
         );
+    }
+
+    #[test]
+    fn gm_source_cache_reuses_source_when_only_note_attack_differs() {
+        let gate_frames = 12_000_u64;
+        let release_frames = 4_800_u64;
+        let source_frames = gate_frames + release_frames + 1;
+        let mut cache = GmSourceCache::new();
+        let mut generated = 0;
+        let mut raw_sources = Vec::new();
+        for attack_frames in [12_u64, 24_u64] {
+            assert!(attack_frames <= gate_frames);
+            let key = GmSourceKey::Percussion {
+                note_number: 42,
+                velocity_bits: 0.5_f64.to_bits(),
+                frames: source_frames,
+                sample_rate: 48_000,
+            };
+            raw_sources.push(
+                cache
+                    .get_or_generate(key, || {
+                        generated += 1;
+                        Ok(source(source_frames as usize, 7))
+                    })
+                    .unwrap(),
+            );
+        }
+        assert!(std::sync::Arc::ptr_eq(&raw_sources[0], &raw_sources[1]));
+        assert_eq!(generated, 1);
+        assert_eq!(cache.percussion.requests, 2);
+        assert_eq!(cache.percussion.misses, 1);
+        assert_eq!(cache.percussion.hits, 1);
+        assert_eq!(cache.percussion.generated, 1);
     }
 
     #[test]

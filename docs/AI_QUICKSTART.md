@@ -149,9 +149,10 @@ functone project edit song.json --edits changes.json --output song-edited.json -
 ```
 
 For an explicit Sequence Renderer Attack/Release Envelope, a selected Note's
-positive decimal-string `release_frames` can be changed with the
-`set_note_release_frames` semantic edit. The field overrides the Renderer
-Release for that authored Note; see the [per-note Release example](../examples/authoring/gm_percussion_per_note_release.json).
+positive decimal-string `attack_frames` or `release_frames` can be changed with
+`set_note_attack_frames` or `set_note_release_frames`. Each field independently
+overrides its Renderer value for that authored Note. See the
+[per-note Envelope example](../examples/authoring/gm_percussion_per_note_envelope.json).
 
 Edit Request v1 supports Definition-scoped Note transpose, amplitude scaling,
 Pan, Rational beat shifting, Sequence clone and Instance detach. It validates

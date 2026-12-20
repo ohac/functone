@@ -28,6 +28,11 @@ pub enum EarlyProjectEdit {
         note_ids: Option<Vec<String>>,
         release_frames: u64,
     },
+    SetNoteAttackFrames {
+        sequence_id: String,
+        note_ids: Option<Vec<String>>,
+        attack_frames: u64,
+    },
     ShiftNotes {
         sequence_id: String,
         note_ids: Option<Vec<String>>,
@@ -601,6 +606,33 @@ pub fn apply_early_project_edits(
                     generated_id: None,
                 }
             }
+            EarlyProjectEdit::SetNoteAttackFrames {
+                sequence_id,
+                note_ids,
+                attack_frames,
+            } => {
+                if *attack_frames == 0 {
+                    return Err("set_note_attack_frames attack_frames must be positive".into());
+                }
+                let selected = selected_note_members(&document, sequence_id, note_ids.as_deref())?;
+                for (note_object, _) in &selected {
+                    set_object_field(
+                        &document,
+                        *note_object,
+                        "attack_frames",
+                        json_string(&attack_frames.to_string()),
+                        &mut patches,
+                    )?;
+                }
+                EarlyProjectEditResult {
+                    action: "set_note_attack_frames".into(),
+                    target: sequence_id.clone(),
+                    selected_notes: selected.len(),
+                    changed_notes: selected.len(),
+                    note_ids: selected.iter().map(|(_, id)| id.clone()).collect(),
+                    generated_id: None,
+                }
+            }
             EarlyProjectEdit::ShiftNotes {
                 sequence_id,
                 note_ids,
@@ -726,6 +758,7 @@ fn parse_operation(
         "transpose_notes"
         | "scale_note_amplitude"
         | "set_note_pan"
+        | "set_note_attack_frames"
         | "set_note_release_frames"
         | "shift_notes" => {
             check_fields(
@@ -742,6 +775,8 @@ fn parse_operation(
                         "pan"
                     } else if action == "set_note_release_frames" {
                         "release_frames"
+                    } else if action == "set_note_attack_frames" {
+                        "attack_frames"
                     } else {
                         "beats"
                     },
@@ -790,6 +825,8 @@ fn parse_operation(
                 "pan"
             } else if action == "set_note_release_frames" {
                 "release_frames"
+            } else if action == "set_note_attack_frames" {
+                "attack_frames"
             } else {
                 "beats"
             };
@@ -822,6 +859,19 @@ fn parse_operation(
                         sequence_id,
                         note_ids,
                         release_frames,
+                    })
+                }
+                "set_note_attack_frames" => {
+                    let attack_frames = text(document, value_id, arg)?
+                        .parse::<u64>()
+                        .map_err(|_| "attack_frames must be a positive u64 decimal string")?;
+                    if attack_frames == 0 {
+                        return Err("attack_frames must be positive".into());
+                    }
+                    Ok(EarlyProjectEdit::SetNoteAttackFrames {
+                        sequence_id,
+                        note_ids,
+                        attack_frames,
                     })
                 }
                 _ => Ok(EarlyProjectEdit::ShiftNotes {

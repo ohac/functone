@@ -14,6 +14,8 @@ const SWING_PROJECT: &[u8] =
     include_bytes!("../../../examples/early_cli/mp3b_swing_amplitude_ramp_project.json");
 const PER_NOTE_RELEASE: &[u8] =
     include_bytes!("../../../examples/authoring/gm_percussion_per_note_release.json");
+const PER_NOTE_ENVELOPE: &[u8] =
+    include_bytes!("../../../examples/authoring/gm_percussion_per_note_envelope.json");
 const SAMPLE_WAV: &[u8] =
     include_bytes!("../../../examples/early_cli/one_shot/assets/generated_cymbal.wav");
 static NEXT: AtomicUsize = AtomicUsize::new(0);
@@ -473,6 +475,51 @@ fn per_note_release_is_reported_as_midi_loss_and_requires_opt_in() {
     let report = String::from_utf8_lossy(&lossy.stdout);
     assert!(
         report.contains("release_frames override is not represented in MIDI"),
+        "{report}"
+    );
+    assert!(cwd.join("lossy.mid").exists());
+    fs::remove_dir_all(cwd).unwrap();
+}
+
+#[test]
+fn per_note_attack_is_reported_as_midi_loss_and_requires_opt_in() {
+    let cwd = dir();
+    fs::write(cwd.join("envelope.json"), PER_NOTE_ENVELOPE).unwrap();
+    let strict = cli(
+        &cwd,
+        &[
+            "project",
+            "export-midi",
+            "envelope.json",
+            "-o",
+            "strict.mid",
+            "--json",
+        ],
+    );
+    assert!(!strict.status.success());
+    assert!(!cwd.join("strict.mid").exists());
+    let lossy = cli(
+        &cwd,
+        &[
+            "project",
+            "export-midi",
+            "envelope.json",
+            "-o",
+            "lossy.mid",
+            "--allow-time-quantization",
+            "--allow-pitch-approximation",
+            "--allow-lossy",
+            "--json",
+        ],
+    );
+    assert!(
+        lossy.status.success(),
+        "{}",
+        String::from_utf8_lossy(&lossy.stdout)
+    );
+    let report = String::from_utf8_lossy(&lossy.stdout);
+    assert!(
+        report.contains("attack_frames override is not represented in MIDI"),
         "{report}"
     );
     assert!(cwd.join("lossy.mid").exists());

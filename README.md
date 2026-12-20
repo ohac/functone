@@ -83,9 +83,9 @@ Use the **--gm** option to map MIDI Program Changes and Channel 10 percussion;
 the guide documents the supported ranges and unsupported MIDI events.
 To export an Early CLI Project to Format 1 MIDI, see the
 [MIDI export guide](docs/MIDI_EXPORT.md).
-Per-note Release overrides are supported when a Sequence Renderer has an
-explicit paired Voice Envelope; discover the runnable example with
-`functone examples show per-note-release` or read the
+Per-note Attack and Release overrides are supported when a Sequence Renderer
+has an explicit paired Voice Envelope; discover the runnable example with
+`functone examples show per-note-envelope` or read the
 [AI Authoring Guide](docs/AI_AUTHORING_GUIDE.md).
 
 ## Development (M5.1 policy)

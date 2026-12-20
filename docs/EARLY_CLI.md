@@ -2003,3 +2003,24 @@ accepts `set_note_release_frames` with a positive decimal-string
 requires `--allow-lossy`, as it already does for the Renderer Envelope.
 Envelope-free Notes without the new field retain their prior audio behavior.
 See the runnable [`per-note-release` example](../examples/authoring/gm_percussion_per_note_release.json).
+
+## MP7b per-note Attack override
+
+The Early Sequence Composition Reader accepts an optional positive decimal
+string `attack_frames` on an authored Note, alongside MP7a's
+`release_frames`. Both independently override the corresponding value in the
+Sequence Renderer Envelope; omitted fields inherit their Renderer defaults.
+The Renderer must still declare a valid positive Attack/Release pair.
+Effective Attack is checked against each Note's Gate after Instance, Repeat,
+Swing, and tempo mapping, so a shorter Note override can make a Note valid
+when the Renderer Attack would be too long.
+
+Attack changes the Envelope curve but not Voice extent or Source generation
+frames. Release retains the existing `Gate + effective Release + 1` extent and
+zero endpoint. Attack-only differences with otherwise identical Source
+generation inputs may share the raw Source Cache entry; Envelope application
+remains independent per Note. The Timeline reports effective
+`attack_frames` and `release_frames`. Semantic Edit supports
+`set_note_attack_frames`, and MIDI Export reports Attack overrides as lossy
+information requiring `--allow-lossy`. See the runnable
+[`per-note-envelope` example](../examples/authoring/gm_percussion_per_note_envelope.json).
