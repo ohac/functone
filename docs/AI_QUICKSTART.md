@@ -155,7 +155,10 @@ overrides its Renderer value for that authored Note. See the
 [per-note Envelope example](../examples/authoring/gm_percussion_per_note_envelope.json).
 For a NoteField-frequency Sine Voice, a bounded `pitch_curve` can map rational
 fractions of the expanded Gate to positive frequency ratios. Discover the
-complete bend/vibrato example with `functone examples show sine-pitch-curve`.
+complete Sine bend/vibrato example with `functone examples show sine-pitch-curve`.
+The same Note curve also supports NoteField-frequency Triangle, Square,
+Sawtooth, and Pulse Oscillator Voice Nodes; discover all four with
+`functone examples show oscillator-pitch-curves`.
 
 Edit Request v1 supports Definition-scoped Note transpose, amplitude scaling,
 Pan, Rational beat shifting, Sequence clone and Instance detach. It validates

@@ -4,9 +4,10 @@ use crate::resource_limits::ResourceLimits;
 use crate::sample_assets::{ResolvedAsset, resolve_assets};
 use functone_core::{FrameCount, FramePosition, PcmFormat, PositionedAudio, Sample, SampleRate};
 use functone_dsp::{
-    AudioGraph, AudioOp, ControlPoint, ControlSignal, ControlledSineSpec, Envelope, GraphError,
-    HarmonicStackSpec, Interpolation, Reproducibility, SamplerInterpolation, SamplerLoop,
-    SamplerRange, SamplerSpec, SineSpec, control_gain, mix_in_range, mix_in_range_refs,
+    AudioGraph, AudioOp, ControlPoint, ControlSignal, ControlledOscillatorSpec, ControlledSineSpec,
+    Envelope, GraphError, HarmonicStackSpec, Interpolation, Reproducibility, SamplerInterpolation,
+    SamplerLoop, SamplerRange, SamplerSpec, SineSpec, control_gain, controlled_oscillator,
+    mix_in_range, mix_in_range_refs, oscillator_phase_increment,
     presets::{ALL_EFFECT_PRESETS, ALL_SOURCE_PRESETS},
     sampler,
 };
@@ -3290,7 +3291,7 @@ fn validate_pitch_curve_voice_graph(
             ));
         };
         match node.operation.as_str() {
-            "sine" => {
+            "sine" | "oscillator" => {
                 let follows_note_frequency = node.parameters.iter().any(|(parameter, binding)| {
                     if parameter.as_str() != "frequency_hz" {
                         return false;
@@ -3307,7 +3308,8 @@ fn validate_pitch_curve_voice_graph(
                 });
                 if !follows_note_frequency {
                     return Err(format!(
-                        "Pitch Curve requires Sine Node `{id}` frequency_hz to use Note Field `frequency_hz`"
+                        "Pitch Curve requires `{}` Node `{id}` frequency_hz to use Note Field `frequency_hz`",
+                        node.operation
                     ));
                 }
                 sine_sources = sine_sources
@@ -3522,6 +3524,12 @@ fn render_voice_graph(
                     voice_f64(node, "frequency_hz", &values, plan)?.ok_or_else(|| {
                         format!("Oscillator Node `{project_id}` is missing frequency_hz")
                     })?;
+                let lowering_frequency_hz = plan
+                    .pitch_curve
+                    .as_ref()
+                    .and_then(|curve| curve.first())
+                    .map(|point| frequency_hz * point.ratio)
+                    .unwrap_or(frequency_hz);
                 let mut frames = voice_frames_parameter(node, &values, plan)?
                     .ok_or_else(|| format!("Oscillator Node `{project_id}` is missing frames"))?;
                 if envelope.is_some()
@@ -3540,7 +3548,7 @@ fn render_voice_graph(
                 let duty_cycle = voice_f64(node, "duty_cycle", &values, plan)?;
                 let spec = crate::project_render::lower_oscillator_values(
                     &waveform,
-                    frequency_hz,
+                    lowering_frequency_hz,
                     amplitude,
                     frames,
                     phase_cycles,
@@ -3549,7 +3557,85 @@ fn render_voice_graph(
                     limits,
                     &format!("Voice Node `{project_id}`"),
                 )?;
-                (AudioOp::Oscillator(spec), Vec::new())
+                if let Some(curve) = plan.pitch_curve.as_ref() {
+                    for point in curve {
+                        let controlled_frequency = frequency_hz * point.ratio;
+                        if !controlled_frequency.is_finite()
+                            || controlled_frequency <= 0.0
+                            || controlled_frequency >= f64::from(rate.get()) / 2.0
+                            || oscillator_phase_increment(controlled_frequency, rate).is_none()
+                        {
+                            return Err(format!(
+                                "Voice Node `{project_id}` Pitch Curve frequency must be in (0, Nyquist) and representable by the oscillator phase accumulator"
+                            ));
+                        }
+                    }
+                    if validation_only {
+                        (
+                            AudioOp::Oscillator(crate::project_render::lower_oscillator_values(
+                                &waveform,
+                                frequency_hz,
+                                0.0,
+                                frames,
+                                phase_cycles,
+                                duty_cycle,
+                                rate,
+                                limits,
+                                &format!("Voice Node `{project_id}`"),
+                            )?),
+                            Vec::new(),
+                        )
+                    } else {
+                        let points = curve
+                            .iter()
+                            .map(|point| {
+                                Ok(ControlPoint {
+                                    position: FramePosition::new(
+                                        i64::try_from(point.frame_offset).map_err(
+                                            |_| "Pitch Curve frame exceeds FramePosition",
+                                        )?,
+                                    ),
+                                    value: frequency_hz * point.ratio,
+                                    interpolation: Interpolation::Linear,
+                                })
+                            })
+                            .collect::<Result<Vec<_>, &str>>()
+                            .map_err(str::to_owned)?;
+                        let frequency =
+                            ControlSignal::curve(Envelope::new(points).map_err(|error| {
+                                format!("Pitch Curve control is invalid: {error:?}")
+                            })?);
+                        let amplitude_control = ControlSignal::constant(spec.amplitude.to_f64())
+                            .map_err(|error| {
+                                format!("Pitch Curve amplitude is invalid: {error:?}")
+                            })?;
+                        let audio = controlled_oscillator(
+                            &frequency,
+                            &amplitude_control,
+                            ControlledOscillatorSpec {
+                                waveform: spec.waveform,
+                                frames: spec.frames,
+                                sample_rate: spec.sample_rate,
+                                phase_cycles: spec.phase_cycles,
+                                duty_cycle: spec.duty_cycle,
+                            },
+                        )
+                        .map_err(|error| {
+                            format!("Pitch Curve Oscillator render failed: {error:?}")
+                        })?;
+                        let positioned = PositionedAudio::new(FramePosition::new(0), audio)
+                            .ok_or("Pitch Curve Oscillator extent is invalid")?;
+                        (
+                            AudioOp::SourceWithReproducibility(
+                                std::sync::Arc::new(positioned),
+                                Reproducibility::Pure,
+                            ),
+                            Vec::new(),
+                        )
+                    }
+                } else {
+                    (AudioOp::Oscillator(spec), Vec::new())
+                }
             }
             "harmonic_stack" => {
                 if !node.inputs.is_empty() {

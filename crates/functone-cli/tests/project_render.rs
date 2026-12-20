@@ -50,6 +50,10 @@ const GM_EP_ENVELOPE_EXAMPLE: &str =
     include_str!("../../../examples/authoring/gm_electric_piano_envelope.json");
 const SINE_PITCH_CURVE_EXAMPLE: &str =
     include_str!("../../../examples/authoring/sine_pitch_curve.json");
+const OSCILLATOR_PITCH_CURVES_EXAMPLE: &str =
+    include_str!("../../../examples/authoring/oscillator_pitch_curves.json");
+const PITCH_CURVE_MIXED_SINE_OSCILLATOR: &str =
+    include_str!("fixtures/pitch_curve_mixed_sine_oscillator.json");
 const GM_PERCUSSION_ENVELOPE_CACHE_FIXTURE: &str =
     include_str!("fixtures/gm_percussion_envelope_cache_sharing.json");
 const MP4B_STEREO_DRUM_FIXTURE: &str =
@@ -3284,4 +3288,158 @@ fn per_note_sine_pitch_curve_is_deterministic_ranged_and_strictly_validated() {
     let _ = fs::remove_file(project);
     let _ = fs::remove_file(&output);
     let _ = fs::remove_file(output.with_extension("range.wav"));
+}
+
+#[test]
+fn per_note_oscillator_pitch_curves_cover_all_waveforms_and_match_exact_ranges() {
+    let (project, output) = paths();
+    fs::write(&project, OSCILLATOR_PITCH_CURVES_EXAMPLE).unwrap();
+    let validation = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args(["project", "validate", project.to_str().unwrap(), "--json"])
+        .output()
+        .unwrap();
+    assert!(
+        validation.status.success(),
+        "{}",
+        String::from_utf8_lossy(&validation.stderr)
+    );
+
+    let mut hashes = Vec::new();
+    for output_id in ["audio", "square", "sawtooth", "pulse"] {
+        let wav = output.with_file_name(format!("oscillator-{output_id}.wav"));
+        let rendered = Command::new(env!("CARGO_BIN_EXE_functone"))
+            .args([
+                "project",
+                "render",
+                project.to_str().unwrap(),
+                "--output",
+                output_id,
+                "-o",
+                wav.to_str().unwrap(),
+            ])
+            .output()
+            .unwrap();
+        assert!(
+            rendered.status.success(),
+            "{output_id}: {}",
+            String::from_utf8_lossy(&rendered.stderr)
+        );
+        let whole_bytes = fs::read(&wav).unwrap();
+        let (whole, sample_rate, format) = decode_wav(&whole_bytes).unwrap();
+        assert_eq!(sample_rate, SampleRate::new(48_000).unwrap());
+        assert_eq!(format, PcmFormat::Pcm24);
+        assert_eq!(whole.frame_count(), 288_000);
+        hashes.push(functone_core::content_hash(&whole, sample_rate));
+
+        let repeated = Command::new(env!("CARGO_BIN_EXE_functone"))
+            .args([
+                "project",
+                "render",
+                project.to_str().unwrap(),
+                "--output",
+                output_id,
+                "-o",
+                wav.to_str().unwrap(),
+            ])
+            .output()
+            .unwrap();
+        assert!(repeated.status.success());
+        assert_eq!(fs::read(&wav).unwrap(), whole_bytes);
+
+        let range_path = wav.with_extension("range.wav");
+        let range = Command::new(env!("CARGO_BIN_EXE_functone"))
+            .args([
+                "project",
+                "render",
+                project.to_str().unwrap(),
+                "--output",
+                output_id,
+                "--range",
+                "6000f:24000f",
+                "-o",
+                range_path.to_str().unwrap(),
+            ])
+            .output()
+            .unwrap();
+        assert!(range.status.success());
+        let (ranged, _, _) = decode_wav(&fs::read(&range_path).unwrap()).unwrap();
+        assert_eq!(
+            ranged.channel(0).unwrap(),
+            &whole.channel(0).unwrap()[6_000..24_000]
+        );
+        let _ = fs::remove_file(wav);
+        let _ = fs::remove_file(range_path);
+    }
+    assert_eq!(hashes.len(), 4);
+    assert!(hashes.windows(2).all(|pair| pair[0] != pair[1]));
+
+    let fixed_frequency = OSCILLATOR_PITCH_CURVES_EXAMPLE.replace(
+        "\"kind\": \"note_field\",\n                \"field\": \"frequency_hz\"",
+        "\"kind\": \"literal\",\n                \"value\": 440.0",
+    );
+    let (result, retained) = run_invalid(&fixed_frequency);
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("Note Field `frequency_hz`"));
+    assert_eq!(retained, b"existing-output-must-survive");
+
+    let nyquist = OSCILLATOR_PITCH_CURVES_EXAMPLE
+        .replace("\"ratio\": 1.0594630943592953", "\"ratio\": 200.0");
+    let (result, retained) = run_invalid(&nyquist);
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("outside (0, Nyquist)"));
+    assert_eq!(retained, b"existing-output-must-survive");
+
+    let unresolved_frequency = OSCILLATOR_PITCH_CURVES_EXAMPLE.replace(
+        "\"reference_hz\": 440.0",
+        "\"reference_hz\": 0.00000000000000000001",
+    );
+    let (result, retained) = run_invalid(&unresolved_frequency);
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("phase accumulator resolution"));
+    assert_eq!(retained, b"existing-output-must-survive");
+
+    let _ = fs::remove_file(project);
+    let _ = fs::remove_file(output);
+}
+
+#[test]
+fn pitch_curve_voice_graph_can_mix_note_frequency_sine_and_oscillator_sources() {
+    let (project, output) = paths();
+    fs::write(&project, PITCH_CURVE_MIXED_SINE_OSCILLATOR).unwrap();
+    let first = run(&project, &output);
+    assert!(
+        first.status.success(),
+        "{}",
+        String::from_utf8_lossy(&first.stderr)
+    );
+    let bytes = fs::read(&output).unwrap();
+    let (whole, rate, format) = decode_wav(&bytes).unwrap();
+    assert_eq!(rate, SampleRate::new(48_000).unwrap());
+    assert_eq!(format, PcmFormat::Pcm24);
+    let second = run(&project, &output);
+    assert!(second.status.success());
+    assert_eq!(fs::read(&output).unwrap(), bytes);
+
+    let range_path = output.with_extension("mixed-range.wav");
+    let range = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args([
+            "project",
+            "render",
+            project.to_str().unwrap(),
+            "--range",
+            "6000f:24000f",
+            "-o",
+            range_path.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(range.status.success());
+    let (ranged, _, _) = decode_wav(&fs::read(&range_path).unwrap()).unwrap();
+    assert_eq!(
+        ranged.channel(0).unwrap(),
+        &whole.channel(0).unwrap()[6_000..24_000]
+    );
+    let _ = fs::remove_file(project);
+    let _ = fs::remove_file(output);
+    let _ = fs::remove_file(range_path);
 }

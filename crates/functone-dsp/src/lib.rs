@@ -110,8 +110,8 @@ pub use modal_plate::{MAX_MODAL_PLATE_MODES, ModalPlateError, ModalPlateSpec, mo
 pub use modulated_delay::{ModulatedDelayError, ModulatedDelaySpec, modulated_delay};
 pub use noise_band::{NoiseBandError, NoiseBandSpec, noise_band};
 pub use oscillator::{
-    OscillatorError, OscillatorSpec, OscillatorWaveform, oscillator, oscillator_duty_threshold,
-    oscillator_phase_increment,
+    ControlledOscillatorSpec, OscillatorError, OscillatorSpec, OscillatorWaveform,
+    controlled_oscillator, oscillator, oscillator_duty_threshold, oscillator_phase_increment,
 };
 pub use paul_stretch::{PaulStretchError, PaulStretchSpec, paul_stretch};
 pub use pitch_shift::{PitchShiftError, PitchShiftSpec, pitch_shift};

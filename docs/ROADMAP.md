@@ -146,6 +146,7 @@ advance H.3g.8b.2 Step 3 (not started), F-H3G8A-01 (Open), H.3g, H.3, or M5.1
 | MP7a | Per-note Release Override | M | Complete |
 | MP7b | Per-note Attack Override | M | Complete |
 | MP7c.1 | Per-note Pitch Curve — Sine Integration | M | Complete |
+| MP7c.2a | Per-note Pitch Curve — Basic Oscillator Integration | M | Complete |
 
 MP6a adds `functone project import-midi` on top of the existing
 `functone-seq::midi::import_smf` API. SMF Format 0/1 PPQ notes and Tempo Maps
@@ -211,6 +212,16 @@ separate stage; GM Percussion is not a frequency-bearing source for this
 curve design.
 See the [MP7c.1 completion record](MP7C1_COMPLETION.md) for implementation,
 example measurements, and regression verification.
+
+MP7c.2a extends the same NoteField-frequency Pitch Curve plan to the existing
+Triangle, Square, Sawtooth, and Pulse Oscillator operations. The controlled
+path retains the existing integer phase-increment, phase initialization,
+waveform, Pulse Duty, and Q4.28 contracts and does not add band-limiting. The
+runnable [`oscillator-pitch-curves` example](../examples/authoring/oscillator_pitch_curves.json)
+exposes all four waveforms, and its test covers deterministic rendering and
+Full/Exact Range PCM identity. HarmonicStack and GM Instrument frequency
+control remain later stages. See the
+[MP7c.2a completion record](MP7C2A_COMPLETION.md) for details and checks.
 
 MP2 is estimated L overall; MP3 is estimated M overall. MP5 was not advanced
 before MP2–MP4. MP0 Release measurements on NixOS 26.11, Linux 6.18.64,

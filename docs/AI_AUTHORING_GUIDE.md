@@ -340,7 +340,7 @@ range and analysis settings for each version. Keep WAVs and Project versions
 paired. Use separate output directories; do not overwrite a baseline WAV or
 Manifest.
 
-## Per-note Sine pitch curves
+## Per-note Sine and Basic Oscillator pitch curves
 
 An authored Note may include `pitch_curve`, an ordered list of one to 256
 points. Each point has a rational `at_gate_fraction` in `[0,1]` and a finite
@@ -362,24 +362,32 @@ ties-to-even frame rounding. If distinct fractions collapse to the same frame,
 validation rejects the Note. Every keyed frequency must remain strictly
 between zero and Nyquist. With an explicit Renderer Envelope, the curve
 continues through Release at its final ratio. A pitch curve is supported when
-the Voice graph's Sine `frequency_hz` follows the Note Field `frequency_hz`;
-the Early CLI does not silently substitute a fixed-frequency Sine for an
-unsupported graph. GM Instruments, GM Percussion, and other non-Sine voice
-sources are not supported by this stage.
+the Voice graph's Sine or basic Oscillator `frequency_hz` follows the Note
+Field `frequency_hz`; the Early CLI does not silently substitute a
+fixed-frequency source for an unsupported graph. GM Instruments,
+GM Percussion, and HarmonicStack are not supported by this stage.
 
-The controlled Sine accumulates phase continuously across the curve rather
-than restarting at each point. Notes without `pitch_curve` continue through
-the existing Sine path. Curves travel through Instance, Repeat, Swing, and
-Transpose expansion, with each Note keeping its own curve. The bounded point
-count and existing expanded-Note and render-work Resource limits apply. A
-curve is not represented in Standard MIDI and uses the existing strict export
-loss diagnostic and `--allow-lossy` opt-in.
+The controlled Sine and the controlled basic Oscillator accumulate phase
+continuously across the curve rather than restarting at each point. The
+Oscillator path uses the existing integer phase increment conversion and
+Triangle, Square, Sawtooth, or Pulse waveform calculation; Pulse retains its
+existing Duty rule. Every keyed Oscillator frequency must also be representable
+by the existing phase accumulator. Notes without `pitch_curve` continue
+through their existing fixed-frequency path. Curves travel through Instance,
+Repeat, Swing, and Transpose expansion, with each Note keeping its own curve.
+The bounded point count and existing expanded-Note and render-work Resource
+limits apply. A curve is not represented in Standard MIDI and uses the
+existing strict export loss diagnostic and `--allow-lossy` opt-in.
 
 See the runnable [`sine-pitch-curve` example](../examples/authoring/sine_pitch_curve.json),
-available with `functone examples show sine-pitch-curve`. Its project also
-shows a paired Attack/Release Envelope, polyphony, a tempo change, Swing,
-Repeat, and Transpose. `functone project timeline --all --json` includes
-authored fractions and resolved frame offsets and frequencies.
+available with `functone examples show sine-pitch-curve`, and the
+[`oscillator-pitch-curves` example](../examples/authoring/oscillator_pitch_curves.json),
+available with `functone examples show oscillator-pitch-curves`. The Sine
+project shows a paired Attack/Release Envelope, polyphony, a tempo change,
+Swing, Repeat, and Transpose. The Oscillator project exposes all four
+waveforms as selectable Graph Outputs and uses independent curves on
+overlapping Notes. `functone project timeline --all --json` includes authored
+fractions and resolved frame offsets and frequencies.
 
 ## Further references
 

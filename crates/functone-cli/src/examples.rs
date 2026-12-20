@@ -97,6 +97,19 @@ fn catalog() -> Vec<Example> {
             project: include_str!("../../../examples/authoring/sine_pitch_curve.json"),
         },
         Example {
+            id: "oscillator-pitch-curves",
+            name: "Per-note Basic Oscillator Pitch Curves",
+            summary: "Independent bend/vibrato curves on triangle, square, sawtooth, and pulse Voices.",
+            features: &[
+                "sequence",
+                "pitch_curve",
+                "voice_envelope",
+                "oscillator_waveforms",
+            ],
+            operations: &["oscillator"],
+            project: include_str!("../../../examples/authoring/oscillator_pitch_curves.json"),
+        },
+        Example {
             id: "effects",
             name: "Effects",
             summary: "Sequence composition with Project-level effects.",
@@ -213,12 +226,18 @@ mod tests {
         ids.sort_unstable();
         ids.dedup();
         assert_eq!(ids.len(), examples.len());
-        assert_eq!(examples.len(), 11);
+        assert_eq!(examples.len(), 12);
         let pitch_curve = examples
             .iter()
             .find(|example| example.id == "sine-pitch-curve")
             .expect("Sine Pitch Curve example is discoverable");
         assert!(pitch_curve.features.contains(&"pitch_curve"));
+        let oscillator_pitch_curves = examples
+            .iter()
+            .find(|example| example.id == "oscillator-pitch-curves")
+            .expect("four-waveform Oscillator Pitch Curve example is discoverable");
+        assert!(oscillator_pitch_curves.features.contains(&"pitch_curve"));
+        assert!(oscillator_pitch_curves.operations.contains(&"oscillator"));
         assert!(examples.iter().all(|example| !example.project.is_empty()));
     }
 }
