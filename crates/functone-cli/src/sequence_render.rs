@@ -28,8 +28,9 @@ use functone_project::{
         Swing, SwingSubdivision, TypedLiteral,
     },
     reader::{
-        EarlyFormantCurvePoint, EarlyPitchCurvePoint, EarlySequenceCompositionProject,
-        EarlySequenceEnvelope, read_early_sequence_composition_project,
+        EarlyAmplitudeCurvePoint, EarlyFormantCurvePoint, EarlyPitchCurvePoint,
+        EarlySequenceCompositionProject, EarlySequenceEnvelope,
+        read_early_sequence_composition_project,
     },
 };
 use functone_seq::{
@@ -282,6 +283,15 @@ enum VoiceAudio {
     Shared(std::sync::Arc<PositionedAudio>),
 }
 
+impl VoiceAudio {
+    fn buffer(&self) -> &functone_core::AudioBuffer {
+        match self {
+            Self::Owned(audio) => audio.buffer(),
+            Self::Shared(audio) => audio.buffer(),
+        }
+    }
+}
+
 struct PositionedVoiceAudio {
     start: FramePosition,
     audio: VoiceAudio,
@@ -414,6 +424,7 @@ struct ProjectScheduledNote {
     envelope: Option<EarlySequenceEnvelope>,
     pitch_curve: Option<Vec<PlannedPitchCurvePoint>>,
     formant_curve: Option<Vec<PlannedFormantCurvePoint>>,
+    amplitude_curve: Option<Vec<PlannedAmplitudeCurvePoint>>,
 }
 
 #[derive(Clone, Copy)]
@@ -430,12 +441,20 @@ struct PlannedFormantCurvePoint {
     formants: Vec<functone_project::model::FormantSynthFormant>,
 }
 
+#[derive(Clone, Copy)]
+struct PlannedAmplitudeCurvePoint {
+    at_gate_fraction: Rational,
+    frame_offset: u64,
+    gain: f64,
+}
+
 #[derive(Clone)]
 struct ProjectNoteEnvelopeOverrides {
     attack_frames: Option<u64>,
     release_frames: Option<u64>,
     pitch_curve: Option<Vec<EarlyPitchCurvePoint>>,
     formant_curve: Option<Vec<EarlyFormantCurvePoint>>,
+    amplitude_curve: Option<Vec<EarlyAmplitudeCurvePoint>>,
 }
 
 #[derive(Clone)]
@@ -448,6 +467,7 @@ struct ExpandedProjectNote {
     release_frames_override: Option<u64>,
     pitch_curve_override: Option<Vec<EarlyPitchCurvePoint>>,
     formant_curve_override: Option<Vec<EarlyFormantCurvePoint>>,
+    amplitude_curve_override: Option<Vec<EarlyAmplitudeCurvePoint>>,
 }
 
 #[derive(Clone)]
@@ -535,6 +555,7 @@ pub(crate) fn prepare_midi_export(
                     release_frames: item.release_frames_override,
                     pitch_curve: item.pitch_curve_override.clone(),
                     formant_curve: item.formant_curve_override.clone(),
+                    amplitude_curve: item.amplitude_curve_override.clone(),
                 })
                 .collect::<Vec<_>>(),
             renderer.envelope,
@@ -610,6 +631,12 @@ pub(crate) fn prepare_midi_export(
             if item.formant_curve_override.is_some() {
                 losses.push(format!(
                     "renderer `{renderer_id}` Note `{}` Formant Curve is not represented in MIDI",
+                    item.note.id
+                ));
+            }
+            if item.amplitude_curve_override.is_some() {
+                losses.push(format!(
+                    "renderer `{renderer_id}` Note `{}` Amplitude Curve is not represented in MIDI",
                     item.note.id
                 ));
             }
@@ -1051,6 +1078,7 @@ fn validate_project_selection_and_samples(
     let mut part_dimensions = std::collections::BTreeMap::new();
     let mut total_harmonic_partial_frames = 0_u64;
     let mut total_formant_frames = 0_u64;
+    let mut amplitude_curve_channel_frames = 0_u64;
     let mut project_gate_events = Vec::new();
     for (renderer_id, renderer) in &project.renderers {
         let authored = project.sequences.get(&renderer.sequence).ok_or_else(|| {
@@ -1091,6 +1119,7 @@ fn validate_project_selection_and_samples(
                     release_frames: item.release_frames_override,
                     pitch_curve: item.pitch_curve_override.clone(),
                     formant_curve: item.formant_curve_override.clone(),
+                    amplitude_curve: item.amplitude_curve_override.clone(),
                 })
                 .collect::<Vec<_>>(),
             renderer.envelope,
@@ -1147,6 +1176,15 @@ fn validate_project_selection_and_samples(
                 .checked_add(plan.envelope.map_or(0, |env| env.release_frames))
                 .and_then(|frames| frames.checked_add(u64::from(plan.envelope.is_some())))
                 .ok_or_else(|| "Voice render length overflow".to_owned())?;
+            if plan.amplitude_curve.is_some() {
+                amplitude_curve_channel_frames = amplitude_curve_channel_frames
+                    .checked_add(
+                        voice_frames
+                            .checked_mul(u64::from(renderer.output_channels))
+                            .ok_or("Amplitude Curve output frame estimate overflow")?,
+                    )
+                    .ok_or("Amplitude Curve output frame estimate overflow")?;
+            }
             let end = u64::try_from(plan.start_frame.get() as i128 + voice_frames as i128)
                 .map_err(|_| "Voice end frame exceeds supported range".to_owned())?;
             part_end = part_end.max(end);
@@ -1268,7 +1306,8 @@ fn validate_project_selection_and_samples(
         .intermediate_channel_frames
         .checked_add(samples.decoded_channel_frames)
         .and_then(|count| count.checked_add(samples.placement_buffer_channel_frames))
-        .ok_or("decoded Asset intermediate frame estimate overflow")?;
+        .and_then(|count| count.checked_add(amplitude_curve_channel_frames))
+        .ok_or("intermediate channel-frame estimate overflow")?;
     if total_intermediate > limits.intermediate_channel_frames {
         return Err(format!(
             "Resource limit exceeded: intermediate_channel_frames requires {total_intermediate} (limit {})",
@@ -1463,6 +1502,7 @@ fn render_project_outputs(
                     release_frames: item.release_frames_override,
                     pitch_curve: item.pitch_curve_override.clone(),
                     formant_curve: item.formant_curve_override.clone(),
+                    amplitude_curve: item.amplitude_curve_override.clone(),
                 })
                 .collect::<Vec<_>>(),
             renderer.envelope,
@@ -1661,6 +1701,29 @@ fn render_project_outputs(
                 }
             };
             drop(_phase);
+            let audio = if let Some(curve) = &plan.amplitude_curve {
+                let mut points = Vec::with_capacity(curve.len());
+                for point in curve {
+                    let position = i64::try_from(point.frame_offset)
+                        .map_err(|_| "Amplitude Curve exceeds the frame coordinate range")?;
+                    points.push(ControlPoint {
+                        position: FramePosition::new(position),
+                        value: point.gain,
+                        interpolation: Interpolation::Linear,
+                    });
+                }
+                let control =
+                    ControlSignal::curve(Envelope::new(points).map_err(|error| {
+                        format!("could not construct Amplitude Curve: {error:?}")
+                    })?);
+                let buffer = control_gain(audio.buffer(), local_start, &control)
+                    .map_err(|error| format!("Amplitude Curve application failed: {error:?}"))?;
+                VoiceAudio::Owned(PositionedAudio::new(local_start, buffer).ok_or_else(|| {
+                    "Amplitude Curve exceeds the frame coordinate range".to_owned()
+                })?)
+            } else {
+                audio
+            };
             let absolute_start = plan.start_frame.get() as i128 + local_start.get() as i128;
             let absolute_start = i64::try_from(absolute_start)
                 .map_err(|_| "Voice Graph exceeds the frame coordinate range".to_owned())?;
@@ -2109,6 +2172,10 @@ fn expand_sequence(
                     .note_formant_curves
                     .get(&(id.clone(), note.id.clone()))
                     .cloned(),
+                amplitude_curve_override: project
+                    .note_amplitude_curves
+                    .get(&(id.clone(), note.id.clone()))
+                    .cloned(),
             });
         }
         for instance in &seq.instances {
@@ -2346,6 +2413,7 @@ pub(crate) fn timeline_report(
                     release_frames: item.release_frames_override,
                     pitch_curve: item.pitch_curve_override.clone(),
                     formant_curve: item.formant_curve_override.clone(),
+                    amplitude_curve: item.amplitude_curve_override.clone(),
                 })
                 .collect::<Vec<_>>(),
             renderer.envelope,
@@ -2468,11 +2536,25 @@ pub(crate) fn timeline_report(
                         )).collect::<Vec<_>>().join(",")
                     )
                 });
+                let amplitude_curve =
+                    plan.amplitude_curve
+                        .as_ref()
+                        .map_or("null".to_owned(), |points| {
+                            format!(
+                        "[{}]",
+                        points.iter().map(|point| format!(
+                            "{{\"at_gate_fraction\":{},\"frame_offset\":{},\"gain\":{:.12}}}",
+                            crate::main_json_string(&rational_text(point.at_gate_fraction)),
+                            point.frame_offset,
+                            point.gain
+                        )).collect::<Vec<_>>().join(",")
+                    )
+                        });
                 occurrence_reports.push((start_frame, format!(
-                    "{{\"renderer_id\":{},\"source\":{{\"sequence_id\":{},\"note_id\":{},\"json_pointer\":{}}},\"instance_path\":[{}],\"time\":{{\"authored_relative_start_beat\":{},\"effective_start_beat\":{},\"duration_beats\":{},\"gate_beats\":{},\"start_frame\":{},\"end_frame\":{},\"gate_end_frame\":{},\"duration_frames\":{}}},\"effective\":{{\"pitch_kind\":{},\"pitch\":{},\"amplitude\":{:.12},\"pan\":{},\"attack_frames\":{},\"release_frames\":{},\"pitch_curve\":{},\"formant_curve\":{}}}}}",
+                    "{{\"renderer_id\":{},\"source\":{{\"sequence_id\":{},\"note_id\":{},\"json_pointer\":{}}},\"instance_path\":[{}],\"time\":{{\"authored_relative_start_beat\":{},\"effective_start_beat\":{},\"duration_beats\":{},\"gate_beats\":{},\"start_frame\":{},\"end_frame\":{},\"gate_end_frame\":{},\"duration_frames\":{}}},\"effective\":{{\"pitch_kind\":{},\"pitch\":{},\"amplitude\":{:.12},\"pan\":{},\"attack_frames\":{},\"release_frames\":{},\"pitch_curve\":{},\"formant_curve\":{},\"amplitude_curve\":{}}}}}",
                     crate::main_json_string(renderer_id.as_str()), crate::main_json_string(item.source_sequence.as_str()), crate::main_json_string(&note_id), source_pointer, path,
                     crate::main_json_string(&rational_text(item.authored_start)), crate::main_json_string(&rational_text(item.note.start)), crate::main_json_string(&rational_text(item.note.duration)), crate::main_json_string(&rational_text(item.note.gate)), start_frame, end_frame, plan.gate_end_frame.get(), end_frame.saturating_sub(start_frame),
-                    crate::main_json_string(pitch_kind), pitch_value, plan.amplitude, plan.pan.map_or("null".to_owned(), |value| format!("{value:.12}")), attack_frames, release_frames, pitch_curve, formant_curve
+                    crate::main_json_string(pitch_kind), pitch_value, plan.amplitude, plan.pan.map_or("null".to_owned(), |value| format!("{value:.12}")), attack_frames, release_frames, pitch_curve, formant_curve, amplitude_curve
                 )));
             }
         }
@@ -5204,6 +5286,15 @@ fn plan_project_sequence(
                     plan_formant_curve(points, gate_frames, note.id.as_str())
                 })
                 .transpose()?;
+            let amplitude_curve = overrides
+                .amplitude_curve
+                .as_deref()
+                .map(|points| {
+                    let gate_frames = u64::try_from(gate_frames)
+                        .map_err(|_| format!("Note `{}` Gate frame count is invalid", note.id))?;
+                    plan_amplitude_curve(points, gate_frames, note.id.as_str())
+                })
+                .transpose()?;
             let envelope = match renderer_envelope {
                 Some(default) => Some(EarlySequenceEnvelope {
                     attack_frames: overrides.attack_frames.unwrap_or(default.attack_frames),
@@ -5239,9 +5330,58 @@ fn plan_project_sequence(
                 envelope,
                 pitch_curve,
                 formant_curve,
+                amplitude_curve,
             })
         })
         .collect()
+}
+
+fn plan_amplitude_curve(
+    authored: &[EarlyAmplitudeCurvePoint],
+    gate_frames: u64,
+    note_id: &str,
+) -> Result<Vec<PlannedAmplitudeCurvePoint>, String> {
+    let mut planned = Vec::with_capacity(authored.len());
+    for point in authored {
+        let numerator = i128::from(gate_frames)
+            .checked_mul(i128::from(point.at_gate_fraction.numerator()))
+            .ok_or_else(|| format!("Note `{note_id}` Amplitude Curve frame position overflow"))?;
+        let denominator = i128::from(point.at_gate_fraction.denominator());
+        let quotient = numerator / denominator;
+        let remainder = numerator % denominator;
+        let twice_remainder = remainder
+            .unsigned_abs()
+            .checked_mul(2)
+            .ok_or_else(|| format!("Note `{note_id}` Amplitude Curve rounding overflow"))?;
+        let denominator_unsigned = denominator as u128;
+        let round_up = twice_remainder > denominator_unsigned
+            || (twice_remainder == denominator_unsigned && quotient.rem_euclid(2) != 0);
+        let rounded = if round_up {
+            quotient.checked_add(1).ok_or_else(|| {
+                format!("Note `{note_id}` Amplitude Curve frame position overflow")
+            })?
+        } else {
+            quotient
+        };
+        let frame_offset = u64::try_from(rounded)
+            .map_err(|_| format!("Note `{note_id}` Amplitude Curve frame position is invalid"))?;
+        if planned
+            .last()
+            .is_some_and(|previous: &PlannedAmplitudeCurvePoint| {
+                previous.frame_offset >= frame_offset
+            })
+        {
+            return Err(format!(
+                "Note `{note_id}` Amplitude Curve points collapse to the same frame after Gate conversion"
+            ));
+        }
+        planned.push(PlannedAmplitudeCurvePoint {
+            at_gate_fraction: point.at_gate_fraction,
+            frame_offset,
+            gain: point.gain.get(),
+        });
+    }
+    Ok(planned)
 }
 
 fn plan_formant_curve(

@@ -187,6 +187,20 @@ fn catalog() -> Vec<Example> {
             ),
         },
         Example {
+            id: "per-note-amplitude-curve",
+            name: "Per-note Amplitude Curves",
+            summary: "Gate-relative crescendo and diminuendo curves on GM, FormantSynth, and an un-enveloped Sine Voice, with stereo Pan and Pitch/Formant Curve combinations.",
+            features: &[
+                "per_note_amplitude_curve",
+                "voice_envelope",
+                "pitch_curve",
+                "per_note_formant_curve",
+                "per_note_pan",
+            ],
+            operations: &["gm_instrument", "formant_synth", "sine", "mix_matrix"],
+            project: include_str!("../../../examples/authoring/per_note_amplitude_curve.json"),
+        },
+        Example {
             id: "effects",
             name: "Effects",
             summary: "Sequence composition with Project-level effects.",
@@ -303,7 +317,7 @@ mod tests {
         ids.sort_unstable();
         ids.dedup();
         assert_eq!(ids.len(), examples.len());
-        assert_eq!(examples.len(), 18);
+        assert_eq!(examples.len(), 19);
         let pitch_curve = examples
             .iter()
             .find(|example| example.id == "sine-pitch-curve")
@@ -370,6 +384,16 @@ mod tests {
                 .contains(&"per_note_formant_curve")
         );
         assert!(note_formant_curves.operations.contains(&"formant_synth"));
+        let amplitude_curve = examples
+            .iter()
+            .find(|example| example.id == "per-note-amplitude-curve")
+            .expect("per-note Amplitude Curve example is discoverable");
+        assert!(
+            amplitude_curve
+                .features
+                .contains(&"per_note_amplitude_curve")
+        );
+        assert!(amplitude_curve.operations.contains(&"gm_instrument"));
         assert!(
             formant_vowel_pitch_curves
                 .operations

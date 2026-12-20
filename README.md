@@ -109,6 +109,10 @@ Per-note Gate-relative `formant_curve` snapshots can override the Voice-local
 FormantSynth keyframes independently for each Note; see
 `functone examples show formant-synth-note-formant-curves` for a single voice
 graph singing several vowel-like phrases.
+Gate-relative per-note linear volume curves are available independently of
+Note amplitude, Pitch/Formant Curves, and Attack/Release; see
+`functone examples show per-note-amplitude-curve` for GM piano, FormantSynth,
+an un-enveloped Sine, stereo Pan, and crescendo/diminuendo examples.
 
 ## Development (M5.1 policy)
 

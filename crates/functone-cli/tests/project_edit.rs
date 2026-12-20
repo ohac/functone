@@ -14,6 +14,8 @@ const PERCUSSION_RELEASE: &str =
     include_str!("../../../examples/authoring/gm_percussion_per_note_release.json");
 const PERCUSSION_ENVELOPE: &str =
     include_str!("../../../examples/authoring/gm_percussion_per_note_envelope.json");
+const AMPLITUDE_CURVE: &str =
+    include_str!("../../../examples/authoring/per_note_amplitude_curve.json");
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 
 fn dir() -> PathBuf {
@@ -395,6 +397,49 @@ fn semantic_edit_sets_per_note_attack_as_a_frame_count_string() {
     );
     assert!(timeline.status.success());
     assert!(String::from_utf8_lossy(&timeline.stdout).contains("\"attack_frames\":36"));
+    fs::remove_dir_all(cwd).unwrap();
+}
+
+#[test]
+fn semantic_edits_preserve_amplitude_curve_fields_on_untouched_notes() {
+    let cwd = dir();
+    fs::write(cwd.join("source.json"), AMPLITUDE_CURVE).unwrap();
+    fs::write(
+        cwd.join("edits.json"),
+        r#"{"edit_version":1,"operations":[{"action":"set_note_pan","selection":{"sequence_id":"phrase","note_ids":["ah_to_ee"]},"pan":0.35}]}"#,
+    )
+    .unwrap();
+    let original = fs::read(cwd.join("source.json")).unwrap();
+    let edited = cli(
+        &cwd,
+        &[
+            "project",
+            "edit",
+            "source.json",
+            "--edits",
+            "edits.json",
+            "--output",
+            "revised.json",
+            "--json",
+        ],
+    );
+    assert!(
+        edited.status.success(),
+        "{}",
+        String::from_utf8_lossy(&edited.stdout)
+    );
+    assert_eq!(fs::read(cwd.join("source.json")).unwrap(), original);
+    let revised = fs::read_to_string(cwd.join("revised.json")).unwrap();
+    assert!(revised.contains("\"pan\": 0.35"));
+    assert!(revised.contains("\"amplitude_curve\": ["));
+    assert!(revised.contains("\"gain\": 1.0"));
+    assert!(revised.contains("\"gain\": 0.2"));
+    let validation = cli(&cwd, &["validate", "revised.json", "--json"]);
+    assert!(
+        validation.status.success(),
+        "{}",
+        String::from_utf8_lossy(&validation.stdout)
+    );
     fs::remove_dir_all(cwd).unwrap();
 }
 

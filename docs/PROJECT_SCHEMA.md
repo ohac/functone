@@ -63,6 +63,14 @@ The final snapshot is held through Release. See
 [`formant_synth_note_formant_curves.json`](../examples/authoring/formant_synth_note_formant_curves.json)
 and the [MP7c.4c completion record](MP7C4C_COMPLETION.md).
 
+MP7d adds optional Note `amplitude_curve` points with the same rational
+`at_gate_fraction` bounds and ordering, a nonnegative numeric `gain`, and a
+1–256 point structural bound. Finite-number validation, strict fractions,
+ties-to-even frame mapping, collisions, and render-resource accounting are
+checked by the Project Reader and Preflight. See the
+[`per_note_amplitude_curve.json` example](../examples/authoring/per_note_amplitude_curve.json)
+and the [MP7d completion record](MP7D_COMPLETION.md).
+
 AI1b verification used `check-jsonschema` 0.40.0 as an independent Draft
 2020-12 validator. It checked all three schema documents against the
 metaschema, the eight public examples, the three `init` templates, the Afterglow

@@ -2140,3 +2140,33 @@ used for the per-Note render; `formant_frames` accounts for the Voice extent
 times effective Formant count. MIDI Export reports the information loss.
 See [`formant_synth_note_formant_curves.json`](../examples/authoring/formant_synth_note_formant_curves.json)
 and [MP7c.4c completion](MP7C4C_COMPLETION.md).
+
+### MP7d Per-note Gate-relative Amplitude Curve
+
+Sequence Notes may optionally contain `amplitude_curve`, an array of 1–256
+`{at_gate_fraction, gain}` points. Fractions use the same rational range and
+ordering contract as Pitch Curve: start at `0/1`, increase strictly, and end
+at or before `1/1`. The expanded Note's Gate Frame count maps fractions with
+ties-to-even; points that collide after conversion are rejected. Gain is
+finite, nonnegative, and linearly interpolated. The existing `ControlGain`
+contract has no project-level finite upper bound, so values above 1 are
+allowed; a non-finite sample product is rejected during rendering.
+
+The curve is evaluated in Voice-local frames after the Voice Attack/Release
+Envelope (when present), and before Note Pan and Sequence mixing. It does not
+replace Note amplitude or GM Velocity and does not change Gate, Duration, or
+Voice extent. The final gain is held through Release. It works without an
+Attack/Release Envelope and can coexist with Pitch and Formant Curves. A
+curve-free Note follows the prior render path; unity gain is PCM-identical.
+Each expanded curve-bearing Note adds one Voice-sized output to the existing
+`intermediate_channel_frames` plan. The bounded curve has at most 256 points.
+MIDI Export reports this information loss and accepts it with the existing
+`--allow-lossy` option.
+
+Timeline includes effective Gate-relative fractions, mapped Voice-local
+frame offsets, and gains. Semantic edits that change other Note fields retain
+the curve as an untouched JSON field. The public
+[`per-note-amplitude-curve` example](../examples/authoring/per_note_amplitude_curve.json)
+demonstrates GM Instrument, FormantSynth, and un-enveloped Sine Notes with
+crescendo/diminuendo shapes, stereo Pan, and Pitch/Formant Curve combinations.
+Discover it with `functone examples show per-note-amplitude-curve`.

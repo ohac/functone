@@ -58,10 +58,21 @@ pub struct EarlyFormantCurvePoint {
 }
 /// Early CLI Note Formant curves keyed by their authored Sequence and Note.
 pub type EarlyNoteFormantCurves = BTreeMap<(SequenceId, NoteEventId), Vec<EarlyFormantCurvePoint>>;
+/// A rational Gate-relative linear amplitude multiplier authored on a Note.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EarlyAmplitudeCurvePoint {
+    pub at_gate_fraction: Rational,
+    pub gain: FiniteF64,
+}
+/// Early CLI Note amplitude curves keyed by their authored Sequence and Note.
+pub type EarlyNoteAmplitudeCurves =
+    BTreeMap<(SequenceId, NoteEventId), Vec<EarlyAmplitudeCurvePoint>>;
 /// Maximum number of authored pitch-curve points on one Note.
 pub const MAX_EARLY_NOTE_PITCH_CURVE_POINTS: usize = 256;
 /// Maximum number of authored Formant Curve points on one Note.
 pub const MAX_EARLY_NOTE_FORMANT_CURVE_POINTS: usize = 256;
+/// Maximum number of authored amplitude-curve points on one Note.
+pub const MAX_EARLY_NOTE_AMPLITUDE_CURVE_POINTS: usize = 256;
 
 /// The Project fields retained by the early Graph-rendering reader.
 ///
@@ -984,6 +995,8 @@ pub struct EarlySequenceCompositionProject {
     pub note_pitch_curves: EarlyNotePitchCurves,
     /// Optional Gate-relative Formant curves authored on Notes.
     pub note_formant_curves: EarlyNoteFormantCurves,
+    /// Optional Gate-relative amplitude curves authored on Notes.
+    pub note_amplitude_curves: EarlyNoteAmplitudeCurves,
     /// Sample placements retained separately from pitch-bearing Note Events.
     pub sample_placements: BTreeMap<SequenceId, Vec<EarlySequenceSamplePlacement>>,
     /// Declared external Assets. File access and hash verification remain in
@@ -1405,6 +1418,7 @@ pub fn read_early_sequence_composition_project(
     let mut note_attack_frames = EarlyNoteAttackOverrides::new();
     let mut note_pitch_curves = EarlyNotePitchCurves::new();
     let mut note_formant_curves = EarlyNoteFormantCurves::new();
+    let mut note_amplitude_curves = EarlyNoteAmplitudeCurves::new();
     for member in sequence_members {
         let id = parse_id::<SequenceId>(&member.key, "$.sequences key")?;
         let mut placements = Vec::new();
@@ -1421,6 +1435,7 @@ pub fn read_early_sequence_composition_project(
                     &mut note_attack_frames,
                     &mut note_pitch_curves,
                     &mut note_formant_curves,
+                    &mut note_amplitude_curves,
                 )),
             )?,
         );
@@ -1692,6 +1707,7 @@ pub fn read_early_sequence_composition_project(
         note_attack_frames,
         note_pitch_curves,
         note_formant_curves,
+        note_amplitude_curves,
         sample_placements,
         assets,
         tuning_id: tuning_member,
@@ -1869,6 +1885,7 @@ fn read_early_sequence(
         &mut EarlyNoteAttackOverrides,
         &mut EarlyNotePitchCurves,
         &mut EarlyNoteFormantCurves,
+        &mut EarlyNoteAmplitudeCurves,
     )>,
 ) -> Result<SequenceDefinition, EarlyProjectReadError> {
     fields(
@@ -1973,6 +1990,7 @@ fn read_early_sequence(
                 "attack_frames",
                 "pitch_curve",
                 "formant_curve",
+                "amplitude_curve",
             ],
         )?;
         let id_text = string(
@@ -2050,7 +2068,7 @@ fn read_early_sequence(
                     "release_frames must be positive",
                 ));
             }
-            if let Some((sequence_id, overrides, _, _, _)) = note_frame_overrides.as_mut() {
+            if let Some((sequence_id, overrides, _, _, _, _)) = note_frame_overrides.as_mut() {
                 overrides.insert(((*sequence_id).clone(), id.clone()), release);
             } else {
                 return Err(EarlyProjectReadError::new(
@@ -2070,7 +2088,7 @@ fn read_early_sequence(
                     "attack_frames must be positive",
                 ));
             }
-            if let Some((sequence_id, _, overrides, _, _)) = note_frame_overrides.as_mut() {
+            if let Some((sequence_id, _, overrides, _, _, _)) = note_frame_overrides.as_mut() {
                 overrides.insert(((*sequence_id).clone(), id.clone()), attack);
             } else {
                 return Err(EarlyProjectReadError::new(
@@ -2136,7 +2154,7 @@ fn read_early_sequence(
                     ratio,
                 });
             }
-            if let Some((sequence_id, _, _, curves, _)) = note_frame_overrides.as_mut() {
+            if let Some((sequence_id, _, _, curves, _, _)) = note_frame_overrides.as_mut() {
                 curves.insert(((*sequence_id).clone(), id.clone()), points);
             } else {
                 return Err(EarlyProjectReadError::new(
@@ -2204,12 +2222,78 @@ fn read_early_sequence(
                     formants,
                 });
             }
-            if let Some((sequence_id, _, _, _, curves)) = note_frame_overrides.as_mut() {
+            if let Some((sequence_id, _, _, _, curves, _)) = note_frame_overrides.as_mut() {
                 curves.insert(((*sequence_id).clone(), id.clone()), points);
             } else {
                 return Err(EarlyProjectReadError::new(
                     &curve_path,
                     "formant_curve requires the Sequence Composition reader",
+                ));
+            }
+        }
+        if let Some(value) = optional(document, *note_id, "amplitude_curve") {
+            let curve_path = format!("{note_path}.amplitude_curve");
+            let authored_points = array(document, value, &curve_path)?;
+            if authored_points.is_empty()
+                || authored_points.len() > MAX_EARLY_NOTE_AMPLITUDE_CURVE_POINTS
+            {
+                return Err(EarlyProjectReadError::new(
+                    &curve_path,
+                    format!(
+                        "amplitude_curve must contain between 1 and {MAX_EARLY_NOTE_AMPLITUDE_CURVE_POINTS} points"
+                    ),
+                ));
+            }
+            let mut points = Vec::with_capacity(authored_points.len());
+            for (point_index, point_id) in authored_points.iter().enumerate() {
+                let point_path = format!("{curve_path}[{point_index}]");
+                fields(
+                    document,
+                    *point_id,
+                    &point_path,
+                    &["at_gate_fraction", "gain"],
+                )?;
+                let fraction = rational_string(
+                    document,
+                    required(document, *point_id, "at_gate_fraction", &point_path)?,
+                    &format!("{point_path}.at_gate_fraction"),
+                )?;
+                if fraction.numerator() < 0
+                    || fraction.cmp_checked(Rational::one()).is_gt()
+                    || (point_index == 0 && fraction != Rational::zero())
+                    || points
+                        .last()
+                        .is_some_and(|previous: &EarlyAmplitudeCurvePoint| {
+                            previous.at_gate_fraction.cmp_checked(fraction).is_ge()
+                        })
+                {
+                    return Err(EarlyProjectReadError::new(
+                        &format!("{point_path}.at_gate_fraction"),
+                        "amplitude_curve fractions must start at 0/1 and be strictly increasing within [0/1, 1/1]",
+                    ));
+                }
+                let gain = f64_number(
+                    document,
+                    required(document, *point_id, "gain", &point_path)?,
+                    &format!("{point_path}.gain"),
+                )?;
+                if gain.get() < 0.0 {
+                    return Err(EarlyProjectReadError::new(
+                        &format!("{point_path}.gain"),
+                        "amplitude_curve gain must be nonnegative and finite",
+                    ));
+                }
+                points.push(EarlyAmplitudeCurvePoint {
+                    at_gate_fraction: fraction,
+                    gain,
+                });
+            }
+            if let Some((sequence_id, _, _, _, _, curves)) = note_frame_overrides.as_mut() {
+                curves.insert(((*sequence_id).clone(), id.clone()), points);
+            } else {
+                return Err(EarlyProjectReadError::new(
+                    &curve_path,
+                    "amplitude_curve requires the Sequence Composition reader",
                 ));
             }
         }

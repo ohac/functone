@@ -152,6 +152,7 @@ advance H.3g.8b.2 Step 3 (not started), F-H3G8A-01 (Open), H.3g, H.3, or M5.1
 | MP7c.4a | Formant Vowel Pitch Curve Integration | M | Complete |
 | MP7c.4b | Configurable FormantSynth | M | Complete |
 | MP7c.4c | Per-note Gate-relative Formant Curve | M | Complete |
+| MP7d | Per-note Amplitude Curve | M | Complete |
 
 MP6a adds `functone project import-midi` on top of the existing
 `functone-seq::midi::import_smf` API. SMF Format 0/1 PPQ notes and Tempo Maps
@@ -267,6 +268,22 @@ Notes in one Voice Graph and independent Pitch Curve use. See the
 See the [MP7c.4a completion record](MP7C4A_COMPLETION.md) for its example
 measurements, repeated-render Hash, and verification results. MP7c.4b is
 documented in the [Configurable FormantSynth completion record](MP7C4B_COMPLETION.md).
+
+MP7d adds an optional 1–256 point, Gate-relative `amplitude_curve` to
+Sequence Notes. It is linearly interpolated in Voice-local frames after
+Attack/Release and before Pan/Mix, holds its final value through Release, and
+does not modify Note amplitude, GM Velocity, or Voice extent. It is independent
+of Pitch/Formant Curves and is available with or without a Voice Envelope.
+The finite nonnegative gain follows the existing ControlGain contract; values
+above one are allowed. Each expanded curve-bearing Note adds one Voice-sized
+output to `intermediate_channel_frames`; curve-free Notes keep the previous
+path. Timeline, MIDI loss reporting, Schema, Capabilities, and untouched-field
+Semantic Edit behavior are covered. The
+[`per-note-amplitude-curve` example](../examples/authoring/per_note_amplitude_curve.json)
+demonstrates stereo GM piano, FormantSynth and un-enveloped Sine, with Pan,
+crescendo/diminuendo, and simultaneous Pitch/Formant changes. See the
+[MP7d completion record](MP7D_COMPLETION.md). MP7d is complete; the wider MP7
+roadmap remains in progress.
 
 MP2 is estimated L overall; MP3 is estimated M overall. MP5 was not advanced
 before MP2–MP4. MP0 Release measurements on NixOS 26.11, Linux 6.18.64,

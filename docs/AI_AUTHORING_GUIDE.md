@@ -477,6 +477,44 @@ diagnostic. Try the runnable
 which uses one Voice Graph for several vowel-like Notes, includes a separate
 Pitch Curve, and leaves one Note on the Voice-local default.
 
+### Per-note Gate-relative amplitude shaping
+
+An optional `amplitude_curve` shapes the rendered Voice after its paired
+Attack/Release Envelope and before Note Pan and Sequence mixing. It is a
+linear multiplier on Voice audio: it does not change the Note's authored
+`amplitude`, GM velocity, Gate, Release, or Source Cache key. A curve is
+allowed with or without a Voice Envelope, and it can coexist with Pitch and
+Formant Curves. Its frame coordinates are local to the Voice; Gate fractions
+are mapped with ties-to-even, and the last gain remains in effect during
+Release.
+
+Each Note may have 1–256 points. Fractions follow the rational Pitch Curve
+rules: first `0/1`, strictly increasing, and at most `1/1`; point positions
+that map to the same frame are rejected. Gains must be finite and
+nonnegative. They use the existing `ControlGain` linear-multiplier contract:
+values above 1 are allowed and there is no project-level finite maximum. A
+sample product that becomes non-finite is rejected by ControlGain. Interpoint
+gain is linear. Gain `0` silences that Voice at the evaluated frames; unity
+Curve output is PCM-identical to the curve-free Voice.
+
+For example:
+
+```json
+"amplitude_curve": [
+  { "at_gate_fraction": "0/1", "gain": 0.3 },
+  { "at_gate_fraction": "1/2", "gain": 1.0 },
+  { "at_gate_fraction": "1/1", "gain": 0.2 }
+]
+```
+
+Amplitude Curve processing creates one additional Voice-sized Audio output
+for each expanded Note that carries a curve. Its channel-frames are charged
+to the existing `intermediate_channel_frames` budget. Notes without a curve
+do not construct the control or allocate this extra output. MIDI Export
+reports the curve as information loss and uses the existing `--allow-lossy`
+opt-in. Try [`per_note_amplitude_curve.json`](../examples/authoring/per_note_amplitude_curve.json)
+with `functone examples show per-note-amplitude-curve`.
+
 ## Further references
 
 - [Quickstart](AI_QUICKSTART.md): installation, first Project, first render.

@@ -60,6 +60,8 @@ const FORMANT_VOWEL_PITCH_CURVES_EXAMPLE: &str =
     include_str!("../../../examples/authoring/formant_vowel_pitch_curves.json");
 const FORMANT_SYNTH_NOTE_FORMANT_CURVES_EXAMPLE: &str =
     include_str!("../../../examples/authoring/formant_synth_note_formant_curves.json");
+const PER_NOTE_AMPLITUDE_CURVE_EXAMPLE: &str =
+    include_str!("../../../examples/authoring/per_note_amplitude_curve.json");
 const PITCH_CURVE_MIXED_FREQUENCY_SOURCES: &str =
     include_str!("fixtures/pitch_curve_mixed_sine_oscillator.json");
 const GM_PERCUSSION_ENVELOPE_CACHE_FIXTURE: &str =
@@ -86,6 +88,17 @@ fn paths() -> (PathBuf, PathBuf) {
         root.join(format!("{stem}.json")),
         root.join(format!("{stem}.wav")),
     )
+}
+
+fn json_value<'a>(source: &'a str, key: &str) -> &'a str {
+    let marker = format!("\"{key}\":");
+    source
+        .split_once(&marker)
+        .unwrap_or_else(|| panic!("missing {marker} in {source}"))
+        .1
+        .split([',', '}'])
+        .next()
+        .unwrap()
 }
 
 #[test]
@@ -4034,4 +4047,259 @@ fn per_note_formant_curves_override_voice_keyframes_validate_and_render_exactly(
     ] {
         let _ = fs::remove_file(path);
     }
+}
+
+#[test]
+fn per_note_amplitude_curves_are_gate_relative_resource_accounted_and_exactly_ranged() {
+    let (project, output) = paths();
+    fs::write(&project, PER_NOTE_AMPLITUDE_CURVE_EXAMPLE).unwrap();
+    let validation = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args(["project", "validate", project.to_str().unwrap(), "--json"])
+        .output()
+        .unwrap();
+    assert!(
+        validation.status.success(),
+        "{}",
+        String::from_utf8_lossy(&validation.stdout)
+    );
+    let report = String::from_utf8(validation.stdout).unwrap();
+    assert!(report.contains("\"valid\":true"), "{report}");
+    assert!(report.contains("\"expanded_notes\":9"), "{report}");
+
+    let timeline = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args([
+            "project",
+            "timeline",
+            project.to_str().unwrap(),
+            "--all",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(timeline.status.success());
+    let timeline = String::from_utf8(timeline.stdout).unwrap();
+    assert!(timeline.contains("\"amplitude_curve\":[{\"at_gate_fraction\":\"0/1\",\"frame_offset\":0,\"gain\":0.300000000000"));
+    assert!(timeline.contains("\"frame_offset\":10500,\"gain\":1.000000000000"));
+    assert!(timeline.contains("\"amplitude_curve\":null"));
+    assert!(timeline.contains("\"instance_id\":\"transposed_swing\""));
+
+    let first = run(&project, &output);
+    assert!(
+        first.status.success(),
+        "{}",
+        String::from_utf8_lossy(&first.stderr)
+    );
+    let wav = fs::read(&output).unwrap();
+    let (whole, rate, format) = decode_wav(&wav).unwrap();
+    assert_eq!(rate, SampleRate::new(48_000).unwrap());
+    assert_eq!(format, PcmFormat::Pcm24);
+    assert_eq!(whole.channel_count(), 2);
+    assert!(
+        whole
+            .channel(0)
+            .unwrap()
+            .iter()
+            .any(|sample| *sample != Sample::SILENCE)
+    );
+    let repeated = run(&project, &output);
+    assert!(repeated.status.success());
+    assert_eq!(fs::read(&output).unwrap(), wav);
+
+    let range_path = output.with_extension("amplitude-range.wav");
+    let range = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args([
+            "project",
+            "render",
+            project.to_str().unwrap(),
+            "--range",
+            "12000f:60000f",
+            "-o",
+            range_path.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        range.status.success(),
+        "{}",
+        String::from_utf8_lossy(&range.stderr)
+    );
+    let (ranged, _, _) = decode_wav(&fs::read(&range_path).unwrap()).unwrap();
+    for channel in 0..2 {
+        assert_eq!(
+            ranged.channel(channel).unwrap(),
+            &whole.channel(channel).unwrap()[12_000..60_000]
+        );
+    }
+
+    let source = FORMANT_SYNTH_NOTE_FORMANT_CURVES_EXAMPLE;
+    let source_path = project.with_extension("source.json");
+    let source_output = output.with_extension("source.wav");
+    fs::write(&source_path, source).unwrap();
+    assert!(run(&source_path, &source_output).status.success());
+    let source_audio = decode_wav(&fs::read(&source_output).unwrap()).unwrap().0;
+    let unity = source.replacen(
+        "\"amplitude\": 0.02,",
+        "\"amplitude\": 0.02, \"amplitude_curve\": [{\"at_gate_fraction\":\"0/1\",\"gain\":1.0}],",
+        1,
+    );
+    fs::write(&source_path, unity).unwrap();
+    assert!(run(&source_path, &source_output).status.success());
+    let unity_audio = decode_wav(&fs::read(&source_output).unwrap()).unwrap().0;
+    assert_eq!(
+        unity_audio, source_audio,
+        "unity Curve must be PCM-identical"
+    );
+
+    let half = source.replacen(
+        "\"amplitude\": 0.02,",
+        "\"amplitude\": 0.02, \"amplitude_curve\": [{\"at_gate_fraction\":\"0/1\",\"gain\":0.5}],",
+        1,
+    );
+    fs::write(&source_path, half).unwrap();
+    assert!(run(&source_path, &source_output).status.success());
+    let half_audio = decode_wav(&fs::read(&source_output).unwrap()).unwrap().0;
+    for frame in 4_000..18_000 {
+        let original = source_audio.channel(0).unwrap()[frame];
+        let actual = half_audio.channel(0).unwrap()[frame];
+        let expected = Sample::from_f64(original.to_f64() * 0.5).unwrap();
+        assert!(
+            actual.raw().abs_diff(expected.raw()) <= 16,
+            "PCM24 half-gain mismatch at frame {frame}: actual={actual:?}, expected={expected:?}"
+        );
+    }
+    let original_release = source_audio.channel(0).unwrap()[22_000];
+    let actual_release = half_audio.channel(0).unwrap()[22_000];
+    let expected_release = Sample::from_f64(original_release.to_f64() * 0.5).unwrap();
+    assert!(actual_release.raw().abs_diff(expected_release.raw()) <= 16);
+
+    let ramp = source.replacen(
+        "\"amplitude\": 0.02,",
+        "\"amplitude\": 0.02, \"amplitude_curve\": [{\"at_gate_fraction\":\"0/1\",\"gain\":0.0},{\"at_gate_fraction\":\"1/1\",\"gain\":1.0}],",
+        1,
+    );
+    fs::write(&source_path, ramp).unwrap();
+    assert!(run(&source_path, &source_output).status.success());
+    let ramp_audio = decode_wav(&fs::read(&source_output).unwrap()).unwrap().0;
+    for frame in [4_000, 10_500, 18_000] {
+        let original = source_audio.channel(0).unwrap()[frame];
+        let actual = ramp_audio.channel(0).unwrap()[frame];
+        let gain = frame as f64 / 21_000.0;
+        let expected = Sample::from_f64(original.to_f64() * gain).unwrap();
+        assert!(actual.raw().abs_diff(expected.raw()) <= 16);
+    }
+
+    let zero = source.replacen(
+        "\"amplitude\": 0.02,",
+        "\"amplitude\": 0.02, \"amplitude_curve\": [{\"at_gate_fraction\":\"0/1\",\"gain\":0.0}],",
+        1,
+    );
+    fs::write(&source_path, zero).unwrap();
+    assert!(run(&source_path, &source_output).status.success());
+    let zero_audio = decode_wav(&fs::read(&source_output).unwrap()).unwrap().0;
+    assert!(
+        zero_audio.channel(0).unwrap()[..23_401]
+            .iter()
+            .all(|sample| *sample == Sample::SILENCE)
+    );
+
+    let collision = source.replacen(
+        "\"amplitude\": 0.02,",
+        "\"amplitude\": 0.02, \"amplitude_curve\": [{\"at_gate_fraction\":\"0/1\",\"gain\":0.3},{\"at_gate_fraction\":\"1/100000\",\"gain\":0.8}],",
+        1,
+    );
+    let (invalid, retained) = run_invalid(&collision);
+    assert!(!invalid.status.success());
+    assert!(String::from_utf8_lossy(&invalid.stderr).contains("Amplitude Curve points collapse"));
+    assert_eq!(retained, b"existing-output-must-survive");
+    let tie = source.replacen(
+        "\"amplitude\": 0.02,",
+        "\"amplitude\": 0.02, \"amplitude_curve\": [{\"at_gate_fraction\":\"0/1\",\"gain\":0.2},{\"at_gate_fraction\":\"1/14000\",\"gain\":0.8}],",
+        1,
+    );
+    fs::write(&source_path, tie).unwrap();
+    let tie_timeline = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args([
+            "project",
+            "timeline",
+            source_path.to_str().unwrap(),
+            "--all",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(tie_timeline.status.success());
+    assert!(
+        String::from_utf8_lossy(&tie_timeline.stdout).contains(
+            "\"at_gate_fraction\":\"1/14000\",\"frame_offset\":2,\"gain\":0.800000000000"
+        )
+    );
+    let negative = source.replacen(
+        "\"amplitude\": 0.02,",
+        "\"amplitude\": 0.02, \"amplitude_curve\": [{\"at_gate_fraction\":\"0/1\",\"gain\":-0.1}],",
+        1,
+    );
+    let (invalid, _) = run_invalid(&negative);
+    assert!(!invalid.status.success());
+    assert!(String::from_utf8_lossy(&invalid.stderr).contains("gain must be nonnegative"));
+    let bad_fraction = source.replacen(
+        "\"amplitude\": 0.02,",
+        "\"amplitude\": 0.02, \"amplitude_curve\": [{\"at_gate_fraction\":\"1/2\",\"gain\":0.5}],",
+        1,
+    );
+    let (invalid, _) = run_invalid(&bad_fraction);
+    assert!(!invalid.status.success());
+    assert!(String::from_utf8_lossy(&invalid.stderr).contains("fractions must start at 0/1"));
+    let many_points = (0..257)
+        .map(|_| r#"{"at_gate_fraction":"0/1","gain":1.0}"#)
+        .collect::<Vec<_>>()
+        .join(",");
+    let too_many = source.replacen(
+        "\"amplitude\": 0.02,",
+        &format!("\"amplitude\": 0.02, \"amplitude_curve\": [{many_points}],"),
+        1,
+    );
+    let (invalid, _) = run_invalid(&too_many);
+    assert!(!invalid.status.success());
+    assert!(String::from_utf8_lossy(&invalid.stderr).contains("between 1 and 256 points"));
+
+    let resource_path = project.with_extension("resource.json");
+    fs::write(&resource_path, source).unwrap();
+    let resource_base = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args([
+            "project",
+            "validate",
+            resource_path.to_str().unwrap(),
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(resource_base.status.success());
+    let base_text = String::from_utf8(resource_base.stdout).unwrap();
+    let base_intermediate: u64 = json_value(&base_text, "intermediate_channel_frames")
+        .parse()
+        .unwrap();
+    let one_curve = source.replacen(
+        "\"amplitude\": 0.02,",
+        "\"amplitude\": 0.02, \"amplitude_curve\": [{\"at_gate_fraction\":\"0/1\",\"gain\":0.5}],",
+        1,
+    );
+    fs::write(&resource_path, one_curve).unwrap();
+    let resource_curve = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args([
+            "project",
+            "validate",
+            resource_path.to_str().unwrap(),
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(resource_curve.status.success());
+    let curved_text = String::from_utf8(resource_curve.stdout).unwrap();
+    let curved_intermediate: u64 = json_value(&curved_text, "intermediate_channel_frames")
+        .parse()
+        .unwrap();
+    // The first Phrase Note is used twice, with the second occurrence under
+    // the fixture's tempo/swing transform, so both complete Voice extents are
+    // charged to the planned intermediate channel-frame total.
+    assert_eq!(curved_intermediate - base_intermediate, 53_302);
 }

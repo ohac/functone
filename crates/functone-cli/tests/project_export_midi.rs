@@ -19,6 +19,8 @@ const PER_NOTE_ENVELOPE: &[u8] =
 const SINE_PITCH_CURVE: &[u8] = include_bytes!("../../../examples/authoring/sine_pitch_curve.json");
 const FORMANT_CURVES: &[u8] =
     include_bytes!("../../../examples/authoring/formant_synth_note_formant_curves.json");
+const AMPLITUDE_CURVE: &[u8] =
+    include_bytes!("../../../examples/authoring/per_note_amplitude_curve.json");
 const SAMPLE_WAV: &[u8] =
     include_bytes!("../../../examples/early_cli/one_shot/assets/generated_cymbal.wav");
 static NEXT: AtomicUsize = AtomicUsize::new(0);
@@ -528,6 +530,51 @@ fn formant_curve_export_reports_existing_loss_diagnostic() {
         "{}",
         String::from_utf8_lossy(&accepted.stdout)
     );
+    let _ = fs::remove_dir_all(cwd);
+}
+
+#[test]
+fn amplitude_curve_export_uses_existing_loss_opt_in() {
+    let cwd = dir();
+    fs::write(cwd.join("amplitude.json"), AMPLITUDE_CURVE).unwrap();
+    let rejected = cli(
+        &cwd,
+        &[
+            "project",
+            "export-midi",
+            "amplitude.json",
+            "-o",
+            "amplitude.mid",
+            "--json",
+        ],
+    );
+    assert_eq!(rejected.status.code(), Some(2));
+    let report = String::from_utf8(rejected.stdout).unwrap();
+    assert!(
+        report.contains("Amplitude Curve is not represented in MIDI"),
+        "{report}"
+    );
+    assert!(!cwd.join("amplitude.mid").exists());
+    let accepted = cli(
+        &cwd,
+        &[
+            "project",
+            "export-midi",
+            "amplitude.json",
+            "-o",
+            "amplitude.mid",
+            "--allow-lossy",
+            "--allow-time-quantization",
+            "--allow-pitch-approximation",
+            "--json",
+        ],
+    );
+    assert!(
+        accepted.status.success(),
+        "{}",
+        String::from_utf8_lossy(&accepted.stdout)
+    );
+    assert!(cwd.join("amplitude.mid").is_file());
     let _ = fs::remove_dir_all(cwd);
 }
 
