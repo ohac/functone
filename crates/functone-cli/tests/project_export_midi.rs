@@ -16,6 +16,7 @@ const PER_NOTE_RELEASE: &[u8] =
     include_bytes!("../../../examples/authoring/gm_percussion_per_note_release.json");
 const PER_NOTE_ENVELOPE: &[u8] =
     include_bytes!("../../../examples/authoring/gm_percussion_per_note_envelope.json");
+const SINE_PITCH_CURVE: &[u8] = include_bytes!("../../../examples/authoring/sine_pitch_curve.json");
 const SAMPLE_WAV: &[u8] =
     include_bytes!("../../../examples/early_cli/one_shot/assets/generated_cymbal.wav");
 static NEXT: AtomicUsize = AtomicUsize::new(0);
@@ -432,6 +433,55 @@ fn exact_default_reports_timing_and_tempo_losses_before_publication() {
     assert!(report.contains("\"ppq\":32767"), "{report}");
     assert!(report.contains("Timing"), "{report}");
     assert!(report.contains("Tempo"), "{report}");
+    let _ = fs::remove_dir_all(cwd);
+}
+
+#[test]
+fn pitch_curve_export_requires_existing_loss_opt_in_and_reports_the_curve() {
+    let cwd = dir();
+    let project = String::from_utf8(SINE_PITCH_CURVE.to_vec())
+        .unwrap()
+        .replace("\"transpose\": \"7\"", "\"transpose\": \"12\"");
+    fs::write(cwd.join("curve.json"), project).unwrap();
+    let rejected = cli(
+        &cwd,
+        &[
+            "project",
+            "export-midi",
+            "curve.json",
+            "-o",
+            "curve.mid",
+            "--json",
+        ],
+    );
+    assert_eq!(rejected.status.code(), Some(2));
+    let report = String::from_utf8(rejected.stdout).unwrap();
+    assert!(
+        report.contains("Pitch Curve is not represented in MIDI"),
+        "{report}"
+    );
+    assert!(!cwd.join("curve.mid").exists());
+
+    let accepted = cli(
+        &cwd,
+        &[
+            "project",
+            "export-midi",
+            "curve.json",
+            "-o",
+            "curve.mid",
+            "--allow-lossy",
+            "--allow-time-quantization",
+            "--allow-pitch-approximation",
+            "--json",
+        ],
+    );
+    assert!(
+        accepted.status.success(),
+        "{}",
+        String::from_utf8_lossy(&accepted.stdout)
+    );
+    assert!(cwd.join("curve.mid").is_file());
     let _ = fs::remove_dir_all(cwd);
 }
 

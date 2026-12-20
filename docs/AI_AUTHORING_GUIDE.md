@@ -340,6 +340,47 @@ range and analysis settings for each version. Keep WAVs and Project versions
 paired. Use separate output directories; do not overwrite a baseline WAV or
 Manifest.
 
+## Per-note Sine pitch curves
+
+An authored Note may include `pitch_curve`, an ordered list of one to 256
+points. Each point has a rational `at_gate_fraction` in `[0,1]` and a finite
+positive `ratio`. The first fraction must be `0/1`; later fractions must be
+strictly greater. Ratios multiply the Note's resolved frequency after Tuning
+and Instance Transpose. Between points the ratio is linearly interpolated;
+the last ratio is held after its point, including through any Voice Release.
+
+```json
+"pitch_curve": [
+  { "at_gate_fraction": "0/1", "ratio": 1.0 },
+  { "at_gate_fraction": "1/2", "ratio": 1.0594630943592953 },
+  { "at_gate_fraction": "1/1", "ratio": 1.0 }
+]
+```
+
+Fractions map from the expanded Note Gate's frame count using the existing
+ties-to-even frame rounding. If distinct fractions collapse to the same frame,
+validation rejects the Note. Every keyed frequency must remain strictly
+between zero and Nyquist. With an explicit Renderer Envelope, the curve
+continues through Release at its final ratio. A pitch curve is supported when
+the Voice graph's Sine `frequency_hz` follows the Note Field `frequency_hz`;
+the Early CLI does not silently substitute a fixed-frequency Sine for an
+unsupported graph. GM Instruments, GM Percussion, and other non-Sine voice
+sources are not supported by this stage.
+
+The controlled Sine accumulates phase continuously across the curve rather
+than restarting at each point. Notes without `pitch_curve` continue through
+the existing Sine path. Curves travel through Instance, Repeat, Swing, and
+Transpose expansion, with each Note keeping its own curve. The bounded point
+count and existing expanded-Note and render-work Resource limits apply. A
+curve is not represented in Standard MIDI and uses the existing strict export
+loss diagnostic and `--allow-lossy` opt-in.
+
+See the runnable [`sine-pitch-curve` example](../examples/authoring/sine_pitch_curve.json),
+available with `functone examples show sine-pitch-curve`. Its project also
+shows a paired Attack/Release Envelope, polyphony, a tempo change, Swing,
+Repeat, and Transpose. `functone project timeline --all --json` includes
+authored fractions and resolved frame offsets and frequencies.
+
 ## Further references
 
 - [Quickstart](AI_QUICKSTART.md): installation, first Project, first render.

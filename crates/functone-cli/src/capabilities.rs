@@ -31,6 +31,10 @@ const FEATURES: &[(&str, &str)] = &[
         "Optional positive frame-count Attack override per authored Note; requires a Renderer Attack/Release Envelope pair",
     ),
     (
+        "per_note_pitch_curve",
+        "Optional Gate-relative rational Sine frequency-ratio curve per Note; linear interpolation, held through Release, maximum 256 points",
+    ),
+    (
         "per_note_pan",
         "Fixed per-note Equal Power Pan for stereo Sequence renderers",
     ),

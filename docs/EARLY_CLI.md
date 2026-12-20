@@ -2024,3 +2024,31 @@ remains independent per Note. The Timeline reports effective
 `set_note_attack_frames`, and MIDI Export reports Attack overrides as lossy
 information requiring `--allow-lossy`. See the runnable
 [`per-note-envelope` example](../examples/authoring/gm_percussion_per_note_envelope.json).
+
+## MP7c.1 per-note Sine Pitch Curve
+
+The Sequence Composition Reader accepts an optional `pitch_curve` on a Note.
+It contains 1–256 `{ "at_gate_fraction": "n/d", "ratio": number }` points.
+Fractions are rational strings in `[0,1]`; the first is exactly zero and
+subsequent values strictly increase. Ratios are finite and positive. The CLI
+maps each fraction against that expanded Note's resolved Gate Frames with
+ties-to-even rounding and rejects points that become coincident after this
+conversion. Between points the frequency multiplier is linear; the last ratio
+continues through the remaining Gate and any Release.
+
+Curve Notes use the resolved Tuning/Transpose frequency multiplied by the
+ratio. Their Voice graph must include a Sine whose `frequency_hz` follows the
+Note Field `frequency_hz` (directly or through a Graph Parameter). The
+controlled Sine's phase remains continuous across points. Notes without the
+field retain the existing Sine path. Curve use with a fixed-frequency Sine,
+unsupported Voice graph/source, GM Instrument, or GM Percussion is rejected;
+no fixed-pitch fallback is used. Each expanded Note gets its own curve,
+including under Instance, Repeat, Swing, and Transpose. Existing expanded-Note
+and render-work limits apply, plus a bounded maximum of 256 authored curve
+points per Note. Timeline reports rational fractions, resolved frame offsets,
+ratios, and frequencies. MIDI Export reports Pitch Curve loss through the
+existing strict diagnostic and `--allow-lossy` option.
+
+The runnable [Sine Pitch Curve example](../examples/authoring/sine_pitch_curve.json)
+is listed by `functone examples show sine-pitch-curve`. Its structure is
+covered by `functone schema project` and `functone schema sequence`.

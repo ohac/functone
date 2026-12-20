@@ -4,9 +4,9 @@ use crate::resource_limits::ResourceLimits;
 use crate::sample_assets::{ResolvedAsset, resolve_assets};
 use functone_core::{FrameCount, FramePosition, PcmFormat, PositionedAudio, Sample, SampleRate};
 use functone_dsp::{
-    AudioGraph, AudioOp, ControlPoint, ControlSignal, Envelope, GraphError, HarmonicStackSpec,
-    Interpolation, Reproducibility, SamplerInterpolation, SamplerLoop, SamplerRange, SamplerSpec,
-    SineSpec, control_gain, mix_in_range, mix_in_range_refs,
+    AudioGraph, AudioOp, ControlPoint, ControlSignal, ControlledSineSpec, Envelope, GraphError,
+    HarmonicStackSpec, Interpolation, Reproducibility, SamplerInterpolation, SamplerLoop,
+    SamplerRange, SamplerSpec, SineSpec, control_gain, mix_in_range, mix_in_range_refs,
     presets::{ALL_EFFECT_PRESETS, ALL_SOURCE_PRESETS},
     sampler,
 };
@@ -19,7 +19,7 @@ use functone_project::{
         Swing, SwingSubdivision, TypedLiteral,
     },
     reader::{
-        EarlySequenceCompositionProject, EarlySequenceEnvelope,
+        EarlyPitchCurvePoint, EarlySequenceCompositionProject, EarlySequenceEnvelope,
         read_early_sequence_composition_project,
     },
 };
@@ -392,7 +392,7 @@ enum PlannedPitch {
     GmPercussion(u8),
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 struct ProjectScheduledNote {
     start_frame: FramePosition,
     note_end_frame: FramePosition,
@@ -401,12 +401,21 @@ struct ProjectScheduledNote {
     amplitude: f64,
     pan: Option<f64>,
     envelope: Option<EarlySequenceEnvelope>,
+    pitch_curve: Option<Vec<PlannedPitchCurvePoint>>,
 }
 
 #[derive(Clone, Copy)]
+struct PlannedPitchCurvePoint {
+    at_gate_fraction: Rational,
+    frame_offset: u64,
+    ratio: f64,
+}
+
+#[derive(Clone)]
 struct ProjectNoteEnvelopeOverrides {
     attack_frames: Option<u64>,
     release_frames: Option<u64>,
+    pitch_curve: Option<Vec<EarlyPitchCurvePoint>>,
 }
 
 #[derive(Clone)]
@@ -417,6 +426,7 @@ struct ExpandedProjectNote {
     instance_path: Vec<SequenceOccurrencePathStep>,
     attack_frames_override: Option<u64>,
     release_frames_override: Option<u64>,
+    pitch_curve_override: Option<Vec<EarlyPitchCurvePoint>>,
 }
 
 #[derive(Clone)]
@@ -502,6 +512,7 @@ pub(crate) fn prepare_midi_export(
                 .map(|item| ProjectNoteEnvelopeOverrides {
                     attack_frames: item.attack_frames_override,
                     release_frames: item.release_frames_override,
+                    pitch_curve: item.pitch_curve_override.clone(),
                 })
                 .collect::<Vec<_>>(),
             renderer.envelope,
@@ -556,6 +567,12 @@ pub(crate) fn prepare_midi_export(
             if item.attack_frames_override.is_some() {
                 losses.push(format!(
                     "renderer `{renderer_id}` Note `{}` attack_frames override is not represented in MIDI",
+                    item.note.id
+                ));
+            }
+            if item.pitch_curve_override.is_some() {
+                losses.push(format!(
+                    "renderer `{renderer_id}` Note `{}` Pitch Curve is not represented in MIDI",
                     item.note.id
                 ));
             }
@@ -899,11 +916,11 @@ fn identify_midi_voice(
 }
 
 impl ProjectScheduledNote {
-    fn note_duration_frames(self) -> FrameCount {
+    fn note_duration_frames(&self) -> FrameCount {
         FrameCount::new((self.note_end_frame.get() as i128 - self.start_frame.get() as i128) as u64)
     }
 
-    fn gate_duration_frames(self) -> FrameCount {
+    fn gate_duration_frames(&self) -> FrameCount {
         FrameCount::new((self.gate_end_frame.get() as i128 - self.start_frame.get() as i128) as u64)
     }
 }
@@ -1034,6 +1051,7 @@ fn validate_project_selection_and_samples(
                 .map(|item| ProjectNoteEnvelopeOverrides {
                     attack_frames: item.attack_frames_override,
                     release_frames: item.release_frames_override,
+                    pitch_curve: item.pitch_curve_override.clone(),
                 })
                 .collect::<Vec<_>>(),
             renderer.envelope,
@@ -1386,6 +1404,7 @@ fn render_project_outputs(
                 .map(|item| ProjectNoteEnvelopeOverrides {
                     attack_frames: item.attack_frames_override,
                     release_frames: item.release_frames_override,
+                    pitch_curve: item.pitch_curve_override.clone(),
                 })
                 .collect::<Vec<_>>(),
             renderer.envelope,
@@ -2017,6 +2036,10 @@ fn expand_sequence(
                     .note_release_frames
                     .get(&(id.clone(), note.id.clone()))
                     .copied(),
+                pitch_curve_override: project
+                    .note_pitch_curves
+                    .get(&(id.clone(), note.id.clone()))
+                    .cloned(),
             });
         }
         for instance in &seq.instances {
@@ -2252,6 +2275,7 @@ pub(crate) fn timeline_report(
                 .map(|item| ProjectNoteEnvelopeOverrides {
                     attack_frames: item.attack_frames_override,
                     release_frames: item.release_frames_override,
+                    pitch_curve: item.pitch_curve_override.clone(),
                 })
                 .collect::<Vec<_>>(),
             renderer.envelope,
@@ -2340,11 +2364,31 @@ pub(crate) fn timeline_report(
                 let attack_frames = plan
                     .envelope
                     .map_or("null".to_owned(), |value| value.attack_frames.to_string());
+                let pitch_curve = plan.pitch_curve.as_ref().map_or("null".to_owned(), |points| {
+                    let base_frequency = match plan.pitch {
+                        PlannedPitch::FrequencyHz(value) => value,
+                        PlannedPitch::GmPercussion(_) => 0.0,
+                    };
+                    format!(
+                        "[{}]",
+                        points
+                            .iter()
+                            .map(|point| format!(
+                                "{{\"at_gate_fraction\":{},\"frame_offset\":{},\"ratio\":{:.12},\"frequency_hz\":{:.12}}}",
+                                crate::main_json_string(&rational_text(point.at_gate_fraction)),
+                                point.frame_offset,
+                                point.ratio,
+                                base_frequency * point.ratio
+                            ))
+                            .collect::<Vec<_>>()
+                            .join(",")
+                    )
+                });
                 occurrence_reports.push((start_frame, format!(
-                    "{{\"renderer_id\":{},\"source\":{{\"sequence_id\":{},\"note_id\":{},\"json_pointer\":{}}},\"instance_path\":[{}],\"time\":{{\"authored_relative_start_beat\":{},\"effective_start_beat\":{},\"duration_beats\":{},\"gate_beats\":{},\"start_frame\":{},\"end_frame\":{},\"gate_end_frame\":{},\"duration_frames\":{}}},\"effective\":{{\"pitch_kind\":{},\"pitch\":{},\"amplitude\":{:.12},\"pan\":{},\"attack_frames\":{},\"release_frames\":{}}}}}",
+                    "{{\"renderer_id\":{},\"source\":{{\"sequence_id\":{},\"note_id\":{},\"json_pointer\":{}}},\"instance_path\":[{}],\"time\":{{\"authored_relative_start_beat\":{},\"effective_start_beat\":{},\"duration_beats\":{},\"gate_beats\":{},\"start_frame\":{},\"end_frame\":{},\"gate_end_frame\":{},\"duration_frames\":{}}},\"effective\":{{\"pitch_kind\":{},\"pitch\":{},\"amplitude\":{:.12},\"pan\":{},\"attack_frames\":{},\"release_frames\":{},\"pitch_curve\":{}}}}}",
                     crate::main_json_string(renderer_id.as_str()), crate::main_json_string(item.source_sequence.as_str()), crate::main_json_string(&note_id), source_pointer, path,
                     crate::main_json_string(&rational_text(item.authored_start)), crate::main_json_string(&rational_text(item.note.start)), crate::main_json_string(&rational_text(item.note.duration)), crate::main_json_string(&rational_text(item.note.gate)), start_frame, end_frame, plan.gate_end_frame.get(), end_frame.saturating_sub(start_frame),
-                    crate::main_json_string(pitch_kind), pitch_value, plan.amplitude, plan.pan.map_or("null".to_owned(), |value| format!("{value:.12}")), attack_frames, release_frames
+                    crate::main_json_string(pitch_kind), pitch_value, plan.amplitude, plan.pan.map_or("null".to_owned(), |value| format!("{value:.12}")), attack_frames, release_frames, pitch_curve
                 )));
             }
         }
@@ -3234,6 +3278,58 @@ struct LoweredVoiceNode {
     inputs: Vec<NodeOutputRef>,
 }
 
+fn validate_pitch_curve_voice_graph(
+    definition: &GraphDefinition,
+    arguments: &std::collections::BTreeMap<ParameterId, StaticBinding>,
+) -> Result<(), String> {
+    let mut sine_sources = 0_usize;
+    for (id, node_definition) in &definition.nodes {
+        let NodeDefinition::Primitive(node) = node_definition else {
+            return Err(format!(
+                "Pitch Curve does not support non-primitive Voice Node `{id}`"
+            ));
+        };
+        match node.operation.as_str() {
+            "sine" => {
+                let follows_note_frequency = node.parameters.iter().any(|(parameter, binding)| {
+                    if parameter.as_str() != "frequency_hz" {
+                        return false;
+                    }
+                    match binding {
+                        StaticBinding::NoteField(NoteField::FrequencyHz) => true,
+                        StaticBinding::Parameter(parameter) => {
+                            arguments.get(parameter).is_some_and(|argument| {
+                                matches!(argument, StaticBinding::NoteField(NoteField::FrequencyHz))
+                            })
+                        }
+                        _ => false,
+                    }
+                });
+                if !follows_note_frequency {
+                    return Err(format!(
+                        "Pitch Curve requires Sine Node `{id}` frequency_hz to use Note Field `frequency_hz`"
+                    ));
+                }
+                sine_sources = sine_sources
+                    .checked_add(1)
+                    .ok_or("Pitch Curve Sine source count overflow")?;
+            }
+            "gain" | "mix_matrix" | "reverse" | "biquad" | "compressor" | "limiter" | "delay"
+            | "reverb" | "fdn_reverb" | "audio_pad" | "effect_preset" => {}
+            _ => {
+                return Err(format!(
+                    "Pitch Curve is not supported by Voice Node `{id}` operation `{}`",
+                    node.operation
+                ));
+            }
+        }
+    }
+    if sine_sources == 0 {
+        return Err("Pitch Curve requires at least one NoteField-frequency Sine Voice Node".into());
+    }
+    Ok(())
+}
+
 #[allow(clippy::too_many_arguments)]
 fn render_voice_graph(
     definition: &GraphDefinition,
@@ -3251,6 +3347,9 @@ fn render_voice_graph(
 ) -> Result<Option<std::sync::Arc<functone_core::PositionedAudio>>, String> {
     if definition.nodes.is_empty() || definition.nodes.len() > 256 {
         return Err("Voice Graph must contain between 1 and 256 Nodes".into());
+    }
+    if plan.pitch_curve.is_some() {
+        validate_pitch_curve_voice_graph(definition, arguments)?;
     }
     let mut values = std::collections::BTreeMap::new();
     for (id, binding) in arguments {
@@ -3315,16 +3414,77 @@ fn render_voice_graph(
                         "Sine Node `{project_id}` phase_cycles must be finite"
                     ));
                 }
-                (
-                    AudioOp::Sine(SineSpec {
-                        frequency_hz,
-                        amplitude,
-                        frames: FrameCount::new(frames),
-                        sample_rate: rate,
-                        phase_cycles,
-                    }),
-                    Vec::new(),
-                )
+                if let Some(curve) = plan.pitch_curve.as_ref() {
+                    if validation_only {
+                        (
+                            AudioOp::Sine(SineSpec {
+                                frequency_hz,
+                                amplitude: Sample::from_raw(0),
+                                frames: FrameCount::new(frames),
+                                sample_rate: rate,
+                                phase_cycles,
+                            }),
+                            Vec::new(),
+                        )
+                    } else {
+                        let points = curve
+                            .iter()
+                            .map(|point| {
+                                Ok(ControlPoint {
+                                    position: FramePosition::new(
+                                        i64::try_from(point.frame_offset).map_err(
+                                            |_| "Pitch Curve frame exceeds FramePosition",
+                                        )?,
+                                    ),
+                                    value: frequency_hz * point.ratio,
+                                    interpolation: Interpolation::Linear,
+                                })
+                            })
+                            .collect::<Result<Vec<_>, &str>>()
+                            .map_err(str::to_owned)?;
+                        let frequency =
+                            ControlSignal::curve(Envelope::new(points).map_err(|error| {
+                                format!("Pitch Curve control is invalid: {error:?}")
+                            })?);
+                        let amplitude_control = ControlSignal::constant(amplitude.to_f64())
+                            .map_err(|error| {
+                                format!("Pitch Curve amplitude is invalid: {error:?}")
+                            })?;
+                        let audio = functone_dsp::controlled_sine(
+                            &frequency,
+                            &amplitude_control,
+                            ControlledSineSpec {
+                                frames: FrameCount::new(frames),
+                                sample_rate: rate,
+                                phase_cycles,
+                            },
+                        )
+                        .map_err(|error| format!("Pitch Curve Sine render failed: {error:?}"))?;
+                        let positioned = PositionedAudio::new(FramePosition::new(0), audio)
+                            .ok_or("Pitch Curve Sine extent is invalid")?;
+                        // The pure Source operation's Render Key includes the
+                        // generated Q4.28 payload, so differing control curves
+                        // that produce different audio cannot alias in cache.
+                        (
+                            AudioOp::SourceWithReproducibility(
+                                std::sync::Arc::new(positioned),
+                                Reproducibility::Pure,
+                            ),
+                            Vec::new(),
+                        )
+                    }
+                } else {
+                    (
+                        AudioOp::Sine(SineSpec {
+                            frequency_hz,
+                            amplitude,
+                            frames: FrameCount::new(frames),
+                            sample_rate: rate,
+                            phase_cycles,
+                        }),
+                        Vec::new(),
+                    )
+                }
             }
             "oscillator" => {
                 if !node.inputs.is_empty() {
@@ -4297,6 +4457,21 @@ fn plan_project_sequence(
             if matches!(pitch, PlannedPitch::FrequencyHz(frequency) if frequency >= f64::from(rate.get()) / 2.0) {
                 return Err(format!("Note `{}` frequency is at or above Nyquist", note.id));
             }
+            let pitch_curve = overrides
+                .pitch_curve
+                .as_deref()
+                .map(|points| {
+                    let PlannedPitch::FrequencyHz(base_frequency) = pitch else {
+                        return Err(format!(
+                            "Note `{}` Pitch Curve requires a frequency-based Sine Voice",
+                            note.id
+                        ));
+                    };
+                    let gate_frames = u64::try_from(gate_frames)
+                        .map_err(|_| format!("Note `{}` Gate frame count is invalid", note.id))?;
+                    plan_pitch_curve(points, gate_frames, base_frequency, rate, note.id.as_str())
+                })
+                .transpose()?;
             let envelope = match renderer_envelope {
                 Some(default) => Some(EarlySequenceEnvelope {
                     attack_frames: overrides.attack_frames.unwrap_or(default.attack_frames),
@@ -4330,9 +4505,69 @@ fn plan_project_sequence(
                 amplitude,
                 pan: note.pan.map(|value| value.get()),
                 envelope,
+                pitch_curve,
             })
         })
         .collect()
+}
+
+fn plan_pitch_curve(
+    authored: &[EarlyPitchCurvePoint],
+    gate_frames: u64,
+    base_frequency_hz: f64,
+    rate: SampleRate,
+    note_id: &str,
+) -> Result<Vec<PlannedPitchCurvePoint>, String> {
+    let gate_frames_i128 = i128::from(gate_frames);
+    let mut planned = Vec::with_capacity(authored.len());
+    for point in authored {
+        let numerator = gate_frames_i128
+            .checked_mul(i128::from(point.at_gate_fraction.numerator()))
+            .ok_or_else(|| format!("Note `{note_id}` Pitch Curve frame position overflow"))?;
+        let denominator = i128::from(point.at_gate_fraction.denominator());
+        let quotient = numerator / denominator;
+        let remainder = numerator % denominator;
+        let twice_remainder = remainder
+            .unsigned_abs()
+            .checked_mul(2)
+            .ok_or_else(|| format!("Note `{note_id}` Pitch Curve rounding overflow"))?;
+        let denominator_unsigned = denominator as u128;
+        let round_up = twice_remainder > denominator_unsigned
+            || (twice_remainder == denominator_unsigned && quotient.rem_euclid(2) != 0);
+        let rounded = if round_up {
+            quotient
+                .checked_add(1)
+                .ok_or_else(|| format!("Note `{note_id}` Pitch Curve frame position overflow"))?
+        } else {
+            quotient
+        };
+        let frame_offset = u64::try_from(rounded)
+            .map_err(|_| format!("Note `{note_id}` Pitch Curve frame position is invalid"))?;
+        if planned
+            .last()
+            .is_some_and(|previous: &PlannedPitchCurvePoint| previous.frame_offset >= frame_offset)
+        {
+            return Err(format!(
+                "Note `{note_id}` Pitch Curve points collapse to the same frame after Gate conversion"
+            ));
+        }
+        let ratio = point.ratio.get();
+        let frequency_hz = base_frequency_hz * ratio;
+        if !frequency_hz.is_finite()
+            || frequency_hz <= 0.0
+            || frequency_hz >= f64::from(rate.get()) / 2.0
+        {
+            return Err(format!(
+                "Note `{note_id}` Pitch Curve frequency is outside (0, Nyquist)"
+            ));
+        }
+        planned.push(PlannedPitchCurvePoint {
+            at_gate_fraction: point.at_gate_fraction,
+            frame_offset,
+            ratio,
+        });
+    }
+    Ok(planned)
 }
 
 fn preflight(

@@ -145,6 +145,7 @@ advance H.3g.8b.2 Step 3 (not started), F-H3G8A-01 (Open), H.3g, H.3, or M5.1
 | MP6c | MIDI Export from Early CLI Project | M | Complete |
 | MP7a | Per-note Release Override | M | Complete |
 | MP7b | Per-note Attack Override | M | Complete |
+| MP7c.1 | Per-note Pitch Curve — Sine Integration | M | Complete |
 
 MP6a adds `functone project import-midi` on top of the existing
 `functone-seq::midi::import_smf` API. SMF Format 0/1 PPQ notes and Tempo Maps
@@ -192,6 +193,24 @@ continues to determine the `Gate + Release + 1` Voice extent. Timeline,
 Semantic Edit, MIDI loss diagnostics, and a runnable mixed-override example
 include the new field. Discover it with `functone examples show
 per-note-envelope`.
+
+MP7c.1 adds bounded rational Gate-relative `pitch_curve` points to authored
+Notes for Sine Voice graphs whose `frequency_hz` follows the resolved Note
+Field. Fractions map to expanded Gate Frames with ties-to-even rounding;
+colliding mapped points, invalid/Nyquist frequencies, and unsupported Voice
+sources are rejected. The existing Controlled Sine keeps phase continuous,
+linearly interpolates ratio between points, and holds the last ratio through
+Release. Notes without a curve retain the prior Sine path. Instance, Repeat,
+Swing, Transpose, Preflight, Timeline, and MIDI loss handling are integrated.
+The runnable [bend/vibrato example](../examples/authoring/sine_pitch_curve.json)
+is discoverable as `sine-pitch-curve`. Further source support is deferred:
+Oscillator integration should first establish how its waveform phase and
+frequency semantics fit this control contract. GM Instrument support needs
+representative source/cache compatibility tests and should be proposed as a
+separate stage; GM Percussion is not a frequency-bearing source for this
+curve design.
+See the [MP7c.1 completion record](MP7C1_COMPLETION.md) for implementation,
+example measurements, and regression verification.
 
 MP2 is estimated L overall; MP3 is estimated M overall. MP5 was not advanced
 before MP2–MP4. MP0 Release measurements on NixOS 26.11, Linux 6.18.64,

@@ -153,6 +153,9 @@ positive decimal-string `attack_frames` or `release_frames` can be changed with
 `set_note_attack_frames` or `set_note_release_frames`. Each field independently
 overrides its Renderer value for that authored Note. See the
 [per-note Envelope example](../examples/authoring/gm_percussion_per_note_envelope.json).
+For a NoteField-frequency Sine Voice, a bounded `pitch_curve` can map rational
+fractions of the expanded Gate to positive frequency ratios. Discover the
+complete bend/vibrato example with `functone examples show sine-pitch-curve`.
 
 Edit Request v1 supports Definition-scoped Note transpose, amplitude scaling,
 Pan, Rational beat shifting, Sequence clone and Instance detach. It validates

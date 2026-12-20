@@ -38,6 +38,16 @@ const MAX_EARLY_MIX_INPUTS: usize = 256;
 pub type EarlyNoteReleaseOverrides = BTreeMap<(SequenceId, NoteEventId), u64>;
 /// Early CLI Note Attack overrides keyed by their authored Sequence and Note.
 pub type EarlyNoteAttackOverrides = BTreeMap<(SequenceId, NoteEventId), u64>;
+/// A rational Gate-relative pitch multiplier authored on a Note.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EarlyPitchCurvePoint {
+    pub at_gate_fraction: Rational,
+    pub ratio: FiniteF64,
+}
+/// Early CLI Note pitch curves keyed by their authored Sequence and Note.
+pub type EarlyNotePitchCurves = BTreeMap<(SequenceId, NoteEventId), Vec<EarlyPitchCurvePoint>>;
+/// Maximum number of authored pitch-curve points on one Note.
+pub const MAX_EARLY_NOTE_PITCH_CURVE_POINTS: usize = 256;
 
 /// The Project fields retained by the early Graph-rendering reader.
 ///
@@ -956,6 +966,8 @@ pub struct EarlySequenceCompositionProject {
     pub note_release_frames: EarlyNoteReleaseOverrides,
     /// Optional per-note Attack overrides authored by the Early CLI reader.
     pub note_attack_frames: EarlyNoteAttackOverrides,
+    /// Optional Gate-relative pitch curves authored by the Early CLI reader.
+    pub note_pitch_curves: EarlyNotePitchCurves,
     /// Sample placements retained separately from pitch-bearing Note Events.
     pub sample_placements: BTreeMap<SequenceId, Vec<EarlySequenceSamplePlacement>>,
     /// Declared external Assets. File access and hash verification remain in
@@ -1375,6 +1387,7 @@ pub fn read_early_sequence_composition_project(
     let mut sample_placements = BTreeMap::new();
     let mut note_release_frames = EarlyNoteReleaseOverrides::new();
     let mut note_attack_frames = EarlyNoteAttackOverrides::new();
+    let mut note_pitch_curves = EarlyNotePitchCurves::new();
     for member in sequence_members {
         let id = parse_id::<SequenceId>(&member.key, "$.sequences key")?;
         let mut placements = Vec::new();
@@ -1385,7 +1398,12 @@ pub fn read_early_sequence_composition_project(
                 member.value,
                 &format!("$.sequences.{}", member.key),
                 &mut placements,
-                Some((&id, &mut note_release_frames, &mut note_attack_frames)),
+                Some((
+                    &id,
+                    &mut note_release_frames,
+                    &mut note_attack_frames,
+                    &mut note_pitch_curves,
+                )),
             )?,
         );
         sample_placements.insert(id, placements);
@@ -1654,6 +1672,7 @@ pub fn read_early_sequence_composition_project(
         sequences,
         note_release_frames,
         note_attack_frames,
+        note_pitch_curves,
         sample_placements,
         assets,
         tuning_id: tuning_member,
@@ -1829,6 +1848,7 @@ fn read_early_sequence(
         &SequenceId,
         &mut EarlyNoteReleaseOverrides,
         &mut EarlyNoteAttackOverrides,
+        &mut EarlyNotePitchCurves,
     )>,
 ) -> Result<SequenceDefinition, EarlyProjectReadError> {
     fields(
@@ -1931,6 +1951,7 @@ fn read_early_sequence(
                 "pan",
                 "release_frames",
                 "attack_frames",
+                "pitch_curve",
             ],
         )?;
         let id_text = string(
@@ -2008,7 +2029,7 @@ fn read_early_sequence(
                     "release_frames must be positive",
                 ));
             }
-            if let Some((sequence_id, overrides, _)) = note_frame_overrides.as_mut() {
+            if let Some((sequence_id, overrides, _, _)) = note_frame_overrides.as_mut() {
                 overrides.insert(((*sequence_id).clone(), id.clone()), release);
             } else {
                 return Err(EarlyProjectReadError::new(
@@ -2028,12 +2049,78 @@ fn read_early_sequence(
                     "attack_frames must be positive",
                 ));
             }
-            if let Some((sequence_id, _, overrides)) = note_frame_overrides.as_mut() {
+            if let Some((sequence_id, _, overrides, _)) = note_frame_overrides.as_mut() {
                 overrides.insert(((*sequence_id).clone(), id.clone()), attack);
             } else {
                 return Err(EarlyProjectReadError::new(
                     &attack_path,
                     "per-note attack_frames requires the Sequence Composition reader",
+                ));
+            }
+        }
+        if let Some(value) = optional(document, *note_id, "pitch_curve") {
+            let curve_path = format!("{note_path}.pitch_curve");
+            let authored_points = array(document, value, &curve_path)?;
+            if authored_points.is_empty()
+                || authored_points.len() > MAX_EARLY_NOTE_PITCH_CURVE_POINTS
+            {
+                return Err(EarlyProjectReadError::new(
+                    &curve_path,
+                    format!(
+                        "pitch_curve must contain between 1 and {MAX_EARLY_NOTE_PITCH_CURVE_POINTS} points"
+                    ),
+                ));
+            }
+            let mut points = Vec::with_capacity(authored_points.len());
+            for (point_index, point_id) in authored_points.iter().enumerate() {
+                let point_path = format!("{curve_path}[{point_index}]");
+                fields(
+                    document,
+                    *point_id,
+                    &point_path,
+                    &["at_gate_fraction", "ratio"],
+                )?;
+                let fraction = rational_string(
+                    document,
+                    required(document, *point_id, "at_gate_fraction", &point_path)?,
+                    &format!("{point_path}.at_gate_fraction"),
+                )?;
+                if fraction.numerator() < 0
+                    || fraction.cmp_checked(Rational::one()).is_gt()
+                    || (point_index == 0 && fraction != Rational::zero())
+                    || points
+                        .last()
+                        .is_some_and(|previous: &EarlyPitchCurvePoint| {
+                            previous.at_gate_fraction.cmp_checked(fraction).is_ge()
+                        })
+                {
+                    return Err(EarlyProjectReadError::new(
+                        &format!("{point_path}.at_gate_fraction"),
+                        "pitch_curve fractions must start at 0/1 and be strictly increasing within [0/1, 1/1]",
+                    ));
+                }
+                let ratio = f64_number(
+                    document,
+                    required(document, *point_id, "ratio", &point_path)?,
+                    &format!("{point_path}.ratio"),
+                )?;
+                if ratio.get() <= 0.0 {
+                    return Err(EarlyProjectReadError::new(
+                        &format!("{point_path}.ratio"),
+                        "pitch_curve ratio must be finite and positive",
+                    ));
+                }
+                points.push(EarlyPitchCurvePoint {
+                    at_gate_fraction: fraction,
+                    ratio,
+                });
+            }
+            if let Some((sequence_id, _, _, curves)) = note_frame_overrides.as_mut() {
+                curves.insert(((*sequence_id).clone(), id.clone()), points);
+            } else {
+                return Err(EarlyProjectReadError::new(
+                    &curve_path,
+                    "pitch_curve requires the Sequence Composition reader",
                 ));
             }
         }

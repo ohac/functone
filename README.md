@@ -87,6 +87,10 @@ Per-note Attack and Release overrides are supported when a Sequence Renderer
 has an explicit paired Voice Envelope; discover the runnable example with
 `functone examples show per-note-envelope` or read the
 [AI Authoring Guide](docs/AI_AUTHORING_GUIDE.md).
+Gate-relative Per-note Sine Pitch Curves are also available for Voice Graphs
+whose Sine frequency follows the Note Field; run
+`functone examples show sine-pitch-curve` for bend/vibrato, Release, Instance,
+Swing, and Transpose examples.
 
 ## Development (M5.1 policy)
 

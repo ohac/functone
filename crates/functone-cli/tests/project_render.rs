@@ -48,6 +48,8 @@ const GM_PERCUSSION_PER_NOTE_ENVELOPE_EXAMPLE: &str =
     include_str!("../../../examples/authoring/gm_percussion_per_note_envelope.json");
 const GM_EP_ENVELOPE_EXAMPLE: &str =
     include_str!("../../../examples/authoring/gm_electric_piano_envelope.json");
+const SINE_PITCH_CURVE_EXAMPLE: &str =
+    include_str!("../../../examples/authoring/sine_pitch_curve.json");
 const GM_PERCUSSION_ENVELOPE_CACHE_FIXTURE: &str =
     include_str!("fixtures/gm_percussion_envelope_cache_sharing.json");
 const MP4B_STEREO_DRUM_FIXTURE: &str =
@@ -3161,4 +3163,125 @@ fn sequence_reader_rejects_invalid_music_and_preserves_existing_output() {
         assert!(!String::from_utf8_lossy(&result.stderr).trim().is_empty());
         assert_eq!(retained, b"existing-output-must-survive");
     }
+}
+
+#[test]
+fn per_note_sine_pitch_curve_is_deterministic_ranged_and_strictly_validated() {
+    let (project, output) = paths();
+    fs::write(&project, SINE_PITCH_CURVE_EXAMPLE).unwrap();
+    let validation = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args(["project", "validate", project.to_str().unwrap(), "--json"])
+        .output()
+        .unwrap();
+    assert!(
+        validation.status.success(),
+        "{}",
+        String::from_utf8_lossy(&validation.stderr)
+    );
+    let timeline = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args([
+            "project",
+            "timeline",
+            project.to_str().unwrap(),
+            "--all",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        timeline.status.success(),
+        "{}",
+        String::from_utf8_lossy(&timeline.stderr)
+    );
+    let timeline = String::from_utf8(timeline.stdout).unwrap();
+    assert!(timeline.contains("\"note_id\":\"bent_c4\""));
+    assert!(timeline.contains("\"note_id\":\"independent_d4_bend\""));
+    // The half-beat note is swung to 2/3 beat (16,000 frames), overlapping
+    // the first curve note while keeping an independent curve of its own.
+    assert!(timeline.contains("\"effective_start_beat\":\"2/3\",\"duration_beats\":\"1/1\",\"gate_beats\":\"2/3\",\"start_frame\":16000"));
+    let first = run(&project, &output);
+    assert!(
+        first.status.success(),
+        "{}",
+        String::from_utf8_lossy(&first.stderr)
+    );
+    let whole = fs::read(&output).unwrap();
+    let (whole_audio, rate, format) = decode_wav(&whole).unwrap();
+    assert_eq!(rate, SampleRate::new(48_000).unwrap());
+    assert_eq!(format, PcmFormat::Pcm24);
+    assert_eq!(whole_audio.frame_count(), 288_000);
+
+    let second = run(&project, &output);
+    assert!(
+        second.status.success(),
+        "{}",
+        String::from_utf8_lossy(&second.stderr)
+    );
+    assert_eq!(fs::read(&output).unwrap(), whole);
+
+    let range = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args([
+            "project",
+            "render",
+            project.to_str().unwrap(),
+            "--graph",
+            "main",
+            "--output",
+            "audio",
+            "--range",
+            "6000f:24000f",
+            "-o",
+            output.with_extension("range.wav").to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        range.status.success(),
+        "{}",
+        String::from_utf8_lossy(&range.stderr)
+    );
+    let (ranged, _, _) =
+        decode_wav(&fs::read(output.with_extension("range.wav")).unwrap()).unwrap();
+    assert_eq!(ranged.frame_count(), 18_000);
+    assert_eq!(
+        ranged.channel(0).unwrap(),
+        &whole_audio.channel(0).unwrap()[6_000..24_000]
+    );
+
+    let altered_curve = SINE_PITCH_CURVE_EXAMPLE.replace("1.0594630943592953", "1.1");
+    assert_ne!(render_contents(&altered_curve), whole);
+
+    let invalids = [
+        SINE_PITCH_CURVE_EXAMPLE.replace(
+            "\"at_gate_fraction\": \"0/1\"",
+            "\"at_gate_fraction\": \"1/4\"",
+        ),
+        SINE_PITCH_CURVE_EXAMPLE.replace(
+            "\"at_gate_fraction\": \"1/3\"",
+            "\"at_gate_fraction\": \"2/3\"",
+        ),
+        SINE_PITCH_CURVE_EXAMPLE.replace("\"ratio\": 1.0", "\"ratio\": 0.0"),
+        SINE_PITCH_CURVE_EXAMPLE.replace(
+            "\"at_gate_fraction\": \"1/3\"",
+            "\"at_gate_fraction\": \"1/100000\"",
+        ),
+        SINE_PITCH_CURVE_EXAMPLE.replace(
+            "\"kind\": \"note_field\", \"field\": \"frequency_hz\"",
+            "\"kind\": \"literal\", \"value\": 440.0",
+        ),
+        SINE_PITCH_CURVE_EXAMPLE.replace(
+            "\"kind\": \"degree\", \"value\": \"60\"",
+            "\"kind\": \"gm_percussion\", \"value\": 36",
+        ),
+        SINE_PITCH_CURVE_EXAMPLE.replace("\"ratio\": 1.0594630943592953", "\"ratio\": 200.0"),
+    ];
+    for invalid in invalids {
+        let (result, retained) = run_invalid(&invalid);
+        assert!(!result.status.success(), "unexpected acceptance: {invalid}");
+        assert!(!String::from_utf8_lossy(&result.stderr).trim().is_empty());
+        assert_eq!(retained, b"existing-output-must-survive");
+    }
+    let _ = fs::remove_file(project);
+    let _ = fs::remove_file(&output);
+    let _ = fs::remove_file(output.with_extension("range.wav"));
 }

@@ -8,6 +8,7 @@ use std::{
 const FREQUENCY: &str = include_str!("../../../examples/ai1c_trials/frequency_of_blue.json");
 const TEMPO: &str = include_str!("../../../examples/early_cli/tempo_map_discovery_project.json");
 const SAMPLES: &str = include_str!("../../../examples/early_cli/tempo_map_one_shot_project.json");
+const SINE_PITCH_CURVE: &str = include_str!("../../../examples/authoring/sine_pitch_curve.json");
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 
 fn dir() -> PathBuf {
@@ -136,6 +137,53 @@ fn timeline_resource_excess_fails_without_expanding_unbounded_repeat() {
             .contains("timeline_unavailable")
     );
     assert!(!cwd.join("song.wav").exists());
+    let _ = fs::remove_dir_all(cwd);
+}
+
+#[test]
+fn timeline_reports_expanded_pitch_curve_frames_frequency_and_transpose() {
+    let cwd = dir();
+    fs::write(cwd.join("song.json"), SINE_PITCH_CURVE).unwrap();
+    let result = cli(
+        &cwd,
+        &["project", "timeline", "song.json", "--all", "--json"],
+    );
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let report = String::from_utf8(result.stdout).unwrap();
+    assert!(report.contains("\"pitch_curve\":[{\"at_gate_fraction\":\"0/1\",\"frame_offset\":0"));
+    assert!(report.contains("\"frame_offset\":8333"));
+    assert!(report.contains("\"frame_offset\":16667"));
+    assert!(report.contains("\"frame_offset\":25000"));
+    assert!(report.contains("\"frequency_hz\":415.304697579945"));
+    assert!(report.contains("\"repeat_index\":1"));
+    assert!(report.contains("\"parent_sequence_id\":\"arrangement\",\"instance_id\":\"phrase_b\""));
+    assert!(report.contains("\"frequency_hz\":391.995435981749"));
+
+    let tie_case = SINE_PITCH_CURVE
+        .replace("\"gate\": \"3/4\"", "\"gate\": \"1/1\"")
+        .replace(
+            "\"at_gate_fraction\": \"1/3\"",
+            "\"at_gate_fraction\": \"1/9600\"",
+        );
+    fs::write(cwd.join("tie.json"), tie_case).unwrap();
+    let tie = cli(
+        &cwd,
+        &["project", "timeline", "tie.json", "--all", "--json"],
+    );
+    assert!(
+        tie.status.success(),
+        "{}",
+        String::from_utf8_lossy(&tie.stderr)
+    );
+    assert!(
+        String::from_utf8(tie.stdout)
+            .unwrap()
+            .contains("\"frame_offset\":2")
+    );
     let _ = fs::remove_dir_all(cwd);
 }
 

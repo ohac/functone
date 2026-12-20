@@ -83,6 +83,20 @@ fn catalog() -> Vec<Example> {
             ),
         },
         Example {
+            id: "sine-pitch-curve",
+            name: "Per-note Sine Pitch Curve",
+            summary: "Gate-relative pitch bend and vibrato on a NoteField-frequency Sine Voice.",
+            features: &[
+                "sequence",
+                "pitch_curve",
+                "voice_envelope",
+                "swing",
+                "tempo_map",
+            ],
+            operations: &["sine"],
+            project: include_str!("../../../examples/authoring/sine_pitch_curve.json"),
+        },
+        Example {
             id: "effects",
             name: "Effects",
             summary: "Sequence composition with Project-level effects.",
@@ -199,7 +213,12 @@ mod tests {
         ids.sort_unstable();
         ids.dedup();
         assert_eq!(ids.len(), examples.len());
-        assert_eq!(examples.len(), 10);
+        assert_eq!(examples.len(), 11);
+        let pitch_curve = examples
+            .iter()
+            .find(|example| example.id == "sine-pitch-curve")
+            .expect("Sine Pitch Curve example is discoverable");
+        assert!(pitch_curve.features.contains(&"pitch_curve"));
         assert!(examples.iter().all(|example| !example.project.is_empty()));
     }
 }

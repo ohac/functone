@@ -21,14 +21,14 @@ pub(crate) mod json;
 pub mod reader {
     pub use crate::json::project_reader::{
         EarlyGraphProject, EarlyGraphSummary, EarlyInspectionSelection, EarlyNoteSourcePointer,
-        EarlyProjectInspectionReport, EarlyProjectReadError, EarlyProjectSummary,
-        EarlyReferenceKind, EarlySequenceCompositionProject, EarlySequenceCompositionRenderer,
-        EarlySequenceEnvelope, EarlySequenceProject, EarlySequenceSamplePlacement,
-        EarlySequenceSampleRenderer, MAX_EARLY_GRAPH_NODES, MAX_EARLY_SEQUENCE_DEFINITIONS,
-        MAX_EARLY_SEQUENCE_GRAPHS, MAX_EARLY_SEQUENCE_NOTES, MAX_EARLY_SEQUENCE_SAMPLES,
-        early_note_source_pointers, inspect_early_project, inspect_early_project_report,
-        read_early_graph_project, read_early_sequence_composition_project,
-        read_early_sequence_project,
+        EarlyPitchCurvePoint, EarlyProjectInspectionReport, EarlyProjectReadError,
+        EarlyProjectSummary, EarlyReferenceKind, EarlySequenceCompositionProject,
+        EarlySequenceCompositionRenderer, EarlySequenceEnvelope, EarlySequenceProject,
+        EarlySequenceSamplePlacement, EarlySequenceSampleRenderer, MAX_EARLY_GRAPH_NODES,
+        MAX_EARLY_SEQUENCE_DEFINITIONS, MAX_EARLY_SEQUENCE_GRAPHS, MAX_EARLY_SEQUENCE_NOTES,
+        MAX_EARLY_SEQUENCE_SAMPLES, early_note_source_pointers, inspect_early_project,
+        inspect_early_project_report, read_early_graph_project,
+        read_early_sequence_composition_project, read_early_sequence_project,
     };
     pub use crate::json::semantic_edit::{
         EarlyProjectEdit, EarlyProjectEditRequest, EarlyProjectEditResult, EarlyStemManifest,
