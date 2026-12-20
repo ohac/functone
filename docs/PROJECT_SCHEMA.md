@@ -49,6 +49,20 @@ strict positions, shared Formant count, Nyquist, DSP ranges, and the
 and `functone schema project` from the current CLI to inspect the generated
 shape.
 
+MP7c.4c adds an optional Sequence Note `formant_curve`. Each point has a
+rational `at_gate_fraction` in `[0,1]` and 1–32 Formant objects with the same
+`frequency_hz`, `bandwidth_hz`, and `amplitude` fields used by FormantSynth
+keyframes. The first fraction is zero; fractions increase strictly and must
+remain distinct after ties-to-even conversion against the expanded Note Gate
+in frames. All snapshots on one Note have the same Formant count. The Note
+curve replaces the Voice Graph's keyframes for its unique `formant_synth`
+source; without a Note curve, Voice-local keyframes are inherited. Validation
+checks that the Voice Graph has exactly one such source, validates the
+effective snapshots, and includes their Formant count in `formant_frames`.
+The final snapshot is held through Release. See
+[`formant_synth_note_formant_curves.json`](../examples/authoring/formant_synth_note_formant_curves.json)
+and the [MP7c.4c completion record](MP7C4C_COMPLETION.md).
+
 AI1b verification used `check-jsonschema` 0.40.0 as an independent Draft
 2020-12 validator. It checked all three schema documents against the
 metaschema, the eight public examples, the three `init` templates, the Afterglow

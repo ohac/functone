@@ -2118,3 +2118,25 @@ unrepresented DSP and requires the existing `--allow-lossy` opt-in.
 The [`formant-synth-pitch-curve-voice` example](../examples/authoring/formant_synth_pitch_curve_voice.json)
 combines a NoteField-bound F0 curve, Voice Envelope, and separate Formant
 keyframes.
+
+### MP7c.4c Per-note Gate-relative Formant Curve
+
+Sequence Notes may optionally contain `formant_curve`, an array of 1–256
+points with `at_gate_fraction` and `formants`. Fractions use the existing
+rational string representation, start at zero, increase strictly, and end at
+or before one. The renderer converts each fraction against the expanded Note
+Gate frames using ties-to-even; collisions after conversion are rejected.
+Each point reuses the `formant_synth` Formant fields and all points on a Note
+must have the same 1–32 Formants. Existing Formant interpolation is retained:
+center frequency is logarithmic, bandwidth and amplitude are linear. The last
+snapshot holds through Release.
+
+When a Note has this field, it replaces the Voice-local keyframes for the one
+`formant_synth` in its Voice Graph. A Voice Graph with zero or multiple
+`formant_synth` sources is rejected for that Note. Notes without the field
+inherit the Voice-local keys unchanged. Pitch Curve is independent and may
+coexist. The effective keyframes are checked during Validate/Preflight and
+used for the per-Note render; `formant_frames` accounts for the Voice extent
+times effective Formant count. MIDI Export reports the information loss.
+See [`formant_synth_note_formant_curves.json`](../examples/authoring/formant_synth_note_formant_curves.json)
+and [MP7c.4c completion](MP7C4C_COMPLETION.md).

@@ -28,8 +28,8 @@ use functone_project::{
         Swing, SwingSubdivision, TypedLiteral,
     },
     reader::{
-        EarlyPitchCurvePoint, EarlySequenceCompositionProject, EarlySequenceEnvelope,
-        read_early_sequence_composition_project,
+        EarlyFormantCurvePoint, EarlyPitchCurvePoint, EarlySequenceCompositionProject,
+        EarlySequenceEnvelope, read_early_sequence_composition_project,
     },
 };
 use functone_seq::{
@@ -413,6 +413,7 @@ struct ProjectScheduledNote {
     pan: Option<f64>,
     envelope: Option<EarlySequenceEnvelope>,
     pitch_curve: Option<Vec<PlannedPitchCurvePoint>>,
+    formant_curve: Option<Vec<PlannedFormantCurvePoint>>,
 }
 
 #[derive(Clone, Copy)]
@@ -423,10 +424,18 @@ struct PlannedPitchCurvePoint {
 }
 
 #[derive(Clone)]
+struct PlannedFormantCurvePoint {
+    at_gate_fraction: Rational,
+    frame_offset: u64,
+    formants: Vec<functone_project::model::FormantSynthFormant>,
+}
+
+#[derive(Clone)]
 struct ProjectNoteEnvelopeOverrides {
     attack_frames: Option<u64>,
     release_frames: Option<u64>,
     pitch_curve: Option<Vec<EarlyPitchCurvePoint>>,
+    formant_curve: Option<Vec<EarlyFormantCurvePoint>>,
 }
 
 #[derive(Clone)]
@@ -438,6 +447,7 @@ struct ExpandedProjectNote {
     attack_frames_override: Option<u64>,
     release_frames_override: Option<u64>,
     pitch_curve_override: Option<Vec<EarlyPitchCurvePoint>>,
+    formant_curve_override: Option<Vec<EarlyFormantCurvePoint>>,
 }
 
 #[derive(Clone)]
@@ -524,6 +534,7 @@ pub(crate) fn prepare_midi_export(
                     attack_frames: item.attack_frames_override,
                     release_frames: item.release_frames_override,
                     pitch_curve: item.pitch_curve_override.clone(),
+                    formant_curve: item.formant_curve_override.clone(),
                 })
                 .collect::<Vec<_>>(),
             renderer.envelope,
@@ -593,6 +604,12 @@ pub(crate) fn prepare_midi_export(
             if item.pitch_curve_override.is_some() {
                 losses.push(format!(
                     "renderer `{renderer_id}` Note `{}` Pitch Curve is not represented in MIDI",
+                    item.note.id
+                ));
+            }
+            if item.formant_curve_override.is_some() {
+                losses.push(format!(
+                    "renderer `{renderer_id}` Note `{}` Formant Curve is not represented in MIDI",
                     item.note.id
                 ));
             }
@@ -1073,6 +1090,7 @@ fn validate_project_selection_and_samples(
                     attack_frames: item.attack_frames_override,
                     release_frames: item.release_frames_override,
                     pitch_curve: item.pitch_curve_override.clone(),
+                    formant_curve: item.formant_curve_override.clone(),
                 })
                 .collect::<Vec<_>>(),
             renderer.envelope,
@@ -1164,7 +1182,7 @@ fn validate_project_selection_and_samples(
                     limits.harmonic_stack_partial_frames
                 ));
             }
-            let formant_work = voice_formant_work(voice_graph, voice_frames)?;
+            let formant_work = voice_formant_work(voice_graph, voice_frames, plan)?;
             total_formant_frames = total_formant_frames
                 .checked_add(formant_work)
                 .ok_or("FormantSynth work estimate overflow")?;
@@ -1444,6 +1462,7 @@ fn render_project_outputs(
                     attack_frames: item.attack_frames_override,
                     release_frames: item.release_frames_override,
                     pitch_curve: item.pitch_curve_override.clone(),
+                    formant_curve: item.formant_curve_override.clone(),
                 })
                 .collect::<Vec<_>>(),
             renderer.envelope,
@@ -2086,6 +2105,10 @@ fn expand_sequence(
                     .note_pitch_curves
                     .get(&(id.clone(), note.id.clone()))
                     .cloned(),
+                formant_curve_override: project
+                    .note_formant_curves
+                    .get(&(id.clone(), note.id.clone()))
+                    .cloned(),
             });
         }
         for instance in &seq.instances {
@@ -2322,6 +2345,7 @@ pub(crate) fn timeline_report(
                     attack_frames: item.attack_frames_override,
                     release_frames: item.release_frames_override,
                     pitch_curve: item.pitch_curve_override.clone(),
+                    formant_curve: item.formant_curve_override.clone(),
                 })
                 .collect::<Vec<_>>(),
             renderer.envelope,
@@ -2430,11 +2454,25 @@ pub(crate) fn timeline_report(
                             .join(",")
                     )
                 });
+                let formant_curve = plan.formant_curve.as_ref().map_or("null".to_owned(), |points| {
+                    format!(
+                        "[{}]",
+                        points.iter().map(|point| format!(
+                            "{{\"at_gate_fraction\":{},\"frame_offset\":{},\"formants\":[{}]}}",
+                            crate::main_json_string(&rational_text(point.at_gate_fraction)),
+                            point.frame_offset,
+                            point.formants.iter().map(|formant| format!(
+                                "{{\"frequency_hz\":{:.12},\"bandwidth_hz\":{:.12},\"amplitude\":{:.12}}}",
+                                formant.frequency_hz.get(), formant.bandwidth_hz.get(), formant.amplitude.get()
+                            )).collect::<Vec<_>>().join(",")
+                        )).collect::<Vec<_>>().join(",")
+                    )
+                });
                 occurrence_reports.push((start_frame, format!(
-                    "{{\"renderer_id\":{},\"source\":{{\"sequence_id\":{},\"note_id\":{},\"json_pointer\":{}}},\"instance_path\":[{}],\"time\":{{\"authored_relative_start_beat\":{},\"effective_start_beat\":{},\"duration_beats\":{},\"gate_beats\":{},\"start_frame\":{},\"end_frame\":{},\"gate_end_frame\":{},\"duration_frames\":{}}},\"effective\":{{\"pitch_kind\":{},\"pitch\":{},\"amplitude\":{:.12},\"pan\":{},\"attack_frames\":{},\"release_frames\":{},\"pitch_curve\":{}}}}}",
+                    "{{\"renderer_id\":{},\"source\":{{\"sequence_id\":{},\"note_id\":{},\"json_pointer\":{}}},\"instance_path\":[{}],\"time\":{{\"authored_relative_start_beat\":{},\"effective_start_beat\":{},\"duration_beats\":{},\"gate_beats\":{},\"start_frame\":{},\"end_frame\":{},\"gate_end_frame\":{},\"duration_frames\":{}}},\"effective\":{{\"pitch_kind\":{},\"pitch\":{},\"amplitude\":{:.12},\"pan\":{},\"attack_frames\":{},\"release_frames\":{},\"pitch_curve\":{},\"formant_curve\":{}}}}}",
                     crate::main_json_string(renderer_id.as_str()), crate::main_json_string(item.source_sequence.as_str()), crate::main_json_string(&note_id), source_pointer, path,
                     crate::main_json_string(&rational_text(item.authored_start)), crate::main_json_string(&rational_text(item.note.start)), crate::main_json_string(&rational_text(item.note.duration)), crate::main_json_string(&rational_text(item.note.gate)), start_frame, end_frame, plan.gate_end_frame.get(), end_frame.saturating_sub(start_frame),
-                    crate::main_json_string(pitch_kind), pitch_value, plan.amplitude, plan.pan.map_or("null".to_owned(), |value| format!("{value:.12}")), attack_frames, release_frames, pitch_curve
+                    crate::main_json_string(pitch_kind), pitch_value, plan.amplitude, plan.pan.map_or("null".to_owned(), |value| format!("{value:.12}")), attack_frames, release_frames, pitch_curve, formant_curve
                 )));
             }
         }
@@ -3515,6 +3553,18 @@ fn render_voice_graph(
     if plan.pitch_curve.is_some() {
         validate_pitch_curve_voice_graph(definition, arguments, &values, plan)?;
     }
+    if plan.formant_curve.is_some()
+        && definition
+            .nodes
+            .values()
+            .filter(|definition| {
+                matches!(definition, NodeDefinition::Primitive(node) if node.operation.as_str() == "formant_synth")
+            })
+            .count()
+            != 1
+    {
+        return Err("Formant Curve requires exactly one formant_synth Voice Node".into());
+    }
     let mut lowered = Vec::with_capacity(definition.nodes.len());
     for (index, (project_id, node)) in definition.nodes.iter().enumerate() {
         let NodeDefinition::Primitive(node) = node else {
@@ -4044,31 +4094,51 @@ fn render_voice_graph(
                         "FormantSynth Node `{project_id}` renders {frames} frames; this Voice requires {voice_frames}"
                     ));
                 }
-                let keyframes = match voice_value(node, "keyframes", &values, plan)? {
-                    Some(TypedLiteral::Array(values)) => values
+                let keyframes = if let Some(curve) = &plan.formant_curve {
+                    curve
                         .iter()
-                        .map(|value| match value {
-                            TypedLiteral::Builtin(BuiltinValue::FormantSynthKeyframe(k)) => {
-                                Ok(FormantKeyframe {
-                                    at_frame: k.at_frame,
-                                    formants: k
-                                        .formants
-                                        .iter()
-                                        .map(|f| Formant {
-                                            frequency_hz: f.frequency_hz.get(),
-                                            bandwidth_hz: f.bandwidth_hz.get(),
-                                            amplitude: f.amplitude.get(),
-                                        })
-                                        .collect(),
+                        .map(|point| FormantKeyframe {
+                            at_frame: point.frame_offset,
+                            formants: point
+                                .formants
+                                .iter()
+                                .map(|formant| Formant {
+                                    frequency_hz: formant.frequency_hz.get(),
+                                    bandwidth_hz: formant.bandwidth_hz.get(),
+                                    amplitude: formant.amplitude.get(),
                                 })
-                            }
-                            _ => Err("FormantSynth keyframes must be typed literals".to_owned()),
+                                .collect(),
                         })
-                        .collect::<Result<Vec<_>, _>>()?,
-                    _ => {
-                        return Err(format!(
-                            "FormantSynth Node `{project_id}` requires keyframes"
-                        ));
+                        .collect()
+                } else {
+                    match voice_value(node, "keyframes", &values, plan)? {
+                        Some(TypedLiteral::Array(values)) => values
+                            .iter()
+                            .map(|value| match value {
+                                TypedLiteral::Builtin(BuiltinValue::FormantSynthKeyframe(k)) => {
+                                    Ok(FormantKeyframe {
+                                        at_frame: k.at_frame,
+                                        formants: k
+                                            .formants
+                                            .iter()
+                                            .map(|f| Formant {
+                                                frequency_hz: f.frequency_hz.get(),
+                                                bandwidth_hz: f.bandwidth_hz.get(),
+                                                amplitude: f.amplitude.get(),
+                                            })
+                                            .collect(),
+                                    })
+                                }
+                                _ => {
+                                    Err("FormantSynth keyframes must be typed literals".to_owned())
+                                }
+                            })
+                            .collect::<Result<Vec<_>, _>>()?,
+                        _ => {
+                            return Err(format!(
+                                "FormantSynth Node `{project_id}` requires keyframes"
+                            ));
+                        }
                     }
                 };
                 let spec = FormantSynthSpec {
@@ -4811,8 +4881,28 @@ fn formant_spec_for_source_preset(
     Ok(spec)
 }
 
-fn voice_formant_work(graph: &GraphDefinition, voice_frames: u64) -> Result<u64, String> {
+fn voice_formant_work(
+    graph: &GraphDefinition,
+    voice_frames: u64,
+    plan: &ProjectScheduledNote,
+) -> Result<u64, String> {
     let mut total = 0_u64;
+    let formant_nodes = graph
+        .nodes
+        .iter()
+        .filter_map(|(id, definition)| match definition {
+            NodeDefinition::Primitive(node) if node.operation.as_str() == "formant_synth" => {
+                Some(id)
+            }
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    if plan.formant_curve.is_some() && formant_nodes.len() != 1 {
+        return Err(format!(
+            "Note Formant Curve requires exactly one formant_synth Voice Node; found {}",
+            formant_nodes.len()
+        ));
+    }
     for definition in graph.nodes.values() {
         let NodeDefinition::Primitive(node) = definition else {
             continue;
@@ -4820,9 +4910,13 @@ fn voice_formant_work(graph: &GraphDefinition, voice_frames: u64) -> Result<u64,
         if node.operation.as_str() != "formant_synth" {
             continue;
         }
-        let count = match node.parameters.get("keyframes") {
-            Some(StaticBinding::Literal(LiteralValue::Typed(TypedLiteral::Array(keyframes)))) => {
-                match keyframes.first() {
+        let count = if let Some(curve) = &plan.formant_curve {
+            curve.first().map_or(0, |point| point.formants.len()) as u64
+        } else {
+            match node.parameters.get("keyframes") {
+                Some(StaticBinding::Literal(LiteralValue::Typed(TypedLiteral::Array(
+                    keyframes,
+                )))) => match keyframes.first() {
                     Some(TypedLiteral::Builtin(BuiltinValue::FormantSynthKeyframe(keyframe))) => {
                         keyframe.formants.len() as u64
                     }
@@ -4831,9 +4925,9 @@ fn voice_formant_work(graph: &GraphDefinition, voice_frames: u64) -> Result<u64,
                             "FormantSynth requires a non-empty typed keyframes literal".into()
                         );
                     }
-                }
+                },
+                _ => return Err("FormantSynth requires a typed keyframes literal".into()),
             }
-            _ => return Err("FormantSynth requires a typed keyframes literal".into()),
         };
         let work = voice_frames
             .checked_mul(count)
@@ -5023,7 +5117,7 @@ fn plan_project_sequence(
     rate: SampleRate,
 ) -> Result<Vec<ProjectScheduledNote>, String> {
     if authored.len() != envelope_overrides.len() {
-        return Err("Note Envelope override plan length does not match authored Notes".into());
+        return Err("Note override plan length does not match authored Notes".into());
     }
     if !amplitude_scale.is_finite() {
         return Err("Sequence Renderer amplitude_scale must be finite".into());
@@ -5101,6 +5195,15 @@ fn plan_project_sequence(
                     plan_pitch_curve(points, gate_frames, base_frequency, rate, note.id.as_str())
                 })
                 .transpose()?;
+            let formant_curve = overrides
+                .formant_curve
+                .as_deref()
+                .map(|points| {
+                    let gate_frames = u64::try_from(gate_frames)
+                        .map_err(|_| format!("Note `{}` Gate frame count is invalid", note.id))?;
+                    plan_formant_curve(points, gate_frames, note.id.as_str())
+                })
+                .transpose()?;
             let envelope = match renderer_envelope {
                 Some(default) => Some(EarlySequenceEnvelope {
                     attack_frames: overrides.attack_frames.unwrap_or(default.attack_frames),
@@ -5135,9 +5238,58 @@ fn plan_project_sequence(
                 pan: note.pan.map(|value| value.get()),
                 envelope,
                 pitch_curve,
+                formant_curve,
             })
         })
         .collect()
+}
+
+fn plan_formant_curve(
+    authored: &[EarlyFormantCurvePoint],
+    gate_frames: u64,
+    note_id: &str,
+) -> Result<Vec<PlannedFormantCurvePoint>, String> {
+    let mut planned = Vec::with_capacity(authored.len());
+    for point in authored {
+        let numerator = i128::from(gate_frames)
+            .checked_mul(i128::from(point.at_gate_fraction.numerator()))
+            .ok_or_else(|| format!("Note `{note_id}` Formant Curve frame position overflow"))?;
+        let denominator = i128::from(point.at_gate_fraction.denominator());
+        let quotient = numerator / denominator;
+        let remainder = numerator % denominator;
+        let twice_remainder = remainder
+            .unsigned_abs()
+            .checked_mul(2)
+            .ok_or_else(|| format!("Note `{note_id}` Formant Curve rounding overflow"))?;
+        let denominator_unsigned = denominator as u128;
+        let round_up = twice_remainder > denominator_unsigned
+            || (twice_remainder == denominator_unsigned && quotient.rem_euclid(2) != 0);
+        let rounded = if round_up {
+            quotient
+                .checked_add(1)
+                .ok_or_else(|| format!("Note `{note_id}` Formant Curve frame position overflow"))?
+        } else {
+            quotient
+        };
+        let frame_offset = u64::try_from(rounded)
+            .map_err(|_| format!("Note `{note_id}` Formant Curve frame position is invalid"))?;
+        if planned
+            .last()
+            .is_some_and(|previous: &PlannedFormantCurvePoint| {
+                previous.frame_offset >= frame_offset
+            })
+        {
+            return Err(format!(
+                "Note `{note_id}` Formant Curve points collapse to the same frame after Gate conversion"
+            ));
+        }
+        planned.push(PlannedFormantCurvePoint {
+            at_gate_fraction: point.at_gate_fraction,
+            frame_offset,
+            formants: point.formants.clone(),
+        });
+    }
+    Ok(planned)
 }
 
 fn plan_pitch_curve(

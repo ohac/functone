@@ -447,12 +447,35 @@ cannot carry this synthesis and reports it through the existing loss diagnostic.
 
 See the runnable [`configurable-formant-synth` example](../examples/authoring/configurable_formant_synth.json),
 available with `functone examples show configurable-formant-synth`. It shows
-three authored Formants and two transitions. MP7c.4c will assess whether
-Gate-relative per-Note formant transition authoring is useful; this example
-uses Voice-local frame keyframes.
+three authored Formants and two transitions in Voice-local frame keyframes.
 For NoteField-bound F0 with an independent Note Pitch Curve and Gate/Release,
 see [`formant_synth_pitch_curve_voice.json`](../examples/authoring/formant_synth_pitch_curve_voice.json)
 (`functone examples show formant-synth-pitch-curve-voice`).
+
+### Per-note Gate-relative Formant transitions
+
+Add an optional `formant_curve` array to a Sequence Note to replace the
+Voice-local keyframes for that Note. Each point contains an `at_gate_fraction`
+rational and a `formants` array using the same fields as `formant_synth`
+keyframes. Fractions start at `0/1`, increase strictly through at most `1/1`,
+and use ties-to-even frame conversion against that expanded Note's Gate.
+Distinct fractions that round to one frame are rejected. Every point on one
+Note must have the same nonzero Formant count; different Notes may use
+different counts. Formant frequencies use the existing logarithmic
+interpolation; bandwidth and amplitude use linear interpolation. The final
+snapshot is held through the Note Release. Pitch Curve may be used at the same
+time because it controls glottal F0 independently of the Formants.
+
+The Voice Graph must contain exactly one `formant_synth` source when any Note
+uses `formant_curve`; otherwise the override target would be missing or
+ambiguous. Notes without the field continue to use the Voice-local
+`keyframes`. The effective Formant count and Voice extent contribute to
+`formant_frames`; changing a Note to more Formants can increase preflight
+work. MIDI cannot represent this curve and reports the existing strict loss
+diagnostic. Try the runnable
+[`formant-synth-note-formant-curves` example](../examples/authoring/formant_synth_note_formant_curves.json),
+which uses one Voice Graph for several vowel-like Notes, includes a separate
+Pitch Curve, and leaves one Note on the Voice-local default.
 
 ## Further references
 

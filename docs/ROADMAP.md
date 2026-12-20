@@ -151,7 +151,7 @@ advance H.3g.8b.2 Step 3 (not started), F-H3G8A-01 (Open), H.3g, H.3, or M5.1
 | MP7c.3a | GM Instrument Pitch Curve — Synth Bass 1 | M | Complete |
 | MP7c.4a | Formant Vowel Pitch Curve Integration | M | Complete |
 | MP7c.4b | Configurable FormantSynth | M | Complete |
-| MP7c.4c | Vowel Preset Transitions | M | Not started |
+| MP7c.4c | Per-note Gate-relative Formant Curve | M | Complete |
 
 MP6a adds `functone project import-midi` on top of the existing
 `functone-seq::midi::import_smf` API. SMF Format 0/1 PPQ notes and Tempo Maps
@@ -257,9 +257,13 @@ frequency control uses the original FormantSynth path. The external curve is
 not combined with an enabled Vibrato LFO. Other Source Presets remain
 unsupported. The sequential five-vowel example is discoverable as
 `formant-vowel-pitch-curves`. MP7c.4b exposes direct configurable FormantSynth
-Graph and Voice sources with bounded typed keyframes. MP7c.4c remains a
-separate candidate to determine whether Gate-relative per-Note formant
-transitions are needed beyond Voice-local frame keyframes.
+Graph and Voice sources with bounded typed keyframes. MP7c.4c adds optional
+Gate-relative `formant_curve` snapshots per Note, replacing Voice-local
+keyframes for exactly one `formant_synth` source while preserving default
+inheritance for Notes without the field. The runnable
+`formant-synth-note-formant-curves` example demonstrates several vowel-like
+Notes in one Voice Graph and independent Pitch Curve use. See the
+[MP7c.4c completion record](MP7C4C_COMPLETION.md).
 See the [MP7c.4a completion record](MP7C4A_COMPLETION.md) for its example
 measurements, repeated-render Hash, and verification results. MP7c.4b is
 documented in the [Configurable FormantSynth completion record](MP7C4B_COMPLETION.md).

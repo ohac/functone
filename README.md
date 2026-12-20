@@ -105,8 +105,10 @@ To author resonator values and frame-positioned vowel-like transitions
 directly, use `functone examples show configurable-formant-synth`.
 The `formant-synth-pitch-curve-voice` example shows that formant transitions
 and a Note Pitch Curve can be authored independently.
-To author resonator values and frame-positioned vowel-like transitions
-directly, use `functone examples show configurable-formant-synth`.
+Per-note Gate-relative `formant_curve` snapshots can override the Voice-local
+FormantSynth keyframes independently for each Note; see
+`functone examples show formant-synth-note-formant-curves` for a single voice
+graph singing several vowel-like phrases.
 
 ## Development (M5.1 policy)
 

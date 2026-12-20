@@ -58,6 +58,8 @@ const GM_SYNTH_BASS_PITCH_CURVE_EXAMPLE: &str =
     include_str!("../../../examples/authoring/gm_synth_bass_pitch_curve.json");
 const FORMANT_VOWEL_PITCH_CURVES_EXAMPLE: &str =
     include_str!("../../../examples/authoring/formant_vowel_pitch_curves.json");
+const FORMANT_SYNTH_NOTE_FORMANT_CURVES_EXAMPLE: &str =
+    include_str!("../../../examples/authoring/formant_synth_note_formant_curves.json");
 const PITCH_CURVE_MIXED_FREQUENCY_SOURCES: &str =
     include_str!("fixtures/pitch_curve_mixed_sine_oscillator.json");
 const GM_PERCUSSION_ENVELOPE_CACHE_FIXTURE: &str =
@@ -3829,4 +3831,207 @@ fn five_formant_vowel_pitch_curves_render_deterministically_and_reject_other_pre
     let _ = fs::remove_file(project);
     let _ = fs::remove_file(output);
     let _ = fs::remove_file(range_path);
+}
+
+#[test]
+fn per_note_formant_curves_override_voice_keyframes_validate_and_render_exactly() {
+    let (project, output) = paths();
+    fs::write(&project, FORMANT_SYNTH_NOTE_FORMANT_CURVES_EXAMPLE).unwrap();
+    let validation = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args(["project", "validate", project.to_str().unwrap(), "--json"])
+        .output()
+        .unwrap();
+    assert!(
+        validation.status.success(),
+        "{}",
+        String::from_utf8_lossy(&validation.stderr)
+    );
+    let report = String::from_utf8(validation.stdout).unwrap();
+    assert!(report.contains("\"valid\":true"));
+    assert!(report.contains("\"expanded_notes\":6"));
+    assert!(report.contains("\"formant_frames\":463218"));
+
+    let timeline = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args([
+            "project",
+            "timeline",
+            project.to_str().unwrap(),
+            "--all",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(timeline.status.success());
+    let timeline = String::from_utf8(timeline.stdout).unwrap();
+    assert!(
+        timeline.contains("\"formant_curve\":[{\"at_gate_fraction\":\"0/1\",\"frame_offset\":0")
+    );
+    assert!(
+        timeline
+            .contains("\"frame_offset\":21000,\"formants\":[{\"frequency_hz\":270.000000000000")
+    );
+    assert!(timeline.contains("\"frame_offset\":18000"));
+    assert!(timeline.contains("\"formant_curve\":null"));
+    assert!(timeline.contains("\"instance_id\":\"transposed_swing\""));
+    let tie_case = FORMANT_SYNTH_NOTE_FORMANT_CURVES_EXAMPLE.replacen(
+        "\"at_gate_fraction\": \"1/1\", \"formants\": [",
+        "\"at_gate_fraction\": \"3/42000\", \"formants\": [",
+        1,
+    );
+    fs::write(project.with_extension("tie.json"), &tie_case).unwrap();
+    let tie = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args([
+            "project",
+            "timeline",
+            project.with_extension("tie.json").to_str().unwrap(),
+            "--all",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        tie.status.success(),
+        "{}",
+        String::from_utf8_lossy(&tie.stderr)
+    );
+    assert!(
+        String::from_utf8_lossy(&tie.stdout)
+            .contains("\"at_gate_fraction\":\"1/14000\",\"frame_offset\":2")
+    );
+
+    let first = run(&project, &output);
+    assert!(
+        first.status.success(),
+        "{}",
+        String::from_utf8_lossy(&first.stderr)
+    );
+    let wav = fs::read(&output).unwrap();
+    let (whole, rate, format) = decode_wav(&wav).unwrap();
+    assert_eq!(rate, SampleRate::new(48_000).unwrap());
+    assert_eq!(format, PcmFormat::Pcm24);
+    assert_eq!(whole.frame_count(), 162_000);
+    assert!(
+        whole
+            .channel(0)
+            .unwrap()
+            .iter()
+            .any(|sample| *sample != Sample::SILENCE)
+    );
+    let repeated = run(&project, &output);
+    assert!(repeated.status.success());
+    assert_eq!(fs::read(&output).unwrap(), wav);
+
+    let range_path = output.with_extension("formant-curve-range.wav");
+    let range = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args([
+            "project",
+            "render",
+            project.to_str().unwrap(),
+            "--range",
+            "12000f:60000f",
+            "-o",
+            range_path.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        range.status.success(),
+        "{}",
+        String::from_utf8_lossy(&range.stderr)
+    );
+    let (ranged, _, _) = decode_wav(&fs::read(&range_path).unwrap()).unwrap();
+    assert_eq!(
+        ranged.channel(0).unwrap(),
+        &whole.channel(0).unwrap()[12_000..60_000]
+    );
+
+    let first_two = "{ \"frequency_hz\": 2290.0, \"bandwidth_hz\": 110.0, \"amplitude\": 0.55 },\n              { \"frequency_hz\": 3010.0, \"bandwidth_hz\": 180.0, \"amplitude\": 0.22 }";
+    let (before, after) = FORMANT_SYNTH_NOTE_FORMANT_CURVES_EXAMPLE
+        .rsplit_once(first_two)
+        .expect("second vowel curve contains its 3-Formant snapshot");
+    let fewer_formants = format!(
+        "{before}{{ \"frequency_hz\": 2290.0, \"bandwidth_hz\": 110.0, \"amplitude\": 0.55 }}{after}"
+    )
+    .replace(
+        "{ \"frequency_hz\": 980.0, \"bandwidth_hz\": 100.0, \"amplitude\": 0.52 },\n              { \"frequency_hz\": 2500.0, \"bandwidth_hz\": 160.0, \"amplitude\": 0.24 }",
+        "{ \"frequency_hz\": 980.0, \"bandwidth_hz\": 100.0, \"amplitude\": 0.52 }",
+    );
+    let fewer_path = project.with_extension("fewer-formants.json");
+    fs::write(&fewer_path, fewer_formants).unwrap();
+    let fewer_validation = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args([
+            "project",
+            "validate",
+            fewer_path.to_str().unwrap(),
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        fewer_validation.status.success(),
+        "{}",
+        String::from_utf8_lossy(&fewer_validation.stderr)
+    );
+    let fewer_report = String::from_utf8_lossy(&fewer_validation.stdout);
+    assert!(fewer_report.contains("\"formant_frames\":415416"));
+    let fewer_output = output.with_extension("fewer-formants.wav");
+    let fewer_render = run(&fewer_path, &fewer_output);
+    assert!(
+        fewer_render.status.success(),
+        "{}",
+        String::from_utf8_lossy(&fewer_render.stderr)
+    );
+    let fewer_wav = fs::read(&fewer_output).unwrap();
+    assert_eq!(
+        decode_wav(&fewer_wav).unwrap().0.frame_count(),
+        whole.frame_count()
+    );
+
+    let collision = FORMANT_SYNTH_NOTE_FORMANT_CURVES_EXAMPLE.replacen(
+        "\"at_gate_fraction\": \"1/1\", \"formants\": [",
+        "\"at_gate_fraction\": \"1/100000\", \"formants\": [",
+        1,
+    );
+    let (invalid, retained) = run_invalid(&collision);
+    assert!(!invalid.status.success());
+    assert!(
+        String::from_utf8_lossy(&invalid.stderr)
+            .contains("Formant Curve points collapse to the same frame")
+    );
+    assert_eq!(retained, b"existing-output-must-survive");
+
+    let wrong_count = FORMANT_SYNTH_NOTE_FORMANT_CURVES_EXAMPLE.replacen(
+        "{ \"frequency_hz\": 3010.0, \"bandwidth_hz\": 180.0, \"amplitude\": 0.22 }",
+        "{ \"frequency_hz\": 3010.0, \"bandwidth_hz\": 180.0, \"amplitude\": 0.22 }, { \"frequency_hz\": 3500.0, \"bandwidth_hz\": 200.0, \"amplitude\": 0.1 }",
+        1,
+    );
+    let (invalid, retained) = run_invalid(&wrong_count);
+    assert!(!invalid.status.success());
+    assert!(
+        String::from_utf8_lossy(&invalid.stderr)
+            .contains("all formant_curve points must contain the same number of Formants")
+    );
+    assert_eq!(retained, b"existing-output-must-survive");
+
+    let no_target = SINE_PITCH_CURVE_EXAMPLE.replace(
+        "\"amplitude\": 0.22,",
+        "\"amplitude\": 0.22, \"formant_curve\": [{\"at_gate_fraction\":\"0/1\",\"formants\":[{\"frequency_hz\":700.0,\"bandwidth_hz\":90.0,\"amplitude\":0.8}]}],",
+    );
+    let (invalid, retained) = run_invalid(&no_target);
+    assert!(!invalid.status.success());
+    assert!(
+        String::from_utf8_lossy(&invalid.stderr)
+            .contains("Formant Curve requires exactly one formant_synth Voice Node")
+    );
+    assert_eq!(retained, b"existing-output-must-survive");
+    for path in [
+        project.clone(),
+        output,
+        range_path,
+        project.with_extension("tie.json"),
+        fewer_path,
+        fewer_output,
+    ] {
+        let _ = fs::remove_file(path);
+    }
 }

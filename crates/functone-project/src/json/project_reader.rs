@@ -50,8 +50,18 @@ pub struct EarlyPitchCurvePoint {
 }
 /// Early CLI Note pitch curves keyed by their authored Sequence and Note.
 pub type EarlyNotePitchCurves = BTreeMap<(SequenceId, NoteEventId), Vec<EarlyPitchCurvePoint>>;
+/// A rational Gate-relative Formant snapshot authored on a Note.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EarlyFormantCurvePoint {
+    pub at_gate_fraction: Rational,
+    pub formants: Vec<FormantSynthFormant>,
+}
+/// Early CLI Note Formant curves keyed by their authored Sequence and Note.
+pub type EarlyNoteFormantCurves = BTreeMap<(SequenceId, NoteEventId), Vec<EarlyFormantCurvePoint>>;
 /// Maximum number of authored pitch-curve points on one Note.
 pub const MAX_EARLY_NOTE_PITCH_CURVE_POINTS: usize = 256;
+/// Maximum number of authored Formant Curve points on one Note.
+pub const MAX_EARLY_NOTE_FORMANT_CURVE_POINTS: usize = 256;
 
 /// The Project fields retained by the early Graph-rendering reader.
 ///
@@ -972,6 +982,8 @@ pub struct EarlySequenceCompositionProject {
     pub note_attack_frames: EarlyNoteAttackOverrides,
     /// Optional Gate-relative pitch curves authored by the Early CLI reader.
     pub note_pitch_curves: EarlyNotePitchCurves,
+    /// Optional Gate-relative Formant curves authored on Notes.
+    pub note_formant_curves: EarlyNoteFormantCurves,
     /// Sample placements retained separately from pitch-bearing Note Events.
     pub sample_placements: BTreeMap<SequenceId, Vec<EarlySequenceSamplePlacement>>,
     /// Declared external Assets. File access and hash verification remain in
@@ -1392,6 +1404,7 @@ pub fn read_early_sequence_composition_project(
     let mut note_release_frames = EarlyNoteReleaseOverrides::new();
     let mut note_attack_frames = EarlyNoteAttackOverrides::new();
     let mut note_pitch_curves = EarlyNotePitchCurves::new();
+    let mut note_formant_curves = EarlyNoteFormantCurves::new();
     for member in sequence_members {
         let id = parse_id::<SequenceId>(&member.key, "$.sequences key")?;
         let mut placements = Vec::new();
@@ -1407,6 +1420,7 @@ pub fn read_early_sequence_composition_project(
                     &mut note_release_frames,
                     &mut note_attack_frames,
                     &mut note_pitch_curves,
+                    &mut note_formant_curves,
                 )),
             )?,
         );
@@ -1677,6 +1691,7 @@ pub fn read_early_sequence_composition_project(
         note_release_frames,
         note_attack_frames,
         note_pitch_curves,
+        note_formant_curves,
         sample_placements,
         assets,
         tuning_id: tuning_member,
@@ -1853,6 +1868,7 @@ fn read_early_sequence(
         &mut EarlyNoteReleaseOverrides,
         &mut EarlyNoteAttackOverrides,
         &mut EarlyNotePitchCurves,
+        &mut EarlyNoteFormantCurves,
     )>,
 ) -> Result<SequenceDefinition, EarlyProjectReadError> {
     fields(
@@ -1956,6 +1972,7 @@ fn read_early_sequence(
                 "release_frames",
                 "attack_frames",
                 "pitch_curve",
+                "formant_curve",
             ],
         )?;
         let id_text = string(
@@ -2033,7 +2050,7 @@ fn read_early_sequence(
                     "release_frames must be positive",
                 ));
             }
-            if let Some((sequence_id, overrides, _, _)) = note_frame_overrides.as_mut() {
+            if let Some((sequence_id, overrides, _, _, _)) = note_frame_overrides.as_mut() {
                 overrides.insert(((*sequence_id).clone(), id.clone()), release);
             } else {
                 return Err(EarlyProjectReadError::new(
@@ -2053,7 +2070,7 @@ fn read_early_sequence(
                     "attack_frames must be positive",
                 ));
             }
-            if let Some((sequence_id, _, overrides, _)) = note_frame_overrides.as_mut() {
+            if let Some((sequence_id, _, overrides, _, _)) = note_frame_overrides.as_mut() {
                 overrides.insert(((*sequence_id).clone(), id.clone()), attack);
             } else {
                 return Err(EarlyProjectReadError::new(
@@ -2119,12 +2136,80 @@ fn read_early_sequence(
                     ratio,
                 });
             }
-            if let Some((sequence_id, _, _, curves)) = note_frame_overrides.as_mut() {
+            if let Some((sequence_id, _, _, curves, _)) = note_frame_overrides.as_mut() {
                 curves.insert(((*sequence_id).clone(), id.clone()), points);
             } else {
                 return Err(EarlyProjectReadError::new(
                     &curve_path,
                     "pitch_curve requires the Sequence Composition reader",
+                ));
+            }
+        }
+        if let Some(value) = optional(document, *note_id, "formant_curve") {
+            let curve_path = format!("{note_path}.formant_curve");
+            let authored_points = array(document, value, &curve_path)?;
+            if authored_points.is_empty()
+                || authored_points.len() > MAX_EARLY_NOTE_FORMANT_CURVE_POINTS
+            {
+                return Err(EarlyProjectReadError::new(
+                    &curve_path,
+                    format!(
+                        "formant_curve must contain between 1 and {MAX_EARLY_NOTE_FORMANT_CURVE_POINTS} points"
+                    ),
+                ));
+            }
+            let mut points = Vec::with_capacity(authored_points.len());
+            let mut expected_formant_count = None;
+            for (point_index, point_id) in authored_points.iter().enumerate() {
+                let point_path = format!("{curve_path}[{point_index}]");
+                fields(
+                    document,
+                    *point_id,
+                    &point_path,
+                    &["at_gate_fraction", "formants"],
+                )?;
+                let fraction = rational_string(
+                    document,
+                    required(document, *point_id, "at_gate_fraction", &point_path)?,
+                    &format!("{point_path}.at_gate_fraction"),
+                )?;
+                if fraction.numerator() < 0
+                    || fraction.cmp_checked(Rational::one()).is_gt()
+                    || (point_index == 0 && fraction != Rational::zero())
+                    || points
+                        .last()
+                        .is_some_and(|previous: &EarlyFormantCurvePoint| {
+                            previous.at_gate_fraction.cmp_checked(fraction).is_ge()
+                        })
+                {
+                    return Err(EarlyProjectReadError::new(
+                        &format!("{point_path}.at_gate_fraction"),
+                        "formant_curve fractions must start at 0/1 and be strictly increasing within [0/1, 1/1]",
+                    ));
+                }
+                let formants = read_formant_synth_formants(
+                    document,
+                    required(document, *point_id, "formants", &point_path)?,
+                    &format!("{point_path}.formants"),
+                )?;
+                if expected_formant_count.is_some_and(|count| count != formants.len()) {
+                    return Err(EarlyProjectReadError::new(
+                        &format!("{point_path}.formants"),
+                        "all formant_curve points must contain the same number of Formants",
+                    ));
+                }
+                expected_formant_count = Some(formants.len());
+                points.push(EarlyFormantCurvePoint {
+                    at_gate_fraction: fraction,
+                    formants,
+                });
+            }
+            if let Some((sequence_id, _, _, _, curves)) = note_frame_overrides.as_mut() {
+                curves.insert(((*sequence_id).clone(), id.clone()), points);
+            } else {
+                return Err(EarlyProjectReadError::new(
+                    &curve_path,
+                    "formant_curve requires the Sequence Composition reader",
                 ));
             }
         }
@@ -4194,15 +4279,23 @@ fn read_formant_synth_keyframe(
     )?;
     let at_frame = parse_u64_decimal(&at_frame_text)
         .map_err(|error| EarlyProjectReadError::new(&at_frame_path, error))?;
-    let formants_path = format!("{path}.formants");
-    let formants = array(
+    let formants = read_formant_synth_formants(
         document,
         required(document, id, "formants", path)?,
-        &formants_path,
+        &format!("{path}.formants"),
     )?;
+    Ok(FormantSynthKeyframe { at_frame, formants })
+}
+
+fn read_formant_synth_formants(
+    document: &JsonDocument<'_>,
+    formants_value: JsonNodeId,
+    formants_path: &str,
+) -> Result<Vec<FormantSynthFormant>, EarlyProjectReadError> {
+    let formants = array(document, formants_value, formants_path)?;
     if formants.is_empty() || formants.len() > MAX_EARLY_FORMANT_SYNTH_FORMANTS {
         return Err(EarlyProjectReadError::new(
-            &formants_path,
+            formants_path,
             format!(
                 "FormantSynth keyframe must contain 1..={MAX_EARLY_FORMANT_SYNTH_FORMANTS} Formants"
             ),
@@ -4234,7 +4327,7 @@ fn read_formant_synth_keyframe(
             })
         })
         .collect::<Result<Vec<_>, EarlyProjectReadError>>()?;
-    Ok(FormantSynthKeyframe { at_frame, formants })
+    Ok(formants)
 }
 
 fn read_compressor_knee(

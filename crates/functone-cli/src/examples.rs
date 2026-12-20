@@ -172,6 +172,21 @@ fn catalog() -> Vec<Example> {
             ),
         },
         Example {
+            id: "formant-synth-note-formant-curves",
+            name: "FormantSynth Note Formant Curves",
+            summary: "One FormantSynth Voice Graph sings several Notes with independent Gate-relative vowel transitions.",
+            features: &[
+                "formant_synth",
+                "per_note_formant_curve",
+                "pitch_curve",
+                "voice_envelope",
+            ],
+            operations: &["formant_synth"],
+            project: include_str!(
+                "../../../examples/authoring/formant_synth_note_formant_curves.json"
+            ),
+        },
+        Example {
             id: "effects",
             name: "Effects",
             summary: "Sequence composition with Project-level effects.",
@@ -288,7 +303,7 @@ mod tests {
         ids.sort_unstable();
         ids.dedup();
         assert_eq!(ids.len(), examples.len());
-        assert_eq!(examples.len(), 17);
+        assert_eq!(examples.len(), 18);
         let pitch_curve = examples
             .iter()
             .find(|example| example.id == "sine-pitch-curve")
@@ -345,6 +360,16 @@ mod tests {
             .expect("FormantSynth Pitch Curve Voice example is discoverable");
         assert!(formant_curve_voice.features.contains(&"pitch_curve"));
         assert!(formant_curve_voice.operations.contains(&"formant_synth"));
+        let note_formant_curves = examples
+            .iter()
+            .find(|example| example.id == "formant-synth-note-formant-curves")
+            .expect("per-note Formant Curve example is discoverable");
+        assert!(
+            note_formant_curves
+                .features
+                .contains(&"per_note_formant_curve")
+        );
+        assert!(note_formant_curves.operations.contains(&"formant_synth"));
         assert!(
             formant_vowel_pitch_curves
                 .operations
