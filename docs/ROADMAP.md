@@ -158,6 +158,10 @@ advance H.3g.8b.2 Step 3 (not started), F-H3G8A-01 (Open), H.3g, H.3, or M5.1
 | MP7e.3 | MIDI Expression / Volume Import | M | Complete |
 | MP7e.4 | MIDI Integration Review and MP7 Finalization | S–M | Complete |
 | MP7 | Per-note Musical Expression and MIDI Interchange | — | Complete |
+| MP8a | Stereo FDN Reverb DSP | M | Complete |
+| MP8b | Stereo FDN Early CLI / Graph / Resource Integration | M | Not started |
+| MP8c | Stereo Early Reflections | M | Not started |
+| MP8d | Stereo Reverb Presets and Integration Review | S–M | Not started |
 
 MP6a adds `functone project import-midi` on top of the existing
 `functone-seq::midi::import_smf` API. SMF Format 0/1 PPQ notes and Tempo Maps
@@ -338,6 +342,17 @@ beyond Program 39, RPN-configured bend range, MIDI Controller Export, MPE,
 dynamic channel allocation, half-pedaling, MIDI Port routing, and Pitch Curve
 plus Vibrato LFO remain deferred. See the [MP7 completion record](MP7_COMPLETION.md)
 for the integrated contract and verification source list.
+
+MP8a adds the standalone Pure `stereo_fdn_reverb()` DSP API. It uses one
+eight-line normalized Walsh-Hadamard network with orthogonal Mid/Side
+injection and output vectors, optional input predelay, and wet-only Width.
+It accepts Mono or Stereo and emits Stereo without extending the input frame
+count. The existing `fdn_reverb()` implementation and its output remain
+unchanged. MP8a does not register a Project Operation or alter Runtime,
+Preflight, Resource Profiles, or Presets. See the [MP8a completion
+record](MP8A_COMPLETION.md). MP8b integrates the Operation and Resource plan;
+MP8c considers Stereo early reflections; MP8d handles presets and an
+integration review.
 
 MP2 is estimated L overall; MP3 is estimated M overall. MP5 was not advanced
 before MP2–MP4. MP0 Release measurements on NixOS 26.11, Linux 6.18.64,

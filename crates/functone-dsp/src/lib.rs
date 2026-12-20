@@ -88,7 +88,10 @@ pub use damped_sine::{DampedSineError, DampedSineSpec, damped_sine};
 pub use delay::{DelayError, DelaySpec, delay};
 pub use distortion::{DistortionError, DistortionSpec, distortion};
 pub use exp_chirplet::{ExpChirpletError, ExpChirpletSpec, exp_chirplet};
-pub use fdn_reverb::{FdnReverbError, FdnReverbSpec, fdn_reverb};
+pub use fdn_reverb::{
+    FdnReverbError, FdnReverbSpec, StereoFdnReverbError, StereoFdnReverbSpec, fdn_reverb,
+    stereo_fdn_reverb,
+};
 pub use formant_shift::{FormantShiftError, FormantShiftSpec, formant_shift};
 pub use formant_synth::{
     Formant, FormantKeyframe, FormantSynthError, FormantSynthSpec, formant_synth,

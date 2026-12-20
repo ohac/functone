@@ -257,6 +257,286 @@ pub fn fdn_reverb(input: &AudioBuffer, spec: FdnReverbSpec) -> Result<AudioBuffe
     AudioBuffer::from_channels(channels).map_err(|_| FdnReverbError::Allocation)
 }
 
+/// Parameters for a shared-network stereo 8-line Hadamard FDN reverb.
+///
+/// The network is driven in orthonormal Mid/Side coordinates and always
+/// returns stereo audio. `predelay_seconds` delays only the signal injected
+/// into the network; the dry path remains at its original frame positions.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct StereoFdnReverbSpec {
+    /// Target `-60 dB` reverberation time in seconds (finite and positive).
+    pub decay_seconds: f64,
+    /// One-pole low-pass coefficient in `[0, 1)`.
+    pub damping: f64,
+    /// Room size in `[0, 1]`, with the same delay scaling as [`fdn_reverb`].
+    pub size: f64,
+    /// Dry/wet mix in `[0, 1]`.
+    pub mix: f64,
+    /// Wet Side multiplier in `[0, 1]`; does not affect feedback or dry audio.
+    pub width: f64,
+    /// Input-to-network delay in `[0, 0.25]` seconds. Conversion to frames
+    /// uses nearest ties-to-even rounding.
+    pub predelay_seconds: f64,
+    /// Sample rate used for delay scaling, T60, and predelay conversion.
+    pub sample_rate: SampleRate,
+}
+
+/// Errors returned by [`stereo_fdn_reverb`].
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum StereoFdnReverbError {
+    InvalidDecay,
+    InvalidDamping,
+    InvalidSize,
+    InvalidMix,
+    InvalidWidth,
+    InvalidPredelay,
+    UnsupportedChannelCount,
+    UnstableFeedback,
+    NonFinite,
+    Allocation,
+}
+
+impl core::fmt::Display for StereoFdnReverbError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "{self:?}")
+    }
+}
+
+impl std::error::Error for StereoFdnReverbError {}
+
+impl From<FdnReverbError> for StereoFdnReverbError {
+    fn from(value: FdnReverbError) -> Self {
+        match value {
+            FdnReverbError::InvalidDecay => Self::InvalidDecay,
+            FdnReverbError::InvalidDamping => Self::InvalidDamping,
+            FdnReverbError::InvalidSize => Self::InvalidSize,
+            FdnReverbError::InvalidMix => Self::InvalidMix,
+            FdnReverbError::NonFinite => Self::NonFinite,
+            FdnReverbError::Allocation => Self::Allocation,
+        }
+    }
+}
+
+const MS_INV_SQRT_8: f64 = core::f64::consts::FRAC_1_SQRT_2 * 0.5;
+const MS_INPUT_MID: [f64; NUM_LINES] = [1.0; NUM_LINES];
+const MS_INPUT_SIDE: [f64; NUM_LINES] = [1.0, -1.0, 1.0, -1.0, 1.0, -1.0, 1.0, -1.0];
+const MS_OUTPUT_MID: [f64; NUM_LINES] = [1.0, 1.0, -1.0, -1.0, 1.0, 1.0, -1.0, -1.0];
+const MS_OUTPUT_SIDE: [f64; NUM_LINES] = [1.0, -1.0, -1.0, 1.0, 1.0, -1.0, -1.0, 1.0];
+
+/// Applies one 8-line Hadamard FDN to mono or stereo input in Mid/Side space.
+///
+/// The Mid and Side injection vectors are distinct normalized Hadamard rows 0
+/// and 1. Wet Mid and Side are decoded using rows 2 and 3 respectively. Every
+/// vector has coefficient magnitude `1/sqrt(8)`. The input transform is
+/// `Mid=(L+R)/2`, `Side=(L-R)/2`; mono uses its sample as Mid and zero as Side.
+/// Wet output is `L=Mid + width*Side`, `R=Mid - width*Side`. Dry audio is
+/// blended independently and is never affected by width. Each output is
+/// quantized once to Q4.28 using the existing `Sample::from_f64` ties-to-even
+/// and saturation contract. No tail frames are appended.
+pub fn stereo_fdn_reverb(
+    input: &AudioBuffer,
+    spec: StereoFdnReverbSpec,
+) -> Result<AudioBuffer, StereoFdnReverbError> {
+    if !spec.decay_seconds.is_finite() || spec.decay_seconds <= 0.0 {
+        return Err(StereoFdnReverbError::InvalidDecay);
+    }
+    if !spec.damping.is_finite() || !(0.0..1.0).contains(&spec.damping) {
+        return Err(StereoFdnReverbError::InvalidDamping);
+    }
+    if !spec.size.is_finite() || !(0.0..=1.0).contains(&spec.size) {
+        return Err(StereoFdnReverbError::InvalidSize);
+    }
+    if !spec.mix.is_finite() || !(0.0..=1.0).contains(&spec.mix) {
+        return Err(StereoFdnReverbError::InvalidMix);
+    }
+    if !spec.width.is_finite() || !(0.0..=1.0).contains(&spec.width) {
+        return Err(StereoFdnReverbError::InvalidWidth);
+    }
+    if !spec.predelay_seconds.is_finite() || !(0.0..=0.25).contains(&spec.predelay_seconds) {
+        return Err(StereoFdnReverbError::InvalidPredelay);
+    }
+
+    let channels = input.channel_count();
+    if !(1..=2).contains(&channels) {
+        return Err(StereoFdnReverbError::UnsupportedChannelCount);
+    }
+    let frames = input.frame_count();
+    if spec.mix == 0.0 {
+        let mut output = Vec::new();
+        output
+            .try_reserve_exact(2)
+            .map_err(|_| StereoFdnReverbError::Allocation)?;
+        let left = input.channel(0).ok_or(StereoFdnReverbError::Allocation)?;
+        let mut left_copy = Vec::new();
+        left_copy
+            .try_reserve_exact(left.len())
+            .map_err(|_| StereoFdnReverbError::Allocation)?;
+        left_copy.extend_from_slice(left);
+        output.push(left_copy);
+        if channels == 2 {
+            let right = input.channel(1).ok_or(StereoFdnReverbError::Allocation)?;
+            let mut right_copy = Vec::new();
+            right_copy
+                .try_reserve_exact(right.len())
+                .map_err(|_| StereoFdnReverbError::Allocation)?;
+            right_copy.extend_from_slice(right);
+            output.push(right_copy);
+        } else {
+            let mut right_copy = Vec::new();
+            right_copy
+                .try_reserve_exact(left.len())
+                .map_err(|_| StereoFdnReverbError::Allocation)?;
+            right_copy.extend_from_slice(left);
+            output.push(right_copy);
+        }
+        return AudioBuffer::from_channels(output).map_err(|_| StereoFdnReverbError::Allocation);
+    }
+    if frames == 0 {
+        return AudioBuffer::silence(2, 0).map_err(|_| StereoFdnReverbError::Allocation);
+    }
+
+    let rate = f64::from(spec.sample_rate.get());
+    let predelay_frames_f64 = (spec.predelay_seconds * rate).round_ties_even();
+    let max_predelay_frames = (rate * 0.25).round_ties_even();
+    if !predelay_frames_f64.is_finite()
+        || predelay_frames_f64 < 0.0
+        || predelay_frames_f64 > max_predelay_frames
+        || predelay_frames_f64 > usize::MAX as f64
+    {
+        return Err(StereoFdnReverbError::InvalidPredelay);
+    }
+    let predelay_frames = predelay_frames_f64 as usize;
+
+    let size_scale = SIZE_SCALE_MIN + SIZE_SCALE_SPAN * spec.size;
+    let rate_scale = rate / REFERENCE_SAMPLE_RATE;
+    let mut lines = Vec::new();
+    lines
+        .try_reserve_exact(NUM_LINES)
+        .map_err(|_| StereoFdnReverbError::Allocation)?;
+    for &base_len in &BASE_DELAYS_48000 {
+        let scaled = (base_len as f64 * rate_scale * size_scale).round();
+        if !scaled.is_finite() || scaled > usize::MAX as f64 {
+            return Err(StereoFdnReverbError::Allocation);
+        }
+        let delay_frames = (scaled as usize).max(1);
+        let delay_seconds = delay_frames as f64 / rate;
+        let gain = 10.0_f64.powf(-3.0 * delay_seconds / spec.decay_seconds);
+        if !gain.is_finite() {
+            return Err(StereoFdnReverbError::NonFinite);
+        }
+        if !(0.0..1.0).contains(&gain) {
+            return Err(StereoFdnReverbError::UnstableFeedback);
+        }
+        lines.push(DelayLine::new(delay_frames, gain).map_err(StereoFdnReverbError::from)?);
+    }
+
+    let mut predelay_mid = if predelay_frames == 0 {
+        Vec::new()
+    } else {
+        let mut buffer = Vec::new();
+        buffer
+            .try_reserve_exact(predelay_frames)
+            .map_err(|_| StereoFdnReverbError::Allocation)?;
+        buffer.resize(predelay_frames, 0.0_f64);
+        buffer
+    };
+    let mut predelay_side = if predelay_frames == 0 {
+        Vec::new()
+    } else {
+        let mut buffer = Vec::new();
+        buffer
+            .try_reserve_exact(predelay_frames)
+            .map_err(|_| StereoFdnReverbError::Allocation)?;
+        buffer.resize(predelay_frames, 0.0_f64);
+        buffer
+    };
+    let mut predelay_index = 0_usize;
+    let damp_fb = spec.damping;
+    let damp_in = 1.0 - damp_fb;
+    let dry_gain = 1.0 - spec.mix;
+    let wet_gain = spec.mix;
+    let left = input.channel(0).ok_or(StereoFdnReverbError::Allocation)?;
+    let right = if channels == 2 {
+        input.channel(1)
+    } else {
+        None
+    };
+    let mut out_left = Vec::new();
+    let mut out_right = Vec::new();
+    out_left
+        .try_reserve_exact(frames)
+        .map_err(|_| StereoFdnReverbError::Allocation)?;
+    out_right
+        .try_reserve_exact(frames)
+        .map_err(|_| StereoFdnReverbError::Allocation)?;
+
+    for frame in 0..frames {
+        let dry_l = left[frame].to_f64();
+        let dry_r = right.map_or(dry_l, |plane| plane[frame].to_f64());
+        let dry_mid = if channels == 1 {
+            dry_l
+        } else {
+            (dry_l + dry_r) * 0.5
+        };
+        let dry_side = if channels == 1 {
+            0.0
+        } else {
+            (dry_l - dry_r) * 0.5
+        };
+        let (in_mid, in_side) = if predelay_frames == 0 {
+            (dry_mid, dry_side)
+        } else {
+            let delayed_mid = predelay_mid[predelay_index];
+            let delayed_side = predelay_side[predelay_index];
+            predelay_mid[predelay_index] = dry_mid;
+            predelay_side[predelay_index] = dry_side;
+            predelay_index += 1;
+            if predelay_index == predelay_frames {
+                predelay_index = 0;
+            }
+            (delayed_mid, delayed_side)
+        };
+
+        let mut taps = [0.0_f64; NUM_LINES];
+        for (tap, line) in taps.iter_mut().zip(lines.iter_mut()) {
+            *tap = line.read_damped(damp_in, damp_fb);
+        }
+        let mut wet_mid = 0.0;
+        let mut wet_side = 0.0;
+        for i in 0..NUM_LINES {
+            wet_mid += taps[i] * MS_OUTPUT_MID[i];
+            wet_side += taps[i] * MS_OUTPUT_SIDE[i];
+        }
+        wet_mid *= MS_INV_SQRT_8;
+        wet_side *= MS_INV_SQRT_8;
+
+        hadamard8_normalized(&mut taps);
+        for i in 0..NUM_LINES {
+            let injected = (in_mid * MS_INPUT_MID[i] + in_side * MS_INPUT_SIDE[i]) * MS_INV_SQRT_8;
+            lines[i].write_and_advance(injected + taps[i]);
+        }
+
+        let wet_l = wet_mid + spec.width * wet_side;
+        let wet_r = wet_mid - spec.width * wet_side;
+        let value_l = dry_gain * dry_l + wet_gain * wet_l;
+        let value_r = dry_gain * dry_r + wet_gain * wet_r;
+        if !wet_mid.is_finite()
+            || !wet_side.is_finite()
+            || !wet_l.is_finite()
+            || !wet_r.is_finite()
+            || !value_l.is_finite()
+            || !value_r.is_finite()
+        {
+            return Err(StereoFdnReverbError::NonFinite);
+        }
+        out_left.push(Sample::from_f64(value_l).ok_or(StereoFdnReverbError::NonFinite)?);
+        out_right.push(Sample::from_f64(value_r).ok_or(StereoFdnReverbError::NonFinite)?);
+    }
+
+    AudioBuffer::from_channels(vec![out_left, out_right])
+        .map_err(|_| StereoFdnReverbError::Allocation)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -327,6 +607,9 @@ mod tests {
         assert!(
             early > mid && mid > late,
             "expected monotonic RMS decay: early={early}, mid={mid}, late={late}"
+        );
+        println!(
+            "stereo-fdn mono impulse decay=1.2s damping=0.3 rms_early={early:.9} rms_mid={mid:.9} rms_late={late:.9}"
         );
     }
 
@@ -425,6 +708,9 @@ mod tests {
 
         let bright = high_to_low_ratio(0.0);
         let damped = high_to_low_ratio(0.85);
+        println!(
+            "stereo-fdn tail spectral high-low ratio damping0={bright:.9} damping0.85={damped:.9}"
+        );
         assert!(
             damped < bright * 0.2,
             "expected higher damping to attenuate high frequencies much faster: damped={damped}, bright={bright}"
@@ -649,5 +935,490 @@ mod tests {
             .unwrap();
         bad_graph.connect(1, 0, 2, 0).unwrap();
         assert_eq!(bad_graph.render((2, 0)), Err(GraphError::RenderFailure));
+    }
+
+    fn stereo_spec(rate: SampleRate) -> StereoFdnReverbSpec {
+        StereoFdnReverbSpec {
+            decay_seconds: 1.4,
+            damping: 0.35,
+            size: 0.6,
+            mix: 1.0,
+            width: 0.8,
+            predelay_seconds: 0.0,
+            sample_rate: rate,
+        }
+    }
+
+    #[test]
+    fn stereo_fdn_mono_and_dual_mono_match_and_always_returns_stereo() {
+        let rate = sample_rate();
+        let mut mono = vec![Sample::SILENCE; 16_000];
+        mono[0] = Sample::ONE;
+        mono[2_000] = Sample::from_f64(-0.25).unwrap();
+        let mono = AudioBuffer::from_channels(vec![mono]).unwrap();
+        let dual = AudioBuffer::from_channels(vec![
+            mono.channel(0).unwrap().to_vec(),
+            mono.channel(0).unwrap().to_vec(),
+        ])
+        .unwrap();
+        let from_mono = stereo_fdn_reverb(&mono, stereo_spec(rate)).unwrap();
+        let from_dual = stereo_fdn_reverb(&dual, stereo_spec(rate)).unwrap();
+        assert_eq!(from_mono.channel_count(), 2);
+        assert_eq!(from_mono.frame_count(), mono.frame_count());
+        assert_eq!(from_mono, from_dual);
+        assert!(
+            from_mono
+                .channel(0)
+                .unwrap()
+                .iter()
+                .any(|&s| s != Sample::SILENCE)
+        );
+        assert!(
+            from_mono
+                .channel(1)
+                .unwrap()
+                .iter()
+                .any(|&s| s != Sample::SILENCE)
+        );
+    }
+
+    #[test]
+    fn stereo_fdn_dry_mix_is_exact_and_width_only_changes_wet_side() {
+        let rate = sample_rate();
+        let left = vec![Sample::from_f64(0.4).unwrap(); 128];
+        let right = vec![Sample::from_f64(-0.2).unwrap(); 128];
+        let stereo = AudioBuffer::from_channels(vec![left.clone(), right.clone()]).unwrap();
+        let dry = stereo_fdn_reverb(
+            &stereo,
+            StereoFdnReverbSpec {
+                mix: 0.0,
+                ..stereo_spec(rate)
+            },
+        )
+        .unwrap();
+        assert_eq!(dry.channel(0).unwrap(), left.as_slice());
+        assert_eq!(dry.channel(1).unwrap(), right.as_slice());
+
+        let mono = AudioBuffer::from_channels(vec![left.clone()]).unwrap();
+        let mono_dry = stereo_fdn_reverb(
+            &mono,
+            StereoFdnReverbSpec {
+                mix: 0.0,
+                ..stereo_spec(rate)
+            },
+        )
+        .unwrap();
+        assert_eq!(mono_dry.channel(0).unwrap(), left.as_slice());
+        assert_eq!(mono_dry.channel(1).unwrap(), left.as_slice());
+
+        let frames = 12_000;
+        let mut impulse = vec![Sample::SILENCE; frames];
+        impulse[0] = Sample::ONE;
+        let input = AudioBuffer::from_channels(vec![impulse.clone(), impulse]).unwrap();
+        let width_zero = stereo_fdn_reverb(
+            &input,
+            StereoFdnReverbSpec {
+                width: 0.0,
+                ..stereo_spec(rate)
+            },
+        )
+        .unwrap();
+        assert_eq!(width_zero.channel(0), width_zero.channel(1));
+        let width_full = stereo_fdn_reverb(
+            &input,
+            StereoFdnReverbSpec {
+                width: 1.0,
+                ..stereo_spec(rate)
+            },
+        )
+        .unwrap();
+        assert_ne!(width_full.channel(0), width_full.channel(1));
+        let width_half = stereo_fdn_reverb(
+            &input,
+            StereoFdnReverbSpec {
+                width: 0.5,
+                ..stereo_spec(rate)
+            },
+        )
+        .unwrap();
+        let full_left = width_full.channel(0).unwrap();
+        let full_right = width_full.channel(1).unwrap();
+        let half_left = width_half.channel(0).unwrap();
+        let half_right = width_half.channel(1).unwrap();
+        let one_lsb = 1.0 / (1_u64 << 28) as f64;
+        for i in 0..frames {
+            let full_mid = (full_left[i].to_f64() + full_right[i].to_f64()) * 0.5;
+            let half_mid = (half_left[i].to_f64() + half_right[i].to_f64()) * 0.5;
+            let full_side = (full_left[i].to_f64() - full_right[i].to_f64()) * 0.5;
+            let half_side = (half_left[i].to_f64() - half_right[i].to_f64()) * 0.5;
+            assert!((full_mid - half_mid).abs() <= one_lsb);
+            assert!((half_side - full_side * 0.5).abs() <= one_lsb);
+        }
+
+        let width_zero_dry = stereo_fdn_reverb(
+            &input,
+            StereoFdnReverbSpec {
+                mix: 0.5,
+                width: 0.0,
+                ..stereo_spec(rate)
+            },
+        )
+        .unwrap();
+        let width_full_dry = stereo_fdn_reverb(
+            &input,
+            StereoFdnReverbSpec {
+                mix: 0.5,
+                width: 1.0,
+                ..stereo_spec(rate)
+            },
+        )
+        .unwrap();
+        for i in 0..frames {
+            let mid_zero = (width_zero_dry.channel(0).unwrap()[i].to_f64()
+                + width_zero_dry.channel(1).unwrap()[i].to_f64())
+                * 0.5;
+            let mid_full = (width_full_dry.channel(0).unwrap()[i].to_f64()
+                + width_full_dry.channel(1).unwrap()[i].to_f64())
+                * 0.5;
+            assert!((mid_zero - mid_full).abs() <= one_lsb);
+        }
+    }
+
+    #[test]
+    fn stereo_fdn_crossfeeds_single_sided_input_and_preserves_inverse_side() {
+        let rate = sample_rate();
+        let frames = 48_000;
+        let mut left_impulse = vec![Sample::SILENCE; frames];
+        left_impulse[0] = Sample::ONE;
+        let left_only =
+            AudioBuffer::from_channels(vec![left_impulse, vec![Sample::SILENCE; frames]]).unwrap();
+        let left_out = stereo_fdn_reverb(&left_only, stereo_spec(rate)).unwrap();
+        assert!(
+            left_out
+                .channel(1)
+                .unwrap()
+                .iter()
+                .any(|&s| s != Sample::SILENCE)
+        );
+
+        let mut right_impulse = vec![Sample::SILENCE; frames];
+        right_impulse[0] = Sample::ONE;
+        let right_only =
+            AudioBuffer::from_channels(vec![vec![Sample::SILENCE; frames], right_impulse]).unwrap();
+        let right_out = stereo_fdn_reverb(&right_only, stereo_spec(rate)).unwrap();
+        assert!(
+            right_out
+                .channel(0)
+                .unwrap()
+                .iter()
+                .any(|&s| s != Sample::SILENCE)
+        );
+
+        let mut anti_left = vec![Sample::SILENCE; frames];
+        let mut anti_right = vec![Sample::SILENCE; frames];
+        anti_left[0] = Sample::ONE;
+        anti_right[0] = Sample::from_f64(-1.0).unwrap();
+        let anti = AudioBuffer::from_channels(vec![anti_left, anti_right]).unwrap();
+        let anti_out = stereo_fdn_reverb(&anti, stereo_spec(rate)).unwrap();
+        let anti_left = anti_out.channel(0).unwrap();
+        let anti_right = anti_out.channel(1).unwrap();
+        let inverse_side_rms = (anti_left[4_000..]
+            .iter()
+            .zip(&anti_right[4_000..])
+            .map(|(&l, &r)| ((l.to_f64() - r.to_f64()) * 0.5).powi(2))
+            .sum::<f64>()
+            / (frames - 4_000) as f64)
+            .sqrt();
+        assert!(
+            inverse_side_rms > 1e-5,
+            "inverse-polarity Side input was lost: {inverse_side_rms}"
+        );
+        let left_plane = left_out.channel(0).unwrap();
+        let right_plane = left_out.channel(1).unwrap();
+        let active = 4_000..frames;
+        let active_left = &left_plane[active.clone()];
+        let active_right = &right_plane[active];
+        let dot = active_left
+            .iter()
+            .zip(active_right)
+            .map(|(&l, &r)| l.to_f64() * r.to_f64())
+            .sum::<f64>();
+        let norm = (active_left
+            .iter()
+            .map(|&sample| sample.to_f64().powi(2))
+            .sum::<f64>()
+            * active_right
+                .iter()
+                .map(|&sample| sample.to_f64().powi(2))
+                .sum::<f64>())
+        .sqrt();
+        let correlation = dot / norm;
+        let mid_rms = (active_left
+            .iter()
+            .zip(active_right)
+            .map(|(&l, &r)| ((l.to_f64() + r.to_f64()) * 0.5).powi(2))
+            .sum::<f64>()
+            / active_left.len() as f64)
+            .sqrt();
+        let side_rms = (active_left
+            .iter()
+            .zip(active_right)
+            .map(|(&l, &r)| ((l.to_f64() - r.to_f64()) * 0.5).powi(2))
+            .sum::<f64>()
+            / active_left.len() as f64)
+            .sqrt();
+        println!(
+            "stereo-fdn left-only active tail correlation={correlation:.9} side_mid_db={:.3} fold_down_rms={mid_rms:.9} inverse_stereo_side_rms={inverse_side_rms:.9}",
+            20.0 * (side_rms / mid_rms).log10()
+        );
+    }
+
+    #[test]
+    fn stereo_fdn_predelay_is_input_side_only_and_ties_to_even() {
+        let rate = SampleRate::new(48_000).unwrap();
+        let mut impulse = vec![Sample::SILENCE; 8_000];
+        impulse[0] = Sample::ONE;
+        let input = AudioBuffer::from_channels(vec![impulse.clone()]).unwrap();
+        let no_delay = stereo_fdn_reverb(&input, stereo_spec(rate)).unwrap();
+        let delayed = stereo_fdn_reverb(
+            &input,
+            StereoFdnReverbSpec {
+                predelay_seconds: 0.01,
+                ..stereo_spec(rate)
+            },
+        )
+        .unwrap();
+        let first_no_delay = no_delay
+            .channel(0)
+            .unwrap()
+            .iter()
+            .position(|&s| s != Sample::SILENCE)
+            .unwrap();
+        let first_delayed = delayed
+            .channel(0)
+            .unwrap()
+            .iter()
+            .position(|&s| s != Sample::SILENCE)
+            .unwrap();
+        assert_eq!(first_delayed, first_no_delay + 480);
+
+        // At 48 kHz, 0.5 frames rounds ties-to-even to 0, 1.5 to 2.
+        let half_frame = 0.5 / 48_000.0;
+        let one_and_half = 1.5 / 48_000.0;
+        let half = stereo_fdn_reverb(
+            &input,
+            StereoFdnReverbSpec {
+                predelay_seconds: half_frame,
+                ..stereo_spec(rate)
+            },
+        )
+        .unwrap();
+        let one_and_half_out = stereo_fdn_reverb(
+            &input,
+            StereoFdnReverbSpec {
+                predelay_seconds: one_and_half,
+                ..stereo_spec(rate)
+            },
+        )
+        .unwrap();
+        assert_eq!(half, no_delay);
+        assert_eq!(
+            one_and_half_out
+                .channel(0)
+                .unwrap()
+                .iter()
+                .position(|&s| s != Sample::SILENCE),
+            Some(first_no_delay + 2)
+        );
+    }
+
+    #[test]
+    fn stereo_fdn_validates_parameters_channels_and_feedback_stability() {
+        let rate = sample_rate();
+        let input = AudioBuffer::silence(1, 32).unwrap();
+        let spec = stereo_spec(rate);
+        assert_eq!(
+            stereo_fdn_reverb(
+                &input,
+                StereoFdnReverbSpec {
+                    decay_seconds: f64::NAN,
+                    ..spec
+                }
+            ),
+            Err(StereoFdnReverbError::InvalidDecay)
+        );
+        assert_eq!(
+            stereo_fdn_reverb(
+                &input,
+                StereoFdnReverbSpec {
+                    damping: 1.0,
+                    ..spec
+                }
+            ),
+            Err(StereoFdnReverbError::InvalidDamping)
+        );
+        assert_eq!(
+            stereo_fdn_reverb(
+                &input,
+                StereoFdnReverbSpec {
+                    width: f64::INFINITY,
+                    ..spec
+                }
+            ),
+            Err(StereoFdnReverbError::InvalidWidth)
+        );
+        assert_eq!(
+            stereo_fdn_reverb(
+                &input,
+                StereoFdnReverbSpec {
+                    predelay_seconds: 0.250_001,
+                    ..spec
+                }
+            ),
+            Err(StereoFdnReverbError::InvalidPredelay)
+        );
+        assert_eq!(
+            stereo_fdn_reverb(
+                &input,
+                StereoFdnReverbSpec {
+                    decay_seconds: 1e30,
+                    ..spec
+                }
+            ),
+            Err(StereoFdnReverbError::UnstableFeedback)
+        );
+        let three = AudioBuffer::silence(3, 32).unwrap();
+        assert_eq!(
+            stereo_fdn_reverb(&three, spec),
+            Err(StereoFdnReverbError::UnsupportedChannelCount)
+        );
+    }
+
+    #[test]
+    fn stereo_fdn_is_deterministic_and_stable_at_common_rates() {
+        for hz in [44_100, 48_000, 96_000] {
+            let rate = SampleRate::new(hz).unwrap();
+            let long_run_frames = hz as usize * 10;
+            let mut left = vec![Sample::SILENCE; long_run_frames];
+            left[0] = Sample::ONE;
+            let input =
+                AudioBuffer::from_channels(vec![left, vec![Sample::SILENCE; long_run_frames]])
+                    .unwrap();
+            let first = stereo_fdn_reverb(&input, stereo_spec(rate)).unwrap();
+            let second = stereo_fdn_reverb(&input, stereo_spec(rate)).unwrap();
+            assert_eq!(first, second);
+            assert!(
+                first
+                    .channel(0)
+                    .unwrap()
+                    .iter()
+                    .all(|s| s.to_f64().is_finite())
+            );
+            assert!(
+                first
+                    .channel(1)
+                    .unwrap()
+                    .iter()
+                    .all(|s| s.to_f64().is_finite())
+            );
+            assert!(
+                first
+                    .channel(1)
+                    .unwrap()
+                    .iter()
+                    .any(|&s| s != Sample::SILENCE)
+            );
+        }
+    }
+
+    #[test]
+    fn stereo_fdn_decay_and_damping_measurements_are_bounded_and_directional() {
+        let rate = sample_rate();
+        let frames = 48_000;
+        let input = impulse(frames);
+        let render = |decay_seconds, damping| {
+            stereo_fdn_reverb(
+                &input,
+                StereoFdnReverbSpec {
+                    decay_seconds,
+                    damping,
+                    size: 0.6,
+                    mix: 1.0,
+                    width: 1.0,
+                    predelay_seconds: 0.0,
+                    sample_rate: rate,
+                },
+            )
+            .unwrap()
+        };
+        let short = render(0.45, 0.2);
+        let long = render(2.2, 0.2);
+        let window = 18_000..frames;
+        let rms = |audio: &AudioBuffer| {
+            let l = audio.channel(0).unwrap();
+            let r = audio.channel(1).unwrap();
+            (l[window.clone()]
+                .iter()
+                .zip(&r[window.clone()])
+                .map(|(&l, &r)| {
+                    let mono = (l.to_f64() + r.to_f64()) * 0.5;
+                    mono * mono
+                })
+                .sum::<f64>()
+                / (window.end - window.start) as f64)
+                .sqrt()
+        };
+        let short_rms = rms(&short);
+        let long_rms = rms(&long);
+        assert!(
+            long_rms > short_rms * 2.0,
+            "short={short_rms} long={long_rms}"
+        );
+
+        let tail_range =
+            FrameRange::new(FramePosition::new(12_000), FramePosition::new(28_384)).unwrap();
+        let high_low = |damping| {
+            let output = render(2.0, damping);
+            let l = output.channel(0).unwrap();
+            let r = output.channel(1).unwrap();
+            let mono = AudioBuffer::from_channels(vec![
+                l.iter()
+                    .zip(r)
+                    .map(|(&l, &r)| Sample::from_f64((l.to_f64() + r.to_f64()) * 0.5).unwrap())
+                    .collect(),
+            ])
+            .unwrap();
+            let positioned = PositionedAudio::new(FramePosition::new(0), mono).unwrap();
+            let data = spectrum(
+                &positioned,
+                rate,
+                0,
+                Some(tail_range),
+                16_384,
+                AnalysisWindow::PeriodicHann,
+            )
+            .unwrap();
+            let bin_hz = rate.get() as f64 / 16_384.0;
+            let low_end = (1_000.0 / bin_hz) as usize;
+            let high_start = (4_000.0 / bin_hz) as usize;
+            let low = data.magnitudes[1..=low_end]
+                .iter()
+                .map(|m| m * m)
+                .sum::<f64>();
+            let high = data.magnitudes[high_start..]
+                .iter()
+                .map(|m| m * m)
+                .sum::<f64>();
+            high / low
+        };
+        let bright_ratio = high_low(0.0);
+        let dark_ratio = high_low(0.85);
+        assert!(
+            dark_ratio < bright_ratio * 0.2,
+            "bright={bright_ratio} dark={dark_ratio}"
+        );
+        println!(
+            "stereo-fdn mono-fold impulse T60 0.45s tail-rms={short_rms:.9}; T60 2.2s tail-rms={long_rms:.9}; high/low ratio damping0={bright_ratio:.9}, damping0.85={dark_ratio:.9}"
+        );
     }
 }
