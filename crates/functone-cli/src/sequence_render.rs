@@ -3366,6 +3366,26 @@ fn preflight_composition_graph_dimensions(
                                 )?;
                                 Some((start, end, 2))
                             }
+                            AudioOp::StereoFdnReverbEarlyReflections(spec) => {
+                                if inputs.len() != 1 {
+                                    return Err(format!(
+                                        "Stereo FDN Reverb `{id}` requires one input"
+                                    ));
+                                }
+                                let (start, end, channels) = dimensions
+                                    [&crate::project_render::audio_reference(&inputs[0])?.node];
+                                if !(1..=2).contains(&channels) {
+                                    return Err(format!(
+                                        "Stereo FDN Reverb `{id}` accepts Mono or Stereo input"
+                                    ));
+                                }
+                                let frames = u64::try_from(end as i128 - start as i128)
+                                    .map_err(|_| "Stereo FDN frame extent is invalid")?;
+                                crate::project_render::check_stereo_fdn_internal_buffers_with_early_reflections(
+                                    spec.reverb, spec.early_reflections_mix, frames, limits,
+                                )?;
+                                Some((start, end, 2))
+                            }
                             AudioOp::AudioPad { tail_frames } => {
                                 if inputs.len() != 1 {
                                     return Err(format!("Audio Pad `{id}` requires one input"));
@@ -4439,7 +4459,13 @@ fn render_voice_graph(
                 if node.parameters.keys().any(|key| {
                     !matches!(
                         key.as_str(),
-                        "decay_seconds" | "damping" | "size" | "mix" | "width" | "predelay_seconds"
+                        "decay_seconds"
+                            | "damping"
+                            | "size"
+                            | "mix"
+                            | "width"
+                            | "predelay_seconds"
+                            | "early_reflections_mix"
                     )
                 }) {
                     return Err(format!(
@@ -4461,11 +4487,29 @@ fn render_voice_graph(
                         .ok_or("Stereo FDN Reverb requires predelay_seconds")?,
                     sample_rate: rate,
                 };
-                functone_dsp::stereo_fdn_reverb_buffer_plan(spec, 0).map_err(|error| {
+                let early_mix =
+                    voice_f64(node, "early_reflections_mix", &values, plan)?.unwrap_or(0.0);
+                functone_dsp::stereo_fdn_reverb_early_reflections_plan(
+                    functone_dsp::StereoFdnReverbEarlyReflectionsSpec {
+                        reverb: spec,
+                        early_reflections_mix: early_mix,
+                    },
+                    0,
+                )
+                .map_err(|error| {
                     format!("Stereo FDN Reverb Node `{project_id}` is invalid: {error}")
                 })?;
                 (
-                    AudioOp::StereoFdnReverb(spec),
+                    if early_mix == 0.0 {
+                        AudioOp::StereoFdnReverb(spec)
+                    } else {
+                        AudioOp::StereoFdnReverbEarlyReflections(
+                            functone_dsp::StereoFdnReverbEarlyReflectionsSpec {
+                                reverb: spec,
+                                early_reflections_mix: early_mix,
+                            },
+                        )
+                    },
                     voice_single_input(node, "Stereo FDN Reverb")?,
                 )
             }
@@ -4800,6 +4844,15 @@ fn render_voice_graph(
             crate::project_render::check_stereo_fdn_internal_buffers(*spec, voice_frames, limits)
                 .map_err(|error| format!("Voice Node `{}`: {error}", node.project_id))?;
         }
+        if let AudioOp::StereoFdnReverbEarlyReflections(spec) = &node.operation {
+            crate::project_render::check_stereo_fdn_internal_buffers_with_early_reflections(
+                spec.reverb,
+                spec.early_reflections_mix,
+                voice_frames,
+                limits,
+            )
+            .map_err(|error| format!("Voice Node `{}`: {error}", node.project_id))?;
+        }
     }
     match (renderer_channels, channels, plan.pan.is_some()) {
         (1, 1, _) => {}
@@ -4847,7 +4900,10 @@ fn resolve_voice_output_channels(
             else {
                 continue;
             };
-            let count = if matches!(&node.operation, AudioOp::StereoFdnReverb(_)) {
+            let count = if matches!(
+                &node.operation,
+                AudioOp::StereoFdnReverb(_) | AudioOp::StereoFdnReverbEarlyReflections(_)
+            ) {
                 if input_channels.len() != 1 || !(1..=2).contains(&input_channels[0]) {
                     return Err(format!(
                         "Stereo FDN Reverb Voice Node `{}` requires one Mono or Stereo input",

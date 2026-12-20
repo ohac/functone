@@ -74,6 +74,8 @@ const MP2B_EFFECTS_FIXTURE: &str =
     include_str!("../../../examples/early_cli/mp2b_delay_reverb_project.json");
 const STEREO_FDN_REVERB_FIXTURE: &str =
     include_str!("../../../examples/early_cli/stereo_fdn_reverb_project.json");
+const STEREO_FDN_EARLY_REFLECTIONS_FIXTURE: &str =
+    include_str!("../../../examples/early_cli/stereo_fdn_reverb_early_reflections_project.json");
 const MP2C_CHIPTUNE_FIXTURE: &str =
     include_str!("../../../examples/early_cli/mp2c_basic_oscillator_chiptune.json");
 const MP2D_ONE_SHOT_FIXTURE: &str =
@@ -1951,6 +1953,121 @@ fn stereo_fdn_reverb_project_preflights_and_renders_stereo_with_explicit_tail() 
 }
 
 #[test]
+fn stereo_fdn_early_reflections_project_is_deterministic_and_keeps_zero_compatible() {
+    let (project, output) = paths();
+    let repeated = output.with_extension("repeat.wav");
+    fs::write(&project, STEREO_FDN_EARLY_REFLECTIONS_FIXTURE).unwrap();
+    let validation = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args(["project", "validate", project.to_str().unwrap(), "--json"])
+        .output()
+        .unwrap();
+    assert!(
+        validation.status.success(),
+        "{}",
+        String::from_utf8_lossy(&validation.stdout)
+    );
+    let first = run(&project, &output);
+    assert!(
+        first.status.success(),
+        "{}",
+        String::from_utf8_lossy(&first.stderr)
+    );
+    let second = run(&project, &repeated);
+    assert!(
+        second.status.success(),
+        "{}",
+        String::from_utf8_lossy(&second.stderr)
+    );
+    let bytes = fs::read(&output).unwrap();
+    assert_eq!(bytes, fs::read(&repeated).unwrap());
+    let (audio, _, format) = decode_wav(&bytes).unwrap();
+    assert_eq!(format, PcmFormat::Pcm24);
+    assert_eq!(audio.channel_count(), 2);
+    assert_eq!(audio.frame_count(), 72_000);
+    assert!(
+        audio
+            .channel(0)
+            .unwrap()
+            .iter()
+            .any(|sample| *sample != Sample::SILENCE)
+    );
+    assert!(
+        audio
+            .channel(1)
+            .unwrap()
+            .iter()
+            .any(|sample| *sample != Sample::SILENCE)
+    );
+
+    let exact = output.with_extension("exact.wav");
+    let range = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args([
+            "render",
+            project.to_str().unwrap(),
+            "--graph",
+            "main",
+            "--node",
+            "room",
+            "--port",
+            "audio",
+            "--range",
+            "48000f:72000f",
+            "-o",
+            exact.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        range.status.success(),
+        "{}",
+        String::from_utf8_lossy(&range.stderr)
+    );
+    let (exact_audio, _, _) = decode_wav(&fs::read(&exact).unwrap()).unwrap();
+    for channel in 0..2 {
+        assert_eq!(
+            exact_audio.channel(channel).unwrap(),
+            &audio.channel(channel).unwrap()[48_000..72_000]
+        );
+    }
+
+    let zero_project = project.with_extension("zero.json");
+    let zero_output = output.with_extension("zero.wav");
+    let zero = STEREO_FDN_EARLY_REFLECTIONS_FIXTURE.replace(
+        "\"early_reflections_mix\": { \"kind\": \"literal\", \"value\": 0.3 }",
+        "\"early_reflections_mix\": { \"kind\": \"literal\", \"value\": 0.0 }",
+    );
+    fs::write(&zero_project, zero).unwrap();
+    assert!(run(&zero_project, &zero_output).status.success());
+    let base_project = project.with_extension("base.json");
+    let base_output = output.with_extension("base.wav");
+    fs::write(&base_project, STEREO_FDN_REVERB_FIXTURE).unwrap();
+    assert!(run(&base_project, &base_output).status.success());
+    assert_eq!(
+        fs::read(&zero_output).unwrap(),
+        fs::read(&base_output).unwrap()
+    );
+
+    let analysis = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args(["analyze", output.to_str().unwrap(), "--json"])
+        .output()
+        .unwrap();
+    assert!(analysis.status.success());
+    assert!(String::from_utf8_lossy(&analysis.stdout).contains("\"channel_count\":2"));
+    for path in [
+        project,
+        output,
+        repeated,
+        exact,
+        zero_project,
+        zero_output,
+        base_project,
+        base_output,
+    ] {
+        let _ = fs::remove_file(path);
+    }
+}
+
+#[test]
 fn stereo_fdn_reverb_rejects_missing_invalid_and_unknown_parameters_before_render() {
     let invalid_projects = [
         STEREO_FDN_REVERB_FIXTURE.replace(
@@ -1964,6 +2081,14 @@ fn stereo_fdn_reverb_rejects_missing_invalid_and_unknown_parameters_before_rende
         STEREO_FDN_REVERB_FIXTURE.replace(
             "            \"width\": { \"kind\": \"literal\", \"value\": 0.8 },",
             "            \"width\": { \"kind\": \"literal\", \"value\": 0.8 },\n            \"unknown\": { \"kind\": \"literal\", \"value\": 1.0 },",
+        ),
+        STEREO_FDN_EARLY_REFLECTIONS_FIXTURE.replace(
+            "\"early_reflections_mix\": { \"kind\": \"literal\", \"value\": 0.3 }",
+            "\"early_reflections_mix\": { \"kind\": \"literal\", \"value\": 1.1 }",
+        ),
+        STEREO_FDN_EARLY_REFLECTIONS_FIXTURE.replace(
+            "\"early_reflections_mix\": { \"kind\": \"literal\", \"value\": 0.3 }",
+            "\"early_reflections_mix\": { \"kind\": \"literal\", \"value\": \"0.3\" }",
         ),
         STEREO_FDN_REVERB_FIXTURE.replace(
             "\"node\": \"tail_pad\"",
@@ -2011,7 +2136,8 @@ fn stereo_fdn_reverb_is_allowed_after_a_pitch_curve_voice_source() {
             "            \"size\": { \"kind\": \"literal\", \"value\": 0.7 },\n",
             "            \"mix\": { \"kind\": \"literal\", \"value\": 0.3 },\n",
             "            \"width\": { \"kind\": \"literal\", \"value\": 0.8 },\n",
-            "            \"predelay_seconds\": { \"kind\": \"literal\", \"value\": 0.01 }\n",
+            "            \"predelay_seconds\": { \"kind\": \"literal\", \"value\": 0.01 },\n",
+            "            \"early_reflections_mix\": { \"kind\": \"literal\", \"value\": 0.3 }\n",
             "          },\n",
             "          \"inputs\": { \"audio\": { \"kind\": \"node_output\", \"node\": \"tone\", \"port\": \"audio\" } }\n",
             "        }\n"
@@ -2072,7 +2198,8 @@ fn stereo_fdn_reverb_preflights_after_a_composed_sequence_graph() {
             "            \"size\": { \"kind\": \"literal\", \"value\": 0.7 },\n",
             "            \"mix\": { \"kind\": \"literal\", \"value\": 0.3 },\n",
             "            \"width\": { \"kind\": \"literal\", \"value\": 0.8 },\n",
-            "            \"predelay_seconds\": { \"kind\": \"literal\", \"value\": 0.01 }\n",
+            "            \"predelay_seconds\": { \"kind\": \"literal\", \"value\": 0.01 },\n",
+            "            \"early_reflections_mix\": { \"kind\": \"literal\", \"value\": 0.3 }\n",
             "          },\n",
             "          \"inputs\": { \"audio\": { \"kind\": \"node_output\", \"node\": \"stereo\", \"port\": \"audio\" } }\n",
             "        }\n"

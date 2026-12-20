@@ -3423,7 +3423,13 @@ fn validate_voice_node_parameters(
             ("gm_percussion", "frames") => Some(ParameterType::FrameCount),
             (
                 "stereo_fdn_reverb",
-                "decay_seconds" | "damping" | "size" | "mix" | "width" | "predelay_seconds",
+                "decay_seconds"
+                | "damping"
+                | "size"
+                | "mix"
+                | "width"
+                | "predelay_seconds"
+                | "early_reflections_mix",
             ) => Some(ParameterType::F64),
             ("effect_preset", "preset_id") => Some(ParameterType::String),
             ("mix_matrix", "matrix") => None,
@@ -3879,6 +3885,9 @@ fn read_early_node(
             ] {
                 require_parameter(&node, name, path)?;
             }
+            if node.parameters.contains_key("early_reflections_mix") {
+                require_parameter(&node, "early_reflections_mix", path)?;
+            }
         }
         "audio_pad" => require_parameter(&node, "tail_frames", path)?,
         other => {
@@ -4029,7 +4038,13 @@ fn read_early_parameter(
         "fdn_reverb" => matches!(parameter, "decay_seconds" | "damping" | "size" | "mix"),
         "stereo_fdn_reverb" => matches!(
             parameter,
-            "decay_seconds" | "damping" | "size" | "mix" | "width" | "predelay_seconds"
+            "decay_seconds"
+                | "damping"
+                | "size"
+                | "mix"
+                | "width"
+                | "predelay_seconds"
+                | "early_reflections_mix"
         ),
         "audio_pad" => parameter == "tail_frames",
         _ => false,

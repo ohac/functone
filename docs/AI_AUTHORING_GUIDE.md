@@ -259,6 +259,13 @@ operation from the existing per-channel `fdn_reverb`. Use the
 to inspect explicit padding before the effect; `audio_pad` controls how long
 the effect can process, but does not guarantee silence by the end.
 
+The optional `early_reflections_mix` value in `[0,1]` defaults to `0`,
+preserving the MP8b path. A nonzero value blends fixed feedforward taps with
+the late FDN Wet response; taps read input history and do not lengthen the
+output or feed the FDN. `width` continues to affect only Wet Side. These taps
+are a compact fixed effect, not a configurable room-geometry model. See the
+[`MP8c example`](../examples/early_cli/stereo_fdn_reverb_early_reflections_project.json).
+
 ## 7. Resource profiles and safe recovery
 
 `standard` is the default; `large` admits larger bounded workloads. Native

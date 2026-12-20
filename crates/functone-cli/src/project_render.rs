@@ -5,8 +5,9 @@ use functone_core::{
 use functone_dsp::{
     AudioGraph, AudioOp, BiquadKind, BiquadSpec, CompressorSpec, ControlSignal, DelaySpec,
     FdnReverbSpec, Formant, FormantKeyframe, FormantSynthSpec, GraphError, HarmonicStackSpec, Knee,
-    LimiterSpec, OscillatorSpec, OscillatorWaveform, ReverbSpec, SineSpec, StereoFdnReverbSpec,
-    oscillator_duty_threshold, oscillator_phase_increment,
+    LimiterSpec, OscillatorSpec, OscillatorWaveform, ReverbSpec, SineSpec,
+    StereoFdnReverbEarlyReflectionsSpec, StereoFdnReverbSpec, oscillator_duty_threshold,
+    oscillator_phase_increment,
     presets::{
         ALL_EFFECT_PRESETS, ALL_SOURCE_PRESETS,
         gm::{ALL_GM_PRESETS, GmPercussionId},
@@ -1314,17 +1315,32 @@ pub(crate) fn check_stereo_fdn_internal_buffers(
     input_frames: u64,
     limits: &ResourceLimits,
 ) -> Result<(), String> {
+    check_stereo_fdn_internal_buffers_with_early_reflections(spec, 0.0, input_frames, limits)
+}
+
+pub(crate) fn check_stereo_fdn_internal_buffers_with_early_reflections(
+    spec: StereoFdnReverbSpec,
+    early_reflections_mix: f64,
+    input_frames: u64,
+    limits: &ResourceLimits,
+) -> Result<(), String> {
     let input_frames = usize::try_from(input_frames)
         .map_err(|_| "Stereo FDN input frame count exceeds platform usize".to_owned())?;
-    let plan = functone_dsp::stereo_fdn_reverb_buffer_plan(spec, input_frames)
-        .map_err(|error| format!("Stereo FDN Reverb parameters are invalid: {error}"))?;
-    if plan.internal_f64_frames > limits.intermediate_channel_frames {
+    let plan = functone_dsp::stereo_fdn_reverb_early_reflections_plan(
+        StereoFdnReverbEarlyReflectionsSpec {
+            reverb: spec,
+            early_reflections_mix,
+        },
+        input_frames,
+    )
+    .map_err(|error| format!("Stereo FDN Reverb parameters are invalid: {error}"))?;
+    if plan.fdn.internal_f64_frames > limits.intermediate_channel_frames {
         return Err(format!(
             "Resource limit exceeded: stereo_fdn_internal_f64_frames requires {} f64 elements (limit {})",
-            plan.internal_f64_frames, limits.intermediate_channel_frames
+            plan.fdn.internal_f64_frames, limits.intermediate_channel_frames
         ));
     }
-    let bytes = usize::try_from(plan.internal_f64_frames)
+    let bytes = usize::try_from(plan.fdn.internal_f64_frames)
         .ok()
         .and_then(|elements| elements.checked_mul(std::mem::size_of::<f64>()))
         .ok_or_else(|| "Stereo FDN internal buffer byte size exceeds platform usize".to_owned())?;
@@ -1851,10 +1867,24 @@ fn lower_primitive_mode(
                     .ok_or("Stereo FDN Reverb requires `predelay_seconds`")?,
                 sample_rate: rate,
             };
-            functone_dsp::stereo_fdn_reverb_buffer_plan(spec, 0)
-                .map_err(|error| format!("Stereo FDN Reverb parameters are invalid: {error}"))?;
+            let early_mix = f64_parameter(node, "early_reflections_mix")?.unwrap_or(0.0);
+            functone_dsp::stereo_fdn_reverb_early_reflections_plan(
+                StereoFdnReverbEarlyReflectionsSpec {
+                    reverb: spec,
+                    early_reflections_mix: early_mix,
+                },
+                0,
+            )
+            .map_err(|error| format!("Stereo FDN Reverb parameters are invalid: {error}"))?;
             Ok((
-                AudioOp::StereoFdnReverb(spec),
+                if early_mix == 0.0 {
+                    AudioOp::StereoFdnReverb(spec)
+                } else {
+                    AudioOp::StereoFdnReverbEarlyReflections(StereoFdnReverbEarlyReflectionsSpec {
+                        reverb: spec,
+                        early_reflections_mix: early_mix,
+                    })
+                },
                 one_audio_input(node, "Stereo FDN Reverb")?,
             ))
         }
@@ -2432,6 +2462,28 @@ fn resolve_dimensions(
                         ));
                     }
                     check_stereo_fdn_internal_buffers(*spec, frames, limits)?;
+                    (frames, 2)
+                }
+                AudioOp::StereoFdnReverbEarlyReflections(spec) => {
+                    if node.inputs.len() != 1 {
+                        return Err(format!(
+                            "Stereo FDN Reverb `{}` requires one input",
+                            node.project_id
+                        ));
+                    }
+                    let (frames, channels) = dimensions[&audio_reference(&node.inputs[0])?.node];
+                    if !(1..=2).contains(&channels) {
+                        return Err(format!(
+                            "Stereo FDN Reverb `{}` accepts Mono or Stereo input",
+                            node.project_id
+                        ));
+                    }
+                    check_stereo_fdn_internal_buffers_with_early_reflections(
+                        spec.reverb,
+                        spec.early_reflections_mix,
+                        frames,
+                        limits,
+                    )?;
                     (frames, 2)
                 }
                 AudioOp::AudioPad { tail_frames } => {

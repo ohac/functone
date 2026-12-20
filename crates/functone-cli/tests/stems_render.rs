@@ -9,6 +9,8 @@ use std::{
 const PROJECT: &str = include_str!("../../../examples/early_cli/sine_gain_project.json");
 const COMPOSITION: &str = include_str!("../../../examples/early_cli/multi_part_project.json");
 const STEREO_FDN: &str = include_str!("../../../examples/early_cli/stereo_fdn_reverb_project.json");
+const STEREO_FDN_EARLY: &str =
+    include_str!("../../../examples/early_cli/stereo_fdn_reverb_early_reflections_project.json");
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 
 fn root() -> PathBuf {
@@ -130,6 +132,62 @@ fn stereo_fdn_node_tap_and_stem_manifest_report_the_stereo_extent() {
     assert!(manifest.contains("\"frames\":72000"), "{manifest}");
 
     let independent = root.join("room.wav");
+    let node = cli(&[
+        "render",
+        project.to_str().unwrap(),
+        "--graph",
+        "main",
+        "--node",
+        "room",
+        "--port",
+        "audio",
+        "-o",
+        independent.to_str().unwrap(),
+    ]);
+    assert!(
+        node.status.success(),
+        "{}",
+        String::from_utf8_lossy(&node.stderr)
+    );
+    assert_eq!(
+        fs::read(output.join("wet.wav")).unwrap(),
+        fs::read(independent).unwrap()
+    );
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn early_stereo_fdn_stem_matches_node_render_extent_and_bytes() {
+    let root = root();
+    let project = root.join("stereo-fdn-early.json");
+    let request = root.join("request.json");
+    let output = root.join("stems");
+    fs::write(&project, STEREO_FDN_EARLY).unwrap();
+    fs::write(
+        &request,
+        r#"{"stem_request_version":1,"graph_id":"main","stems":[{"id":"wet","node_id":"room","port_id":"audio"}]}"#,
+    )
+    .unwrap();
+    let rendered = cli(&[
+        "stems",
+        "render",
+        project.to_str().unwrap(),
+        "--request",
+        request.to_str().unwrap(),
+        "--output-dir",
+        output.to_str().unwrap(),
+        "--stats",
+        "--json",
+    ]);
+    assert!(
+        rendered.status.success(),
+        "{}",
+        String::from_utf8_lossy(&rendered.stderr)
+    );
+    let manifest = fs::read_to_string(output.join("manifest.json")).unwrap();
+    assert!(manifest.contains("\"channels\":2"), "{manifest}");
+    assert!(manifest.contains("\"frames\":72000"), "{manifest}");
+    let independent = root.join("node.wav");
     let node = cli(&[
         "render",
         project.to_str().unwrap(),

@@ -1,0 +1,56 @@
+{
+  "format_version": 1,
+  "metadata": { "name": "Stereo FDN Reverb with Early Reflections" },
+  "settings": { "sample_rate": 48000 },
+  "graphs": {
+    "main": {
+      "parameters": {},
+      "inputs": {},
+      "nodes": {
+        "tone": {
+          "kind": "primitive",
+          "op": "sine",
+          "parameters": {
+            "frequency_hz": { "kind": "literal", "value": 440.0 },
+            "amplitude": { "kind": "literal", "value": 0.45 },
+            "frames": { "kind": "literal", "value": "48000" },
+            "phase_cycles": { "kind": "literal", "value": 0.0 }
+          },
+          "inputs": {}
+        },
+        "tail_pad": {
+          "kind": "primitive",
+          "op": "audio_pad",
+          "parameters": {
+            "tail_frames": { "kind": "literal", "value": "24000" }
+          },
+          "inputs": {
+            "audio": { "kind": "node_output", "node": "tone", "port": "audio" }
+          }
+        },
+        "room": {
+          "kind": "primitive",
+          "op": "stereo_fdn_reverb",
+          "parameters": {
+            "decay_seconds": { "kind": "literal", "value": 1.8 },
+            "damping": { "kind": "literal", "value": 0.45 },
+            "size": { "kind": "literal", "value": 0.7 },
+            "mix": { "kind": "literal", "value": 0.38 },
+            "width": { "kind": "literal", "value": 0.8 },
+            "predelay_seconds": { "kind": "literal", "value": 0.018 },
+            "early_reflections_mix": { "kind": "literal", "value": 0.3 }
+          },
+          "inputs": {
+            "audio": { "kind": "node_output", "node": "tail_pad", "port": "audio" }
+          }
+        }
+      },
+      "outputs": {
+        "audio": {
+          "type": { "kind": "audio" },
+          "source": { "kind": "node_output", "node": "room", "port": "audio" }
+        }
+      }
+    }
+  }
+}

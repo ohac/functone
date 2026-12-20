@@ -89,8 +89,10 @@ pub use delay::{DelayError, DelaySpec, delay};
 pub use distortion::{DistortionError, DistortionSpec, distortion};
 pub use exp_chirplet::{ExpChirpletError, ExpChirpletSpec, exp_chirplet};
 pub use fdn_reverb::{
-    FdnReverbError, FdnReverbSpec, StereoFdnReverbBufferPlan, StereoFdnReverbError,
-    StereoFdnReverbSpec, fdn_reverb, stereo_fdn_reverb, stereo_fdn_reverb_buffer_plan,
+    FdnReverbError, FdnReverbSpec, StereoFdnReverbBufferPlan, StereoFdnReverbEarlyReflectionsPlan,
+    StereoFdnReverbEarlyReflectionsSpec, StereoFdnReverbError, StereoFdnReverbSpec, fdn_reverb,
+    stereo_fdn_reverb, stereo_fdn_reverb_buffer_plan, stereo_fdn_reverb_early_reflections_plan,
+    stereo_fdn_reverb_with_early_reflections,
 };
 pub use formant_shift::{FormantShiftError, FormantShiftSpec, formant_shift};
 pub use formant_synth::{
@@ -612,6 +614,8 @@ pub enum AudioOp {
     FdnReverb(FdnReverbSpec),
     /// Shared-network stereo 8-line Hadamard FDN reverb.
     StereoFdnReverb(StereoFdnReverbSpec),
+    /// Shared-network stereo FDN with deterministic feedforward early taps.
+    StereoFdnReverbEarlyReflections(StereoFdnReverbEarlyReflectionsSpec),
     ReverseReverb(ReverseReverbSpec),
     ResonatorBank(ResonatorBankSpec),
     Resampler(ResamplerSpec),
@@ -1037,6 +1041,18 @@ fn op_key(op: &AudioOp, rate: SampleRate) -> (&'static str, Vec<u8>) {
             p.extend_from_slice(&spec.sample_rate.get().to_le_bytes());
             "dsp.stereo-fdn-reverb.hadamard8-mid-side.v1"
         }
+        AudioOp::StereoFdnReverbEarlyReflections(spec) => {
+            let reverb = spec.reverb;
+            p.extend_from_slice(&reverb.decay_seconds.to_bits().to_le_bytes());
+            p.extend_from_slice(&reverb.damping.to_bits().to_le_bytes());
+            p.extend_from_slice(&reverb.size.to_bits().to_le_bytes());
+            p.extend_from_slice(&reverb.mix.to_bits().to_le_bytes());
+            p.extend_from_slice(&reverb.width.to_bits().to_le_bytes());
+            p.extend_from_slice(&reverb.predelay_seconds.to_bits().to_le_bytes());
+            p.extend_from_slice(&reverb.sample_rate.get().to_le_bytes());
+            p.extend_from_slice(&spec.early_reflections_mix.to_bits().to_le_bytes());
+            "dsp.stereo-fdn-reverb.hadamard8-mid-side.early-taps.v1"
+        }
         AudioOp::ReverseReverb(spec) => {
             p.extend_from_slice(&spec.room_size.to_bits().to_le_bytes());
             p.extend_from_slice(&spec.damping.to_bits().to_le_bytes());
@@ -1275,6 +1291,7 @@ impl AudioGraph {
             | AudioOp::Reverb(_)
             | AudioOp::FdnReverb(_)
             | AudioOp::StereoFdnReverb(_)
+            | AudioOp::StereoFdnReverbEarlyReflections(_)
             | AudioOp::ReverseReverb(_)
             | AudioOp::ResonatorBank(_)
             | AudioOp::Resampler(_)
@@ -1343,6 +1360,7 @@ impl AudioGraph {
             | AudioOp::Reverb(_)
             | AudioOp::FdnReverb(_)
             | AudioOp::StereoFdnReverb(_)
+            | AudioOp::StereoFdnReverbEarlyReflections(_)
             | AudioOp::ReverseReverb(_)
             | AudioOp::ResonatorBank(_)
             | AudioOp::Resampler(_)
@@ -1427,6 +1445,7 @@ impl AudioGraph {
             | AudioOp::Reverb(_)
             | AudioOp::FdnReverb(_)
             | AudioOp::StereoFdnReverb(_)
+            | AudioOp::StereoFdnReverbEarlyReflections(_)
             | AudioOp::ReverseReverb(_)
             | AudioOp::ResonatorBank(_)
             | AudioOp::Resampler(_)
@@ -2126,6 +2145,14 @@ fn render_audio_node(op: &AudioOp, args: &[SignalValue]) -> Result<PositionedAud
             let input = audio_arg(args, 0)?;
             positioned(
                 stereo_fdn_reverb(input.buffer(), *spec).map_err(|_| GraphError::RenderFailure)?,
+                input.start(),
+            )
+        }
+        AudioOp::StereoFdnReverbEarlyReflections(spec) => {
+            let input = audio_arg(args, 0)?;
+            positioned(
+                stereo_fdn_reverb_with_early_reflections(input.buffer(), *spec)
+                    .map_err(|_| GraphError::RenderFailure)?,
                 input.start(),
             )
         }

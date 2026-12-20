@@ -87,9 +87,9 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
                 ),
                 "stereo_fdn_reverb" => (
                     "{\"schema_reference\":\"docs/OPERATION_CATALOG.md\"}",
-                    "decay_seconds, damping, size, mix, width, predelay_seconds: all required finite f64 values; see OPERATION_CATALOG.md for ranges",
+                    "decay_seconds, damping, size, mix, width, predelay_seconds: required finite f64; early_reflections_mix: optional finite f64 in [0,1], default 0; see OPERATION_CATALOG.md for ranges",
                     "audio: Mono or Stereo Audio",
-                    "Always outputs Stereo, preserving input start frame and frame count; Width affects Wet Side only; use audio_pad before it for a tail",
+                    "Always outputs Stereo, preserving input start frame and frame count; Width affects Wet Side only; deterministic fixed early taps are parallel to FDN and do not feed back; use audio_pad before it for a tail",
                     false,
                 ),
                 "effect_preset" | "biquad" | "compressor" | "limiter" | "delay" | "reverb"

@@ -93,6 +93,9 @@ The Early CLI also exposes the shared-network `stereo_fdn_reverb` Graph
 Operation for Mono/Stereo input with Stereo output; inspect it with
 `functone operations info stereo_fdn_reverb --json` or use the
 [Stereo FDN example](examples/early_cli/stereo_fdn_reverb_project.json).
+MP8c adds an optional deterministic eight-tap early-reflection blend to that
+Operation; see the [Early Reflections example](examples/early_cli/stereo_fdn_reverb_early_reflections_project.json)
+and [MP8c record](docs/MP8C_COMPLETION.md).
 Gate-relative per-note Pitch Curves are available for Voice Graphs whose Sine,
 basic Oscillator, or HarmonicStack frequency follows the Note Field; run
 `functone examples show sine-pitch-curve` for bend/vibrato, Release, Instance,

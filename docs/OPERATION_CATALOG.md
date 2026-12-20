@@ -565,13 +565,18 @@ explicit tail. Intrinsic class is Pure.
 | `mix` | `f64` | required | finite, `[0, 1]` |
 | `width` | `f64` | required | finite, `[0, 1]`; applies to Wet Side only |
 | `predelay_seconds` | `f64` | required | finite, `[0, 0.25]`; ties-to-even frame conversion at Project rate |
+| `early_reflections_mix` | `f64` | optional (`0`) | finite, `[0, 1]`; linear blend between fixed early taps and late FDN Wet Mid/Side |
 
 One required `audio` input accepts Mono or Stereo and output is always Stereo.
 The shared eight-line normalized Hadamard FDN receives `Mid=(L+R)/2` and
 `Side=(L-R)/2` through distinct orthonormal injection vectors, then decodes
 Wet Mid/Side with another pair of orthonormal vectors. Dry channels retain
 their positions independently of Width. Predelay delays only the Wet FDN
-input. Start frame and frame count are preserved, including when `mix=0`;
+input. Optional Early Mix blends a fixed deterministic eight-tap feedforward
+response with the late FDN Wet Mid/Side response. Tap delays use the Size scale
+`0.25 + 1.25*size`, nearest ties-to-even conversion, a one-frame minimum, and
+the independently converted Predelay. Taps read original input history and do
+not feed FDN feedback. Start frame and frame count are preserved, including when `mix=0`;
 there is no automatic tail extension. Put `audio_pad` before this Operation
 to choose the processing window for a tail. It is separate from `fdn_reverb`,
 which processes channels independently and preserves channel count. Intrinsic

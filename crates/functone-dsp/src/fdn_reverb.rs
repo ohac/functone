@@ -291,6 +291,23 @@ pub struct StereoFdnReverbBufferPlan {
     pub internal_f64_frames: u64,
 }
 
+/// Stereo FDN parameters with an optional-in-Project, deterministic early
+/// reflection contribution mixed into the Wet Mid/Side signal.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct StereoFdnReverbEarlyReflectionsSpec {
+    pub reverb: StereoFdnReverbSpec,
+    /// Linear Early/Late Wet blend in `[0, 1]`.
+    pub early_reflections_mix: f64,
+}
+
+/// Frame offsets for the fixed early-reflection taps. No tap buffer is
+/// allocated; these offsets address the original input planes.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct StereoFdnReverbEarlyReflectionsPlan {
+    pub fdn: StereoFdnReverbBufferPlan,
+    pub tap_delay_frames: [usize; 8],
+}
+
 /// Errors returned by [`stereo_fdn_reverb`].
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum StereoFdnReverbError {
@@ -300,6 +317,7 @@ pub enum StereoFdnReverbError {
     InvalidMix,
     InvalidWidth,
     InvalidPredelay,
+    InvalidEarlyReflectionsMix,
     UnsupportedChannelCount,
     UnstableFeedback,
     NonFinite,
@@ -347,12 +365,42 @@ pub fn stereo_fdn_reverb(
     input: &AudioBuffer,
     spec: StereoFdnReverbSpec,
 ) -> Result<AudioBuffer, StereoFdnReverbError> {
+    stereo_fdn_reverb_internal(input, spec, None)
+}
+
+/// Renders Stereo FDN Reverb with a fixed, deterministic eight-tap early
+/// reflection network in parallel with the late FDN output. The early taps
+/// read the original input planes directly and do not feed the FDN.
+pub fn stereo_fdn_reverb_with_early_reflections(
+    input: &AudioBuffer,
+    spec: StereoFdnReverbEarlyReflectionsSpec,
+) -> Result<AudioBuffer, StereoFdnReverbError> {
+    if !spec.early_reflections_mix.is_finite() || !(0.0..=1.0).contains(&spec.early_reflections_mix)
+    {
+        return Err(StereoFdnReverbError::InvalidEarlyReflectionsMix);
+    }
+    if spec.early_reflections_mix == 0.0 {
+        return stereo_fdn_reverb(input, spec.reverb);
+    }
+    stereo_fdn_reverb_internal(input, spec.reverb, Some(spec))
+}
+
+fn stereo_fdn_reverb_internal(
+    input: &AudioBuffer,
+    spec: StereoFdnReverbSpec,
+    early_spec: Option<StereoFdnReverbEarlyReflectionsSpec>,
+) -> Result<AudioBuffer, StereoFdnReverbError> {
     let channels = input.channel_count();
     if !(1..=2).contains(&channels) {
         return Err(StereoFdnReverbError::UnsupportedChannelCount);
     }
     let frames = input.frame_count();
-    let buffer_plan = stereo_fdn_reverb_buffer_plan(spec, frames)?;
+    let (buffer_plan, early_plan) = if let Some(early) = early_spec {
+        let plan = stereo_fdn_reverb_early_reflections_plan(early, frames)?;
+        (plan.fdn, Some(plan))
+    } else {
+        (stereo_fdn_reverb_buffer_plan(spec, frames)?, None)
+    };
     if spec.mix == 0.0 {
         let mut output = Vec::new();
         output
@@ -491,6 +539,34 @@ pub fn stereo_fdn_reverb(
             lines[i].write_and_advance(injected + taps[i]);
         }
 
+        let (wet_mid, wet_side) = if let (Some(early), Some(plan)) = (early_spec, early_plan) {
+            let mut early_left = 0.0_f64;
+            let mut early_right = 0.0_f64;
+            for (index, tap) in EARLY_REFLECTION_TAPS.iter().enumerate() {
+                if let Some(source_frame) = frame.checked_sub(plan.tap_delay_frames[index]) {
+                    let source = if tap.input_channel == 0 {
+                        left[source_frame]
+                    } else {
+                        right.map_or(left[source_frame], |plane| plane[source_frame])
+                    };
+                    let value = source.to_f64() * tap.gain;
+                    if tap.output_channel == 0 {
+                        early_left += value;
+                    } else {
+                        early_right += value;
+                    }
+                }
+            }
+            let early_mid = (early_left + early_right) * 0.5;
+            let early_side = (early_left - early_right) * 0.5;
+            let mix = early.early_reflections_mix;
+            (
+                (1.0 - mix) * wet_mid + mix * early_mid,
+                (1.0 - mix) * wet_side + mix * early_side,
+            )
+        } else {
+            (wet_mid, wet_side)
+        };
         let wet_l = wet_mid + spec.width * wet_side;
         let wet_r = wet_mid - spec.width * wet_side;
         let value_l = dry_gain * dry_l + wet_gain * wet_l;
@@ -510,6 +586,102 @@ pub fn stereo_fdn_reverb(
 
     AudioBuffer::from_channels(vec![out_left, out_right])
         .map_err(|_| StereoFdnReverbError::Allocation)
+}
+
+#[derive(Clone, Copy)]
+struct EarlyReflectionTap {
+    output_channel: usize,
+    input_channel: usize,
+    delay_ms: u32,
+    gain: f64,
+}
+
+const EARLY_REFLECTION_TAPS: [EarlyReflectionTap; 8] = [
+    EarlyReflectionTap {
+        output_channel: 0,
+        input_channel: 0,
+        delay_ms: 5,
+        gain: 0.35,
+    },
+    EarlyReflectionTap {
+        output_channel: 1,
+        input_channel: 1,
+        delay_ms: 7,
+        gain: 0.35,
+    },
+    EarlyReflectionTap {
+        output_channel: 0,
+        input_channel: 1,
+        delay_ms: 13,
+        gain: 0.20,
+    },
+    EarlyReflectionTap {
+        output_channel: 1,
+        input_channel: 0,
+        delay_ms: 17,
+        gain: 0.20,
+    },
+    EarlyReflectionTap {
+        output_channel: 0,
+        input_channel: 0,
+        delay_ms: 23,
+        gain: 0.15,
+    },
+    EarlyReflectionTap {
+        output_channel: 1,
+        input_channel: 1,
+        delay_ms: 29,
+        gain: 0.15,
+    },
+    EarlyReflectionTap {
+        output_channel: 0,
+        input_channel: 1,
+        delay_ms: 37,
+        gain: 0.10,
+    },
+    EarlyReflectionTap {
+        output_channel: 1,
+        input_channel: 0,
+        delay_ms: 41,
+        gain: 0.10,
+    },
+];
+
+/// Validates and computes fixed Early Reflection offsets using the FDN's
+/// ties-to-even predelay conversion plus independently rounded, Size-scaled
+/// tap delays. No additional audio buffer is required.
+pub fn stereo_fdn_reverb_early_reflections_plan(
+    spec: StereoFdnReverbEarlyReflectionsSpec,
+    input_frames: usize,
+) -> Result<StereoFdnReverbEarlyReflectionsPlan, StereoFdnReverbError> {
+    if !spec.early_reflections_mix.is_finite() || !(0.0..=1.0).contains(&spec.early_reflections_mix)
+    {
+        return Err(StereoFdnReverbError::InvalidEarlyReflectionsMix);
+    }
+    let fdn = stereo_fdn_reverb_buffer_plan(spec.reverb, input_frames)?;
+    let mut plan = StereoFdnReverbEarlyReflectionsPlan {
+        fdn,
+        tap_delay_frames: [0; 8],
+    };
+    if spec.early_reflections_mix == 0.0 || spec.reverb.mix == 0.0 || input_frames == 0 {
+        return Ok(plan);
+    }
+    let rate = f64::from(spec.reverb.sample_rate.get());
+    let size_scale = 0.25 + 1.25 * spec.reverb.size;
+    for (index, tap) in EARLY_REFLECTION_TAPS.iter().enumerate() {
+        let scaled = (f64::from(tap.delay_ms) * size_scale * rate / 1000.0).round_ties_even();
+        if !scaled.is_finite() || scaled < 0.0 || scaled > usize::MAX as f64 {
+            return Err(StereoFdnReverbError::Allocation);
+        }
+        let tap_frames = (scaled as usize).max(1);
+        plan.tap_delay_frames[index] = fdn
+            .predelay_frames
+            .checked_add(tap_frames)
+            .ok_or(StereoFdnReverbError::Allocation)?;
+        u64::try_from(plan.tap_delay_frames[index])
+            .map_err(|_| StereoFdnReverbError::Allocation)?;
+    }
+    Ok(plan)
 }
 
 /// Validates a Stereo FDN specification and computes exact internal buffer
@@ -1506,6 +1678,328 @@ mod tests {
                     .any(|&s| s != Sample::SILENCE)
             );
         }
+    }
+
+    #[test]
+    fn early_reflection_taps_use_fixed_offsets_gains_and_predelay() {
+        let rate = sample_rate();
+        let spec = StereoFdnReverbEarlyReflectionsSpec {
+            reverb: StereoFdnReverbSpec {
+                decay_seconds: 1.8,
+                damping: 0.45,
+                size: 0.0,
+                mix: 1.0,
+                width: 1.0,
+                predelay_seconds: 0.0,
+                sample_rate: rate,
+            },
+            early_reflections_mix: 1.0,
+        };
+        let input = AudioBuffer::from_channels(vec![{
+            let mut left = vec![Sample::SILENCE; 3_000];
+            left[0] = Sample::from_f64(0.5).unwrap();
+            left
+        }])
+        .unwrap();
+        let plan = stereo_fdn_reverb_early_reflections_plan(spec, input.frame_count()).unwrap();
+        assert_eq!(
+            plan.tap_delay_frames,
+            [60, 84, 156, 204, 276, 348, 444, 492]
+        );
+        let larger = stereo_fdn_reverb_early_reflections_plan(
+            StereoFdnReverbEarlyReflectionsSpec {
+                reverb: StereoFdnReverbSpec {
+                    size: 1.0,
+                    ..spec.reverb
+                },
+                ..spec
+            },
+            input.frame_count(),
+        )
+        .unwrap();
+        assert_eq!(larger.tap_delay_frames[0], 360);
+        let output = stereo_fdn_reverb_with_early_reflections(&input, spec).unwrap();
+        for (frame, gain) in [(60, 0.35), (156, 0.20), (276, 0.15), (444, 0.10)] {
+            assert_eq!(
+                output.channel(0).unwrap()[frame],
+                Sample::from_f64(0.5 * gain).unwrap(),
+                "left tap at {frame}"
+            );
+        }
+        for (frame, gain) in [(84, 0.35), (204, 0.20), (348, 0.15), (492, 0.10)] {
+            assert_eq!(
+                output.channel(1).unwrap()[frame],
+                Sample::from_f64(0.5 * gain).unwrap(),
+                "right tap at {frame}"
+            );
+        }
+        let nonzero = output
+            .channel(0)
+            .unwrap()
+            .iter()
+            .chain(output.channel(1).unwrap())
+            .filter(|sample| **sample != Sample::SILENCE)
+            .count();
+        assert_eq!(
+            nonzero, 8,
+            "Early Mix 1 contains only the eight feedforward taps"
+        );
+
+        let predelayed = StereoFdnReverbEarlyReflectionsSpec {
+            reverb: StereoFdnReverbSpec {
+                predelay_seconds: 0.002,
+                ..spec.reverb
+            },
+            ..spec
+        };
+        let predelay_plan =
+            stereo_fdn_reverb_early_reflections_plan(predelayed, input.frame_count()).unwrap();
+        assert_eq!(predelay_plan.tap_delay_frames[0], 156);
+        let shifted = stereo_fdn_reverb_with_early_reflections(&input, predelayed).unwrap();
+        assert_eq!(
+            shifted.channel(0).unwrap()[156],
+            Sample::from_f64(0.5 * 0.35).unwrap()
+        );
+        for hz in [44_100, 48_000, 96_000] {
+            let at_rate = StereoFdnReverbEarlyReflectionsSpec {
+                reverb: StereoFdnReverbSpec {
+                    sample_rate: SampleRate::new(hz).unwrap(),
+                    ..spec.reverb
+                },
+                ..spec
+            };
+            let first = stereo_fdn_reverb_with_early_reflections(&input, at_rate).unwrap();
+            let second = stereo_fdn_reverb_with_early_reflections(&input, at_rate).unwrap();
+            assert_eq!(first, second);
+        }
+    }
+
+    #[test]
+    fn early_reflections_preserve_width_mix_channels_and_are_deterministic() {
+        let spec = StereoFdnReverbEarlyReflectionsSpec {
+            reverb: StereoFdnReverbSpec {
+                decay_seconds: 1.8,
+                damping: 0.45,
+                size: 0.7,
+                mix: 1.0,
+                width: 0.8,
+                predelay_seconds: 0.0,
+                sample_rate: sample_rate(),
+            },
+            early_reflections_mix: 0.3,
+        };
+        let left =
+            AudioBuffer::from_channels(vec![impulse(8_192).channel(0).unwrap().to_vec()]).unwrap();
+        let right = AudioBuffer::from_channels(vec![
+            vec![Sample::SILENCE; 8_192],
+            impulse(8_192).channel(0).unwrap().to_vec(),
+        ])
+        .unwrap();
+        let first = stereo_fdn_reverb_with_early_reflections(&left, spec).unwrap();
+        let second = stereo_fdn_reverb_with_early_reflections(&left, spec).unwrap();
+        assert_eq!(first, second);
+        assert_eq!(first.channel_count(), 2);
+        assert_eq!(first.frame_count(), left.frame_count());
+        let plan = stereo_fdn_reverb_early_reflections_plan(spec, left.frame_count()).unwrap();
+        assert_ne!(
+            first.channel(1).unwrap()[plan.tap_delay_frames[3]],
+            Sample::SILENCE
+        );
+        let right_out = stereo_fdn_reverb_with_early_reflections(&right, spec).unwrap();
+        assert_ne!(
+            right_out.channel(0).unwrap()[plan.tap_delay_frames[2]],
+            Sample::SILENCE
+        );
+        let inverse = AudioBuffer::from_channels(vec![
+            impulse(8_192).channel(0).unwrap().to_vec(),
+            impulse(8_192)
+                .channel(0)
+                .unwrap()
+                .iter()
+                .map(|sample| Sample::from_raw(-sample.raw()))
+                .collect(),
+        ])
+        .unwrap();
+        let inverse_out = stereo_fdn_reverb_with_early_reflections(&inverse, spec).unwrap();
+        assert!(
+            inverse_out
+                .channel(0)
+                .unwrap()
+                .iter()
+                .zip(inverse_out.channel(1).unwrap())
+                .any(|(left, right)| left.raw() != right.raw())
+        );
+
+        let width_zero = stereo_fdn_reverb_with_early_reflections(
+            &left,
+            StereoFdnReverbEarlyReflectionsSpec {
+                reverb: StereoFdnReverbSpec {
+                    width: 0.0,
+                    ..spec.reverb
+                },
+                ..spec
+            },
+        )
+        .unwrap();
+        assert_eq!(width_zero.channel(0), width_zero.channel(1));
+
+        let width_zero = stereo_fdn_reverb_with_early_reflections(
+            &left,
+            StereoFdnReverbEarlyReflectionsSpec {
+                reverb: StereoFdnReverbSpec {
+                    width: 0.0,
+                    ..spec.reverb
+                },
+                ..spec
+            },
+        )
+        .unwrap();
+        assert_eq!(width_zero.channel(0), width_zero.channel(1));
+
+        let dry = stereo_fdn_reverb_with_early_reflections(
+            &right,
+            StereoFdnReverbEarlyReflectionsSpec {
+                reverb: StereoFdnReverbSpec {
+                    mix: 0.0,
+                    width: 0.0,
+                    ..spec.reverb
+                },
+                early_reflections_mix: 1.0,
+            },
+        )
+        .unwrap();
+        assert_eq!(dry, right);
+
+        let narrow = stereo_fdn_reverb_with_early_reflections(
+            &right,
+            StereoFdnReverbEarlyReflectionsSpec {
+                reverb: StereoFdnReverbSpec {
+                    mix: 0.25,
+                    width: 0.0,
+                    ..spec.reverb
+                },
+                ..spec
+            },
+        )
+        .unwrap();
+        let wide = stereo_fdn_reverb_with_early_reflections(
+            &right,
+            StereoFdnReverbEarlyReflectionsSpec {
+                reverb: StereoFdnReverbSpec {
+                    mix: 0.25,
+                    width: 1.0,
+                    ..spec.reverb
+                },
+                ..spec
+            },
+        )
+        .unwrap();
+        assert_eq!(narrow.channel(0).unwrap()[0], wide.channel(0).unwrap()[0]);
+        assert_eq!(narrow.channel(1).unwrap()[0], wide.channel(1).unwrap()[0]);
+
+        let silent = AudioBuffer::silence(1, 4_096).unwrap();
+        let silent_out = stereo_fdn_reverb_with_early_reflections(&silent, spec).unwrap();
+        assert!(
+            silent_out
+                .channel(0)
+                .unwrap()
+                .iter()
+                .chain(silent_out.channel(1).unwrap())
+                .all(|sample| *sample == Sample::SILENCE)
+        );
+        let empty = AudioBuffer::silence(2, 0).unwrap();
+        let empty_out = stereo_fdn_reverb_with_early_reflections(&empty, spec).unwrap();
+        assert_eq!(empty_out.channel_count(), 2);
+        assert_eq!(empty_out.frame_count(), 0);
+
+        let old = stereo_fdn_reverb(&left, spec.reverb).unwrap();
+        let no_early = stereo_fdn_reverb_with_early_reflections(
+            &left,
+            StereoFdnReverbEarlyReflectionsSpec {
+                early_reflections_mix: 0.0,
+                ..spec
+            },
+        )
+        .unwrap();
+        assert_eq!(old, no_early);
+    }
+
+    #[test]
+    fn early_reflections_reject_invalid_mix_and_unsupported_channels() {
+        let spec = StereoFdnReverbEarlyReflectionsSpec {
+            reverb: stereo_spec(sample_rate()),
+            early_reflections_mix: f64::NAN,
+        };
+        let input = impulse(128);
+        assert_eq!(
+            stereo_fdn_reverb_with_early_reflections(&input, spec),
+            Err(StereoFdnReverbError::InvalidEarlyReflectionsMix)
+        );
+        let spec = StereoFdnReverbEarlyReflectionsSpec {
+            early_reflections_mix: 0.5,
+            ..spec
+        };
+        let three = AudioBuffer::from_channels(vec![vec![Sample::SILENCE; 8]; 3]).unwrap();
+        assert_eq!(
+            stereo_fdn_reverb_with_early_reflections(&three, spec),
+            Err(StereoFdnReverbError::UnsupportedChannelCount)
+        );
+    }
+
+    #[test]
+    fn early_reflection_graph_cache_keys_include_early_mix() {
+        let source = Arc::new(PositionedAudio::new(FramePosition::new(0), impulse(2_048)).unwrap());
+        let reverb = StereoFdnReverbSpec {
+            decay_seconds: 1.5,
+            damping: 0.3,
+            size: 0.6,
+            mix: 1.0,
+            width: 1.0,
+            predelay_seconds: 0.0,
+            sample_rate: sample_rate(),
+        };
+        let make_graph = |early_reflections_mix| {
+            let mut graph = AudioGraph::default();
+            graph
+                .add_node(1, AudioOp::Source(source.clone()), 0, 1)
+                .unwrap();
+            graph
+                .add_node(
+                    2,
+                    AudioOp::StereoFdnReverbEarlyReflections(StereoFdnReverbEarlyReflectionsSpec {
+                        reverb,
+                        early_reflections_mix,
+                    }),
+                    1,
+                    1,
+                )
+                .unwrap();
+            graph.connect(1, 0, 2, 0).unwrap();
+            graph
+        };
+        let graph = make_graph(0.3);
+        let mut cache = MemoryRenderCache::default();
+        let first = graph
+            .render_cached((2, 0), sample_rate(), "early-cache-test", &mut cache)
+            .unwrap();
+        let direct = stereo_fdn_reverb_with_early_reflections(
+            source.buffer(),
+            StereoFdnReverbEarlyReflectionsSpec {
+                reverb,
+                early_reflections_mix: 0.3,
+            },
+        )
+        .unwrap();
+        assert_eq!(first.buffer(), &direct);
+        let alternate_graph = make_graph(1.0);
+        let alternate = alternate_graph
+            .render_cached((2, 0), sample_rate(), "early-cache-test", &mut cache)
+            .unwrap();
+        assert_ne!(*first, *alternate);
+        assert_eq!(
+            graph.intrinsic_reproducibility(2),
+            Ok(Reproducibility::Pure)
+        );
     }
 
     #[test]

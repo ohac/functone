@@ -1354,6 +1354,19 @@ pub(crate) const DESCRIPTORS: &[OperationDescriptor] = &[
                 "Wet input predelay",
                 LITERAL
             ),
+            pr!(
+                "early_reflections_mix",
+                "f64",
+                false,
+                DefaultSpec::Fixed("0.0"),
+                "early/late Wet blend",
+                "0",
+                true,
+                "1",
+                true,
+                "Fixed eight-tap early reflections; zero preserves the MP8b path",
+                LITERAL
+            ),
         ],
         AUDIO_INPUT,
         "stereo",
@@ -1363,9 +1376,10 @@ pub(crate) const DESCRIPTORS: &[OperationDescriptor] = &[
             "Requires one Mono or Stereo Audio input and always outputs Stereo.",
             "Preserves input start frame and frame count; Width applies only to Wet Side and Predelay delays only FDN input.",
             "No automatic tail extension; put audio_pad before this Operation to render an explicit tail.",
+            "early_reflections_mix defaults to 0; fixed taps read input history and do not feed the FDN.",
             "Distinct from fdn_reverb; no preset is provided in this stage."
         ],
-        r#"{"kind":"primitive","op":"stereo_fdn_reverb","parameters":{"decay_seconds":{"kind":"literal","value":1.8},"damping":{"kind":"literal","value":0.45},"size":{"kind":"literal","value":0.7},"mix":{"kind":"literal","value":0.32},"width":{"kind":"literal","value":0.8},"predelay_seconds":{"kind":"literal","value":0.018}},"inputs":{"audio":{"kind":"node_output","node":"mono_source","port":"audio"}}}"#
+        r#"{"kind":"primitive","op":"stereo_fdn_reverb","parameters":{"decay_seconds":{"kind":"literal","value":1.8},"damping":{"kind":"literal","value":0.45},"size":{"kind":"literal","value":0.7},"mix":{"kind":"literal","value":0.32},"width":{"kind":"literal","value":0.8},"predelay_seconds":{"kind":"literal","value":0.018},"early_reflections_mix":{"kind":"literal","value":0.3}},"inputs":{"audio":{"kind":"node_output","node":"mono_source","port":"audio"}}}"#
     ),
     op!(
         "audio_pad",

@@ -1644,6 +1644,14 @@ automatic tail extension: place `audio_pad` before it. The small runnable
 [`stereo_fdn_reverb_project.json`](../examples/early_cli/stereo_fdn_reverb_project.json)
 shows Mono-to-Stereo conversion and an explicit 24,000-frame tail window.
 `functone operations info stereo_fdn_reverb --json` exposes its descriptor.
+An optional `early_reflections_mix` in `[0,1]` (default `0`) blends a fixed
+eight-tap feedforward early-reflection path with the late FDN Wet Mid/Side
+signal. Taps read prior input frames directly, run in parallel with the FDN,
+and never feed the feedback network. Tap delays are independently ties-to-even
+converted after Size scaling and then added to Predelay. Early Mix zero lowers
+to the unchanged MP8b Runtime Graph operation. See the
+[Early Reflections example](../examples/early_cli/stereo_fdn_reverb_early_reflections_project.json)
+and [MP8c completion record](MP8C_COMPLETION.md).
 The MP8a standalone specification is summarized in
 [`MP8A_COMPLETION.md`](MP8A_COMPLETION.md); no preset is provided until MP8d.
 
