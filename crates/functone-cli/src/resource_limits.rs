@@ -40,8 +40,9 @@ pub(crate) struct ResourceLimits {
     pub(crate) cumulative_voice_graph_node_frames: u64,
     pub(crate) intermediate_channel_frames: u64,
     pub(crate) harmonic_stack_partial_frames: u64,
+    pub(crate) formant_frames: u64,
     pub(crate) maximum_gate_polyphony: u64,
-    explicit_overrides: [bool; 7],
+    explicit_overrides: [bool; 8],
 }
 
 impl ResourceLimits {
@@ -54,8 +55,9 @@ impl ResourceLimits {
             cumulative_voice_graph_node_frames: 16_000_000,
             intermediate_channel_frames: 16_000_000,
             harmonic_stack_partial_frames: 32_000_000,
+            formant_frames: 32_000_000,
             maximum_gate_polyphony: 64,
-            explicit_overrides: [false; 7],
+            explicit_overrides: [false; 8],
         }
     }
 
@@ -68,8 +70,9 @@ impl ResourceLimits {
             cumulative_voice_graph_node_frames: 128_000_000,
             intermediate_channel_frames: 128_000_000,
             harmonic_stack_partial_frames: 256_000_000,
+            formant_frames: 256_000_000,
             maximum_gate_polyphony: 128,
-            explicit_overrides: [false; 7],
+            explicit_overrides: [false; 8],
         }
     }
 
@@ -115,10 +118,11 @@ impl ResourceLimits {
                 "partial_frames",
                 5,
             ),
-            "maximum_gate_polyphony" => (&mut self.maximum_gate_polyphony, 256, "voices", 6),
+            "formant_frames" => (&mut self.formant_frames, 512_000_000, "formant_frames", 6),
+            "maximum_gate_polyphony" => (&mut self.maximum_gate_polyphony, 256, "voices", 7),
             _ => {
                 return Err(format!(
-                    "unknown or fixed Resource limit `{key}`; configurable keys are expanded_notes, output_frames, renderer_output_frames_sum, cumulative_voice_graph_node_frames, intermediate_channel_frames, harmonic_stack_partial_frames, maximum_gate_polyphony"
+                    "unknown or fixed Resource limit `{key}`; configurable keys are expanded_notes, output_frames, renderer_output_frames_sum, cumulative_voice_graph_node_frames, intermediate_channel_frames, harmonic_stack_partial_frames, formant_frames, maximum_gate_polyphony"
                 ));
             }
         };
@@ -140,12 +144,13 @@ impl ResourceLimits {
             "cumulative_voice_graph_node_frames" => self.explicit_overrides[3],
             "intermediate_channel_frames" => self.explicit_overrides[4],
             "harmonic_stack_partial_frames" => self.explicit_overrides[5],
-            "maximum_gate_polyphony" => self.explicit_overrides[6],
+            "formant_frames" => self.explicit_overrides[6],
+            "maximum_gate_polyphony" => self.explicit_overrides[7],
             _ => false,
         }
     }
 
-    pub(crate) fn entries(self) -> [(&'static str, u64, &'static str, bool); 7] {
+    pub(crate) fn entries(self) -> [(&'static str, u64, &'static str, bool); 8] {
         [
             ("expanded_notes", self.expanded_notes, "notes", true),
             ("output_frames", self.output_frames, "frames", true),
@@ -171,6 +176,12 @@ impl ResourceLimits {
                 "harmonic_stack_partial_frames",
                 self.harmonic_stack_partial_frames,
                 "partial_frames",
+                true,
+            ),
+            (
+                "formant_frames",
+                self.formant_frames,
+                "formant_frames",
                 true,
             ),
             (
@@ -208,6 +219,7 @@ mod tests {
                 large.cumulative_voice_graph_node_frames,
                 512_000_000,
                 large.harmonic_stack_partial_frames,
+                large.formant_frames,
                 large.maximum_gate_polyphony,
             ]
         );

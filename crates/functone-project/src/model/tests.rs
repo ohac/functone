@@ -1357,6 +1357,25 @@ fn builtin_value_fixtures() -> Vec<(BuiltinType, BuiltinValue)> {
             }),
         ),
         (
+            BuiltinType::FormantSynthFormant,
+            BuiltinValue::FormantSynthFormant(FormantSynthFormant {
+                frequency_hz: FiniteF64::new(730.0).unwrap(),
+                bandwidth_hz: FiniteF64::new(80.0).unwrap(),
+                amplitude: FiniteF64::new(0.2).unwrap(),
+            }),
+        ),
+        (
+            BuiltinType::FormantSynthKeyframe,
+            BuiltinValue::FormantSynthKeyframe(FormantSynthKeyframe {
+                at_frame: 12,
+                formants: vec![FormantSynthFormant {
+                    frequency_hz: FiniteF64::new(730.0).unwrap(),
+                    bandwidth_hz: FiniteF64::new(80.0).unwrap(),
+                    amplitude: FiniteF64::new(0.2).unwrap(),
+                }],
+            }),
+        ),
+        (
             BuiltinType::CompressorKnee,
             BuiltinValue::CompressorKnee(CompressorKnee::Soft {
                 width_db: FiniteF64::new(-2.0).unwrap(),
@@ -1393,9 +1412,9 @@ fn typed_literal_matches_exactly_one_of_all_twenty_parameter_types() {
 }
 
 #[test]
-fn builtin_values_match_exactly_one_of_all_six_builtin_types() {
+fn builtin_values_match_exactly_one_of_all_eight_builtin_types() {
     let fixtures = builtin_value_fixtures();
-    assert_eq!(fixtures.len(), 6);
+    assert_eq!(fixtures.len(), 8);
 
     for (value_index, (value_type, value)) in fixtures.iter().enumerate() {
         assert_eq!(value.builtin_type(), *value_type);

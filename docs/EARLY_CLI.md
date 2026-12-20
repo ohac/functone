@@ -2082,5 +2082,39 @@ preset's formant frequencies, bandwidths, and gains stay fixed. The external
 curve cannot be combined with an active Vibrato LFO. See the runnable
 [five-vowel example](../examples/authoring/formant_vowel_pitch_curves.json),
 discoverable as `formant-vowel-pitch-curves`. Other Source Presets are
-rejected for Pitch Curve use. Optional Formant settings and vowel transitions
-are deferred to later stages.
+rejected for Pitch Curve use. MP7c.4b now provides configurable FormantSynth.
+
+### MP7c.4b Configurable FormantSynth
+
+`formant_synth` is available as a normal Early CLI Primitive Operation and
+inside Sequence Renderer Voice Graphs. The Project parameters are
+`frequency_hz`, `amplitude`, `open_quotient`, `skew`, `frames`, `keyframes`,
+`vibrato_rate_hz`, and `vibrato_depth`. `frames` and each keyframe's
+`at_frame` are non-negative decimal strings. `keyframes` is a typed literal
+array with 1–256 entries. Each entry contains `at_frame` and 1–32 Formants;
+each Formant contains finite `frequency_hz`, `bandwidth_hz`, and `amplitude`.
+All snapshots have the same nonzero Formant count, the first position is zero,
+and later frame positions strictly increase. DSP validation enforces the
+frequency/Nyquist, bandwidth, Rosenberg, and Vibrato contracts. Between
+snapshots, frequency uses logarithmic interpolation; bandwidth and amplitude
+use linear interpolation.
+
+In Voice Graphs only `frequency_hz`, `amplitude`, and `frames` accept existing
+NoteField/Voice Parameter bindings. A Gate-following `frames` source
+participates in Attack/Release extent resolution. Formant keyframes are
+relative to Voice start and remain literal. Pitch Curve can control the
+NoteField-following glottal F0 without shifting Formant frequencies. An active
+Vibrato LFO cannot be combined with Note Pitch Curve. The `formant_frames`
+Resource budget counts rendered Voice frames times Formant count, accumulated
+across Graph Sources or expanded Notes. Standard and large defaults are
+32,000,000 and 256,000,000 formant-frames; the bounded override ceiling is
+512,000,000. Validate and Preflight estimate this work without rendering.
+
+The runnable [Configurable FormantSynth example](../examples/authoring/configurable_formant_synth.json)
+demonstrates arbitrary Formant values and frame-positioned vowel-like
+transitions. Existing five vowel Source Presets and earlier Pitch Curve
+examples retain their output. MIDI Export classifies FormantSynth as
+unrepresented DSP and requires the existing `--allow-lossy` opt-in.
+The [`formant-synth-pitch-curve-voice` example](../examples/authoring/formant_synth_pitch_curve_voice.json)
+combines a NoteField-bound F0 curve, Voice Envelope, and separate Formant
+keyframes.

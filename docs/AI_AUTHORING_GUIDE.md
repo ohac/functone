@@ -417,8 +417,42 @@ Source Presets remain unsupported for Pitch Curves. See the runnable
 [`formant-vowel-pitch-curves` example](../examples/authoring/formant_vowel_pitch_curves.json),
 which plays all five presets in sequence with different F0 gestures.
 
-Optional user-authored Formant settings and transitions between vowel
-presets remain future candidates; this feature does not morph formants.
+## Configurable FormantSynth
+
+The Early CLI exposes `formant_synth` as a normal Graph Operation and as a
+Sequence Voice source. It accepts `frequency_hz`, `amplitude`,
+`open_quotient`, `skew`, decimal-string `frames`, `keyframes`,
+`vibrato_rate_hz`, and `vibrato_depth`. `keyframes` is a typed literal array;
+each keyframe has a decimal-string `at_frame` relative to Voice start and an
+ordered `formants` array. Each Formant supplies `frequency_hz`,
+`bandwidth_hz`, and `amplitude`. The first keyframe starts at frame zero,
+positions increase, and all keyframes have the same nonzero Formant count.
+The current structural bounds are 256 keyframes and 32 Formants per keyframe.
+
+Between keyframes, Formant center frequency follows logarithmic interpolation;
+bandwidth and resonator amplitude follow linear interpolation. The final
+keyframe is held after its position. These are Voice-local frame positions,
+not beats or Gate fractions. In a Sequence Voice Graph, frequency, amplitude,
+and frames can bind to Note Fields or Voice Parameters. Keyframes, open
+quotient, skew and Vibrato settings remain literal. Existing Gate-following
+Attack/Release extends Source generation to the planned Voice extent.
+
+A Note Pitch Curve can drive glottal F0 while the independently authored
+Formant keyframes transition the resonators. An enabled Vibrato LFO and Note
+Pitch Curve cannot be combined. Formant work is bounded by the
+`formant_frames` Resource budget, calculated as rendered Voice frames times
+the common Formant count, accumulated across requested work. Validate does not
+render audio. Existing vowel Presets and DSP behavior are unchanged. MIDI
+cannot carry this synthesis and reports it through the existing loss diagnostic.
+
+See the runnable [`configurable-formant-synth` example](../examples/authoring/configurable_formant_synth.json),
+available with `functone examples show configurable-formant-synth`. It shows
+three authored Formants and two transitions. MP7c.4c will assess whether
+Gate-relative per-Note formant transition authoring is useful; this example
+uses Voice-local frame keyframes.
+For NoteField-bound F0 with an independent Note Pitch Curve and Gate/Release,
+see [`formant_synth_pitch_curve_voice.json`](../examples/authoring/formant_synth_pitch_curve_voice.json)
+(`functone examples show formant-synth-pitch-curve-voice`).
 
 ## Further references
 

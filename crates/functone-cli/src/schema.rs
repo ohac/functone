@@ -265,6 +265,7 @@ fn parameter_value_schema(
         "array<array<f64>>" => "{\"type\":\"array\",\"minItems\":1,\"items\":{\"type\":\"array\",\"items\":{\"type\":\"number\"}}}".to_owned(),
         "rational" => "{\"type\":\"string\",\"pattern\":\"^-?[0-9]+/[1-9][0-9]*$\"}".to_owned(),
         "builtin/compressor_knee" => "{\"oneOf\":[{\"type\":\"object\",\"required\":[\"kind\"],\"properties\":{\"kind\":{\"const\":\"hard\"}},\"additionalProperties\":false},{\"type\":\"object\",\"required\":[\"kind\",\"width_db\"],\"properties\":{\"kind\":{\"const\":\"soft\"},\"width_db\":{\"type\":\"number\",\"exclusiveMinimum\":0}},\"additionalProperties\":false}]}".to_owned(),
+        "array<builtin/formant_synth_keyframe>" => "{\"type\":\"array\",\"minItems\":1,\"maxItems\":256,\"items\":{\"type\":\"object\",\"required\":[\"at_frame\",\"formants\"],\"properties\":{\"at_frame\":{\"type\":\"string\",\"pattern\":\"^[0-9]+$\"},\"formants\":{\"type\":\"array\",\"minItems\":1,\"maxItems\":32,\"items\":{\"type\":\"object\",\"required\":[\"frequency_hz\",\"bandwidth_hz\",\"amplitude\"],\"properties\":{\"frequency_hz\":{\"type\":\"number\"},\"bandwidth_hz\":{\"type\":\"number\"},\"amplitude\":{\"type\":\"number\"}},\"additionalProperties\":false}}},\"additionalProperties\":false}}".to_owned(),
         _ => "{}".to_owned(),
     }
 }

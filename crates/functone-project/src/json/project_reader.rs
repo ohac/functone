@@ -11,14 +11,14 @@ use crate::{
     },
     model::{
         AmplitudeRamp, AssetDefinition, AssetId, AssetPath, AudioAssetFormat, BuiltinValue,
-        CompressorKnee, FileHash, GraphDefinition, GraphId, LiteralValue, NodeId, NodeOutputRef,
-        NoteEvent, NoteEventId, NoteField, OperationId, OutputPortDefinition, OutputPortId,
-        ParameterDefinition, ParameterId, ParameterType, Pitch, PortType, PrimitiveNodeDefinition,
-        ProjectDefaults, ProjectMetadata, ProjectSettings, Ratio, SampleRendererDefinition,
-        SequenceDefinition, SequenceId, SequenceInstance, SequenceInstanceId,
-        SequenceRendererDefinition, SequenceRendererMode, SignalBinding, StaticBinding, Swing,
-        SwingSubdivision, TempoChange, TempoMapDefinition, TempoMapId, TuningDefinition, TuningId,
-        TuningScale, TypedLiteral, VoiceDefinition,
+        CompressorKnee, FileHash, FormantSynthFormant, FormantSynthKeyframe, GraphDefinition,
+        GraphId, LiteralValue, NodeId, NodeOutputRef, NoteEvent, NoteEventId, NoteField,
+        OperationId, OutputPortDefinition, OutputPortId, ParameterDefinition, ParameterId,
+        ParameterType, Pitch, PortType, PrimitiveNodeDefinition, ProjectDefaults, ProjectMetadata,
+        ProjectSettings, Ratio, SampleRendererDefinition, SequenceDefinition, SequenceId,
+        SequenceInstance, SequenceInstanceId, SequenceRendererDefinition, SequenceRendererMode,
+        SignalBinding, StaticBinding, Swing, SwingSubdivision, TempoChange, TempoMapDefinition,
+        TempoMapId, TuningDefinition, TuningId, TuningScale, TypedLiteral, VoiceDefinition,
     },
     parse_i64_decimal, parse_rational, parse_u64_decimal,
     types::{FiniteF64, LogicalId},
@@ -33,6 +33,10 @@ pub const MAX_EARLY_SEQUENCE_GRAPHS: usize = 257;
 /// Temporary cap on authored one-shot sample placements per Sequence.
 pub const MAX_EARLY_SEQUENCE_SAMPLES: usize = 1024;
 const MAX_EARLY_MIX_INPUTS: usize = 256;
+/// Maximum Formants in one FormantSynth keyframe.
+pub const MAX_EARLY_FORMANT_SYNTH_FORMANTS: usize = 32;
+/// Maximum authored FormantSynth keyframes per node.
+pub const MAX_EARLY_FORMANT_SYNTH_KEYFRAMES: usize = 256;
 
 /// Early CLI Note Release overrides keyed by their authored Sequence and Note.
 pub type EarlyNoteReleaseOverrides = BTreeMap<(SequenceId, NoteEventId), u64>;
@@ -3196,6 +3200,15 @@ fn validate_voice_node_parameters(
             ) => Some(ParameterType::F64),
             ("harmonic_stack", "partials") => Some(ParameterType::U32),
             ("harmonic_stack", "frames") => Some(ParameterType::FrameCount),
+            (
+                "formant_synth",
+                "frequency_hz" | "amplitude" | "open_quotient" | "skew" | "vibrato_rate_hz"
+                | "vibrato_depth",
+            ) => Some(ParameterType::F64),
+            ("formant_synth", "frames") => Some(ParameterType::FrameCount),
+            ("formant_synth", "keyframes") => Some(ParameterType::Array(Box::new(
+                ParameterType::Builtin(crate::model::BuiltinType::FormantSynthKeyframe),
+            ))),
             ("source_preset", "preset_id") => Some(ParameterType::String),
             ("source_preset", "frequency_hz") => Some(ParameterType::F64),
             ("source_preset", "frames") => Some(ParameterType::FrameCount),
@@ -3498,6 +3511,7 @@ fn read_early_node(
             | "sine"
             | "oscillator"
             | "harmonic_stack"
+            | "formant_synth"
             | "source_preset"
             | "gm_instrument"
             | "gm_percussion"
@@ -3570,6 +3584,20 @@ fn read_early_node(
                 "amplitude",
                 "phase_cycles",
                 "frames",
+            ] {
+                require_parameter(&node, name, path)?;
+            }
+        }
+        "formant_synth" => {
+            for name in [
+                "frequency_hz",
+                "amplitude",
+                "open_quotient",
+                "skew",
+                "frames",
+                "keyframes",
+                "vibrato_rate_hz",
+                "vibrato_depth",
             ] {
                 require_parameter(&node, name, path)?;
             }
@@ -3661,6 +3689,7 @@ fn read_early_node(
                         | "sine"
                         | "oscillator"
                         | "harmonic_stack"
+                        | "formant_synth"
                         | "source_preset"
                         | "gm_instrument"
                         | "gm_percussion"
@@ -3747,6 +3776,17 @@ fn read_early_parameter(
                 | "phase_cycles"
                 | "frames"
         ),
+        "formant_synth" => matches!(
+            parameter,
+            "frequency_hz"
+                | "amplitude"
+                | "open_quotient"
+                | "skew"
+                | "frames"
+                | "keyframes"
+                | "vibrato_rate_hz"
+                | "vibrato_depth"
+        ),
         "source_preset" => matches!(parameter, "preset_id" | "frequency_hz" | "frames"),
         "gm_instrument" => matches!(
             parameter,
@@ -3797,6 +3837,8 @@ fn read_early_parameter(
                 && !matches!(parameter, "note_number" | "velocity" | "frames"))
             || (operation == "oscillator"
                 && !matches!(parameter, "frequency_hz" | "amplitude" | "frames"))
+            || (operation == "formant_synth"
+                && !matches!(parameter, "frequency_hz" | "amplitude" | "frames"))
             || operation == "noise"
             || operation == "effect_preset"
             || matches!(
@@ -3842,6 +3884,8 @@ fn read_early_parameter(
             || (operation == "gm_percussion"
                 && !matches!(parameter, "note_number" | "velocity" | "frames"))
             || (operation == "oscillator"
+                && !matches!(parameter, "frequency_hz" | "amplitude" | "frames"))
+            || (operation == "formant_synth"
                 && !matches!(parameter, "frequency_hz" | "amplitude" | "frames"))
             || operation == "noise"
             || operation == "effect_preset"
@@ -3910,8 +3954,8 @@ fn read_early_parameter(
     let value_id = required(document, id, "value", path)?;
     let value = match (operation, parameter) {
         (
-            "noise" | "sine" | "oscillator" | "harmonic_stack" | "source_preset" | "gm_instrument"
-            | "gm_percussion",
+            "noise" | "sine" | "oscillator" | "harmonic_stack" | "formant_synth" | "source_preset"
+            | "gm_instrument" | "gm_percussion",
             "frames",
         ) => {
             let text = string(document, value_id, &format!("{path}.value"))?;
@@ -3921,6 +3965,33 @@ fn read_early_parameter(
         }
         ("harmonic_stack", "partials") => {
             TypedLiteral::U32(u32_number(document, value_id, &format!("{path}.value"))?)
+        }
+        ("formant_synth", "keyframes") => {
+            let keyframes = array(document, value_id, &format!("{path}.value"))?;
+            if keyframes.len() > MAX_EARLY_FORMANT_SYNTH_KEYFRAMES {
+                return Err(EarlyProjectReadError::new(
+                    &format!("{path}.value"),
+                    format!(
+                        "FormantSynth keyframes exceed the {MAX_EARLY_FORMANT_SYNTH_KEYFRAMES}-keyframe structural limit"
+                    ),
+                ));
+            }
+            TypedLiteral::Array(
+                keyframes
+                    .iter()
+                    .enumerate()
+                    .map(|(index, keyframe)| {
+                        read_formant_synth_keyframe(
+                            document,
+                            *keyframe,
+                            &format!("{path}.value[{index}]"),
+                        )
+                        .map(|value| {
+                            TypedLiteral::Builtin(BuiltinValue::FormantSynthKeyframe(value))
+                        })
+                    })
+                    .collect::<Result<Vec<_>, _>>()?,
+            )
         }
         ("noise", "seed") => {
             let text = string(document, value_id, &format!("{path}.value"))?;
@@ -4107,6 +4178,63 @@ fn read_control_input_binding(
     Ok(SignalBinding::Constant(StaticBinding::Literal(
         LiteralValue::Typed(TypedLiteral::F64(number)),
     )))
+}
+
+fn read_formant_synth_keyframe(
+    document: &JsonDocument<'_>,
+    id: JsonNodeId,
+    path: &str,
+) -> Result<FormantSynthKeyframe, EarlyProjectReadError> {
+    fields(document, id, path, &["at_frame", "formants"])?;
+    let at_frame_path = format!("{path}.at_frame");
+    let at_frame_text = string(
+        document,
+        required(document, id, "at_frame", path)?,
+        &at_frame_path,
+    )?;
+    let at_frame = parse_u64_decimal(&at_frame_text)
+        .map_err(|error| EarlyProjectReadError::new(&at_frame_path, error))?;
+    let formants_path = format!("{path}.formants");
+    let formants = array(
+        document,
+        required(document, id, "formants", path)?,
+        &formants_path,
+    )?;
+    if formants.is_empty() || formants.len() > MAX_EARLY_FORMANT_SYNTH_FORMANTS {
+        return Err(EarlyProjectReadError::new(
+            &formants_path,
+            format!(
+                "FormantSynth keyframe must contain 1..={MAX_EARLY_FORMANT_SYNTH_FORMANTS} Formants"
+            ),
+        ));
+    }
+    let formants = formants
+        .iter()
+        .enumerate()
+        .map(|(index, formant_id)| {
+            let formant_path = format!("{formants_path}[{index}]");
+            fields(
+                document,
+                *formant_id,
+                &formant_path,
+                &["frequency_hz", "bandwidth_hz", "amplitude"],
+            )?;
+            let read_finite = |name: &str| {
+                let value_path = format!("{formant_path}.{name}");
+                f64_number(
+                    document,
+                    required(document, *formant_id, name, &formant_path)?,
+                    &value_path,
+                )
+            };
+            Ok(FormantSynthFormant {
+                frequency_hz: read_finite("frequency_hz")?,
+                bandwidth_hz: read_finite("bandwidth_hz")?,
+                amplitude: read_finite("amplitude")?,
+            })
+        })
+        .collect::<Result<Vec<_>, EarlyProjectReadError>>()?;
+    Ok(FormantSynthKeyframe { at_frame, formants })
 }
 
 fn read_compressor_knee(

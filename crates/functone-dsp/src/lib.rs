@@ -92,7 +92,7 @@ pub use fdn_reverb::{FdnReverbError, FdnReverbSpec, fdn_reverb};
 pub use formant_shift::{FormantShiftError, FormantShiftSpec, formant_shift};
 pub use formant_synth::{
     Formant, FormantKeyframe, FormantSynthError, FormantSynthSpec, formant_synth,
-    formant_synth_with_frequency_control,
+    formant_synth_with_frequency_control, validate_formant_synth_spec,
 };
 pub use gabor_atom::{GaborAtomError, GaborAtomSpec, gabor_atom};
 pub use glottal_pulse::{GlottalPulseError, GlottalPulseSpec, glottal_pulse};

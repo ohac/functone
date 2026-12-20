@@ -72,6 +72,26 @@ pub struct SinePartial {
     pub phase_cycles: FiniteF64,
 }
 
+/// One formant resonator authored for the `formant_synth` Operation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FormantSynthFormant {
+    /// Formant center frequency in hertz.
+    pub frequency_hz: FiniteF64,
+    /// Resonator bandwidth in hertz.
+    pub bandwidth_hz: FiniteF64,
+    /// Linear resonator output gain.
+    pub amplitude: FiniteF64,
+}
+
+/// One FormantSynth snapshot at a voice-local frame offset.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FormantSynthKeyframe {
+    /// Decimal frame offset from the beginning of the source.
+    pub at_frame: u64,
+    /// Ordered Formants; the count must match all other keyframes.
+    pub formants: Vec<FormantSynthFormant>,
+}
+
 /// A tagged compressor knee policy.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CompressorKnee {
@@ -97,6 +117,10 @@ pub enum BuiltinValue {
     SamplerLoop(SamplerLoop),
     /// One sine partial.
     SinePartial(SinePartial),
+    /// One FormantSynth Formant.
+    FormantSynthFormant(FormantSynthFormant),
+    /// One FormantSynth keyframe.
+    FormantSynthKeyframe(FormantSynthKeyframe),
     /// A compressor knee policy.
     CompressorKnee(CompressorKnee),
     /// A half-open Project time range.
@@ -111,6 +135,8 @@ impl BuiltinValue {
             Self::SamplerRange(_) => BuiltinType::SamplerRange,
             Self::SamplerLoop(_) => BuiltinType::SamplerLoop,
             Self::SinePartial(_) => BuiltinType::SinePartial,
+            Self::FormantSynthFormant(_) => BuiltinType::FormantSynthFormant,
+            Self::FormantSynthKeyframe(_) => BuiltinType::FormantSynthKeyframe,
             Self::CompressorKnee(_) => BuiltinType::CompressorKnee,
             Self::TimeRange(_) => BuiltinType::TimeRange,
         }

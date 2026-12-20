@@ -101,6 +101,12 @@ report an unsupported-source diagnostic for Pitch Curve Notes. The five
 `formant_vowel_a/i/u/e/o` Source Presets also support NoteField-frequency
 curves on the Rosenberg glottal F0 while preserving their formant settings;
 try `functone examples show formant-vowel-pitch-curves`.
+To author resonator values and frame-positioned vowel-like transitions
+directly, use `functone examples show configurable-formant-synth`.
+The `formant-synth-pitch-curve-voice` example shows that formant transitions
+and a Note Pitch Curve can be authored independently.
+To author resonator values and frame-positioned vowel-like transitions
+directly, use `functone examples show configurable-formant-synth`.
 
 ## Development (M5.1 policy)
 

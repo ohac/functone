@@ -259,6 +259,10 @@ pub enum BuiltinType {
     SamplerLoop,
     /// Additive sine partial structure.
     SinePartial,
+    /// FormantSynth resonator structure.
+    FormantSynthFormant,
+    /// FormantSynth keyframe structure.
+    FormantSynthKeyframe,
     /// Compressor knee structure.
     CompressorKnee,
     /// Time range structure.
@@ -267,11 +271,13 @@ pub enum BuiltinType {
 
 impl BuiltinType {
     /// All supported built-in types in stable catalog order.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 8] = [
         Self::ControlDefinition,
         Self::SamplerRange,
         Self::SamplerLoop,
         Self::SinePartial,
+        Self::FormantSynthFormant,
+        Self::FormantSynthKeyframe,
         Self::CompressorKnee,
         Self::TimeRange,
     ];
@@ -283,6 +289,8 @@ impl BuiltinType {
             Self::SamplerRange => "sampler_range",
             Self::SamplerLoop => "sampler_loop",
             Self::SinePartial => "sine_partial",
+            Self::FormantSynthFormant => "formant_synth_formant",
+            Self::FormantSynthKeyframe => "formant_synth_keyframe",
             Self::CompressorKnee => "compressor_knee",
             Self::TimeRange => "time_range",
         }
@@ -515,10 +523,12 @@ mod tests {
             (BuiltinType::SamplerRange, "sampler_range"),
             (BuiltinType::SamplerLoop, "sampler_loop"),
             (BuiltinType::SinePartial, "sine_partial"),
+            (BuiltinType::FormantSynthFormant, "formant_synth_formant"),
+            (BuiltinType::FormantSynthKeyframe, "formant_synth_keyframe"),
             (BuiltinType::CompressorKnee, "compressor_knee"),
             (BuiltinType::TimeRange, "time_range"),
         ];
-        assert_eq!(BuiltinType::ALL.len(), 6);
+        assert_eq!(BuiltinType::ALL.len(), 8);
         let mut unique = HashSet::new();
         for (builtin, name) in expected {
             assert!(unique.insert(builtin));

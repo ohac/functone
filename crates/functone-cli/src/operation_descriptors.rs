@@ -552,6 +552,99 @@ pub(crate) const DESCRIPTORS: &[OperationDescriptor] = &[
         r#"{"kind":"primitive","op":"harmonic_stack","parameters":{"frequency_hz":{"kind":"literal","value":220.0},"partials":{"kind":"literal","value":16},"rolloff":{"kind":"literal","value":1.0},"decay_rate_per_second":{"kind":"literal","value":0.0},"amplitude":{"kind":"literal","value":0.3},"phase_cycles":{"kind":"literal","value":0.0},"frames":{"kind":"literal","value":"4800"}},"inputs":{}}"#
     ),
     op!(
+        "formant_synth",
+        "Formant Synth",
+        "Rosenberg glottal source and time-varying formant resonators",
+        "synthesis",
+        GRAPH_VOICE,
+        &[
+            p!(
+                "frequency_hz",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "Hz",
+                "Finite; 0 < value < Nyquist",
+                VOICE_NUMERIC
+            ),
+            p!(
+                "amplitude",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "linear amplitude",
+                "Checked Q4.28 Sample range",
+                VOICE_NUMERIC
+            ),
+            p!(
+                "open_quotient",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "ratio",
+                "0 < value <= 1",
+                LITERAL
+            ),
+            p!(
+                "skew",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "ratio",
+                "0 < value < 1",
+                LITERAL
+            ),
+            p!(
+                "frames",
+                "frame_count",
+                true,
+                DefaultSpec::None,
+                "frames",
+                "Voice NoteField binding may follow Gate; bounded by Resource Profile",
+                VOICE_NUMERIC
+            ),
+            p!(
+                "keyframes",
+                "array<builtin/formant_synth_keyframe>",
+                true,
+                DefaultSpec::None,
+                "Frame-positioned Formant arrays",
+                "1..=256 keyframes; each has 1..=32 Formants; first at_frame is 0; later positions strictly increase; constant Formant count",
+                LITERAL
+            ),
+            p!(
+                "vibrato_rate_hz",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "Hz",
+                "Finite and nonnegative",
+                LITERAL
+            ),
+            p!(
+                "vibrato_depth",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "ratio",
+                "0 <= depth < 1",
+                LITERAL
+            ),
+        ],
+        NO_INPUTS,
+        "mono",
+        "Pure",
+        "Uses the existing FormantSynth DSP; deterministic within the same environment.",
+        &[
+            "Formant keyframe at_frame is a decimal string and is relative to Voice start.",
+            "Frequency, bandwidth and amplitude are validated by the FormantSynth contract; interpolation is log-frequency and linear bandwidth/gain.",
+            "Sequence Voice bindings are supported for frequency_hz, amplitude and frames; keyframes and synthesis shape values are literal-only.",
+            "Pitch Curve changes glottal F0; it does not shift formants. An active Vibrato LFO cannot be combined with a Note Pitch Curve.",
+            "Work is bounded by the formant_frames Resource Profile budget (frames times Formant count)."
+        ],
+        r#"{"kind":"primitive","op":"formant_synth","parameters":{"frequency_hz":{"kind":"literal","value":120.0},"amplitude":{"kind":"literal","value":0.15},"open_quotient":{"kind":"literal","value":0.6},"skew":{"kind":"literal","value":0.7},"frames":{"kind":"literal","value":"4800"},"keyframes":{"kind":"literal","value":[{"at_frame":"0","formants":[{"frequency_hz":730.0,"bandwidth_hz":80.0,"amplitude":0.8},{"frequency_hz":1090.0,"bandwidth_hz":120.0,"amplitude":0.5}]}]},"vibrato_rate_hz":{"kind":"literal","value":0.0},"vibrato_depth":{"kind":"literal","value":0.0}},"inputs":{}}"#
+    ),
+    op!(
         "source_preset",
         "Source Preset",
         "Typed source preset",
@@ -1373,7 +1466,7 @@ mod tests {
         ids.sort_unstable();
         ids.dedup();
         assert_eq!(ids.len(), DESCRIPTORS.len());
-        assert_eq!(DESCRIPTORS.len(), 19);
+        assert_eq!(DESCRIPTORS.len(), 20);
 
         for descriptor in DESCRIPTORS {
             assert!(

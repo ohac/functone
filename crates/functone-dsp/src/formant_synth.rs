@@ -272,60 +272,9 @@ fn formant_synth_inner(
     spec: &FormantSynthSpec,
     frequency_control: Option<&ControlSignal>,
 ) -> Result<AudioBuffer, FormantSynthError> {
-    let rate = spec.sample_rate.get() as f64;
-    let nyquist = rate / 2.0;
-
-    if !spec.frequency_hz.is_finite() || spec.frequency_hz <= 0.0 || spec.frequency_hz >= nyquist {
-        return Err(FormantSynthError::InvalidFrequency);
-    }
-    if !spec.open_quotient.is_finite() || spec.open_quotient <= 0.0 || spec.open_quotient > 1.0 {
-        return Err(FormantSynthError::InvalidOpenQuotient);
-    }
-    if !spec.skew.is_finite() || spec.skew <= 0.0 || spec.skew >= 1.0 {
-        return Err(FormantSynthError::InvalidSkew);
-    }
-    if !spec.vibrato_rate_hz.is_finite()
-        || spec.vibrato_rate_hz < 0.0
-        || !spec.vibrato_depth.is_finite()
-        || spec.vibrato_depth < 0.0
-        || spec.vibrato_depth >= 1.0
-        || (spec.vibrato_depth > 0.0 && spec.frequency_hz * (1.0 + spec.vibrato_depth) >= nyquist)
-    {
-        return Err(FormantSynthError::InvalidVibrato);
-    }
-
-    if spec.keyframes.is_empty() {
-        return Err(FormantSynthError::EmptyKeyframes);
-    }
-    if spec.keyframes[0].at_frame != 0 {
-        return Err(FormantSynthError::InvalidKeyframeOrder);
-    }
-    for pair in spec.keyframes.windows(2) {
-        if pair[0].at_frame >= pair[1].at_frame {
-            return Err(FormantSynthError::InvalidKeyframeOrder);
-        }
-    }
-
+    validate_formant_synth_spec(spec)?;
+    let rate = f64::from(spec.sample_rate.get());
     let formant_count = spec.keyframes[0].formants.len();
-    if formant_count == 0 {
-        return Err(FormantSynthError::EmptyFormants);
-    }
-    for kf in &spec.keyframes {
-        if kf.formants.len() != formant_count {
-            return Err(FormantSynthError::FormantCountMismatch);
-        }
-        for f in &kf.formants {
-            if !f.frequency_hz.is_finite() || f.frequency_hz <= 0.0 || f.frequency_hz >= nyquist {
-                return Err(FormantSynthError::InvalidFormantFrequency);
-            }
-            if !f.bandwidth_hz.is_finite() || f.bandwidth_hz <= 0.0 {
-                return Err(FormantSynthError::InvalidFormantBandwidth);
-            }
-            if !f.amplitude.is_finite() {
-                return Err(FormantSynthError::InvalidFormantAmplitude);
-            }
-        }
-    }
 
     let frames = usize::try_from(spec.frames.get()).map_err(|_| FormantSynthError::Allocation)?;
     if frames == 0 {
@@ -420,6 +369,71 @@ fn formant_synth_inner(
     }
 
     AudioBuffer::from_channels(vec![out_channel]).map_err(|_| FormantSynthError::Allocation)
+}
+
+/// Validates a FormantSynth configuration without allocating or rendering
+/// audio. Returns the number of Formants shared by every keyframe.
+pub fn validate_formant_synth_spec(spec: &FormantSynthSpec) -> Result<usize, FormantSynthError> {
+    let rate = f64::from(spec.sample_rate.get());
+    let nyquist = rate / 2.0;
+    if !spec.frequency_hz.is_finite() || spec.frequency_hz <= 0.0 || spec.frequency_hz >= nyquist {
+        return Err(FormantSynthError::InvalidFrequency);
+    }
+    if !spec.amplitude.to_f64().is_finite() {
+        return Err(FormantSynthError::NonFinite);
+    }
+    if !spec.open_quotient.is_finite() || spec.open_quotient <= 0.0 || spec.open_quotient > 1.0 {
+        return Err(FormantSynthError::InvalidOpenQuotient);
+    }
+    if !spec.skew.is_finite() || spec.skew <= 0.0 || spec.skew >= 1.0 {
+        return Err(FormantSynthError::InvalidSkew);
+    }
+    if !spec.vibrato_rate_hz.is_finite()
+        || spec.vibrato_rate_hz < 0.0
+        || !spec.vibrato_depth.is_finite()
+        || spec.vibrato_depth < 0.0
+        || spec.vibrato_depth >= 1.0
+        || (spec.vibrato_depth > 0.0 && spec.frequency_hz * (1.0 + spec.vibrato_depth) >= nyquist)
+    {
+        return Err(FormantSynthError::InvalidVibrato);
+    }
+    if spec.keyframes.is_empty() {
+        return Err(FormantSynthError::EmptyKeyframes);
+    }
+    if spec.keyframes[0].at_frame != 0 {
+        return Err(FormantSynthError::InvalidKeyframeOrder);
+    }
+    if spec
+        .keyframes
+        .windows(2)
+        .any(|pair| pair[0].at_frame >= pair[1].at_frame)
+    {
+        return Err(FormantSynthError::InvalidKeyframeOrder);
+    }
+    let count = spec.keyframes[0].formants.len();
+    if count == 0 {
+        return Err(FormantSynthError::EmptyFormants);
+    }
+    for keyframe in &spec.keyframes {
+        if keyframe.formants.len() != count {
+            return Err(FormantSynthError::FormantCountMismatch);
+        }
+        for formant in &keyframe.formants {
+            if !formant.frequency_hz.is_finite()
+                || formant.frequency_hz <= 0.0
+                || formant.frequency_hz >= nyquist
+            {
+                return Err(FormantSynthError::InvalidFormantFrequency);
+            }
+            if !formant.bandwidth_hz.is_finite() || formant.bandwidth_hz <= 0.0 {
+                return Err(FormantSynthError::InvalidFormantBandwidth);
+            }
+            if !formant.amplitude.is_finite() {
+                return Err(FormantSynthError::InvalidFormantAmplitude);
+            }
+        }
+    }
+    Ok(count)
 }
 
 #[cfg(test)]

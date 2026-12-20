@@ -150,7 +150,7 @@ advance H.3g.8b.2 Step 3 (not started), F-H3G8A-01 (Open), H.3g, H.3, or M5.1
 | MP7c.2b | Per-note Pitch Curve — HarmonicStack Integration | M | Complete |
 | MP7c.3a | GM Instrument Pitch Curve — Synth Bass 1 | M | Complete |
 | MP7c.4a | Formant Vowel Pitch Curve Integration | M | Complete |
-| MP7c.4b | Optional Formant Settings | M | Not started |
+| MP7c.4b | Configurable FormantSynth | M | Complete |
 | MP7c.4c | Vowel Preset Transitions | M | Not started |
 
 MP6a adds `functone project import-midi` on top of the existing
@@ -256,11 +256,13 @@ continuously, the last curve ratio is held through Release, and a constant
 frequency control uses the original FormantSynth path. The external curve is
 not combined with an enabled Vibrato LFO. Other Source Presets remain
 unsupported. The sequential five-vowel example is discoverable as
-`formant-vowel-pitch-curves`. Optional Formant configuration (MP7c.4b) and
-transitions between vowel presets (MP7c.4c) remain separate candidate stages;
-neither is included in this completion.
+`formant-vowel-pitch-curves`. MP7c.4b exposes direct configurable FormantSynth
+Graph and Voice sources with bounded typed keyframes. MP7c.4c remains a
+separate candidate to determine whether Gate-relative per-Note formant
+transitions are needed beyond Voice-local frame keyframes.
 See the [MP7c.4a completion record](MP7C4A_COMPLETION.md) for its example
-measurements, repeated-render Hash, and verification results.
+measurements, repeated-render Hash, and verification results. MP7c.4b is
+documented in the [Configurable FormantSynth completion record](MP7C4B_COMPLETION.md).
 
 MP2 is estimated L overall; MP3 is estimated M overall. MP5 was not advanced
 before MP2–MP4. MP0 Release measurements on NixOS 26.11, Linux 6.18.64,

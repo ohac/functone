@@ -4,9 +4,9 @@ use functone_core::{
 };
 use functone_dsp::{
     AudioGraph, AudioOp, BiquadKind, BiquadSpec, CompressorSpec, ControlSignal, DelaySpec,
-    FdnReverbSpec, GraphError, HarmonicStackSpec, Knee, LimiterSpec, OscillatorSpec,
-    OscillatorWaveform, ReverbSpec, SineSpec, oscillator_duty_threshold,
-    oscillator_phase_increment,
+    FdnReverbSpec, Formant, FormantKeyframe, FormantSynthSpec, GraphError, HarmonicStackSpec, Knee,
+    LimiterSpec, OscillatorSpec, OscillatorWaveform, ReverbSpec, SineSpec,
+    oscillator_duty_threshold, oscillator_phase_increment,
     presets::{
         ALL_EFFECT_PRESETS, ALL_SOURCE_PRESETS,
         gm::{ALL_GM_PRESETS, GmPercussionId},
@@ -195,6 +195,7 @@ fn validate_project_selection(
         u32::try_from(graph.nodes.len()).map_err(|_| "Graph contains too many Nodes")?;
     let mut connections = 0usize;
     let mut harmonic_partial_frames = 0_u64;
+    let mut formant_frames = 0_u64;
     for (id, definition) in &graph.nodes {
         let NodeDefinition::Primitive(node) = definition else {
             return Err(format!("Node `{id}` is not a supported Primitive"));
@@ -214,6 +215,24 @@ fn validate_project_selection(
                 return Err(format!(
                     "Resource limit exceeded: harmonic_stack_partial_frames requires {harmonic_partial_frames} (limit {})",
                     limits.harmonic_stack_partial_frames
+                ));
+            }
+        }
+        if let AudioOp::FormantSynth(spec) = &operation {
+            let count = u64::try_from(spec.keyframes[0].formants.len())
+                .map_err(|_| "FormantSynth Formant count exceeds u64")?;
+            formant_frames = formant_frames
+                .checked_add(
+                    spec.frames
+                        .get()
+                        .checked_mul(count)
+                        .ok_or("FormantSynth work estimate overflow")?,
+                )
+                .ok_or("FormantSynth work estimate overflow")?;
+            if formant_frames > limits.formant_frames {
+                return Err(format!(
+                    "Resource limit exceeded: formant_frames requires {formant_frames} (limit {})",
+                    limits.formant_frames
                 ));
             }
         }
@@ -308,6 +327,7 @@ fn validate_project_selection(
         renderer_output_frames: None,
         voice_graph_node_frames: None,
         harmonic_stack_partial_frames: Some(harmonic_partial_frames),
+        formant_frames: Some(formant_frames),
         intermediate_channel_frames: Some(intermediate),
         sample_rate: rate.get(),
         node_audio_dimensions: None,
@@ -1363,6 +1383,38 @@ fn lower_primitive_mode(
                 Vec::new(),
             ))
         }
+        "formant_synth" => {
+            if !node.inputs.is_empty() {
+                return Err("FormantSynth does not accept input bindings".into());
+            }
+            reject_unknown_parameters(
+                node,
+                &[
+                    "frequency_hz",
+                    "amplitude",
+                    "open_quotient",
+                    "skew",
+                    "frames",
+                    "keyframes",
+                    "vibrato_rate_hz",
+                    "vibrato_depth",
+                ],
+                "FormantSynth",
+            )?;
+            let spec = lower_formant_synth(node, rate)?;
+            let work = spec
+                .frames
+                .get()
+                .checked_mul(spec.keyframes[0].formants.len() as u64)
+                .ok_or("FormantSynth work estimate overflow")?;
+            if work > limits.formant_frames {
+                return Err(format!(
+                    "Resource limit exceeded: formant_frames requires {work} (limit {})",
+                    limits.formant_frames
+                ));
+            }
+            Ok((AudioOp::FormantSynth(spec), Vec::new()))
+        }
         "source_preset" => {
             if !node.inputs.is_empty() {
                 return Err("Source Preset does not accept input bindings".into());
@@ -1964,6 +2016,7 @@ fn validate_node_output(
             | "oscillator"
             | "sine"
             | "harmonic_stack"
+            | "formant_synth"
             | "source_preset"
             | "gm_instrument"
             | "gm_percussion"
@@ -2110,6 +2163,62 @@ pub(crate) fn source_operation_dimensions(operation: &AudioOp) -> Option<(u64, u
         _ => return None,
     };
     Some((frames, 1))
+}
+
+pub(crate) fn lower_formant_synth(
+    node: &PrimitiveNodeDefinition,
+    rate: SampleRate,
+) -> Result<FormantSynthSpec, String> {
+    let frequency_hz =
+        f64_parameter(node, "frequency_hz")?.ok_or("FormantSynth requires frequency_hz")?;
+    let amplitude = f64_parameter(node, "amplitude")?.ok_or("FormantSynth requires amplitude")?;
+    let open_quotient =
+        f64_parameter(node, "open_quotient")?.ok_or("FormantSynth requires open_quotient")?;
+    let skew = f64_parameter(node, "skew")?.ok_or("FormantSynth requires skew")?;
+    let vibrato_rate_hz =
+        f64_parameter(node, "vibrato_rate_hz")?.ok_or("FormantSynth requires vibrato_rate_hz")?;
+    let vibrato_depth =
+        f64_parameter(node, "vibrato_depth")?.ok_or("FormantSynth requires vibrato_depth")?;
+    let frames = frame_count_parameter(node, "frames")?.ok_or("FormantSynth requires frames")?;
+    let keyframes = match literal(node, "keyframes")? {
+        Some(TypedLiteral::Array(values)) => values
+            .iter()
+            .map(|value| match value {
+                TypedLiteral::Builtin(BuiltinValue::FormantSynthKeyframe(k)) => {
+                    Ok(FormantKeyframe {
+                        at_frame: k.at_frame,
+                        formants: k
+                            .formants
+                            .iter()
+                            .map(|f| Formant {
+                                frequency_hz: f.frequency_hz.get(),
+                                bandwidth_hz: f.bandwidth_hz.get(),
+                                amplitude: f.amplitude.get(),
+                            })
+                            .collect(),
+                    })
+                }
+                _ => Err(
+                    "FormantSynth keyframes must be typed FormantSynthKeyframe literals".to_owned(),
+                ),
+            })
+            .collect::<Result<Vec<_>, _>>()?,
+        _ => return Err("FormantSynth requires typed keyframes array".into()),
+    };
+    let spec = FormantSynthSpec {
+        frequency_hz,
+        amplitude: checked_sample(amplitude, "formant_synth.amplitude")?,
+        open_quotient,
+        skew,
+        frames: FrameCount::new(frames),
+        keyframes,
+        vibrato_rate_hz,
+        vibrato_depth,
+        sample_rate: rate,
+    };
+    functone_dsp::validate_formant_synth_spec(&spec)
+        .map_err(|error| format!("FormantSynth validation failed: {error:?}"))?;
+    Ok(spec)
 }
 
 fn gm_program_number(node: &PrimitiveNodeDefinition) -> Result<u32, String> {
@@ -2616,6 +2725,7 @@ fn bool_parameter(node: &PrimitiveNodeDefinition, name: &str) -> Result<Option<b
 mod tests {
     use super::*;
     use functone_dsp::presets::gm::{ALL_GM_PERCUSSION_PRESETS, ALL_GM_PRESETS};
+    use functone_dsp::{formant_synth, presets::sources};
     use functone_project::FiniteF64;
     use std::io::Cursor;
 
@@ -2739,6 +2849,92 @@ mod tests {
             key.parse().unwrap(),
             StaticBinding::Literal(LiteralValue::Typed(value)),
         );
+    }
+
+    #[test]
+    fn configurable_formant_synth_matches_all_five_existing_vowel_specs() {
+        let rate = SampleRate::new(48_000).unwrap();
+        let expected = [
+            sources::formant_vowel_a(220.0, FrameCount::new(4_800), rate),
+            sources::formant_vowel_i(220.0, FrameCount::new(4_800), rate),
+            sources::formant_vowel_u(220.0, FrameCount::new(4_800), rate),
+            sources::formant_vowel_e(220.0, FrameCount::new(4_800), rate),
+            sources::formant_vowel_o(220.0, FrameCount::new(4_800), rate),
+        ];
+        for spec in expected {
+            let mut node = PrimitiveNodeDefinition::new("formant_synth".parse().unwrap());
+            put(
+                &mut node,
+                "frequency_hz",
+                TypedLiteral::F64(FiniteF64::new(spec.frequency_hz).unwrap()),
+            );
+            put(
+                &mut node,
+                "amplitude",
+                TypedLiteral::F64(FiniteF64::new(spec.amplitude.to_f64()).unwrap()),
+            );
+            put(
+                &mut node,
+                "open_quotient",
+                TypedLiteral::F64(FiniteF64::new(spec.open_quotient).unwrap()),
+            );
+            put(
+                &mut node,
+                "skew",
+                TypedLiteral::F64(FiniteF64::new(spec.skew).unwrap()),
+            );
+            put(
+                &mut node,
+                "frames",
+                TypedLiteral::FrameCount(spec.frames.get()),
+            );
+            put(
+                &mut node,
+                "vibrato_rate_hz",
+                TypedLiteral::F64(FiniteF64::new(spec.vibrato_rate_hz).unwrap()),
+            );
+            put(
+                &mut node,
+                "vibrato_depth",
+                TypedLiteral::F64(FiniteF64::new(spec.vibrato_depth).unwrap()),
+            );
+            put(
+                &mut node,
+                "keyframes",
+                TypedLiteral::Array(
+                    spec.keyframes
+                        .iter()
+                        .map(|keyframe| {
+                            TypedLiteral::Builtin(BuiltinValue::FormantSynthKeyframe(
+                                functone_project::model::FormantSynthKeyframe {
+                                    at_frame: keyframe.at_frame,
+                                    formants: keyframe
+                                        .formants
+                                        .iter()
+                                        .map(|formant| {
+                                            functone_project::model::FormantSynthFormant {
+                                                frequency_hz: FiniteF64::new(formant.frequency_hz)
+                                                    .unwrap(),
+                                                bandwidth_hz: FiniteF64::new(formant.bandwidth_hz)
+                                                    .unwrap(),
+                                                amplitude: FiniteF64::new(formant.amplitude)
+                                                    .unwrap(),
+                                            }
+                                        })
+                                        .collect(),
+                                },
+                            ))
+                        })
+                        .collect(),
+                ),
+            );
+            let lowered = lower_formant_synth(&node, rate).unwrap();
+            assert_eq!(lowered, spec);
+            assert_eq!(
+                formant_synth(&lowered).unwrap(),
+                formant_synth(&spec).unwrap()
+            );
+        }
     }
 
     #[test]

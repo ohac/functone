@@ -206,6 +206,7 @@ fn resource_failure_values(message: &str) -> Option<(&str, u64, u64, &'static st
         "cumulative_voice_graph_node_frames" => "node_frames",
         "intermediate_channel_frames" => "channel_frames",
         "harmonic_stack_partial_frames" => "partial_frames",
+        "formant_frames" => "formant_frames",
         "maximum_gate_polyphony" => "voices",
         _ => "unknown",
     };
@@ -1997,7 +1998,7 @@ fn print_project_info_json(
 
 fn print_preflight(plan: &sequence_render::PreflightSummary) {
     println!(
-        "Render plan estimate: Notes {}, Sample placements {}, max gate polyphony {}, output {} frames x {} channels, renderer output frames {}, Voice Graph node-frames {}, intermediate channel-frames {}, HarmonicStack partial-frames {}",
+        "Render plan estimate: Notes {}, Sample placements {}, max gate polyphony {}, output {} frames x {} channels, renderer output frames {}, Voice Graph node-frames {}, intermediate channel-frames {}, HarmonicStack partial-frames {}, FormantSynth formant-frames {}",
         opt_display(plan.expanded_notes),
         opt_display(plan.expanded_sample_placements),
         opt_display(plan.maximum_gate_polyphony),
@@ -2009,7 +2010,8 @@ fn print_preflight(plan: &sequence_render::PreflightSummary) {
         opt_display(plan.voice_graph_node_frames),
         plan.intermediate_channel_frames
             .map_or_else(|| "unknown".into(), |n| n.to_string()),
-        opt_display(plan.harmonic_stack_partial_frames)
+        opt_display(plan.harmonic_stack_partial_frames),
+        opt_display(plan.formant_frames)
     );
 }
 
@@ -2087,8 +2089,17 @@ fn preflight_json(plan: &sequence_render::PreflightSummary, limits: &ResourceLim
             "estimated",
         ));
     }
+    if let Some(used) = plan.formant_frames {
+        resources.push(resource_json(
+            "formant_frames",
+            used,
+            limits.formant_frames,
+            "formant_frames",
+            "estimated",
+        ));
+    }
     format!(
-        "{{\"resource_profile\":{},\"sample_rate\":{},\"expanded_notes\":{},\"expanded_sample_placements\":{},\"maximum_gate_polyphony\":{},\"renderer_count\":{},\"voice_graph_count\":{},\"output_frames\":{},\"output_channels\":{},\"renderer_output_frames_sum\":{},\"cumulative_voice_graph_node_frames\":{},\"intermediate_channel_frames\":{},\"harmonic_stack_partial_frames\":{},\"resource_limits\":{},\"resources\":[{}],\"audio_rendered\":false,\"estimates\":[\"frame counts are logical/channel-frame counts, not bytes or RSS\"]}}",
+        "{{\"resource_profile\":{},\"sample_rate\":{},\"expanded_notes\":{},\"expanded_sample_placements\":{},\"maximum_gate_polyphony\":{},\"renderer_count\":{},\"voice_graph_count\":{},\"output_frames\":{},\"output_channels\":{},\"renderer_output_frames_sum\":{},\"cumulative_voice_graph_node_frames\":{},\"intermediate_channel_frames\":{},\"harmonic_stack_partial_frames\":{},\"formant_frames\":{},\"resource_limits\":{},\"resources\":[{}],\"audio_rendered\":false,\"estimates\":[\"frame counts are logical/channel-frame counts, not bytes or RSS\"]}}",
         json_string(limits.profile.name()),
         plan.sample_rate,
         opt_json(plan.expanded_notes),
@@ -2105,6 +2116,7 @@ fn preflight_json(plan: &sequence_render::PreflightSummary, limits: &ResourceLim
         plan.intermediate_channel_frames
             .map_or_else(|| "null".into(), |v| v.to_string()),
         opt_json(plan.harmonic_stack_partial_frames),
+        opt_json(plan.formant_frames),
         resource_limits_json(limits),
         resources.join(",")
     )
@@ -2134,6 +2146,7 @@ fn resource_usage_summary_json(
             "harmonic_stack_partial_frames",
             plan.harmonic_stack_partial_frames,
         ),
+        ("formant_frames", plan.formant_frames),
         ("maximum_gate_polyphony", plan.maximum_gate_polyphony),
     ];
     let mut descriptors = limits
@@ -2156,7 +2169,7 @@ fn resource_usage_summary_json(
                 .find(|(resource_id, _)| resource_id == id)
                 .and_then(|(_, value)| *value);
             let basis = match *id {
-                "output_frames" | "intermediate_channel_frames" | "harmonic_stack_partial_frames" => "estimated",
+                "output_frames" | "intermediate_channel_frames" | "harmonic_stack_partial_frames" | "formant_frames" => "estimated",
                 _ => "exact",
             };
             let (used_json, remaining, excess, ratio, exceeded, availability) =

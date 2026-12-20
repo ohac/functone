@@ -32,7 +32,7 @@ fn capabilities_and_schema_discovery_are_machine_readable() {
     assert!(capabilities.status.success());
     let capabilities = String::from_utf8(capabilities.stdout).unwrap();
     assert!(capabilities.contains("\"capabilities_version\":1"));
-    assert!(capabilities.contains("\"count\":19"));
+    assert!(capabilities.contains("\"count\":20"));
     assert!(capabilities.contains("\"total\":198"));
     assert!(!capabilities.contains("\"descriptor\":"));
 

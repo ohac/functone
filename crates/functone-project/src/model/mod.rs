@@ -100,7 +100,10 @@ mod tuning;
 pub use asset::{AssetDefinition, AudioAssetFormat};
 pub use asset_path::{AssetPath, AssetPathError, InvalidAssetPathComponent};
 pub use binding::{NoteField, NoteFieldError, PrimitiveInputBinding, SignalBinding, StaticBinding};
-pub use builtin::{BuiltinValue, CompressorKnee, SamplerLoop, SamplerRange, SinePartial};
+pub use builtin::{
+    BuiltinValue, CompressorKnee, FormantSynthFormant, FormantSynthKeyframe, SamplerLoop,
+    SamplerRange, SinePartial,
+};
 pub use control::{ControlCurve, ControlDefinition, ControlInterpolation, ControlPoint};
 pub use file_hash::{FileHash, FileHashError};
 pub use graph::GraphDefinition;

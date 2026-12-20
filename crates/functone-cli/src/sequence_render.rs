@@ -7,11 +7,11 @@ use functone_core::{
 };
 use functone_dsp::{
     AudioGraph, AudioOp, ControlPoint, ControlSignal, ControlledHarmonicStackSpec,
-    ControlledOscillatorSpec, ControlledSineSpec, Envelope, FormantSynthSpec, GraphError,
-    HarmonicStackSpec, Interpolation, Reproducibility, SamplerInterpolation, SamplerLoop,
-    SamplerRange, SamplerSpec, SineSpec, control_gain, controlled_harmonic_stack,
-    controlled_oscillator, formant_synth_with_frequency_control, mix_in_range, mix_in_range_refs,
-    oscillator_phase_increment,
+    ControlledOscillatorSpec, ControlledSineSpec, Envelope, Formant, FormantKeyframe,
+    FormantSynthSpec, GraphError, HarmonicStackSpec, Interpolation, Reproducibility,
+    SamplerInterpolation, SamplerLoop, SamplerRange, SamplerSpec, SineSpec, control_gain,
+    controlled_harmonic_stack, controlled_oscillator, formant_synth_with_frequency_control,
+    mix_in_range, mix_in_range_refs, oscillator_phase_increment,
     presets::{
         ALL_EFFECT_PRESETS, ALL_SOURCE_PRESETS, SourcePresetId,
         gm::{ALL_GM_PRESETS, GmPresetId},
@@ -22,8 +22,8 @@ use functone_dsp::{
 use functone_project::{
     FiniteF64, JsonLimits,
     model::{
-        AmplitudeRamp, AssetId, GraphDefinition, LiteralValue, NodeDefinition, NodeId,
-        NodeOutputRef, NoteEvent as ProjectNoteEvent, NoteField, ParameterId,
+        AmplitudeRamp, AssetId, BuiltinValue, GraphDefinition, LiteralValue, NodeDefinition,
+        NodeId, NodeOutputRef, NoteEvent as ProjectNoteEvent, NoteField, ParameterId,
         Pitch as ProjectPitch, PrimitiveInputBinding, SequenceId, SignalBinding, StaticBinding,
         Swing, SwingSubdivision, TypedLiteral,
     },
@@ -308,6 +308,7 @@ pub(crate) struct PreflightSummary {
     pub renderer_output_frames: Option<u64>,
     pub voice_graph_node_frames: Option<u64>,
     pub harmonic_stack_partial_frames: Option<u64>,
+    pub formant_frames: Option<u64>,
     pub intermediate_channel_frames: Option<u64>,
     pub sample_rate: u32,
     /// Exact top-level Audio dimensions available only for the supported
@@ -543,6 +544,15 @@ pub(crate) fn prepare_midi_export(
             .filter_map(|node_id| voice.nodes.get(node_id))
             .filter(|node| matches!(node, NodeDefinition::Primitive(primitive) if matches!(primitive.operation.as_str(), "gm_instrument" | "gm_percussion")))
             .count();
+        if voice_reachable
+            .iter()
+            .filter_map(|node_id| voice.nodes.get(node_id))
+            .any(|node| matches!(node, NodeDefinition::Primitive(primitive) if primitive.operation.as_str() == "formant_synth"))
+        {
+            losses.push(format!(
+                "renderer `{renderer_id}` FormantSynth source and its Formant keyframes are not represented in MIDI"
+            ));
+        }
         if gm_source_count == 1 && voice_reachable.len() != 1 {
             losses.push(format!(
                 "renderer `{renderer_id}` Voice Graph includes DSP or routing Nodes that are not represented in MIDI"
@@ -1023,6 +1033,7 @@ fn validate_project_selection_and_samples(
     let mut maximum_gate_polyphony = 0_u64;
     let mut part_dimensions = std::collections::BTreeMap::new();
     let mut total_harmonic_partial_frames = 0_u64;
+    let mut total_formant_frames = 0_u64;
     let mut project_gate_events = Vec::new();
     for (renderer_id, renderer) in &project.renderers {
         let authored = project.sequences.get(&renderer.sequence).ok_or_else(|| {
@@ -1153,6 +1164,16 @@ fn validate_project_selection_and_samples(
                     limits.harmonic_stack_partial_frames
                 ));
             }
+            let formant_work = voice_formant_work(voice_graph, voice_frames)?;
+            total_formant_frames = total_formant_frames
+                .checked_add(formant_work)
+                .ok_or("FormantSynth work estimate overflow")?;
+            if total_formant_frames > limits.formant_frames {
+                return Err(format!(
+                    "Resource limit exceeded: formant_frames requires {total_formant_frames} (limit {})",
+                    limits.formant_frames
+                ));
+            }
             let _ = render_voice_graph(
                 voice_graph,
                 &renderer.voice_arguments,
@@ -1259,6 +1280,7 @@ fn validate_project_selection_and_samples(
         renderer_output_frames: Some(renderer_output_frames),
         voice_graph_node_frames: Some(voice_graph_node_frames),
         harmonic_stack_partial_frames: Some(harmonic_stack_partial_frames),
+        formant_frames: Some(total_formant_frames),
         intermediate_channel_frames: Some(total_intermediate),
         sample_rate: rate.get(),
         node_audio_dimensions: Some(composition.node_audio_dimensions),
@@ -3352,7 +3374,7 @@ fn validate_pitch_curve_voice_graph(
             ));
         };
         match node.operation.as_str() {
-            "sine" | "oscillator" | "harmonic_stack" => {
+            "sine" | "oscillator" | "harmonic_stack" | "formant_synth" => {
                 let follows_note_frequency = node.parameters.iter().any(|(parameter, binding)| {
                     if parameter.as_str() != "frequency_hz" {
                         return false;
@@ -3961,6 +3983,145 @@ fn render_voice_graph(
                     }
                 } else {
                     (AudioOp::HarmonicStack(spec), Vec::new())
+                }
+            }
+            "formant_synth" => {
+                if !node.inputs.is_empty() {
+                    return Err(format!(
+                        "FormantSynth Node `{project_id}` cannot have inputs"
+                    ));
+                }
+                let allowed = [
+                    "frequency_hz",
+                    "amplitude",
+                    "open_quotient",
+                    "skew",
+                    "frames",
+                    "keyframes",
+                    "vibrato_rate_hz",
+                    "vibrato_depth",
+                ];
+                if node
+                    .parameters
+                    .keys()
+                    .any(|key| !allowed.contains(&key.as_str()))
+                {
+                    return Err(format!(
+                        "FormantSynth Node `{project_id}` has an unsupported Parameter"
+                    ));
+                }
+                let frequency_hz =
+                    voice_f64(node, "frequency_hz", &values, plan)?.ok_or_else(|| {
+                        format!("FormantSynth Node `{project_id}` requires frequency_hz")
+                    })?;
+                let amplitude = voice_f64(node, "amplitude", &values, plan)?.ok_or_else(|| {
+                    format!("FormantSynth Node `{project_id}` requires amplitude")
+                })?;
+                let open_quotient =
+                    voice_f64(node, "open_quotient", &values, plan)?.ok_or_else(|| {
+                        format!("FormantSynth Node `{project_id}` requires open_quotient")
+                    })?;
+                let skew = voice_f64(node, "skew", &values, plan)?
+                    .ok_or_else(|| format!("FormantSynth Node `{project_id}` requires skew"))?;
+                let vibrato_rate_hz = voice_f64(node, "vibrato_rate_hz", &values, plan)?
+                    .ok_or_else(|| {
+                        format!("FormantSynth Node `{project_id}` requires vibrato_rate_hz")
+                    })?;
+                let vibrato_depth =
+                    voice_f64(node, "vibrato_depth", &values, plan)?.ok_or_else(|| {
+                        format!("FormantSynth Node `{project_id}` requires vibrato_depth")
+                    })?;
+                let mut frames = voice_frames_parameter(node, &values, plan)?
+                    .ok_or_else(|| format!("FormantSynth Node `{project_id}` requires frames"))?;
+                if envelope.is_some()
+                    && frames == gate_frames
+                    && voice_frames_follow_gate(node, arguments)
+                {
+                    frames = voice_frames;
+                }
+                if frames != voice_frames {
+                    return Err(format!(
+                        "FormantSynth Node `{project_id}` renders {frames} frames; this Voice requires {voice_frames}"
+                    ));
+                }
+                let keyframes = match voice_value(node, "keyframes", &values, plan)? {
+                    Some(TypedLiteral::Array(values)) => values
+                        .iter()
+                        .map(|value| match value {
+                            TypedLiteral::Builtin(BuiltinValue::FormantSynthKeyframe(k)) => {
+                                Ok(FormantKeyframe {
+                                    at_frame: k.at_frame,
+                                    formants: k
+                                        .formants
+                                        .iter()
+                                        .map(|f| Formant {
+                                            frequency_hz: f.frequency_hz.get(),
+                                            bandwidth_hz: f.bandwidth_hz.get(),
+                                            amplitude: f.amplitude.get(),
+                                        })
+                                        .collect(),
+                                })
+                            }
+                            _ => Err("FormantSynth keyframes must be typed literals".to_owned()),
+                        })
+                        .collect::<Result<Vec<_>, _>>()?,
+                    _ => {
+                        return Err(format!(
+                            "FormantSynth Node `{project_id}` requires keyframes"
+                        ));
+                    }
+                };
+                let spec = FormantSynthSpec {
+                    frequency_hz,
+                    amplitude: crate::project_render::checked_sample(
+                        amplitude,
+                        "formant_synth.amplitude",
+                    )?,
+                    open_quotient,
+                    skew,
+                    frames: FrameCount::new(frames),
+                    keyframes,
+                    vibrato_rate_hz,
+                    vibrato_depth,
+                    sample_rate: rate,
+                };
+                functone_dsp::validate_formant_synth_spec(&spec).map_err(|error| {
+                    format!("FormantSynth Node `{project_id}` validation failed: {error:?}")
+                })?;
+                if let Some(curve) = plan.pitch_curve.as_ref() {
+                    if vibrato_depth > 0.0 && vibrato_rate_hz > 0.0 {
+                        return Err("Pitch Curve cannot be combined with an enabled FormantSynth vibrato LFO".into());
+                    }
+                    for point in curve {
+                        let value = frequency_hz * point.ratio;
+                        if !value.is_finite()
+                            || value <= 0.0
+                            || value >= f64::from(rate.get()) / 2.0
+                        {
+                            return Err(format!(
+                                "FormantSynth Node `{project_id}` Pitch Curve frequency is outside (0, Nyquist)"
+                            ));
+                        }
+                    }
+                    if validation_only {
+                        (AudioOp::FormantSynth(spec), Vec::new())
+                    } else {
+                        let control = pitch_curve_control(curve, frequency_hz)?;
+                        let audio = formant_synth_with_frequency_control(&spec, &control).map_err(
+                            |error| format!("FormantSynth Pitch Curve render failed: {error:?}"),
+                        )?;
+                        let positioned = PositionedAudio::new(FramePosition::new(0), audio)
+                            .ok_or("FormantSynth output extent is invalid")?;
+                        (
+                            AudioOp::SourceWithReproducibility(
+                                std::sync::Arc::new(positioned),
+                                Reproducibility::Pure,
+                            ),
+                            Vec::new(),
+                        )
+                    }
+                } else {
+                    (AudioOp::FormantSynth(spec), Vec::new())
                 }
             }
             "source_preset" => {
@@ -4650,6 +4811,40 @@ fn formant_spec_for_source_preset(
     Ok(spec)
 }
 
+fn voice_formant_work(graph: &GraphDefinition, voice_frames: u64) -> Result<u64, String> {
+    let mut total = 0_u64;
+    for definition in graph.nodes.values() {
+        let NodeDefinition::Primitive(node) = definition else {
+            continue;
+        };
+        if node.operation.as_str() != "formant_synth" {
+            continue;
+        }
+        let count = match node.parameters.get("keyframes") {
+            Some(StaticBinding::Literal(LiteralValue::Typed(TypedLiteral::Array(keyframes)))) => {
+                match keyframes.first() {
+                    Some(TypedLiteral::Builtin(BuiltinValue::FormantSynthKeyframe(keyframe))) => {
+                        keyframe.formants.len() as u64
+                    }
+                    _ => {
+                        return Err(
+                            "FormantSynth requires a non-empty typed keyframes literal".into()
+                        );
+                    }
+                }
+            }
+            _ => return Err("FormantSynth requires a typed keyframes literal".into()),
+        };
+        let work = voice_frames
+            .checked_mul(count)
+            .ok_or("FormantSynth work estimate overflow")?;
+        total = total
+            .checked_add(work)
+            .ok_or("FormantSynth work estimate overflow")?;
+    }
+    Ok(total)
+}
+
 fn pitch_curve_control(
     curve: &[PlannedPitchCurvePoint],
     base_frequency_hz: f64,
@@ -5113,7 +5308,8 @@ fn validate_pitch_voice_compatibility(
         };
         match node.operation.as_str() {
             "gm_percussion" => has_percussion = true,
-            "sine" | "oscillator" | "harmonic_stack" | "source_preset" | "gm_instrument" => {
+            "sine" | "oscillator" | "harmonic_stack" | "formant_synth" | "source_preset"
+            | "gm_instrument" => {
                 return Err(format!(
                     "GM percussion Note cannot be rendered by frequency-based Voice Node `{id}`"
                 ));

@@ -38,6 +38,17 @@ The supported schema is an offline authoring aid, not the complete M5.1 Project
 Format, a complete Serializer/Reader contract, or a guarantee of future
 backward compatibility beyond its stated version.
 
+MP7c.4b adds `formant_synth` to the currently discovered Operation set. Its
+`keyframes` parameter schema is an array of typed keyframe objects: each
+keyframe uses decimal-string `at_frame` and a bounded Formant array, whose
+items have numeric `frequency_hz`, `bandwidth_hz`, and `amplitude`. The Schema
+captures the object shape and structural array bounds; frame-zero ordering,
+strict positions, shared Formant count, Nyquist, DSP ranges, and the
+`formant_frames` budget remain semantic Preflight checks. Use the runnable
+[`configurable_formant_synth.json` example](../examples/authoring/configurable_formant_synth.json)
+and `functone schema project` from the current CLI to inspect the generated
+shape.
+
 AI1b verification used `check-jsonschema` 0.40.0 as an independent Draft
 2020-12 validator. It checked all three schema documents against the
 metaschema, the eight public examples, the three `init` templates, the Afterglow

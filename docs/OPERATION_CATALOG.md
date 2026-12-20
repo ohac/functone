@@ -8,8 +8,9 @@ IDs and named ports are stable format identifiers; Rust variants, numeric
 runtime ports, Render Key module IDs/versions, and Project-to-Runtime lowering
 are separate layers.
 
-AI1a adds a bounded, typed descriptor table in the Early CLI crate for the 19
-Operations accepted by its Project reader. That table powers `operations list`
+AI1a added a bounded, typed descriptor table in the Early CLI crate for the
+then-supported 19 Operations. MP7 milestones have since expanded the Early CLI
+reader and its descriptor table. The table powers `operations list`
 and the new nested descriptor in `operations info --json`; it is not the
 unified Project/Runtime Catalog proposed below. Reader, Preflight and lowering
 remain the authority for actual acceptance. Tests run every descriptor example
@@ -680,6 +681,26 @@ values outside [0,1] are rejected rather than clamped. Direct Graphs must
 provide velocity explicitly. The source presets' own amplitudes and preset
 seeds remain defined by their typed Rust functions. This subset does not add an
 implicit extra amplitude stage, normalization, or limiter.
+
+## MP7c.4b Configurable FormantSynth
+
+The Early CLI additionally accepts the `formant_synth` Operation, backed by
+`AudioOp::FormantSynth` and `FormantSynthSpec`. It takes `frequency_hz`,
+`amplitude`, `open_quotient`, `skew`, `frames`, `keyframes`,
+`vibrato_rate_hz`, and `vibrato_depth`, with no input Ports. A typed Formant
+has finite `frequency_hz`, `bandwidth_hz`, and `amplitude`; a typed keyframe
+has a decimal-string `at_frame` plus a non-empty Formant array. The Early CLI
+structural bounds are 256 keyframes and 32 Formants per keyframe. DSP
+validation enforces a common Formant count, frame-zero first keyframe, strict
+frame order, valid resonator parameters, and sample-rate frequency bounds.
+
+In Sequence Voice Graphs, `frequency_hz`, `amplitude`, and `frames` may use
+the existing scalar Voice bindings. Formant keyframes and shape controls are
+literal-only. `pitch_curve` changes the glottal F0, not the Formant centers;
+active Vibrato and a Note Pitch Curve are rejected. The new `formant_frames`
+budget counts Source frames times Formant count for direct Graph Sources and
+expanded Sequence Voices. The runnable example is
+[`configurable_formant_synth.json`](../examples/authoring/configurable_formant_synth.json).
 
 Generated GM AudioBuffers enter the ordinary graph as content-addressed
 `AudioOp::Source` values; their generation uses the existing deterministic

@@ -31,12 +31,13 @@ fn operations_discovery_keeps_the_legacy_list_and_extends_info() {
     assert!(list.status.success());
     let list = String::from_utf8(list.stdout).unwrap();
     assert!(list.starts_with("[{") && list.ends_with("]\n"));
-    assert_eq!(list.matches("\"project_cli_supported\":true").count(), 19);
+    assert_eq!(list.matches("\"project_cli_supported\":true").count(), 20);
     let operation_ids = [
         "noise",
         "sine",
         "oscillator",
         "harmonic_stack",
+        "formant_synth",
         "source_preset",
         "effect_preset",
         "gm_instrument",
@@ -73,6 +74,10 @@ fn operations_discovery_keeps_the_legacy_list_and_extends_info() {
         assert!(output.contains("\"ports\":"));
         assert!(output.contains("\"reproducibility\":"));
         assert!(output.contains("\"example\":"));
+        if id == "formant_synth" {
+            assert!(output.contains("\"note_binding_supported\":true"));
+            assert!(output.contains("\"sequence_voice\""));
+        }
     }
     let _ = std::fs::remove_dir_all(cwd);
 }

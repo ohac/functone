@@ -77,8 +77,8 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
                     "rows are outputs; columns span concatenated inputs",
                     false,
                 ),
-                "sine" | "oscillator" | "noise" | "harmonic_stack" | "source_preset"
-                | "gm_instrument" | "gm_percussion" => (
+                "sine" | "oscillator" | "noise" | "harmonic_stack" | "formant_synth"
+                | "source_preset" | "gm_instrument" | "gm_percussion" => (
                     "{\"schema_reference\":\"docs/OPERATION_CATALOG.md\"}",
                     "See docs/OPERATION_CATALOG.md for parameter schema and defaults",
                     "source: none; output: mono Audio",

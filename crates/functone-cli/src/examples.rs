@@ -149,6 +149,29 @@ fn catalog() -> Vec<Example> {
             project: include_str!("../../../examples/authoring/formant_vowel_pitch_curves.json"),
         },
         Example {
+            id: "configurable-formant-synth",
+            name: "Configurable FormantSynth",
+            summary: "An authored three-formant resonator bank transitioning between vowel-like configurations.",
+            features: &["formant_synth", "formant_keyframes", "formant_transition"],
+            operations: &["formant_synth"],
+            project: include_str!("../../../examples/authoring/configurable_formant_synth.json"),
+        },
+        Example {
+            id: "formant-synth-pitch-curve-voice",
+            name: "FormantSynth with Note Pitch Curve",
+            summary: "A NoteField-bound FormantSynth combines frame-keyframed resonator changes with a gate-relative F0 curve and Voice Release.",
+            features: &[
+                "formant_synth",
+                "pitch_curve",
+                "voice_envelope",
+                "formant_transition",
+            ],
+            operations: &["formant_synth"],
+            project: include_str!(
+                "../../../examples/authoring/formant_synth_pitch_curve_voice.json"
+            ),
+        },
+        Example {
             id: "effects",
             name: "Effects",
             summary: "Sequence composition with Project-level effects.",
@@ -265,7 +288,7 @@ mod tests {
         ids.sort_unstable();
         ids.dedup();
         assert_eq!(ids.len(), examples.len());
-        assert_eq!(examples.len(), 15);
+        assert_eq!(examples.len(), 17);
         let pitch_curve = examples
             .iter()
             .find(|example| example.id == "sine-pitch-curve")
@@ -310,6 +333,18 @@ mod tests {
                 .features
                 .contains(&"formant_vowel_pitch_curve")
         );
+        let configurable_formant = examples
+            .iter()
+            .find(|example| example.id == "configurable-formant-synth")
+            .expect("Configurable FormantSynth example is discoverable");
+        assert!(configurable_formant.features.contains(&"formant_synth"));
+        assert!(configurable_formant.operations.contains(&"formant_synth"));
+        let formant_curve_voice = examples
+            .iter()
+            .find(|example| example.id == "formant-synth-pitch-curve-voice")
+            .expect("FormantSynth Pitch Curve Voice example is discoverable");
+        assert!(formant_curve_voice.features.contains(&"pitch_curve"));
+        assert!(formant_curve_voice.operations.contains(&"formant_synth"));
         assert!(
             formant_vowel_pitch_curves
                 .operations

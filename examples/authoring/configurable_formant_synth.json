@@ -1,0 +1,65 @@
+{
+  "format_version": 1,
+  "metadata": {
+    "name": "Configurable Formant Synth",
+    "description": "A standalone FormantSynth with authored resonators and frame-positioned vowel transitions."
+  },
+  "settings": { "sample_rate": 48000 },
+  "graphs": {
+    "main": {
+      "parameters": {},
+      "inputs": {},
+      "nodes": {
+        "vowel": {
+          "kind": "primitive",
+          "op": "formant_synth",
+          "parameters": {
+            "frequency_hz": { "kind": "literal", "value": 130.81 },
+            "amplitude": { "kind": "literal", "value": 0.02 },
+            "open_quotient": { "kind": "literal", "value": 0.62 },
+            "skew": { "kind": "literal", "value": 0.68 },
+            "frames": { "kind": "literal", "value": "48000" },
+            "keyframes": {
+              "kind": "literal",
+              "value": [
+                {
+                  "at_frame": "0",
+                  "formants": [
+                    { "frequency_hz": 730.0, "bandwidth_hz": 80.0, "amplitude": 0.8 },
+                    { "frequency_hz": 1090.0, "bandwidth_hz": 120.0, "amplitude": 0.5 },
+                    { "frequency_hz": 2440.0, "bandwidth_hz": 150.0, "amplitude": 0.25 }
+                  ]
+                },
+                {
+                  "at_frame": "18000",
+                  "formants": [
+                    { "frequency_hz": 270.0, "bandwidth_hz": 60.0, "amplitude": 0.75 },
+                    { "frequency_hz": 2290.0, "bandwidth_hz": 110.0, "amplitude": 0.55 },
+                    { "frequency_hz": 3010.0, "bandwidth_hz": 180.0, "amplitude": 0.22 }
+                  ]
+                },
+                {
+                  "at_frame": "34000",
+                  "formants": [
+                    { "frequency_hz": 300.0, "bandwidth_hz": 70.0, "amplitude": 0.7 },
+                    { "frequency_hz": 870.0, "bandwidth_hz": 100.0, "amplitude": 0.45 },
+                    { "frequency_hz": 2240.0, "bandwidth_hz": 160.0, "amplitude": 0.2 }
+                  ]
+                }
+              ]
+            },
+            "vibrato_rate_hz": { "kind": "literal", "value": 0.0 },
+            "vibrato_depth": { "kind": "literal", "value": 0.0 }
+          },
+          "inputs": {}
+        }
+      },
+      "outputs": {
+        "audio": {
+          "type": { "kind": "audio" },
+          "source": { "kind": "node_output", "node": "vowel", "port": "audio" }
+        }
+      }
+    }
+  }
+}
