@@ -1,0 +1,219 @@
+{
+  "format_version": 1,
+  "metadata": {
+    "name": "GM Synth Bass 1 Pitch Curve",
+    "description": "GM Program 39 with a Pitch Curve under Repeat, Swing, Transpose, paired Voice Envelope, and identical repeat conditions for source reuse."
+  },
+  "settings": {
+    "sample_rate": 48000
+  },
+  "tunings": {
+    "twelve_tet": {
+      "kind": "equal_divisions",
+      "name": "12-TET A440",
+      "reference_hz": 440.0,
+      "reference_degree": "69",
+      "period_ratio": {
+        "kind": "rational",
+        "value": "2/1"
+      },
+      "divisions": 12
+    }
+  },
+  "tempo_maps": {
+    "main_tempo": {
+      "base_bpm": "120/1",
+      "changes": []
+    }
+  },
+  "sequences": {
+    "phrase": {
+      "length": "2/1",
+      "notes": [
+        {
+          "id": "bent_c3",
+          "start": "0/1",
+          "duration": "3/2",
+          "gate": "1/1",
+          "pitch": {
+            "kind": "degree",
+            "value": "48"
+          },
+          "amplitude": 0.72,
+          "pitch_curve": [
+            {
+              "at_gate_fraction": "0/1",
+              "ratio": 1.0
+            },
+            {
+              "at_gate_fraction": "1/2",
+              "ratio": 1.5
+            },
+            {
+              "at_gate_fraction": "1/1",
+              "ratio": 1.0
+            }
+          ],
+          "attack_frames": "12",
+          "release_frames": "2400"
+        }
+      ]
+    },
+    "arrangement": {
+      "length": "8/1",
+      "instances": [
+        {
+          "id": "bent_repeat",
+          "sequence": "phrase",
+          "start": "0/1",
+          "repeat": 2,
+          "swing": {
+            "subdivision": "eighth",
+            "ratio": "2/3"
+          }
+        },
+        {
+          "id": "transposed_bend",
+          "sequence": "phrase",
+          "start": "4/1",
+          "transpose": "7",
+          "repeat": 1
+        }
+      ]
+    }
+  },
+  "graphs": {
+    "main": {
+      "parameters": {},
+      "inputs": {},
+      "nodes": {
+        "melody": {
+          "kind": "sequence_renderer",
+          "mode": "per_note",
+          "sequence": {
+            "kind": "literal",
+            "value": "arrangement"
+          },
+          "tuning": {
+            "kind": "literal",
+            "value": "twelve_tet"
+          },
+          "tempo_map": {
+            "kind": "literal",
+            "value": "main_tempo"
+          },
+          "output_channels": {
+            "kind": "literal",
+            "value": 1
+          },
+          "voice": {
+            "graph": "gm_synth_bass_1_voice",
+            "output": "audio",
+            "arguments": {
+              "frequency_hz": {
+                "kind": "note_field",
+                "field": "frequency_hz"
+              },
+              "amplitude": {
+                "kind": "note_field",
+                "field": "amplitude"
+              },
+              "frames": {
+                "kind": "note_field",
+                "field": "gate_frames"
+              },
+              "envelope_attack_frames": {
+                "kind": "literal",
+                "value": "240"
+              },
+              "envelope_release_frames": {
+                "kind": "literal",
+                "value": "2400"
+              }
+            },
+            "inputs": {}
+          }
+        }
+      },
+      "outputs": {
+        "audio": {
+          "type": {
+            "kind": "audio"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "melody",
+            "port": "audio"
+          }
+        }
+      }
+    },
+    "gm_synth_bass_1_voice": {
+      "parameters": {
+        "frequency_hz": {
+          "type": {
+            "kind": "f64"
+          }
+        },
+        "amplitude": {
+          "type": {
+            "kind": "f64"
+          }
+        },
+        "frames": {
+          "type": {
+            "kind": "frame_count"
+          }
+        },
+        "envelope_attack_frames": {
+          "type": {
+            "kind": "frame_count"
+          }
+        },
+        "envelope_release_frames": {
+          "type": {
+            "kind": "frame_count"
+          }
+        }
+      },
+      "inputs": {},
+      "nodes": {
+        "synth_bass_1": {
+          "kind": "primitive",
+          "op": "gm_instrument",
+          "parameters": {
+            "program_number": {
+              "kind": "literal",
+              "value": 39
+            },
+            "frequency_hz": {
+              "kind": "parameter",
+              "parameter": "frequency_hz"
+            },
+            "velocity": {
+              "kind": "parameter",
+              "parameter": "amplitude"
+            },
+            "frames": {
+              "kind": "parameter",
+              "parameter": "frames"
+            }
+          },
+          "inputs": {}
+        }
+      },
+      "outputs": {
+        "audio": {
+          "type": {
+            "kind": "audio"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "synth_bass_1",
+            "port": "audio"
+          }
+        }
+      }
+    }
+  }
+}

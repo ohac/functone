@@ -252,6 +252,8 @@ pub enum GmPresetError {
     InvalidVelocity,
     /// Percussion MIDI note number must fall within the GM Level 1 Drum Kit map (`35..=81`).
     InvalidPercussionNote,
+    /// This GM instrument does not accept a NoteField-following frequency control.
+    UnsupportedFrequencyControl,
     /// Output buffer allocation or frame-count conversion failed.
     Allocation,
     /// An underlying `functone-dsp` operation failed for the given parameters.
@@ -660,6 +662,36 @@ pub const ALL_GM_PRESETS: [GmPresetId; 128] = [
 ];
 
 impl GmPresetId {
+    /// Whether this preset currently supports a per-note pitch curve.
+    ///
+    /// Pitch-curve support is deliberately opt-in per preset because many GM
+    /// generators contain pitch-dependent layers or control behavior that
+    /// cannot be reproduced by simply varying their fundamental.
+    pub const fn supports_pitch_curve(self) -> bool {
+        matches!(self, Self::SynthBass1)
+    }
+
+    /// Renders this preset with a frame-varying fundamental frequency when
+    /// supported. The configured fixed-frequency [`Self::render`] path is
+    /// unchanged. At present only GM Program 39 (Synth Bass 1) is supported.
+    pub fn render_with_frequency_control(
+        self,
+        frequency: &ControlSignal,
+        velocity: f64,
+        frames: FrameCount,
+        sample_rate: SampleRate,
+    ) -> Result<AudioBuffer, GmPresetError> {
+        match self {
+            Self::SynthBass1 => bass::gm_039_synth_bass_1_with_frequency_control(
+                frequency,
+                velocity,
+                frames,
+                sample_rate,
+            ),
+            _ => Err(GmPresetError::UnsupportedFrequencyControl),
+        }
+    }
+
     /// 1-based General MIDI program number (`1..=128`).
     pub const fn program_number(self) -> u8 {
         match self {
@@ -1736,6 +1768,111 @@ mod tests {
     use super::test_helpers::{peak, rms, sample_rate};
     use super::*;
     use std::collections::BTreeSet;
+
+    #[test]
+    fn only_synth_bass_1_advertises_pitch_curve_support_and_fixed_control_matches() {
+        let capable = ALL_GM_PRESETS
+            .iter()
+            .copied()
+            .filter(|preset| preset.supports_pitch_curve())
+            .collect::<Vec<_>>();
+        assert_eq!(capable, vec![GmPresetId::SynthBass1]);
+        assert_eq!(GmPresetId::SynthBass1.program_number(), 39);
+
+        let rate = sample_rate();
+        let frames = FrameCount::new(4_800);
+        let frequency = ControlSignal::constant(110.0).unwrap();
+        let fixed = GmPresetId::SynthBass1
+            .render(110.0, 0.72, frames, rate)
+            .unwrap();
+        let controlled = GmPresetId::SynthBass1
+            .render_with_frequency_control(&frequency, 0.72, frames, rate)
+            .unwrap();
+        assert_eq!(controlled, fixed);
+        assert_eq!(
+            GmPresetId::ElectricPiano1
+                .render_with_frequency_control(&frequency, 0.72, frames, rate)
+                .unwrap_err(),
+            GmPresetError::UnsupportedFrequencyControl
+        );
+    }
+
+    #[test]
+    fn synth_bass_1_variable_frequency_control_is_deterministic_and_changes_pcm() {
+        let rate = sample_rate();
+        let frames = FrameCount::new(4_800);
+        let control = ControlSignal::samples(
+            FramePosition::new(0),
+            (0..4_800)
+                .map(|frame| 82.0 + f64::from(frame) * (110.0 / 4_799.0))
+                .collect(),
+        )
+        .unwrap();
+        let first = GmPresetId::SynthBass1
+            .render_with_frequency_control(&control, 0.72, frames, rate)
+            .unwrap();
+        let second = GmPresetId::SynthBass1
+            .render_with_frequency_control(&control, 0.72, frames, rate)
+            .unwrap();
+        let fixed = GmPresetId::SynthBass1
+            .render(82.0, 0.72, frames, rate)
+            .unwrap();
+        assert_eq!(first, second);
+        assert_ne!(first, fixed);
+    }
+
+    #[test]
+    fn synth_bass_1_pitch_curve_fixes_partial_set_from_maximum_frequency() {
+        let rate = sample_rate();
+        let frames = FrameCount::new(256);
+        let control = ControlSignal::curve(
+            crate::Envelope::new(vec![
+                crate::ControlPoint {
+                    position: FramePosition::new(0),
+                    value: 1_000.0,
+                    interpolation: crate::Interpolation::Linear,
+                },
+                crate::ControlPoint {
+                    position: FramePosition::new(255),
+                    value: 1_500.0,
+                    interpolation: crate::Interpolation::Linear,
+                },
+            ])
+            .unwrap(),
+        );
+        let velocity = 0.72;
+        let actual = GmPresetId::SynthBass1
+            .render_with_frequency_control(&control, velocity, frames, rate)
+            .unwrap();
+
+        // 16 * 1,500 Hz is exactly Nyquist at 48 kHz and must be omitted for
+        // the entire Voice, including its earlier lower-frequency frames.
+        let raw = crate::controlled_harmonic_stack(
+            &control,
+            crate::ControlledHarmonicStackSpec {
+                partials: 15,
+                rolloff: 1.0,
+                decay_rate_per_second: 1.1,
+                amplitude: crate::Sample::from_f64(0.42 * velocity).unwrap(),
+                phase_cycles: 0.0,
+                frames,
+                sample_rate: rate,
+            },
+        )
+        .unwrap();
+        let envelope = attack_sustain_release_envelope(frames, rate, 0.003, 1.0, 0.012).unwrap();
+        let shaped = crate::control_gain(&raw, FramePosition::new(0), &envelope).unwrap();
+        let expected = crate::waveshaper(
+            &shaped,
+            crate::WaveshaperSpec {
+                kind: crate::WaveshaperKind::Tanh,
+                drive: 2.0,
+                mix: 0.55,
+            },
+        )
+        .unwrap();
+        assert_eq!(actual, expected);
+    }
 
     #[test]
     fn all_gm_presets_render_non_silent_finite_audio_and_validate_inputs() {

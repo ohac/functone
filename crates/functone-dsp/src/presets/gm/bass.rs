@@ -9,10 +9,11 @@ use super::{
     sample_from_f64, silence_if_empty_or_zero, validate_note,
 };
 use crate::{
-    BiquadKind, BiquadSpec, ControlSignal, DampedSineSpec, HarmonicStackSpec, ImpulseAtomSpec,
-    KarplusStrongSpec, NoiseBandSpec, ResonatorBankSpec, ResonatorMode, VibratoAtomSpec,
-    WaveshaperKind, WaveshaperSpec, biquad, control_gain, damped_sine, harmonic_stack,
-    impulse_atom, karplus_strong, noise_band, resonator_bank, vibrato_atom, waveshaper,
+    BiquadKind, BiquadSpec, ControlSignal, ControlledHarmonicStackSpec, DampedSineSpec,
+    HarmonicStackSpec, ImpulseAtomSpec, KarplusStrongSpec, NoiseBandSpec, ResonatorBankSpec,
+    ResonatorMode, VibratoAtomSpec, WaveshaperKind, WaveshaperSpec, biquad, control_gain,
+    controlled_harmonic_stack, damped_sine, harmonic_stack, impulse_atom, karplus_strong,
+    noise_band, resonator_bank, vibrato_atom, waveshaper,
 };
 use functone_core::{AudioBuffer, FrameCount, FramePosition, PositionedAudio, SampleRate};
 
@@ -627,6 +628,49 @@ pub fn gm_039_synth_bass_1(
     let shaped =
         control_gain(&raw, FramePosition::new(0), &env).map_err(|_| GmPresetError::DspFailure)?;
 
+    waveshaper(
+        &shaped,
+        WaveshaperSpec {
+            kind: WaveshaperKind::Tanh,
+            drive: 2.0,
+            mix: 0.55,
+        },
+    )
+    .map_err(|_| GmPresetError::DspFailure)
+}
+
+/// Pitch-curve form of GM Program 39. Keeps the existing 16-partial stack,
+/// envelope and waveshaper settings; only the fundamental control varies.
+pub(super) fn gm_039_synth_bass_1_with_frequency_control(
+    frequency: &ControlSignal,
+    velocity: f64,
+    frames: FrameCount,
+    sample_rate: SampleRate,
+) -> Result<AudioBuffer, GmPresetError> {
+    validate_note(
+        frequency.value_at(FramePosition::new(0)),
+        velocity,
+        sample_rate,
+    )?;
+    if let Some(silent) = silence_if_empty_or_zero(velocity, frames)? {
+        return Ok(silent);
+    }
+    let raw = controlled_harmonic_stack(
+        frequency,
+        ControlledHarmonicStackSpec {
+            partials: 16,
+            rolloff: 1.0,
+            decay_rate_per_second: 1.1,
+            amplitude: sample_from_f64(0.42 * velocity)?,
+            phase_cycles: 0.0,
+            frames,
+            sample_rate,
+        },
+    )
+    .map_err(|_| GmPresetError::DspFailure)?;
+    let env = attack_sustain_release_envelope(frames, sample_rate, 0.003, 1.0, 0.012)?;
+    let shaped =
+        control_gain(&raw, FramePosition::new(0), &env).map_err(|_| GmPresetError::DspFailure)?;
     waveshaper(
         &shaped,
         WaveshaperSpec {

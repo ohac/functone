@@ -2025,7 +2025,7 @@ remains independent per Note. The Timeline reports effective
 information requiring `--allow-lossy`. See the runnable
 [`per-note-envelope` example](../examples/authoring/gm_percussion_per_note_envelope.json).
 
-## MP7c per-note Sine and basic Oscillator Pitch Curves
+## MP7c per-note Pitch Curves
 
 The Sequence Composition Reader accepts an optional `pitch_curve` on a Note.
 It contains 1–256 `{ "at_gate_fraction": "n/d", "ratio": number }` points.
@@ -2049,8 +2049,12 @@ set is selected once from the maximum effective fundamental frequency over the
 whole Voice extent; partials at or above Nyquist are omitted, including those
 exactly at Nyquist, and the set is held constant through Release. Notes without
 the field retain their existing fixed-frequency source path. Curve use with a
-fixed-frequency source, unsupported Voice graph/source, GM Instrument, or GM
-Percussion is rejected; no fixed-pitch fallback is used. Each expanded Note
+fixed-frequency source, unsupported Voice graph/source, GM Instrument other
+than Program 39 (Synth Bass 1), or GM Percussion is rejected; no fixed-pitch
+fallback is used. GM Program 39 reuses the Controlled HarmonicStack and keeps
+the preset's 16 partials, rolloff, decay, velocity scaling, internal Envelope,
+and Waveshaper. Its effective frequency Control content participates in the
+existing GM Source Cache key. Each expanded Note
 gets its own curve, including under Instance, Repeat, Swing, and Transpose.
 Existing expanded-Note and render-work limits apply. HarmonicStack's
 `harmonic_stack_partial_frames` estimate remains based on the configured
@@ -2068,3 +2072,6 @@ is discoverable as `oscillator-pitch-curves`; select Graph Outputs `audio`,
 The [HarmonicStack example](../examples/authoring/harmonic_stack_pitch_curve.json)
 is discoverable as `harmonic-stack-pitch-curve`; it demonstrates independent
 rising and falling fundamental curves with a fixed partial set per Note.
+The [GM Synth Bass 1 example](../examples/authoring/gm_synth_bass_pitch_curve.json)
+is discoverable as `gm-synth-bass-pitch-curve`; it includes repeated and
+transposed curves with Swing. Other GM Programs remain unsupported.

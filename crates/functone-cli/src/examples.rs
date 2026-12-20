@@ -123,6 +123,19 @@ fn catalog() -> Vec<Example> {
             project: include_str!("../../../examples/authoring/harmonic_stack_pitch_curve.json"),
         },
         Example {
+            id: "gm-synth-bass-pitch-curve",
+            name: "GM Synth Bass 1 Pitch Curve",
+            summary: "GM Program 39 with an integrated variable-frequency harmonic stack; other GM programs are not yet enabled.",
+            features: &[
+                "sequence",
+                "pitch_curve",
+                "voice_envelope",
+                "gm_pitch_curve",
+            ],
+            operations: &["gm_instrument"],
+            project: include_str!("../../../examples/authoring/gm_synth_bass_pitch_curve.json"),
+        },
+        Example {
             id: "effects",
             name: "Effects",
             summary: "Sequence composition with Project-level effects.",
@@ -239,7 +252,7 @@ mod tests {
         ids.sort_unstable();
         ids.dedup();
         assert_eq!(ids.len(), examples.len());
-        assert_eq!(examples.len(), 13);
+        assert_eq!(examples.len(), 14);
         let pitch_curve = examples
             .iter()
             .find(|example| example.id == "sine-pitch-curve")
@@ -260,6 +273,20 @@ mod tests {
             harmonic_stack_pitch_curve
                 .operations
                 .contains(&"harmonic_stack")
+        );
+        let gm_synth_bass_pitch_curve = examples
+            .iter()
+            .find(|example| example.id == "gm-synth-bass-pitch-curve")
+            .expect("GM Synth Bass 1 Pitch Curve example is discoverable");
+        assert!(
+            gm_synth_bass_pitch_curve
+                .features
+                .contains(&"gm_pitch_curve")
+        );
+        assert!(
+            gm_synth_bass_pitch_curve
+                .operations
+                .contains(&"gm_instrument")
         );
         assert!(examples.iter().all(|example| !example.project.is_empty()));
     }

@@ -54,6 +54,8 @@ const OSCILLATOR_PITCH_CURVES_EXAMPLE: &str =
     include_str!("../../../examples/authoring/oscillator_pitch_curves.json");
 const HARMONIC_STACK_PITCH_CURVE_EXAMPLE: &str =
     include_str!("../../../examples/authoring/harmonic_stack_pitch_curve.json");
+const GM_SYNTH_BASS_PITCH_CURVE_EXAMPLE: &str =
+    include_str!("../../../examples/authoring/gm_synth_bass_pitch_curve.json");
 const PITCH_CURVE_MIXED_FREQUENCY_SOURCES: &str =
     include_str!("fixtures/pitch_curve_mixed_sine_oscillator.json");
 const GM_PERCUSSION_ENVELOPE_CACHE_FIXTURE: &str =
@@ -3487,6 +3489,7 @@ fn harmonic_stack_pitch_curve_is_deterministic_nyquist_safe_and_exactly_ranged()
     let repeated = run(&project, &output);
     assert!(repeated.status.success());
     assert_eq!(fs::read(&output).unwrap(), bytes);
+
     let range_path = output.with_extension("range.wav");
     let range = Command::new(env!("CARGO_BIN_EXE_functone"))
         .args([
@@ -3562,6 +3565,178 @@ fn harmonic_stack_pitch_curve_is_deterministic_nyquist_safe_and_exactly_ranged()
     assert_eq!(retained, b"existing-output-must-survive");
 
     for path in [project, output, range_path, boundary_path, over_limit_path] {
+        let _ = fs::remove_file(path);
+    }
+}
+
+#[test]
+fn gm_synth_bass_1_pitch_curve_is_deterministic_cached_by_curve_and_resource_accounted() {
+    let (project, output) = paths();
+    fs::write(&project, GM_SYNTH_BASS_PITCH_CURVE_EXAMPLE).unwrap();
+    let validation = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args(["project", "validate", project.to_str().unwrap(), "--json"])
+        .output()
+        .unwrap();
+    assert!(
+        validation.status.success(),
+        "{}",
+        String::from_utf8_lossy(&validation.stderr)
+    );
+    let report = String::from_utf8(validation.stdout).unwrap();
+    assert!(report.contains("\"valid\":true"));
+    assert!(report.contains("\"audio_rendered\":false"));
+    assert!(report.contains("\"expanded_notes\":3"));
+    assert!(report.contains("\"harmonic_stack_partial_frames\":1267248"));
+
+    let first = run(&project, &output);
+    assert!(
+        first.status.success(),
+        "{}",
+        String::from_utf8_lossy(&first.stderr)
+    );
+    let bytes = fs::read(&output).unwrap();
+    let (whole, rate, format) = decode_wav(&bytes).unwrap();
+    assert_eq!(rate, SampleRate::new(48_000).unwrap());
+    assert_eq!(format, PcmFormat::Pcm24);
+    assert_eq!(whole.frame_count(), 192_000);
+    assert!(
+        whole
+            .channel(0)
+            .unwrap()
+            .iter()
+            .any(|sample| *sample != Sample::SILENCE)
+    );
+    let repeated = run(&project, &output);
+    assert!(repeated.status.success());
+    assert_eq!(fs::read(&output).unwrap(), bytes);
+
+    #[cfg(feature = "render-profiling")]
+    {
+        let profile_path = output.with_extension("gm-pitch-profile.json");
+        let profiled_output = output.with_extension("gm-pitch-profile.wav");
+        let mut render = Command::new(env!("CARGO_BIN_EXE_functone"));
+        render.args([
+            "project",
+            "render",
+            project.to_str().unwrap(),
+            "--json",
+            "-o",
+            profiled_output.to_str().unwrap(),
+        ]);
+        render.env("FUNCTONE_PROFILE_PATH", &profile_path);
+        let profiled = render.output().unwrap();
+        assert!(
+            profiled.status.success(),
+            "{}",
+            String::from_utf8_lossy(&profiled.stderr)
+        );
+        let profile = fs::read_to_string(&profile_path).unwrap();
+        assert!(
+            profile.contains("\"name\":\"gm_source_melodic_hits\",\"calls\":1,\"units\":1"),
+            "identical repeated curves should hit the GM Source Cache: {profile}"
+        );
+        assert!(
+            profile.contains("\"name\":\"gm_source_melodic_misses\",\"calls\":1,\"units\":2"),
+            "the repeated transposed curve should miss while the duplicate curve hits: {profile}"
+        );
+        assert_eq!(fs::read(&profiled_output).unwrap(), bytes);
+        let _ = fs::remove_file(profile_path);
+        let _ = fs::remove_file(profiled_output);
+    }
+
+    let range_path = output.with_extension("pitch-curve-range.wav");
+    let range = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args([
+            "project",
+            "render",
+            project.to_str().unwrap(),
+            "--range",
+            "36000f:84000f",
+            "-o",
+            range_path.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        range.status.success(),
+        "{}",
+        String::from_utf8_lossy(&range.stderr)
+    );
+    let (ranged, _, _) = decode_wav(&fs::read(&range_path).unwrap()).unwrap();
+    assert_eq!(
+        ranged.channel(0).unwrap(),
+        &whole.channel(0).unwrap()[36_000..84_000]
+    );
+
+    let exact_limit_path = output.with_extension("pitch-curve-limit.wav");
+    let exact_limit = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args([
+            "project",
+            "render",
+            project.to_str().unwrap(),
+            "--limit",
+            "harmonic_stack_partial_frames=1267248",
+            "-o",
+            exact_limit_path.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        exact_limit.status.success(),
+        "{}",
+        String::from_utf8_lossy(&exact_limit.stderr)
+    );
+    assert_eq!(fs::read(&exact_limit_path).unwrap(), bytes);
+    let over_limit_path = output.with_extension("pitch-curve-over-limit.wav");
+    fs::write(&over_limit_path, b"preserve-on-resource-failure").unwrap();
+    let over_limit = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args([
+            "project",
+            "render",
+            project.to_str().unwrap(),
+            "--limit",
+            "harmonic_stack_partial_frames=1267247",
+            "-o",
+            over_limit_path.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(!over_limit.status.success());
+    assert!(
+        String::from_utf8_lossy(&over_limit.stderr)
+            .contains("harmonic_stack_partial_frames requires 1267248 (limit 1267247)")
+    );
+    assert_eq!(
+        fs::read(&over_limit_path).unwrap(),
+        b"preserve-on-resource-failure"
+    );
+
+    let unsupported =
+        GM_SYNTH_BASS_PITCH_CURVE_EXAMPLE.replace("\"value\": 39\n", "\"value\": 38\n");
+    let (unsupported, retained) = run_invalid(&unsupported);
+    assert!(!unsupported.status.success());
+    assert!(
+        String::from_utf8_lossy(&unsupported.stderr)
+            .contains("Pitch Curve is not supported by GM Instrument Program 38")
+    );
+    assert_eq!(retained, b"existing-output-must-survive");
+
+    let nyquist = GM_SYNTH_BASS_PITCH_CURVE_EXAMPLE.replace("\"ratio\": 1.5", "\"ratio\": 200.0");
+    let (invalid_frequency, retained) = run_invalid(&nyquist);
+    assert!(!invalid_frequency.status.success());
+    assert!(
+        String::from_utf8_lossy(&invalid_frequency.stderr)
+            .contains("Pitch Curve frequency is outside (0, Nyquist)")
+    );
+    assert_eq!(retained, b"existing-output-must-survive");
+
+    for path in [
+        project,
+        output,
+        range_path,
+        exact_limit_path,
+        over_limit_path,
+    ] {
         let _ = fs::remove_file(path);
     }
 }

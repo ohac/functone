@@ -95,6 +95,9 @@ Oscillator curves are available with `functone examples show
 oscillator-pitch-curves`. A fundamental pitch curve for a HarmonicStack Voice,
 with its partial set selected from the maximum curve frequency, is shown by
 `functone examples show harmonic-stack-pitch-curve`.
+GM Program 39 (Synth Bass 1) also supports NoteField-frequency curves; try
+`functone examples show gm-synth-bass-pitch-curve`. Other GM programs currently
+report an unsupported-source diagnostic for Pitch Curve Notes.
 
 ## Development (M5.1 policy)
 

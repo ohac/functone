@@ -2,14 +2,19 @@
 
 use crate::resource_limits::ResourceLimits;
 use crate::sample_assets::{ResolvedAsset, resolve_assets};
-use functone_core::{FrameCount, FramePosition, PcmFormat, PositionedAudio, Sample, SampleRate};
+use functone_core::{
+    AudioHash, FrameCount, FramePosition, PcmFormat, PositionedAudio, Sample, SampleRate,
+};
 use functone_dsp::{
     AudioGraph, AudioOp, ControlPoint, ControlSignal, ControlledHarmonicStackSpec,
     ControlledOscillatorSpec, ControlledSineSpec, Envelope, GraphError, HarmonicStackSpec,
     Interpolation, Reproducibility, SamplerInterpolation, SamplerLoop, SamplerRange, SamplerSpec,
     SineSpec, control_gain, controlled_harmonic_stack, controlled_oscillator, mix_in_range,
     mix_in_range_refs, oscillator_phase_increment,
-    presets::{ALL_EFFECT_PRESETS, ALL_SOURCE_PRESETS},
+    presets::{
+        ALL_EFFECT_PRESETS, ALL_SOURCE_PRESETS,
+        gm::{ALL_GM_PRESETS, GmPresetId},
+    },
     sampler,
 };
 use functone_project::{
@@ -40,6 +45,7 @@ enum GmSourceKey {
     Melodic {
         program_number: u32,
         frequency_bits: u64,
+        frequency_control_hash: Option<AudioHash>,
         velocity_bits: u64,
         frames: u64,
         sample_rate: u32,
@@ -1126,8 +1132,15 @@ fn validate_project_selection_and_samples(
                     limits.cumulative_voice_graph_node_frames
                 ));
             }
+            let note_harmonic_partials = harmonic_partials
+                .checked_add(pitch_curve_gm_partial_count(
+                    voice_graph,
+                    &renderer.voice_arguments,
+                    plan,
+                )?)
+                .ok_or_else(|| "HarmonicStack partial count overflow".to_owned())?;
             let harmonic_work = voice_frames
-                .checked_mul(harmonic_partials)
+                .checked_mul(note_harmonic_partials)
                 .ok_or_else(|| "HarmonicStack partial-frame estimate overflow".to_owned())?;
             total_harmonic_partial_frames = total_harmonic_partial_frames
                 .checked_add(harmonic_work)
@@ -1467,10 +1480,17 @@ fn render_project_outputs(
                 .checked_add(plan.envelope.map_or(0, |env| env.release_frames))
                 .and_then(|n| n.checked_add(u64::from(plan.envelope.is_some())))
                 .ok_or("cumulative Voice render length overflow")?;
+            let note_harmonic_partials = harmonic_partials
+                .checked_add(pitch_curve_gm_partial_count(
+                    voice_graph,
+                    &renderer.voice_arguments,
+                    plan,
+                )?)
+                .ok_or("HarmonicStack partial count overflow")?;
             total_harmonic_work = total_harmonic_work
                 .checked_add(
                     frames
-                        .checked_mul(harmonic_partials)
+                        .checked_mul(note_harmonic_partials)
                         .ok_or("HarmonicStack work estimate overflow")?,
                 )
                 .ok_or("HarmonicStack work estimate overflow")?;
@@ -3021,6 +3041,42 @@ fn voice_harmonic_partials(definition: &GraphDefinition) -> Result<u64, String> 
     })
 }
 
+fn pitch_curve_gm_partial_count(
+    definition: &GraphDefinition,
+    arguments: &std::collections::BTreeMap<ParameterId, StaticBinding>,
+    plan: &ProjectScheduledNote,
+) -> Result<u64, String> {
+    if plan.pitch_curve.is_none() {
+        return Ok(0);
+    }
+    let mut values = std::collections::BTreeMap::new();
+    for (id, binding) in arguments {
+        values.insert(id.clone(), resolve_note_binding(binding, plan)?);
+    }
+    definition.nodes.values().try_fold(0_u64, |total, node| {
+        let NodeDefinition::Primitive(node) = node else {
+            return Err("Graph Instances are outside the early Voice subset".into());
+        };
+        if node.operation.as_str() != "gm_instrument" {
+            return Ok(total);
+        }
+        let program = voice_u32(node, "program_number", &values, plan)?
+            .ok_or_else(|| "GM Instrument requires program_number".to_owned())?;
+        let preset = gm_preset_for_program(program)?;
+        if !preset.supports_pitch_curve() {
+            return Err(format!(
+                "Pitch Curve is not supported by GM Instrument Program {program} (`{}`); supported program: 39 (Synth Bass 1)",
+                preset.name()
+            ));
+        }
+        // GM Program 39's variable-frequency generator evaluates the same
+        // configured 16-partial stack as its fixed-frequency implementation.
+        total
+            .checked_add(16)
+            .ok_or_else(|| "GM Pitch Curve partial count overflow".to_owned())
+    })
+}
+
 fn preflight_composition_graph_dimensions(
     project: &EarlySequenceCompositionProject,
     part_dimensions: &std::collections::BTreeMap<NodeId, (i64, i64, usize)>,
@@ -3283,6 +3339,8 @@ struct LoweredVoiceNode {
 fn validate_pitch_curve_voice_graph(
     definition: &GraphDefinition,
     arguments: &std::collections::BTreeMap<ParameterId, StaticBinding>,
+    values: &std::collections::BTreeMap<ParameterId, TypedLiteral>,
+    plan: &ProjectScheduledNote,
 ) -> Result<(), String> {
     let mut frequency_sources = 0_usize;
     for (id, node_definition) in &definition.nodes {
@@ -3317,6 +3375,40 @@ fn validate_pitch_curve_voice_graph(
                     .checked_add(1)
                     .ok_or("Pitch Curve frequency source count overflow")?;
             }
+            "gm_instrument" => {
+                let follows_note_frequency =
+                    node.parameters
+                        .get("frequency_hz")
+                        .is_some_and(|binding| match binding {
+                            StaticBinding::NoteField(NoteField::FrequencyHz) => true,
+                            StaticBinding::Parameter(parameter) => {
+                                arguments.get(parameter).is_some_and(|argument| {
+                                    matches!(
+                                        argument,
+                                        StaticBinding::NoteField(NoteField::FrequencyHz)
+                                    )
+                                })
+                            }
+                            _ => false,
+                        });
+                if !follows_note_frequency {
+                    return Err(format!(
+                        "Pitch Curve requires GM Instrument Node `{id}` frequency_hz to use Note Field `frequency_hz`"
+                    ));
+                }
+                let program = voice_u32(node, "program_number", values, plan)?
+                    .ok_or_else(|| format!("GM Instrument Node `{id}` requires program_number"))?;
+                let preset = gm_preset_for_program(program)?;
+                if !preset.supports_pitch_curve() {
+                    return Err(format!(
+                        "Pitch Curve is not supported by GM Instrument Program {program} (`{}`); supported program: 39 (Synth Bass 1)",
+                        preset.name()
+                    ));
+                }
+                frequency_sources = frequency_sources
+                    .checked_add(1)
+                    .ok_or("Pitch Curve frequency source count overflow")?;
+            }
             "gain" | "mix_matrix" | "reverse" | "biquad" | "compressor" | "limiter" | "delay"
             | "reverb" | "fdn_reverb" | "audio_pad" | "effect_preset" => {}
             _ => {
@@ -3329,7 +3421,7 @@ fn validate_pitch_curve_voice_graph(
     }
     if frequency_sources == 0 {
         return Err(
-            "Pitch Curve requires at least one NoteField-frequency Sine, Oscillator, or HarmonicStack Voice Node".into(),
+            "Pitch Curve requires at least one supported NoteField-frequency Sine, Oscillator, HarmonicStack, or GM Synth Bass 1 Voice Node".into(),
         );
     }
     Ok(())
@@ -3353,12 +3445,12 @@ fn render_voice_graph(
     if definition.nodes.is_empty() || definition.nodes.len() > 256 {
         return Err("Voice Graph must contain between 1 and 256 Nodes".into());
     }
-    if plan.pitch_curve.is_some() {
-        validate_pitch_curve_voice_graph(definition, arguments)?;
-    }
     let mut values = std::collections::BTreeMap::new();
     for (id, binding) in arguments {
         values.insert(id.clone(), resolve_note_binding(binding, plan)?);
+    }
+    if plan.pitch_curve.is_some() {
+        validate_pitch_curve_voice_graph(definition, arguments, &values, plan)?;
     }
     let mut lowered = Vec::with_capacity(definition.nodes.len());
     for (index, (project_id, node)) in definition.nodes.iter().enumerate() {
@@ -3968,6 +4060,18 @@ fn render_voice_graph(
                         "GM Instrument Node `{project_id}` frame count does not match Voice extent"
                     ));
                 }
+                let pitch_control = if let Some(curve) = plan.pitch_curve.as_ref() {
+                    let preset = gm_preset_for_program(program)?;
+                    if !preset.supports_pitch_curve() {
+                        return Err(format!(
+                            "Pitch Curve is not supported by GM Instrument Program {program} (`{}`); supported program: 39 (Synth Bass 1)",
+                            preset.name()
+                        ));
+                    }
+                    Some(pitch_curve_control(curve, frequency)?)
+                } else {
+                    None
+                };
                 (
                     if validation_only {
                         AudioOp::Sine(SineSpec {
@@ -3981,6 +4085,9 @@ fn render_voice_graph(
                         let key = GmSourceKey::Melodic {
                             program_number: program,
                             frequency_bits: frequency.to_bits(),
+                            frequency_control_hash: pitch_control
+                                .as_ref()
+                                .map(ControlSignal::canonical_hash),
                             velocity_bits: velocity.to_bits(),
                             frames,
                             sample_rate: rate.get(),
@@ -3991,14 +4098,43 @@ fn render_voice_graph(
                         let source = cache.get_or_generate(key, || {
                             let _phase =
                                 crate::profile::scope_units("gm_voice_audio_generation", frames);
-                            match crate::project_render::lower_gm_source(
-                                program, frequency, velocity, frames, rate,
-                            )? {
-                                AudioOp::Source(source) => Ok(source),
-                                _ => Err("GM instrument lowering did not produce a Source".into()),
+                            if let Some(control) = pitch_control.as_ref() {
+                                let preset = gm_preset_for_program(program)?;
+                                let buffer = preset
+                                    .render_with_frequency_control(
+                                        control,
+                                        velocity,
+                                        FrameCount::new(frames),
+                                        rate,
+                                    )
+                                    .map_err(|error| {
+                                        format!(
+                                            "GM instrument {} pitch-curve render failed: {error}",
+                                            preset.name()
+                                        )
+                                    })?;
+                                let positioned = PositionedAudio::new(
+                                    FramePosition::new(0),
+                                    buffer,
+                                )
+                                .ok_or("GM instrument pitch-curve output exceeds supported frame range")?;
+                                Ok(std::sync::Arc::new(positioned))
+                            } else {
+                                match crate::project_render::lower_gm_source(
+                                    program, frequency, velocity, frames, rate,
+                                )? {
+                                    AudioOp::Source(source) => Ok(source),
+                                    _ => Err(
+                                        "GM instrument lowering did not produce a Source".into(),
+                                    ),
+                                }
                             }
                         })?;
-                        AudioOp::Source(source)
+                        if pitch_control.is_some() {
+                            AudioOp::SourceWithReproducibility(source, Reproducibility::Pure)
+                        } else {
+                            AudioOp::Source(source)
+                        }
                     },
                     Vec::new(),
                 )
@@ -4391,6 +4527,37 @@ fn voice_u32(
     }
 }
 
+fn gm_preset_for_program(program_number: u32) -> Result<GmPresetId, String> {
+    ALL_GM_PRESETS
+        .iter()
+        .copied()
+        .find(|preset| u32::from(preset.program_number()) == program_number)
+        .ok_or_else(|| format!("GM program_number must be in 1..=128, got {program_number}"))
+}
+
+fn pitch_curve_control(
+    curve: &[PlannedPitchCurvePoint],
+    base_frequency_hz: f64,
+) -> Result<ControlSignal, String> {
+    let points = curve
+        .iter()
+        .map(|point| {
+            Ok(ControlPoint {
+                position: FramePosition::new(
+                    i64::try_from(point.frame_offset)
+                        .map_err(|_| "Pitch Curve frame exceeds FramePosition")?,
+                ),
+                value: base_frequency_hz * point.ratio,
+                interpolation: Interpolation::Linear,
+            })
+        })
+        .collect::<Result<Vec<_>, &str>>()
+        .map_err(str::to_owned)?;
+    Ok(ControlSignal::curve(Envelope::new(points).map_err(
+        |error| format!("Pitch Curve control is invalid: {error:?}"),
+    )?))
+}
+
 fn sine_frames_follow_gate(
     node: &functone_project::model::PrimitiveNodeDefinition,
     arguments: &std::collections::BTreeMap<ParameterId, StaticBinding>,
@@ -4615,7 +4782,7 @@ fn plan_project_sequence(
                 .map(|points| {
                     let PlannedPitch::FrequencyHz(base_frequency) = pitch else {
                         return Err(format!(
-                            "Note `{}` Pitch Curve requires a frequency-based Sine Voice",
+                "Note `{}` Pitch Curve requires a supported NoteField-frequency Voice source",
                             note.id
                         ));
                     };
@@ -5019,6 +5186,25 @@ mod mp3b_tests {
         GmSourceKey::Melodic {
             program_number,
             frequency_bits: frequency.to_bits(),
+            frequency_control_hash: None,
+            velocity_bits: velocity.to_bits(),
+            frames,
+            sample_rate,
+        }
+    }
+
+    fn melodic_pitch_curve_key(
+        program_number: u32,
+        frequency: f64,
+        velocity: f64,
+        frames: u64,
+        sample_rate: u32,
+        control: &ControlSignal,
+    ) -> GmSourceKey {
+        GmSourceKey::Melodic {
+            program_number,
+            frequency_bits: frequency.to_bits(),
+            frequency_control_hash: Some(control.canonical_hash()),
             velocity_bits: velocity.to_bits(),
             frames,
             sample_rate,
@@ -5105,6 +5291,72 @@ mod mp3b_tests {
             melodic_key(1, 0.0, 0.5, 1, 48_000),
             melodic_key(1, -0.0, 0.5, 1, 48_000)
         );
+    }
+
+    #[test]
+    fn gm_source_cache_reuses_identical_pitch_curve_and_separates_curve_content() {
+        let curve_a = ControlSignal::curve(
+            Envelope::new(vec![
+                ControlPoint {
+                    position: FramePosition::new(0),
+                    value: 110.0,
+                    interpolation: Interpolation::Linear,
+                },
+                ControlPoint {
+                    position: FramePosition::new(12_000),
+                    value: 220.0,
+                    interpolation: Interpolation::Linear,
+                },
+            ])
+            .unwrap(),
+        );
+        let same_curve = curve_a.clone();
+        let curve_b = ControlSignal::curve(
+            Envelope::new(vec![
+                ControlPoint {
+                    position: FramePosition::new(0),
+                    value: 110.0,
+                    interpolation: Interpolation::Linear,
+                },
+                ControlPoint {
+                    position: FramePosition::new(12_000),
+                    value: 165.0,
+                    interpolation: Interpolation::Linear,
+                },
+            ])
+            .unwrap(),
+        );
+        let key_a = melodic_pitch_curve_key(39, 110.0, 0.6, 12_001, 48_000, &curve_a);
+        let key_same = melodic_pitch_curve_key(39, 110.0, 0.6, 12_001, 48_000, &same_curve);
+        let key_b = melodic_pitch_curve_key(39, 110.0, 0.6, 12_001, 48_000, &curve_b);
+        assert_eq!(key_a, key_same);
+        assert_ne!(key_a, key_b);
+
+        let mut cache = GmSourceCache::new();
+        let mut generated = 0;
+        let first = cache
+            .get_or_generate(key_a, || {
+                generated += 1;
+                Ok(source(12_001, 3))
+            })
+            .unwrap();
+        let reused = cache
+            .get_or_generate(key_same, || {
+                generated += 1;
+                Ok(source(12_001, 4))
+            })
+            .unwrap();
+        let different = cache
+            .get_or_generate(key_b, || {
+                generated += 1;
+                Ok(source(12_001, 5))
+            })
+            .unwrap();
+        assert!(std::sync::Arc::ptr_eq(&first, &reused));
+        assert!(!std::sync::Arc::ptr_eq(&first, &different));
+        assert_eq!(generated, 2);
+        assert_eq!(cache.melodic.hits, 1);
+        assert_eq!(cache.melodic.misses, 2);
     }
 
     #[test]

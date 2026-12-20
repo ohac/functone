@@ -340,7 +340,7 @@ range and analysis settings for each version. Keep WAVs and Project versions
 paired. Use separate output directories; do not overwrite a baseline WAV or
 Manifest.
 
-## Per-note Sine, Basic Oscillator, and HarmonicStack pitch curves
+## Per-note Sine, Basic Oscillator, HarmonicStack, and GM 39 pitch curves
 
 An authored Note may include `pitch_curve`, an ordered list of one to 256
 points. Each point has a rational `at_gate_fraction` in `[0,1]` and a finite
@@ -362,10 +362,10 @@ ties-to-even frame rounding. If distinct fractions collapse to the same frame,
 validation rejects the Note. Every keyed frequency must remain strictly
 between zero and Nyquist. With an explicit Renderer Envelope, the curve
 continues through Release at its final ratio. A pitch curve is supported when
-the Voice graph's Sine or basic Oscillator `frequency_hz` follows the Note
-Field `frequency_hz`; the Early CLI does not silently substitute a
-fixed-frequency source for an unsupported graph. GM Instruments and
-GM Percussion are not supported by this stage.
+the Voice graph contains a supported source whose `frequency_hz` follows Note
+Field `frequency_hz`: Sine, basic Oscillator, HarmonicStack, or GM Program 39
+(Synth Bass 1). Other GM programs and GM Percussion are rejected with a
+diagnostic; no fixed-frequency fallback is used.
 
 The controlled Sine and the controlled basic Oscillator accumulate phase
 continuously across the curve rather than restarting at each point. The
@@ -397,6 +397,13 @@ waveforms as selectable Graph Outputs and uses independent curves on
 overlapping Notes. The [`harmonic-stack-pitch-curve` example](../examples/authoring/harmonic_stack_pitch_curve.json)
 demonstrates separate rising and falling fundamentals. `functone project timeline --all --json` includes authored
 fractions and resolved frame offsets and frequencies.
+The [`gm-synth-bass-pitch-curve` example](../examples/authoring/gm_synth_bass_pitch_curve.json)
+shows Program 39 through Repeat, Swing, and Transpose; only Synth Bass 1 is
+enabled for GM Instrument pitch curves at this stage. Its controlled generator
+retains the preset's 16 partials, rolloff, decay, velocity scaling, internal
+envelope, and Waveshaper. The effective frequency Control content participates
+in the existing per-render GM Source Cache key; identical generated conditions
+may share a source, while different curves cannot share it accidentally.
 
 ## Further references
 

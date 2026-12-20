@@ -148,6 +148,7 @@ advance H.3g.8b.2 Step 3 (not started), F-H3G8A-01 (Open), H.3g, H.3, or M5.1
 | MP7c.1 | Per-note Pitch Curve — Sine Integration | M | Complete |
 | MP7c.2a | Per-note Pitch Curve — Basic Oscillator Integration | M | Complete |
 | MP7c.2b | Per-note Pitch Curve — HarmonicStack Integration | M | Complete |
+| MP7c.3a | GM Instrument Pitch Curve — Synth Bass 1 | M | Complete |
 
 MP6a adds `functone project import-midi` on top of the existing
 `functone-seq::midi::import_smf` API. SMF Format 0/1 PPQ notes and Tempo Maps
@@ -231,7 +232,18 @@ work budget conservative. The set of active partials is selected once from
 the maximum effective fundamental frequency over a Note's full Voice extent
 and remains fixed through Release. See the
 [MP7c.2b completion record](MP7C2B_COMPLETION.md) for verification and the
-public example. GM Instrument frequency control remains MP7c.3 work.
+public example.
+
+MP7c.3a adds NoteField-frequency Pitch Curves to GM Program 39 (Synth Bass 1)
+only. Its existing 16-partial HarmonicStack settings, Velocity scaling,
+internal Envelope, and Waveshaper remain in place; fixed-frequency Program 39
+and all other no-curve GM rendering continue to use the existing preset path.
+GM Source reuse keys include the effective Control hash for curve rendering,
+and Preflight adds the Program 39 partial-frames cost only when a Pitch Curve
+is present. Other GM programs remain explicitly unsupported pending later
+evaluation. The [`gm-synth-bass-pitch-curve` example](../examples/authoring/gm_synth_bass_pitch_curve.json)
+is discoverable through `functone examples show`; verification is in the
+[MP7c.3a completion record](MP7C3A_COMPLETION.md).
 
 MP2 is estimated L overall; MP3 is estimated M overall. MP5 was not advanced
 before MP2–MP4. MP0 Release measurements on NixOS 26.11, Linux 6.18.64,
