@@ -496,7 +496,9 @@ that map to the same frame are rejected. Gains must be finite and
 nonnegative. They use the existing `ControlGain` linear-multiplier contract:
 values above 1 are allowed and there is no project-level finite maximum. A
 sample product that becomes non-finite is rejected by ControlGain. Interpoint
-gain is linear. Gain `0` silences that Voice at the evaluated frames; unity
+gain defaults to linear. A point may set `interpolation` to `linear` or
+`step`; its setting applies until the next point. Gain `0` silences that Voice
+at the evaluated frames; unity
 Curve output is PCM-identical to the curve-free Voice.
 
 For example:

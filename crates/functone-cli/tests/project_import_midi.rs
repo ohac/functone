@@ -17,6 +17,10 @@ const PITCH_BEND_FORMAT1: &[u8] =
     include_bytes!("../../../examples/midi/pitch_bend_format1_gm39.mid");
 const PITCH_BEND_SUSTAIN_FORMAT1: &[u8] =
     include_bytes!("../../../examples/midi/pitch_bend_sustain_format1_gm39.mid");
+const EXPRESSION_FORMAT0: &[u8] = include_bytes!("../../../examples/midi/expression_format0.mid");
+const EXPRESSION_FORMAT1: &[u8] = include_bytes!("../../../examples/midi/expression_format1.mid");
+const EXPRESSION_SUSTAIN_FORMAT1: &[u8] =
+    include_bytes!("../../../examples/midi/expression_sustain_format1.mid");
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 
 fn dir() -> PathBuf {
@@ -98,6 +102,126 @@ fn format0_bends_quantizing_to_one_frame() -> Vec<u8> {
     bytes.extend(0u16.to_be_bytes());
     bytes.extend(1u16.to_be_bytes());
     bytes.extend(32_767u16.to_be_bytes());
+    midi_track(track, &mut bytes);
+    bytes
+}
+
+fn format0_expression_same_frame() -> Vec<u8> {
+    let mut track = Vec::new();
+    midi_event(0, &[0x90, 60, 100], &mut track);
+    midi_event(0, &[0xb0, 7, 64], &mut track);
+    midi_event(0, &[0xb0, 11, 64], &mut track);
+    midi_event(480, &[0x80, 60, 0], &mut track);
+    midi_event(0, &[0xff, 0x2f, 0], &mut track);
+    let mut bytes = b"MThd".to_vec();
+    bytes.extend(6u32.to_be_bytes());
+    bytes.extend(0u16.to_be_bytes());
+    bytes.extend(1u16.to_be_bytes());
+    bytes.extend(32_767u16.to_be_bytes());
+    midi_track(track, &mut bytes);
+    bytes
+}
+
+fn format0_expression_change_count(changes: u32) -> Vec<u8> {
+    let mut track = Vec::new();
+    midi_event(0, &[0x90, 60, 100], &mut track);
+    for index in 0..changes {
+        midi_event(
+            1,
+            &[0xb0, 7, if index % 2 == 0 { 64 } else { 127 }],
+            &mut track,
+        );
+    }
+    midi_event(1, &[0x80, 60, 0], &mut track);
+    midi_event(0, &[0xff, 0x2f, 0], &mut track);
+    let mut bytes = b"MThd".to_vec();
+    bytes.extend(6u32.to_be_bytes());
+    bytes.extend(0u16.to_be_bytes());
+    bytes.extend(1u16.to_be_bytes());
+    bytes.extend(480u16.to_be_bytes());
+    midi_track(track, &mut bytes);
+    bytes
+}
+
+fn format0_channel9_expression() -> Vec<u8> {
+    let mut track = Vec::new();
+    midi_event(0, &[0xb9, 7, 0], &mut track);
+    midi_event(0, &[0x99, 36, 100], &mut track);
+    midi_event(120, &[0xb9, 11, 64], &mut track);
+    midi_event(360, &[0x89, 36, 0], &mut track);
+    midi_event(0, &[0xff, 0x2f, 0], &mut track);
+    let mut bytes = b"MThd".to_vec();
+    bytes.extend(6u32.to_be_bytes());
+    bytes.extend(0u16.to_be_bytes());
+    bytes.extend(1u16.to_be_bytes());
+    bytes.extend(480u16.to_be_bytes());
+    midi_track(track, &mut bytes);
+    bytes
+}
+
+fn format0_expression_with_pitch_bend() -> Vec<u8> {
+    let mut track = Vec::new();
+    midi_event(0, &[0xc0, 38], &mut track);
+    midi_event(0, &[0xb0, 7, 64], &mut track);
+    midi_event(0, &[0x90, 60, 100], &mut track);
+    midi_event(120, &[0xb0, 11, 64], &mut track);
+    midi_event(120, &[0xe0, 0, 96], &mut track);
+    midi_event(240, &[0x80, 60, 0], &mut track);
+    midi_event(0, &[0xff, 0x2f, 0], &mut track);
+    let mut bytes = b"MThd".to_vec();
+    bytes.extend(6u32.to_be_bytes());
+    bytes.extend(0u16.to_be_bytes());
+    bytes.extend(1u16.to_be_bytes());
+    bytes.extend(480u16.to_be_bytes());
+    midi_track(track, &mut bytes);
+    bytes
+}
+
+fn format0_single_expression_controller(controller: u8, value: u8) -> Vec<u8> {
+    let mut track = Vec::new();
+    midi_event(0, &[0xb0, controller, value], &mut track);
+    midi_event(0, &[0x90, 60, 100], &mut track);
+    midi_event(480, &[0x80, 60, 0], &mut track);
+    midi_event(0, &[0xff, 0x2f, 0], &mut track);
+    let mut bytes = b"MThd".to_vec();
+    bytes.extend(6u32.to_be_bytes());
+    bytes.extend(0u16.to_be_bytes());
+    bytes.extend(1u16.to_be_bytes());
+    bytes.extend(480u16.to_be_bytes());
+    midi_track(track, &mut bytes);
+    bytes
+}
+
+fn format0_duplicate_notes_with_expression() -> Vec<u8> {
+    let mut track = Vec::new();
+    midi_event(0, &[0x90, 60, 100], &mut track);
+    midi_event(120, &[0x90, 60, 80], &mut track);
+    midi_event(0, &[0xb0, 7, 64], &mut track);
+    midi_event(120, &[0x80, 60, 0], &mut track);
+    midi_event(120, &[0x80, 60, 0], &mut track);
+    midi_event(0, &[0xff, 0x2f, 0], &mut track);
+    let mut bytes = b"MThd".to_vec();
+    bytes.extend(6u32.to_be_bytes());
+    bytes.extend(0u16.to_be_bytes());
+    bytes.extend(1u16.to_be_bytes());
+    bytes.extend(480u16.to_be_bytes());
+    midi_track(track, &mut bytes);
+    bytes
+}
+
+fn format0_expression_channel_isolation() -> Vec<u8> {
+    let mut track = Vec::new();
+    midi_event(0, &[0xb1, 7, 64], &mut track);
+    midi_event(0, &[0x90, 60, 100], &mut track);
+    midi_event(0, &[0x91, 65, 100], &mut track);
+    midi_event(480, &[0x80, 60, 0], &mut track);
+    midi_event(0, &[0x81, 65, 0], &mut track);
+    midi_event(0, &[0xff, 0x2f, 0], &mut track);
+    let mut bytes = b"MThd".to_vec();
+    bytes.extend(6u32.to_be_bytes());
+    bytes.extend(0u16.to_be_bytes());
+    bytes.extend(1u16.to_be_bytes());
+    bytes.extend(480u16.to_be_bytes());
     midi_track(track, &mut bytes);
     bytes
 }
@@ -1007,4 +1131,478 @@ fn sustain_import_handles_format0_format1_channels_fifo_order_tempo_and_diagnost
     assert!(String::from_utf8_lossy(&over_limit.stderr).contains("output_frames requires"));
     assert!(!cwd.join("too-long.json").exists());
     let _ = fs::remove_dir_all(cwd);
+}
+
+#[test]
+fn expression_import_maps_cc7_cc11_by_channel_through_tempo_and_sustain() {
+    let cwd = dir();
+    fs::write(cwd.join("expression0.mid"), EXPRESSION_FORMAT0).unwrap();
+    let first = cli(
+        &cwd,
+        &[
+            "project",
+            "import-midi",
+            "expression0.mid",
+            "--expression",
+            "-o",
+            "expression0.json",
+            "--json",
+        ],
+    );
+    assert!(
+        first.status.success(),
+        "{}",
+        String::from_utf8_lossy(&first.stderr)
+    );
+    let summary = String::from_utf8(first.stdout).unwrap();
+    assert!(summary.contains("\"expression_applied\":true"), "{summary}");
+    assert!(
+        summary.contains("\"expression_curved_notes\":1"),
+        "{summary}"
+    );
+    assert!(!summary.contains("ChannelVolumeUnsupported"), "{summary}");
+    assert!(
+        summary.contains("ResetAllControllersUnsupported"),
+        "{summary}"
+    );
+    let project = fs::read_to_string(cwd.join("expression0.json")).unwrap();
+    assert!(
+        project.contains(
+            "\"at_gate_fraction\":\"0/1\",\"gain\":0.50393700787401574,\"interpolation\":\"step\""
+        ),
+        "{project}"
+    );
+    assert!(project.contains(
+        "\"at_gate_fraction\":\"1/4\",\"gain\":0.25395250790501583,\"interpolation\":\"step\""
+    ));
+    assert!(project.contains(
+        "\"at_gate_fraction\":\"1/2\",\"gain\":0.50393700787401574,\"interpolation\":\"step\""
+    ));
+    assert_eq!(project.matches("\"at_gate_fraction\"").count(), 3);
+    let validate = cli(&cwd, &["validate", "expression0.json", "--json"]);
+    assert!(
+        validate.status.success(),
+        "{}",
+        String::from_utf8_lossy(&validate.stdout)
+    );
+    let first_render = cli(
+        &cwd,
+        &["render", "expression0.json", "-o", "expression0.wav"],
+    );
+    assert!(
+        first_render.status.success(),
+        "{}",
+        String::from_utf8_lossy(&first_render.stderr)
+    );
+    let original_wav = fs::read(cwd.join("expression0.wav")).unwrap();
+    let rerender = cli(
+        &cwd,
+        &["render", "expression0.json", "-o", "expression0-again.wav"],
+    );
+    assert!(rerender.status.success());
+    assert_eq!(
+        original_wav,
+        fs::read(cwd.join("expression0-again.wav")).unwrap()
+    );
+    let range = cli(
+        &cwd,
+        &[
+            "render",
+            "expression0.json",
+            "--range",
+            "5000f:15000f",
+            "-o",
+            "expression0-range.wav",
+        ],
+    );
+    assert!(
+        range.status.success(),
+        "{}",
+        String::from_utf8_lossy(&range.stderr)
+    );
+    let whole = decode_wav(&original_wav).unwrap().0;
+    let ranged = decode_wav(&fs::read(cwd.join("expression0-range.wav")).unwrap())
+        .unwrap()
+        .0;
+    for channel in 0..whole.channel_count() {
+        assert_eq!(
+            ranged.channel(channel).unwrap(),
+            &whole.channel(channel).unwrap()[5_000..15_000]
+        );
+    }
+    let repeated_import = cli(
+        &cwd,
+        &[
+            "project",
+            "import-midi",
+            "expression0.mid",
+            "--expression",
+            "-o",
+            "expression0-repeat.json",
+        ],
+    );
+    assert!(repeated_import.status.success());
+    assert_eq!(
+        fs::read(cwd.join("expression0.json")).unwrap(),
+        fs::read(cwd.join("expression0-repeat.json")).unwrap()
+    );
+
+    fs::write(cwd.join("expression1.mid"), EXPRESSION_FORMAT1).unwrap();
+    let format1 = cli(
+        &cwd,
+        &[
+            "project",
+            "import-midi",
+            "expression1.mid",
+            "--gm",
+            "--expression",
+            "-o",
+            "expression1.json",
+            "--json",
+        ],
+    );
+    assert!(
+        format1.status.success(),
+        "{}",
+        String::from_utf8_lossy(&format1.stderr)
+    );
+    let format1_project = fs::read_to_string(cwd.join("expression1.json")).unwrap();
+    assert!(format1_project.contains("\"duration\":\"1/1\",\"gate\":\"1/1\""));
+    assert!(format1_project.contains("\"at_gate_fraction\":\"0/1\",\"gain\":0.50393700787401574"));
+    assert!(format1_project.contains("\"at_gate_fraction\":\"1/3\",\"gain\":0.25395250790501583"));
+    assert!(
+        cli(&cwd, &["validate", "expression1.json"])
+            .status
+            .success()
+    );
+
+    fs::write(
+        cwd.join("expression-sustain.mid"),
+        EXPRESSION_SUSTAIN_FORMAT1,
+    )
+    .unwrap();
+    let sustained = cli(
+        &cwd,
+        &[
+            "project",
+            "import-midi",
+            "expression-sustain.mid",
+            "--sustain",
+            "--expression",
+            "-o",
+            "expression-sustain.json",
+            "--json",
+        ],
+    );
+    assert!(
+        sustained.status.success(),
+        "{}",
+        String::from_utf8_lossy(&sustained.stderr)
+    );
+    let sustained_project = fs::read_to_string(cwd.join("expression-sustain.json")).unwrap();
+    assert!(sustained_project.contains("\"duration\":\"2/1\",\"gate\":\"2/1\""));
+    assert!(
+        sustained_project.contains("\"at_gate_fraction\":\"3/4\",\"gain\":0.50393700787401574")
+    );
+    assert!(
+        cli(&cwd, &["validate", "expression-sustain.json"])
+            .status
+            .success()
+    );
+    fs::remove_dir_all(cwd).unwrap();
+}
+
+#[test]
+fn expression_import_covers_percussion_pitch_bend_collisions_and_point_limit() {
+    let cwd = dir();
+    fs::write(cwd.join("drum.mid"), format0_channel9_expression()).unwrap();
+    let drum = cli(
+        &cwd,
+        &[
+            "project",
+            "import-midi",
+            "drum.mid",
+            "--gm",
+            "--expression",
+            "-o",
+            "drum.json",
+            "--json",
+        ],
+    );
+    assert!(
+        drum.status.success(),
+        "{}",
+        String::from_utf8_lossy(&drum.stderr)
+    );
+    let drum_project = fs::read_to_string(cwd.join("drum.json")).unwrap();
+    assert!(drum_project.contains("\"kind\":\"gm_percussion\""));
+    assert!(
+        drum_project.contains(
+            "\"at_gate_fraction\":\"0/1\",\"gain\":0.00000000000000000,\"interpolation\":\"step\""
+        ),
+        "{drum_project}"
+    );
+    assert!(cli(&cwd, &["validate", "drum.json"]).status.success());
+    assert!(
+        cli(&cwd, &["render", "drum.json", "-o", "drum.wav"])
+            .status
+            .success()
+    );
+
+    fs::write(
+        cwd.join("combined.mid"),
+        format0_expression_with_pitch_bend(),
+    )
+    .unwrap();
+    let combined = cli(
+        &cwd,
+        &[
+            "project",
+            "import-midi",
+            "combined.mid",
+            "--gm",
+            "--pitch-bend",
+            "--expression",
+            "-o",
+            "combined.json",
+        ],
+    );
+    assert!(
+        combined.status.success(),
+        "{}",
+        String::from_utf8_lossy(&combined.stderr)
+    );
+    let combined_project = fs::read_to_string(cwd.join("combined.json")).unwrap();
+    assert!(combined_project.contains("\"pitch_curve\":["));
+    assert!(combined_project.contains("\"amplitude_curve\":["));
+    assert!(cli(&cwd, &["validate", "combined.json"]).status.success());
+
+    fs::write(cwd.join("same-frame.mid"), format0_expression_same_frame()).unwrap();
+    let same_frame = cli(
+        &cwd,
+        &[
+            "project",
+            "import-midi",
+            "same-frame.mid",
+            "--expression",
+            "-o",
+            "same-frame.json",
+            "--json",
+        ],
+    );
+    assert!(
+        same_frame.status.success(),
+        "{}",
+        String::from_utf8_lossy(&same_frame.stderr)
+    );
+    assert!(
+        String::from_utf8_lossy(&same_frame.stdout)
+            .contains("\"expression_collapsed_frame_events\":1")
+    );
+    let same_frame_project = fs::read_to_string(cwd.join("same-frame.json")).unwrap();
+    assert!(same_frame_project.contains("\"amplitude_curve\":[{\"at_gate_fraction\":\"0/1\",\"gain\":0.25395250790501583,\"interpolation\":\"step\"}]"));
+
+    for (changes, should_succeed) in [(255, true), (256, false)] {
+        fs::write(
+            cwd.join("many-events.mid"),
+            format0_expression_change_count(changes),
+        )
+        .unwrap();
+        let result = cli(
+            &cwd,
+            &[
+                "project",
+                "import-midi",
+                "many-events.mid",
+                "--expression",
+                "-o",
+                "many-events.json",
+            ],
+        );
+        assert_eq!(
+            result.status.success(),
+            should_succeed,
+            "{changes} events: {}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        if should_succeed {
+            let imported = fs::read_to_string(cwd.join("many-events.json")).unwrap();
+            assert_eq!(imported.matches("\"at_gate_fraction\"").count(), 256);
+            fs::remove_file(cwd.join("many-events.json")).unwrap();
+        } else {
+            assert!(
+                String::from_utf8_lossy(&result.stderr)
+                    .contains("more than 256 Amplitude Curve points")
+            );
+            assert!(!cwd.join("many-events.json").exists());
+        }
+    }
+    fs::remove_dir_all(cwd).unwrap();
+}
+
+#[test]
+fn expression_import_defaults_isolates_channels_and_preserves_duplicate_note_state() {
+    let cwd = dir();
+    fs::write(cwd.join("unity.mid"), format0()).unwrap();
+    let unity = cli(
+        &cwd,
+        &[
+            "project",
+            "import-midi",
+            "unity.mid",
+            "--expression",
+            "-o",
+            "unity.json",
+            "--json",
+        ],
+    );
+    assert!(
+        unity.status.success(),
+        "{}",
+        String::from_utf8_lossy(&unity.stderr)
+    );
+    let unity_summary = String::from_utf8(unity.stdout).unwrap();
+    assert!(unity_summary.contains("\"expression_curved_notes\":0"));
+    assert!(
+        !fs::read_to_string(cwd.join("unity.json"))
+            .unwrap()
+            .contains("amplitude_curve")
+    );
+
+    for (name, controller) in [("cc7", 7), ("cc11", 11)] {
+        fs::write(
+            cwd.join(format!("{name}.mid")),
+            format0_single_expression_controller(controller, 64),
+        )
+        .unwrap();
+        let single = cli(
+            &cwd,
+            &[
+                "project",
+                "import-midi",
+                &format!("{name}.mid"),
+                "--expression",
+                "-o",
+                &format!("{name}.json"),
+                "--json",
+            ],
+        );
+        assert!(
+            single.status.success(),
+            "{}",
+            String::from_utf8_lossy(&single.stderr)
+        );
+        assert!(
+            fs::read_to_string(cwd.join(format!("{name}.json")))
+                .unwrap()
+                .contains("amplitude_curve")
+        );
+        assert!(
+            fs::read_to_string(cwd.join(format!("{name}.json")))
+                .unwrap()
+                .contains("\"gain\":0.50393700787401574")
+        );
+    }
+
+    fs::write(
+        cwd.join("channels.mid"),
+        format0_expression_channel_isolation(),
+    )
+    .unwrap();
+    let channels = cli(
+        &cwd,
+        &[
+            "project",
+            "import-midi",
+            "channels.mid",
+            "--expression",
+            "-o",
+            "channels.json",
+            "--json",
+        ],
+    );
+    assert!(
+        channels.status.success(),
+        "{}",
+        String::from_utf8_lossy(&channels.stderr)
+    );
+    let channels_summary = String::from_utf8(channels.stdout).unwrap();
+    assert!(channels_summary.contains("\"expression_curved_notes\":1"));
+    let channels_project = fs::read_to_string(cwd.join("channels.json")).unwrap();
+    assert_eq!(channels_project.matches("\"amplitude_curve\":[").count(), 1);
+    assert!(channels_project.contains("track_0_channel_1"));
+
+    fs::write(
+        cwd.join("duplicates.mid"),
+        format0_duplicate_notes_with_expression(),
+    )
+    .unwrap();
+    let duplicates = cli(
+        &cwd,
+        &[
+            "project",
+            "import-midi",
+            "duplicates.mid",
+            "--expression",
+            "-o",
+            "duplicates.json",
+            "--json",
+        ],
+    );
+    assert!(
+        duplicates.status.success(),
+        "{}",
+        String::from_utf8_lossy(&duplicates.stderr)
+    );
+    let duplicates_summary = String::from_utf8(duplicates.stdout).unwrap();
+    assert!(duplicates_summary.contains("\"expression_curved_notes\":2"));
+    let duplicates_project = fs::read_to_string(cwd.join("duplicates.json")).unwrap();
+    assert_eq!(
+        duplicates_project.matches("\"amplitude_curve\":[").count(),
+        2
+    );
+
+    for (name, controller, diagnostic) in [
+        ("volume-lsb", 39, "ChannelVolumeLsbUnsupported"),
+        ("expression-lsb", 43, "ExpressionLsbUnsupported"),
+    ] {
+        fs::write(
+            cwd.join(format!("{name}.mid")),
+            format0_single_expression_controller(controller, 64),
+        )
+        .unwrap();
+        let lsb_result = cli(
+            &cwd,
+            &[
+                "project",
+                "import-midi",
+                &format!("{name}.mid"),
+                "--expression",
+                "-o",
+                &format!("{name}.json"),
+                "--json",
+            ],
+        );
+        assert!(lsb_result.status.success());
+        let lsb_summary = String::from_utf8(lsb_result.stdout).unwrap();
+        assert!(lsb_summary.contains(diagnostic));
+        assert!(lsb_summary.contains("\"expression_curved_notes\":0"));
+    }
+
+    fs::write(cwd.join("ported.mid"), FORMAT1_GM).unwrap();
+    let ported = cli(
+        &cwd,
+        &[
+            "project",
+            "import-midi",
+            "ported.mid",
+            "--expression",
+            "-o",
+            "ported-expression.json",
+        ],
+    );
+    assert!(!ported.status.success());
+    assert!(String::from_utf8_lossy(&ported.stderr).contains("nonzero MIDI Port"));
+    assert!(!cwd.join("ported-expression.json").exists());
+    fs::remove_dir_all(cwd).unwrap();
 }

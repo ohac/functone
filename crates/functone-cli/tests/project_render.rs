@@ -4080,6 +4080,7 @@ fn per_note_amplitude_curves_are_gate_relative_resource_accounted_and_exactly_ra
     let timeline = String::from_utf8(timeline.stdout).unwrap();
     assert!(timeline.contains("\"amplitude_curve\":[{\"at_gate_fraction\":\"0/1\",\"frame_offset\":0,\"gain\":0.300000000000"));
     assert!(timeline.contains("\"frame_offset\":10500,\"gain\":1.000000000000"));
+    assert!(timeline.contains("\"interpolation\":\"linear\""));
     assert!(timeline.contains("\"amplitude_curve\":null"));
     assert!(timeline.contains("\"instance_id\":\"transposed_swing\""));
 
@@ -4177,7 +4178,7 @@ fn per_note_amplitude_curves_are_gate_relative_resource_accounted_and_exactly_ra
         "\"amplitude\": 0.02, \"amplitude_curve\": [{\"at_gate_fraction\":\"0/1\",\"gain\":0.0},{\"at_gate_fraction\":\"1/1\",\"gain\":1.0}],",
         1,
     );
-    fs::write(&source_path, ramp).unwrap();
+    fs::write(&source_path, &ramp).unwrap();
     assert!(run(&source_path, &source_output).status.success());
     let ramp_audio = decode_wav(&fs::read(&source_output).unwrap()).unwrap().0;
     for frame in [4_000, 10_500, 18_000] {
@@ -4186,6 +4187,38 @@ fn per_note_amplitude_curves_are_gate_relative_resource_accounted_and_exactly_ra
         let gain = frame as f64 / 21_000.0;
         let expected = Sample::from_f64(original.to_f64() * gain).unwrap();
         assert!(actual.raw().abs_diff(expected.raw()) <= 16);
+    }
+
+    let explicit_linear = ramp.replacen(
+        "\"gain\":0.0",
+        "\"gain\":0.0,\"interpolation\":\"linear\"",
+        1,
+    );
+    fs::write(&source_path, explicit_linear).unwrap();
+    assert!(run(&source_path, &source_output).status.success());
+    let explicit_linear_audio = decode_wav(&fs::read(&source_output).unwrap()).unwrap().0;
+    assert_eq!(explicit_linear_audio, ramp_audio);
+
+    let step = source.replacen(
+        "\"amplitude\": 0.02,",
+        "\"amplitude\": 0.02, \"amplitude_curve\": [{\"at_gate_fraction\":\"0/1\",\"gain\":0.5,\"interpolation\":\"step\"},{\"at_gate_fraction\":\"1/2\",\"gain\":1.0,\"interpolation\":\"step\"},{\"at_gate_fraction\":\"1/1\",\"gain\":1.0}],",
+        1,
+    );
+    fs::write(&source_path, step).unwrap();
+    assert!(run(&source_path, &source_output).status.success());
+    let step_audio = decode_wav(&fs::read(&source_output).unwrap()).unwrap().0;
+    for frame in [4_000, 9_000] {
+        let original = source_audio.channel(0).unwrap()[frame];
+        let actual = step_audio.channel(0).unwrap()[frame];
+        let expected = Sample::from_f64(original.to_f64() * 0.5).unwrap();
+        assert!(actual.raw().abs_diff(expected.raw()) <= 16);
+    }
+    for frame in [12_000, 18_000, 22_000] {
+        assert_eq!(
+            step_audio.channel(0).unwrap()[frame],
+            source_audio.channel(0).unwrap()[frame],
+            "step Amplitude Curve must hold the next value through Release at frame {frame}"
+        );
     }
 
     let zero = source.replacen(
@@ -4241,6 +4274,17 @@ fn per_note_amplitude_curves_are_gate_relative_resource_accounted_and_exactly_ra
     let (invalid, _) = run_invalid(&negative);
     assert!(!invalid.status.success());
     assert!(String::from_utf8_lossy(&invalid.stderr).contains("gain must be nonnegative"));
+    let invalid_interpolation = source.replacen(
+        "\"amplitude\": 0.02,",
+        "\"amplitude\": 0.02, \"amplitude_curve\": [{\"at_gate_fraction\":\"0/1\",\"gain\":0.5,\"interpolation\":\"smooth\"}],",
+        1,
+    );
+    let (invalid, _) = run_invalid(&invalid_interpolation);
+    assert!(!invalid.status.success());
+    assert!(
+        String::from_utf8_lossy(&invalid.stderr)
+            .contains("interpolation must be `linear` or `step`")
+    );
     let bad_fraction = source.replacen(
         "\"amplitude\": 0.02,",
         "\"amplitude\": 0.02, \"amplitude_curve\": [{\"at_gate_fraction\":\"1/2\",\"gain\":0.5}],",

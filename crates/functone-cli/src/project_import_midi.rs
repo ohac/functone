@@ -11,8 +11,8 @@ use functone_project::JsonLimits;
 use functone_seq::{
     BeatDuration, BeatPosition, NoteEvent, Rational,
     midi::{
-        MidiImport, MidiImportWithPitchBends, MidiNote, MidiNoteImportInfo, MidiPitchBend,
-        import_smf_with_pitch_bends, import_smf_with_programs,
+        MidiControlChange, MidiImport, MidiImportWithPitchBends, MidiNote, MidiNoteImportInfo,
+        MidiPitchBend, MidiSong, import_smf_with_pitch_bends, import_smf_with_programs,
     },
 };
 
@@ -27,6 +27,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
     let mut use_gm_programs = false;
     let mut use_sustain = false;
     let mut use_pitch_bend = false;
+    let mut use_expression = false;
     let mut seen = std::collections::BTreeSet::new();
     let mut index = 2;
     while index < args.len() {
@@ -88,6 +89,13 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
                 use_pitch_bend = true;
                 index += 1;
             }
+            "--expression" => {
+                if use_expression {
+                    return Err("--expression may be specified once".into());
+                }
+                use_expression = true;
+                index += 1;
+            }
             option if option.starts_with('-') => {
                 return Err(format!("unknown project import-midi option `{option}`"));
             }
@@ -124,9 +132,14 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
         ));
     }
     let rate = SampleRate::new(sample_rate).ok_or("--sample-rate must be positive")?;
-    let (imported, sustain_extended_notes, pitch_curves, pitch_frame_collisions) = if use_sustain
-        || use_pitch_bend
-    {
+    let (
+        imported,
+        sustain_extended_notes,
+        pitch_curves,
+        pitch_frame_collisions,
+        amplitude_curves,
+        expression_frame_collisions,
+    ) = if use_sustain || use_pitch_bend || use_expression {
         let mut details = import_smf_with_pitch_bends(&bytes, rate)
             .map_err(|error| format!("MIDI import failed: {error:?}"))?;
         if details
@@ -136,7 +149,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
             .any(|event| event.port != 0)
         {
             return Err(
-                "MIDI sustain/pitch-bend import cannot resolve channel state across nonzero MIDI Port metadata; no Project was written".into(),
+                "MIDI sustain/pitch-bend/expression import cannot resolve channel state across nonzero MIDI Port metadata; no Project was written".into(),
             );
         }
         let mut end_ticks = details
@@ -157,7 +170,19 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
         } else {
             (BTreeMap::new(), 0)
         };
-        (details.import, extended, curves, frame_collisions)
+        let (amplitude, expression_collisions) = if use_expression {
+            build_expression_curves(&details.import, &end_ticks)?
+        } else {
+            (BTreeMap::new(), 0)
+        };
+        (
+            details.import,
+            extended,
+            curves,
+            frame_collisions,
+            amplitude,
+            expression_collisions,
+        )
     } else {
         (
             import_smf_with_programs(&bytes, rate)
@@ -165,9 +190,17 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
             0,
             BTreeMap::new(),
             0,
+            BTreeMap::new(),
+            0,
         )
     };
-    let project = project_json(&imported, sample_rate, use_gm_programs, &pitch_curves)?;
+    let project = project_json(
+        &imported,
+        sample_rate,
+        use_gm_programs,
+        &pitch_curves,
+        &amplitude_curves,
+    )?;
     if project.len() > max_bytes {
         return Err(format!(
             "generated Project exceeds the {max_bytes}-byte Project input limit"
@@ -193,7 +226,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
     for diagnostic in &imported.song.diagnostics {
         if (use_gm_programs
             && diagnostic.kind == functone_seq::midi::MidiDiagnosticKind::ProgramChange)
-            || ((use_gm_programs || use_sustain || use_pitch_bend)
+            || ((use_gm_programs || use_sustain || use_pitch_bend || use_expression)
                 && diagnostic.kind == functone_seq::midi::MidiDiagnosticKind::ControlChange)
             || (use_pitch_bend
                 && diagnostic.kind == functone_seq::midi::MidiDiagnosticKind::PitchBend)
@@ -212,14 +245,20 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
             );
         }
     }
-    if use_gm_programs || use_sustain || use_pitch_bend {
+    if use_gm_programs || use_sustain || use_pitch_bend || use_expression {
         for event in &imported.control_changes {
-            if use_sustain && event.controller == 64 {
+            if (use_sustain && event.controller == 64)
+                || (use_expression && matches!(event.controller, 7 | 11))
+            {
                 continue;
             }
             let label = match event.controller {
                 0 | 32 => "Bank Select",
                 64 => "Sustain Pedal",
+                7 => "Channel Volume",
+                11 => "Expression",
+                39 => "Channel Volume LSB (14-bit unsupported)",
+                43 => "Expression LSB (14-bit unsupported)",
                 120 => "All Sound Off",
                 121 => "Reset All Controllers",
                 123 => "All Notes Off",
@@ -266,6 +305,9 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
                     use_pitch_bend,
                     pitch_bent_notes: pitch_curves.len(),
                     pitch_frame_collisions,
+                    use_expression,
+                    expression_curved_notes: amplitude_curves.len(),
+                    expression_frame_collisions,
                 },
             )?
         );
@@ -295,18 +337,21 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
             .filter(|diagnostic| {
                 !(use_gm_programs
                     && diagnostic.kind == functone_seq::midi::MidiDiagnosticKind::ProgramChange)
-                    && !((use_gm_programs || use_sustain || use_pitch_bend)
+                    && !((use_gm_programs || use_sustain || use_pitch_bend || use_expression)
                         && diagnostic.kind == functone_seq::midi::MidiDiagnosticKind::ControlChange)
                     && !(use_pitch_bend
                         && diagnostic.kind == functone_seq::midi::MidiDiagnosticKind::PitchBend)
             })
             .count();
         let unsupported_count = base_unsupported_count
-            + if use_gm_programs || use_sustain || use_pitch_bend {
+            + if use_gm_programs || use_sustain || use_pitch_bend || use_expression {
                 imported
                     .control_changes
                     .iter()
-                    .filter(|event| !(use_sustain && event.controller == 64))
+                    .filter(|event| {
+                        !(use_sustain && event.controller == 64
+                            || use_expression && matches!(event.controller, 7 | 11))
+                    })
                     .count()
                     + imported
                         .midi_port_events
@@ -336,12 +381,19 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
                 "Sustain Pedal import applied; {sustain_extended_notes} Note(s) were extended."
             );
         }
+        if use_expression {
+            println!(
+                "MIDI Channel Volume/Expression import applied; {} Note(s) received Amplitude Curves ({} same-frame event collisions).",
+                amplitude_curves.len(),
+                expression_frame_collisions
+            );
+        }
     }
     Ok(())
 }
 
 pub(crate) fn usage() -> &'static str {
-    "Convert a Standard MIDI File into a validated Early CLI Project v1.\nUsage: functone project import-midi INPUT.mid [-o PROJECT.json] [--gm] [--sustain] [--pitch-bend] [--sample-rate HZ] [--profile standard|large|native_authoring] [--json]\nSupports SMF Format 0/1 with PPQ timing. Each non-empty track/channel/GM Program part becomes a Sequence Renderer. Without --gm, the MP6a behavior is retained and all parts use GM Acoustic Grand Piano. With --gm, Program Change is applied at each Note On (default MIDI Program 0); MIDI Program 0..127 maps to Functone GM Program 1..128. Channel 10 uses GM percussion note numbers 35..81. With --sustain, CC64 values 64..127 hold released Notes until pedal-off; pedal extension changes rendered Note duration and does not model damper resonance or half-pedaling. With --pitch-bend, 14-bit bends become Step-interpolated per-note Pitch Curves using a fixed ±2 semitone range; only GM Program 39 supports bent Notes and RPN sensitivity changes are rejected. Pitch Bend is ignored with a warning for GM Channel 10 percussion. Bank Select, other Control Change, pressure, SysEx and unsupported MIDI Port routing are diagnosed. Existing output files are never overwritten."
+    "Convert a Standard MIDI File into a validated Early CLI Project v1.\nUsage: functone project import-midi INPUT.mid [-o PROJECT.json] [--gm] [--sustain] [--pitch-bend] [--expression] [--sample-rate HZ] [--profile standard|large|native_authoring] [--json]\nSupports SMF Format 0/1 with PPQ timing. Each non-empty track/channel/GM Program part becomes a Sequence Renderer. Without --gm, the MP6a behavior is retained and all parts use GM Acoustic Grand Piano. With --gm, Program Change is applied at each Note On (default MIDI Program 0); MIDI Program 0..127 maps to Functone GM Program 1..128. Channel 10 uses GM percussion note numbers 35..81. With --sustain, CC64 values 64..127 hold released Notes until pedal-off; pedal extension changes rendered Note duration and does not model damper resonance or half-pedaling. With --pitch-bend, 14-bit bends become Step-interpolated per-note Pitch Curves using a fixed ±2 semitone range; only GM Program 39 supports bent Notes and RPN sensitivity changes are rejected. Pitch Bend is ignored with a warning for GM Channel 10 percussion. With --expression, CC7 and CC11 become Step Amplitude Curves using (CC7/127) * (CC11/127), starting at unity. Bank Select, other Control Change, pressure, SysEx and unsupported MIDI Port routing are diagnosed. Existing output files are never overwritten."
 }
 
 fn same_path(input: &Path, output: &Path) -> bool {
@@ -510,6 +562,48 @@ fn apply_sustain(
 }
 
 type ImportedPitchCurves = BTreeMap<(usize, usize), Vec<(Rational, f64)>>;
+type ImportedAmplitudeCurves = BTreeMap<(usize, usize), Vec<(Rational, f64)>>;
+
+struct MidiFrameMapper<'a> {
+    song: &'a MidiSong,
+    frames: BTreeMap<u64, i64>,
+}
+
+impl<'a> MidiFrameMapper<'a> {
+    fn new(song: &'a MidiSong) -> Self {
+        Self {
+            song,
+            frames: BTreeMap::new(),
+        }
+    }
+
+    fn frame_at_tick(&mut self, tick: u64) -> Result<i64, String> {
+        if let Some(frame) = self.frames.get(&tick) {
+            return Ok(*frame);
+        }
+        let beat = Rational::new(
+            i64::try_from(tick).map_err(|_| "MIDI tick exceeds the supported range")?,
+            u64::from(self.song.ppq),
+        )
+        .map_err(|error| format!("MIDI tick conversion failed: {error:?}"))?;
+        let frame = self
+            .song
+            .tempo
+            .frame_at(BeatPosition::new(beat))
+            .map_err(|error| format!("MIDI Tempo Map frame conversion failed: {error:?}"))?
+            .get();
+        self.frames.insert(tick, frame);
+        Ok(frame)
+    }
+}
+
+#[derive(Clone, Copy)]
+struct ExpressionStateEvent {
+    order: (u64, usize, usize),
+    tick: u64,
+    frame: i64,
+    gain: f64,
+}
 
 fn build_pitch_curves(
     details: &MidiImportWithPitchBends,
@@ -524,20 +618,7 @@ fn build_pitch_curves(
     {
         return Err("MIDI importer returned inconsistent Pitch Bend timing metadata".into());
     }
-    let ppq = u64::from(imported.song.ppq);
-    let frame_at_tick = |tick: u64| -> Result<i64, String> {
-        let beat = Rational::new(
-            i64::try_from(tick).map_err(|_| "MIDI tick exceeds the supported range")?,
-            ppq,
-        )
-        .map_err(|error| format!("MIDI tick conversion failed: {error:?}"))?;
-        imported
-            .song
-            .tempo
-            .frame_at(BeatPosition::new(beat))
-            .map(|frame| frame.get())
-            .map_err(|error| format!("MIDI Tempo Map frame conversion failed: {error:?}"))
-    };
+    let mut frame_mapper = MidiFrameMapper::new(&imported.song);
     let mut by_channel = (0..16)
         .map(|_| Vec::<MidiPitchBend>::new())
         .collect::<Vec<_>>();
@@ -580,8 +661,8 @@ fn build_pitch_curves(
             if use_gm_programs && note.channel == 9 {
                 continue;
             }
-            let start_frame = frame_at_tick(info.start_tick)?;
-            let end_frame = frame_at_tick(end_tick)?;
+            let start_frame = frame_mapper.frame_at_tick(info.start_tick)?;
+            let end_frame = frame_mapper.frame_at_tick(end_tick)?;
             let gate_frames = end_frame
                 .checked_sub(start_frame)
                 .ok_or("Pitch Bend Note frame extent overflow")?;
@@ -607,7 +688,8 @@ fn build_pitch_curves(
                 if bend.tick > end_tick {
                     break;
                 }
-                let offset = frame_at_tick(bend.tick)?
+                let offset = frame_mapper
+                    .frame_at_tick(bend.tick)?
                     .checked_sub(start_frame)
                     .ok_or("Pitch Bend offset overflow")?;
                 if offset < 0 || u64::try_from(offset).unwrap_or(u64::MAX) > gate_u64 {
@@ -683,6 +765,145 @@ fn build_pitch_curves(
     }
     if let Some(message) = unsupported.into_iter().next() {
         return Err(format!("{message}; no Project was written"));
+    }
+    Ok((curves, total_frame_collisions))
+}
+
+fn build_expression_curves(
+    imported: &MidiImport,
+    effective_end_ticks: &[Vec<u64>],
+) -> Result<(ImportedAmplitudeCurves, usize), String> {
+    if imported.note_info.len() != imported.song.tracks.len()
+        || effective_end_ticks.len() != imported.song.tracks.len()
+    {
+        return Err("MIDI importer returned inconsistent Expression timing metadata".into());
+    }
+    let mut frame_mapper = MidiFrameMapper::new(&imported.song);
+    let mut controls_by_channel = (0..16)
+        .map(|_| Vec::<MidiControlChange>::new())
+        .collect::<Vec<_>>();
+    for event in &imported.control_changes {
+        if matches!(event.controller, 7 | 11) {
+            let channel = usize::from(event.channel);
+            let controls = controls_by_channel.get_mut(channel).ok_or_else(|| {
+                format!(
+                    "MIDI controller event has invalid channel {}; no Project was written",
+                    event.channel
+                )
+            })?;
+            controls.push(*event);
+        }
+    }
+    let mut events_by_channel = Vec::with_capacity(controls_by_channel.len());
+    for mut controls in controls_by_channel {
+        controls.sort_by_key(|event| (event.tick, event.track, event.event_index));
+        let mut volume = 127u8;
+        let mut expression = 127u8;
+        let mut events = Vec::with_capacity(controls.len());
+        for event in controls {
+            match event.controller {
+                7 => volume = event.value,
+                11 => expression = event.value,
+                _ => unreachable!("controller list contains only CC7 and CC11"),
+            }
+            events.push(ExpressionStateEvent {
+                order: (event.tick, event.track, event.event_index),
+                tick: event.tick,
+                frame: frame_mapper.frame_at_tick(event.tick)?,
+                gain: (f64::from(volume) * f64::from(expression)) / (127.0 * 127.0),
+            });
+        }
+        events_by_channel.push(events);
+    }
+
+    let mut curves = BTreeMap::new();
+    let mut total_frame_collisions = 0usize;
+    for (track_index, track) in imported.song.tracks.iter().enumerate() {
+        let notes = &imported.note_info[track_index];
+        let end_ticks = &effective_end_ticks[track_index];
+        if notes.len() != track.notes.len() || end_ticks.len() != track.notes.len() {
+            return Err("MIDI importer returned inconsistent Note timing metadata".into());
+        }
+        for ((note, info), end_tick) in track.notes.iter().zip(notes).zip(end_ticks) {
+            let order = (info.start_tick, track_index, info.event_index);
+            let start_frame = frame_mapper.frame_at_tick(info.start_tick)?;
+            let end_frame = frame_mapper.frame_at_tick(*end_tick)?;
+            let gate_frames = end_frame
+                .checked_sub(start_frame)
+                .ok_or("Expression Note frame extent overflow")?;
+            if gate_frames <= 0 {
+                return Err(format!(
+                    "Expression Note {} on track {} has no positive Gate Frame extent after Tempo Map conversion",
+                    note.note_number, note.track
+                ));
+            }
+            let gate_frames = u64::try_from(gate_frames)
+                .map_err(|_| "Expression Gate exceeds supported frame range")?;
+            let events = &events_by_channel[usize::from(note.channel)];
+            let first_after_start = events.partition_point(|event| event.order <= order);
+            let current_gain = first_after_start
+                .checked_sub(1)
+                .and_then(|index| events.get(index))
+                .map_or(1.0, |event| event.gain);
+            let initial_gain = current_gain;
+            let mut per_frame = BTreeMap::<u64, f64>::new();
+            let mut note_frame_collisions = 0usize;
+            for event in events[first_after_start..]
+                .iter()
+                .take_while(|event| event.tick < *end_tick)
+            {
+                let offset = event
+                    .frame
+                    .checked_sub(start_frame)
+                    .ok_or("Expression offset overflow")?;
+                if offset < 0 {
+                    continue;
+                }
+                let offset = u64::try_from(offset)
+                    .map_err(|_| "Expression offset exceeds supported range")?;
+                if offset > gate_frames {
+                    continue;
+                }
+                if per_frame.insert(offset, event.gain).is_some() {
+                    note_frame_collisions += 1;
+                }
+            }
+
+            let mut points = vec![(Rational::zero(), initial_gain)];
+            for (offset, gain) in per_frame {
+                if offset == 0 {
+                    points[0].1 = gain;
+                    continue;
+                }
+                if points.last().is_some_and(|(_, previous)| *previous == gain) {
+                    continue;
+                }
+                let fraction = Rational::new(
+                    i64::try_from(offset).map_err(|_| "Expression frame exceeds rational range")?,
+                    gate_frames,
+                )
+                .map_err(|error| format!("Expression fraction overflow: {error:?}"))?;
+                points.push((fraction, gain));
+            }
+            if note_frame_collisions > 0 {
+                eprintln!(
+                    "warning: MIDI track {} note {}: {note_frame_collisions} CC7/CC11 event(s) shared a converted frame; the final (tick, track, event order) state is used",
+                    note.track, note.note_number
+                );
+                total_frame_collisions = total_frame_collisions
+                    .checked_add(note_frame_collisions)
+                    .ok_or("Expression collision count overflow")?;
+            }
+            if points.iter().any(|(_, gain)| *gain != 1.0) {
+                if points.len() > functone_project::reader::MAX_EARLY_NOTE_AMPLITUDE_CURVE_POINTS {
+                    return Err(format!(
+                        "Expression for MIDI Note {} on track {} requires more than 256 Amplitude Curve points",
+                        note.note_number, note.track
+                    ));
+                }
+                curves.insert((track_index, info.event_index), points);
+            }
+        }
     }
     Ok((curves, total_frame_collisions))
 }
@@ -789,6 +1010,7 @@ fn project_json(
     sample_rate: u32,
     use_gm_programs: bool,
     pitch_curves: &ImportedPitchCurves,
+    amplitude_curves: &ImportedAmplitudeCurves,
 ) -> Result<String, String> {
     let song = &imported.song;
     let parts = collect_parts(imported, use_gm_programs)?;
@@ -895,6 +1117,20 @@ fn project_json(
                 }
                 out.push(']');
             }
+            if let Some(curve) = amplitude_curves.get(&(key.track, info.event_index)) {
+                out.push_str(",\"amplitude_curve\":[");
+                for (curve_index, (fraction, gain)) in curve.iter().enumerate() {
+                    if curve_index > 0 {
+                        out.push(',');
+                    }
+                    write!(
+                        out,
+                        "{{\"at_gate_fraction\":\"{fraction}\",\"gain\":{gain:.17},\"interpolation\":\"step\"}}"
+                    )
+                    .unwrap();
+                }
+                out.push(']');
+            }
             out.push_str("}\n");
         }
         out.push_str("    ], \"instances\": []}");
@@ -986,6 +1222,9 @@ struct ImportSummaryOptions {
     use_pitch_bend: bool,
     pitch_bent_notes: usize,
     pitch_frame_collisions: usize,
+    use_expression: bool,
+    expression_curved_notes: usize,
+    expression_frame_collisions: usize,
 }
 
 fn summary_json(
@@ -1001,6 +1240,9 @@ fn summary_json(
         use_pitch_bend,
         pitch_bent_notes,
         pitch_frame_collisions,
+        use_expression,
+        expression_curved_notes,
+        expression_frame_collisions,
     } = options;
     let song = &imported.song;
     let parts = collect_parts(imported, use_gm_programs)?;
@@ -1008,7 +1250,7 @@ fn summary_json(
     for diagnostic in song.diagnostics.iter().filter(|diagnostic| {
         !(use_gm_programs
             && diagnostic.kind == functone_seq::midi::MidiDiagnosticKind::ProgramChange)
-            && !((use_gm_programs || use_sustain)
+            && !((use_gm_programs || use_sustain || use_expression)
                 && diagnostic.kind == functone_seq::midi::MidiDiagnosticKind::ControlChange)
             && !(use_pitch_bend
                 && diagnostic.kind == functone_seq::midi::MidiDiagnosticKind::PitchBend)
@@ -1023,9 +1265,11 @@ fn summary_json(
         )
         .unwrap();
     }
-    if use_gm_programs || use_sustain || use_pitch_bend {
+    if use_gm_programs || use_sustain || use_pitch_bend || use_expression {
         for event in &imported.control_changes {
-            if use_sustain && event.controller == 64 {
+            if (use_sustain && event.controller == 64)
+                || (use_expression && matches!(event.controller, 7 | 11))
+            {
                 continue;
             }
             if !diagnostics.is_empty() {
@@ -1034,6 +1278,10 @@ fn summary_json(
             let kind = match event.controller {
                 0 | 32 => "BankSelectUnsupported",
                 64 => "SustainPedalUnsupported",
+                7 if use_expression => "ChannelVolumeUnsupported",
+                11 if use_expression => "ExpressionUnsupported",
+                39 if use_expression => "ChannelVolumeLsbUnsupported",
+                43 if use_expression => "ExpressionLsbUnsupported",
                 120 => "AllSoundOffUnsupported",
                 121 => "ResetAllControllersUnsupported",
                 123 => "AllNotesOffUnsupported",
@@ -1046,7 +1294,7 @@ fn summary_json(
             )
             .unwrap();
         }
-        if use_gm_programs {
+        if use_gm_programs || use_sustain || use_pitch_bend || use_expression {
             for event in imported
                 .midi_port_events
                 .iter()
@@ -1123,8 +1371,15 @@ fn summary_json(
     } else {
         String::new()
     };
+    let expression_summary = if use_expression {
+        format!(
+            ",\"expression_applied\":true,\"expression_curved_notes\":{expression_curved_notes},\"expression_collapsed_frame_events\":{expression_frame_collisions}"
+        )
+    } else {
+        String::new()
+    };
     Ok(format!(
-        "{{\"format_version\":1,\"output\":{},\"sample_rate\":{},\"parts\":{},\"notes\":{},\"gm_mapping_enabled\":{}{sustain_summary}{pitch_bend_summary},\"part_assignments\":[{}],\"diagnostics\":[{}]}}",
+        "{{\"format_version\":1,\"output\":{},\"sample_rate\":{},\"parts\":{},\"notes\":{},\"gm_mapping_enabled\":{}{sustain_summary}{pitch_bend_summary}{expression_summary},\"part_assignments\":[{}],\"diagnostics\":[{}]}}",
         json_string(&output.to_string_lossy()),
         sample_rate,
         parts.len(),
@@ -1171,10 +1426,11 @@ mod tests {
             sample_rate,
         )
         .unwrap();
-        let generated = project_json(&imported, 48_000, false, &BTreeMap::new()).unwrap();
+        let generated =
+            project_json(&imported, 48_000, false, &BTreeMap::new(), &BTreeMap::new()).unwrap();
         assert_eq!(
             generated,
-            project_json(&imported, 48_000, false, &BTreeMap::new()).unwrap()
+            project_json(&imported, 48_000, false, &BTreeMap::new(), &BTreeMap::new(),).unwrap()
         );
         assert!(generated.contains("\"at\":\"1/1\",\"bpm\":\"150/1\""));
         assert!(generated.contains("track_1_channel_0"));
@@ -1209,6 +1465,9 @@ mod tests {
                 use_pitch_bend: false,
                 pitch_bent_notes: 0,
                 pitch_frame_collisions: 0,
+                use_expression: false,
+                expression_curved_notes: 0,
+                expression_frame_collisions: 0,
             },
         )
         .unwrap();

@@ -155,6 +155,7 @@ advance H.3g.8b.2 Step 3 (not started), F-H3G8A-01 (Open), H.3g, H.3, or M5.1
 | MP7d | Per-note Amplitude Curve | M | Complete |
 | MP7e.1 | MIDI Sustain Pedal Import | M | Complete |
 | MP7e.2 | MIDI Pitch Bend Import | M | Complete |
+| MP7e.3 | MIDI Expression / Volume Import | M | Complete |
 
 MP6a adds `functone project import-midi` on top of the existing
 `functone-seq::midi::import_smf` API. SMF Format 0/1 PPQ notes and Tempo Maps
@@ -272,7 +273,7 @@ measurements, repeated-render Hash, and verification results. MP7c.4b is
 documented in the [Configurable FormantSynth completion record](MP7C4B_COMPLETION.md).
 
 MP7d adds an optional 1–256 point, Gate-relative `amplitude_curve` to
-Sequence Notes. It is linearly interpolated in Voice-local frames after
+Sequence Notes. It defaults to linear interpolation in Voice-local frames after
 Attack/Release and before Pan/Mix, holds its final value through Release, and
 does not modify Note amplitude, GM Velocity, or Voice extent. It is independent
 of Pitch/Formant Curves and is available with or without a Voice Envelope.
@@ -310,6 +311,19 @@ while GM Channel 10 percussion bends are diagnosed and ignored. See
 [MP7e.2 completion](MP7E2_COMPLETION.md) and the
 [MIDI import guide](MIDI_IMPORT.md). MP7e.2 is complete; MP7e and MP7 remain
 in progress.
+
+MP7e.3 adds the opt-in `project import-midi --expression` conversion for
+channel CC7 Volume and CC11 Expression. Both channel controllers start at
+127; their effective linear gains are multiplied and emitted as per-Note
+`amplitude_curve` points with Step interpolation. Format 1 shares controller
+state across tracks; MIDI ordering and Tempo Map frame conversion are retained,
+including Sustain-extended Notes and GM Channel 10 percussion. Same-frame
+updates collapse to the last state, and curves remain bounded to 256 points.
+Amplitude Curve point interpolation is now explicit `linear` or `step`, with
+omission preserving the prior linear rendering. This convention does not
+emulate individual MIDI synthesizer volume laws. See the
+[MP7e.3 completion record](MP7E3_COMPLETION.md) and [MIDI import guide](MIDI_IMPORT.md).
+MP7e.3 is complete; MP7e and MP7 remain in progress.
 
 MP2 is estimated L overall; MP3 is estimated M overall. MP5 was not advanced
 before MP2–MP4. MP0 Release measurements on NixOS 26.11, Linux 6.18.64,

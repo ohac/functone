@@ -65,6 +65,7 @@ pub type EarlyNoteFormantCurves = BTreeMap<(SequenceId, NoteEventId), Vec<EarlyF
 pub struct EarlyAmplitudeCurvePoint {
     pub at_gate_fraction: Rational,
     pub gain: FiniteF64,
+    pub interpolation: ControlInterpolation,
 }
 /// Early CLI Note amplitude curves keyed by their authored Sequence and Note.
 pub type EarlyNoteAmplitudeCurves =
@@ -2268,7 +2269,7 @@ fn read_early_sequence(
                     document,
                     *point_id,
                     &point_path,
-                    &["at_gate_fraction", "gain"],
+                    &["at_gate_fraction", "gain", "interpolation"],
                 )?;
                 let fraction = rational_string(
                     document,
@@ -2300,9 +2301,25 @@ fn read_early_sequence(
                         "amplitude_curve gain must be nonnegative and finite",
                     ));
                 }
+                let interpolation = optional(document, *point_id, "interpolation")
+                    .map(|value| {
+                        string(document, value, &format!("{point_path}.interpolation")).and_then(
+                            |value| match value.as_str() {
+                                "linear" => Ok(ControlInterpolation::Linear),
+                                "step" => Ok(ControlInterpolation::Step),
+                                _ => Err(EarlyProjectReadError::new(
+                                    &format!("{point_path}.interpolation"),
+                                    "amplitude_curve interpolation must be `linear` or `step`",
+                                )),
+                            },
+                        )
+                    })
+                    .transpose()?
+                    .unwrap_or(ControlInterpolation::Linear);
                 points.push(EarlyAmplitudeCurvePoint {
                     at_gate_fraction: fraction,
                     gain,
+                    interpolation,
                 });
             }
             if let Some((sequence_id, _, _, _, _, curves)) = note_frame_overrides.as_mut() {

@@ -73,11 +73,15 @@ Schema expose the same enum. See the
 
 MP7d adds optional Note `amplitude_curve` points with the same rational
 `at_gate_fraction` bounds and ordering, a nonnegative numeric `gain`, and a
-1–256 point structural bound. Finite-number validation, strict fractions,
-ties-to-even frame mapping, collisions, and render-resource accounting are
-checked by the Project Reader and Preflight. See the
+1–256 point structural bound. MP7e.3 adds optional point `interpolation` with
+`linear` and `step` values; omission is `linear`, and a point's choice applies
+through the interval to the next point. The final gain remains held through
+Release. Finite-number validation, strict fractions, ties-to-even frame
+mapping, collisions, and render-resource accounting are checked by the
+Project Reader and Preflight. See the
 [`per_note_amplitude_curve.json` example](../examples/authoring/per_note_amplitude_curve.json)
-and the [MP7d completion record](MP7D_COMPLETION.md).
+and the [MP7d completion record](MP7D_COMPLETION.md), plus the
+[MP7e.3 completion record](MP7E3_COMPLETION.md) for MIDI import.
 
 AI1b verification used `check-jsonschema` 0.40.0 as an independent Draft
 2020-12 validator. It checked all three schema documents against the

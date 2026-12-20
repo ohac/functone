@@ -447,6 +447,7 @@ struct PlannedAmplitudeCurvePoint {
     at_gate_fraction: Rational,
     frame_offset: u64,
     gain: f64,
+    interpolation: ControlInterpolation,
 }
 
 #[derive(Clone)]
@@ -1710,7 +1711,10 @@ fn render_project_outputs(
                     points.push(ControlPoint {
                         position: FramePosition::new(position),
                         value: point.gain,
-                        interpolation: Interpolation::Linear,
+                        interpolation: match point.interpolation {
+                            ControlInterpolation::Linear => Interpolation::Linear,
+                            ControlInterpolation::Step => Interpolation::Step,
+                        },
                     });
                 }
                 let control =
@@ -2545,10 +2549,11 @@ pub(crate) fn timeline_report(
                             format!(
                         "[{}]",
                         points.iter().map(|point| format!(
-                            "{{\"at_gate_fraction\":{},\"frame_offset\":{},\"gain\":{:.12}}}",
+                            "{{\"at_gate_fraction\":{},\"frame_offset\":{},\"gain\":{:.12},\"interpolation\":{}}}",
                             crate::main_json_string(&rational_text(point.at_gate_fraction)),
                             point.frame_offset,
-                            point.gain
+                            point.gain,
+                            crate::main_json_string(point.interpolation.as_str())
                         )).collect::<Vec<_>>().join(",")
                     )
                         });
@@ -5384,6 +5389,7 @@ fn plan_amplitude_curve(
             at_gate_fraction: point.at_gate_fraction,
             frame_offset,
             gain: point.gain.get(),
+            interpolation: point.interpolation,
         });
     }
     Ok(planned)

@@ -79,8 +79,9 @@ For a local checkout, `nix run . -- --version` runs the flake app. Use
 the `functone` executable. See [AI Quickstart](docs/AI_QUICKSTART.md) for the
 first Project and Render. To convert a Standard MIDI File into a validated
 Early CLI Project, see the [MIDI import guide](docs/MIDI_IMPORT.md).
-Use **--gm** to map MIDI Program Changes and Channel 10 percussion, and
-**--sustain** to apply CC64 Note duration extension. The guide documents the
+Use **--gm** to map MIDI Program Changes and Channel 10 percussion,
+**--sustain** to apply CC64 Note duration extension, and **--expression** to
+convert CC7/CC11 to Gate-relative Step Amplitude Curves. The guide documents the
 supported ranges and unsupported MIDI events.
 To export an Early CLI Project to Format 1 MIDI, see the
 [MIDI export guide](docs/MIDI_EXPORT.md).

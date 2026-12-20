@@ -5,9 +5,9 @@ timing into a Project Format v1 document that the current Early CLI can
 validate and render. It reuses the `functone-seq::midi` parser and retains the
 existing `import_smf` API. The additive `import_smf_with_programs` API exposes
 ordered Program Change and Note On resolution details for GM mapping; no
-separate MIDI parser is introduced. Opt-in `--sustain` and `--pitch-bend`
-reuse additive detailed imports that retain physical Note Off positions,
-ordered CC64 controls and raw Pitch Bend values.
+separate MIDI parser is introduced. Opt-in `--sustain`, `--pitch-bend` and
+`--expression` reuse additive detailed imports that retain physical Note Off
+positions, ordered CC64 controls, raw Pitch Bend values and CC7/CC11 events.
 
 ```sh
 functone project import-midi song.mid -o song.json
@@ -66,6 +66,53 @@ summary is added to `--json` only when `--sustain` is supplied:
 actually moved later. Identical MIDI and options produce identical JSON, and
 the generated Project still passes the standard Validation and Resource
 Preflight before it is published.
+
+## MIDI Channel Volume and Expression import
+
+Opt in to CC7 Channel Volume and CC11 Expression with `--expression`. The
+option is independent of GM mapping, Sustain and Pitch Bend:
+
+```sh
+functone project import-midi examples/midi/expression_format1.mid \
+  --gm --sustain --pitch-bend --expression -o expressed.json --json
+functone validate expressed.json
+functone render expressed.json -o expressed.wav --stats
+```
+
+Each channel starts with CC7=127 and CC11=127. At each relevant event, the
+linear Voice multiplier is `(CC7 / 127) * (CC11 / 127)`. This is Functone's
+import convention; it does not model the nonlinear Volume response of a
+particular MIDI synthesizer. Values are applied as a Note-local
+`amplitude_curve` after Note onset, so authored Note amplitude, GM Velocity,
+and source parameters remain unchanged. Gain zero is valid. The curve is
+omitted when the effective gain stays at unity for the entire Note. Channel
+10 percussion is included when GM mapping is enabled.
+
+Format 1 shares channel state across tracks. Events are ordered by absolute
+Tick, track index, and track-local event order. State already active at Note
+On is used, overlapping Notes each receive their own curve, and `--sustain`
+extends the period during which later controller changes can affect a Note.
+Controller Tick positions are converted through the imported Tempo Map to
+Frames, then represented as rational positions relative to the expanded Note
+Gate. Updates quantized to the same Frame collapse to the final state in MIDI
+event order and are counted in `expression_collapsed_frame_events`; unchanged
+gain points are removed. Curves start at `0/1`, use Step interpolation, and
+are limited to 256 points per Note. `--json` reports `expression_applied`,
+`expression_curved_notes`, and `expression_collapsed_frame_events`.
+
+The importer does not apply the 14-bit LSB controllers CC39 and CC43. Reset
+All Controllers and other unsupported stateful controllers remain explicit
+diagnostics rather than being treated as applied. Nonzero MIDI Port metadata
+is rejected for expression import because channel state cannot safely be
+shared across ports. The generated curve records effective gain only; it
+does not preserve original CC7 and CC11 event streams as separate Project
+events. MIDI Export retains its existing information-loss diagnostic for
+Amplitude Curves.
+
+Public fixtures cover Format 0, Format 1 cross-track state and Sustain:
+[`expression_format0.mid`](../examples/midi/expression_format0.mid),
+[`expression_format1.mid`](../examples/midi/expression_format1.mid), and
+[`expression_sustain_format1.mid`](../examples/midi/expression_sustain_format1.mid).
 
 Projects created by the Early CLI can also be exported back to Standard MIDI
 Format. The exporter reuses the same Sequence expansion, Tempo Map, and
