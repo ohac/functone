@@ -213,6 +213,30 @@ fn catalog() -> Vec<Example> {
             project: include_str!("../../../examples/authoring/ipa_diphthong_formant_curves.json"),
         },
         Example {
+            id: "ipa-vocalise-formant-arrangement",
+            name: "Vocalise: Five Vowel Journeys",
+            summary: "An original short vocalise combines static IPA vowel targets, five Gate-relative transitions, Note Pitch/Amplitude Curves, piano chords, and a padded Stereo FDN Chamber.",
+            features: &[
+                "ipa_vowel_catalog",
+                "per_note_formant_curve",
+                "pitch_curve",
+                "per_note_amplitude_curve",
+                "voice_envelope",
+                "stereo_fdn_reverb",
+                "audio_pad",
+            ],
+            operations: &[
+                "formant_synth",
+                "gm_instrument",
+                "mix_matrix",
+                "audio_pad",
+                "effect_preset",
+            ],
+            project: include_str!(
+                "../../../examples/authoring/ipa_vocalise_formant_arrangement.json"
+            ),
+        },
+        Example {
             id: "per-note-amplitude-curve",
             name: "Per-note Amplitude Curves",
             summary: "Gate-relative crescendo and diminuendo curves on GM, FormantSynth, and an un-enveloped Sine Voice, with stereo Pan and Pitch/Formant Curve combinations.",
@@ -343,7 +367,7 @@ mod tests {
         ids.sort_unstable();
         ids.dedup();
         assert_eq!(ids.len(), examples.len());
-        assert_eq!(examples.len(), 21);
+        assert_eq!(examples.len(), 22);
         let pitch_curve = examples
             .iter()
             .find(|example| example.id == "sine-pitch-curve")
@@ -417,6 +441,13 @@ mod tests {
         assert!(diphthongs.features.contains(&"per_note_formant_curve"));
         assert!(diphthongs.features.contains(&"pitch_curve"));
         assert_eq!(diphthongs.operations, &["formant_synth"]);
+        let vocalise = examples
+            .iter()
+            .find(|example| example.id == "ipa-vocalise-formant-arrangement")
+            .expect("musical IPA vocalise example is discoverable");
+        assert!(vocalise.features.contains(&"ipa_vowel_catalog"));
+        assert!(vocalise.features.contains(&"per_note_amplitude_curve"));
+        assert!(vocalise.operations.contains(&"effect_preset"));
         let amplitude_curve = examples
             .iter()
             .find(|example| example.id == "per-note-amplitude-curve")

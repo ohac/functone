@@ -143,7 +143,26 @@ fn curve_json(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use functone_dsp::presets::sources::IPA_VOWEL_CATALOG;
+    use functone_dsp::presets::sources::{
+        IPA_VOWEL_BANDWIDTH_HZ, IPA_VOWEL_CATALOG, IPA_VOWEL_RELATIVE_AMPLITUDES,
+    };
+    fn expected_point(
+        fraction: &str,
+        vowel: &functone_dsp::presets::sources::IpaVowelDefinition,
+    ) -> String {
+        let formants = (0..3)
+            .map(|index| {
+                format!(
+                    "{{\"frequency_hz\":{},\"bandwidth_hz\":{},\"amplitude\":{}}}",
+                    vowel.formant_hz[index],
+                    IPA_VOWEL_BANDWIDTH_HZ[index],
+                    IPA_VOWEL_RELATIVE_AMPLITUDES[index]
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(",");
+        format!("{{\"at_gate_fraction\":\"{fraction}\",\"formants\":[{formants}]}}")
+    }
 
     #[test]
     fn defaults_hold_start_vowel_until_two_thirds_then_transition() {
@@ -202,12 +221,15 @@ mod tests {
         for from in IPA_VOWEL_CATALOG {
             assert_eq!(vowel(&format!("source:{}", from.preset_id)).unwrap(), &from);
             for to in IPA_VOWEL_CATALOG {
-                let json = curve_json(&from, &to, Rational::new(2, 3).unwrap(), Rational::one());
-                assert!(json.contains(&format!("\"frequency_hz\":{}", from.formant_hz[0])));
-                assert!(json.contains(&format!("\"frequency_hz\":{}", to.formant_hz[0])));
+                let expected = format!(
+                    "[{},{},{}]",
+                    expected_point("0/1", &from),
+                    expected_point("2/3", &from),
+                    expected_point("1/1", &to)
+                );
                 assert_eq!(
-                    json,
-                    curve_json(&from, &to, Rational::new(2, 3).unwrap(), Rational::one())
+                    curve_json(&from, &to, Rational::new(2, 3).unwrap(), Rational::one()),
+                    expected
                 );
             }
         }

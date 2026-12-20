@@ -14,6 +14,7 @@ I/O; recording is a separate tool.
 See [architecture](docs/ARCHITECTURE.md), [decisions](docs/DECISIONS.md), [reproducibility](docs/REPRODUCIBILITY.md), [open questions](docs/OPEN_QUESTIONS.md), and [roadmap](docs/ROADMAP.md).
 For AI-assisted composition, start with the [AI Quickstart](docs/AI_QUICKSTART.md), then use the [AI Authoring Guide](docs/AI_AUTHORING_GUIDE.md) and [AI workflow](docs/AI_WORKFLOW.md).
 The generic [Functone Agent Skill](skills/functone/SKILL.md) packages these discovery, authoring, validation, and delivery practices for compatible agent tooling.
+The [`ipa-vocalise-formant-arrangement` example](examples/authoring/ipa_vocalise_formant_arrangement.json) combines static IPA vowels, generated formant transitions, accompaniment, and a padded Stereo FDN tail.
 M4.4's normative filter and dynamics equations are in [DSP_M4_4.md](docs/DSP_M4_4.md).
 M4.5's analysis definitions and resource limits are in [DSP_M4_5.md](docs/DSP_M4_5.md).
 AI4b.3 Loudness and True Peak scope and measurements are recorded in

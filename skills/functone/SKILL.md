@@ -84,6 +84,41 @@ finite. Use the same profile for validation and rendering.
 There is no universal target for stereo correlation. Interpret measurements
 in the context of the arrangement and mono compatibility.
 
+### Formant vowels and diphthong-like transitions
+
+Use the five existing `formant_vowel_*` Source Presets when a Japanese vowel
+target is intended. MP9 adds 13 IPA-referenced `ipa_vowel_*` presets for a
+compact English-category and cross-language vowel palette. These are static
+three-Formant synthesis settings, not universal pronunciations. Inspect the
+IPA symbol and catalog values with `presets info`; do not infer them from the
+ID:
+
+```sh
+functone presets info source:ipa_vowel_small_i --json
+functone presets formant-curve \
+  --from source:ipa_vowel_script_a \
+  --to source:ipa_vowel_small_i \
+  --transition-start 2/3 \
+  --transition-end 1/1 \
+  --json
+```
+
+The generator emits an existing Note `formant_curve` array. Copy it into the
+intended Note; it does not edit a Project. A Note Formant Curve requires a
+Voice Graph with exactly one explicit `formant_synth` Source. Static
+`source_preset` use is simpler when no within-Note transition is needed. A
+Formant Curve can coexist with Note Pitch and Amplitude Curves, which
+independently change glottal F0 and gain. Vowel choice and Pitch can change
+output level, so measure the complete arrangement and adjust its gain and
+headroom where needed.
+
+The catalog and transitions do not provide consonants, coarticulation,
+phoneme-to-lyrics conversion, or a natural-language singing model. See the
+[AI Authoring Guide](../../docs/AI_AUTHORING_GUIDE.md) and the
+[`ipa-vocalise-formant-arrangement` example](../../examples/authoring/ipa_vocalise_formant_arrangement.json)
+for a musical arrangement using static vowels, transitions, Pitch/Amplitude
+Curves, accompaniment, and an explicitly padded Stereo FDN tail.
+
 ## MIDI interchange
 
 ```sh

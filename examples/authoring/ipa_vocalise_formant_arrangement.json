@@ -1,0 +1,1199 @@
+{
+  "format_version": 1,
+  "metadata": {
+    "name": "Vocalise: Five Vowel Journeys",
+    "description": "An original short vocalise alternates static IPA vowel targets with five catalog-based diphthong approximations over a quiet piano chord progression, then passes through a Stereo FDN Chamber with an explicit padded tail. It is vowel-like synthesis, not natural singing or lyric reproduction."
+  },
+  "settings": {
+    "sample_rate": 48000
+  },
+  "tunings": {
+    "twelve_tet": {
+      "kind": "equal_divisions",
+      "name": "12-TET A440",
+      "reference_hz": 440.0,
+      "reference_degree": "69",
+      "period_ratio": {
+        "kind": "rational",
+        "value": "2/1"
+      },
+      "divisions": 12
+    }
+  },
+  "tempo_maps": {
+    "tempo": {
+      "base_bpm": "100/1",
+      "changes": []
+    }
+  },
+  "sequences": {
+    "vocal_phrase": {
+      "length": "12/1",
+      "notes": [
+        {
+          "id": "static_small_i",
+          "start": "0/1",
+          "duration": "1/1",
+          "gate": "7/8",
+          "pitch": {
+            "kind": "degree",
+            "value": "60"
+          },
+          "amplitude": 0.009,
+          "formant_curve": [
+            {
+              "at_gate_fraction": "0/1",
+              "formants": [
+                {
+                  "frequency_hz": 445,
+                  "bandwidth_hz": 80,
+                  "amplitude": 1
+                },
+                {
+                  "frequency_hz": 1974,
+                  "bandwidth_hz": 120,
+                  "amplitude": 0.55
+                },
+                {
+                  "frequency_hz": 2654,
+                  "bandwidth_hz": 180,
+                  "amplitude": 0.25
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "a_to_i",
+          "start": "1/1",
+          "duration": "1/1",
+          "gate": "7/8",
+          "pitch": {
+            "kind": "degree",
+            "value": "61"
+          },
+          "amplitude": 0.009,
+          "formant_curve": [
+            {
+              "at_gate_fraction": "0/1",
+              "formants": [
+                {
+                  "frequency_hz": 754,
+                  "bandwidth_hz": 80,
+                  "amplitude": 1
+                },
+                {
+                  "frequency_hz": 1214,
+                  "bandwidth_hz": 120,
+                  "amplitude": 0.55
+                },
+                {
+                  "frequency_hz": 2468,
+                  "bandwidth_hz": 180,
+                  "amplitude": 0.25
+                }
+              ]
+            },
+            {
+              "at_gate_fraction": "2/3",
+              "formants": [
+                {
+                  "frequency_hz": 754,
+                  "bandwidth_hz": 80,
+                  "amplitude": 1
+                },
+                {
+                  "frequency_hz": 1214,
+                  "bandwidth_hz": 120,
+                  "amplitude": 0.55
+                },
+                {
+                  "frequency_hz": 2468,
+                  "bandwidth_hz": 180,
+                  "amplitude": 0.25
+                }
+              ]
+            },
+            {
+              "at_gate_fraction": "1/1",
+              "formants": [
+                {
+                  "frequency_hz": 445,
+                  "bandwidth_hz": 80,
+                  "amplitude": 1
+                },
+                {
+                  "frequency_hz": 1974,
+                  "bandwidth_hz": 120,
+                  "amplitude": 0.55
+                },
+                {
+                  "frequency_hz": 2654,
+                  "bandwidth_hz": 180,
+                  "amplitude": 0.25
+                }
+              ]
+            }
+          ],
+          "pitch_curve": [
+            {
+              "at_gate_fraction": "0/1",
+              "ratio": 0.98
+            },
+            {
+              "at_gate_fraction": "1/2",
+              "ratio": 1.03
+            },
+            {
+              "at_gate_fraction": "1/1",
+              "ratio": 1.0
+            }
+          ]
+        },
+        {
+          "id": "static_schwa",
+          "start": "2/1",
+          "duration": "1/1",
+          "gate": "7/8",
+          "pitch": {
+            "kind": "degree",
+            "value": "62"
+          },
+          "amplitude": 0.009,
+          "formant_curve": [
+            {
+              "at_gate_fraction": "0/1",
+              "formants": [
+                {
+                  "frequency_hz": 500,
+                  "bandwidth_hz": 80,
+                  "amplitude": 1
+                },
+                {
+                  "frequency_hz": 1500,
+                  "bandwidth_hz": 120,
+                  "amplitude": 0.55
+                },
+                {
+                  "frequency_hz": 2500,
+                  "bandwidth_hz": 180,
+                  "amplitude": 0.25
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "a_to_u",
+          "start": "3/1",
+          "duration": "1/1",
+          "gate": "7/8",
+          "pitch": {
+            "kind": "degree",
+            "value": "63"
+          },
+          "amplitude": 0.009,
+          "formant_curve": [
+            {
+              "at_gate_fraction": "0/1",
+              "formants": [
+                {
+                  "frequency_hz": 754,
+                  "bandwidth_hz": 80,
+                  "amplitude": 1
+                },
+                {
+                  "frequency_hz": 1214,
+                  "bandwidth_hz": 120,
+                  "amplitude": 0.55
+                },
+                {
+                  "frequency_hz": 2468,
+                  "bandwidth_hz": 180,
+                  "amplitude": 0.25
+                }
+              ]
+            },
+            {
+              "at_gate_fraction": "2/3",
+              "formants": [
+                {
+                  "frequency_hz": 754,
+                  "bandwidth_hz": 80,
+                  "amplitude": 1
+                },
+                {
+                  "frequency_hz": 1214,
+                  "bandwidth_hz": 120,
+                  "amplitude": 0.55
+                },
+                {
+                  "frequency_hz": 2468,
+                  "bandwidth_hz": 180,
+                  "amplitude": 0.25
+                }
+              ]
+            },
+            {
+              "at_gate_fraction": "1/1",
+              "formants": [
+                {
+                  "frequency_hz": 426,
+                  "bandwidth_hz": 80,
+                  "amplitude": 1
+                },
+                {
+                  "frequency_hz": 1376,
+                  "bandwidth_hz": 120,
+                  "amplitude": 0.55
+                },
+                {
+                  "frequency_hz": 2364,
+                  "bandwidth_hz": 180,
+                  "amplitude": 0.25
+                }
+              ]
+            }
+          ],
+          "amplitude_curve": [
+            {
+              "at_gate_fraction": "0/1",
+              "gain": 0.65
+            },
+            {
+              "at_gate_fraction": "1/2",
+              "gain": 1.0
+            },
+            {
+              "at_gate_fraction": "1/1",
+              "gain": 0.75
+            }
+          ]
+        },
+        {
+          "id": "static_e",
+          "start": "4/1",
+          "duration": "1/1",
+          "gate": "7/8",
+          "pitch": {
+            "kind": "degree",
+            "value": "64"
+          },
+          "amplitude": 0.009,
+          "formant_curve": [
+            {
+              "at_gate_fraction": "0/1",
+              "formants": [
+                {
+                  "frequency_hz": 497,
+                  "bandwidth_hz": 80,
+                  "amplitude": 1
+                },
+                {
+                  "frequency_hz": 1982,
+                  "bandwidth_hz": 120,
+                  "amplitude": 0.55
+                },
+                {
+                  "frequency_hz": 2557,
+                  "bandwidth_hz": 180,
+                  "amplitude": 0.25
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "open_o_to_i",
+          "start": "5/1",
+          "duration": "1/1",
+          "gate": "7/8",
+          "pitch": {
+            "kind": "degree",
+            "value": "60"
+          },
+          "amplitude": 0.009,
+          "formant_curve": [
+            {
+              "at_gate_fraction": "0/1",
+              "formants": [
+                {
+                  "frequency_hz": 654,
+                  "bandwidth_hz": 80,
+                  "amplitude": 1
+                },
+                {
+                  "frequency_hz": 1081,
+                  "bandwidth_hz": 120,
+                  "amplitude": 0.55
+                },
+                {
+                  "frequency_hz": 2564,
+                  "bandwidth_hz": 180,
+                  "amplitude": 0.25
+                }
+              ]
+            },
+            {
+              "at_gate_fraction": "2/3",
+              "formants": [
+                {
+                  "frequency_hz": 654,
+                  "bandwidth_hz": 80,
+                  "amplitude": 1
+                },
+                {
+                  "frequency_hz": 1081,
+                  "bandwidth_hz": 120,
+                  "amplitude": 0.55
+                },
+                {
+                  "frequency_hz": 2564,
+                  "bandwidth_hz": 180,
+                  "amplitude": 0.25
+                }
+              ]
+            },
+            {
+              "at_gate_fraction": "1/1",
+              "formants": [
+                {
+                  "frequency_hz": 445,
+                  "bandwidth_hz": 80,
+                  "amplitude": 1
+                },
+                {
+                  "frequency_hz": 1974,
+                  "bandwidth_hz": 120,
+                  "amplitude": 0.55
+                },
+                {
+                  "frequency_hz": 2654,
+                  "bandwidth_hz": 180,
+                  "amplitude": 0.25
+                }
+              ]
+            }
+          ],
+          "pitch_curve": [
+            {
+              "at_gate_fraction": "0/1",
+              "ratio": 0.98
+            },
+            {
+              "at_gate_fraction": "1/2",
+              "ratio": 1.03
+            },
+            {
+              "at_gate_fraction": "1/1",
+              "ratio": 1.0
+            }
+          ]
+        },
+        {
+          "id": "static_u",
+          "start": "6/1",
+          "duration": "1/1",
+          "gate": "7/8",
+          "pitch": {
+            "kind": "degree",
+            "value": "61"
+          },
+          "amplitude": 0.009,
+          "formant_curve": [
+            {
+              "at_gate_fraction": "0/1",
+              "formants": [
+                {
+                  "frequency_hz": 353,
+                  "bandwidth_hz": 80,
+                  "amplitude": 1
+                },
+                {
+                  "frequency_hz": 1373,
+                  "bandwidth_hz": 120,
+                  "amplitude": 0.55
+                },
+                {
+                  "frequency_hz": 2321,
+                  "bandwidth_hz": 180,
+                  "amplitude": 0.25
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "e_to_i",
+          "start": "7/1",
+          "duration": "1/1",
+          "gate": "7/8",
+          "pitch": {
+            "kind": "degree",
+            "value": "62"
+          },
+          "amplitude": 0.009,
+          "formant_curve": [
+            {
+              "at_gate_fraction": "0/1",
+              "formants": [
+                {
+                  "frequency_hz": 497,
+                  "bandwidth_hz": 80,
+                  "amplitude": 1
+                },
+                {
+                  "frequency_hz": 1982,
+                  "bandwidth_hz": 120,
+                  "amplitude": 0.55
+                },
+                {
+                  "frequency_hz": 2557,
+                  "bandwidth_hz": 180,
+                  "amplitude": 0.25
+                }
+              ]
+            },
+            {
+              "at_gate_fraction": "2/3",
+              "formants": [
+                {
+                  "frequency_hz": 497,
+                  "bandwidth_hz": 80,
+                  "amplitude": 1
+                },
+                {
+                  "frequency_hz": 1982,
+                  "bandwidth_hz": 120,
+                  "amplitude": 0.55
+                },
+                {
+                  "frequency_hz": 2557,
+                  "bandwidth_hz": 180,
+                  "amplitude": 0.25
+                }
+              ]
+            },
+            {
+              "at_gate_fraction": "1/1",
+              "formants": [
+                {
+                  "frequency_hz": 445,
+                  "bandwidth_hz": 80,
+                  "amplitude": 1
+                },
+                {
+                  "frequency_hz": 1974,
+                  "bandwidth_hz": 120,
+                  "amplitude": 0.55
+                },
+                {
+                  "frequency_hz": 2654,
+                  "bandwidth_hz": 180,
+                  "amplitude": 0.25
+                }
+              ]
+            }
+          ],
+          "amplitude_curve": [
+            {
+              "at_gate_fraction": "0/1",
+              "gain": 0.65
+            },
+            {
+              "at_gate_fraction": "1/2",
+              "gain": 1.0
+            },
+            {
+              "at_gate_fraction": "1/1",
+              "gain": 0.75
+            }
+          ]
+        },
+        {
+          "id": "static_a",
+          "start": "8/1",
+          "duration": "1/1",
+          "gate": "7/8",
+          "pitch": {
+            "kind": "degree",
+            "value": "63"
+          },
+          "amplitude": 0.009,
+          "formant_curve": [
+            {
+              "at_gate_fraction": "0/1",
+              "formants": [
+                {
+                  "frequency_hz": 754,
+                  "bandwidth_hz": 80,
+                  "amplitude": 1
+                },
+                {
+                  "frequency_hz": 1214,
+                  "bandwidth_hz": 120,
+                  "amplitude": 0.55
+                },
+                {
+                  "frequency_hz": 2468,
+                  "bandwidth_hz": 180,
+                  "amplitude": 0.25
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "o_to_u",
+          "start": "9/1",
+          "duration": "1/1",
+          "gate": "7/8",
+          "pitch": {
+            "kind": "degree",
+            "value": "64"
+          },
+          "amplitude": 0.009,
+          "formant_curve": [
+            {
+              "at_gate_fraction": "0/1",
+              "formants": [
+                {
+                  "frequency_hz": 523,
+                  "bandwidth_hz": 80,
+                  "amplitude": 1
+                },
+                {
+                  "frequency_hz": 1182,
+                  "bandwidth_hz": 120,
+                  "amplitude": 0.55
+                },
+                {
+                  "frequency_hz": 2390,
+                  "bandwidth_hz": 180,
+                  "amplitude": 0.25
+                }
+              ]
+            },
+            {
+              "at_gate_fraction": "2/3",
+              "formants": [
+                {
+                  "frequency_hz": 523,
+                  "bandwidth_hz": 80,
+                  "amplitude": 1
+                },
+                {
+                  "frequency_hz": 1182,
+                  "bandwidth_hz": 120,
+                  "amplitude": 0.55
+                },
+                {
+                  "frequency_hz": 2390,
+                  "bandwidth_hz": 180,
+                  "amplitude": 0.25
+                }
+              ]
+            },
+            {
+              "at_gate_fraction": "1/1",
+              "formants": [
+                {
+                  "frequency_hz": 426,
+                  "bandwidth_hz": 80,
+                  "amplitude": 1
+                },
+                {
+                  "frequency_hz": 1376,
+                  "bandwidth_hz": 120,
+                  "amplitude": 0.55
+                },
+                {
+                  "frequency_hz": 2364,
+                  "bandwidth_hz": 180,
+                  "amplitude": 0.25
+                }
+              ]
+            }
+          ],
+          "pitch_curve": [
+            {
+              "at_gate_fraction": "0/1",
+              "ratio": 0.98
+            },
+            {
+              "at_gate_fraction": "1/2",
+              "ratio": 1.03
+            },
+            {
+              "at_gate_fraction": "1/1",
+              "ratio": 1.0
+            }
+          ]
+        },
+        {
+          "id": "static_i",
+          "start": "10/1",
+          "duration": "1/1",
+          "gate": "7/8",
+          "pitch": {
+            "kind": "degree",
+            "value": "60"
+          },
+          "amplitude": 0.009,
+          "formant_curve": [
+            {
+              "at_gate_fraction": "0/1",
+              "formants": [
+                {
+                  "frequency_hz": 300,
+                  "bandwidth_hz": 80,
+                  "amplitude": 1
+                },
+                {
+                  "frequency_hz": 2345,
+                  "bandwidth_hz": 120,
+                  "amplitude": 0.55
+                },
+                {
+                  "frequency_hz": 3003,
+                  "bandwidth_hz": 180,
+                  "amplitude": 0.25
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "static_open_o",
+          "start": "11/1",
+          "duration": "1/1",
+          "gate": "7/8",
+          "pitch": {
+            "kind": "degree",
+            "value": "61"
+          },
+          "amplitude": 0.009,
+          "formant_curve": [
+            {
+              "at_gate_fraction": "0/1",
+              "formants": [
+                {
+                  "frequency_hz": 654,
+                  "bandwidth_hz": 80,
+                  "amplitude": 1
+                },
+                {
+                  "frequency_hz": 1081,
+                  "bandwidth_hz": 120,
+                  "amplitude": 0.55
+                },
+                {
+                  "frequency_hz": 2564,
+                  "bandwidth_hz": 180,
+                  "amplitude": 0.25
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "instances": []
+    },
+    "piano_phrase": {
+      "length": "12/1",
+      "notes": [
+        {
+          "id": "chord0_n0",
+          "start": "0/1",
+          "duration": "3/1",
+          "gate": "11/4",
+          "pitch": {
+            "kind": "degree",
+            "value": "48"
+          },
+          "amplitude": 0.08
+        },
+        {
+          "id": "chord0_n1",
+          "start": "0/1",
+          "duration": "3/1",
+          "gate": "11/4",
+          "pitch": {
+            "kind": "degree",
+            "value": "55"
+          },
+          "amplitude": 0.08
+        },
+        {
+          "id": "chord0_n2",
+          "start": "0/1",
+          "duration": "3/1",
+          "gate": "11/4",
+          "pitch": {
+            "kind": "degree",
+            "value": "60"
+          },
+          "amplitude": 0.08
+        },
+        {
+          "id": "chord1_n0",
+          "start": "3/1",
+          "duration": "3/1",
+          "gate": "11/4",
+          "pitch": {
+            "kind": "degree",
+            "value": "53"
+          },
+          "amplitude": 0.08
+        },
+        {
+          "id": "chord1_n1",
+          "start": "3/1",
+          "duration": "3/1",
+          "gate": "11/4",
+          "pitch": {
+            "kind": "degree",
+            "value": "60"
+          },
+          "amplitude": 0.08
+        },
+        {
+          "id": "chord1_n2",
+          "start": "3/1",
+          "duration": "3/1",
+          "gate": "11/4",
+          "pitch": {
+            "kind": "degree",
+            "value": "64"
+          },
+          "amplitude": 0.08
+        },
+        {
+          "id": "chord2_n0",
+          "start": "6/1",
+          "duration": "3/1",
+          "gate": "11/4",
+          "pitch": {
+            "kind": "degree",
+            "value": "55"
+          },
+          "amplitude": 0.08
+        },
+        {
+          "id": "chord2_n1",
+          "start": "6/1",
+          "duration": "3/1",
+          "gate": "11/4",
+          "pitch": {
+            "kind": "degree",
+            "value": "59"
+          },
+          "amplitude": 0.08
+        },
+        {
+          "id": "chord2_n2",
+          "start": "6/1",
+          "duration": "3/1",
+          "gate": "11/4",
+          "pitch": {
+            "kind": "degree",
+            "value": "62"
+          },
+          "amplitude": 0.08
+        },
+        {
+          "id": "chord3_n0",
+          "start": "9/1",
+          "duration": "3/1",
+          "gate": "11/4",
+          "pitch": {
+            "kind": "degree",
+            "value": "50"
+          },
+          "amplitude": 0.08
+        },
+        {
+          "id": "chord3_n1",
+          "start": "9/1",
+          "duration": "3/1",
+          "gate": "11/4",
+          "pitch": {
+            "kind": "degree",
+            "value": "57"
+          },
+          "amplitude": 0.08
+        },
+        {
+          "id": "chord3_n2",
+          "start": "9/1",
+          "duration": "3/1",
+          "gate": "11/4",
+          "pitch": {
+            "kind": "degree",
+            "value": "62"
+          },
+          "amplitude": 0.08
+        }
+      ],
+      "instances": []
+    },
+    "arrangement": {
+      "length": "24/1",
+      "notes": [],
+      "instances": [
+        {
+          "id": "vocal_repeat",
+          "sequence": "vocal_phrase",
+          "start": "0/1",
+          "repeat": 2
+        }
+      ]
+    },
+    "piano_arrangement": {
+      "length": "24/1",
+      "notes": [],
+      "instances": [
+        {
+          "id": "piano_repeat",
+          "sequence": "piano_phrase",
+          "start": "0/1",
+          "repeat": 2
+        }
+      ]
+    }
+  },
+  "graphs": {
+    "main": {
+      "parameters": {},
+      "inputs": {},
+      "nodes": {
+        "voice": {
+          "kind": "sequence_renderer",
+          "mode": "per_note",
+          "sequence": {
+            "kind": "literal",
+            "value": "arrangement"
+          },
+          "tuning": {
+            "kind": "literal",
+            "value": "twelve_tet"
+          },
+          "tempo_map": {
+            "kind": "literal",
+            "value": "tempo"
+          },
+          "output_channels": {
+            "kind": "literal",
+            "value": 1
+          },
+          "voice": {
+            "graph": "vowel_voice",
+            "output": "audio",
+            "arguments": {
+              "frequency_hz": {
+                "kind": "note_field",
+                "field": "frequency_hz"
+              },
+              "amplitude": {
+                "kind": "note_field",
+                "field": "amplitude"
+              },
+              "frames": {
+                "kind": "note_field",
+                "field": "gate_frames"
+              },
+              "envelope_attack_frames": {
+                "kind": "literal",
+                "value": "1200"
+              },
+              "envelope_release_frames": {
+                "kind": "literal",
+                "value": "12000"
+              }
+            },
+            "inputs": {}
+          }
+        },
+        "piano": {
+          "kind": "sequence_renderer",
+          "mode": "per_note",
+          "sequence": {
+            "kind": "literal",
+            "value": "piano_arrangement"
+          },
+          "tuning": {
+            "kind": "literal",
+            "value": "twelve_tet"
+          },
+          "tempo_map": {
+            "kind": "literal",
+            "value": "tempo"
+          },
+          "output_channels": {
+            "kind": "literal",
+            "value": 1
+          },
+          "voice": {
+            "graph": "piano_voice",
+            "output": "audio",
+            "arguments": {
+              "frequency_hz": {
+                "kind": "note_field",
+                "field": "frequency_hz"
+              },
+              "amplitude": {
+                "kind": "note_field",
+                "field": "amplitude"
+              },
+              "frames": {
+                "kind": "note_field",
+                "field": "gate_frames"
+              }
+            },
+            "inputs": {}
+          }
+        },
+        "stereo_mix": {
+          "kind": "primitive",
+          "op": "mix_matrix",
+          "parameters": {
+            "matrix": {
+              "kind": "literal",
+              "value": [
+                [
+                  0.72,
+                  0.5
+                ],
+                [
+                  0.72,
+                  0.5
+                ]
+              ]
+            }
+          },
+          "inputs": {
+            "audio": [
+              {
+                "kind": "node_output",
+                "node": "voice",
+                "port": "audio"
+              },
+              {
+                "kind": "node_output",
+                "node": "piano",
+                "port": "audio"
+              }
+            ]
+          }
+        },
+        "explicit_tail": {
+          "kind": "primitive",
+          "op": "audio_pad",
+          "parameters": {
+            "tail_frames": {
+              "kind": "literal",
+              "value": "144000"
+            }
+          },
+          "inputs": {
+            "audio": {
+              "kind": "node_output",
+              "node": "stereo_mix",
+              "port": "audio"
+            }
+          }
+        },
+        "chamber": {
+          "kind": "primitive",
+          "op": "effect_preset",
+          "parameters": {
+            "preset_id": {
+              "kind": "literal",
+              "value": "stereo_fdn_reverb_chamber"
+            }
+          },
+          "inputs": {
+            "audio": {
+              "kind": "node_output",
+              "node": "explicit_tail",
+              "port": "audio"
+            }
+          }
+        }
+      },
+      "outputs": {
+        "audio": {
+          "type": {
+            "kind": "audio"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "chamber",
+            "port": "audio"
+          }
+        }
+      }
+    },
+    "vowel_voice": {
+      "parameters": {
+        "frequency_hz": {
+          "type": {
+            "kind": "f64"
+          }
+        },
+        "amplitude": {
+          "type": {
+            "kind": "f64"
+          }
+        },
+        "frames": {
+          "type": {
+            "kind": "frame_count"
+          }
+        },
+        "envelope_attack_frames": {
+          "type": {
+            "kind": "frame_count"
+          }
+        },
+        "envelope_release_frames": {
+          "type": {
+            "kind": "frame_count"
+          }
+        }
+      },
+      "inputs": {},
+      "nodes": {
+        "vowel": {
+          "kind": "primitive",
+          "op": "formant_synth",
+          "parameters": {
+            "frequency_hz": {
+              "kind": "parameter",
+              "parameter": "frequency_hz"
+            },
+            "amplitude": {
+              "kind": "parameter",
+              "parameter": "amplitude"
+            },
+            "open_quotient": {
+              "kind": "literal",
+              "value": 0.6
+            },
+            "skew": {
+              "kind": "literal",
+              "value": 0.7
+            },
+            "frames": {
+              "kind": "parameter",
+              "parameter": "frames"
+            },
+            "keyframes": {
+              "kind": "literal",
+              "value": [
+                {
+                  "at_frame": "0",
+                  "formants": [
+                    {
+                      "frequency_hz": 754,
+                      "bandwidth_hz": 80,
+                      "amplitude": 1
+                    },
+                    {
+                      "frequency_hz": 1214,
+                      "bandwidth_hz": 120,
+                      "amplitude": 0.55
+                    },
+                    {
+                      "frequency_hz": 2468,
+                      "bandwidth_hz": 180,
+                      "amplitude": 0.25
+                    }
+                  ]
+                }
+              ]
+            },
+            "vibrato_rate_hz": {
+              "kind": "literal",
+              "value": 0.0
+            },
+            "vibrato_depth": {
+              "kind": "literal",
+              "value": 0.0
+            }
+          },
+          "inputs": {}
+        }
+      },
+      "outputs": {
+        "audio": {
+          "type": {
+            "kind": "audio"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "vowel",
+            "port": "audio"
+          }
+        }
+      }
+    },
+    "piano_voice": {
+      "parameters": {
+        "frequency_hz": {
+          "type": {
+            "kind": "f64"
+          }
+        },
+        "amplitude": {
+          "type": {
+            "kind": "f64"
+          }
+        },
+        "frames": {
+          "type": {
+            "kind": "frame_count"
+          }
+        }
+      },
+      "inputs": {},
+      "nodes": {
+        "piano": {
+          "kind": "primitive",
+          "op": "gm_instrument",
+          "parameters": {
+            "program_number": {
+              "kind": "literal",
+              "value": 5
+            },
+            "frequency_hz": {
+              "kind": "parameter",
+              "parameter": "frequency_hz"
+            },
+            "velocity": {
+              "kind": "parameter",
+              "parameter": "amplitude"
+            },
+            "frames": {
+              "kind": "parameter",
+              "parameter": "frames"
+            }
+          },
+          "inputs": {}
+        }
+      },
+      "outputs": {
+        "audio": {
+          "type": {
+            "kind": "audio"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "piano",
+            "port": "audio"
+          }
+        }
+      }
+    }
+  }
+}

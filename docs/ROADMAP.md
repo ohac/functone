@@ -165,8 +165,8 @@ advance H.3g.8b.2 Step 3 (not started), F-H3G8A-01 (Open), H.3g, H.3, or M5.1
 | MP8 | Stereo FDN Reverb and Early Reflections | — | Complete |
 | MP9a | IPA Vowel Catalog and Static Presets | M | Complete |
 | MP9b | Diphthong Authoring | M | Complete |
-| MP9c | Multilingual Vowel Integration Review | M | Not started |
-| MP9 | Multilingual Vowel Synthesis | — | In progress |
+| MP9c | Multilingual Vowel Integration Review | M | Complete |
+| MP9 | Multilingual Vowel Synthesis | — | Complete |
 
 MP9a adds a compact IPA-referenced catalog of 13 static three-Formant vowel
 presets through the existing `source_preset` operation. Twelve English vowel
@@ -175,10 +175,12 @@ reproduced in Katz (2013); `/ə/` is identified as an estimate. Shared
 bandwidths, resonator gains, excitation shape, and amplitude are synthesis
 design settings, not fitted speaker measurements. The presets are deterministic,
 mono, and support the existing NoteField F0 Pitch Curve path. They do not add
-diphthong automation, consonants, coarticulation, speaker models, or
-language-wide phoneme coverage. Existing Japanese vowel presets retain their
-IDs and PCM. See [MP9a completion](MP9A_COMPLETION.md). AI5d remains Deferred;
-M5.1 and H.3 remain incomplete/deferred as recorded.
+speaker models or language-wide phoneme coverage. MP9a itself did not add
+diphthong authoring, consonants, or coarticulation; MP9b subsequently added a
+catalog-driven Note Curve generator, and MP9c added an arranged vocalise
+example. Existing Japanese vowel presets retain their IDs and PCM. See
+[MP9a completion](MP9A_COMPLETION.md). AI5d remains Deferred; M5.1 and H.3
+remain incomplete/deferred as recorded.
 
 MP9b adds `functone presets formant-curve`, a deterministic JSON-only helper
 that takes any two `source:ipa_vowel_*` IDs and exact rational Gate fractions.
@@ -187,8 +189,20 @@ it adds no Project field or DSP path. The public
 [five-transition example](../examples/authoring/ipa_diphthong_formant_curves.json)
 uses one FormantSynth Voice Graph and combines a Note Pitch Curve. These
 transitions are catalog-based synthesis approximations, not language, dialect,
-or speaker models. See [MP9b completion](MP9B_COMPLETION.md). MP9c remains
-not started and MP9 remains in progress.
+or speaker models. See [MP9b completion](MP9B_COMPLETION.md).
+
+MP9c completes the integration review with an original short vocalise arranged
+from static IPA vowels and generated per-Note Formant Curves in a single
+Configurable FormantSynth Voice Graph. It combines Note Pitch and Amplitude
+Curves, piano accompaniment, and a Stereo FDN Chamber after explicit
+`audio_pad`; it is a musical vowel-synthesis example, not natural-language
+singing. MP9c also strengthens all 169 formant-curve pair tests to compare
+parsed JSON structure and every F1–F3, Bandwidth, and Amplitude field against
+the shared catalog, and updates the generic Agent Skill. The AI5f canonical
+regression harness rerendered all four canonical WAVs and five Stems with
+matching audio hashes and sizes; the current Manifest content hash differs
+from the older recorded JSON hash while its declared data matches the files.
+See [MP9c completion](MP9C_COMPLETION.md). MP9a–MP9c and MP9 are Complete.
 
 MP6a adds `functone project import-midi` on top of the existing
 `functone-seq::midi::import_smf` API. SMF Format 0/1 PPQ notes and Tempo Maps

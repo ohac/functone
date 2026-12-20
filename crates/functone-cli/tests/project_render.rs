@@ -62,6 +62,8 @@ const FORMANT_SYNTH_NOTE_FORMANT_CURVES_EXAMPLE: &str =
     include_str!("../../../examples/authoring/formant_synth_note_formant_curves.json");
 const IPA_DIPHTHONG_FORMANT_CURVES_EXAMPLE: &str =
     include_str!("../../../examples/authoring/ipa_diphthong_formant_curves.json");
+const IPA_VOCALISE_FORMANT_ARRANGEMENT: &str =
+    include_str!("../../../examples/authoring/ipa_vocalise_formant_arrangement.json");
 const PER_NOTE_AMPLITUDE_CURVE_EXAMPLE: &str =
     include_str!("../../../examples/authoring/per_note_amplitude_curve.json");
 const PITCH_CURVE_MIXED_FREQUENCY_SOURCES: &str =
@@ -4483,6 +4485,88 @@ fn ipa_diphthong_formant_curves_example_validates_and_renders_deterministically(
 }
 
 #[test]
+fn ipa_vocalise_arrangement_validates_renders_and_crops_exactly() {
+    let (project, output) = paths();
+    fs::write(&project, IPA_VOCALISE_FORMANT_ARRANGEMENT).unwrap();
+    let validation = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args([
+            "project",
+            "validate",
+            project.to_str().unwrap(),
+            "--profile",
+            "standard",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        validation.status.success(),
+        "{}",
+        String::from_utf8_lossy(&validation.stderr)
+    );
+    let report = String::from_utf8(validation.stdout).unwrap();
+    assert!(report.contains("\"valid\":true"));
+    assert!(report.contains("\"resource_profile\":\"standard\""));
+    assert!(report.contains("\"id\":\"expanded_notes\",\"unit\":\"notes\",\"used\":48"));
+    assert!(
+        report.contains("\"id\":\"formant_frames\",\"unit\":\"formant_frames\",\"used\":2678472")
+    );
+
+    let first = run(&project, &output);
+    assert!(
+        first.status.success(),
+        "{}",
+        String::from_utf8_lossy(&first.stderr)
+    );
+    let bytes = fs::read(&output).unwrap();
+    let repeat = output.with_extension("repeat.wav");
+    assert!(run(&project, &repeat).status.success());
+    assert_eq!(bytes, fs::read(&repeat).unwrap());
+    let (audio, rate, format) = decode_wav(&bytes).unwrap();
+    assert_eq!(rate, SampleRate::new(48_000).unwrap());
+    assert_eq!(format, PcmFormat::Pcm24);
+    assert_eq!(audio.channel_count(), 2);
+    assert_eq!(audio.frame_count(), 843_601);
+    assert!((0..audio.channel_count()).any(|channel| {
+        audio
+            .channel(channel)
+            .unwrap()
+            .iter()
+            .any(|sample| *sample != Sample::SILENCE)
+    }));
+
+    let range = output.with_extension("range.wav");
+    let ranged = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args([
+            "project",
+            "render",
+            project.to_str().unwrap(),
+            "--range",
+            "6s:10s",
+            "-o",
+            range.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        ranged.status.success(),
+        "{}",
+        String::from_utf8_lossy(&ranged.stderr)
+    );
+    let (cropped, _, _) = decode_wav(&fs::read(&range).unwrap()).unwrap();
+    for channel in 0..audio.channel_count() {
+        assert_eq!(
+            cropped.channel(channel).unwrap(),
+            &audio.channel(channel).unwrap()[288_000..480_000]
+        );
+    }
+
+    for path in [project, output, repeat, range] {
+        let _ = fs::remove_file(path);
+    }
+}
+
+#[test]
 fn per_note_formant_curves_override_voice_keyframes_validate_and_render_exactly() {
     let (project, output) = paths();
     fs::write(&project, FORMANT_SYNTH_NOTE_FORMANT_CURVES_EXAMPLE).unwrap();
@@ -4566,6 +4650,14 @@ fn per_note_formant_curves_override_voice_keyframes_validate_and_render_exactly(
             .iter()
             .any(|sample| *sample != Sample::SILENCE)
     );
+    let info = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args(["info", output.to_str().unwrap(), "--stats", "--json"])
+        .output()
+        .unwrap();
+    assert!(info.status.success());
+    let info = String::from_utf8(info.stdout).unwrap();
+    assert!(info.contains("\"full_scale_sample_count\":0"));
+    assert!(info.contains("\"lr_correlation_coefficient\":"));
     let repeated = run(&project, &output);
     assert!(repeated.status.success());
     assert_eq!(fs::read(&output).unwrap(), wav);

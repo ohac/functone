@@ -483,6 +483,10 @@ plays five catalog-based approximations sequentially in one FormantSynth
 Voice Graph. It does not model complete diphthong phonetics, a language,
 dialect, or speaker. Choose musical amplitude and headroom for the full
 phrase; the catalog's relative Formant gains are shared synthesis settings.
+For a short arranged vocalise that combines static IPA vowels, these
+transitions, Pitch and Amplitude Curves, piano accompaniment, and a padded
+Stereo FDN Chamber, see the
+[`ipa-vocalise-formant-arrangement` example](../examples/authoring/ipa_vocalise_formant_arrangement.json).
 
 ## Configurable FormantSynth
 
