@@ -36,10 +36,12 @@ fn main() {
         "functone-project",
         "functone-seq",
     ] {
-        collect_rust_files(
-            &workspace.join("crates").join(crate_name).join("src"),
-            &mut files,
-        );
+        let source_directory = workspace.join("crates").join(crate_name).join("src");
+        // Watching the directory itself makes additions/removals of Rust
+        // source files rerun this build script so the implementation digest
+        // cannot silently omit a newly created module.
+        println!("cargo:rerun-if-changed={}", source_directory.display());
+        collect_rust_files(&source_directory, &mut files);
         let crate_manifest = workspace.join("crates").join(crate_name).join("Cargo.toml");
         println!("cargo:rerun-if-changed={}", crate_manifest.display());
         hash_file(&mut hash, workspace, &crate_manifest);

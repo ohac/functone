@@ -23,6 +23,8 @@ struct StemOptions {
     project: PathBuf,
     request: PathBuf,
     output_dir: PathBuf,
+    cache_dir: Option<PathBuf>,
+    cache_max_bytes: Option<u64>,
     profile: crate::resource_limits::ResourceProfile,
     format: PcmFormat,
     range: Option<String>,
@@ -156,6 +158,8 @@ fn parse_options(args: &[String]) -> Result<StemOptions, String> {
     let mut project = None;
     let mut request = None;
     let mut output_dir = None;
+    let mut cache_dir = None;
+    let mut cache_max_bytes = None;
     let mut profile = crate::resource_limits::ResourceProfile::Standard;
     let mut format = PcmFormat::Pcm24;
     let mut range = None;
@@ -175,6 +179,8 @@ fn parse_options(args: &[String]) -> Result<StemOptions, String> {
                 | "--range"
                 | "--format"
                 | "--profile"
+                | "--cache-dir"
+                | "--cache-max-bytes"
                 | "--analysis-domain"
         ) {
             if !seen.insert(arg) {
@@ -196,6 +202,14 @@ fn parse_options(args: &[String]) -> Result<StemOptions, String> {
                 }
                 "--profile" => {
                     profile = crate::resource_limits::ResourceProfile::parse(value)?;
+                }
+                "--cache-dir" => cache_dir = Some(PathBuf::from(value)),
+                "--cache-max-bytes" => {
+                    let parsed = value.parse::<u64>().map_err(|_| {
+                        "--cache-max-bytes must be a nonnegative u64 integer".to_owned()
+                    })?;
+                    crate::persistent_sequence_cache::validate_configured_capacity(parsed)?;
+                    cache_max_bytes = Some(parsed);
                 }
                 "--analysis-domain" => {
                     analysis_domain = value.clone();
@@ -263,10 +277,15 @@ fn parse_options(args: &[String]) -> Result<StemOptions, String> {
     if !analyze && (!analysis_args.is_empty() || seen.contains("--analysis-domain")) {
         return Err("analysis options and --analysis-domain require --analyze".into());
     }
+    if cache_max_bytes.is_some() && cache_dir.is_none() {
+        return Err("--cache-max-bytes requires --cache-dir".into());
+    }
     Ok(StemOptions {
         project: project.ok_or("stems render requires an input Project path")?,
         request: request.ok_or("stems render requires --request REQUEST.json")?,
         output_dir: output_dir.ok_or("stems render requires --output-dir DIRECTORY")?,
+        cache_dir,
+        cache_max_bytes,
         profile,
         format,
         range,
@@ -393,6 +412,8 @@ fn render(options: StemOptions) -> Result<(), (String, bool, Option<PathBuf>, Op
             limits: &limits,
             format: options.format,
             range,
+            cache_dir: options.cache_dir.clone(),
+            cache_max_bytes: options.cache_max_bytes,
         },
         |wav, node, internal_audio| {
             let stem = &request.stems[records.len()];
@@ -998,5 +1019,5 @@ fn decorate_render_analysis(
 }
 
 pub(crate) fn usage() -> &'static str {
-    "Render and analyze several top-level Audio Node Taps with shared Project preparation and Runtime Cache.\nUsage: functone stems render FILE --request REQUEST.json --output-dir NEW_DIRECTORY [--range START:END] [--format pcm16|pcm24] [--profile standard|large|native_authoring] [--stats] [--analyze [--analysis-domain wav|internal|both] [analysis options]] [--json]\nFull render is default. --range is a common exact half-open frame range and uses full render then crop. Preview is unsupported. Outputs are node_tap observations, not Solo Render or Mix Contribution. --analyze is opt-in; wav is the default domain. Internal Loudness/True Peak currently return an explicit unsupported error. The directory is new-only; manifests are completion markers."
+    "Render and analyze several top-level Audio Node Taps with shared Project preparation and Runtime Cache.\nUsage: functone stems render FILE --request REQUEST.json --output-dir NEW_DIRECTORY [--range START:END] [--format pcm16|pcm24] [--profile standard|large|native_authoring] [--cache-dir DIR] [--cache-max-bytes N] [--stats] [--analyze [--analysis-domain wav|internal|both] [analysis options]] [--json]\nFull render is default. --range is a common exact half-open frame range and uses full render then crop. Preview is unsupported. --cache-dir reuses eligible Sequence Renderer Q4.28 outputs shared with full and Node Output renders; --cache-max-bytes defaults to 1 GiB. Outputs are node_tap observations, not Solo Render or Mix Contribution. --analyze is opt-in; wav is the default domain. Internal Loudness/True Peak currently return an explicit unsupported error. The directory is new-only; manifests are completion markers."
 }

@@ -125,6 +125,7 @@ type ParsedProjectOptions = (
     Option<String>,
     Option<String>,
     Option<PathBuf>,
+    Option<u64>,
 );
 
 fn limits_for_profile(profile: ResourceProfile) -> ResourceLimits {
@@ -758,13 +759,23 @@ fn project_render_command(args: &[String], alias: bool) -> Result<(), String> {
         node,
         port,
         cache_dir,
+        cache_max_bytes,
     ) = parse_project_options(rest)?;
     if node.is_some() || port.is_some() {
-        if cache_dir.is_some() {
-            return Err("--cache-dir is supported for full Sequence Renderer Project renders, not Node Output renders".into());
-        }
         return project_node_render_human(
-            input, graph, output_id, wav, limits, format, stats, range_spec, preview, node, port,
+            input,
+            graph,
+            output_id,
+            wav,
+            limits,
+            format,
+            stats,
+            range_spec,
+            preview,
+            node,
+            port,
+            cache_dir,
+            cache_max_bytes,
         );
     }
     if preview && range_spec.is_none() {
@@ -825,6 +836,7 @@ fn project_render_command(args: &[String], alias: bool) -> Result<(), String> {
         range,
         preview,
         cache_dir,
+        cache_max_bytes,
     })?;
     if let Some(range) = range {
         if preview {
@@ -964,6 +976,8 @@ fn project_node_render_human(
     preview: bool,
     node: Option<String>,
     port: Option<String>,
+    cache_dir: Option<PathBuf>,
+    cache_max_bytes: Option<u64>,
 ) -> Result<(), String> {
     let wav = wav.ok_or("Node Output rendering requires an explicit -o WAV path")?;
     let node = node.ok_or("Node Output selection requires --node ID")?;
@@ -1000,6 +1014,8 @@ fn project_node_render_human(
         &limits,
         format,
         range,
+        cache_dir,
+        cache_max_bytes,
     )?;
     output::write_atomic(&wav, &rendered)?;
     let info =
@@ -1034,6 +1050,8 @@ fn project_node_render_json(
     preview: bool,
     node: Option<String>,
     port: Option<String>,
+    cache_dir: Option<PathBuf>,
+    cache_max_bytes: Option<u64>,
     started: Instant,
 ) -> Result<(), String> {
     let node = node.unwrap_or_default();
@@ -1106,6 +1124,8 @@ fn project_node_render_json(
         &limits,
         format,
         range,
+        cache_dir,
+        cache_max_bytes,
     ) {
         Ok(value) => value,
         Err(error) => return fail(&error, Some(&bytes)),
@@ -1226,6 +1246,7 @@ fn project_render_json_command(rest: &[String]) -> Result<(), String> {
         node,
         port,
         cache_dir,
+        cache_max_bytes,
     ) = match parse_project_options(rest) {
         Ok(options) => options,
         Err(error) => {
@@ -1246,11 +1267,20 @@ fn project_render_json_command(rest: &[String]) -> Result<(), String> {
         }
     };
     if node.is_some() || port.is_some() {
-        if cache_dir.is_some() {
-            return Err("--cache-dir is supported for full Sequence Renderer Project renders, not Node Output renders".into());
-        }
         return project_node_render_json(
-            input, graph, output_id, wav, limits, format, stats, range_spec, preview, node, port,
+            input,
+            graph,
+            output_id,
+            wav,
+            limits,
+            format,
+            stats,
+            range_spec,
+            preview,
+            node,
+            port,
+            cache_dir,
+            cache_max_bytes,
             started,
         );
     }
@@ -1354,6 +1384,7 @@ fn project_render_json_command(rest: &[String]) -> Result<(), String> {
         range,
         preview,
         cache_dir,
+        cache_max_bytes,
     }) {
         return fail(&error, Some(&bytes));
     }
@@ -1605,6 +1636,7 @@ fn parse_project_options(rest: &[String]) -> Result<ParsedProjectOptions, String
     let mut node_id = None;
     let mut port_id = None;
     let mut cache_dir = None;
+    let mut cache_max_bytes = None;
     let mut wav = None;
     let mut format = PcmFormat::Pcm24;
     let mut stats = false;
@@ -1618,7 +1650,7 @@ fn parse_project_options(rest: &[String]) -> Result<ParsedProjectOptions, String
     while i < rest.len() {
         match rest[i].as_str() {
             "--graph" | "--output" | "--node" | "--port" | "-o" | "--output-file" | "--format"
-            | "--range" | "--cache-dir" => {
+            | "--range" | "--cache-dir" | "--cache-max-bytes" => {
                 let key = rest[i].as_str();
                 let value = rest
                     .get(i + 1)
@@ -1637,6 +1669,15 @@ fn parse_project_options(rest: &[String]) -> Result<ParsedProjectOptions, String
                     "--cache-dir" => {
                         if cache_dir.replace(PathBuf::from(value)).is_some() {
                             return Err("--cache-dir may only be specified once".into());
+                        }
+                    }
+                    "--cache-max-bytes" => {
+                        let parsed = value.parse::<u64>().map_err(|_| {
+                            "--cache-max-bytes must be a nonnegative u64 integer".to_owned()
+                        })?;
+                        crate::persistent_sequence_cache::validate_configured_capacity(parsed)?;
+                        if cache_max_bytes.replace(parsed).is_some() {
+                            return Err("--cache-max-bytes may only be specified once".into());
                         }
                     }
                     "-o" | "--output-file" => wav = Some(PathBuf::from(value)),
@@ -1715,6 +1756,9 @@ fn parse_project_options(rest: &[String]) -> Result<ParsedProjectOptions, String
     if node_id.is_some() && preview {
         return Err("Node Output rendering does not support --preview".into());
     }
+    if cache_max_bytes.is_some() && cache_dir.is_none() {
+        return Err("--cache-max-bytes requires --cache-dir".into());
+    }
     Ok((
         input.unwrap_or_else(|| PathBuf::from(DEFAULT_PROJECT)),
         graph.unwrap_or_else(|| DEFAULT_GRAPH.to_owned()),
@@ -1729,6 +1773,7 @@ fn parse_project_options(rest: &[String]) -> Result<ParsedProjectOptions, String
         node_id,
         port_id,
         cache_dir,
+        cache_max_bytes,
     ))
 }
 
@@ -2437,7 +2482,7 @@ fn print_help(command: &str) {
             "Project commands\nUsage: functone project <render|info|validate|inspect|references|timeline|edit|import-midi|export-midi> [FILE] [OPTIONS]\nDefaults: FILE=./functone.json, Graph=main, Output=audio. `info` reports counts and optional render preflight; `inspect` reads authored definitions without Preflight; `timeline` expands bounded Note occurrences without DSP and reports effective `attack_frames`, `release_frames`, resolved `pitch_curve`, `formant_curve`, and `amplitude_curve` points including their interpolation; `edit` applies versioned semantic Edit Requests to a new output Project, including `set_note_attack_frames` and `set_note_release_frames`; `import-midi` converts SMF Format 0/1 into a validated Project v1 (optional `--pitch-bend` imports a fixed ±2-semitone range on GM Program 39; optional `--expression` imports CC7/CC11 as Step Amplitude Curves); `export-midi` writes a Format 1 SMF without rendering audio.\nExamples: functone project info --json; functone project inspect song.json --sequence melody --json; functone project references song.json --sequence melody --json; functone project timeline song.json --range 8s:12s --json; functone project edit song.json --edits changes.json --dry-run --json; functone project import-midi song.mid --gm --sustain --pitch-bend --expression -o song.json; functone project export-midi song.json -o song.mid"
         }
         "project render" => {
-            "Render a selected Project Graph Output or top-level Audio Node Output to WAV.\nUsage: functone project render [FILE] [--graph ID] [--output ID | --node ID --port ID] [-o WAV] [--format pcm16|pcm24] [--stats] [--json] [--range START:END] [--preview] [--cache-dir DIR] [--profile standard|large|native_authoring] [--limit KEY=VALUE]...\nDefaults: FILE=./functone.json, Graph=main, Output=audio, WAV=FILE with .wav extension (functone.wav when FILE is omitted), format=pcm24, Resource Profile=standard. `--cache-dir` explicitly enables the bounded Native persistent Q4.28 Sequence Renderer cache; Validation and Resource Preflight always run. Cache statistics are reported separately on stderr. Node Output and Preview Range do not support the persistent cache. Node Output requires --graph, both --node and --port, an explicit -o WAV path, and supports Audio Port `audio` only; it preserves the DAG's required upstream dependencies and is not Solo Render. --json emits a versioned Render Summary; --stats includes quantized WAV statistics. Range endpoints use exact decimal seconds (`45s:60s`) or frames (`2160000f:2880000f`); the interval is half-open and endpoints round ties-to-even. --range alone uses an Exact full-render-then-crop fallback. --preview skips non-overlapping Notes and crops Samples, but resets composition Effect history at the range boundary.\nExample: functone render song.json --cache-dir .functone-cache --stats --json"
+            "Render a selected Project Graph Output or top-level Audio Node Output to WAV.\nUsage: functone project render [FILE] [--graph ID] [--output ID | --node ID --port ID] [-o WAV] [--format pcm16|pcm24] [--stats] [--json] [--range START:END] [--preview] [--cache-dir DIR] [--cache-max-bytes N] [--profile standard|large|native_authoring] [--limit KEY=VALUE]...\nDefaults: FILE=./functone.json, Graph=main, Output=audio, WAV=FILE with .wav extension (functone.wav when FILE is omitted), format=pcm24, Resource Profile=standard. `--cache-dir` explicitly enables the bounded Native persistent Q4.28 Sequence Renderer cache; its directory limit defaults to 1 GiB, and `--cache-max-bytes` accepts at most 64 GiB. Validation and Resource Preflight always run. Cache statistics are reported separately on stderr. Cache is shared by full, Exact Range, Node Output, and Stem renders; Preview Range does not use persistent cache. Node Output requires --graph, both --node and --port, an explicit -o WAV path, and supports Audio Port `audio` only; it preserves the DAG's required upstream dependencies and is not Solo Render. --json emits a versioned Render Summary; --stats includes quantized WAV statistics. Range endpoints use exact decimal seconds (`45s:60s`) or frames (`2160000f:2880000f`); the interval is half-open and endpoints round ties-to-even. --range alone uses an Exact full-render-then-crop fallback. --preview skips non-overlapping Notes and crops Samples, but resets composition Effect history at the range boundary.\nExample: functone render song.json --cache-dir .functone-cache --cache-max-bytes 4294967296 --stats --json"
         }
         "project info" => {
             "Inspect Project structure and, when selected, its preflight render plan.\nUsage: functone project info [FILE] [--graph ID] [--output ID] [--profile standard|large|native_authoring] [--limit KEY=VALUE]... [--json]\nDefault FILE=./functone.json and Resource Profile=standard. Without Graph/Output selection, reports whole-project structure. `--json` emits machine-readable JSON."
@@ -2472,9 +2517,12 @@ fn print_help(command: &str) {
             "Inspect WAV metadata and optional audio statistics.\nUsage: functone info [FILE] [--stats] [--json]\nDefault FILE=./functone.wav; stats report sample peak/RMS and counts; True Peak is not measured."
         }
         "render" => {
-            "Alias for `functone project render`. Defaults to ./functone.json, Graph main, Output audio, PCM24, and the input filename with .wav extension. Use --format pcm16|pcm24, --stats, --json, `--cache-dir DIR`, or `--range START:END [--preview]`."
+            "Alias for `functone project render`. Defaults to ./functone.json, Graph main, Output audio, PCM24, and the input filename with .wav extension. Use --format pcm16|pcm24, --stats, --json, `--cache-dir DIR [--cache-max-bytes N]`, or --range START:END [--preview]."
         }
         "stems" => stems::usage(),
+        "cache" => {
+            "Manage the optional persistent Sequence Renderer cache.\nUsage: functone cache <info|prune|clear> --cache-dir DIR [--cache-max-bytes N] [--json]"
+        }
         "validate" => {
             "Alias for `functone project validate`. Defaults to ./functone.json, Graph main, Output audio."
         }
@@ -2485,7 +2533,7 @@ fn print_help(command: &str) {
             "Render a standalone Sine to PCM24 WAV.\nUsage: functone sine HZ AMPLITUDE FRAMES RATE OUTPUT"
         }
         _ => {
-            "Functone offline audio renderer\nUsage: functone <capabilities|schema|examples|init|render|stems|validate|project|info|analyze|presets|operations|limits|sine> [OPTIONS]\n\nDefaults: Project ./functone.json; Graph main; Output audio; WAV output uses input filename with .wav extension; PCM24; info defaults to ./functone.wav. Resource Profile defaults to standard.\nQuick start: functone capabilities; functone examples show minimal; functone validate; functone render --stats; functone info --stats; functone analyze song.wav --window 1s --json.\nMIDI import: functone project import-midi song.mid --gm --sustain --pitch-bend --expression -o song.json. MIDI export: functone project export-midi song.json -o song.mid (strict by default; see the MIDI guide for explicit loss options).\nTry `functone capabilities --help`, `functone schema --help`, `functone examples --help`, or `functone operations --help`."
+            "Functone offline audio renderer\nUsage: functone <capabilities|schema|examples|init|render|stems|cache|validate|project|info|analyze|presets|operations|limits|sine> [OPTIONS]\n\nDefaults: Project ./functone.json; Graph main; Output audio; WAV output uses input filename with .wav extension; PCM24; info defaults to ./functone.wav. Resource Profile defaults to standard.\nQuick start: functone capabilities; functone examples show minimal; functone validate; functone render --stats; functone info --stats; functone analyze song.wav --window 1s --json.\nPersistent Sequence Renderer cache: add `--cache-dir DIR` to render, Node Output, or Stem Render; manage it with `functone cache info|prune|clear`.\nMIDI import: functone project import-midi song.mid --gm --sustain --pitch-bend --expression -o song.json. MIDI export: functone project export-midi song.json -o song.mid (strict by default; see the MIDI guide for explicit loss options).\nTry `functone capabilities --help`, `functone schema --help`, `functone examples --help`, or `functone operations --help`."
         }
     };
     println!("{text}");
@@ -2511,6 +2559,7 @@ fn run() -> Result<(), String> {
         Some("sine") => sine_command(&args),
         Some("stems") if args.get(1).is_some_and(|s| s == "analyze") => stems_analysis::run(&args),
         Some("stems") => stems::run(&args),
+        Some("cache") => persistent_sequence_cache::run(&args),
         Some("presets") if args.get(1).is_some_and(|s| s == "preview") => {
             preset_preview::run(&args)
         }

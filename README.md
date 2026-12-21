@@ -144,13 +144,18 @@ boundaries and verification summary.
 
 ## Development (M5.1 policy)
 
-Native full Sequence Renderer Projects can opt into the bounded persistent
-Q4.28 cache with `functone render song.json --cache-dir .functone-cache`.
-Validation and Resource Preflight still run; stderr reports persistent cache
-hits, misses, skips and bytes separately from Runtime memory-cache statistics.
-Preview and Node Output paths do not use this cache. See the
-[AI8a record](docs/AI8A_COMPLETION.md) for key identity, storage limits and
-reproduction instructions.
+Native Sequence Renderer Projects can opt into the bounded persistent Q4.28
+cache with `functone render song.json --cache-dir .functone-cache`. Its
+directory capacity defaults to 1 GiB and can be changed up to 64 GiB with
+`--cache-max-bytes`. Full Render, Exact Range, Node Output, and Stem Render
+share the same eligible renderer entries; Preview and unsupported external
+asset-backed paths do not. Validation and Resource Preflight still run, and
+stderr reports cache hits, misses, skips, I/O, and eviction separately from
+Runtime memory-cache statistics. Manage entries with `functone cache info`,
+`functone cache prune`, and `functone cache clear`. These commands only remove
+verified cache entries. See the [AI8a record](docs/AI8A_COMPLETION.md) for the
+original key and storage contract and the [AI8b record](docs/AI8B_COMPLETION.md)
+for capacity management, output integration, and measurements.
 
 The workspace uses Rust 1.85.1 (edition 2024). On NixOS, enter the pinned
 development environment with `nix develop`; it provides Rust, Cargo, rustfmt,

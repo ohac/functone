@@ -47,6 +47,7 @@ pub(crate) struct RenderFileRequest<'a> {
     pub(crate) range: Option<crate::sequence_render::FrameRange>,
     pub(crate) preview: bool,
     pub(crate) cache_dir: Option<std::path::PathBuf>,
+    pub(crate) cache_max_bytes: Option<u64>,
 }
 
 #[derive(Clone, Debug)]
@@ -78,6 +79,8 @@ pub(crate) struct NodeOutputsRequest<'a> {
     pub(crate) limits: &'a ResourceLimits,
     pub(crate) format: PcmFormat,
     pub(crate) range: Option<crate::sequence_render::FrameRange>,
+    pub(crate) cache_dir: Option<std::path::PathBuf>,
+    pub(crate) cache_max_bytes: Option<u64>,
 }
 
 struct RenderSettings {
@@ -86,6 +89,7 @@ struct RenderSettings {
     range: Option<crate::sequence_render::FrameRange>,
     preview: bool,
     cache_dir: Option<std::path::PathBuf>,
+    cache_max_bytes: Option<u64>,
 }
 
 pub(crate) fn validate_project(
@@ -351,6 +355,7 @@ pub(crate) fn render_file(request: RenderFileRequest<'_>) -> Result<(), String> 
             range: request.range,
             preview: request.preview,
             cache_dir: request.cache_dir,
+            cache_max_bytes: request.cache_max_bytes,
         },
     )?;
     drop(_encode_phase);
@@ -368,6 +373,8 @@ pub(crate) fn render_node_output(
     limits: &ResourceLimits,
     format: PcmFormat,
     range: Option<crate::sequence_render::FrameRange>,
+    cache_dir: Option<std::path::PathBuf>,
+    cache_max_bytes: Option<u64>,
 ) -> Result<(Vec<u8>, NodeOutputSummary), String> {
     let NodeOutputSelection {
         node_name,
@@ -416,7 +423,8 @@ pub(crate) fn render_node_output(
                         prepared_samples: Some(prepared_samples),
                         preview_range: None,
                         node_output: Some((node_name.to_owned(), port_name.to_owned())),
-                        cache_dir: None,
+                        cache_dir: cache_dir.clone(),
+                        cache_max_bytes,
                     },
                 )?;
                 (plan, audio, rate, node_kind, operation_id)
@@ -554,6 +562,8 @@ where
         limits,
         format,
         range,
+        cache_dir,
+        cache_max_bytes,
     } = request;
     let (first_node, first_port) = selections
         .first()
@@ -628,7 +638,8 @@ where
                         prepared_samples: Some(prepared_samples),
                         preview_range: None,
                         node_output: None,
-                        cache_dir: None,
+                        cache_dir: cache_dir.clone(),
+                        cache_max_bytes,
                     },
                     selections,
                 )?;
@@ -878,6 +889,7 @@ pub(crate) fn render_bytes(
             range: None,
             preview: false,
             cache_dir: None,
+            cache_max_bytes: None,
         },
     )
 }
@@ -896,6 +908,7 @@ fn render_bytes_with_prepared(
         range,
         preview,
         cache_dir,
+        cache_max_bytes,
     } = settings;
     let json_limits = JsonLimits::default();
     if input.len() > json_limits.max_input_bytes {
@@ -916,6 +929,7 @@ fn render_bytes_with_prepared(
             preview_range: if preview { range } else { None },
             node_output: None,
             cache_dir: cache_dir.clone(),
+            cache_max_bytes,
         },
     ) {
         Ok((audio, rate)) => {

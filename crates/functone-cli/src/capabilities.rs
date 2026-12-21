@@ -51,6 +51,10 @@ const FEATURES: &[(&str, &str)] = &[
         "Optional Gate-relative rational nonnegative linear ControlGain curve per Note; applied after Voice Envelope and before Note Pan/Mix, held through Release, maximum 256 points",
     ),
     (
+        "persistent_sequence_renderer_cache",
+        "Opt-in Native CLI cache for eligible Sequence Renderer Q4.28 outputs; shared by full, Exact Range, Node Output and Stem rendering, with bounded LRU-style eviction and cache info/prune/clear commands",
+    ),
+    (
         "formant_vowel_pitch_curve",
         "Pitch Curve changes Rosenberg glottal F0 for the five legacy Japanese vowels and 13 IPA-referenced static vowel Source Presets; preset formant frequencies and bandwidths stay fixed; external curve and Vibrato LFO cannot be combined",
     ),
@@ -137,6 +141,9 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
         );
         println!(
             "Rendering: full WAV, exact range (full render then crop), and preview range (effect history resets at range start)."
+        );
+        println!(
+            "Persistent cache: `--cache-dir DIR [--cache-max-bytes N]` on full/Exact, Node Output, or Stem render; manage with `functone cache info|prune|clear`. Preview does not use it."
         );
         println!("Run `functone capabilities --json` for machine-readable details.");
     }

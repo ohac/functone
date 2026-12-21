@@ -1015,7 +1015,7 @@ recorded in [`AI6A1_COMPLETION.md`](AI6A1_COMPLETION.md).
 | Milestone | Scope | Status |
 |---|---|---|
 | AI8a | Explicit, bounded persistent cache for complete Sequence Renderer outputs | Complete |
-| AI8b | Incremental Rendering Optimization | Not started |
+| AI8b | Incremental Rendering Optimization | Complete |
 | AI8c | Long-form Rendering and Memory Efficiency | Not started |
 | AI8d | Integration Review | Not started |
 | AI8 overall | Incremental Rendering & Long-form Production | In progress |
@@ -1024,15 +1024,20 @@ AI8a adds an opt-in Native CLI cache for eligible Sequence Renderer
 `PositionedAudio` outputs. It stores planar Q4.28 values in a versioned,
 checksummed binary format and keys each renderer from its expanded, resolved
 musical plan, Voice Graph and arguments, tempo/tuning, extent, Sample Rate,
-source/build fingerprint and available Linux host identity. The complete
-Project still undergoes its existing Validation and Resource Preflight before
-any lookup. Cache identity is renderer-local, so unrelated Composition Graph
-edits do not invalidate those entries. Preview, Node Output rendering, and
-Voice Graphs with external/sample sources safely skip persistence. AI8a's
-scope, measurements and limits are recorded in
-[`AI8A_COMPLETION.md`](AI8A_COMPLETION.md). This does not complete AI5d as a
-whole or implement persistent caching for arbitrary DAG Nodes, final outputs,
-or analysis. AI5d remains Deferred; M5.1 and H.3 remain incomplete/deferred.
+source/build fingerprint, running Native binary identity and available Linux
+host identity. The complete Project still undergoes its existing Validation
+and Resource Preflight before any lookup. Cache identity is renderer-local, so
+unrelated Composition Graph edits do not invalidate those entries. AI8b adds
+bounded LRU-style eviction, cache info/prune/clear commands, and shares the
+same renderer entries with Node Output and Stem Render, including Exact
+Range's full-render-then-crop path. Validation and Resource Preflight still
+run on every request. Preview, arbitrary DAG-node persistence, Sample Renderer
+persistence, final-output persistence, and analysis persistence remain outside
+scope. AI8a's original scope and measurements are in
+[`AI8A_COMPLETION.md`](AI8A_COMPLETION.md); AI8b's additions and measurements
+are in [`AI8B_COMPLETION.md`](AI8B_COMPLETION.md). This does not complete AI5d
+as a whole. AI5d remains Deferred; M5.1 and H.3 remain incomplete/deferred.
+AI8c and AI8d have not started.
 
 AI0 found the current CLI already supports the core project loop: `init`,
 `validate`, `render`, `info --stats --json`, catalog/preset discovery, and

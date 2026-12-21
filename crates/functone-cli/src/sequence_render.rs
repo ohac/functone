@@ -38,6 +38,7 @@ use functone_seq::{
     midi::{MidiNote, MidiSong, MidiTrack},
 };
 use sha2::{Digest, Sha256};
+use std::io::Read;
 
 const GM_SOURCE_CACHE_MAX_ENTRIES: usize = 256;
 const GM_SOURCE_CACHE_MAX_PAYLOAD_BYTES: u64 = 16 * 1024 * 1024;
@@ -338,6 +339,7 @@ pub(crate) struct SequenceRenderOptions {
     pub(crate) preview_range: Option<FrameRange>,
     pub(crate) node_output: Option<(String, String)>,
     pub(crate) cache_dir: Option<std::path::PathBuf>,
+    pub(crate) cache_max_bytes: Option<u64>,
 }
 
 impl FrameRange {
@@ -1420,6 +1422,7 @@ fn render_project_outputs(
         preview_range,
         node_output,
         cache_dir,
+        cache_max_bytes,
     } = options;
     let _phase = crate::profile::scope("project_reader_parse_and_model");
     let project = read_early_sequence_composition_project(
@@ -1463,14 +1466,32 @@ fn render_project_outputs(
     let mut total_project_notes = 0_usize;
     let mut total_harmonic_work = 0_u64;
     let mut gm_source_cache = GmSourceCache::new();
-    let mut persistent_cache = if preview_range.is_none() && node_output.is_none() {
-        cache_dir.as_deref().map(|directory| {
-            crate::persistent_sequence_cache::PersistentSequenceCache::open(directory)
-        })
+    let host_identity = native_host_identity();
+    let binary_identity =
+        if cache_dir.is_some() && host_identity.is_some() && preview_range.is_none() {
+            native_binary_identity()
+        } else {
+            None
+        };
+    let mut persistent_cache = if preview_range.is_none() && cache_dir.is_some() {
+        if host_identity.is_none() {
+            eprintln!("persistent_sequence_cache disabled: host_runtime_identity_unavailable");
+            None
+        } else if binary_identity.is_none() {
+            eprintln!("persistent_sequence_cache disabled: native_binary_identity_unavailable");
+            None
+        } else {
+            cache_dir.as_deref().map(|directory| {
+                crate::persistent_sequence_cache::PersistentSequenceCache::open(
+                    directory,
+                    cache_max_bytes
+                        .unwrap_or(crate::persistent_sequence_cache::DEFAULT_MAX_CACHE_BYTES),
+                )
+            })
+        }
     } else {
         None
     };
-    let host_identity = native_host_identity();
     let persistent_cache_open_error = persistent_cache
         .as_ref()
         .and_then(|cache| cache.as_ref().err())
@@ -1629,7 +1650,9 @@ fn render_project_outputs(
             }) {
                 cache.skip("external_or_sample_voice_dependency");
                 None
-            } else if let Some(host_identity) = host_identity.as_deref() {
+            } else if let (Some(host_identity), Some(binary_identity)) =
+                (host_identity.as_deref(), binary_identity)
+            {
                 Some(sequence_renderer_cache_key(
                     SequenceRendererCacheKeyInput {
                         renderer,
@@ -1641,11 +1664,11 @@ fn render_project_outputs(
                         logical_frames,
                         output_frames: part_end,
                         host_identity,
+                        binary_identity,
                     },
                 ))
             } else {
-                cache.skip("host_runtime_identity_unavailable");
-                None
+                unreachable!("persistent cache opens only with stable host and binary identities")
             }
         } else {
             None
@@ -1867,13 +1890,16 @@ fn render_project_outputs(
     }
     if let Some(cache) = persistent_cache {
         eprintln!(
-            "persistent_sequence_cache hits={} misses={} skips={} bytes_read={} bytes_written={} reasons={:?}",
+            "persistent_sequence_cache hits={} misses={} skips={} bytes_read={} bytes_written={} reasons={:?} evicted_entries={} evicted_bytes={} max_bytes={}",
             cache.stats.hits,
             cache.stats.misses,
             cache.stats.skips,
             cache.stats.bytes_read,
             cache.stats.bytes_written,
             cache.stats.miss_reasons,
+            cache.stats.evicted_entries,
+            cache.stats.evicted_bytes,
+            cache.max_bytes(),
         );
     }
     gm_source_cache.report_profile();
@@ -5536,6 +5562,7 @@ struct SequenceRendererCacheKeyInput<'a> {
     logical_frames: u64,
     output_frames: u64,
     host_identity: &'a str,
+    binary_identity: AudioHash,
 }
 
 fn sequence_renderer_cache_key(input: SequenceRendererCacheKeyInput<'_>) -> AudioHash {
@@ -5550,12 +5577,13 @@ fn sequence_renderer_cache_key(input: SequenceRendererCacheKeyInput<'_>) -> Audi
         logical_frames,
         output_frames,
         host_identity,
+        binary_identity,
     } = input;
     let dependencies = format!(
         "renderer={renderer:?}\nplans={plans:?}\nvoice_graph={voice_graph:?}\ntempo={tempo:?}\ntuning={tuning:?}\nrate={rate:?}\nlogical_frames={logical_frames}\noutput_frames={output_frames}"
     );
     let mut hash = Sha256::new();
-    hash.update(b"functone/persistent-sequence-renderer-key\0");
+    hash.update(b"functone/persistent-sequence-renderer-key-v2\0");
     hash.update((IMPLEMENTATION_ID.len() as u64).to_le_bytes());
     hash.update(IMPLEMENTATION_ID.as_bytes());
     hash.update((env!("CARGO_PKG_VERSION").len() as u64).to_le_bytes());
@@ -5582,6 +5610,7 @@ fn sequence_renderer_cache_key(input: SequenceRendererCacheKeyInput<'_>) -> Audi
     hash.update([0]);
     hash.update(host_identity.as_bytes());
     hash.update([0]);
+    hash.update(binary_identity);
     // Compile-time target features that can change floating-point DSP results.
     for (name, enabled) in [
         ("sse2", cfg!(target_feature = "sse2")),
@@ -5637,6 +5666,21 @@ fn native_host_identity() -> Option<String> {
         os_release,
         kernel
     ))
+}
+
+fn native_binary_identity() -> Option<AudioHash> {
+    let path = std::env::current_exe().ok()?;
+    let mut file = std::fs::File::open(path).ok()?;
+    let mut hasher = Sha256::new();
+    let mut buffer = [0_u8; 128 * 1024];
+    loop {
+        let count = file.read(&mut buffer).ok()?;
+        if count == 0 {
+            break;
+        }
+        hasher.update(&buffer[..count]);
+    }
+    Some(hasher.finalize().into())
 }
 
 fn plan_amplitude_curve(

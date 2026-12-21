@@ -42,6 +42,31 @@ fn render_exact(project: &Path, cache: Option<&Path>, output: &Path) -> Output {
     command.output().unwrap()
 }
 
+fn node_render(
+    project: &Path,
+    node: &str,
+    cache: Option<&Path>,
+    output: &Path,
+    range: bool,
+) -> Output {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_functone"));
+    command
+        .arg("render")
+        .arg(project)
+        .arg("--node")
+        .arg(node)
+        .arg("--port")
+        .arg("audio");
+    if range {
+        command.arg("--range").arg("0f:100f");
+    }
+    if let Some(cache) = cache {
+        command.arg("--cache-dir").arg(cache);
+    }
+    command.arg("-o").arg(output);
+    command.output().unwrap()
+}
+
 fn check_success(output: &Output) {
     assert!(
         output.status.success(),
@@ -58,6 +83,11 @@ fn assert_cache_stats(output: &Output, expected: &str, renderer_count: usize) ->
     let report = stats(output);
     if report.contains(expected) {
         return true;
+    }
+    if report.contains("persistent_sequence_cache disabled: host_runtime_identity_unavailable")
+        || report.contains("persistent_sequence_cache disabled: native_binary_identity_unavailable")
+    {
+        return false;
     }
     let sandbox_skip = format!(
         "skips={renderer_count} bytes_read=0 bytes_written=0 reasons={{\"host_runtime_identity_unavailable\": {renderer_count}}}"
@@ -213,11 +243,13 @@ fn persistent_cache_reuses_only_unchanged_sequence_renderers_across_processes() 
 
     // Corrupt one valid entry. The next render must reject it, regenerate it,
     // and still produce the same complete WAV as the uncached path.
-    for entry in std::fs::read_dir(&cache).unwrap().filter_map(Result::ok) {
-        if entry.path().extension().is_some_and(|ext| ext == "fsc") {
-            let mut bytes = std::fs::read(entry.path()).unwrap();
-            *bytes.last_mut().unwrap() ^= 0x40;
-            std::fs::write(entry.path(), bytes).unwrap();
+    if cache_available {
+        for entry in std::fs::read_dir(&cache).unwrap().filter_map(Result::ok) {
+            if entry.path().extension().is_some_and(|ext| ext == "fsc") {
+                let mut bytes = std::fs::read(entry.path()).unwrap();
+                *bytes.last_mut().unwrap() ^= 0x40;
+                std::fs::write(entry.path(), bytes).unwrap();
+            }
         }
     }
     let recovered = directory.join("recovered.wav");
@@ -288,6 +320,235 @@ fn pitch_formant_and_amplitude_curves_participate_in_renderer_identity() {
         cache_available,
         "{}",
         stats(&amplitude_run)
+    );
+    let _ = std::fs::remove_dir_all(directory);
+}
+
+#[test]
+fn persistent_cache_is_shared_by_full_node_stem_and_exact_range_renders() {
+    let directory = temp_dir("node-stem-sharing");
+    let project = write_project(
+        &directory,
+        "project.json",
+        include_str!("../../../examples/early_cli/multi_part_project.json"),
+    );
+    let cache = directory.join("cache");
+    let full_uncached = directory.join("full-uncached.wav");
+    let full_cached = directory.join("full-cached.wav");
+    check_success(&render(&project, None, &full_uncached));
+    let cold = render(&project, Some(&cache), &full_cached);
+    check_success(&cold);
+    let cache_available = assert_cache_stats(&cold, "hits=0 misses=3", 3);
+
+    let node_cached_path = directory.join("node-cached.wav");
+    let node_run = node_render(&project, "lead", Some(&cache), &node_cached_path, false);
+    check_success(&node_run);
+    assert_eq!(
+        assert_cache_stats(&node_run, "hits=3 misses=0", 3),
+        cache_available,
+        "{}",
+        stats(&node_run)
+    );
+    let node_reference_path = directory.join("node-reference.wav");
+    check_success(&node_render(
+        &project,
+        "lead",
+        None,
+        &node_reference_path,
+        false,
+    ));
+    assert_eq!(
+        std::fs::read(&node_cached_path).unwrap(),
+        std::fs::read(&node_reference_path).unwrap()
+    );
+
+    let request = write_project(
+        &directory,
+        "stems.json",
+        r#"{"stem_request_version":1,"graph_id":"main","stems":[{"id":"lead","node_id":"lead","port_id":"audio"},{"id":"bass","node_id":"bass","port_id":"audio"}]}"#,
+    );
+    let stems_cached = directory.join("stems-cached");
+    let stem_run = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args(["stems", "render"])
+        .arg(&project)
+        .arg("--request")
+        .arg(&request)
+        .arg("--output-dir")
+        .arg(&stems_cached)
+        .arg("--cache-dir")
+        .arg(&cache)
+        .output()
+        .unwrap();
+    check_success(&stem_run);
+    assert_eq!(
+        assert_cache_stats(&stem_run, "hits=3 misses=0", 3),
+        cache_available,
+        "{}",
+        stats(&stem_run)
+    );
+    assert_eq!(
+        std::fs::read(stems_cached.join("lead.wav")).unwrap(),
+        std::fs::read(&node_reference_path).unwrap()
+    );
+    let exact_cached = directory.join("node-exact-cached.wav");
+    let exact_reference = directory.join("node-exact-reference.wav");
+    let exact_run = node_render(&project, "lead", Some(&cache), &exact_cached, true);
+    check_success(&exact_run);
+    assert_eq!(
+        assert_cache_stats(&exact_run, "hits=3 misses=0", 3),
+        cache_available,
+        "{}",
+        stats(&exact_run)
+    );
+    check_success(&node_render(&project, "lead", None, &exact_reference, true));
+    assert_eq!(
+        std::fs::read(&exact_cached).unwrap(),
+        std::fs::read(&exact_reference).unwrap()
+    );
+    let stem_range_cached = directory.join("stem-range-cached");
+    let stem_range = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args(["stems", "render"])
+        .arg(&project)
+        .arg("--request")
+        .arg(&request)
+        .arg("--output-dir")
+        .arg(&stem_range_cached)
+        .arg("--range")
+        .arg("0f:100f")
+        .arg("--cache-dir")
+        .arg(&cache)
+        .output()
+        .unwrap();
+    check_success(&stem_range);
+    assert_eq!(
+        assert_cache_stats(&stem_range, "hits=3 misses=0", 3),
+        cache_available,
+        "{}",
+        stats(&stem_range)
+    );
+    assert_eq!(
+        std::fs::read(stem_range_cached.join("lead.wav")).unwrap(),
+        std::fs::read(&exact_cached).unwrap()
+    );
+
+    let stem_first_cache = directory.join("stem-first-cache");
+    let stem_first_output = directory.join("stem-first-output");
+    let stem_first = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args(["stems", "render"])
+        .arg(&project)
+        .arg("--request")
+        .arg(&request)
+        .arg("--output-dir")
+        .arg(&stem_first_output)
+        .arg("--cache-dir")
+        .arg(&stem_first_cache)
+        .output()
+        .unwrap();
+    check_success(&stem_first);
+    assert_eq!(
+        assert_cache_stats(&stem_first, "hits=0 misses=3", 3),
+        cache_available,
+        "{}",
+        stats(&stem_first)
+    );
+    let full_after_stem = directory.join("full-after-stem.wav");
+    let full_after_stem_run = render(&project, Some(&stem_first_cache), &full_after_stem);
+    check_success(&full_after_stem_run);
+    assert_eq!(
+        assert_cache_stats(&full_after_stem_run, "hits=3 misses=0", 3),
+        cache_available,
+        "{}",
+        stats(&full_after_stem_run)
+    );
+    assert_eq!(
+        std::fs::read(&full_uncached).unwrap(),
+        std::fs::read(&full_after_stem).unwrap()
+    );
+
+    let locked_cache = directory.join("locked-cache");
+    std::fs::create_dir_all(&locked_cache).unwrap();
+    std::fs::write(
+        locked_cache.join(".functone-cache-lock"),
+        b"another process",
+    )
+    .unwrap();
+    let locked_output = directory.join("locked-cache-fallback.wav");
+    let locked_run = render(&project, Some(&locked_cache), &locked_output);
+    check_success(&locked_run);
+    assert!(stats(&locked_run).contains("persistent_sequence_cache disabled"));
+    assert_eq!(
+        std::fs::read(&full_uncached).unwrap(),
+        std::fs::read(&locked_output).unwrap()
+    );
+    let zero_capacity_cache = directory.join("zero-capacity-cache");
+    let zero_capacity_output = directory.join("zero-capacity.wav");
+    let zero_capacity_run = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .arg("render")
+        .arg(&project)
+        .arg("--cache-dir")
+        .arg(&zero_capacity_cache)
+        .args(["--cache-max-bytes", "0", "--json", "-o"])
+        .arg(&zero_capacity_output)
+        .output()
+        .unwrap();
+    check_success(&zero_capacity_run);
+    assert_eq!(
+        assert_cache_stats(&zero_capacity_run, "configured_entry_limit", 3),
+        cache_available,
+        "{}",
+        stats(&zero_capacity_run)
+    );
+    assert_eq!(
+        std::fs::read(&full_uncached).unwrap(),
+        std::fs::read(&zero_capacity_output).unwrap()
+    );
+
+    let info = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args(["cache", "info", "--cache-dir"])
+        .arg(&cache)
+        .args(["--json"])
+        .output()
+        .unwrap();
+    check_success(&info);
+    let info_json = String::from_utf8(info.stdout).unwrap();
+    let expected_entries = if cache_available { 3 } else { 0 };
+    assert!(
+        info_json.contains(&format!("\"entries\":{expected_entries}")),
+        "{info_json}"
+    );
+    assert!(info_json.contains("\"bytes\":"), "{info_json}");
+    let prune = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args(["cache", "prune", "--cache-dir"])
+        .arg(&cache)
+        .args(["--cache-max-bytes", "0"])
+        .output()
+        .unwrap();
+    check_success(&prune);
+    let info_after_prune = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args(["cache", "info", "--cache-dir"])
+        .arg(&cache)
+        .args(["--json"])
+        .output()
+        .unwrap();
+    check_success(&info_after_prune);
+    assert!(String::from_utf8_lossy(&info_after_prune.stdout).contains("\"entries\":0"));
+    let clear = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args(["cache", "clear", "--cache-dir"])
+        .arg(&cache)
+        .output()
+        .unwrap();
+    check_success(&clear);
+    let after_clear = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args(["cache", "info", "--cache-dir"])
+        .arg(&cache)
+        .args(["--json"])
+        .output()
+        .unwrap();
+    check_success(&after_clear);
+    let after_clear_json = String::from_utf8(after_clear.stdout).unwrap();
+    assert!(
+        after_clear_json.contains("\"entries\":0"),
+        "{after_clear_json}"
     );
     let _ = std::fs::remove_dir_all(directory);
 }
