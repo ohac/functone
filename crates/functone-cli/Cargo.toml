@@ -17,6 +17,9 @@ functone-seq = { path = "../functone-seq" }
 functone-analysis = { path = "../functone-analysis", default-features = false, features = ["time-domain", "spectral", "loudness"] }
 sha2.workspace = true
 
+[build-dependencies]
+sha2.workspace = true
+
 [[bin]]
 name = "functone"
 path = "src/main.rs"

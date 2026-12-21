@@ -46,6 +46,7 @@ pub(crate) struct RenderFileRequest<'a> {
     pub(crate) prepared_samples: Option<crate::sequence_render::PreparedSamples>,
     pub(crate) range: Option<crate::sequence_render::FrameRange>,
     pub(crate) preview: bool,
+    pub(crate) cache_dir: Option<std::path::PathBuf>,
 }
 
 #[derive(Clone, Debug)]
@@ -84,6 +85,7 @@ struct RenderSettings {
     prepared_samples: Option<crate::sequence_render::PreparedSamples>,
     range: Option<crate::sequence_render::FrameRange>,
     preview: bool,
+    cache_dir: Option<std::path::PathBuf>,
 }
 
 pub(crate) fn validate_project(
@@ -348,6 +350,7 @@ pub(crate) fn render_file(request: RenderFileRequest<'_>) -> Result<(), String> 
             prepared_samples: request.prepared_samples,
             range: request.range,
             preview: request.preview,
+            cache_dir: request.cache_dir,
         },
     )?;
     drop(_encode_phase);
@@ -413,6 +416,7 @@ pub(crate) fn render_node_output(
                         prepared_samples: Some(prepared_samples),
                         preview_range: None,
                         node_output: Some((node_name.to_owned(), port_name.to_owned())),
+                        cache_dir: None,
                     },
                 )?;
                 (plan, audio, rate, node_kind, operation_id)
@@ -624,6 +628,7 @@ where
                         prepared_samples: Some(prepared_samples),
                         preview_range: None,
                         node_output: None,
+                        cache_dir: None,
                     },
                     selections,
                 )?;
@@ -872,6 +877,7 @@ pub(crate) fn render_bytes(
             prepared_samples: None,
             range: None,
             preview: false,
+            cache_dir: None,
         },
     )
 }
@@ -889,6 +895,7 @@ fn render_bytes_with_prepared(
         prepared_samples,
         range,
         preview,
+        cache_dir,
     } = settings;
     let json_limits = JsonLimits::default();
     if input.len() > json_limits.max_input_bytes {
@@ -908,6 +915,7 @@ fn render_bytes_with_prepared(
             prepared_samples,
             preview_range: if preview { range } else { None },
             node_output: None,
+            cache_dir: cache_dir.clone(),
         },
     ) {
         Ok((audio, rate)) => {
@@ -936,6 +944,12 @@ fn render_bytes_with_prepared(
             .unwrap_or_default();
         format!("cannot read Project `{input_path}`: {error}{sequence_detail}")
     })?;
+    if cache_dir.is_some() {
+        return Err(format!(
+            "--cache-dir currently supports Sequence Renderer Projects only; Graph-only Project was not cached (Sequence subset: {})",
+            sequence_error.unwrap_or_else(|| "unsupported Sequence Project".into())
+        ));
+    }
     let graph_id: GraphId = graph_name
         .parse()
         .map_err(|error| format!("invalid Graph ID `{graph_name}`: {error}"))?;

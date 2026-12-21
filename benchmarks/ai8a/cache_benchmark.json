@@ -1,0 +1,598 @@
+{
+  "binary": "/home/ohashi/work/functone/target/release/functone",
+  "binary_sha256": "fe7f43d528c89bd2f01b3fde579d5d7d6da3312346886b4ab7c224123ebb3f8b",
+  "fixture": {
+    "generation": "AI5c repeated Jazz S3, 3 repeats, 192 seconds",
+    "project_sha256": "4df28b7c3fd455a1da6735398c64b5ea4fcee8724e0950398905838ad7b43023",
+    "source": "examples/early_cli/jazz_demo_32bars_project.json"
+  },
+  "host": {
+    "cpu_model": "AMD Ryzen 9 5900X 12-Core Processor",
+    "machine": "x86_64",
+    "platform": "Linux-6.18.67-x86_64-with-glibc2.44",
+    "release": "6.18.67",
+    "system": "Linux"
+  },
+  "profile": "large",
+  "raw": {
+    "cold": [
+      {
+        "cache_directory_bytes": 221184600,
+        "cache_stats": "persistent_sequence_cache hits=0 misses=6 skips=0 bytes_read=0 bytes_written=221184600 reasons={\"not_found\": 6}",
+        "child_peak_rss_kib": 373776,
+        "exit_status": 0,
+        "label": "cold-0.wav",
+        "report": {
+          "constraints": [],
+          "diagnostics": [],
+          "input": {
+            "project": "/tmp/nix-shell.Iz6Tdm/functone-ai8a-bench-i58sv6p1/jazz-192s.json"
+          },
+          "mode": "full",
+          "output": {
+            "channels": 2,
+            "duration_seconds": 192.0,
+            "encoding": "PCM24",
+            "frames": 9216000,
+            "path": "/tmp/nix-shell.Iz6Tdm/functone-ai8a-bench-i58sv6p1/cold-0.wav.wav",
+            "sample_rate": 48000,
+            "sha256": "488fbaa7fa7369965bef6cbc3afa9f621db6d8bb7aed5eb9441d731f2f743bf9"
+          },
+          "range": {
+            "end_frame": 9216000,
+            "frames": 9216000,
+            "start_frame": 0
+          },
+          "render_report_version": 1,
+          "selection": {
+            "graph": "main",
+            "output": "audio",
+            "resource_profile": "large"
+          },
+          "statistics": null,
+          "status": "success",
+          "timing": {
+            "elapsed_ms": 2864.934,
+            "scope": "CLI render command; includes Project read, Preflight, render, WAV write, SHA-256 and optional statistics; excludes process and Nix launcher startup"
+          }
+        },
+        "stderr": "persistent_sequence_cache hits=0 misses=6 skips=0 bytes_read=0 bytes_written=221184600 reasons={\"not_found\": 6}\n",
+        "system_cpu_seconds": 0.38665299999999997,
+        "user_cpu_seconds": 2.421318,
+        "wall_seconds": 2.868505084,
+        "wav_bytes": 55296044,
+        "wav_channels": 2,
+        "wav_frames": 9216000,
+        "wav_rate": 48000,
+        "wav_sha256": "488fbaa7fa7369965bef6cbc3afa9f621db6d8bb7aed5eb9441d731f2f743bf9"
+      },
+      {
+        "cache_directory_bytes": 221184600,
+        "cache_stats": "persistent_sequence_cache hits=0 misses=6 skips=0 bytes_read=0 bytes_written=221184600 reasons={\"not_found\": 6}",
+        "child_peak_rss_kib": 373552,
+        "exit_status": 0,
+        "label": "cold-1.wav",
+        "report": {
+          "constraints": [],
+          "diagnostics": [],
+          "input": {
+            "project": "/tmp/nix-shell.Iz6Tdm/functone-ai8a-bench-i58sv6p1/jazz-192s.json"
+          },
+          "mode": "full",
+          "output": {
+            "channels": 2,
+            "duration_seconds": 192.0,
+            "encoding": "PCM24",
+            "frames": 9216000,
+            "path": "/tmp/nix-shell.Iz6Tdm/functone-ai8a-bench-i58sv6p1/cold-1.wav.wav",
+            "sample_rate": 48000,
+            "sha256": "488fbaa7fa7369965bef6cbc3afa9f621db6d8bb7aed5eb9441d731f2f743bf9"
+          },
+          "range": {
+            "end_frame": 9216000,
+            "frames": 9216000,
+            "start_frame": 0
+          },
+          "render_report_version": 1,
+          "selection": {
+            "graph": "main",
+            "output": "audio",
+            "resource_profile": "large"
+          },
+          "statistics": null,
+          "status": "success",
+          "timing": {
+            "elapsed_ms": 2283.577,
+            "scope": "CLI render command; includes Project read, Preflight, render, WAV write, SHA-256 and optional statistics; excludes process and Nix launcher startup"
+          }
+        },
+        "stderr": "persistent_sequence_cache hits=0 misses=6 skips=0 bytes_read=0 bytes_written=221184600 reasons={\"not_found\": 6}\n",
+        "system_cpu_seconds": 0.35145899999999997,
+        "user_cpu_seconds": 1.925077,
+        "wall_seconds": 2.287199221,
+        "wav_bytes": 55296044,
+        "wav_channels": 2,
+        "wav_frames": 9216000,
+        "wav_rate": 48000,
+        "wav_sha256": "488fbaa7fa7369965bef6cbc3afa9f621db6d8bb7aed5eb9441d731f2f743bf9"
+      },
+      {
+        "cache_directory_bytes": 221184600,
+        "cache_stats": "persistent_sequence_cache hits=0 misses=6 skips=0 bytes_read=0 bytes_written=221184600 reasons={\"not_found\": 6}",
+        "child_peak_rss_kib": 374252,
+        "exit_status": 0,
+        "label": "cold-2.wav",
+        "report": {
+          "constraints": [],
+          "diagnostics": [],
+          "input": {
+            "project": "/tmp/nix-shell.Iz6Tdm/functone-ai8a-bench-i58sv6p1/jazz-192s.json"
+          },
+          "mode": "full",
+          "output": {
+            "channels": 2,
+            "duration_seconds": 192.0,
+            "encoding": "PCM24",
+            "frames": 9216000,
+            "path": "/tmp/nix-shell.Iz6Tdm/functone-ai8a-bench-i58sv6p1/cold-2.wav.wav",
+            "sample_rate": 48000,
+            "sha256": "488fbaa7fa7369965bef6cbc3afa9f621db6d8bb7aed5eb9441d731f2f743bf9"
+          },
+          "range": {
+            "end_frame": 9216000,
+            "frames": 9216000,
+            "start_frame": 0
+          },
+          "render_report_version": 1,
+          "selection": {
+            "graph": "main",
+            "output": "audio",
+            "resource_profile": "large"
+          },
+          "statistics": null,
+          "status": "success",
+          "timing": {
+            "elapsed_ms": 2274.951,
+            "scope": "CLI render command; includes Project read, Preflight, render, WAV write, SHA-256 and optional statistics; excludes process and Nix launcher startup"
+          }
+        },
+        "stderr": "persistent_sequence_cache hits=0 misses=6 skips=0 bytes_read=0 bytes_written=221184600 reasons={\"not_found\": 6}\n",
+        "system_cpu_seconds": 0.35125999999999996,
+        "user_cpu_seconds": 1.91607,
+        "wall_seconds": 2.27851344,
+        "wav_bytes": 55296044,
+        "wav_channels": 2,
+        "wav_frames": 9216000,
+        "wav_rate": 48000,
+        "wav_sha256": "488fbaa7fa7369965bef6cbc3afa9f621db6d8bb7aed5eb9441d731f2f743bf9"
+      }
+    ],
+    "uncached": [
+      {
+        "cache_directory_bytes": 0,
+        "cache_stats": null,
+        "child_peak_rss_kib": 373868,
+        "exit_status": 0,
+        "label": "uncached-0.wav",
+        "report": {
+          "constraints": [],
+          "diagnostics": [],
+          "input": {
+            "project": "/tmp/nix-shell.Iz6Tdm/functone-ai8a-bench-i58sv6p1/jazz-192s.json"
+          },
+          "mode": "full",
+          "output": {
+            "channels": 2,
+            "duration_seconds": 192.0,
+            "encoding": "PCM24",
+            "frames": 9216000,
+            "path": "/tmp/nix-shell.Iz6Tdm/functone-ai8a-bench-i58sv6p1/uncached-0.wav.wav",
+            "sample_rate": 48000,
+            "sha256": "488fbaa7fa7369965bef6cbc3afa9f621db6d8bb7aed5eb9441d731f2f743bf9"
+          },
+          "range": {
+            "end_frame": 9216000,
+            "frames": 9216000,
+            "start_frame": 0
+          },
+          "render_report_version": 1,
+          "selection": {
+            "graph": "main",
+            "output": "audio",
+            "resource_profile": "large"
+          },
+          "statistics": null,
+          "status": "success",
+          "timing": {
+            "elapsed_ms": 2076.325,
+            "scope": "CLI render command; includes Project read, Preflight, render, WAV write, SHA-256 and optional statistics; excludes process and Nix launcher startup"
+          }
+        },
+        "stderr": "",
+        "system_cpu_seconds": 0.260867,
+        "user_cpu_seconds": 1.80961,
+        "wall_seconds": 2.080063193,
+        "wav_bytes": 55296044,
+        "wav_channels": 2,
+        "wav_frames": 9216000,
+        "wav_rate": 48000,
+        "wav_sha256": "488fbaa7fa7369965bef6cbc3afa9f621db6d8bb7aed5eb9441d731f2f743bf9"
+      },
+      {
+        "cache_directory_bytes": 0,
+        "cache_stats": null,
+        "child_peak_rss_kib": 373656,
+        "exit_status": 0,
+        "label": "uncached-1.wav",
+        "report": {
+          "constraints": [],
+          "diagnostics": [],
+          "input": {
+            "project": "/tmp/nix-shell.Iz6Tdm/functone-ai8a-bench-i58sv6p1/jazz-192s.json"
+          },
+          "mode": "full",
+          "output": {
+            "channels": 2,
+            "duration_seconds": 192.0,
+            "encoding": "PCM24",
+            "frames": 9216000,
+            "path": "/tmp/nix-shell.Iz6Tdm/functone-ai8a-bench-i58sv6p1/uncached-1.wav.wav",
+            "sample_rate": 48000,
+            "sha256": "488fbaa7fa7369965bef6cbc3afa9f621db6d8bb7aed5eb9441d731f2f743bf9"
+          },
+          "range": {
+            "end_frame": 9216000,
+            "frames": 9216000,
+            "start_frame": 0
+          },
+          "render_report_version": 1,
+          "selection": {
+            "graph": "main",
+            "output": "audio",
+            "resource_profile": "large"
+          },
+          "statistics": null,
+          "status": "success",
+          "timing": {
+            "elapsed_ms": 2155.309,
+            "scope": "CLI render command; includes Project read, Preflight, render, WAV write, SHA-256 and optional statistics; excludes process and Nix launcher startup"
+          }
+        },
+        "stderr": "",
+        "system_cpu_seconds": 0.310698,
+        "user_cpu_seconds": 1.8320349999999999,
+        "wall_seconds": 2.160240501,
+        "wav_bytes": 55296044,
+        "wav_channels": 2,
+        "wav_frames": 9216000,
+        "wav_rate": 48000,
+        "wav_sha256": "488fbaa7fa7369965bef6cbc3afa9f621db6d8bb7aed5eb9441d731f2f743bf9"
+      },
+      {
+        "cache_directory_bytes": 0,
+        "cache_stats": null,
+        "child_peak_rss_kib": 373540,
+        "exit_status": 0,
+        "label": "uncached-2.wav",
+        "report": {
+          "constraints": [],
+          "diagnostics": [],
+          "input": {
+            "project": "/tmp/nix-shell.Iz6Tdm/functone-ai8a-bench-i58sv6p1/jazz-192s.json"
+          },
+          "mode": "full",
+          "output": {
+            "channels": 2,
+            "duration_seconds": 192.0,
+            "encoding": "PCM24",
+            "frames": 9216000,
+            "path": "/tmp/nix-shell.Iz6Tdm/functone-ai8a-bench-i58sv6p1/uncached-2.wav.wav",
+            "sample_rate": 48000,
+            "sha256": "488fbaa7fa7369965bef6cbc3afa9f621db6d8bb7aed5eb9441d731f2f743bf9"
+          },
+          "range": {
+            "end_frame": 9216000,
+            "frames": 9216000,
+            "start_frame": 0
+          },
+          "render_report_version": 1,
+          "selection": {
+            "graph": "main",
+            "output": "audio",
+            "resource_profile": "large"
+          },
+          "statistics": null,
+          "status": "success",
+          "timing": {
+            "elapsed_ms": 2045.527,
+            "scope": "CLI render command; includes Project read, Preflight, render, WAV write, SHA-256 and optional statistics; excludes process and Nix launcher startup"
+          }
+        },
+        "stderr": "",
+        "system_cpu_seconds": 0.261742,
+        "user_cpu_seconds": 1.776997,
+        "wall_seconds": 2.04912153,
+        "wav_bytes": 55296044,
+        "wav_channels": 2,
+        "wav_frames": 9216000,
+        "wav_rate": 48000,
+        "wav_sha256": "488fbaa7fa7369965bef6cbc3afa9f621db6d8bb7aed5eb9441d731f2f743bf9"
+      }
+    ],
+    "warm": [
+      {
+        "cache_directory_bytes": 221184600,
+        "cache_stats": "persistent_sequence_cache hits=6 misses=0 skips=0 bytes_read=221184600 bytes_written=0 reasons={}",
+        "child_peak_rss_kib": 366984,
+        "exit_status": 0,
+        "label": "warm-0.wav",
+        "report": {
+          "constraints": [],
+          "diagnostics": [],
+          "input": {
+            "project": "/tmp/nix-shell.Iz6Tdm/functone-ai8a-bench-i58sv6p1/jazz-192s.json"
+          },
+          "mode": "full",
+          "output": {
+            "channels": 2,
+            "duration_seconds": 192.0,
+            "encoding": "PCM24",
+            "frames": 9216000,
+            "path": "/tmp/nix-shell.Iz6Tdm/functone-ai8a-bench-i58sv6p1/warm-0.wav.wav",
+            "sample_rate": 48000,
+            "sha256": "488fbaa7fa7369965bef6cbc3afa9f621db6d8bb7aed5eb9441d731f2f743bf9"
+          },
+          "range": {
+            "end_frame": 9216000,
+            "frames": 9216000,
+            "start_frame": 0
+          },
+          "render_report_version": 1,
+          "selection": {
+            "graph": "main",
+            "output": "audio",
+            "resource_profile": "large"
+          },
+          "statistics": null,
+          "status": "success",
+          "timing": {
+            "elapsed_ms": 1407.118,
+            "scope": "CLI render command; includes Project read, Preflight, render, WAV write, SHA-256 and optional statistics; excludes process and Nix launcher startup"
+          }
+        },
+        "stderr": "persistent_sequence_cache hits=6 misses=0 skips=0 bytes_read=221184600 bytes_written=0 reasons={}\n",
+        "system_cpu_seconds": 0.292622,
+        "user_cpu_seconds": 1.106642,
+        "wall_seconds": 1.41036328,
+        "wav_bytes": 55296044,
+        "wav_channels": 2,
+        "wav_frames": 9216000,
+        "wav_rate": 48000,
+        "wav_sha256": "488fbaa7fa7369965bef6cbc3afa9f621db6d8bb7aed5eb9441d731f2f743bf9"
+      },
+      {
+        "cache_directory_bytes": 221184600,
+        "cache_stats": "persistent_sequence_cache hits=6 misses=0 skips=0 bytes_read=221184600 bytes_written=0 reasons={}",
+        "child_peak_rss_kib": 367120,
+        "exit_status": 0,
+        "label": "warm-1.wav",
+        "report": {
+          "constraints": [],
+          "diagnostics": [],
+          "input": {
+            "project": "/tmp/nix-shell.Iz6Tdm/functone-ai8a-bench-i58sv6p1/jazz-192s.json"
+          },
+          "mode": "full",
+          "output": {
+            "channels": 2,
+            "duration_seconds": 192.0,
+            "encoding": "PCM24",
+            "frames": 9216000,
+            "path": "/tmp/nix-shell.Iz6Tdm/functone-ai8a-bench-i58sv6p1/warm-1.wav.wav",
+            "sample_rate": 48000,
+            "sha256": "488fbaa7fa7369965bef6cbc3afa9f621db6d8bb7aed5eb9441d731f2f743bf9"
+          },
+          "range": {
+            "end_frame": 9216000,
+            "frames": 9216000,
+            "start_frame": 0
+          },
+          "render_report_version": 1,
+          "selection": {
+            "graph": "main",
+            "output": "audio",
+            "resource_profile": "large"
+          },
+          "statistics": null,
+          "status": "success",
+          "timing": {
+            "elapsed_ms": 1422.954,
+            "scope": "CLI render command; includes Project read, Preflight, render, WAV write, SHA-256 and optional statistics; excludes process and Nix launcher startup"
+          }
+        },
+        "stderr": "persistent_sequence_cache hits=6 misses=0 skips=0 bytes_read=221184600 bytes_written=0 reasons={}\n",
+        "system_cpu_seconds": 0.312278,
+        "user_cpu_seconds": 1.1068769999999999,
+        "wall_seconds": 1.426427138,
+        "wav_bytes": 55296044,
+        "wav_channels": 2,
+        "wav_frames": 9216000,
+        "wav_rate": 48000,
+        "wav_sha256": "488fbaa7fa7369965bef6cbc3afa9f621db6d8bb7aed5eb9441d731f2f743bf9"
+      },
+      {
+        "cache_directory_bytes": 221184600,
+        "cache_stats": "persistent_sequence_cache hits=6 misses=0 skips=0 bytes_read=221184600 bytes_written=0 reasons={}",
+        "child_peak_rss_kib": 367192,
+        "exit_status": 0,
+        "label": "warm-2.wav",
+        "report": {
+          "constraints": [],
+          "diagnostics": [],
+          "input": {
+            "project": "/tmp/nix-shell.Iz6Tdm/functone-ai8a-bench-i58sv6p1/jazz-192s.json"
+          },
+          "mode": "full",
+          "output": {
+            "channels": 2,
+            "duration_seconds": 192.0,
+            "encoding": "PCM24",
+            "frames": 9216000,
+            "path": "/tmp/nix-shell.Iz6Tdm/functone-ai8a-bench-i58sv6p1/warm-2.wav.wav",
+            "sample_rate": 48000,
+            "sha256": "488fbaa7fa7369965bef6cbc3afa9f621db6d8bb7aed5eb9441d731f2f743bf9"
+          },
+          "range": {
+            "end_frame": 9216000,
+            "frames": 9216000,
+            "start_frame": 0
+          },
+          "render_report_version": 1,
+          "selection": {
+            "graph": "main",
+            "output": "audio",
+            "resource_profile": "large"
+          },
+          "statistics": null,
+          "status": "success",
+          "timing": {
+            "elapsed_ms": 1400.577,
+            "scope": "CLI render command; includes Project read, Preflight, render, WAV write, SHA-256 and optional statistics; excludes process and Nix launcher startup"
+          }
+        },
+        "stderr": "persistent_sequence_cache hits=6 misses=0 skips=0 bytes_read=221184600 bytes_written=0 reasons={}\n",
+        "system_cpu_seconds": 0.281641,
+        "user_cpu_seconds": 1.114982,
+        "wall_seconds": 1.403781866,
+        "wav_bytes": 55296044,
+        "wav_channels": 2,
+        "wav_frames": 9216000,
+        "wav_rate": 48000,
+        "wav_sha256": "488fbaa7fa7369965bef6cbc3afa9f621db6d8bb7aed5eb9441d731f2f743bf9"
+      }
+    ]
+  },
+  "runs_per_condition": 3,
+  "rustc": "rustc 1.85.1 (4eb161250 2025-03-15)",
+  "schema_version": 1,
+  "summary": {
+    "cold": {
+      "cache_directory_bytes": [
+        221184600,
+        221184600,
+        221184600
+      ],
+      "cache_stats": [
+        "persistent_sequence_cache hits=0 misses=6 skips=0 bytes_read=0 bytes_written=221184600 reasons={\"not_found\": 6}",
+        "persistent_sequence_cache hits=0 misses=6 skips=0 bytes_read=0 bytes_written=221184600 reasons={\"not_found\": 6}",
+        "persistent_sequence_cache hits=0 misses=6 skips=0 bytes_read=0 bytes_written=221184600 reasons={\"not_found\": 6}"
+      ],
+      "child_peak_rss_kib": {
+        "max": 374252,
+        "median": 373776,
+        "min": 373552
+      },
+      "runs": 3,
+      "system_cpu_seconds": {
+        "max": 0.38665299999999997,
+        "median": 0.35145899999999997,
+        "min": 0.35125999999999996
+      },
+      "user_cpu_seconds": {
+        "max": 2.421318,
+        "median": 1.925077,
+        "min": 1.91607
+      },
+      "wall_seconds": {
+        "max": 2.868505084,
+        "median": 2.287199221,
+        "min": 2.27851344
+      },
+      "wav_bytes": [
+        55296044
+      ],
+      "wav_sha256": [
+        "488fbaa7fa7369965bef6cbc3afa9f621db6d8bb7aed5eb9441d731f2f743bf9"
+      ]
+    },
+    "uncached": {
+      "cache_directory_bytes": [
+        0,
+        0,
+        0
+      ],
+      "cache_stats": [
+        null,
+        null,
+        null
+      ],
+      "child_peak_rss_kib": {
+        "max": 373868,
+        "median": 373656,
+        "min": 373540
+      },
+      "runs": 3,
+      "system_cpu_seconds": {
+        "max": 0.310698,
+        "median": 0.261742,
+        "min": 0.260867
+      },
+      "user_cpu_seconds": {
+        "max": 1.8320349999999999,
+        "median": 1.80961,
+        "min": 1.776997
+      },
+      "wall_seconds": {
+        "max": 2.160240501,
+        "median": 2.080063193,
+        "min": 2.04912153
+      },
+      "wav_bytes": [
+        55296044
+      ],
+      "wav_sha256": [
+        "488fbaa7fa7369965bef6cbc3afa9f621db6d8bb7aed5eb9441d731f2f743bf9"
+      ]
+    },
+    "warm": {
+      "cache_directory_bytes": [
+        221184600,
+        221184600,
+        221184600
+      ],
+      "cache_stats": [
+        "persistent_sequence_cache hits=6 misses=0 skips=0 bytes_read=221184600 bytes_written=0 reasons={}",
+        "persistent_sequence_cache hits=6 misses=0 skips=0 bytes_read=221184600 bytes_written=0 reasons={}",
+        "persistent_sequence_cache hits=6 misses=0 skips=0 bytes_read=221184600 bytes_written=0 reasons={}"
+      ],
+      "child_peak_rss_kib": {
+        "max": 367192,
+        "median": 367120,
+        "min": 366984
+      },
+      "runs": 3,
+      "system_cpu_seconds": {
+        "max": 0.312278,
+        "median": 0.292622,
+        "min": 0.281641
+      },
+      "user_cpu_seconds": {
+        "max": 1.114982,
+        "median": 1.1068769999999999,
+        "min": 1.106642
+      },
+      "wall_seconds": {
+        "max": 1.426427138,
+        "median": 1.41036328,
+        "min": 1.403781866
+      },
+      "wav_bytes": [
+        55296044
+      ],
+      "wav_sha256": [
+        "488fbaa7fa7369965bef6cbc3afa9f621db6d8bb7aed5eb9441d731f2f743bf9"
+      ]
+    }
+  },
+  "version": "functone 0.1.0"
+}

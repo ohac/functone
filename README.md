@@ -144,6 +144,14 @@ boundaries and verification summary.
 
 ## Development (M5.1 policy)
 
+Native full Sequence Renderer Projects can opt into the bounded persistent
+Q4.28 cache with `functone render song.json --cache-dir .functone-cache`.
+Validation and Resource Preflight still run; stderr reports persistent cache
+hits, misses, skips and bytes separately from Runtime memory-cache statistics.
+Preview and Node Output paths do not use this cache. See the
+[AI8a record](docs/AI8A_COMPLETION.md) for key identity, storage limits and
+reproduction instructions.
+
 The workspace uses Rust 1.85.1 (edition 2024). On NixOS, enter the pinned
 development environment with `nix develop`; it provides Rust, Cargo, rustfmt,
 Clippy, the `wasm32-unknown-unknown` target, Git and Git LFS. Outside Nix,

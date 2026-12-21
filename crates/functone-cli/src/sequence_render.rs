@@ -37,6 +37,7 @@ use functone_seq::{
     Rational, TempoChange as RuntimeTempoChange, TempoMap, Tuning,
     midi::{MidiNote, MidiSong, MidiTrack},
 };
+use sha2::{Digest, Sha256};
 
 const GM_SOURCE_CACHE_MAX_ENTRIES: usize = 256;
 const GM_SOURCE_CACHE_MAX_PAYLOAD_BYTES: u64 = 16 * 1024 * 1024;
@@ -336,6 +337,7 @@ pub(crate) struct SequenceRenderOptions {
     pub(crate) prepared_samples: Option<PreparedSamples>,
     pub(crate) preview_range: Option<FrameRange>,
     pub(crate) node_output: Option<(String, String)>,
+    pub(crate) cache_dir: Option<std::path::PathBuf>,
 }
 
 impl FrameRange {
@@ -406,13 +408,13 @@ pub(crate) struct PreparedSamples {
     sample_rate: SampleRate,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 enum PlannedPitch {
     FrequencyHz(f64),
     GmPercussion(u8),
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 struct ProjectScheduledNote {
     start_frame: FramePosition,
     note_end_frame: FramePosition,
@@ -426,7 +428,7 @@ struct ProjectScheduledNote {
     amplitude_curve: Option<Vec<PlannedAmplitudeCurvePoint>>,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 struct PlannedPitchCurvePoint {
     at_gate_fraction: Rational,
     frame_offset: u64,
@@ -434,14 +436,14 @@ struct PlannedPitchCurvePoint {
     interpolation: ControlInterpolation,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 struct PlannedFormantCurvePoint {
     at_gate_fraction: Rational,
     frame_offset: u64,
     formants: Vec<functone_project::model::FormantSynthFormant>,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 struct PlannedAmplitudeCurvePoint {
     at_gate_fraction: Rational,
     frame_offset: u64,
@@ -1417,6 +1419,7 @@ fn render_project_outputs(
         prepared_samples,
         preview_range,
         node_output,
+        cache_dir,
     } = options;
     let _phase = crate::profile::scope("project_reader_parse_and_model");
     let project = read_early_sequence_composition_project(
@@ -1460,6 +1463,22 @@ fn render_project_outputs(
     let mut total_project_notes = 0_usize;
     let mut total_harmonic_work = 0_u64;
     let mut gm_source_cache = GmSourceCache::new();
+    let mut persistent_cache = if preview_range.is_none() && node_output.is_none() {
+        cache_dir.as_deref().map(|directory| {
+            crate::persistent_sequence_cache::PersistentSequenceCache::open(directory)
+        })
+    } else {
+        None
+    };
+    let host_identity = native_host_identity();
+    let persistent_cache_open_error = persistent_cache
+        .as_ref()
+        .and_then(|cache| cache.as_ref().err())
+        .cloned();
+    let mut persistent_cache = persistent_cache.take().and_then(Result::ok);
+    if let Some(error) = persistent_cache_open_error {
+        eprintln!("persistent_sequence_cache disabled: {error}");
+    }
     for (renderer_id, renderer) in &project.renderers {
         let authored = project.sequences.get(&renderer.sequence).ok_or_else(|| {
             format!(
@@ -1596,6 +1615,46 @@ fn render_project_outputs(
                     "Resource limit exceeded: cumulative_voice_graph_node_frames requires {total_voice_frames} (limit {})",
                     limits.cumulative_voice_graph_node_frames
                 ));
+            }
+        }
+        if part_end > limits.output_frames {
+            return Err(format!(
+                "Resource limit exceeded: output_frames requires {part_end} frames (limit {}) for Sequence `{}`",
+                limits.output_frames, renderer.sequence
+            ));
+        }
+        let persistent_key = if let Some(cache) = &mut persistent_cache {
+            if voice_graph.nodes.values().any(|node| {
+                matches!(node, NodeDefinition::Primitive(primitive) if primitive.operation.as_str() == "sampler")
+            }) {
+                cache.skip("external_or_sample_voice_dependency");
+                None
+            } else if let Some(host_identity) = host_identity.as_deref() {
+                Some(sequence_renderer_cache_key(
+                    SequenceRendererCacheKeyInput {
+                        renderer,
+                        plans: &plans,
+                        voice_graph,
+                        tempo: &tempo,
+                        tuning: &tuning,
+                        rate,
+                        logical_frames,
+                        output_frames: part_end,
+                        host_identity,
+                    },
+                ))
+            } else {
+                cache.skip("host_runtime_identity_unavailable");
+                None
+            }
+        } else {
+            None
+        };
+        if let (Some(cache), Some(key)) = (&mut persistent_cache, persistent_key) {
+            if let Some(audio) = cache.load(key, rate, renderer.output_channels as usize, part_end)
+            {
+                rendered_parts.insert(renderer_id.clone(), std::sync::Arc::new(audio));
+                continue;
             }
         }
         let mut positioned = Vec::with_capacity(plans.len());
@@ -1769,12 +1828,6 @@ fn render_project_outputs(
             .iter()
             .map(|audio| (audio.start, audio.buffer()))
             .collect::<Vec<_>>();
-        if part_end > limits.output_frames {
-            return Err(format!(
-                "Resource limit exceeded: output_frames requires {part_end} frames (limit {}) for Sequence `{}`",
-                limits.output_frames, renderer.sequence
-            ));
-        }
         let (mix_start, mix_frames) =
             preview_range.map_or((0, part_end), |range| (range.start, range.frame_count()));
         let _phase = crate::profile::scope_units(
@@ -1807,7 +1860,21 @@ fn render_project_outputs(
                 renderer.sequence
             ));
         }
+        if let (Some(cache), Some(key)) = (&mut persistent_cache, persistent_key) {
+            cache.store(key, rate, &padded);
+        }
         rendered_parts.insert(renderer_id.clone(), std::sync::Arc::new(padded));
+    }
+    if let Some(cache) = persistent_cache {
+        eprintln!(
+            "persistent_sequence_cache hits={} misses={} skips={} bytes_read={} bytes_written={} reasons={:?}",
+            cache.stats.hits,
+            cache.stats.misses,
+            cache.stats.skips,
+            cache.stats.bytes_read,
+            cache.stats.bytes_written,
+            cache.stats.miss_reasons,
+        );
     }
     gm_source_cache.report_profile();
     let _phase = crate::profile::scope("composition_graph_lowering");
@@ -5454,6 +5521,122 @@ fn plan_project_sequence(
             })
         })
         .collect()
+}
+
+/// Hash only the resolved material that determines one Sequence Renderer
+/// output. The identity is deliberately versioned separately from the on-disk
+/// format so changes to renderer semantics can invalidate old cache entries.
+struct SequenceRendererCacheKeyInput<'a> {
+    renderer: &'a functone_project::reader::EarlySequenceCompositionRenderer,
+    plans: &'a [ProjectScheduledNote],
+    voice_graph: &'a GraphDefinition,
+    tempo: &'a TempoMap,
+    tuning: &'a Tuning,
+    rate: SampleRate,
+    logical_frames: u64,
+    output_frames: u64,
+    host_identity: &'a str,
+}
+
+fn sequence_renderer_cache_key(input: SequenceRendererCacheKeyInput<'_>) -> AudioHash {
+    const IMPLEMENTATION_ID: &str = env!("FUNCTONE_RENDER_IMPLEMENTATION_ID");
+    let SequenceRendererCacheKeyInput {
+        renderer,
+        plans,
+        voice_graph,
+        tempo,
+        tuning,
+        rate,
+        logical_frames,
+        output_frames,
+        host_identity,
+    } = input;
+    let dependencies = format!(
+        "renderer={renderer:?}\nplans={plans:?}\nvoice_graph={voice_graph:?}\ntempo={tempo:?}\ntuning={tuning:?}\nrate={rate:?}\nlogical_frames={logical_frames}\noutput_frames={output_frames}"
+    );
+    let mut hash = Sha256::new();
+    hash.update(b"functone/persistent-sequence-renderer-key\0");
+    hash.update((IMPLEMENTATION_ID.len() as u64).to_le_bytes());
+    hash.update(IMPLEMENTATION_ID.as_bytes());
+    hash.update((env!("CARGO_PKG_VERSION").len() as u64).to_le_bytes());
+    hash.update(env!("CARGO_PKG_VERSION").as_bytes());
+    hash.update(std::env::consts::OS.as_bytes());
+    hash.update([0]);
+    hash.update(std::env::consts::ARCH.as_bytes());
+    hash.update([0]);
+    hash.update(env!("FUNCTONE_BUILD_TARGET_ENV").as_bytes());
+    hash.update([0]);
+    hash.update(env!("FUNCTONE_BUILD_TARGET_FEATURES").as_bytes());
+    hash.update([0]);
+    hash.update(env!("FUNCTONE_BUILD_PROFILE").as_bytes());
+    hash.update([0]);
+    hash.update(env!("FUNCTONE_BUILD_OPT_LEVEL").as_bytes());
+    hash.update([0]);
+    hash.update(env!("FUNCTONE_BUILD_DEBUG").as_bytes());
+    hash.update([0]);
+    hash.update(env!("FUNCTONE_BUILD_RUSTFLAGS").as_bytes());
+    hash.update([0]);
+    hash.update(env!("FUNCTONE_BUILD_FEATURE_SET").as_bytes());
+    hash.update([0]);
+    hash.update(env!("FUNCTONE_BUILD_RUSTC_VERSION").as_bytes());
+    hash.update([0]);
+    hash.update(host_identity.as_bytes());
+    hash.update([0]);
+    // Compile-time target features that can change floating-point DSP results.
+    for (name, enabled) in [
+        ("sse2", cfg!(target_feature = "sse2")),
+        ("avx", cfg!(target_feature = "avx")),
+        ("avx2", cfg!(target_feature = "avx2")),
+        ("fma", cfg!(target_feature = "fma")),
+        ("neon", cfg!(target_feature = "neon")),
+    ] {
+        hash.update(name.as_bytes());
+        hash.update([u8::from(enabled)]);
+    }
+    hash.update((dependencies.len() as u64).to_le_bytes());
+    hash.update(dependencies.as_bytes());
+    hash.finalize().into()
+}
+
+/// Persistent reuse is fail-closed outside environments for which a stable
+/// native identity is available. Linux CPU, kernel, and distribution data are
+/// combined so Pure floating-point output is not shared across unlike hosts.
+fn native_host_identity() -> Option<String> {
+    if !cfg!(target_os = "linux") {
+        return None;
+    }
+    let cpuinfo = std::fs::read_to_string("/proc/cpuinfo").ok()?;
+    let os_release = std::fs::read_to_string("/etc/os-release").ok()?;
+    let kernel = std::fs::read_to_string("/proc/version").ok()?;
+    let mut identity_fields = std::collections::BTreeSet::new();
+    for line in cpuinfo.lines() {
+        if [
+            "vendor_id",
+            "model name",
+            "cpu family",
+            "model",
+            "stepping",
+            "flags",
+            "Features",
+        ]
+        .iter()
+        .any(|field| line.starts_with(field))
+        {
+            identity_fields.insert(line.trim().to_owned());
+        }
+    }
+    if !identity_fields
+        .iter()
+        .any(|field| field.starts_with("model name"))
+    {
+        return None;
+    }
+    Some(format!(
+        "{}\n{}\n{}",
+        identity_fields.into_iter().collect::<Vec<_>>().join("\n"),
+        os_release,
+        kernel
+    ))
 }
 
 fn plan_amplitude_curve(

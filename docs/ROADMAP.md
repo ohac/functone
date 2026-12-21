@@ -959,9 +959,10 @@ Defer other feature proposals until acceptance work shows repeated user need:
   and Voice Envelope controls cover bounded workflows. Reconsider specific
   additions only from repeated navigation or expression findings; no GUI or
   new DSP is implied.
-- **Freeze and persistent render cache:** reopen only after repeated
-  cross-process recomputation and a stable invalidation/identity requirement
-  are demonstrated. AI5d Persistent Render Cache remains Deferred.
+- **Freeze and broader persistent rendering:** AI8a now provides an explicit,
+  bounded cache for eligible Sequence Renderer outputs. Persistent caching for
+  all DAG Nodes, Final Outputs, Freeze and broader incremental invalidation
+  remain separate candidates. AI5d remains Deferred as an overall milestone.
 - **M5.1 / H.3 / allocation verification:** these remain incomplete or
   deferred and are not prerequisites for this Early CLI scope. Resume only
   against a separately approved serialization or allocation objective.
@@ -1008,6 +1009,30 @@ distribution. AI6a's aggregate conclusion and limitations are recorded in
 [`AI6A_COMPLETION.md`](AI6A_COMPLETION.md).
 The preparation baseline and public/private trial-material boundary are
 recorded in [`AI6A1_COMPLETION.md`](AI6A1_COMPLETION.md).
+
+## AI8 — Incremental Rendering & Long-form Production
+
+| Milestone | Scope | Status |
+|---|---|---|
+| AI8a | Explicit, bounded persistent cache for complete Sequence Renderer outputs | Complete |
+| AI8b | Incremental Rendering Optimization | Not started |
+| AI8c | Long-form Rendering and Memory Efficiency | Not started |
+| AI8d | Integration Review | Not started |
+| AI8 overall | Incremental Rendering & Long-form Production | In progress |
+
+AI8a adds an opt-in Native CLI cache for eligible Sequence Renderer
+`PositionedAudio` outputs. It stores planar Q4.28 values in a versioned,
+checksummed binary format and keys each renderer from its expanded, resolved
+musical plan, Voice Graph and arguments, tempo/tuning, extent, Sample Rate,
+source/build fingerprint and available Linux host identity. The complete
+Project still undergoes its existing Validation and Resource Preflight before
+any lookup. Cache identity is renderer-local, so unrelated Composition Graph
+edits do not invalidate those entries. Preview, Node Output rendering, and
+Voice Graphs with external/sample sources safely skip persistence. AI8a's
+scope, measurements and limits are recorded in
+[`AI8A_COMPLETION.md`](AI8A_COMPLETION.md). This does not complete AI5d as a
+whole or implement persistent caching for arbitrary DAG Nodes, final outputs,
+or analysis. AI5d remains Deferred; M5.1 and H.3 remain incomplete/deferred.
 
 AI0 found the current CLI already supports the core project loop: `init`,
 `validate`, `render`, `info --stats --json`, catalog/preset discovery, and

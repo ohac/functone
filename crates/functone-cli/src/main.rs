@@ -25,6 +25,7 @@ mod init;
 mod operation_descriptors;
 mod operations;
 mod output;
+mod persistent_sequence_cache;
 mod preset_catalog;
 mod preset_preview;
 mod profile;
@@ -123,6 +124,7 @@ type ParsedProjectOptions = (
     bool,
     Option<String>,
     Option<String>,
+    Option<PathBuf>,
 );
 
 fn limits_for_profile(profile: ResourceProfile) -> ResourceLimits {
@@ -742,15 +744,34 @@ fn project_render_command(args: &[String], alias: bool) -> Result<(), String> {
     if rest.iter().any(|arg| arg == "--json") {
         return project_render_json_command(rest);
     }
-    let (input, graph, output_id, wav, limits, format, stats, _, range_spec, preview, node, port) =
-        parse_project_options(rest)?;
+    let (
+        input,
+        graph,
+        output_id,
+        wav,
+        limits,
+        format,
+        stats,
+        _,
+        range_spec,
+        preview,
+        node,
+        port,
+        cache_dir,
+    ) = parse_project_options(rest)?;
     if node.is_some() || port.is_some() {
+        if cache_dir.is_some() {
+            return Err("--cache-dir is supported for full Sequence Renderer Project renders, not Node Output renders".into());
+        }
         return project_node_render_human(
             input, graph, output_id, wav, limits, format, stats, range_spec, preview, node, port,
         );
     }
     if preview && range_spec.is_none() {
         return Err("--preview requires --range START:END".into());
+    }
+    if preview && cache_dir.is_some() {
+        return Err("--cache-dir is not supported with Preview Range".into());
     }
     let wav = wav.unwrap_or_else(|| input.with_extension("wav"));
     reject_same_file(&input, &wav)?;
@@ -803,6 +824,7 @@ fn project_render_command(args: &[String], alias: bool) -> Result<(), String> {
         prepared_samples,
         range,
         preview,
+        cache_dir,
     })?;
     if let Some(range) = range {
         if preview {
@@ -1203,6 +1225,7 @@ fn project_render_json_command(rest: &[String]) -> Result<(), String> {
         preview,
         node,
         port,
+        cache_dir,
     ) = match parse_project_options(rest) {
         Ok(options) => options,
         Err(error) => {
@@ -1223,6 +1246,9 @@ fn project_render_json_command(rest: &[String]) -> Result<(), String> {
         }
     };
     if node.is_some() || port.is_some() {
+        if cache_dir.is_some() {
+            return Err("--cache-dir is supported for full Sequence Renderer Project renders, not Node Output renders".into());
+        }
         return project_node_render_json(
             input, graph, output_id, wav, limits, format, stats, range_spec, preview, node, port,
             started,
@@ -1245,6 +1271,9 @@ fn project_render_json_command(rest: &[String]) -> Result<(), String> {
     };
     if preview && range_spec.is_none() {
         return fail("--preview requires --range START:END", None);
+    }
+    if preview && cache_dir.is_some() {
+        return fail("--cache-dir is not supported with Preview Range", None);
     }
     let wav = wav.unwrap_or_else(|| input.with_extension("wav"));
     if let Err(error) = reject_same_file(&input, &wav) {
@@ -1324,6 +1353,7 @@ fn project_render_json_command(rest: &[String]) -> Result<(), String> {
         prepared_samples,
         range,
         preview,
+        cache_dir,
     }) {
         return fail(&error, Some(&bytes));
     }
@@ -1574,6 +1604,7 @@ fn parse_project_options(rest: &[String]) -> Result<ParsedProjectOptions, String
     let mut output_id = None;
     let mut node_id = None;
     let mut port_id = None;
+    let mut cache_dir = None;
     let mut wav = None;
     let mut format = PcmFormat::Pcm24;
     let mut stats = false;
@@ -1587,7 +1618,7 @@ fn parse_project_options(rest: &[String]) -> Result<ParsedProjectOptions, String
     while i < rest.len() {
         match rest[i].as_str() {
             "--graph" | "--output" | "--node" | "--port" | "-o" | "--output-file" | "--format"
-            | "--range" => {
+            | "--range" | "--cache-dir" => {
                 let key = rest[i].as_str();
                 let value = rest
                     .get(i + 1)
@@ -1601,6 +1632,11 @@ fn parse_project_options(rest: &[String]) -> Result<ParsedProjectOptions, String
                     "--range" => {
                         if range.replace(value.clone()).is_some() {
                             return Err("--range may only be specified once".into());
+                        }
+                    }
+                    "--cache-dir" => {
+                        if cache_dir.replace(PathBuf::from(value)).is_some() {
+                            return Err("--cache-dir may only be specified once".into());
                         }
                     }
                     "-o" | "--output-file" => wav = Some(PathBuf::from(value)),
@@ -1692,6 +1728,7 @@ fn parse_project_options(rest: &[String]) -> Result<ParsedProjectOptions, String
         preview,
         node_id,
         port_id,
+        cache_dir,
     ))
 }
 
@@ -2400,7 +2437,7 @@ fn print_help(command: &str) {
             "Project commands\nUsage: functone project <render|info|validate|inspect|references|timeline|edit|import-midi|export-midi> [FILE] [OPTIONS]\nDefaults: FILE=./functone.json, Graph=main, Output=audio. `info` reports counts and optional render preflight; `inspect` reads authored definitions without Preflight; `timeline` expands bounded Note occurrences without DSP and reports effective `attack_frames`, `release_frames`, resolved `pitch_curve`, `formant_curve`, and `amplitude_curve` points including their interpolation; `edit` applies versioned semantic Edit Requests to a new output Project, including `set_note_attack_frames` and `set_note_release_frames`; `import-midi` converts SMF Format 0/1 into a validated Project v1 (optional `--pitch-bend` imports a fixed ±2-semitone range on GM Program 39; optional `--expression` imports CC7/CC11 as Step Amplitude Curves); `export-midi` writes a Format 1 SMF without rendering audio.\nExamples: functone project info --json; functone project inspect song.json --sequence melody --json; functone project references song.json --sequence melody --json; functone project timeline song.json --range 8s:12s --json; functone project edit song.json --edits changes.json --dry-run --json; functone project import-midi song.mid --gm --sustain --pitch-bend --expression -o song.json; functone project export-midi song.json -o song.mid"
         }
         "project render" => {
-            "Render a selected Project Graph Output or top-level Audio Node Output to WAV.\nUsage: functone project render [FILE] [--graph ID] [--output ID | --node ID --port ID] [-o WAV] [--format pcm16|pcm24] [--stats] [--json] [--range START:END] [--preview] [--profile standard|large|native_authoring] [--limit KEY=VALUE]...\nDefaults: FILE=./functone.json, Graph=main, Output=audio, WAV=FILE with .wav extension (functone.wav when FILE is omitted), format=pcm24, Resource Profile=standard. Node Output requires --graph, both --node and --port, an explicit -o WAV path, and supports Audio Port `audio` only; it preserves the DAG's required upstream dependencies and is not Solo Render. Node Output does not support --preview. --json emits a versioned Render Summary; --stats includes quantized WAV statistics. Range endpoints use exact decimal seconds (`45s:60s`) or frames (`2160000f:2880000f`); the interval is half-open and endpoints round ties-to-even. --range alone uses an Exact full-render-then-crop fallback. --preview skips non-overlapping Notes and crops Samples, but resets composition Effect history at the range boundary.\nExample: functone render song.json --graph main --node piano --port audio -o piano.wav --stats --json"
+            "Render a selected Project Graph Output or top-level Audio Node Output to WAV.\nUsage: functone project render [FILE] [--graph ID] [--output ID | --node ID --port ID] [-o WAV] [--format pcm16|pcm24] [--stats] [--json] [--range START:END] [--preview] [--cache-dir DIR] [--profile standard|large|native_authoring] [--limit KEY=VALUE]...\nDefaults: FILE=./functone.json, Graph=main, Output=audio, WAV=FILE with .wav extension (functone.wav when FILE is omitted), format=pcm24, Resource Profile=standard. `--cache-dir` explicitly enables the bounded Native persistent Q4.28 Sequence Renderer cache; Validation and Resource Preflight always run. Cache statistics are reported separately on stderr. Node Output and Preview Range do not support the persistent cache. Node Output requires --graph, both --node and --port, an explicit -o WAV path, and supports Audio Port `audio` only; it preserves the DAG's required upstream dependencies and is not Solo Render. --json emits a versioned Render Summary; --stats includes quantized WAV statistics. Range endpoints use exact decimal seconds (`45s:60s`) or frames (`2160000f:2880000f`); the interval is half-open and endpoints round ties-to-even. --range alone uses an Exact full-render-then-crop fallback. --preview skips non-overlapping Notes and crops Samples, but resets composition Effect history at the range boundary.\nExample: functone render song.json --cache-dir .functone-cache --stats --json"
         }
         "project info" => {
             "Inspect Project structure and, when selected, its preflight render plan.\nUsage: functone project info [FILE] [--graph ID] [--output ID] [--profile standard|large|native_authoring] [--limit KEY=VALUE]... [--json]\nDefault FILE=./functone.json and Resource Profile=standard. Without Graph/Output selection, reports whole-project structure. `--json` emits machine-readable JSON."
@@ -2435,7 +2472,7 @@ fn print_help(command: &str) {
             "Inspect WAV metadata and optional audio statistics.\nUsage: functone info [FILE] [--stats] [--json]\nDefault FILE=./functone.wav; stats report sample peak/RMS and counts; True Peak is not measured."
         }
         "render" => {
-            "Alias for `functone project render`. Defaults to ./functone.json, Graph main, Output audio, PCM24, and the input filename with .wav extension. Use --format pcm16|pcm24, --stats, --json, or `--range START:END [--preview]`."
+            "Alias for `functone project render`. Defaults to ./functone.json, Graph main, Output audio, PCM24, and the input filename with .wav extension. Use --format pcm16|pcm24, --stats, --json, `--cache-dir DIR`, or `--range START:END [--preview]`."
         }
         "stems" => stems::usage(),
         "validate" => {
