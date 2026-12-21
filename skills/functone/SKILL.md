@@ -126,6 +126,13 @@ observation, not a duration or RAM guarantee.
 There is no universal target for stereo correlation. Interpret measurements
 in the context of the arrangement and mono compatibility.
 
+GM preset names do not imply standardized timbre or matched loudness. For
+source-level measurements, synthesis notes, and context-sensitive instrument
+selection ideas, consult the revisioned
+[GM Instrument Guide](../../docs/GM_INSTRUMENT_GUIDE.md). Treat its automatic
+metrics as observations rather than quality ratings, and listen in the full
+arrangement where possible.
+
 ### Formant vowels and diphthong-like transitions
 
 Use the five existing `formant_vowel_*` Source Presets when a Japanese vowel
