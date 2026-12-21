@@ -324,7 +324,11 @@ Stem requests have separate bounds: at most 32 requested Stems, a fixed
 256 MiB output-WAV byte budget (see `functone limits --json` and
 [`AI4C2_COMPLETION.md`](AI4C2_COMPLETION.md)). One `stems render` request can
 share preparation and Runtime Cache across taps. Stem WAV analysis retains
-Manifest verification and the usual analysis limits.
+Manifest verification and the usual analysis limits. A long Full Render can
+fit while a multi-Stem request exceeds its separate selected-root or analysis
+budget. For those projects, split the requested Stems into multiple
+`stems render` requests and use distinct output directories; each request is
+still subject to the independent limits.
 
 Render modes have different purposes, not interchangeable guarantees:
 

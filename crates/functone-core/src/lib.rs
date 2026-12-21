@@ -446,8 +446,24 @@ pub fn encode_wav(
     rate: SampleRate,
     format: PcmFormat,
 ) -> Result<Vec<u8>, WavError> {
+    encode_wav_range(buffer, rate, format, 0..buffer.frame_count())
+}
+
+/// Encodes a half-open frame range as a standalone PCM WAV.
+pub fn encode_wav_range(
+    buffer: &AudioBuffer,
+    rate: SampleRate,
+    format: PcmFormat,
+    range: Range<usize>,
+) -> Result<Vec<u8>, WavError> {
+    let layout = wav_layout(buffer, rate, format, range.clone())?;
+    let capacity = layout
+        .data_len
+        .checked_add(44)
+        .ok_or(WavError::LengthOverflow)?;
     let mut out = Vec::new();
-    write_wav(&mut out, buffer, rate, format)?;
+    out.reserve_exact(capacity);
+    write_wav_range(&mut out, buffer, rate, format, range)?;
     Ok(out)
 }
 
@@ -470,29 +486,16 @@ pub fn write_wav_range(
     format: PcmFormat,
     range: Range<usize>,
 ) -> Result<(), WavError> {
-    let channels = u16::try_from(buffer.channel_count()).map_err(|_| WavError::InvalidChannels)?;
-    if range.start > range.end || range.end > buffer.frame_count() {
-        return Err(WavError::InvalidData);
-    }
-    let bits = match format {
-        PcmFormat::Pcm16 => 16_u16,
-        PcmFormat::Pcm24 => 24_u16,
-    };
-    let bytes_per_sample = (bits / 8) as usize;
-    let frames = range.end - range.start;
-    let data_len = frames
-        .checked_mul(buffer.channel_count())
-        .and_then(|n| n.checked_mul(bytes_per_sample))
-        .ok_or(WavError::LengthOverflow)?;
-    let data_u32 = u32::try_from(data_len).map_err(|_| WavError::LengthOverflow)?;
-    let riff_len = data_u32.checked_add(36).ok_or(WavError::LengthOverflow)?;
-    let block_align = channels
-        .checked_mul(bits / 8)
-        .ok_or(WavError::LengthOverflow)?;
-    let byte_rate = rate
-        .get()
-        .checked_mul(block_align as u32)
-        .ok_or(WavError::LengthOverflow)?;
+    let layout = wav_layout(buffer, rate, format, range.clone())?;
+    let WavLayout {
+        channels,
+        bits,
+        data_u32,
+        riff_len,
+        block_align,
+        byte_rate,
+        ..
+    } = layout;
     writer
         .write_all(b"RIFF")
         .and_then(|_| writer.write_all(&riff_len.to_le_bytes()))
@@ -526,6 +529,55 @@ pub fn write_wav_range(
         }
     }
     writer.write_all(&chunk).map_err(|_| WavError::Io)
+}
+
+struct WavLayout {
+    channels: u16,
+    bits: u16,
+    data_len: usize,
+    data_u32: u32,
+    riff_len: u32,
+    block_align: u16,
+    byte_rate: u32,
+}
+
+fn wav_layout(
+    buffer: &AudioBuffer,
+    rate: SampleRate,
+    format: PcmFormat,
+    range: Range<usize>,
+) -> Result<WavLayout, WavError> {
+    let channels = u16::try_from(buffer.channel_count()).map_err(|_| WavError::InvalidChannels)?;
+    if range.start > range.end || range.end > buffer.frame_count() {
+        return Err(WavError::InvalidData);
+    }
+    let bits = match format {
+        PcmFormat::Pcm16 => 16_u16,
+        PcmFormat::Pcm24 => 24_u16,
+    };
+    let bytes_per_sample = (bits / 8) as usize;
+    let data_len = (range.end - range.start)
+        .checked_mul(buffer.channel_count())
+        .and_then(|samples| samples.checked_mul(bytes_per_sample))
+        .ok_or(WavError::LengthOverflow)?;
+    let data_u32 = u32::try_from(data_len).map_err(|_| WavError::LengthOverflow)?;
+    let riff_len = data_u32.checked_add(36).ok_or(WavError::LengthOverflow)?;
+    let block_align = channels
+        .checked_mul(bits / 8)
+        .ok_or(WavError::LengthOverflow)?;
+    let byte_rate = rate
+        .get()
+        .checked_mul(block_align as u32)
+        .ok_or(WavError::LengthOverflow)?;
+    Ok(WavLayout {
+        channels,
+        bits,
+        data_len,
+        data_u32,
+        riff_len,
+        block_align,
+        byte_rate,
+    })
 }
 
 fn parse_wav(bytes: &[u8]) -> Result<(WavInfo, &[u8]), WavError> {
@@ -904,6 +956,10 @@ mod tests {
             assert_eq!(streamed, expected);
             let mut range_bytes = Vec::new();
             write_wav_range(&mut range_bytes, &source, rate, format, 1..4).unwrap();
+            assert_eq!(
+                encode_wav_range(&source, rate, format, 1..4).unwrap(),
+                range_bytes
+            );
             let (range_audio, decoded_rate, decoded_format) = decode_wav(&range_bytes).unwrap();
             let (full_audio, _, _) = decode_wav(&expected).unwrap();
             assert_eq!(decoded_rate, rate);

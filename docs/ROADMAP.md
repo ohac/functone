@@ -1017,8 +1017,8 @@ recorded in [`AI6A1_COMPLETION.md`](AI6A1_COMPLETION.md).
 | AI8a | Explicit, bounded persistent cache for complete Sequence Renderer outputs | Complete |
 | AI8b | Incremental Rendering Optimization | Complete |
 | AI8c | Long-form Rendering and Memory Efficiency | Complete |
-| AI8d | Integration Review | Not started |
-| AI8 overall | Incremental Rendering & Long-form Production | In progress |
+| AI8d | Integration Review | Complete |
+| AI8 overall | Incremental Rendering & Long-form Production | Complete |
 
 AI8a adds an opt-in Native CLI cache for eligible Sequence Renderer
 `PositionedAudio` outputs. It stores planar Q4.28 values in a versioned,
@@ -1045,8 +1045,18 @@ directly from the full-render buffer. It does not stream DSP or change
 pruning remains a separate deferred optimization because the current composed
 Graph lowering consumes prepared renderer outputs globally. See
 [`AI8C_COMPLETION.md`](AI8C_COMPLETION.md) and the reproducible harness in
-[`benchmarks/ai8c`](../benchmarks/ai8c/README.md). AI8d has not started. AI5d
-remains Deferred; M5.1 and H.3 keep their existing incomplete/deferred status.
+[`benchmarks/ai8c`](../benchmarks/ai8c/README.md). AI8d completed the
+integration review and retained the output-sized byte-vector interface for
+Node Output and Stem commands while removing an intermediate cropped Q4.28
+copy from Node Output and direct-range Stem encoding. Exact Range preserves
+Full DSP history and only encodes its requested PCM interval; it is not a
+partial DSP render. The 640-second result is specific to the recorded six-
+Renderer Jazz fixture and host: 8,320 Notes, 48 kHz stereo, 5.874 s uncached,
+4.516 s warm Cache, and about 1.16 GiB Peak RSS. It is not a general duration
+or RAM guarantee. Full Render can fit while multi-Stem selected-root and
+Analysis limits still require split Stem requests. See
+[`AI8D_COMPLETION.md`](AI8D_COMPLETION.md). AI5d remains Deferred; M5.1 and H.3
+keep their existing incomplete/deferred status.
 
 AI0 found the current CLI already supports the core project loop: `init`,
 `validate`, `render`, `info --stats --json`, catalog/preset discovery, and

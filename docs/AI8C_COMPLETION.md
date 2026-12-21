@@ -43,12 +43,15 @@ reported. `encode_wav` remains available and delegates to the shared writer.
 Normal CLI Full Render now retains the rendered Q4.28 buffer and streams WAV
 bytes to the existing same-directory atomic temporary output. It does not
 allocate an additional full-WAV `Vec`; a failed write keeps an existing output
-file intact. Node Output uses the same path. Exact Range still evaluates the
-full DSP history, then writes only the selected Q4.28 frame interval directly
-as a standalone WAV. It no longer builds a full WAV, decodes that WAV, crops
-decoded samples, and re-encodes it. Preview semantics are unchanged. Stem
-multi-output already crops the selected range in Q4.28 before WAV encoding;
-its per-Stem byte-vector callback and publication path remain unchanged.
+file intact. Exact Range still evaluates the full DSP history, then writes
+only the selected Q4.28 frame interval directly as a standalone WAV. It no
+longer builds a full WAV, decodes that WAV, crops decoded samples, and
+re-encodes it. Preview semantics are unchanged. Node Output and multi-Stem
+range encoding write directly from their original Q4.28 buffer without
+creating a cropped Q4.28 buffer. Those functions still return/collect each
+selected WAV as a byte `Vec` for the existing command/publication interface;
+they do not use the Full Render's direct-to-file writer and retain that
+output-sized allocation.
 
 `--stats` currently reads and decodes the completed WAV through the existing
 analysis path. It was measured separately below. No statistics formula or

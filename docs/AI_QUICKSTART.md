@@ -182,7 +182,11 @@ musical invariants can be proven.
 
 For an iterative edit, use Preview for a fast local check, Exact Range when
 Full-render PCM correspondence is required, and Full Render for whole-program
-confirmation. Exact Range still renders the full project before cropping.
+confirmation. Exact Range keeps the full DSP history but converts only the
+selected interval from the rendered Q4.28 buffer to PCM. It therefore avoids
+encoding the rest of the WAV, but still performs the full DSP render and does
+not guarantee lower render time or peak memory. Preview can reset composition
+effect history at the selected range start.
 For long WAV files, a bounded `analyze --range START:END` reduces decoded Q4.28
 frames, while whole-file validation, SHA-256 and the 64 MiB input-byte cap
 remain in force. Reuse a verified existing WAV when it still represents the

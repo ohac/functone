@@ -51,10 +51,52 @@ functone analyze functone.wav --window 1s --json
 ```
 
 Inspect validation diagnostics before changing musical content. For resource
-limit failures, inspect `functone limits --json` and select a supported
-profile such as `large` or, on Native builds, `native_authoring` when its
-additional finite intermediate-work budget is relevant. These profiles are
-finite. Use the same profile for validation and rendering.
+limit failures, inspect `functone limits --json` and the complete Preflight
+report. Choose a supported profile based on the measured Resource fields and
+project structure, not song duration alone:
+
+- `standard` is the default for ordinary small projects.
+- `large` allows larger bounded projects.
+- Native-only `native_authoring` adds finite budget for
+  `intermediate_channel_frames` beyond `large`.
+- Native-only `native_longform` allows selected longer and multi-part Native
+  projects under larger finite limits.
+
+Use the same profile for validation and rendering. A profile is not a RAM
+guarantee and does not make every project of a given length fit.
+
+## Persistent Sequence Renderer cache
+
+The Native persistent cache is opt-in. It reuses eligible unchanged Sequence
+Renderer outputs; cache hits never skip Project validation or Resource
+Preflight. The same renderer entries can be reused by Full, Node Output, and
+Stem renders. Exact Range may reuse them while still rendering the full DSP
+history. Preview Range, Sample Renderers, and some Asset-dependent paths are
+not cached. Cache reuse can safely skip when required runtime identity is
+unavailable.
+
+```sh
+functone validate song.json --profile native_longform --json
+functone render song.json --profile native_longform \
+  --cache-dir .functone-cache --stats --json
+functone cache info --cache-dir .functone-cache --json
+functone cache prune --cache-dir .functone-cache
+functone cache clear --cache-dir .functone-cache
+```
+
+Persistence is disabled unless `--cache-dir` is specified. Its directory
+capacity defaults to 1 GiB; `--cache-max-bytes` selects another finite size
+within the CLI's 64 GiB ceiling. Cache contents are disposable, rebuildable
+data, not project deliverables. Clearing the cache does not remove unrelated
+files in its directory. A hit may still require reading renderer audio from
+disk; cache reuse is not a general memory-saving guarantee. The finite
+`selected_root_channel_frames`, Stem WAV-byte, and Analysis bounds remain
+independent of the Full Render profile. If one large multi-Stem request
+exceeds a separate bound, split it into multiple requests with distinct
+output directories. AI8c measured one 640-second, six-Renderer, 8,320-Note,
+48 kHz stereo Jazz fixture on its recorded NixOS host: 5.874 seconds uncached,
+4.516 seconds warm, and about 1.16 GiB Peak RSS. This is a fixture-specific
+observation, not a duration or RAM guarantee.
 
 ## Authoring
 
@@ -147,6 +189,12 @@ contributions.
 
 Use Exact Range rendering when previous effect history matters. Preview Range
 may reset composition-effect history at the range boundary.
+
+Exact Range renders the full DSP history and encodes only the requested PCM
+interval. Its output can be short while the full project still needs to be
+rendered, so it does not guarantee less DSP work or lower peak memory. Preview
+can skip non-overlapping Notes but may reset composition-effect history at
+the requested start.
 
 ## Composition and measurement
 

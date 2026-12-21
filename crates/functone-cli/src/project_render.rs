@@ -1,7 +1,5 @@
 use crate::resource_limits::ResourceLimits;
-use functone_core::{
-    FrameCount, FramePosition, PcmFormat, PositionedAudio, Sample, SampleRate, encode_wav,
-};
+use functone_core::{FrameCount, FramePosition, PcmFormat, PositionedAudio, Sample, SampleRate};
 use functone_dsp::{
     AudioGraph, AudioOp, BiquadKind, BiquadSpec, CompressorSpec, ControlSignal, DelaySpec,
     FdnReverbSpec, Formant, FormantKeyframe, FormantSynthSpec, GraphError, HarmonicStackSpec, Knee,
@@ -342,7 +340,7 @@ fn validate_project_selection(
 }
 
 pub(crate) fn render_file(request: RenderFileRequest<'_>) -> Result<(), String> {
-    let _encode_phase = crate::profile::scope("render_pipeline_bytes_inclusive");
+    let _render_phase = crate::profile::scope("render_and_wav_write_inclusive");
     let (audio, rate) = render_audio_with_prepared(
         request.input,
         request.input_path,
@@ -358,7 +356,6 @@ pub(crate) fn render_file(request: RenderFileRequest<'_>) -> Result<(), String> 
             cache_max_bytes: request.cache_max_bytes,
         },
     )?;
-    drop(_encode_phase);
     let start = if request.preview {
         0
     } else {
@@ -373,10 +370,12 @@ pub(crate) fn render_file(request: RenderFileRequest<'_>) -> Result<(), String> 
     };
     let start = usize::try_from(start).map_err(|_| "range start exceeds host address space")?;
     let end = usize::try_from(end).map_err(|_| "range end exceeds host address space")?;
-    crate::output::write_atomic_with(std::path::Path::new(request.wav_path), |file| {
+    let result = crate::output::write_atomic_with(std::path::Path::new(request.wav_path), |file| {
         functone_core::write_wav_range(file, audio.buffer(), rate, request.format, start..end)
             .map_err(|error| format!("WAV encoding failed: {error:?}"))
-    })
+    });
+    drop(_render_phase);
+    result
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -495,48 +494,38 @@ pub(crate) fn render_node_output(
     let start_index =
         usize::try_from(start).map_err(|_| "range start exceeds host address space")?;
     let end_index = usize::try_from(end).map_err(|_| "range end exceeds host address space")?;
-    let channels = (0..native_channels)
-        .map(|index| {
-            audio
-                .buffer()
-                .channel(index)
-                .map(|samples| samples[start_index..end_index].to_vec())
-                .ok_or("selected Node Output has an invalid channel")
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-    let buffer = functone_core::AudioBuffer::from_channels(channels)
-        .map_err(|error| format!("invalid selected Node Output buffer: {error:?}"))?;
     let mut peak_raw = 0_u64;
     let mut pcm_out_of_range_count = 0_u64;
-    for sample in (0..buffer.channel_count())
-        .flat_map(|channel| buffer.channel(channel).unwrap_or(&[]).iter())
-    {
-        peak_raw = peak_raw.max(sample.raw().unsigned_abs() as u64);
-        let divisor = match format {
-            PcmFormat::Pcm16 => 1_i128 << 13,
-            PcmFormat::Pcm24 => 1_i128 << 5,
-        };
-        let encoded_rounded = round_div_even(sample.raw() as i128, divisor);
-        let (minimum, maximum) = match format {
-            PcmFormat::Pcm16 => (i16::MIN as i128, i16::MAX as i128),
-            PcmFormat::Pcm24 => (-8_388_608_i128, 8_388_607_i128),
-        };
-        if encoded_rounded < minimum || encoded_rounded > maximum {
-            pcm_out_of_range_count = pcm_out_of_range_count
-                .checked_add(1)
-                .ok_or("PCM out-of-range count overflow")?;
+    let divisor = match format {
+        PcmFormat::Pcm16 => 1_i128 << 13,
+        PcmFormat::Pcm24 => 1_i128 << 5,
+    };
+    let (minimum, maximum) = match format {
+        PcmFormat::Pcm16 => (i16::MIN as i128, i16::MAX as i128),
+        PcmFormat::Pcm24 => (-8_388_608_i128, 8_388_607_i128),
+    };
+    for channel in 0..native_channels {
+        let samples = audio
+            .buffer()
+            .channel(channel)
+            .ok_or("selected Node Output has an invalid channel")?;
+        for sample in &samples[start_index..end_index] {
+            peak_raw = peak_raw.max(u64::from(sample.raw().unsigned_abs()));
+            let encoded_rounded = round_div_even(sample.raw() as i128, divisor);
+            if encoded_rounded < minimum || encoded_rounded > maximum {
+                pcm_out_of_range_count = pcm_out_of_range_count
+                    .checked_add(1)
+                    .ok_or("PCM out-of-range count overflow")?;
+            }
         }
     }
     let internal_sample_peak = peak_raw as f64 / functone_core::Q28_SCALE as f64;
     let _phase = crate::profile::scope_units(
         "pcm_encode_node_output",
-        (buffer.frame_count() as u64).saturating_mul(buffer.channel_count() as u64),
+        (end - start).saturating_mul(native_channels as u64),
     );
-    let wav = encode_wav(&buffer, rate, format)
+    let wav = functone_core::encode_wav_range(audio.buffer(), rate, format, start_index..end_index)
         .map_err(|error| format!("WAV encoding failed: {error:?}"))?;
-    let end_plan = start
-        .checked_add(buffer.frame_count() as u64)
-        .ok_or("output range overflow")?;
     Ok((
         wav,
         NodeOutputSummary {
@@ -546,7 +535,7 @@ pub(crate) fn render_node_output(
             channels: native_channels,
             native_frames,
             start_frame: start,
-            end_frame: end_plan,
+            end_frame: end,
             internal_sample_peak,
             pcm_out_of_range_count,
             resource_usage_json: crate::resource_usage_summary_json(&plan, limits),
@@ -771,32 +760,13 @@ where
                 }
             }
         }
-        let wav = if start == 0 && end == native_frames {
-            let _phase = crate::profile::scope_units(
-                "pcm_encode",
-                (audio.buffer().frame_count() as u64)
-                    .saturating_mul(audio.buffer().channel_count() as u64),
-            );
-            encode_wav(audio.buffer(), rate, format)
-        } else {
-            let data = (0..channels)
-                .map(|channel| {
-                    audio
-                        .buffer()
-                        .channel(channel)
-                        .map(|samples| samples[start_index..end_index].to_vec())
-                        .ok_or("selected Node Output has an invalid channel")
-                })
-                .collect::<Result<Vec<_>, _>>()?;
-            let buffer = functone_core::AudioBuffer::from_channels(data)
-                .map_err(|error| format!("invalid selected Node Output buffer: {error:?}"))?;
-            let _phase = crate::profile::scope_units(
-                "pcm_encode",
-                (buffer.frame_count() as u64).saturating_mul(buffer.channel_count() as u64),
-            );
-            encode_wav(&buffer, rate, format)
-        }
-        .map_err(|error| format!("WAV encoding failed: {error:?}"))?;
+        let _phase = crate::profile::scope_units(
+            "pcm_encode",
+            (end - start).saturating_mul(channels as u64),
+        );
+        let wav =
+            functone_core::encode_wav_range(audio.buffer(), rate, format, start_index..end_index)
+                .map_err(|error| format!("WAV encoding failed: {error:?}"))?;
         emit(
             wav,
             NodeOutputSummary {
