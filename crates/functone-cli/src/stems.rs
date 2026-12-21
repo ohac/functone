@@ -384,6 +384,9 @@ fn render(options: StemOptions) -> Result<(), (String, bool, Option<PathBuf>, Op
         crate::resource_limits::ResourceProfile::NativeAuthoring => {
             crate::resource_limits::ResourceLimits::native_authoring()
         }
+        crate::resource_limits::ResourceProfile::NativeLongform => {
+            crate::resource_limits::ResourceLimits::native_longform()
+        }
     };
     let stage_path = match create_unique_sibling(parent, "functone-stems-stage") {
         Ok(path) => path,
@@ -1019,5 +1022,5 @@ fn decorate_render_analysis(
 }
 
 pub(crate) fn usage() -> &'static str {
-    "Render and analyze several top-level Audio Node Taps with shared Project preparation and Runtime Cache.\nUsage: functone stems render FILE --request REQUEST.json --output-dir NEW_DIRECTORY [--range START:END] [--format pcm16|pcm24] [--profile standard|large|native_authoring] [--cache-dir DIR] [--cache-max-bytes N] [--stats] [--analyze [--analysis-domain wav|internal|both] [analysis options]] [--json]\nFull render is default. --range is a common exact half-open frame range and uses full render then crop. Preview is unsupported. --cache-dir reuses eligible Sequence Renderer Q4.28 outputs shared with full and Node Output renders; --cache-max-bytes defaults to 1 GiB. Outputs are node_tap observations, not Solo Render or Mix Contribution. --analyze is opt-in; wav is the default domain. Internal Loudness/True Peak currently return an explicit unsupported error. The directory is new-only; manifests are completion markers."
+    "Render and analyze several top-level Audio Node Taps with shared Project preparation and Runtime Cache.\nUsage: functone stems render FILE --request REQUEST.json --output-dir NEW_DIRECTORY [--range START:END] [--format pcm16|pcm24] [--profile standard|large|native_authoring|native_longform] [--cache-dir DIR] [--cache-max-bytes N] [--stats] [--analyze [--analysis-domain wav|internal|both] [analysis options]] [--json]\nFull render is default. --range is a common exact half-open frame range: full DSP history is rendered and only the selected Q4.28 range is encoded. Preview is unsupported. --cache-dir reuses eligible Sequence Renderer Q4.28 outputs shared with full and Node Output renders; --cache-max-bytes defaults to 1 GiB. Outputs are node_tap observations, not Solo Render or Mix Contribution. --analyze is opt-in; wav is the default domain. Internal Loudness/True Peak currently return an explicit unsupported error. The directory is new-only; manifests are completion markers."
 }

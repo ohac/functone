@@ -3,6 +3,7 @@
 use core::fmt;
 use core::ops::Range;
 use sha2::{Digest, Sha256};
+use std::io::Write;
 
 pub type AudioHash = [u8; 32];
 fn hash_prefix(domain: &[u8]) -> Sha256 {
@@ -430,6 +431,7 @@ pub enum WavError {
     InvalidChannels,
     LengthOverflow,
     InvalidSampleRate,
+    Io,
 }
 impl fmt::Display for WavError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -444,14 +446,41 @@ pub fn encode_wav(
     rate: SampleRate,
     format: PcmFormat,
 ) -> Result<Vec<u8>, WavError> {
+    let mut out = Vec::new();
+    write_wav(&mut out, buffer, rate, format)?;
+    Ok(out)
+}
+
+/// Writes an interleaved PCM WAV without requiring a payload-sized temporary buffer.
+/// Channel mapping is never performed.
+pub fn write_wav(
+    writer: &mut impl Write,
+    buffer: &AudioBuffer,
+    rate: SampleRate,
+    format: PcmFormat,
+) -> Result<(), WavError> {
+    write_wav_range(writer, buffer, rate, format, 0..buffer.frame_count())
+}
+
+/// Writes a half-open frame range as a standalone PCM WAV.
+pub fn write_wav_range(
+    writer: &mut impl Write,
+    buffer: &AudioBuffer,
+    rate: SampleRate,
+    format: PcmFormat,
+    range: Range<usize>,
+) -> Result<(), WavError> {
     let channels = u16::try_from(buffer.channel_count()).map_err(|_| WavError::InvalidChannels)?;
+    if range.start > range.end || range.end > buffer.frame_count() {
+        return Err(WavError::InvalidData);
+    }
     let bits = match format {
         PcmFormat::Pcm16 => 16_u16,
         PcmFormat::Pcm24 => 24_u16,
     };
     let bytes_per_sample = (bits / 8) as usize;
-    let data_len = buffer
-        .frames
+    let frames = range.end - range.start;
+    let data_len = frames
         .checked_mul(buffer.channel_count())
         .and_then(|n| n.checked_mul(bytes_per_sample))
         .ok_or(WavError::LengthOverflow)?;
@@ -464,33 +493,39 @@ pub fn encode_wav(
         .get()
         .checked_mul(block_align as u32)
         .ok_or(WavError::LengthOverflow)?;
-    let mut out = Vec::with_capacity(data_len + 44);
-    out.extend_from_slice(b"RIFF");
-    out.extend_from_slice(&riff_len.to_le_bytes());
-    out.extend_from_slice(b"WAVEfmt ");
-    out.extend_from_slice(&16_u32.to_le_bytes());
-    out.extend_from_slice(&1_u16.to_le_bytes());
-    out.extend_from_slice(&channels.to_le_bytes());
-    out.extend_from_slice(&rate.get().to_le_bytes());
-    out.extend_from_slice(&byte_rate.to_le_bytes());
-    out.extend_from_slice(&block_align.to_le_bytes());
-    out.extend_from_slice(&bits.to_le_bytes());
-    out.extend_from_slice(b"data");
-    out.extend_from_slice(&data_u32.to_le_bytes());
-    for frame in 0..buffer.frames {
+    writer
+        .write_all(b"RIFF")
+        .and_then(|_| writer.write_all(&riff_len.to_le_bytes()))
+        .and_then(|_| writer.write_all(b"WAVEfmt "))
+        .and_then(|_| writer.write_all(&16_u32.to_le_bytes()))
+        .and_then(|_| writer.write_all(&1_u16.to_le_bytes()))
+        .and_then(|_| writer.write_all(&channels.to_le_bytes()))
+        .and_then(|_| writer.write_all(&rate.get().to_le_bytes()))
+        .and_then(|_| writer.write_all(&byte_rate.to_le_bytes()))
+        .and_then(|_| writer.write_all(&block_align.to_le_bytes()))
+        .and_then(|_| writer.write_all(&bits.to_le_bytes()))
+        .and_then(|_| writer.write_all(b"data"))
+        .and_then(|_| writer.write_all(&data_u32.to_le_bytes()))
+        .map_err(|_| WavError::Io)?;
+    let mut chunk = Vec::with_capacity(64 * 1024);
+    for frame in range {
         for channel in &buffer.channels {
             let sample = channel[frame];
             match format {
-                PcmFormat::Pcm16 => out.extend_from_slice(&sample.to_pcm16().to_le_bytes()),
+                PcmFormat::Pcm16 => chunk.extend_from_slice(&sample.to_pcm16().to_le_bytes()),
                 PcmFormat::Pcm24 => {
                     let v = sample.to_pcm24();
                     let b = v.to_le_bytes();
-                    out.extend_from_slice(&b[..3]);
+                    chunk.extend_from_slice(&b[..3]);
                 }
             }
         }
+        if chunk.len() >= 64 * 1024 {
+            writer.write_all(&chunk).map_err(|_| WavError::Io)?;
+            chunk.clear();
+        }
     }
-    Ok(out)
+    writer.write_all(&chunk).map_err(|_| WavError::Io)
 }
 
 fn parse_wav(bytes: &[u8]) -> Result<(WavInfo, &[u8]), WavError> {
@@ -840,6 +875,46 @@ mod tests {
         let mut truncated = encoded.clone();
         truncated.pop();
         assert!(decode_wav(&truncated).is_err());
+    }
+
+    #[test]
+    fn streaming_wav_encoder_matches_existing_bytes_and_range_crop() {
+        let source = AudioBuffer::from_channels(vec![
+            vec![
+                Sample::MIN,
+                Sample::NEG_ONE,
+                Sample::SILENCE,
+                Sample::ONE,
+                Sample::MAX,
+            ],
+            vec![
+                Sample::MAX,
+                Sample::ONE,
+                Sample::SILENCE,
+                Sample::NEG_ONE,
+                Sample::MIN,
+            ],
+        ])
+        .unwrap();
+        let rate = SampleRate::new(48_000).unwrap();
+        for format in [PcmFormat::Pcm16, PcmFormat::Pcm24] {
+            let expected = encode_wav(&source, rate, format).unwrap();
+            let mut streamed = Vec::new();
+            write_wav(&mut streamed, &source, rate, format).unwrap();
+            assert_eq!(streamed, expected);
+            let mut range_bytes = Vec::new();
+            write_wav_range(&mut range_bytes, &source, rate, format, 1..4).unwrap();
+            let (range_audio, decoded_rate, decoded_format) = decode_wav(&range_bytes).unwrap();
+            let (full_audio, _, _) = decode_wav(&expected).unwrap();
+            assert_eq!(decoded_rate, rate);
+            assert_eq!(decoded_format, format);
+            for channel in 0..2 {
+                assert_eq!(
+                    range_audio.channel(channel).unwrap(),
+                    &full_audio.channel(channel).unwrap()[1..4]
+                );
+            }
+        }
     }
 
     #[test]

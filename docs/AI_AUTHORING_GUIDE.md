@@ -278,21 +278,22 @@ bounded Preset Preview builds that pad for these four previews only. See the
 ## 7. Resource profiles and safe recovery
 
 `standard` is the default; `large` admits larger bounded workloads. Native
-builds also provide the explicitly selected `native_authoring` profile, which
-raises only `intermediate_channel_frames` above `large`. WASI/WASM do not offer
-that Native-only profile. Query effective values and units with
-`functone limits --profile native_authoring --json`; validate with
-`functone validate PROJECT --profile native_authoring --json` only when its
-additional finite budget is relevant. Current selected budgets include:
+builds also provide the explicitly selected `native_authoring` profile and the
+larger, finite `native_longform` profile. Neither is offered on WASI/WASM.
+Query the latter's values with `functone limits --profile native_longform
+--json`; use the same profile for validation and rendering. Current budgets
+include:
 
-| Resource | Standard | Large | Native Authoring | Unit |
-|---|---:|---:|---:|---|
-| `expanded_notes` | 1,024 | 8,192 | 8,192 | notes |
-| `output_frames` | 8,000,000 | 32,000,000 | 32,000,000 | frames |
-| `renderer_output_frames_sum` | 16,000,000 | 128,000,000 | 128,000,000 | frames |
-| `cumulative_voice_graph_node_frames` | 16,000,000 | 128,000,000 | 128,000,000 | node-frames |
-| `intermediate_channel_frames` | 16,000,000 | 128,000,000 | 512,000,000 | channel-frames |
-| `maximum_gate_polyphony` | 64 | 128 | 128 | simultaneous gates |
+| Resource | Standard | Large | Native Authoring | Native Longform | Unit |
+|---|---:|---:|---:|---:|---|
+| `expanded_notes` | 1,024 | 8,192 | 8,192 | 32,768 | notes |
+| `output_frames` | 8,000,000 | 32,000,000 | 32,000,000 | 48,000,000 | frames |
+| `renderer_output_frames_sum` | 16,000,000 | 128,000,000 | 128,000,000 | 256,000,000 | frames |
+| `cumulative_voice_graph_node_frames` | 16,000,000 | 128,000,000 | 128,000,000 | 256,000,000 | node-frames |
+| `intermediate_channel_frames` | 16,000,000 | 128,000,000 | 512,000,000 | 512,000,000 | channel-frames |
+| `harmonic_stack_partial_frames` | 32,000,000 | 256,000,000 | 256,000,000 | 512,000,000 | partial-frames |
+| `formant_frames` | 32,000,000 | 256,000,000 | 256,000,000 | 512,000,000 | formant-frames |
+| `maximum_gate_polyphony` | 64 | 128 | 128 | 128 | simultaneous gates |
 
 `validate --json` reports `resource_usage.resources[]`, including estimated
 `used`, `limit`, `remaining`, `excess`, `usage_ratio`, and `unit` when known.
@@ -304,7 +305,9 @@ Project with a long Release or Effect chain can still have high planned work.
 
 These units are Preflight work estimates, not bytes, allocated buffers, or
 Peak RSS. Passing Preflight does not guarantee OS allocation or render success.
-`large` and `native_authoring` are finite. The Native profile's calibrated
+All profiles are finite. `native_longform` is calibrated against explicit
+long Jazz fixtures; these settings are admission ceilings, not a RAM guarantee.
+The `native_authoring` profile's calibrated
 workload examples include a T03-derived render with about 195 seconds actual
 output and a 320-second repetitive Jazz fixture. A separate T03 5-repeat case
 still reaches the unchanged Voice Graph cumulative-work cap. Project structure,
@@ -328,9 +331,10 @@ Render modes have different purposes, not interchangeable guarantees:
 - **Preview** is for quick local feedback and can skip non-overlapping Notes;
   composition Effect history resets at the selected range start, so Preview
   is not guaranteed to match a Full slice.
-- **Exact Range** matches the corresponding Full signal semantics but the
-  current path performs the Full render and then crops; it does not reduce
-  render work.
+- **Exact Range** matches the corresponding Full signal semantics. The engine
+  still performs the Full DSP render, then converts only the selected
+  Q4.28-frame interval to PCM WAV; this reduces encoded output work and memory,
+  but not DSP render work.
 - **Full Render** is needed for whole-program confirmation and whole-file
   measurements, subject to render Resource limits.
 - **WAV Range Analysis** decodes only selected PCM frames for the Analysis

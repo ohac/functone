@@ -5,6 +5,7 @@ pub(crate) enum ResourceProfile {
     Standard,
     Large,
     NativeAuthoring,
+    NativeLongform,
 }
 
 impl ResourceProfile {
@@ -13,6 +14,7 @@ impl ResourceProfile {
             Self::Standard => "standard",
             Self::Large => "large",
             Self::NativeAuthoring => "native_authoring",
+            Self::NativeLongform => "native_longform",
         }
     }
 
@@ -24,8 +26,12 @@ impl ResourceProfile {
             "native_authoring" => Err(
                 "Resource Profile `native_authoring` is available only on native targets".into(),
             ),
+            "native_longform" if !cfg!(target_arch = "wasm32") => Ok(Self::NativeLongform),
+            "native_longform" => {
+                Err("Resource Profile `native_longform` is available only on native targets".into())
+            }
             _ => Err(format!(
-                "unknown Resource Profile `{value}`; expected `standard`, `large`, or `native_authoring`"
+                "unknown Resource Profile `{value}`; expected `standard`, `large`, `native_authoring`, or `native_longform`"
             )),
         }
     }
@@ -86,6 +92,21 @@ impl ResourceLimits {
         limits
     }
 
+    pub(crate) const fn native_longform() -> Self {
+        Self {
+            profile: ResourceProfile::NativeLongform,
+            expanded_notes: 32_768,
+            output_frames: 48_000_000,
+            renderer_output_frames_sum: 256_000_000,
+            cumulative_voice_graph_node_frames: 256_000_000,
+            intermediate_channel_frames: 512_000_000,
+            harmonic_stack_partial_frames: 512_000_000,
+            formant_frames: 512_000_000,
+            maximum_gate_polyphony: 128,
+            explicit_overrides: [false; 8],
+        }
+    }
+
     pub(crate) fn set_override(&mut self, key: &str, value: u64) -> Result<(), String> {
         let (target, maximum, unit, index) = match key {
             "expanded_notes" => (&mut self.expanded_notes, 32_768, "notes", 0),
@@ -104,7 +125,10 @@ impl ResourceLimits {
             ),
             "intermediate_channel_frames" => (
                 &mut self.intermediate_channel_frames,
-                if matches!(self.profile, ResourceProfile::NativeAuthoring) {
+                if matches!(
+                    self.profile,
+                    ResourceProfile::NativeAuthoring | ResourceProfile::NativeLongform
+                ) {
                     512_000_000
                 } else {
                     128_000_000
@@ -254,5 +278,48 @@ mod tests {
         } else {
             assert_eq!(parsed.unwrap(), ResourceProfile::NativeAuthoring);
         }
+    }
+
+    #[test]
+    fn native_longform_has_finite_requested_limits_and_is_independent() {
+        let longform = ResourceLimits::native_longform();
+        assert_eq!(longform.profile, ResourceProfile::NativeLongform);
+        assert_eq!(
+            longform.entries().map(|entry| entry.1),
+            [
+                32_768,
+                48_000_000,
+                256_000_000,
+                256_000_000,
+                512_000_000,
+                512_000_000,
+                512_000_000,
+                128,
+            ]
+        );
+        assert_eq!(ResourceLimits::standard().output_frames, 8_000_000);
+        assert_eq!(ResourceLimits::large().output_frames, 32_000_000);
+        assert_eq!(ResourceLimits::native_authoring().output_frames, 32_000_000);
+    }
+
+    #[test]
+    fn native_longform_is_native_only_and_override_is_bounded() {
+        let parsed = ResourceProfile::parse("native_longform");
+        if cfg!(target_arch = "wasm32") {
+            assert!(parsed.is_err());
+        } else {
+            assert_eq!(parsed.unwrap(), ResourceProfile::NativeLongform);
+        }
+        let mut limits = ResourceLimits::native_longform();
+        assert!(
+            limits
+                .set_override("intermediate_channel_frames", 512_000_001)
+                .is_err()
+        );
+        assert!(
+            limits
+                .set_override("intermediate_channel_frames", 512_000_000)
+                .is_ok()
+        );
     }
 }

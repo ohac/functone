@@ -393,7 +393,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
 }
 
 pub(crate) fn usage() -> &'static str {
-    "Convert a Standard MIDI File into a validated Early CLI Project v1.\nUsage: functone project import-midi INPUT.mid [-o PROJECT.json] [--gm] [--sustain] [--pitch-bend] [--expression] [--sample-rate HZ] [--profile standard|large|native_authoring] [--json]\nSupports SMF Format 0/1 with PPQ timing. Each non-empty track/channel/GM Program part becomes a Sequence Renderer. Without --gm, the MP6a behavior is retained and all parts use GM Acoustic Grand Piano. With --gm, Program Change is applied at each Note On (default MIDI Program 0); MIDI Program 0..127 maps to Functone GM Program 1..128. Channel 10 uses GM percussion note numbers 35..81. With --sustain, CC64 values 64..127 hold released Notes until pedal-off; pedal extension changes rendered Note duration and does not model damper resonance or half-pedaling. With --pitch-bend, 14-bit bends become Step-interpolated per-note Pitch Curves using a fixed ±2 semitone range; only GM Program 39 supports bent Notes and RPN sensitivity changes are rejected. Pitch Bend is ignored with a warning for GM Channel 10 percussion. With --expression, CC7 and CC11 become Step Amplitude Curves using (CC7/127) * (CC11/127), starting at unity. Bank Select, other Control Change, pressure, SysEx and unsupported MIDI Port routing are diagnosed. Existing output files are never overwritten."
+    "Convert a Standard MIDI File into a validated Early CLI Project v1.\nUsage: functone project import-midi INPUT.mid [-o PROJECT.json] [--gm] [--sustain] [--pitch-bend] [--expression] [--sample-rate HZ] [--profile standard|large|native_authoring|native_longform] [--json]\nSupports SMF Format 0/1 with PPQ timing. Each non-empty track/channel/GM Program part becomes a Sequence Renderer. Without --gm, the MP6a behavior is retained and all parts use GM Acoustic Grand Piano. With --gm, Program Change is applied at each Note On (default MIDI Program 0); MIDI Program 0..127 maps to Functone GM Program 1..128. Channel 10 uses GM percussion note numbers 35..81. With --sustain, CC64 values 64..127 hold released Notes until pedal-off; pedal extension changes rendered Note duration and does not model damper resonance or half-pedaling. With --pitch-bend, 14-bit bends become Step-interpolated per-note Pitch Curves using a fixed ±2 semitone range; only GM Program 39 supports bent Notes and RPN sensitivity changes are rejected. Pitch Bend is ignored with a warning for GM Channel 10 percussion. With --expression, CC7 and CC11 become Step Amplitude Curves using (CC7/127) * (CC11/127), starting at unity. Bank Select, other Control Change, pressure, SysEx and unsupported MIDI Port routing are diagnosed. Existing output files are never overwritten."
 }
 
 fn same_path(input: &Path, output: &Path) -> bool {
@@ -411,6 +411,7 @@ fn limits_for(profile: ResourceProfile) -> ResourceLimits {
         ResourceProfile::Standard => ResourceLimits::standard(),
         ResourceProfile::Large => ResourceLimits::large(),
         ResourceProfile::NativeAuthoring => ResourceLimits::native_authoring(),
+        ResourceProfile::NativeLongform => ResourceLimits::native_longform(),
     }
 }
 

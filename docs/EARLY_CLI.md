@@ -127,9 +127,10 @@ does not include process or Nix launcher startup. Hashing reads the completed
 file in chunks. Timing is observational and is not part of the render key or
 audio determinism contract.
 
-`mode` is `full`, `exact_range`, or `preview`. Exact Range still renders the
-full Project and crops it (`full_render_then_crop: true`). Preview reports
-that composition Effect history resets at the range boundary and is not
+`mode` is `full`, `exact_range`, or `preview`. Exact Range renders the full
+Project and writes only the selected interval from its Q4.28 output; the
+`full_render_then_crop` summary flag denotes this full-history range behavior.
+Preview reports that composition Effect history resets at the range boundary and is not
 guaranteed to match the equivalent Full Render slice. Range endpoints are
 half-open frame positions resolved by the existing ties-to-even conversion.
 Failed render reports have `status: "failed"` and no output artifact summary;
@@ -1348,8 +1349,8 @@ functone analyze piano-node.wav --spectral --spectral-features --loudness --true
 Node selection requires both `--node` and `--port`, conflicts with Graph
 `--output`, requires an explicit new `-o` destination, and rejects `--preview`.
 Full and Exact Range are supported; Exact Range evaluates the Node Output in
-full and crops the half-open Frame interval, after checking the Node's own
-extent. The exact slice uses the same PCM encoding as the full output. The
+full and encodes the half-open Frame interval directly from Q4.28, after
+checking the Node's own extent. The exact slice uses the same PCM encoding as the full output. The
 output keeps the Node's Sample Rate, channel count and native Frame extent;
 there is no format conversion to match the final Graph Output. Current
 top-level Primitive, Sequence Renderer and Sample Renderer Audio Outputs are
@@ -1750,11 +1751,10 @@ Graph dimension checks without rendering audio.
 
 The default `standard` profile preserves E4a render budgets. Select
 `--profile large` for larger bounded workloads. Native builds also offer the
-explicit `--profile native_authoring`, which raises only
-`intermediate_channel_frames` to 512,000,000; its other profile limits match
-`large`. WASI/WASM do not offer this Native-only profile. The measured profile
-admits particular T03-derived and repetitive Jazz project shapes, not every
-project of a given duration and not a promised memory footprint. Use bounded
+explicit `native_authoring` and `native_longform` profiles. The latter has
+finite limits for longer projects and is available only on Native targets;
+WASI/WASM retain their existing profile choices. No profile promises a memory
+footprint or admits every project of a given duration. Use bounded
 `--limit KEY=VALUE` overrides only when needed. `functone limits --json`
 reports profile values, overrides, units and fixed non-overridable parser and
 graph limits. The same effective settings apply to Validate, selected Info,
@@ -1996,8 +1996,9 @@ with ties-to-even. The interval is `[start, end)`, must be non-empty, and must
 fit within the Project's preflight output extent. The output WAV begins at
 frame zero and contains exactly `end-start` frames. `--preview` requires a
 range. Without `--preview`, Exact Range completes the normal full render and
-then crops the encoded PCM; this guarantees a Full Render slice but does not
-reduce render time.
+then converts only the requested interval from the full-render Q4.28 buffer.
+The resulting PCM bytes equal a crop of the Full Render, while avoiding
+full-length WAV encoding and decoding. DSP work still covers the full Project.
 
 Preview Range is supported by the bounded Sequence/Composition renderer. It
 omits Notes whose complete rendered Voice lies outside the interval. An

@@ -123,6 +123,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
         ResourceProfile::Standard => ResourceLimits::standard(),
         ResourceProfile::Large => ResourceLimits::large(),
         ResourceProfile::NativeAuthoring => ResourceLimits::native_authoring(),
+        ResourceProfile::NativeLongform => ResourceLimits::native_longform(),
     };
     let prepared = match crate::sequence_render::prepare_midi_export(
         &bytes,
@@ -486,7 +487,7 @@ fn same_file(input: &Path, output: &Path) -> bool {
 }
 
 pub(crate) fn usage() -> &'static str {
-    "Convert a validated Early CLI Project to Standard MIDI File Format 1 without rendering audio.\nUsage: functone project export-midi PROJECT.json [-o OUTPUT.mid] [--profile standard|large|native_authoring] [--allow-time-quantization] [--allow-pitch-approximation] [--allow-lossy] [--json]\nStrict by default. --allow-time-quantization and --allow-pitch-approximation opt into the existing MIDI encoder approximations; --allow-lossy accepts Project features MIDI cannot represent (DSP, envelopes, per-note Pitch Curves, pan, samples, or Duration distinct from Gate). Output is never overwritten."
+    "Convert a validated Early CLI Project to Standard MIDI File Format 1 without rendering audio.\nUsage: functone project export-midi PROJECT.json [-o OUTPUT.mid] [--profile standard|large|native_authoring|native_longform] [--allow-time-quantization] [--allow-pitch-approximation] [--allow-lossy] [--json]\nStrict by default. --allow-time-quantization and --allow-pitch-approximation opt into the existing MIDI encoder approximations; --allow-lossy accepts Project features MIDI cannot represent (DSP, envelopes, per-note Pitch Curves, pan, samples, or Duration distinct from Gate). Output is never overwritten."
 }
 
 #[cfg(test)]

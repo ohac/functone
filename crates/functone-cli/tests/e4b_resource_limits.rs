@@ -168,6 +168,60 @@ fn native_authoring_is_explicit_finite_and_keeps_short_render_identical() {
 }
 
 #[test]
+fn native_longform_limits_are_explicit_finite_and_existing_profiles_remain_fixed() {
+    let cwd = dir();
+    let output = cli(&cwd, &["limits", "--profile", "native_longform", "--json"]);
+    assert!(output.status.success());
+    let output = String::from_utf8(output.stdout).unwrap();
+    assert!(
+        output.contains("\"profile\":\"native_longform\""),
+        "{output}"
+    );
+    for (name, value) in [
+        ("expanded_notes", 32_768),
+        ("output_frames", 48_000_000),
+        ("renderer_output_frames_sum", 256_000_000),
+        ("cumulative_voice_graph_node_frames", 256_000_000),
+        ("intermediate_channel_frames", 512_000_000),
+        ("harmonic_stack_partial_frames", 512_000_000),
+        ("formant_frames", 512_000_000),
+        ("maximum_gate_polyphony", 128),
+    ] {
+        assert!(
+            output.contains(&format!("\"id\":\"{name}\",\"value\":{value}")),
+            "{name}: {output}"
+        );
+    }
+    for profile in ["standard", "large", "native_authoring"] {
+        let output = cli(&cwd, &["limits", "--profile", profile, "--json"]);
+        assert!(output.status.success());
+        assert!(
+            String::from_utf8(output.stdout)
+                .unwrap()
+                .contains(&format!("\"profile\":\"{profile}\""))
+        );
+    }
+    let project = cwd.join("jazz.json");
+    fs::write(&project, JAZZ_32).unwrap();
+    let output = cli(
+        &cwd,
+        &[
+            "validate",
+            "jazz.json",
+            "--profile",
+            "native_longform",
+            "--json",
+        ],
+    );
+    assert!(output.status.success());
+    assert!(
+        String::from_utf8(output.stdout)
+            .unwrap()
+            .contains("\"valid\":true")
+    );
+}
+
+#[test]
 fn standard_and_large_validate_the_same_project_with_identical_audio_semantics() {
     let cwd = dir();
     fs::write(cwd.join("functone.json"), SINE).unwrap();

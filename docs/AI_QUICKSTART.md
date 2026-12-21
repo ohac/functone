@@ -113,8 +113,9 @@ functone analyze piano-node.wav --spectral --spectral-features --loudness --true
 
 Node Output preserves the original DAG's required upstream dependencies; it is
 not Solo Render or Source Separation. It does not include downstream effects.
-Use `--range START:END` for an exact full-render-then-crop interval. Preview is
-unsupported for Node Outputs. Current top-level audio ports use ID `audio`.
+Use `--range START:END` for an exact interval: DSP history is rendered in
+full, while PCM encoding writes only the selected range. Preview is unsupported
+for Node Outputs. Current top-level audio ports use ID `audio`.
 
 For several top-level Audio Node Taps, use the strict CLI-only Stem Request
 Schema and render to a new directory. Request order determines output order;

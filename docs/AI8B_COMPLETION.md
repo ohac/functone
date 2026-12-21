@@ -36,8 +36,8 @@ stale `.functone-cache-lock` and any confirmed stale `.tmp-*` files inside that
 cache directory before retrying. Never remove a lock while a renderer may be
 active.
 
-The same Sequence Renderer cache is used by Full Render, Exact Range (the
-existing full-render-then-crop path), Node Output, and Stem Render. Node/Stem
+The same Sequence Renderer cache is used by Full Render, Exact Range (full DSP
+history with direct selected-range PCM encoding), Node Output, and Stem Render. Node/Stem
 selection does not change the renderer key. Preview does not use persistence.
 Sample Renderer output and external/sample-dependent Voice Graph outputs are
 not persisted. A missing Linux host identity or unreadable running executable

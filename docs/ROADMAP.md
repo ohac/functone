@@ -1016,7 +1016,7 @@ recorded in [`AI6A1_COMPLETION.md`](AI6A1_COMPLETION.md).
 |---|---|---|
 | AI8a | Explicit, bounded persistent cache for complete Sequence Renderer outputs | Complete |
 | AI8b | Incremental Rendering Optimization | Complete |
-| AI8c | Long-form Rendering and Memory Efficiency | Not started |
+| AI8c | Long-form Rendering and Memory Efficiency | Complete |
 | AI8d | Integration Review | Not started |
 | AI8 overall | Incremental Rendering & Long-form Production | In progress |
 
@@ -1029,15 +1029,24 @@ host identity. The complete Project still undergoes its existing Validation
 and Resource Preflight before any lookup. Cache identity is renderer-local, so
 unrelated Composition Graph edits do not invalidate those entries. AI8b adds
 bounded LRU-style eviction, cache info/prune/clear commands, and shares the
-same renderer entries with Node Output and Stem Render, including Exact
-Range's full-render-then-crop path. Validation and Resource Preflight still
-run on every request. Preview, arbitrary DAG-node persistence, Sample Renderer
+same renderer entries with Node Output and Stem Render. Exact Range still
+renders complete DSP history but encodes the selected PCM range directly.
+Validation and Resource Preflight still run on every request. Preview,
+arbitrary DAG-node persistence, Sample Renderer
 persistence, final-output persistence, and analysis persistence remain outside
 scope. AI8a's original scope and measurements are in
 [`AI8A_COMPLETION.md`](AI8A_COMPLETION.md); AI8b's additions and measurements
 are in [`AI8B_COMPLETION.md`](AI8B_COMPLETION.md). This does not complete AI5d
 as a whole. AI5d remains Deferred; M5.1 and H.3 remain incomplete/deferred.
-AI8c and AI8d have not started.
+AI8c adds an explicit finite Native-only `native_longform` Resource Profile,
+streams PCM WAV writing from the rendered Q4.28 buffer, and encodes Exact Range
+directly from the full-render buffer. It does not stream DSP or change
+`standard`, `large`, or `native_authoring` ceilings. Selected-root renderer
+pruning remains a separate deferred optimization because the current composed
+Graph lowering consumes prepared renderer outputs globally. See
+[`AI8C_COMPLETION.md`](AI8C_COMPLETION.md) and the reproducible harness in
+[`benchmarks/ai8c`](../benchmarks/ai8c/README.md). AI8d has not started. AI5d
+remains Deferred; M5.1 and H.3 keep their existing incomplete/deferred status.
 
 AI0 found the current CLI already supports the core project loop: `init`,
 `validate`, `render`, `info --stats --json`, catalog/preset discovery, and
@@ -1063,7 +1072,8 @@ Resource usage records to validation JSON and a versioned render JSON report
 with output metadata, streamed WAV SHA-256, elapsed command time, and optional
 quantized-WAV statistics. Missing Preflight measurements remain null, and
 work-unit estimates are not memory measurements. Exact Range remains
-full-render-then-crop; Preview still resets composition Effect history.
+full DSP history followed by direct selected-range PCM encoding; Preview still
+resets composition Effect history.
 AI2c exercised 12 error/recovery cases with the CLI, Discovery commands,
 Resource summaries and Render reports. Every repaired copy revalidated; the
 representative structural, semantic, Resource, preset, percussion, and

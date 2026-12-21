@@ -157,6 +157,12 @@ verified cache entries. See the [AI8a record](docs/AI8A_COMPLETION.md) for the
 original key and storage contract and the [AI8b record](docs/AI8B_COMPLETION.md)
 for capacity management, output integration, and measurements.
 
+Native builds also provide the finite, explicit `native_longform` Resource
+Profile for selected longer-production workloads. Check its limits with
+`functone limits --profile native_longform --json`, and use the same profile
+for Validate and Render. Exact Range still evaluates full DSP history, but
+encodes only the selected interval from Q4.28 audio.
+
 The workspace uses Rust 1.85.1 (edition 2024). On NixOS, enter the pinned
 development environment with `nix develop`; it provides Rust, Cargo, rustfmt,
 Clippy, the `wasm32-unknown-unknown` target, Git and Git LFS. Outside Nix,

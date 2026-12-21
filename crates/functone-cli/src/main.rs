@@ -133,6 +133,7 @@ fn limits_for_profile(profile: ResourceProfile) -> ResourceLimits {
         ResourceProfile::Standard => ResourceLimits::standard(),
         ResourceProfile::Large => ResourceLimits::large(),
         ResourceProfile::NativeAuthoring => ResourceLimits::native_authoring(),
+        ResourceProfile::NativeLongform => ResourceLimits::native_longform(),
     }
 }
 
@@ -846,7 +847,7 @@ fn project_render_command(args: &[String], alias: bool) -> Result<(), String> {
             );
         } else {
             println!(
-                "Exact Range rendered [{}, {}) frames using a full-render-then-crop fallback.",
+                "Exact Range rendered [{}, {}) frames from the full-render Q4.28 signal.",
                 range.start, range.end
             );
         }
@@ -2428,7 +2429,7 @@ fn limits_command(args: &[String]) -> Result<(), String> {
         match args[i].as_str() {
             "--help" | "-h" => {
                 println!(
-                    "List effective execution budgets.\nUsage: functone limits [--profile standard|large|native_authoring] [--limit KEY=VALUE]... [--json]"
+                    "List effective execution budgets.\nUsage: functone limits [--profile standard|large|native_authoring|native_longform] [--limit KEY=VALUE]... [--json]"
                 );
                 return Ok(());
             }
@@ -2445,6 +2446,7 @@ fn limits_command(args: &[String]) -> Result<(), String> {
                     ResourceProfile::Standard => ResourceLimits::standard(),
                     ResourceProfile::Large => ResourceLimits::large(),
                     ResourceProfile::NativeAuthoring => ResourceLimits::native_authoring(),
+                    ResourceProfile::NativeLongform => ResourceLimits::native_longform(),
                 };
                 profile_seen = true;
                 i += 2;
@@ -2482,13 +2484,13 @@ fn print_help(command: &str) {
             "Project commands\nUsage: functone project <render|info|validate|inspect|references|timeline|edit|import-midi|export-midi> [FILE] [OPTIONS]\nDefaults: FILE=./functone.json, Graph=main, Output=audio. `info` reports counts and optional render preflight; `inspect` reads authored definitions without Preflight; `timeline` expands bounded Note occurrences without DSP and reports effective `attack_frames`, `release_frames`, resolved `pitch_curve`, `formant_curve`, and `amplitude_curve` points including their interpolation; `edit` applies versioned semantic Edit Requests to a new output Project, including `set_note_attack_frames` and `set_note_release_frames`; `import-midi` converts SMF Format 0/1 into a validated Project v1 (optional `--pitch-bend` imports a fixed ±2-semitone range on GM Program 39; optional `--expression` imports CC7/CC11 as Step Amplitude Curves); `export-midi` writes a Format 1 SMF without rendering audio.\nExamples: functone project info --json; functone project inspect song.json --sequence melody --json; functone project references song.json --sequence melody --json; functone project timeline song.json --range 8s:12s --json; functone project edit song.json --edits changes.json --dry-run --json; functone project import-midi song.mid --gm --sustain --pitch-bend --expression -o song.json; functone project export-midi song.json -o song.mid"
         }
         "project render" => {
-            "Render a selected Project Graph Output or top-level Audio Node Output to WAV.\nUsage: functone project render [FILE] [--graph ID] [--output ID | --node ID --port ID] [-o WAV] [--format pcm16|pcm24] [--stats] [--json] [--range START:END] [--preview] [--cache-dir DIR] [--cache-max-bytes N] [--profile standard|large|native_authoring] [--limit KEY=VALUE]...\nDefaults: FILE=./functone.json, Graph=main, Output=audio, WAV=FILE with .wav extension (functone.wav when FILE is omitted), format=pcm24, Resource Profile=standard. `--cache-dir` explicitly enables the bounded Native persistent Q4.28 Sequence Renderer cache; its directory limit defaults to 1 GiB, and `--cache-max-bytes` accepts at most 64 GiB. Validation and Resource Preflight always run. Cache statistics are reported separately on stderr. Cache is shared by full, Exact Range, Node Output, and Stem renders; Preview Range does not use persistent cache. Node Output requires --graph, both --node and --port, an explicit -o WAV path, and supports Audio Port `audio` only; it preserves the DAG's required upstream dependencies and is not Solo Render. --json emits a versioned Render Summary; --stats includes quantized WAV statistics. Range endpoints use exact decimal seconds (`45s:60s`) or frames (`2160000f:2880000f`); the interval is half-open and endpoints round ties-to-even. --range alone uses an Exact full-render-then-crop fallback. --preview skips non-overlapping Notes and crops Samples, but resets composition Effect history at the range boundary.\nExample: functone render song.json --cache-dir .functone-cache --cache-max-bytes 4294967296 --stats --json"
+            "Render a selected Project Graph Output or top-level Audio Node Output to WAV.\nUsage: functone project render [FILE] [--graph ID] [--output ID | --node ID --port ID] [-o WAV] [--format pcm16|pcm24] [--stats] [--json] [--range START:END] [--preview] [--cache-dir DIR] [--cache-max-bytes N] [--profile standard|large|native_authoring|native_longform] [--limit KEY=VALUE]...\nDefaults: FILE=./functone.json, Graph=main, Output=audio, WAV=FILE with .wav extension (functone.wav when FILE is omitted), format=pcm24, Resource Profile=standard. `--cache-dir` explicitly enables the bounded Native persistent Q4.28 Sequence Renderer cache; its directory limit defaults to 1 GiB, and `--cache-max-bytes` accepts at most 64 GiB. Validation and Resource Preflight always run. Cache statistics are reported separately on stderr. Cache is shared by full, Exact Range, Node Output, and Stem renders; Preview Range does not use persistent cache. Node Output requires --graph, both --node and --port, an explicit -o WAV path, and supports Audio Port `audio` only; it preserves the DAG's required upstream dependencies and is not Solo Render. --json emits a versioned Render Summary; --stats includes quantized WAV statistics. Range endpoints use exact decimal seconds (`45s:60s`) or frames (`2160000f:2880000f`); the interval is half-open and endpoints round ties-to-even. --range performs the full DSP render and encodes only the selected Q4.28 frame range. --preview skips non-overlapping Notes and crops Samples, but resets composition Effect history at the range boundary.\nExample: functone render song.json --cache-dir .functone-cache --cache-max-bytes 4294967296 --stats --json"
         }
         "project info" => {
-            "Inspect Project structure and, when selected, its preflight render plan.\nUsage: functone project info [FILE] [--graph ID] [--output ID] [--profile standard|large|native_authoring] [--limit KEY=VALUE]... [--json]\nDefault FILE=./functone.json and Resource Profile=standard. Without Graph/Output selection, reports whole-project structure. `--json` emits machine-readable JSON."
+            "Inspect Project structure and, when selected, its preflight render plan.\nUsage: functone project info [FILE] [--graph ID] [--output ID] [--profile standard|large|native_authoring|native_longform] [--limit KEY=VALUE]... [--json]\nDefault FILE=./functone.json and Resource Profile=standard. Without Graph/Output selection, reports whole-project structure. `--json` emits machine-readable JSON."
         }
         "project validate" => {
-            "Preflight-validate a selected Early CLI render without rendering audio.\nUsage: functone project validate [FILE] [--graph ID] [--output ID] [--profile standard|large|native_authoring] [--limit KEY=VALUE]... [--json]\nDefaults: FILE=./functone.json, Graph=main, Output=audio, Resource Profile=standard. Successful preflight does not guarantee runtime DSP success."
+            "Preflight-validate a selected Early CLI render without rendering audio.\nUsage: functone project validate [FILE] [--graph ID] [--output ID] [--profile standard|large|native_authoring|native_longform] [--limit KEY=VALUE]... [--json]\nDefaults: FILE=./functone.json, Graph=main, Output=audio, Resource Profile=standard. Successful preflight does not guarantee runtime DSP success."
         }
         "project import-midi" => project_import_midi::usage(),
         "project export-midi" => project_export_midi::usage(),
@@ -2527,7 +2529,7 @@ fn print_help(command: &str) {
             "Alias for `functone project validate`. Defaults to ./functone.json, Graph main, Output audio."
         }
         "limits" => {
-            "Show effective Resource limits.\nUsage: functone limits [--profile standard|large|native_authoring] [--limit KEY=VALUE]... [--json]"
+            "Show effective Resource limits.\nUsage: functone limits [--profile standard|large|native_authoring|native_longform] [--limit KEY=VALUE]... [--json]"
         }
         "sine" => {
             "Render a standalone Sine to PCM24 WAV.\nUsage: functone sine HZ AMPLITUDE FRAMES RATE OUTPUT"

@@ -201,6 +201,9 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
         crate::resource_limits::ResourceProfile::NativeAuthoring => {
             crate::resource_limits::ResourceLimits::native_authoring()
         }
+        crate::resource_limits::ResourceProfile::NativeLongform => {
+            crate::resource_limits::ResourceLimits::native_longform()
+        }
     };
     let input_for_assets = input.to_string_lossy();
     let (preflight, _) = match crate::sequence_render::validate_project_and_samples(
@@ -350,7 +353,7 @@ fn edit_parameters_json(edit: &functone_project::reader::EarlyProjectEdit) -> St
 }
 
 fn usage() -> &'static str {
-    "Usage: functone project edit FILE --edits REQUEST.json [--dry-run] [--output NEW_FILE] [--graph ID] [--output-id ID] [--profile standard|large|native_authoring] [--json]\nA non-dry run requires a new output path. Occurrence edits and Repeat splitting are not supported."
+    "Usage: functone project edit FILE --edits REQUEST.json [--dry-run] [--output NEW_FILE] [--graph ID] [--output-id ID] [--profile standard|large|native_authoring|native_longform] [--json]\nA non-dry run requires a new output path. Occurrence edits and Repeat splitting are not supported."
 }
 
 fn fail_report(

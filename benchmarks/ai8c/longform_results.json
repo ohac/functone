@@ -1,0 +1,4743 @@
+{
+  "binary": "/home/ohashi/work/functone/target/release/functone",
+  "binary_sha256": "f463f4ef26e0ebf6d92ad8710528af46443be22bd5f187013db9b24b1ae9691d",
+  "binary_version": "functone 0.1.0",
+  "build": {
+    "command": "nix develop -c cargo build --release -p functone-cli --locked",
+    "profile": "release",
+    "rustc": "rustc 1.85.1 (4eb161250 2025-03-15)"
+  },
+  "host": {
+    "cpu_model": "AMD Ryzen 9 5900X 12-Core Processor",
+    "machine": "x86_64",
+    "memory_max_cgroup": null,
+    "memory_snapshot_bytes": {
+      "memavailable": 55716110336,
+      "memtotal": 67301707776
+    },
+    "processor": "",
+    "python": "3.13.18",
+    "root_disk_available_bytes": 470468628480,
+    "system": "Linux-6.18.67-x86_64-with-glibc2.44"
+  },
+  "runs_per_condition": 3,
+  "schema_version": 2,
+  "workloads": [
+    {
+      "blocks": 3,
+      "cache_bytes_per_trial": {
+        "cold_cache": [
+          221184600,
+          221184600,
+          221184600
+        ],
+        "warm_cache": [
+          221184600,
+          221184600,
+          221184600
+        ]
+      },
+      "exact_range": {
+        "argv": [
+          "render",
+          "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-192s.json",
+          "--profile",
+          "native_longform",
+          "--range",
+          "9168000f:9216000f",
+          "--json",
+          "-o",
+          "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/192-range.wav"
+        ],
+        "artifact": {
+          "bytes": 288044,
+          "sha256": "8ae6d242b4514283ba947a3a1eb4ad105242b990141334e975ed38a1521926ef"
+        },
+        "exit_status": 0,
+        "matches_full_pcm_slice": true,
+        "peak_rss_kib": 374236,
+        "report": {
+          "constraints": [],
+          "diagnostics": [],
+          "input": {
+            "project": "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-192s.json"
+          },
+          "mode": "exact_range",
+          "output": {
+            "channels": 2,
+            "duration_seconds": 1.0,
+            "encoding": "PCM24",
+            "frames": 48000,
+            "path": "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/192-range.wav",
+            "sample_rate": 48000,
+            "sha256": "8ae6d242b4514283ba947a3a1eb4ad105242b990141334e975ed38a1521926ef"
+          },
+          "range": {
+            "end_frame": 9216000,
+            "frames": 48000,
+            "full_render_then_crop": true,
+            "requested": "9168000f:9216000f",
+            "start_frame": 9168000
+          },
+          "render_report_version": 1,
+          "selection": {
+            "graph": "main",
+            "output": "audio",
+            "resource_profile": "native_longform"
+          },
+          "statistics": null,
+          "status": "success",
+          "timing": {
+            "elapsed_ms": 1849.273,
+            "scope": "CLI render command; includes Project read, Preflight, render, WAV write, SHA-256 and optional statistics; excludes process and Nix launcher startup"
+          }
+        },
+        "stderr": "",
+        "system_cpu_seconds": 0.21872,
+        "user_cpu_seconds": 1.6147749999999998,
+        "wall_seconds": 1.852935542
+      },
+      "measurements": {
+        "cold_cache": {
+          "peak_rss_kib": {
+            "median": 373864,
+            "range": [
+              373736,
+              374180
+            ]
+          },
+          "system_cpu_seconds": {
+            "median": 0.333875,
+            "range": [
+              0.309698,
+              0.339171
+            ]
+          },
+          "user_cpu_seconds": {
+            "median": 1.958545,
+            "range": [
+              1.95249,
+              1.98173
+            ]
+          },
+          "wall_seconds": {
+            "median": 2.315869566,
+            "range": [
+              2.309464431,
+              2.318674533
+            ]
+          }
+        },
+        "uncached": {
+          "peak_rss_kib": {
+            "median": 373444,
+            "range": [
+              373012,
+              373548
+            ]
+          },
+          "system_cpu_seconds": {
+            "median": 0.255835,
+            "range": [
+              0.24714999999999998,
+              0.28470799999999996
+            ]
+          },
+          "user_cpu_seconds": {
+            "median": 1.7813949999999998,
+            "range": [
+              1.776971,
+              1.795032
+            ]
+          },
+          "wall_seconds": {
+            "median": 2.063023106,
+            "range": [
+              2.053188122,
+              2.081742824
+            ]
+          }
+        },
+        "warm_cache": {
+          "peak_rss_kib": {
+            "median": 367900,
+            "range": [
+              367316,
+              367988
+            ]
+          },
+          "system_cpu_seconds": {
+            "median": 0.235316,
+            "range": [
+              0.22061799999999998,
+              0.237528
+            ]
+          },
+          "user_cpu_seconds": {
+            "median": 1.143583,
+            "range": [
+              1.129505,
+              1.159078
+            ]
+          },
+          "wall_seconds": {
+            "median": 1.393060102,
+            "range": [
+              1.380599596,
+              1.394301489
+            ]
+          }
+        }
+      },
+      "project_sha256": "4df28b7c3fd455a1da6735398c64b5ea4fcee8724e0950398905838ad7b43023",
+      "render_hashes": [
+        "488fbaa7fa7369965bef6cbc3afa9f621db6d8bb7aed5eb9441d731f2f743bf9",
+        "488fbaa7fa7369965bef6cbc3afa9f621db6d8bb7aed5eb9441d731f2f743bf9",
+        "488fbaa7fa7369965bef6cbc3afa9f621db6d8bb7aed5eb9441d731f2f743bf9",
+        "488fbaa7fa7369965bef6cbc3afa9f621db6d8bb7aed5eb9441d731f2f743bf9",
+        "488fbaa7fa7369965bef6cbc3afa9f621db6d8bb7aed5eb9441d731f2f743bf9",
+        "488fbaa7fa7369965bef6cbc3afa9f621db6d8bb7aed5eb9441d731f2f743bf9",
+        "488fbaa7fa7369965bef6cbc3afa9f621db6d8bb7aed5eb9441d731f2f743bf9",
+        "488fbaa7fa7369965bef6cbc3afa9f621db6d8bb7aed5eb9441d731f2f743bf9",
+        "488fbaa7fa7369965bef6cbc3afa9f621db6d8bb7aed5eb9441d731f2f743bf9"
+      ],
+      "render_hashes_match": true,
+      "renders": [
+        {
+          "argv": [
+            "render",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-192s.json",
+            "--profile",
+            "native_longform",
+            "--json",
+            "-o",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/192-uncached-0.wav"
+          ],
+          "artifact": {
+            "bytes": 55296044,
+            "sha256": "488fbaa7fa7369965bef6cbc3afa9f621db6d8bb7aed5eb9441d731f2f743bf9"
+          },
+          "cache_stats_stderr": "",
+          "exit_status": 0,
+          "mode": "uncached",
+          "peak_rss_kib": 373012,
+          "report": {
+            "constraints": [],
+            "diagnostics": [],
+            "input": {
+              "project": "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-192s.json"
+            },
+            "mode": "full",
+            "output": {
+              "channels": 2,
+              "duration_seconds": 192.0,
+              "encoding": "PCM24",
+              "frames": 9216000,
+              "path": "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/192-uncached-0.wav",
+              "sample_rate": 48000,
+              "sha256": "488fbaa7fa7369965bef6cbc3afa9f621db6d8bb7aed5eb9441d731f2f743bf9"
+            },
+            "range": {
+              "end_frame": 9216000,
+              "frames": 9216000,
+              "start_frame": 0
+            },
+            "render_report_version": 1,
+            "selection": {
+              "graph": "main",
+              "output": "audio",
+              "resource_profile": "native_longform"
+            },
+            "statistics": null,
+            "status": "success",
+            "timing": {
+              "elapsed_ms": 2078.631,
+              "scope": "CLI render command; includes Project read, Preflight, render, WAV write, SHA-256 and optional statistics; excludes process and Nix launcher startup"
+            }
+          },
+          "stderr": "",
+          "system_cpu_seconds": 0.28470799999999996,
+          "user_cpu_seconds": 1.7813949999999998,
+          "wall_seconds": 2.081742824
+        },
+        {
+          "argv": [
+            "render",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-192s.json",
+            "--profile",
+            "native_longform",
+            "--json",
+            "-o",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/192-uncached-1.wav"
+          ],
+          "artifact": {
+            "bytes": 55296044,
+            "sha256": "488fbaa7fa7369965bef6cbc3afa9f621db6d8bb7aed5eb9441d731f2f743bf9"
+          },
+          "cache_stats_stderr": "",
+          "exit_status": 0,
+          "mode": "uncached",
+          "peak_rss_kib": 373444,
+          "report": {
+            "constraints": [],
+            "diagnostics": [],
+            "input": {
+              "project": "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-192s.json"
+            },
+            "mode": "full",
+            "output": {
+              "channels": 2,
+              "duration_seconds": 192.0,
+              "encoding": "PCM24",
+              "frames": 9216000,
+              "path": "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/192-uncached-1.wav",
+              "sample_rate": 48000,
+              "sha256": "488fbaa7fa7369965bef6cbc3afa9f621db6d8bb7aed5eb9441d731f2f743bf9"
+            },
+            "range": {
+              "end_frame": 9216000,
+              "frames": 9216000,
+              "start_frame": 0
+            },
+            "render_report_version": 1,
+            "selection": {
+              "graph": "main",
+              "output": "audio",
+              "resource_profile": "native_longform"
+            },
+            "statistics": null,
+            "status": "success",
+            "timing": {
+              "elapsed_ms": 2059.139,
+              "scope": "CLI render command; includes Project read, Preflight, render, WAV write, SHA-256 and optional statistics; excludes process and Nix launcher startup"
+            }
+          },
+          "stderr": "",
+          "system_cpu_seconds": 0.24714999999999998,
+          "user_cpu_seconds": 1.795032,
+          "wall_seconds": 2.063023106
+        },
+        {
+          "argv": [
+            "render",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-192s.json",
+            "--profile",
+            "native_longform",
+            "--json",
+            "-o",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/192-uncached-2.wav"
+          ],
+          "artifact": {
+            "bytes": 55296044,
+            "sha256": "488fbaa7fa7369965bef6cbc3afa9f621db6d8bb7aed5eb9441d731f2f743bf9"
+          },
+          "cache_stats_stderr": "",
+          "exit_status": 0,
+          "mode": "uncached",
+          "peak_rss_kib": 373548,
+          "report": {
+            "constraints": [],
+            "diagnostics": [],
+            "input": {
+              "project": "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-192s.json"
+            },
+            "mode": "full",
+            "output": {
+              "channels": 2,
+              "duration_seconds": 192.0,
+              "encoding": "PCM24",
+              "frames": 9216000,
+              "path": "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/192-uncached-2.wav",
+              "sample_rate": 48000,
+              "sha256": "488fbaa7fa7369965bef6cbc3afa9f621db6d8bb7aed5eb9441d731f2f743bf9"
+            },
+            "range": {
+              "end_frame": 9216000,
+              "frames": 9216000,
+              "start_frame": 0
+            },
+            "render_report_version": 1,
+            "selection": {
+              "graph": "main",
+              "output": "audio",
+              "resource_profile": "native_longform"
+            },
+            "statistics": null,
+            "status": "success",
+            "timing": {
+              "elapsed_ms": 2049.286,
+              "scope": "CLI render command; includes Project read, Preflight, render, WAV write, SHA-256 and optional statistics; excludes process and Nix launcher startup"
+            }
+          },
+          "stderr": "",
+          "system_cpu_seconds": 0.255835,
+          "user_cpu_seconds": 1.776971,
+          "wall_seconds": 2.053188122
+        },
+        {
+          "argv": [
+            "render",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-192s.json",
+            "--profile",
+            "native_longform",
+            "--json",
+            "-o",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/192-cold_cache-0.wav",
+            "--cache-dir",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/cache-192-0"
+          ],
+          "artifact": {
+            "bytes": 55296044,
+            "sha256": "488fbaa7fa7369965bef6cbc3afa9f621db6d8bb7aed5eb9441d731f2f743bf9"
+          },
+          "cache_stats_stderr": "persistent_sequence_cache hits=0 misses=6 skips=0 bytes_read=0 bytes_written=221184600 reasons={\"not_found\": 6} evicted_entries=0 evicted_bytes=0 max_bytes=1073741824\n",
+          "exit_status": 0,
+          "mode": "cold_cache",
+          "peak_rss_kib": 373864,
+          "report": {
+            "constraints": [],
+            "diagnostics": [],
+            "input": {
+              "project": "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-192s.json"
+            },
+            "mode": "full",
+            "output": {
+              "channels": 2,
+              "duration_seconds": 192.0,
+              "encoding": "PCM24",
+              "frames": 9216000,
+              "path": "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/192-cold_cache-0.wav",
+              "sample_rate": 48000,
+              "sha256": "488fbaa7fa7369965bef6cbc3afa9f621db6d8bb7aed5eb9441d731f2f743bf9"
+            },
+            "range": {
+              "end_frame": 9216000,
+              "frames": 9216000,
+              "start_frame": 0
+            },
+            "render_report_version": 1,
+            "selection": {
+              "graph": "main",
+              "output": "audio",
+              "resource_profile": "native_longform"
+            },
+            "statistics": null,
+            "status": "success",
+            "timing": {
+              "elapsed_ms": 2313.767,
+              "scope": "CLI render command; includes Project read, Preflight, render, WAV write, SHA-256 and optional statistics; excludes process and Nix launcher startup"
+            }
+          },
+          "stderr": "persistent_sequence_cache hits=0 misses=6 skips=0 bytes_read=0 bytes_written=221184600 reasons={\"not_found\": 6} evicted_entries=0 evicted_bytes=0 max_bytes=1073741824\n",
+          "system_cpu_seconds": 0.339171,
+          "user_cpu_seconds": 1.958545,
+          "wall_seconds": 2.318674533
+        },
+        {
+          "argv": [
+            "render",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-192s.json",
+            "--profile",
+            "native_longform",
+            "--json",
+            "-o",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/192-cold_cache-1.wav",
+            "--cache-dir",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/cache-192-1"
+          ],
+          "artifact": {
+            "bytes": 55296044,
+            "sha256": "488fbaa7fa7369965bef6cbc3afa9f621db6d8bb7aed5eb9441d731f2f743bf9"
+          },
+          "cache_stats_stderr": "persistent_sequence_cache hits=0 misses=6 skips=0 bytes_read=0 bytes_written=221184600 reasons={\"not_found\": 6} evicted_entries=0 evicted_bytes=0 max_bytes=1073741824\n",
+          "exit_status": 0,
+          "mode": "cold_cache",
+          "peak_rss_kib": 373736,
+          "report": {
+            "constraints": [],
+            "diagnostics": [],
+            "input": {
+              "project": "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-192s.json"
+            },
+            "mode": "full",
+            "output": {
+              "channels": 2,
+              "duration_seconds": 192.0,
+              "encoding": "PCM24",
+              "frames": 9216000,
+              "path": "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/192-cold_cache-1.wav",
+              "sample_rate": 48000,
+              "sha256": "488fbaa7fa7369965bef6cbc3afa9f621db6d8bb7aed5eb9441d731f2f743bf9"
+            },
+            "range": {
+              "end_frame": 9216000,
+              "frames": 9216000,
+              "start_frame": 0
+            },
+            "render_report_version": 1,
+            "selection": {
+              "graph": "main",
+              "output": "audio",
+              "resource_profile": "native_longform"
+            },
+            "statistics": null,
+            "status": "success",
+            "timing": {
+              "elapsed_ms": 2305.039,
+              "scope": "CLI render command; includes Project read, Preflight, render, WAV write, SHA-256 and optional statistics; excludes process and Nix launcher startup"
+            }
+          },
+          "stderr": "persistent_sequence_cache hits=0 misses=6 skips=0 bytes_read=0 bytes_written=221184600 reasons={\"not_found\": 6} evicted_entries=0 evicted_bytes=0 max_bytes=1073741824\n",
+          "system_cpu_seconds": 0.333875,
+          "user_cpu_seconds": 1.95249,
+          "wall_seconds": 2.309464431
+        },
+        {
+          "argv": [
+            "render",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-192s.json",
+            "--profile",
+            "native_longform",
+            "--json",
+            "-o",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/192-cold_cache-2.wav",
+            "--cache-dir",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/cache-192-2"
+          ],
+          "artifact": {
+            "bytes": 55296044,
+            "sha256": "488fbaa7fa7369965bef6cbc3afa9f621db6d8bb7aed5eb9441d731f2f743bf9"
+          },
+          "cache_stats_stderr": "persistent_sequence_cache hits=0 misses=6 skips=0 bytes_read=0 bytes_written=221184600 reasons={\"not_found\": 6} evicted_entries=0 evicted_bytes=0 max_bytes=1073741824\n",
+          "exit_status": 0,
+          "mode": "cold_cache",
+          "peak_rss_kib": 374180,
+          "report": {
+            "constraints": [],
+            "diagnostics": [],
+            "input": {
+              "project": "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-192s.json"
+            },
+            "mode": "full",
+            "output": {
+              "channels": 2,
+              "duration_seconds": 192.0,
+              "encoding": "PCM24",
+              "frames": 9216000,
+              "path": "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/192-cold_cache-2.wav",
+              "sample_rate": 48000,
+              "sha256": "488fbaa7fa7369965bef6cbc3afa9f621db6d8bb7aed5eb9441d731f2f743bf9"
+            },
+            "range": {
+              "end_frame": 9216000,
+              "frames": 9216000,
+              "start_frame": 0
+            },
+            "render_report_version": 1,
+            "selection": {
+              "graph": "main",
+              "output": "audio",
+              "resource_profile": "native_longform"
+            },
+            "statistics": null,
+            "status": "success",
+            "timing": {
+              "elapsed_ms": 2311.958,
+              "scope": "CLI render command; includes Project read, Preflight, render, WAV write, SHA-256 and optional statistics; excludes process and Nix launcher startup"
+            }
+          },
+          "stderr": "persistent_sequence_cache hits=0 misses=6 skips=0 bytes_read=0 bytes_written=221184600 reasons={\"not_found\": 6} evicted_entries=0 evicted_bytes=0 max_bytes=1073741824\n",
+          "system_cpu_seconds": 0.309698,
+          "user_cpu_seconds": 1.98173,
+          "wall_seconds": 2.315869566
+        },
+        {
+          "argv": [
+            "render",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-192s.json",
+            "--profile",
+            "native_longform",
+            "--json",
+            "-o",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/192-warm_cache-0.wav",
+            "--cache-dir",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/cache-192-0"
+          ],
+          "artifact": {
+            "bytes": 55296044,
+            "sha256": "488fbaa7fa7369965bef6cbc3afa9f621db6d8bb7aed5eb9441d731f2f743bf9"
+          },
+          "cache_stats_stderr": "persistent_sequence_cache hits=6 misses=0 skips=0 bytes_read=221184600 bytes_written=0 reasons={} evicted_entries=0 evicted_bytes=0 max_bytes=1073741824\n",
+          "exit_status": 0,
+          "mode": "warm_cache",
+          "peak_rss_kib": 367988,
+          "report": {
+            "constraints": [],
+            "diagnostics": [],
+            "input": {
+              "project": "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-192s.json"
+            },
+            "mode": "full",
+            "output": {
+              "channels": 2,
+              "duration_seconds": 192.0,
+              "encoding": "PCM24",
+              "frames": 9216000,
+              "path": "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/192-warm_cache-0.wav",
+              "sample_rate": 48000,
+              "sha256": "488fbaa7fa7369965bef6cbc3afa9f621db6d8bb7aed5eb9441d731f2f743bf9"
+            },
+            "range": {
+              "end_frame": 9216000,
+              "frames": 9216000,
+              "start_frame": 0
+            },
+            "render_report_version": 1,
+            "selection": {
+              "graph": "main",
+              "output": "audio",
+              "resource_profile": "native_longform"
+            },
+            "statistics": null,
+            "status": "success",
+            "timing": {
+              "elapsed_ms": 1389.138,
+              "scope": "CLI render command; includes Project read, Preflight, render, WAV write, SHA-256 and optional statistics; excludes process and Nix launcher startup"
+            }
+          },
+          "stderr": "persistent_sequence_cache hits=6 misses=0 skips=0 bytes_read=221184600 bytes_written=0 reasons={} evicted_entries=0 evicted_bytes=0 max_bytes=1073741824\n",
+          "system_cpu_seconds": 0.235316,
+          "user_cpu_seconds": 1.143583,
+          "wall_seconds": 1.393060102
+        },
+        {
+          "argv": [
+            "render",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-192s.json",
+            "--profile",
+            "native_longform",
+            "--json",
+            "-o",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/192-warm_cache-1.wav",
+            "--cache-dir",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/cache-192-1"
+          ],
+          "artifact": {
+            "bytes": 55296044,
+            "sha256": "488fbaa7fa7369965bef6cbc3afa9f621db6d8bb7aed5eb9441d731f2f743bf9"
+          },
+          "cache_stats_stderr": "persistent_sequence_cache hits=6 misses=0 skips=0 bytes_read=221184600 bytes_written=0 reasons={} evicted_entries=0 evicted_bytes=0 max_bytes=1073741824\n",
+          "exit_status": 0,
+          "mode": "warm_cache",
+          "peak_rss_kib": 367316,
+          "report": {
+            "constraints": [],
+            "diagnostics": [],
+            "input": {
+              "project": "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-192s.json"
+            },
+            "mode": "full",
+            "output": {
+              "channels": 2,
+              "duration_seconds": 192.0,
+              "encoding": "PCM24",
+              "frames": 9216000,
+              "path": "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/192-warm_cache-1.wav",
+              "sample_rate": 48000,
+              "sha256": "488fbaa7fa7369965bef6cbc3afa9f621db6d8bb7aed5eb9441d731f2f743bf9"
+            },
+            "range": {
+              "end_frame": 9216000,
+              "frames": 9216000,
+              "start_frame": 0
+            },
+            "render_report_version": 1,
+            "selection": {
+              "graph": "main",
+              "output": "audio",
+              "resource_profile": "native_longform"
+            },
+            "statistics": null,
+            "status": "success",
+            "timing": {
+              "elapsed_ms": 1376.705,
+              "scope": "CLI render command; includes Project read, Preflight, render, WAV write, SHA-256 and optional statistics; excludes process and Nix launcher startup"
+            }
+          },
+          "stderr": "persistent_sequence_cache hits=6 misses=0 skips=0 bytes_read=221184600 bytes_written=0 reasons={} evicted_entries=0 evicted_bytes=0 max_bytes=1073741824\n",
+          "system_cpu_seconds": 0.237528,
+          "user_cpu_seconds": 1.129505,
+          "wall_seconds": 1.380599596
+        },
+        {
+          "argv": [
+            "render",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-192s.json",
+            "--profile",
+            "native_longform",
+            "--json",
+            "-o",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/192-warm_cache-2.wav",
+            "--cache-dir",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/cache-192-2"
+          ],
+          "artifact": {
+            "bytes": 55296044,
+            "sha256": "488fbaa7fa7369965bef6cbc3afa9f621db6d8bb7aed5eb9441d731f2f743bf9"
+          },
+          "cache_stats_stderr": "persistent_sequence_cache hits=6 misses=0 skips=0 bytes_read=221184600 bytes_written=0 reasons={} evicted_entries=0 evicted_bytes=0 max_bytes=1073741824\n",
+          "exit_status": 0,
+          "mode": "warm_cache",
+          "peak_rss_kib": 367900,
+          "report": {
+            "constraints": [],
+            "diagnostics": [],
+            "input": {
+              "project": "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-192s.json"
+            },
+            "mode": "full",
+            "output": {
+              "channels": 2,
+              "duration_seconds": 192.0,
+              "encoding": "PCM24",
+              "frames": 9216000,
+              "path": "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/192-warm_cache-2.wav",
+              "sample_rate": 48000,
+              "sha256": "488fbaa7fa7369965bef6cbc3afa9f621db6d8bb7aed5eb9441d731f2f743bf9"
+            },
+            "range": {
+              "end_frame": 9216000,
+              "frames": 9216000,
+              "start_frame": 0
+            },
+            "render_report_version": 1,
+            "selection": {
+              "graph": "main",
+              "output": "audio",
+              "resource_profile": "native_longform"
+            },
+            "statistics": null,
+            "status": "success",
+            "timing": {
+              "elapsed_ms": 1390.259,
+              "scope": "CLI render command; includes Project read, Preflight, render, WAV write, SHA-256 and optional statistics; excludes process and Nix launcher startup"
+            }
+          },
+          "stderr": "persistent_sequence_cache hits=6 misses=0 skips=0 bytes_read=221184600 bytes_written=0 reasons={} evicted_entries=0 evicted_bytes=0 max_bytes=1073741824\n",
+          "system_cpu_seconds": 0.22061799999999998,
+          "user_cpu_seconds": 1.159078,
+          "wall_seconds": 1.394301489
+        }
+      ],
+      "retained_cache_bytes": {
+        "cold_cache": 663553800,
+        "warm_cache": 663553800
+      },
+      "seconds_nominal": 192,
+      "validations": [
+        {
+          "argv": [
+            "validate",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-192s.json",
+            "--profile",
+            "large",
+            "--json"
+          ],
+          "exit_status": 0,
+          "peak_rss_kib": 12964,
+          "profile": "large",
+          "report": {
+            "completion": "complete",
+            "diagnostics": [],
+            "render_plan": {
+              "audio_rendered": false,
+              "cumulative_voice_graph_node_frames": 70502400,
+              "estimates": [
+                "frame counts are logical/channel-frame counts, not bytes or RSS"
+              ],
+              "expanded_notes": 2496,
+              "expanded_sample_placements": 0,
+              "formant_frames": 0,
+              "harmonic_stack_partial_frames": 0,
+              "intermediate_channel_frames": 92160000,
+              "maximum_gate_polyphony": 10,
+              "output_channels": 2,
+              "output_frames": 9216000,
+              "renderer_count": 6,
+              "renderer_output_frames_sum": 55296000,
+              "resource_limits": {
+                "limits": [
+                  {
+                    "configurable": true,
+                    "id": "expanded_notes",
+                    "unit": "notes",
+                    "value": 8192
+                  },
+                  {
+                    "configurable": true,
+                    "id": "output_frames",
+                    "unit": "frames",
+                    "value": 32000000
+                  },
+                  {
+                    "configurable": true,
+                    "id": "renderer_output_frames_sum",
+                    "unit": "frames",
+                    "value": 128000000
+                  },
+                  {
+                    "configurable": true,
+                    "id": "cumulative_voice_graph_node_frames",
+                    "unit": "node_frames",
+                    "value": 128000000
+                  },
+                  {
+                    "configurable": true,
+                    "id": "intermediate_channel_frames",
+                    "unit": "channel_frames",
+                    "value": 128000000
+                  },
+                  {
+                    "configurable": true,
+                    "id": "harmonic_stack_partial_frames",
+                    "unit": "partial_frames",
+                    "value": 256000000
+                  },
+                  {
+                    "configurable": true,
+                    "id": "formant_frames",
+                    "unit": "formant_frames",
+                    "value": 256000000
+                  },
+                  {
+                    "configurable": true,
+                    "id": "maximum_gate_polyphony",
+                    "unit": "voices",
+                    "value": 128
+                  },
+                  {
+                    "configurable": false,
+                    "id": "graph_nodes",
+                    "unit": "nodes",
+                    "value": 256
+                  },
+                  {
+                    "configurable": false,
+                    "id": "graph_connections",
+                    "unit": "connections",
+                    "value": 256
+                  },
+                  {
+                    "configurable": false,
+                    "id": "json_input_bytes",
+                    "unit": "bytes",
+                    "value": 67108864
+                  },
+                  {
+                    "configurable": false,
+                    "id": "json_depth",
+                    "unit": "levels",
+                    "value": 128
+                  },
+                  {
+                    "configurable": false,
+                    "id": "json_number_token_bytes",
+                    "unit": "bytes",
+                    "value": 4096
+                  },
+                  {
+                    "configurable": false,
+                    "id": "json_string_token_bytes",
+                    "unit": "bytes",
+                    "value": 8388608
+                  },
+                  {
+                    "configurable": false,
+                    "id": "json_nodes",
+                    "unit": "values",
+                    "value": 1000000
+                  },
+                  {
+                    "configurable": false,
+                    "id": "sequence_definitions",
+                    "unit": "definitions",
+                    "value": 256
+                  },
+                  {
+                    "configurable": false,
+                    "id": "graph_definitions",
+                    "unit": "definitions",
+                    "value": 257
+                  },
+                  {
+                    "configurable": false,
+                    "id": "authored_notes_per_sequence",
+                    "unit": "notes",
+                    "value": 1024
+                  },
+                  {
+                    "configurable": false,
+                    "id": "sequence_items_per_definition",
+                    "unit": "items",
+                    "value": 1024
+                  },
+                  {
+                    "configurable": false,
+                    "id": "sequence_instance_depth",
+                    "unit": "levels",
+                    "value": 32
+                  },
+                  {
+                    "configurable": false,
+                    "id": "mix_output_channels",
+                    "unit": "channels",
+                    "value": 16
+                  },
+                  {
+                    "configurable": false,
+                    "id": "mix_coefficients_per_row",
+                    "unit": "coefficients",
+                    "value": 256
+                  },
+                  {
+                    "configurable": false,
+                    "id": "stem_request_bytes",
+                    "unit": "bytes",
+                    "value": 1048576
+                  },
+                  {
+                    "configurable": false,
+                    "id": "stem_count",
+                    "unit": "stems",
+                    "value": 32
+                  },
+                  {
+                    "configurable": false,
+                    "id": "stem_id_bytes",
+                    "unit": "bytes",
+                    "value": 64
+                  },
+                  {
+                    "configurable": false,
+                    "id": "stem_output_channel_frames",
+                    "unit": "channel_frames",
+                    "value": 64000000
+                  },
+                  {
+                    "configurable": false,
+                    "id": "stem_output_wav_bytes",
+                    "unit": "bytes",
+                    "value": 268435456
+                  },
+                  {
+                    "configurable": false,
+                    "id": "stem_analysis_manifest_bytes",
+                    "unit": "bytes",
+                    "value": 4194304
+                  },
+                  {
+                    "configurable": false,
+                    "id": "stem_analysis_json_bytes",
+                    "unit": "bytes",
+                    "value": 33554432
+                  },
+                  {
+                    "configurable": false,
+                    "id": "stem_analysis_channel_frames",
+                    "unit": "channel_frames",
+                    "value": 64000000
+                  },
+                  {
+                    "configurable": false,
+                    "id": "stem_analysis_spectral_work",
+                    "unit": "work_units",
+                    "value": 1000000000
+                  },
+                  {
+                    "configurable": false,
+                    "id": "stem_analysis_spectrum_bins",
+                    "unit": "bins",
+                    "value": 65536
+                  }
+                ],
+                "overrides": {},
+                "profile": "large",
+                "schema_version": 1
+              },
+              "resource_profile": "large",
+              "resources": [
+                {
+                  "basis": "exact",
+                  "exceeded": false,
+                  "id": "expanded_notes",
+                  "limit": 8192,
+                  "unit": "notes",
+                  "used": 2496
+                },
+                {
+                  "basis": "exact",
+                  "exceeded": false,
+                  "id": "expanded_sample_placements",
+                  "limit": 8192,
+                  "unit": "placements",
+                  "used": 0
+                },
+                {
+                  "basis": "exact",
+                  "exceeded": false,
+                  "id": "maximum_gate_polyphony",
+                  "limit": 128,
+                  "unit": "voices",
+                  "used": 10
+                },
+                {
+                  "basis": "estimated",
+                  "exceeded": false,
+                  "id": "output_frames",
+                  "limit": 32000000,
+                  "unit": "frames",
+                  "used": 9216000
+                },
+                {
+                  "basis": "exact",
+                  "exceeded": false,
+                  "id": "renderer_output_frames_sum",
+                  "limit": 128000000,
+                  "unit": "frames",
+                  "used": 55296000
+                },
+                {
+                  "basis": "exact",
+                  "exceeded": false,
+                  "id": "cumulative_voice_graph_node_frames",
+                  "limit": 128000000,
+                  "unit": "node_frames",
+                  "used": 70502400
+                },
+                {
+                  "basis": "estimated",
+                  "exceeded": false,
+                  "id": "intermediate_channel_frames",
+                  "limit": 128000000,
+                  "unit": "channel_frames",
+                  "used": 92160000
+                },
+                {
+                  "basis": "estimated",
+                  "exceeded": false,
+                  "id": "harmonic_stack_partial_frames",
+                  "limit": 256000000,
+                  "unit": "partial_frames",
+                  "used": 0
+                },
+                {
+                  "basis": "estimated",
+                  "exceeded": false,
+                  "id": "formant_frames",
+                  "limit": 256000000,
+                  "unit": "formant_frames",
+                  "used": 0
+                }
+              ],
+              "sample_rate": 48000,
+              "voice_graph_count": 6
+            },
+            "resource_usage": {
+              "estimated": true,
+              "measured": false,
+              "resource_profile": "large",
+              "resource_usage_version": 1,
+              "resources": [
+                {
+                  "availability": "available",
+                  "basis": "exact",
+                  "exceeded": false,
+                  "excess": 0,
+                  "id": "expanded_notes",
+                  "limit": 8192,
+                  "remaining": 5696,
+                  "unit": "notes",
+                  "usage_ratio": 0.3046875,
+                  "used": 2496
+                },
+                {
+                  "availability": "available",
+                  "basis": "estimated",
+                  "exceeded": false,
+                  "excess": 0,
+                  "id": "output_frames",
+                  "limit": 32000000,
+                  "remaining": 22784000,
+                  "unit": "frames",
+                  "usage_ratio": 0.288,
+                  "used": 9216000
+                },
+                {
+                  "availability": "available",
+                  "basis": "exact",
+                  "exceeded": false,
+                  "excess": 0,
+                  "id": "renderer_output_frames_sum",
+                  "limit": 128000000,
+                  "remaining": 72704000,
+                  "unit": "frames",
+                  "usage_ratio": 0.432,
+                  "used": 55296000
+                },
+                {
+                  "availability": "available",
+                  "basis": "exact",
+                  "exceeded": false,
+                  "excess": 0,
+                  "id": "cumulative_voice_graph_node_frames",
+                  "limit": 128000000,
+                  "remaining": 57497600,
+                  "unit": "node_frames",
+                  "usage_ratio": 0.5508,
+                  "used": 70502400
+                },
+                {
+                  "availability": "available",
+                  "basis": "estimated",
+                  "exceeded": false,
+                  "excess": 0,
+                  "id": "intermediate_channel_frames",
+                  "limit": 128000000,
+                  "remaining": 35840000,
+                  "unit": "channel_frames",
+                  "usage_ratio": 0.72,
+                  "used": 92160000
+                },
+                {
+                  "availability": "available",
+                  "basis": "estimated",
+                  "exceeded": false,
+                  "excess": 0,
+                  "id": "harmonic_stack_partial_frames",
+                  "limit": 256000000,
+                  "remaining": 256000000,
+                  "unit": "partial_frames",
+                  "usage_ratio": 0.0,
+                  "used": 0
+                },
+                {
+                  "availability": "available",
+                  "basis": "estimated",
+                  "exceeded": false,
+                  "excess": 0,
+                  "id": "formant_frames",
+                  "limit": 256000000,
+                  "remaining": 256000000,
+                  "unit": "formant_frames",
+                  "usage_ratio": 0.0,
+                  "used": 0
+                },
+                {
+                  "availability": "available",
+                  "basis": "exact",
+                  "exceeded": false,
+                  "excess": 0,
+                  "id": "maximum_gate_polyphony",
+                  "limit": 128,
+                  "remaining": 118,
+                  "unit": "voices",
+                  "usage_ratio": 0.078125,
+                  "used": 10
+                },
+                {
+                  "availability": "available",
+                  "basis": "exact",
+                  "exceeded": false,
+                  "excess": 0,
+                  "id": "expanded_sample_placements",
+                  "limit": 8192,
+                  "remaining": 8192,
+                  "unit": "placements",
+                  "usage_ratio": 0.0,
+                  "used": 0
+                }
+              ],
+              "status": "complete"
+            },
+            "schema_version": 1,
+            "stage": "preflight",
+            "valid": true,
+            "validation_report_version": 1
+          },
+          "stderr": "",
+          "system_cpu_seconds": 0.0035069999999999997,
+          "user_cpu_seconds": 0.005318,
+          "wall_seconds": 0.010686873
+        },
+        {
+          "argv": [
+            "validate",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-192s.json",
+            "--profile",
+            "native_longform",
+            "--json"
+          ],
+          "exit_status": 0,
+          "peak_rss_kib": 13400,
+          "profile": "native_longform",
+          "report": {
+            "completion": "complete",
+            "diagnostics": [],
+            "render_plan": {
+              "audio_rendered": false,
+              "cumulative_voice_graph_node_frames": 70502400,
+              "estimates": [
+                "frame counts are logical/channel-frame counts, not bytes or RSS"
+              ],
+              "expanded_notes": 2496,
+              "expanded_sample_placements": 0,
+              "formant_frames": 0,
+              "harmonic_stack_partial_frames": 0,
+              "intermediate_channel_frames": 92160000,
+              "maximum_gate_polyphony": 10,
+              "output_channels": 2,
+              "output_frames": 9216000,
+              "renderer_count": 6,
+              "renderer_output_frames_sum": 55296000,
+              "resource_limits": {
+                "limits": [
+                  {
+                    "configurable": true,
+                    "id": "expanded_notes",
+                    "unit": "notes",
+                    "value": 32768
+                  },
+                  {
+                    "configurable": true,
+                    "id": "output_frames",
+                    "unit": "frames",
+                    "value": 48000000
+                  },
+                  {
+                    "configurable": true,
+                    "id": "renderer_output_frames_sum",
+                    "unit": "frames",
+                    "value": 256000000
+                  },
+                  {
+                    "configurable": true,
+                    "id": "cumulative_voice_graph_node_frames",
+                    "unit": "node_frames",
+                    "value": 256000000
+                  },
+                  {
+                    "configurable": true,
+                    "id": "intermediate_channel_frames",
+                    "unit": "channel_frames",
+                    "value": 512000000
+                  },
+                  {
+                    "configurable": true,
+                    "id": "harmonic_stack_partial_frames",
+                    "unit": "partial_frames",
+                    "value": 512000000
+                  },
+                  {
+                    "configurable": true,
+                    "id": "formant_frames",
+                    "unit": "formant_frames",
+                    "value": 512000000
+                  },
+                  {
+                    "configurable": true,
+                    "id": "maximum_gate_polyphony",
+                    "unit": "voices",
+                    "value": 128
+                  },
+                  {
+                    "configurable": false,
+                    "id": "graph_nodes",
+                    "unit": "nodes",
+                    "value": 256
+                  },
+                  {
+                    "configurable": false,
+                    "id": "graph_connections",
+                    "unit": "connections",
+                    "value": 256
+                  },
+                  {
+                    "configurable": false,
+                    "id": "json_input_bytes",
+                    "unit": "bytes",
+                    "value": 67108864
+                  },
+                  {
+                    "configurable": false,
+                    "id": "json_depth",
+                    "unit": "levels",
+                    "value": 128
+                  },
+                  {
+                    "configurable": false,
+                    "id": "json_number_token_bytes",
+                    "unit": "bytes",
+                    "value": 4096
+                  },
+                  {
+                    "configurable": false,
+                    "id": "json_string_token_bytes",
+                    "unit": "bytes",
+                    "value": 8388608
+                  },
+                  {
+                    "configurable": false,
+                    "id": "json_nodes",
+                    "unit": "values",
+                    "value": 1000000
+                  },
+                  {
+                    "configurable": false,
+                    "id": "sequence_definitions",
+                    "unit": "definitions",
+                    "value": 256
+                  },
+                  {
+                    "configurable": false,
+                    "id": "graph_definitions",
+                    "unit": "definitions",
+                    "value": 257
+                  },
+                  {
+                    "configurable": false,
+                    "id": "authored_notes_per_sequence",
+                    "unit": "notes",
+                    "value": 1024
+                  },
+                  {
+                    "configurable": false,
+                    "id": "sequence_items_per_definition",
+                    "unit": "items",
+                    "value": 1024
+                  },
+                  {
+                    "configurable": false,
+                    "id": "sequence_instance_depth",
+                    "unit": "levels",
+                    "value": 32
+                  },
+                  {
+                    "configurable": false,
+                    "id": "mix_output_channels",
+                    "unit": "channels",
+                    "value": 16
+                  },
+                  {
+                    "configurable": false,
+                    "id": "mix_coefficients_per_row",
+                    "unit": "coefficients",
+                    "value": 256
+                  },
+                  {
+                    "configurable": false,
+                    "id": "stem_request_bytes",
+                    "unit": "bytes",
+                    "value": 1048576
+                  },
+                  {
+                    "configurable": false,
+                    "id": "stem_count",
+                    "unit": "stems",
+                    "value": 32
+                  },
+                  {
+                    "configurable": false,
+                    "id": "stem_id_bytes",
+                    "unit": "bytes",
+                    "value": 64
+                  },
+                  {
+                    "configurable": false,
+                    "id": "stem_output_channel_frames",
+                    "unit": "channel_frames",
+                    "value": 64000000
+                  },
+                  {
+                    "configurable": false,
+                    "id": "stem_output_wav_bytes",
+                    "unit": "bytes",
+                    "value": 268435456
+                  },
+                  {
+                    "configurable": false,
+                    "id": "stem_analysis_manifest_bytes",
+                    "unit": "bytes",
+                    "value": 4194304
+                  },
+                  {
+                    "configurable": false,
+                    "id": "stem_analysis_json_bytes",
+                    "unit": "bytes",
+                    "value": 33554432
+                  },
+                  {
+                    "configurable": false,
+                    "id": "stem_analysis_channel_frames",
+                    "unit": "channel_frames",
+                    "value": 64000000
+                  },
+                  {
+                    "configurable": false,
+                    "id": "stem_analysis_spectral_work",
+                    "unit": "work_units",
+                    "value": 1000000000
+                  },
+                  {
+                    "configurable": false,
+                    "id": "stem_analysis_spectrum_bins",
+                    "unit": "bins",
+                    "value": 65536
+                  }
+                ],
+                "overrides": {},
+                "profile": "native_longform",
+                "schema_version": 1
+              },
+              "resource_profile": "native_longform",
+              "resources": [
+                {
+                  "basis": "exact",
+                  "exceeded": false,
+                  "id": "expanded_notes",
+                  "limit": 32768,
+                  "unit": "notes",
+                  "used": 2496
+                },
+                {
+                  "basis": "exact",
+                  "exceeded": false,
+                  "id": "expanded_sample_placements",
+                  "limit": 32768,
+                  "unit": "placements",
+                  "used": 0
+                },
+                {
+                  "basis": "exact",
+                  "exceeded": false,
+                  "id": "maximum_gate_polyphony",
+                  "limit": 128,
+                  "unit": "voices",
+                  "used": 10
+                },
+                {
+                  "basis": "estimated",
+                  "exceeded": false,
+                  "id": "output_frames",
+                  "limit": 48000000,
+                  "unit": "frames",
+                  "used": 9216000
+                },
+                {
+                  "basis": "exact",
+                  "exceeded": false,
+                  "id": "renderer_output_frames_sum",
+                  "limit": 256000000,
+                  "unit": "frames",
+                  "used": 55296000
+                },
+                {
+                  "basis": "exact",
+                  "exceeded": false,
+                  "id": "cumulative_voice_graph_node_frames",
+                  "limit": 256000000,
+                  "unit": "node_frames",
+                  "used": 70502400
+                },
+                {
+                  "basis": "estimated",
+                  "exceeded": false,
+                  "id": "intermediate_channel_frames",
+                  "limit": 512000000,
+                  "unit": "channel_frames",
+                  "used": 92160000
+                },
+                {
+                  "basis": "estimated",
+                  "exceeded": false,
+                  "id": "harmonic_stack_partial_frames",
+                  "limit": 512000000,
+                  "unit": "partial_frames",
+                  "used": 0
+                },
+                {
+                  "basis": "estimated",
+                  "exceeded": false,
+                  "id": "formant_frames",
+                  "limit": 512000000,
+                  "unit": "formant_frames",
+                  "used": 0
+                }
+              ],
+              "sample_rate": 48000,
+              "voice_graph_count": 6
+            },
+            "resource_usage": {
+              "estimated": true,
+              "measured": false,
+              "resource_profile": "native_longform",
+              "resource_usage_version": 1,
+              "resources": [
+                {
+                  "availability": "available",
+                  "basis": "exact",
+                  "exceeded": false,
+                  "excess": 0,
+                  "id": "expanded_notes",
+                  "limit": 32768,
+                  "remaining": 30272,
+                  "unit": "notes",
+                  "usage_ratio": 0.07617188,
+                  "used": 2496
+                },
+                {
+                  "availability": "available",
+                  "basis": "estimated",
+                  "exceeded": false,
+                  "excess": 0,
+                  "id": "output_frames",
+                  "limit": 48000000,
+                  "remaining": 38784000,
+                  "unit": "frames",
+                  "usage_ratio": 0.192,
+                  "used": 9216000
+                },
+                {
+                  "availability": "available",
+                  "basis": "exact",
+                  "exceeded": false,
+                  "excess": 0,
+                  "id": "renderer_output_frames_sum",
+                  "limit": 256000000,
+                  "remaining": 200704000,
+                  "unit": "frames",
+                  "usage_ratio": 0.216,
+                  "used": 55296000
+                },
+                {
+                  "availability": "available",
+                  "basis": "exact",
+                  "exceeded": false,
+                  "excess": 0,
+                  "id": "cumulative_voice_graph_node_frames",
+                  "limit": 256000000,
+                  "remaining": 185497600,
+                  "unit": "node_frames",
+                  "usage_ratio": 0.2754,
+                  "used": 70502400
+                },
+                {
+                  "availability": "available",
+                  "basis": "estimated",
+                  "exceeded": false,
+                  "excess": 0,
+                  "id": "intermediate_channel_frames",
+                  "limit": 512000000,
+                  "remaining": 419840000,
+                  "unit": "channel_frames",
+                  "usage_ratio": 0.18,
+                  "used": 92160000
+                },
+                {
+                  "availability": "available",
+                  "basis": "estimated",
+                  "exceeded": false,
+                  "excess": 0,
+                  "id": "harmonic_stack_partial_frames",
+                  "limit": 512000000,
+                  "remaining": 512000000,
+                  "unit": "partial_frames",
+                  "usage_ratio": 0.0,
+                  "used": 0
+                },
+                {
+                  "availability": "available",
+                  "basis": "estimated",
+                  "exceeded": false,
+                  "excess": 0,
+                  "id": "formant_frames",
+                  "limit": 512000000,
+                  "remaining": 512000000,
+                  "unit": "formant_frames",
+                  "usage_ratio": 0.0,
+                  "used": 0
+                },
+                {
+                  "availability": "available",
+                  "basis": "exact",
+                  "exceeded": false,
+                  "excess": 0,
+                  "id": "maximum_gate_polyphony",
+                  "limit": 128,
+                  "remaining": 118,
+                  "unit": "voices",
+                  "usage_ratio": 0.078125,
+                  "used": 10
+                },
+                {
+                  "availability": "available",
+                  "basis": "exact",
+                  "exceeded": false,
+                  "excess": 0,
+                  "id": "expanded_sample_placements",
+                  "limit": 32768,
+                  "remaining": 32768,
+                  "unit": "placements",
+                  "usage_ratio": 0.0,
+                  "used": 0
+                }
+              ],
+              "status": "complete"
+            },
+            "schema_version": 1,
+            "stage": "preflight",
+            "valid": true,
+            "validation_report_version": 1
+          },
+          "stderr": "",
+          "system_cpu_seconds": 0.0039689999999999994,
+          "user_cpu_seconds": 0.003947,
+          "wall_seconds": 0.008576482
+        }
+      ],
+      "wall_medians_seconds": {
+        "cold_cache": 2.315869566,
+        "uncached": 2.063023106,
+        "warm_cache": 1.393060102
+      }
+    },
+    {
+      "blocks": 5,
+      "cache_bytes_per_trial": {
+        "cold_cache": [
+          368640600,
+          368640600,
+          368640600
+        ],
+        "warm_cache": [
+          368640600,
+          368640600,
+          368640600
+        ]
+      },
+      "exact_range": {
+        "argv": [
+          "render",
+          "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-320s.json",
+          "--profile",
+          "native_longform",
+          "--range",
+          "9600000f:9648000f",
+          "--json",
+          "-o",
+          "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/320-range.wav"
+        ],
+        "artifact": {
+          "bytes": 288044,
+          "sha256": "66c0c7da4f289ebcf0ca1f1d8002955f6a4a61760757409f7e427070664d9b72"
+        },
+        "exit_status": 0,
+        "matches_full_pcm_slice": true,
+        "peak_rss_kib": 613528,
+        "report": {
+          "constraints": [],
+          "diagnostics": [],
+          "input": {
+            "project": "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-320s.json"
+          },
+          "mode": "exact_range",
+          "output": {
+            "channels": 2,
+            "duration_seconds": 1.0,
+            "encoding": "PCM24",
+            "frames": 48000,
+            "path": "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/320-range.wav",
+            "sample_rate": 48000,
+            "sha256": "66c0c7da4f289ebcf0ca1f1d8002955f6a4a61760757409f7e427070664d9b72"
+          },
+          "range": {
+            "end_frame": 9648000,
+            "frames": 48000,
+            "full_render_then_crop": true,
+            "requested": "9600000f:9648000f",
+            "start_frame": 9600000
+          },
+          "render_report_version": 1,
+          "selection": {
+            "graph": "main",
+            "output": "audio",
+            "resource_profile": "native_longform"
+          },
+          "statistics": null,
+          "status": "success",
+          "timing": {
+            "elapsed_ms": 2744.693,
+            "scope": "CLI render command; includes Project read, Preflight, render, WAV write, SHA-256 and optional statistics; excludes process and Nix launcher startup"
+          }
+        },
+        "stderr": "",
+        "system_cpu_seconds": 0.320968,
+        "user_cpu_seconds": 2.406337,
+        "wall_seconds": 2.74910156
+      },
+      "measurements": {
+        "cold_cache": {
+          "peak_rss_kib": {
+            "median": 614152,
+            "range": [
+              613964,
+              614172
+            ]
+          },
+          "system_cpu_seconds": {
+            "median": 0.519926,
+            "range": [
+              0.500104,
+              0.5236569999999999
+            ]
+          },
+          "user_cpu_seconds": {
+            "median": 2.9989429999999997,
+            "range": [
+              2.995792,
+              3.011667
+            ]
+          },
+          "wall_seconds": {
+            "median": 3.546292894,
+            "range": [
+              3.517821389,
+              3.560596541
+            ]
+          }
+        },
+        "uncached": {
+          "peak_rss_kib": {
+            "median": 614344,
+            "range": [
+              614228,
+              614632
+            ]
+          },
+          "system_cpu_seconds": {
+            "median": 0.39011399999999996,
+            "range": [
+              0.379109,
+              0.40513499999999997
+            ]
+          },
+          "user_cpu_seconds": {
+            "median": 2.660983,
+            "range": [
+              2.659481,
+              2.678478
+            ]
+          },
+          "wall_seconds": {
+            "median": 3.081414191,
+            "range": [
+              3.057080511,
+              3.114729196
+            ]
+          }
+        },
+        "warm_cache": {
+          "peak_rss_kib": {
+            "median": 608136,
+            "range": [
+              607748,
+              608500
+            ]
+          },
+          "system_cpu_seconds": {
+            "median": 0.354151,
+            "range": [
+              0.346978,
+              0.373921
+            ]
+          },
+          "user_cpu_seconds": {
+            "median": 1.9155829999999998,
+            "range": [
+              1.882415,
+              1.933962
+            ]
+          },
+          "wall_seconds": {
+            "median": 2.28427009,
+            "range": [
+              2.27027531,
+              2.298356401
+            ]
+          }
+        }
+      },
+      "project_sha256": "0ee3ea98505dbd4985f56cb954aa223fdef02ad8ab58d6310ffc3a84eba9804c",
+      "render_hashes": [
+        "42f9b7c3e0129c4c6730d665f8dcb75bf42c648b5b4f8189c227ec200122900b",
+        "42f9b7c3e0129c4c6730d665f8dcb75bf42c648b5b4f8189c227ec200122900b",
+        "42f9b7c3e0129c4c6730d665f8dcb75bf42c648b5b4f8189c227ec200122900b",
+        "42f9b7c3e0129c4c6730d665f8dcb75bf42c648b5b4f8189c227ec200122900b",
+        "42f9b7c3e0129c4c6730d665f8dcb75bf42c648b5b4f8189c227ec200122900b",
+        "42f9b7c3e0129c4c6730d665f8dcb75bf42c648b5b4f8189c227ec200122900b",
+        "42f9b7c3e0129c4c6730d665f8dcb75bf42c648b5b4f8189c227ec200122900b",
+        "42f9b7c3e0129c4c6730d665f8dcb75bf42c648b5b4f8189c227ec200122900b",
+        "42f9b7c3e0129c4c6730d665f8dcb75bf42c648b5b4f8189c227ec200122900b"
+      ],
+      "render_hashes_match": true,
+      "renders": [
+        {
+          "argv": [
+            "render",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-320s.json",
+            "--profile",
+            "native_longform",
+            "--json",
+            "-o",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/320-uncached-0.wav"
+          ],
+          "artifact": {
+            "bytes": 92160044,
+            "sha256": "42f9b7c3e0129c4c6730d665f8dcb75bf42c648b5b4f8189c227ec200122900b"
+          },
+          "cache_stats_stderr": "",
+          "exit_status": 0,
+          "mode": "uncached",
+          "peak_rss_kib": 614344,
+          "report": {
+            "constraints": [],
+            "diagnostics": [],
+            "input": {
+              "project": "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-320s.json"
+            },
+            "mode": "full",
+            "output": {
+              "channels": 2,
+              "duration_seconds": 320.0,
+              "encoding": "PCM24",
+              "frames": 15360000,
+              "path": "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/320-uncached-0.wav",
+              "sample_rate": 48000,
+              "sha256": "42f9b7c3e0129c4c6730d665f8dcb75bf42c648b5b4f8189c227ec200122900b"
+            },
+            "range": {
+              "end_frame": 15360000,
+              "frames": 15360000,
+              "start_frame": 0
+            },
+            "render_report_version": 1,
+            "selection": {
+              "graph": "main",
+              "output": "audio",
+              "resource_profile": "native_longform"
+            },
+            "statistics": null,
+            "status": "success",
+            "timing": {
+              "elapsed_ms": 3077.939,
+              "scope": "CLI render command; includes Project read, Preflight, render, WAV write, SHA-256 and optional statistics; excludes process and Nix launcher startup"
+            }
+          },
+          "stderr": "",
+          "system_cpu_seconds": 0.39011399999999996,
+          "user_cpu_seconds": 2.660983,
+          "wall_seconds": 3.081414191
+        },
+        {
+          "argv": [
+            "render",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-320s.json",
+            "--profile",
+            "native_longform",
+            "--json",
+            "-o",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/320-uncached-1.wav"
+          ],
+          "artifact": {
+            "bytes": 92160044,
+            "sha256": "42f9b7c3e0129c4c6730d665f8dcb75bf42c648b5b4f8189c227ec200122900b"
+          },
+          "cache_stats_stderr": "",
+          "exit_status": 0,
+          "mode": "uncached",
+          "peak_rss_kib": 614228,
+          "report": {
+            "constraints": [],
+            "diagnostics": [],
+            "input": {
+              "project": "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-320s.json"
+            },
+            "mode": "full",
+            "output": {
+              "channels": 2,
+              "duration_seconds": 320.0,
+              "encoding": "PCM24",
+              "frames": 15360000,
+              "path": "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/320-uncached-1.wav",
+              "sample_rate": 48000,
+              "sha256": "42f9b7c3e0129c4c6730d665f8dcb75bf42c648b5b4f8189c227ec200122900b"
+            },
+            "range": {
+              "end_frame": 15360000,
+              "frames": 15360000,
+              "start_frame": 0
+            },
+            "render_report_version": 1,
+            "selection": {
+              "graph": "main",
+              "output": "audio",
+              "resource_profile": "native_longform"
+            },
+            "statistics": null,
+            "status": "success",
+            "timing": {
+              "elapsed_ms": 3110.494,
+              "scope": "CLI render command; includes Project read, Preflight, render, WAV write, SHA-256 and optional statistics; excludes process and Nix launcher startup"
+            }
+          },
+          "stderr": "",
+          "system_cpu_seconds": 0.40513499999999997,
+          "user_cpu_seconds": 2.678478,
+          "wall_seconds": 3.114729196
+        },
+        {
+          "argv": [
+            "render",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-320s.json",
+            "--profile",
+            "native_longform",
+            "--json",
+            "-o",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/320-uncached-2.wav"
+          ],
+          "artifact": {
+            "bytes": 92160044,
+            "sha256": "42f9b7c3e0129c4c6730d665f8dcb75bf42c648b5b4f8189c227ec200122900b"
+          },
+          "cache_stats_stderr": "",
+          "exit_status": 0,
+          "mode": "uncached",
+          "peak_rss_kib": 614632,
+          "report": {
+            "constraints": [],
+            "diagnostics": [],
+            "input": {
+              "project": "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-320s.json"
+            },
+            "mode": "full",
+            "output": {
+              "channels": 2,
+              "duration_seconds": 320.0,
+              "encoding": "PCM24",
+              "frames": 15360000,
+              "path": "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/320-uncached-2.wav",
+              "sample_rate": 48000,
+              "sha256": "42f9b7c3e0129c4c6730d665f8dcb75bf42c648b5b4f8189c227ec200122900b"
+            },
+            "range": {
+              "end_frame": 15360000,
+              "frames": 15360000,
+              "start_frame": 0
+            },
+            "render_report_version": 1,
+            "selection": {
+              "graph": "main",
+              "output": "audio",
+              "resource_profile": "native_longform"
+            },
+            "statistics": null,
+            "status": "success",
+            "timing": {
+              "elapsed_ms": 3053.009,
+              "scope": "CLI render command; includes Project read, Preflight, render, WAV write, SHA-256 and optional statistics; excludes process and Nix launcher startup"
+            }
+          },
+          "stderr": "",
+          "system_cpu_seconds": 0.379109,
+          "user_cpu_seconds": 2.659481,
+          "wall_seconds": 3.057080511
+        },
+        {
+          "argv": [
+            "render",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-320s.json",
+            "--profile",
+            "native_longform",
+            "--json",
+            "-o",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/320-cold_cache-0.wav",
+            "--cache-dir",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/cache-320-0"
+          ],
+          "artifact": {
+            "bytes": 92160044,
+            "sha256": "42f9b7c3e0129c4c6730d665f8dcb75bf42c648b5b4f8189c227ec200122900b"
+          },
+          "cache_stats_stderr": "persistent_sequence_cache hits=0 misses=6 skips=0 bytes_read=0 bytes_written=368640600 reasons={\"not_found\": 6} evicted_entries=0 evicted_bytes=0 max_bytes=1073741824\n",
+          "exit_status": 0,
+          "mode": "cold_cache",
+          "peak_rss_kib": 614172,
+          "report": {
+            "constraints": [],
+            "diagnostics": [],
+            "input": {
+              "project": "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-320s.json"
+            },
+            "mode": "full",
+            "output": {
+              "channels": 2,
+              "duration_seconds": 320.0,
+              "encoding": "PCM24",
+              "frames": 15360000,
+              "path": "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/320-cold_cache-0.wav",
+              "sample_rate": 48000,
+              "sha256": "42f9b7c3e0129c4c6730d665f8dcb75bf42c648b5b4f8189c227ec200122900b"
+            },
+            "range": {
+              "end_frame": 15360000,
+              "frames": 15360000,
+              "start_frame": 0
+            },
+            "render_report_version": 1,
+            "selection": {
+              "graph": "main",
+              "output": "audio",
+              "resource_profile": "native_longform"
+            },
+            "statistics": null,
+            "status": "success",
+            "timing": {
+              "elapsed_ms": 3513.323,
+              "scope": "CLI render command; includes Project read, Preflight, render, WAV write, SHA-256 and optional statistics; excludes process and Nix launcher startup"
+            }
+          },
+          "stderr": "persistent_sequence_cache hits=0 misses=6 skips=0 bytes_read=0 bytes_written=368640600 reasons={\"not_found\": 6} evicted_entries=0 evicted_bytes=0 max_bytes=1073741824\n",
+          "system_cpu_seconds": 0.500104,
+          "user_cpu_seconds": 2.995792,
+          "wall_seconds": 3.517821389
+        },
+        {
+          "argv": [
+            "render",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-320s.json",
+            "--profile",
+            "native_longform",
+            "--json",
+            "-o",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/320-cold_cache-1.wav",
+            "--cache-dir",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/cache-320-1"
+          ],
+          "artifact": {
+            "bytes": 92160044,
+            "sha256": "42f9b7c3e0129c4c6730d665f8dcb75bf42c648b5b4f8189c227ec200122900b"
+          },
+          "cache_stats_stderr": "persistent_sequence_cache hits=0 misses=6 skips=0 bytes_read=0 bytes_written=368640600 reasons={\"not_found\": 6} evicted_entries=0 evicted_bytes=0 max_bytes=1073741824\n",
+          "exit_status": 0,
+          "mode": "cold_cache",
+          "peak_rss_kib": 614152,
+          "report": {
+            "constraints": [],
+            "diagnostics": [],
+            "input": {
+              "project": "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-320s.json"
+            },
+            "mode": "full",
+            "output": {
+              "channels": 2,
+              "duration_seconds": 320.0,
+              "encoding": "PCM24",
+              "frames": 15360000,
+              "path": "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/320-cold_cache-1.wav",
+              "sample_rate": 48000,
+              "sha256": "42f9b7c3e0129c4c6730d665f8dcb75bf42c648b5b4f8189c227ec200122900b"
+            },
+            "range": {
+              "end_frame": 15360000,
+              "frames": 15360000,
+              "start_frame": 0
+            },
+            "render_report_version": 1,
+            "selection": {
+              "graph": "main",
+              "output": "audio",
+              "resource_profile": "native_longform"
+            },
+            "statistics": null,
+            "status": "success",
+            "timing": {
+              "elapsed_ms": 3542.478,
+              "scope": "CLI render command; includes Project read, Preflight, render, WAV write, SHA-256 and optional statistics; excludes process and Nix launcher startup"
+            }
+          },
+          "stderr": "persistent_sequence_cache hits=0 misses=6 skips=0 bytes_read=0 bytes_written=368640600 reasons={\"not_found\": 6} evicted_entries=0 evicted_bytes=0 max_bytes=1073741824\n",
+          "system_cpu_seconds": 0.5236569999999999,
+          "user_cpu_seconds": 2.9989429999999997,
+          "wall_seconds": 3.546292894
+        },
+        {
+          "argv": [
+            "render",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-320s.json",
+            "--profile",
+            "native_longform",
+            "--json",
+            "-o",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/320-cold_cache-2.wav",
+            "--cache-dir",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/cache-320-2"
+          ],
+          "artifact": {
+            "bytes": 92160044,
+            "sha256": "42f9b7c3e0129c4c6730d665f8dcb75bf42c648b5b4f8189c227ec200122900b"
+          },
+          "cache_stats_stderr": "persistent_sequence_cache hits=0 misses=6 skips=0 bytes_read=0 bytes_written=368640600 reasons={\"not_found\": 6} evicted_entries=0 evicted_bytes=0 max_bytes=1073741824\n",
+          "exit_status": 0,
+          "mode": "cold_cache",
+          "peak_rss_kib": 613964,
+          "report": {
+            "constraints": [],
+            "diagnostics": [],
+            "input": {
+              "project": "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-320s.json"
+            },
+            "mode": "full",
+            "output": {
+              "channels": 2,
+              "duration_seconds": 320.0,
+              "encoding": "PCM24",
+              "frames": 15360000,
+              "path": "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/320-cold_cache-2.wav",
+              "sample_rate": 48000,
+              "sha256": "42f9b7c3e0129c4c6730d665f8dcb75bf42c648b5b4f8189c227ec200122900b"
+            },
+            "range": {
+              "end_frame": 15360000,
+              "frames": 15360000,
+              "start_frame": 0
+            },
+            "render_report_version": 1,
+            "selection": {
+              "graph": "main",
+              "output": "audio",
+              "resource_profile": "native_longform"
+            },
+            "statistics": null,
+            "status": "success",
+            "timing": {
+              "elapsed_ms": 3556.605,
+              "scope": "CLI render command; includes Project read, Preflight, render, WAV write, SHA-256 and optional statistics; excludes process and Nix launcher startup"
+            }
+          },
+          "stderr": "persistent_sequence_cache hits=0 misses=6 skips=0 bytes_read=0 bytes_written=368640600 reasons={\"not_found\": 6} evicted_entries=0 evicted_bytes=0 max_bytes=1073741824\n",
+          "system_cpu_seconds": 0.519926,
+          "user_cpu_seconds": 3.011667,
+          "wall_seconds": 3.560596541
+        },
+        {
+          "argv": [
+            "render",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-320s.json",
+            "--profile",
+            "native_longform",
+            "--json",
+            "-o",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/320-warm_cache-0.wav",
+            "--cache-dir",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/cache-320-0"
+          ],
+          "artifact": {
+            "bytes": 92160044,
+            "sha256": "42f9b7c3e0129c4c6730d665f8dcb75bf42c648b5b4f8189c227ec200122900b"
+          },
+          "cache_stats_stderr": "persistent_sequence_cache hits=6 misses=0 skips=0 bytes_read=368640600 bytes_written=0 reasons={} evicted_entries=0 evicted_bytes=0 max_bytes=1073741824\n",
+          "exit_status": 0,
+          "mode": "warm_cache",
+          "peak_rss_kib": 607748,
+          "report": {
+            "constraints": [],
+            "diagnostics": [],
+            "input": {
+              "project": "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-320s.json"
+            },
+            "mode": "full",
+            "output": {
+              "channels": 2,
+              "duration_seconds": 320.0,
+              "encoding": "PCM24",
+              "frames": 15360000,
+              "path": "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/320-warm_cache-0.wav",
+              "sample_rate": 48000,
+              "sha256": "42f9b7c3e0129c4c6730d665f8dcb75bf42c648b5b4f8189c227ec200122900b"
+            },
+            "range": {
+              "end_frame": 15360000,
+              "frames": 15360000,
+              "start_frame": 0
+            },
+            "render_report_version": 1,
+            "selection": {
+              "graph": "main",
+              "output": "audio",
+              "resource_profile": "native_longform"
+            },
+            "statistics": null,
+            "status": "success",
+            "timing": {
+              "elapsed_ms": 2294.505,
+              "scope": "CLI render command; includes Project read, Preflight, render, WAV write, SHA-256 and optional statistics; excludes process and Nix launcher startup"
+            }
+          },
+          "stderr": "persistent_sequence_cache hits=6 misses=0 skips=0 bytes_read=368640600 bytes_written=0 reasons={} evicted_entries=0 evicted_bytes=0 max_bytes=1073741824\n",
+          "system_cpu_seconds": 0.346978,
+          "user_cpu_seconds": 1.933962,
+          "wall_seconds": 2.298356401
+        },
+        {
+          "argv": [
+            "render",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-320s.json",
+            "--profile",
+            "native_longform",
+            "--json",
+            "-o",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/320-warm_cache-1.wav",
+            "--cache-dir",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/cache-320-1"
+          ],
+          "artifact": {
+            "bytes": 92160044,
+            "sha256": "42f9b7c3e0129c4c6730d665f8dcb75bf42c648b5b4f8189c227ec200122900b"
+          },
+          "cache_stats_stderr": "persistent_sequence_cache hits=6 misses=0 skips=0 bytes_read=368640600 bytes_written=0 reasons={} evicted_entries=0 evicted_bytes=0 max_bytes=1073741824\n",
+          "exit_status": 0,
+          "mode": "warm_cache",
+          "peak_rss_kib": 608500,
+          "report": {
+            "constraints": [],
+            "diagnostics": [],
+            "input": {
+              "project": "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-320s.json"
+            },
+            "mode": "full",
+            "output": {
+              "channels": 2,
+              "duration_seconds": 320.0,
+              "encoding": "PCM24",
+              "frames": 15360000,
+              "path": "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/320-warm_cache-1.wav",
+              "sample_rate": 48000,
+              "sha256": "42f9b7c3e0129c4c6730d665f8dcb75bf42c648b5b4f8189c227ec200122900b"
+            },
+            "range": {
+              "end_frame": 15360000,
+              "frames": 15360000,
+              "start_frame": 0
+            },
+            "render_report_version": 1,
+            "selection": {
+              "graph": "main",
+              "output": "audio",
+              "resource_profile": "native_longform"
+            },
+            "statistics": null,
+            "status": "success",
+            "timing": {
+              "elapsed_ms": 2280.656,
+              "scope": "CLI render command; includes Project read, Preflight, render, WAV write, SHA-256 and optional statistics; excludes process and Nix launcher startup"
+            }
+          },
+          "stderr": "persistent_sequence_cache hits=6 misses=0 skips=0 bytes_read=368640600 bytes_written=0 reasons={} evicted_entries=0 evicted_bytes=0 max_bytes=1073741824\n",
+          "system_cpu_seconds": 0.354151,
+          "user_cpu_seconds": 1.9155829999999998,
+          "wall_seconds": 2.28427009
+        },
+        {
+          "argv": [
+            "render",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-320s.json",
+            "--profile",
+            "native_longform",
+            "--json",
+            "-o",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/320-warm_cache-2.wav",
+            "--cache-dir",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/cache-320-2"
+          ],
+          "artifact": {
+            "bytes": 92160044,
+            "sha256": "42f9b7c3e0129c4c6730d665f8dcb75bf42c648b5b4f8189c227ec200122900b"
+          },
+          "cache_stats_stderr": "persistent_sequence_cache hits=6 misses=0 skips=0 bytes_read=368640600 bytes_written=0 reasons={} evicted_entries=0 evicted_bytes=0 max_bytes=1073741824\n",
+          "exit_status": 0,
+          "mode": "warm_cache",
+          "peak_rss_kib": 608136,
+          "report": {
+            "constraints": [],
+            "diagnostics": [],
+            "input": {
+              "project": "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-320s.json"
+            },
+            "mode": "full",
+            "output": {
+              "channels": 2,
+              "duration_seconds": 320.0,
+              "encoding": "PCM24",
+              "frames": 15360000,
+              "path": "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/320-warm_cache-2.wav",
+              "sample_rate": 48000,
+              "sha256": "42f9b7c3e0129c4c6730d665f8dcb75bf42c648b5b4f8189c227ec200122900b"
+            },
+            "range": {
+              "end_frame": 15360000,
+              "frames": 15360000,
+              "start_frame": 0
+            },
+            "render_report_version": 1,
+            "selection": {
+              "graph": "main",
+              "output": "audio",
+              "resource_profile": "native_longform"
+            },
+            "statistics": null,
+            "status": "success",
+            "timing": {
+              "elapsed_ms": 2266.332,
+              "scope": "CLI render command; includes Project read, Preflight, render, WAV write, SHA-256 and optional statistics; excludes process and Nix launcher startup"
+            }
+          },
+          "stderr": "persistent_sequence_cache hits=6 misses=0 skips=0 bytes_read=368640600 bytes_written=0 reasons={} evicted_entries=0 evicted_bytes=0 max_bytes=1073741824\n",
+          "system_cpu_seconds": 0.373921,
+          "user_cpu_seconds": 1.882415,
+          "wall_seconds": 2.27027531
+        }
+      ],
+      "retained_cache_bytes": {
+        "cold_cache": 1105921800,
+        "warm_cache": 1105921800
+      },
+      "seconds_nominal": 320,
+      "validations": [
+        {
+          "argv": [
+            "validate",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-320s.json",
+            "--profile",
+            "large",
+            "--json"
+          ],
+          "exit_status": 2,
+          "peak_rss_kib": 14160,
+          "profile": "large",
+          "report": {
+            "completion": "incomplete",
+            "diagnostics": [
+              {
+                "blocked_operations": [
+                  "render"
+                ],
+                "code": "resource_limit_exceeded",
+                "details": {
+                  "basis": "estimated",
+                  "excess": 25600000,
+                  "limit": 128000000,
+                  "remaining": 0,
+                  "resource": "intermediate_channel_frames",
+                  "unit": "channel_frames",
+                  "usage_ratio": 1.2,
+                  "used": 153600000
+                },
+                "excess": 25600000,
+                "limit": 128000000,
+                "message": "Resource limit exceeded: intermediate_channel_frames requires 153600000 (limit 128000000)",
+                "pointer": null,
+                "remaining": 0,
+                "resource": "intermediate_channel_frames",
+                "severity": "error",
+                "source_span": null,
+                "stage": "runtime",
+                "unit": "channel_frames",
+                "usage_ratio": 1.2,
+                "used": 153600000
+              }
+            ],
+            "resource_limits": {
+              "limits": [
+                {
+                  "configurable": true,
+                  "id": "expanded_notes",
+                  "unit": "notes",
+                  "value": 8192
+                },
+                {
+                  "configurable": true,
+                  "id": "output_frames",
+                  "unit": "frames",
+                  "value": 32000000
+                },
+                {
+                  "configurable": true,
+                  "id": "renderer_output_frames_sum",
+                  "unit": "frames",
+                  "value": 128000000
+                },
+                {
+                  "configurable": true,
+                  "id": "cumulative_voice_graph_node_frames",
+                  "unit": "node_frames",
+                  "value": 128000000
+                },
+                {
+                  "configurable": true,
+                  "id": "intermediate_channel_frames",
+                  "unit": "channel_frames",
+                  "value": 128000000
+                },
+                {
+                  "configurable": true,
+                  "id": "harmonic_stack_partial_frames",
+                  "unit": "partial_frames",
+                  "value": 256000000
+                },
+                {
+                  "configurable": true,
+                  "id": "formant_frames",
+                  "unit": "formant_frames",
+                  "value": 256000000
+                },
+                {
+                  "configurable": true,
+                  "id": "maximum_gate_polyphony",
+                  "unit": "voices",
+                  "value": 128
+                },
+                {
+                  "configurable": false,
+                  "id": "graph_nodes",
+                  "unit": "nodes",
+                  "value": 256
+                },
+                {
+                  "configurable": false,
+                  "id": "graph_connections",
+                  "unit": "connections",
+                  "value": 256
+                },
+                {
+                  "configurable": false,
+                  "id": "json_input_bytes",
+                  "unit": "bytes",
+                  "value": 67108864
+                },
+                {
+                  "configurable": false,
+                  "id": "json_depth",
+                  "unit": "levels",
+                  "value": 128
+                },
+                {
+                  "configurable": false,
+                  "id": "json_number_token_bytes",
+                  "unit": "bytes",
+                  "value": 4096
+                },
+                {
+                  "configurable": false,
+                  "id": "json_string_token_bytes",
+                  "unit": "bytes",
+                  "value": 8388608
+                },
+                {
+                  "configurable": false,
+                  "id": "json_nodes",
+                  "unit": "values",
+                  "value": 1000000
+                },
+                {
+                  "configurable": false,
+                  "id": "sequence_definitions",
+                  "unit": "definitions",
+                  "value": 256
+                },
+                {
+                  "configurable": false,
+                  "id": "graph_definitions",
+                  "unit": "definitions",
+                  "value": 257
+                },
+                {
+                  "configurable": false,
+                  "id": "authored_notes_per_sequence",
+                  "unit": "notes",
+                  "value": 1024
+                },
+                {
+                  "configurable": false,
+                  "id": "sequence_items_per_definition",
+                  "unit": "items",
+                  "value": 1024
+                },
+                {
+                  "configurable": false,
+                  "id": "sequence_instance_depth",
+                  "unit": "levels",
+                  "value": 32
+                },
+                {
+                  "configurable": false,
+                  "id": "mix_output_channels",
+                  "unit": "channels",
+                  "value": 16
+                },
+                {
+                  "configurable": false,
+                  "id": "mix_coefficients_per_row",
+                  "unit": "coefficients",
+                  "value": 256
+                },
+                {
+                  "configurable": false,
+                  "id": "stem_request_bytes",
+                  "unit": "bytes",
+                  "value": 1048576
+                },
+                {
+                  "configurable": false,
+                  "id": "stem_count",
+                  "unit": "stems",
+                  "value": 32
+                },
+                {
+                  "configurable": false,
+                  "id": "stem_id_bytes",
+                  "unit": "bytes",
+                  "value": 64
+                },
+                {
+                  "configurable": false,
+                  "id": "stem_output_channel_frames",
+                  "unit": "channel_frames",
+                  "value": 64000000
+                },
+                {
+                  "configurable": false,
+                  "id": "stem_output_wav_bytes",
+                  "unit": "bytes",
+                  "value": 268435456
+                },
+                {
+                  "configurable": false,
+                  "id": "stem_analysis_manifest_bytes",
+                  "unit": "bytes",
+                  "value": 4194304
+                },
+                {
+                  "configurable": false,
+                  "id": "stem_analysis_json_bytes",
+                  "unit": "bytes",
+                  "value": 33554432
+                },
+                {
+                  "configurable": false,
+                  "id": "stem_analysis_channel_frames",
+                  "unit": "channel_frames",
+                  "value": 64000000
+                },
+                {
+                  "configurable": false,
+                  "id": "stem_analysis_spectral_work",
+                  "unit": "work_units",
+                  "value": 1000000000
+                },
+                {
+                  "configurable": false,
+                  "id": "stem_analysis_spectrum_bins",
+                  "unit": "bins",
+                  "value": 65536
+                }
+              ],
+              "overrides": {},
+              "profile": "large",
+              "schema_version": 1
+            },
+            "resource_profile": "large",
+            "resource_usage": {
+              "estimated": true,
+              "measured": false,
+              "resource_profile": "large",
+              "resource_usage_version": 1,
+              "resources": [
+                {
+                  "availability": "not_computed",
+                  "basis": "estimated",
+                  "exceeded": null,
+                  "excess": null,
+                  "id": "expanded_notes",
+                  "limit": 8192,
+                  "remaining": null,
+                  "unit": "notes",
+                  "usage_ratio": null,
+                  "used": null
+                },
+                {
+                  "availability": "not_computed",
+                  "basis": "estimated",
+                  "exceeded": null,
+                  "excess": null,
+                  "id": "output_frames",
+                  "limit": 32000000,
+                  "remaining": null,
+                  "unit": "frames",
+                  "usage_ratio": null,
+                  "used": null
+                },
+                {
+                  "availability": "not_computed",
+                  "basis": "estimated",
+                  "exceeded": null,
+                  "excess": null,
+                  "id": "renderer_output_frames_sum",
+                  "limit": 128000000,
+                  "remaining": null,
+                  "unit": "frames",
+                  "usage_ratio": null,
+                  "used": null
+                },
+                {
+                  "availability": "not_computed",
+                  "basis": "estimated",
+                  "exceeded": null,
+                  "excess": null,
+                  "id": "cumulative_voice_graph_node_frames",
+                  "limit": 128000000,
+                  "remaining": null,
+                  "unit": "node_frames",
+                  "usage_ratio": null,
+                  "used": null
+                },
+                {
+                  "availability": "available",
+                  "basis": "estimated",
+                  "exceeded": true,
+                  "excess": 25600000,
+                  "id": "intermediate_channel_frames",
+                  "limit": 128000000,
+                  "remaining": 0,
+                  "unit": "channel_frames",
+                  "usage_ratio": 1.2,
+                  "used": 153600000
+                },
+                {
+                  "availability": "not_computed",
+                  "basis": "estimated",
+                  "exceeded": null,
+                  "excess": null,
+                  "id": "harmonic_stack_partial_frames",
+                  "limit": 256000000,
+                  "remaining": null,
+                  "unit": "partial_frames",
+                  "usage_ratio": null,
+                  "used": null
+                },
+                {
+                  "availability": "not_computed",
+                  "basis": "estimated",
+                  "exceeded": null,
+                  "excess": null,
+                  "id": "formant_frames",
+                  "limit": 256000000,
+                  "remaining": null,
+                  "unit": "formant_frames",
+                  "usage_ratio": null,
+                  "used": null
+                },
+                {
+                  "availability": "not_computed",
+                  "basis": "estimated",
+                  "exceeded": null,
+                  "excess": null,
+                  "id": "maximum_gate_polyphony",
+                  "limit": 128,
+                  "remaining": null,
+                  "unit": "voices",
+                  "usage_ratio": null,
+                  "used": null
+                },
+                {
+                  "availability": "not_computed",
+                  "basis": "estimated",
+                  "exceeded": null,
+                  "excess": null,
+                  "id": "expanded_sample_placements",
+                  "limit": 8192,
+                  "remaining": null,
+                  "unit": "placements",
+                  "usage_ratio": null,
+                  "used": null
+                }
+              ],
+              "status": "partial"
+            },
+            "schema_version": 1,
+            "valid": false,
+            "validation_report_version": 1
+          },
+          "stderr": "functone: Resource limit exceeded: intermediate_channel_frames requires 153600000 (limit 128000000)\n",
+          "system_cpu_seconds": 0.003731,
+          "user_cpu_seconds": 0.008402999999999999,
+          "wall_seconds": 0.013006904
+        },
+        {
+          "argv": [
+            "validate",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-320s.json",
+            "--profile",
+            "native_longform",
+            "--json"
+          ],
+          "exit_status": 0,
+          "peak_rss_kib": 14164,
+          "profile": "native_longform",
+          "report": {
+            "completion": "complete",
+            "diagnostics": [],
+            "render_plan": {
+              "audio_rendered": false,
+              "cumulative_voice_graph_node_frames": 117504000,
+              "estimates": [
+                "frame counts are logical/channel-frame counts, not bytes or RSS"
+              ],
+              "expanded_notes": 4160,
+              "expanded_sample_placements": 0,
+              "formant_frames": 0,
+              "harmonic_stack_partial_frames": 0,
+              "intermediate_channel_frames": 153600000,
+              "maximum_gate_polyphony": 10,
+              "output_channels": 2,
+              "output_frames": 15360000,
+              "renderer_count": 6,
+              "renderer_output_frames_sum": 92160000,
+              "resource_limits": {
+                "limits": [
+                  {
+                    "configurable": true,
+                    "id": "expanded_notes",
+                    "unit": "notes",
+                    "value": 32768
+                  },
+                  {
+                    "configurable": true,
+                    "id": "output_frames",
+                    "unit": "frames",
+                    "value": 48000000
+                  },
+                  {
+                    "configurable": true,
+                    "id": "renderer_output_frames_sum",
+                    "unit": "frames",
+                    "value": 256000000
+                  },
+                  {
+                    "configurable": true,
+                    "id": "cumulative_voice_graph_node_frames",
+                    "unit": "node_frames",
+                    "value": 256000000
+                  },
+                  {
+                    "configurable": true,
+                    "id": "intermediate_channel_frames",
+                    "unit": "channel_frames",
+                    "value": 512000000
+                  },
+                  {
+                    "configurable": true,
+                    "id": "harmonic_stack_partial_frames",
+                    "unit": "partial_frames",
+                    "value": 512000000
+                  },
+                  {
+                    "configurable": true,
+                    "id": "formant_frames",
+                    "unit": "formant_frames",
+                    "value": 512000000
+                  },
+                  {
+                    "configurable": true,
+                    "id": "maximum_gate_polyphony",
+                    "unit": "voices",
+                    "value": 128
+                  },
+                  {
+                    "configurable": false,
+                    "id": "graph_nodes",
+                    "unit": "nodes",
+                    "value": 256
+                  },
+                  {
+                    "configurable": false,
+                    "id": "graph_connections",
+                    "unit": "connections",
+                    "value": 256
+                  },
+                  {
+                    "configurable": false,
+                    "id": "json_input_bytes",
+                    "unit": "bytes",
+                    "value": 67108864
+                  },
+                  {
+                    "configurable": false,
+                    "id": "json_depth",
+                    "unit": "levels",
+                    "value": 128
+                  },
+                  {
+                    "configurable": false,
+                    "id": "json_number_token_bytes",
+                    "unit": "bytes",
+                    "value": 4096
+                  },
+                  {
+                    "configurable": false,
+                    "id": "json_string_token_bytes",
+                    "unit": "bytes",
+                    "value": 8388608
+                  },
+                  {
+                    "configurable": false,
+                    "id": "json_nodes",
+                    "unit": "values",
+                    "value": 1000000
+                  },
+                  {
+                    "configurable": false,
+                    "id": "sequence_definitions",
+                    "unit": "definitions",
+                    "value": 256
+                  },
+                  {
+                    "configurable": false,
+                    "id": "graph_definitions",
+                    "unit": "definitions",
+                    "value": 257
+                  },
+                  {
+                    "configurable": false,
+                    "id": "authored_notes_per_sequence",
+                    "unit": "notes",
+                    "value": 1024
+                  },
+                  {
+                    "configurable": false,
+                    "id": "sequence_items_per_definition",
+                    "unit": "items",
+                    "value": 1024
+                  },
+                  {
+                    "configurable": false,
+                    "id": "sequence_instance_depth",
+                    "unit": "levels",
+                    "value": 32
+                  },
+                  {
+                    "configurable": false,
+                    "id": "mix_output_channels",
+                    "unit": "channels",
+                    "value": 16
+                  },
+                  {
+                    "configurable": false,
+                    "id": "mix_coefficients_per_row",
+                    "unit": "coefficients",
+                    "value": 256
+                  },
+                  {
+                    "configurable": false,
+                    "id": "stem_request_bytes",
+                    "unit": "bytes",
+                    "value": 1048576
+                  },
+                  {
+                    "configurable": false,
+                    "id": "stem_count",
+                    "unit": "stems",
+                    "value": 32
+                  },
+                  {
+                    "configurable": false,
+                    "id": "stem_id_bytes",
+                    "unit": "bytes",
+                    "value": 64
+                  },
+                  {
+                    "configurable": false,
+                    "id": "stem_output_channel_frames",
+                    "unit": "channel_frames",
+                    "value": 64000000
+                  },
+                  {
+                    "configurable": false,
+                    "id": "stem_output_wav_bytes",
+                    "unit": "bytes",
+                    "value": 268435456
+                  },
+                  {
+                    "configurable": false,
+                    "id": "stem_analysis_manifest_bytes",
+                    "unit": "bytes",
+                    "value": 4194304
+                  },
+                  {
+                    "configurable": false,
+                    "id": "stem_analysis_json_bytes",
+                    "unit": "bytes",
+                    "value": 33554432
+                  },
+                  {
+                    "configurable": false,
+                    "id": "stem_analysis_channel_frames",
+                    "unit": "channel_frames",
+                    "value": 64000000
+                  },
+                  {
+                    "configurable": false,
+                    "id": "stem_analysis_spectral_work",
+                    "unit": "work_units",
+                    "value": 1000000000
+                  },
+                  {
+                    "configurable": false,
+                    "id": "stem_analysis_spectrum_bins",
+                    "unit": "bins",
+                    "value": 65536
+                  }
+                ],
+                "overrides": {},
+                "profile": "native_longform",
+                "schema_version": 1
+              },
+              "resource_profile": "native_longform",
+              "resources": [
+                {
+                  "basis": "exact",
+                  "exceeded": false,
+                  "id": "expanded_notes",
+                  "limit": 32768,
+                  "unit": "notes",
+                  "used": 4160
+                },
+                {
+                  "basis": "exact",
+                  "exceeded": false,
+                  "id": "expanded_sample_placements",
+                  "limit": 32768,
+                  "unit": "placements",
+                  "used": 0
+                },
+                {
+                  "basis": "exact",
+                  "exceeded": false,
+                  "id": "maximum_gate_polyphony",
+                  "limit": 128,
+                  "unit": "voices",
+                  "used": 10
+                },
+                {
+                  "basis": "estimated",
+                  "exceeded": false,
+                  "id": "output_frames",
+                  "limit": 48000000,
+                  "unit": "frames",
+                  "used": 15360000
+                },
+                {
+                  "basis": "exact",
+                  "exceeded": false,
+                  "id": "renderer_output_frames_sum",
+                  "limit": 256000000,
+                  "unit": "frames",
+                  "used": 92160000
+                },
+                {
+                  "basis": "exact",
+                  "exceeded": false,
+                  "id": "cumulative_voice_graph_node_frames",
+                  "limit": 256000000,
+                  "unit": "node_frames",
+                  "used": 117504000
+                },
+                {
+                  "basis": "estimated",
+                  "exceeded": false,
+                  "id": "intermediate_channel_frames",
+                  "limit": 512000000,
+                  "unit": "channel_frames",
+                  "used": 153600000
+                },
+                {
+                  "basis": "estimated",
+                  "exceeded": false,
+                  "id": "harmonic_stack_partial_frames",
+                  "limit": 512000000,
+                  "unit": "partial_frames",
+                  "used": 0
+                },
+                {
+                  "basis": "estimated",
+                  "exceeded": false,
+                  "id": "formant_frames",
+                  "limit": 512000000,
+                  "unit": "formant_frames",
+                  "used": 0
+                }
+              ],
+              "sample_rate": 48000,
+              "voice_graph_count": 6
+            },
+            "resource_usage": {
+              "estimated": true,
+              "measured": false,
+              "resource_profile": "native_longform",
+              "resource_usage_version": 1,
+              "resources": [
+                {
+                  "availability": "available",
+                  "basis": "exact",
+                  "exceeded": false,
+                  "excess": 0,
+                  "id": "expanded_notes",
+                  "limit": 32768,
+                  "remaining": 28608,
+                  "unit": "notes",
+                  "usage_ratio": 0.12695312,
+                  "used": 4160
+                },
+                {
+                  "availability": "available",
+                  "basis": "estimated",
+                  "exceeded": false,
+                  "excess": 0,
+                  "id": "output_frames",
+                  "limit": 48000000,
+                  "remaining": 32640000,
+                  "unit": "frames",
+                  "usage_ratio": 0.32,
+                  "used": 15360000
+                },
+                {
+                  "availability": "available",
+                  "basis": "exact",
+                  "exceeded": false,
+                  "excess": 0,
+                  "id": "renderer_output_frames_sum",
+                  "limit": 256000000,
+                  "remaining": 163840000,
+                  "unit": "frames",
+                  "usage_ratio": 0.36,
+                  "used": 92160000
+                },
+                {
+                  "availability": "available",
+                  "basis": "exact",
+                  "exceeded": false,
+                  "excess": 0,
+                  "id": "cumulative_voice_graph_node_frames",
+                  "limit": 256000000,
+                  "remaining": 138496000,
+                  "unit": "node_frames",
+                  "usage_ratio": 0.459,
+                  "used": 117504000
+                },
+                {
+                  "availability": "available",
+                  "basis": "estimated",
+                  "exceeded": false,
+                  "excess": 0,
+                  "id": "intermediate_channel_frames",
+                  "limit": 512000000,
+                  "remaining": 358400000,
+                  "unit": "channel_frames",
+                  "usage_ratio": 0.3,
+                  "used": 153600000
+                },
+                {
+                  "availability": "available",
+                  "basis": "estimated",
+                  "exceeded": false,
+                  "excess": 0,
+                  "id": "harmonic_stack_partial_frames",
+                  "limit": 512000000,
+                  "remaining": 512000000,
+                  "unit": "partial_frames",
+                  "usage_ratio": 0.0,
+                  "used": 0
+                },
+                {
+                  "availability": "available",
+                  "basis": "estimated",
+                  "exceeded": false,
+                  "excess": 0,
+                  "id": "formant_frames",
+                  "limit": 512000000,
+                  "remaining": 512000000,
+                  "unit": "formant_frames",
+                  "usage_ratio": 0.0,
+                  "used": 0
+                },
+                {
+                  "availability": "available",
+                  "basis": "exact",
+                  "exceeded": false,
+                  "excess": 0,
+                  "id": "maximum_gate_polyphony",
+                  "limit": 128,
+                  "remaining": 118,
+                  "unit": "voices",
+                  "usage_ratio": 0.078125,
+                  "used": 10
+                },
+                {
+                  "availability": "available",
+                  "basis": "exact",
+                  "exceeded": false,
+                  "excess": 0,
+                  "id": "expanded_sample_placements",
+                  "limit": 32768,
+                  "remaining": 32768,
+                  "unit": "placements",
+                  "usage_ratio": 0.0,
+                  "used": 0
+                }
+              ],
+              "status": "complete"
+            },
+            "schema_version": 1,
+            "stage": "preflight",
+            "valid": true,
+            "validation_report_version": 1
+          },
+          "stderr": "",
+          "system_cpu_seconds": 0.003224,
+          "user_cpu_seconds": 0.007525,
+          "wall_seconds": 0.011453216
+        }
+      ],
+      "wall_medians_seconds": {
+        "cold_cache": 3.546292894,
+        "uncached": 3.081414191,
+        "warm_cache": 2.28427009
+      }
+    },
+    {
+      "blocks": 10,
+      "cache_bytes_per_trial": {
+        "cold_cache": [
+          737280600,
+          737280600,
+          737280600
+        ],
+        "warm_cache": [
+          737280600,
+          737280600,
+          737280600
+        ]
+      },
+      "exact_range": {
+        "argv": [
+          "render",
+          "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-640s.json",
+          "--profile",
+          "native_longform",
+          "--range",
+          "9600000f:9648000f",
+          "--json",
+          "-o",
+          "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/640-range.wav"
+        ],
+        "artifact": {
+          "bytes": 288044,
+          "sha256": "66c0c7da4f289ebcf0ca1f1d8002955f6a4a61760757409f7e427070664d9b72"
+        },
+        "exit_status": 0,
+        "matches_full_pcm_slice": true,
+        "peak_rss_kib": 1216264,
+        "report": {
+          "constraints": [],
+          "diagnostics": [],
+          "input": {
+            "project": "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-640s.json"
+          },
+          "mode": "exact_range",
+          "output": {
+            "channels": 2,
+            "duration_seconds": 1.0,
+            "encoding": "PCM24",
+            "frames": 48000,
+            "path": "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/640-range.wav",
+            "sample_rate": 48000,
+            "sha256": "66c0c7da4f289ebcf0ca1f1d8002955f6a4a61760757409f7e427070664d9b72"
+          },
+          "range": {
+            "end_frame": 9648000,
+            "frames": 48000,
+            "full_render_then_crop": true,
+            "requested": "9600000f:9648000f",
+            "start_frame": 9600000
+          },
+          "render_report_version": 1,
+          "selection": {
+            "graph": "main",
+            "output": "audio",
+            "resource_profile": "native_longform"
+          },
+          "statistics": null,
+          "status": "success",
+          "timing": {
+            "elapsed_ms": 5176.057,
+            "scope": "CLI render command; includes Project read, Preflight, render, WAV write, SHA-256 and optional statistics; excludes process and Nix launcher startup"
+          }
+        },
+        "stderr": "",
+        "system_cpu_seconds": 0.6612009999999999,
+        "user_cpu_seconds": 4.488296,
+        "wall_seconds": 5.180115249
+      },
+      "measurements": {
+        "cold_cache": {
+          "peak_rss_kib": {
+            "median": 1216004,
+            "range": [
+              1215848,
+              1216168
+            ]
+          },
+          "system_cpu_seconds": {
+            "median": 0.987548,
+            "range": [
+              0.962842,
+              1.025693
+            ]
+          },
+          "user_cpu_seconds": {
+            "median": 5.597078,
+            "range": [
+              5.574822,
+              5.600029
+            ]
+          },
+          "wall_seconds": {
+            "median": 6.604248968,
+            "range": [
+              6.599173466,
+              6.669289313
+            ]
+          }
+        },
+        "uncached": {
+          "peak_rss_kib": {
+            "median": 1215304,
+            "range": [
+              1215064,
+              1216264
+            ]
+          },
+          "system_cpu_seconds": {
+            "median": 0.751166,
+            "range": [
+              0.732375,
+              0.8081929999999999
+            ]
+          },
+          "user_cpu_seconds": {
+            "median": 5.100453,
+            "range": [
+              5.009168,
+              5.103236
+            ]
+          },
+          "wall_seconds": {
+            "median": 5.874249277,
+            "range": [
+              5.791805951,
+              5.951685258
+            ]
+          }
+        },
+        "warm_cache": {
+          "peak_rss_kib": {
+            "median": 1210016,
+            "range": [
+              1209600,
+              1210348
+            ]
+          },
+          "system_cpu_seconds": {
+            "median": 0.7230559999999999,
+            "range": [
+              0.692143,
+              0.7634569999999999
+            ]
+          },
+          "user_cpu_seconds": {
+            "median": 3.74834,
+            "range": [
+              3.745913,
+              3.796789
+            ]
+          },
+          "wall_seconds": {
+            "median": 4.515788327,
+            "range": [
+              4.493356119,
+              4.539406074
+            ]
+          }
+        }
+      },
+      "project_sha256": "1eb59bae2a06a5ac5f0efe0526898e8c7b0e20c9e56c889898c37143d5eb02c7",
+      "render_hashes": [
+        "f17ee214eefa41bdff4b24abcd0040204d18dbccdf439cab2e37263b82e2954e",
+        "f17ee214eefa41bdff4b24abcd0040204d18dbccdf439cab2e37263b82e2954e",
+        "f17ee214eefa41bdff4b24abcd0040204d18dbccdf439cab2e37263b82e2954e",
+        "f17ee214eefa41bdff4b24abcd0040204d18dbccdf439cab2e37263b82e2954e",
+        "f17ee214eefa41bdff4b24abcd0040204d18dbccdf439cab2e37263b82e2954e",
+        "f17ee214eefa41bdff4b24abcd0040204d18dbccdf439cab2e37263b82e2954e",
+        "f17ee214eefa41bdff4b24abcd0040204d18dbccdf439cab2e37263b82e2954e",
+        "f17ee214eefa41bdff4b24abcd0040204d18dbccdf439cab2e37263b82e2954e",
+        "f17ee214eefa41bdff4b24abcd0040204d18dbccdf439cab2e37263b82e2954e"
+      ],
+      "render_hashes_match": true,
+      "renders": [
+        {
+          "argv": [
+            "render",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-640s.json",
+            "--profile",
+            "native_longform",
+            "--json",
+            "-o",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/640-uncached-0.wav"
+          ],
+          "artifact": {
+            "bytes": 184320044,
+            "sha256": "f17ee214eefa41bdff4b24abcd0040204d18dbccdf439cab2e37263b82e2954e"
+          },
+          "cache_stats_stderr": "",
+          "exit_status": 0,
+          "mode": "uncached",
+          "peak_rss_kib": 1215064,
+          "report": {
+            "constraints": [],
+            "diagnostics": [],
+            "input": {
+              "project": "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-640s.json"
+            },
+            "mode": "full",
+            "output": {
+              "channels": 2,
+              "duration_seconds": 640.0,
+              "encoding": "PCM24",
+              "frames": 30720000,
+              "path": "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/640-uncached-0.wav",
+              "sample_rate": 48000,
+              "sha256": "f17ee214eefa41bdff4b24abcd0040204d18dbccdf439cab2e37263b82e2954e"
+            },
+            "range": {
+              "end_frame": 30720000,
+              "frames": 30720000,
+              "start_frame": 0
+            },
+            "render_report_version": 1,
+            "selection": {
+              "graph": "main",
+              "output": "audio",
+              "resource_profile": "native_longform"
+            },
+            "statistics": null,
+            "status": "success",
+            "timing": {
+              "elapsed_ms": 5870.689,
+              "scope": "CLI render command; includes Project read, Preflight, render, WAV write, SHA-256 and optional statistics; excludes process and Nix launcher startup"
+            }
+          },
+          "stderr": "",
+          "system_cpu_seconds": 0.732375,
+          "user_cpu_seconds": 5.103236,
+          "wall_seconds": 5.874249277
+        },
+        {
+          "argv": [
+            "render",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-640s.json",
+            "--profile",
+            "native_longform",
+            "--json",
+            "-o",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/640-uncached-1.wav"
+          ],
+          "artifact": {
+            "bytes": 184320044,
+            "sha256": "f17ee214eefa41bdff4b24abcd0040204d18dbccdf439cab2e37263b82e2954e"
+          },
+          "cache_stats_stderr": "",
+          "exit_status": 0,
+          "mode": "uncached",
+          "peak_rss_kib": 1215304,
+          "report": {
+            "constraints": [],
+            "diagnostics": [],
+            "input": {
+              "project": "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-640s.json"
+            },
+            "mode": "full",
+            "output": {
+              "channels": 2,
+              "duration_seconds": 640.0,
+              "encoding": "PCM24",
+              "frames": 30720000,
+              "path": "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/640-uncached-1.wav",
+              "sample_rate": 48000,
+              "sha256": "f17ee214eefa41bdff4b24abcd0040204d18dbccdf439cab2e37263b82e2954e"
+            },
+            "range": {
+              "end_frame": 30720000,
+              "frames": 30720000,
+              "start_frame": 0
+            },
+            "render_report_version": 1,
+            "selection": {
+              "graph": "main",
+              "output": "audio",
+              "resource_profile": "native_longform"
+            },
+            "statistics": null,
+            "status": "success",
+            "timing": {
+              "elapsed_ms": 5947.707,
+              "scope": "CLI render command; includes Project read, Preflight, render, WAV write, SHA-256 and optional statistics; excludes process and Nix launcher startup"
+            }
+          },
+          "stderr": "",
+          "system_cpu_seconds": 0.8081929999999999,
+          "user_cpu_seconds": 5.100453,
+          "wall_seconds": 5.951685258
+        },
+        {
+          "argv": [
+            "render",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-640s.json",
+            "--profile",
+            "native_longform",
+            "--json",
+            "-o",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/640-uncached-2.wav"
+          ],
+          "artifact": {
+            "bytes": 184320044,
+            "sha256": "f17ee214eefa41bdff4b24abcd0040204d18dbccdf439cab2e37263b82e2954e"
+          },
+          "cache_stats_stderr": "",
+          "exit_status": 0,
+          "mode": "uncached",
+          "peak_rss_kib": 1216264,
+          "report": {
+            "constraints": [],
+            "diagnostics": [],
+            "input": {
+              "project": "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-640s.json"
+            },
+            "mode": "full",
+            "output": {
+              "channels": 2,
+              "duration_seconds": 640.0,
+              "encoding": "PCM24",
+              "frames": 30720000,
+              "path": "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/640-uncached-2.wav",
+              "sample_rate": 48000,
+              "sha256": "f17ee214eefa41bdff4b24abcd0040204d18dbccdf439cab2e37263b82e2954e"
+            },
+            "range": {
+              "end_frame": 30720000,
+              "frames": 30720000,
+              "start_frame": 0
+            },
+            "render_report_version": 1,
+            "selection": {
+              "graph": "main",
+              "output": "audio",
+              "resource_profile": "native_longform"
+            },
+            "statistics": null,
+            "status": "success",
+            "timing": {
+              "elapsed_ms": 5787.956,
+              "scope": "CLI render command; includes Project read, Preflight, render, WAV write, SHA-256 and optional statistics; excludes process and Nix launcher startup"
+            }
+          },
+          "stderr": "",
+          "system_cpu_seconds": 0.751166,
+          "user_cpu_seconds": 5.009168,
+          "wall_seconds": 5.791805951
+        },
+        {
+          "argv": [
+            "render",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-640s.json",
+            "--profile",
+            "native_longform",
+            "--json",
+            "-o",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/640-cold_cache-0.wav",
+            "--cache-dir",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/cache-640-0"
+          ],
+          "artifact": {
+            "bytes": 184320044,
+            "sha256": "f17ee214eefa41bdff4b24abcd0040204d18dbccdf439cab2e37263b82e2954e"
+          },
+          "cache_stats_stderr": "persistent_sequence_cache hits=0 misses=6 skips=0 bytes_read=0 bytes_written=737280600 reasons={\"not_found\": 6} evicted_entries=0 evicted_bytes=0 max_bytes=1073741824\n",
+          "exit_status": 0,
+          "mode": "cold_cache",
+          "peak_rss_kib": 1216004,
+          "report": {
+            "constraints": [],
+            "diagnostics": [],
+            "input": {
+              "project": "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-640s.json"
+            },
+            "mode": "full",
+            "output": {
+              "channels": 2,
+              "duration_seconds": 640.0,
+              "encoding": "PCM24",
+              "frames": 30720000,
+              "path": "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/640-cold_cache-0.wav",
+              "sample_rate": 48000,
+              "sha256": "f17ee214eefa41bdff4b24abcd0040204d18dbccdf439cab2e37263b82e2954e"
+            },
+            "range": {
+              "end_frame": 30720000,
+              "frames": 30720000,
+              "start_frame": 0
+            },
+            "render_report_version": 1,
+            "selection": {
+              "graph": "main",
+              "output": "audio",
+              "resource_profile": "native_longform"
+            },
+            "statistics": null,
+            "status": "success",
+            "timing": {
+              "elapsed_ms": 6665.347,
+              "scope": "CLI render command; includes Project read, Preflight, render, WAV write, SHA-256 and optional statistics; excludes process and Nix launcher startup"
+            }
+          },
+          "stderr": "persistent_sequence_cache hits=0 misses=6 skips=0 bytes_read=0 bytes_written=737280600 reasons={\"not_found\": 6} evicted_entries=0 evicted_bytes=0 max_bytes=1073741824\n",
+          "system_cpu_seconds": 1.025693,
+          "user_cpu_seconds": 5.597078,
+          "wall_seconds": 6.669289313
+        },
+        {
+          "argv": [
+            "render",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-640s.json",
+            "--profile",
+            "native_longform",
+            "--json",
+            "-o",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/640-cold_cache-1.wav",
+            "--cache-dir",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/cache-640-1"
+          ],
+          "artifact": {
+            "bytes": 184320044,
+            "sha256": "f17ee214eefa41bdff4b24abcd0040204d18dbccdf439cab2e37263b82e2954e"
+          },
+          "cache_stats_stderr": "persistent_sequence_cache hits=0 misses=6 skips=0 bytes_read=0 bytes_written=737280600 reasons={\"not_found\": 6} evicted_entries=0 evicted_bytes=0 max_bytes=1073741824\n",
+          "exit_status": 0,
+          "mode": "cold_cache",
+          "peak_rss_kib": 1216168,
+          "report": {
+            "constraints": [],
+            "diagnostics": [],
+            "input": {
+              "project": "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-640s.json"
+            },
+            "mode": "full",
+            "output": {
+              "channels": 2,
+              "duration_seconds": 640.0,
+              "encoding": "PCM24",
+              "frames": 30720000,
+              "path": "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/640-cold_cache-1.wav",
+              "sample_rate": 48000,
+              "sha256": "f17ee214eefa41bdff4b24abcd0040204d18dbccdf439cab2e37263b82e2954e"
+            },
+            "range": {
+              "end_frame": 30720000,
+              "frames": 30720000,
+              "start_frame": 0
+            },
+            "render_report_version": 1,
+            "selection": {
+              "graph": "main",
+              "output": "audio",
+              "resource_profile": "native_longform"
+            },
+            "statistics": null,
+            "status": "success",
+            "timing": {
+              "elapsed_ms": 6594.942,
+              "scope": "CLI render command; includes Project read, Preflight, render, WAV write, SHA-256 and optional statistics; excludes process and Nix launcher startup"
+            }
+          },
+          "stderr": "persistent_sequence_cache hits=0 misses=6 skips=0 bytes_read=0 bytes_written=737280600 reasons={\"not_found\": 6} evicted_entries=0 evicted_bytes=0 max_bytes=1073741824\n",
+          "system_cpu_seconds": 0.987548,
+          "user_cpu_seconds": 5.574822,
+          "wall_seconds": 6.599173466
+        },
+        {
+          "argv": [
+            "render",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-640s.json",
+            "--profile",
+            "native_longform",
+            "--json",
+            "-o",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/640-cold_cache-2.wav",
+            "--cache-dir",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/cache-640-2"
+          ],
+          "artifact": {
+            "bytes": 184320044,
+            "sha256": "f17ee214eefa41bdff4b24abcd0040204d18dbccdf439cab2e37263b82e2954e"
+          },
+          "cache_stats_stderr": "persistent_sequence_cache hits=0 misses=6 skips=0 bytes_read=0 bytes_written=737280600 reasons={\"not_found\": 6} evicted_entries=0 evicted_bytes=0 max_bytes=1073741824\n",
+          "exit_status": 0,
+          "mode": "cold_cache",
+          "peak_rss_kib": 1215848,
+          "report": {
+            "constraints": [],
+            "diagnostics": [],
+            "input": {
+              "project": "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-640s.json"
+            },
+            "mode": "full",
+            "output": {
+              "channels": 2,
+              "duration_seconds": 640.0,
+              "encoding": "PCM24",
+              "frames": 30720000,
+              "path": "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/640-cold_cache-2.wav",
+              "sample_rate": 48000,
+              "sha256": "f17ee214eefa41bdff4b24abcd0040204d18dbccdf439cab2e37263b82e2954e"
+            },
+            "range": {
+              "end_frame": 30720000,
+              "frames": 30720000,
+              "start_frame": 0
+            },
+            "render_report_version": 1,
+            "selection": {
+              "graph": "main",
+              "output": "audio",
+              "resource_profile": "native_longform"
+            },
+            "statistics": null,
+            "status": "success",
+            "timing": {
+              "elapsed_ms": 6600.122,
+              "scope": "CLI render command; includes Project read, Preflight, render, WAV write, SHA-256 and optional statistics; excludes process and Nix launcher startup"
+            }
+          },
+          "stderr": "persistent_sequence_cache hits=0 misses=6 skips=0 bytes_read=0 bytes_written=737280600 reasons={\"not_found\": 6} evicted_entries=0 evicted_bytes=0 max_bytes=1073741824\n",
+          "system_cpu_seconds": 0.962842,
+          "user_cpu_seconds": 5.600029,
+          "wall_seconds": 6.604248968
+        },
+        {
+          "argv": [
+            "render",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-640s.json",
+            "--profile",
+            "native_longform",
+            "--json",
+            "-o",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/640-warm_cache-0.wav",
+            "--cache-dir",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/cache-640-0"
+          ],
+          "artifact": {
+            "bytes": 184320044,
+            "sha256": "f17ee214eefa41bdff4b24abcd0040204d18dbccdf439cab2e37263b82e2954e"
+          },
+          "cache_stats_stderr": "persistent_sequence_cache hits=6 misses=0 skips=0 bytes_read=737280600 bytes_written=0 reasons={} evicted_entries=0 evicted_bytes=0 max_bytes=1073741824\n",
+          "exit_status": 0,
+          "mode": "warm_cache",
+          "peak_rss_kib": 1210016,
+          "report": {
+            "constraints": [],
+            "diagnostics": [],
+            "input": {
+              "project": "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-640s.json"
+            },
+            "mode": "full",
+            "output": {
+              "channels": 2,
+              "duration_seconds": 640.0,
+              "encoding": "PCM24",
+              "frames": 30720000,
+              "path": "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/640-warm_cache-0.wav",
+              "sample_rate": 48000,
+              "sha256": "f17ee214eefa41bdff4b24abcd0040204d18dbccdf439cab2e37263b82e2954e"
+            },
+            "range": {
+              "end_frame": 30720000,
+              "frames": 30720000,
+              "start_frame": 0
+            },
+            "render_report_version": 1,
+            "selection": {
+              "graph": "main",
+              "output": "audio",
+              "resource_profile": "native_longform"
+            },
+            "statistics": null,
+            "status": "success",
+            "timing": {
+              "elapsed_ms": 4511.61,
+              "scope": "CLI render command; includes Project read, Preflight, render, WAV write, SHA-256 and optional statistics; excludes process and Nix launcher startup"
+            }
+          },
+          "stderr": "persistent_sequence_cache hits=6 misses=0 skips=0 bytes_read=737280600 bytes_written=0 reasons={} evicted_entries=0 evicted_bytes=0 max_bytes=1073741824\n",
+          "system_cpu_seconds": 0.692143,
+          "user_cpu_seconds": 3.796789,
+          "wall_seconds": 4.515788327
+        },
+        {
+          "argv": [
+            "render",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-640s.json",
+            "--profile",
+            "native_longform",
+            "--json",
+            "-o",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/640-warm_cache-1.wav",
+            "--cache-dir",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/cache-640-1"
+          ],
+          "artifact": {
+            "bytes": 184320044,
+            "sha256": "f17ee214eefa41bdff4b24abcd0040204d18dbccdf439cab2e37263b82e2954e"
+          },
+          "cache_stats_stderr": "persistent_sequence_cache hits=6 misses=0 skips=0 bytes_read=737280600 bytes_written=0 reasons={} evicted_entries=0 evicted_bytes=0 max_bytes=1073741824\n",
+          "exit_status": 0,
+          "mode": "warm_cache",
+          "peak_rss_kib": 1210348,
+          "report": {
+            "constraints": [],
+            "diagnostics": [],
+            "input": {
+              "project": "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-640s.json"
+            },
+            "mode": "full",
+            "output": {
+              "channels": 2,
+              "duration_seconds": 640.0,
+              "encoding": "PCM24",
+              "frames": 30720000,
+              "path": "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/640-warm_cache-1.wav",
+              "sample_rate": 48000,
+              "sha256": "f17ee214eefa41bdff4b24abcd0040204d18dbccdf439cab2e37263b82e2954e"
+            },
+            "range": {
+              "end_frame": 30720000,
+              "frames": 30720000,
+              "start_frame": 0
+            },
+            "render_report_version": 1,
+            "selection": {
+              "graph": "main",
+              "output": "audio",
+              "resource_profile": "native_longform"
+            },
+            "statistics": null,
+            "status": "success",
+            "timing": {
+              "elapsed_ms": 4489.326,
+              "scope": "CLI render command; includes Project read, Preflight, render, WAV write, SHA-256 and optional statistics; excludes process and Nix launcher startup"
+            }
+          },
+          "stderr": "persistent_sequence_cache hits=6 misses=0 skips=0 bytes_read=737280600 bytes_written=0 reasons={} evicted_entries=0 evicted_bytes=0 max_bytes=1073741824\n",
+          "system_cpu_seconds": 0.7230559999999999,
+          "user_cpu_seconds": 3.745913,
+          "wall_seconds": 4.493356119
+        },
+        {
+          "argv": [
+            "render",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-640s.json",
+            "--profile",
+            "native_longform",
+            "--json",
+            "-o",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/640-warm_cache-2.wav",
+            "--cache-dir",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/cache-640-2"
+          ],
+          "artifact": {
+            "bytes": 184320044,
+            "sha256": "f17ee214eefa41bdff4b24abcd0040204d18dbccdf439cab2e37263b82e2954e"
+          },
+          "cache_stats_stderr": "persistent_sequence_cache hits=6 misses=0 skips=0 bytes_read=737280600 bytes_written=0 reasons={} evicted_entries=0 evicted_bytes=0 max_bytes=1073741824\n",
+          "exit_status": 0,
+          "mode": "warm_cache",
+          "peak_rss_kib": 1209600,
+          "report": {
+            "constraints": [],
+            "diagnostics": [],
+            "input": {
+              "project": "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-640s.json"
+            },
+            "mode": "full",
+            "output": {
+              "channels": 2,
+              "duration_seconds": 640.0,
+              "encoding": "PCM24",
+              "frames": 30720000,
+              "path": "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/640-warm_cache-2.wav",
+              "sample_rate": 48000,
+              "sha256": "f17ee214eefa41bdff4b24abcd0040204d18dbccdf439cab2e37263b82e2954e"
+            },
+            "range": {
+              "end_frame": 30720000,
+              "frames": 30720000,
+              "start_frame": 0
+            },
+            "render_report_version": 1,
+            "selection": {
+              "graph": "main",
+              "output": "audio",
+              "resource_profile": "native_longform"
+            },
+            "statistics": null,
+            "status": "success",
+            "timing": {
+              "elapsed_ms": 4535.203,
+              "scope": "CLI render command; includes Project read, Preflight, render, WAV write, SHA-256 and optional statistics; excludes process and Nix launcher startup"
+            }
+          },
+          "stderr": "persistent_sequence_cache hits=6 misses=0 skips=0 bytes_read=737280600 bytes_written=0 reasons={} evicted_entries=0 evicted_bytes=0 max_bytes=1073741824\n",
+          "system_cpu_seconds": 0.7634569999999999,
+          "user_cpu_seconds": 3.74834,
+          "wall_seconds": 4.539406074
+        }
+      ],
+      "retained_cache_bytes": {
+        "cold_cache": 2211841800,
+        "warm_cache": 2211841800
+      },
+      "seconds_nominal": 640,
+      "stats_probe": {
+        "argv": [
+          "render",
+          "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-640s.json",
+          "--profile",
+          "native_longform",
+          "--stats",
+          "--json",
+          "-o",
+          "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/640-stats.wav"
+        ],
+        "artifact": {
+          "bytes": 184320044,
+          "sha256": "f17ee214eefa41bdff4b24abcd0040204d18dbccdf439cab2e37263b82e2954e"
+        },
+        "exit_status": 0,
+        "peak_rss_kib": 1216276,
+        "report": {
+          "constraints": [],
+          "diagnostics": [],
+          "input": {
+            "project": "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-640s.json"
+          },
+          "mode": "full",
+          "output": {
+            "channels": 2,
+            "duration_seconds": 640.0,
+            "encoding": "PCM24",
+            "frames": 30720000,
+            "path": "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/640-stats.wav",
+            "sample_rate": 48000,
+            "sha256": "f17ee214eefa41bdff4b24abcd0040204d18dbccdf439cab2e37263b82e2954e"
+          },
+          "range": {
+            "end_frame": 30720000,
+            "frames": 30720000,
+            "start_frame": 0
+          },
+          "render_report_version": 1,
+          "selection": {
+            "graph": "main",
+            "output": "audio",
+            "resource_profile": "native_longform"
+          },
+          "statistics": {
+            "all_channel_zero_frames": 0,
+            "channel_stats": [
+              {
+                "channel": 0,
+                "peak_dbfs": -20.91277691,
+                "rms": 0.01600635,
+                "rms_dbfs": -35.9141521,
+                "sample_peak": 0.09002459
+              },
+              {
+                "channel": 1,
+                "peak_dbfs": -22.24481823,
+                "rms": 0.01474074,
+                "rms_dbfs": -36.6296171,
+                "sample_peak": 0.07722521
+              }
+            ],
+            "channels": 2,
+            "duration_seconds": 640.0,
+            "frames": 30720000,
+            "full_scale_sample_count": 0,
+            "lr_correlation_coefficient": 0.98810153,
+            "pcm_bits": 24,
+            "rms_dbfs": -36.25716785,
+            "sample_peak_dbfs": -20.91277691,
+            "sample_rate": 48000,
+            "true_peak_measured": false,
+            "zero_sample_count": 222
+          },
+          "status": "success",
+          "timing": {
+            "elapsed_ms": 6547.834,
+            "scope": "CLI render command; includes Project read, Preflight, render, WAV write, SHA-256 and optional statistics; excludes process and Nix launcher startup"
+          }
+        },
+        "stderr": "",
+        "system_cpu_seconds": 1.00072,
+        "user_cpu_seconds": 5.515812,
+        "wall_seconds": 6.551859792
+      },
+      "validations": [
+        {
+          "argv": [
+            "validate",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-640s.json",
+            "--profile",
+            "large",
+            "--json"
+          ],
+          "exit_status": 2,
+          "peak_rss_kib": 14068,
+          "profile": "large",
+          "report": {
+            "completion": "incomplete",
+            "diagnostics": [
+              {
+                "blocked_operations": [
+                  "render"
+                ],
+                "code": "resource_limit_exceeded",
+                "details": {
+                  "basis": "estimated",
+                  "excess": 1600,
+                  "limit": 128000000,
+                  "remaining": 0,
+                  "resource": "cumulative_voice_graph_node_frames",
+                  "unit": "node_frames",
+                  "usage_ratio": 1.0000125,
+                  "used": 128001600
+                },
+                "excess": 1600,
+                "limit": 128000000,
+                "message": "Resource limit exceeded: cumulative_voice_graph_node_frames requires 128001600 (limit 128000000)",
+                "pointer": null,
+                "remaining": 0,
+                "resource": "cumulative_voice_graph_node_frames",
+                "severity": "error",
+                "source_span": null,
+                "stage": "runtime",
+                "unit": "node_frames",
+                "usage_ratio": 1.0000125,
+                "used": 128001600
+              }
+            ],
+            "resource_limits": {
+              "limits": [
+                {
+                  "configurable": true,
+                  "id": "expanded_notes",
+                  "unit": "notes",
+                  "value": 8192
+                },
+                {
+                  "configurable": true,
+                  "id": "output_frames",
+                  "unit": "frames",
+                  "value": 32000000
+                },
+                {
+                  "configurable": true,
+                  "id": "renderer_output_frames_sum",
+                  "unit": "frames",
+                  "value": 128000000
+                },
+                {
+                  "configurable": true,
+                  "id": "cumulative_voice_graph_node_frames",
+                  "unit": "node_frames",
+                  "value": 128000000
+                },
+                {
+                  "configurable": true,
+                  "id": "intermediate_channel_frames",
+                  "unit": "channel_frames",
+                  "value": 128000000
+                },
+                {
+                  "configurable": true,
+                  "id": "harmonic_stack_partial_frames",
+                  "unit": "partial_frames",
+                  "value": 256000000
+                },
+                {
+                  "configurable": true,
+                  "id": "formant_frames",
+                  "unit": "formant_frames",
+                  "value": 256000000
+                },
+                {
+                  "configurable": true,
+                  "id": "maximum_gate_polyphony",
+                  "unit": "voices",
+                  "value": 128
+                },
+                {
+                  "configurable": false,
+                  "id": "graph_nodes",
+                  "unit": "nodes",
+                  "value": 256
+                },
+                {
+                  "configurable": false,
+                  "id": "graph_connections",
+                  "unit": "connections",
+                  "value": 256
+                },
+                {
+                  "configurable": false,
+                  "id": "json_input_bytes",
+                  "unit": "bytes",
+                  "value": 67108864
+                },
+                {
+                  "configurable": false,
+                  "id": "json_depth",
+                  "unit": "levels",
+                  "value": 128
+                },
+                {
+                  "configurable": false,
+                  "id": "json_number_token_bytes",
+                  "unit": "bytes",
+                  "value": 4096
+                },
+                {
+                  "configurable": false,
+                  "id": "json_string_token_bytes",
+                  "unit": "bytes",
+                  "value": 8388608
+                },
+                {
+                  "configurable": false,
+                  "id": "json_nodes",
+                  "unit": "values",
+                  "value": 1000000
+                },
+                {
+                  "configurable": false,
+                  "id": "sequence_definitions",
+                  "unit": "definitions",
+                  "value": 256
+                },
+                {
+                  "configurable": false,
+                  "id": "graph_definitions",
+                  "unit": "definitions",
+                  "value": 257
+                },
+                {
+                  "configurable": false,
+                  "id": "authored_notes_per_sequence",
+                  "unit": "notes",
+                  "value": 1024
+                },
+                {
+                  "configurable": false,
+                  "id": "sequence_items_per_definition",
+                  "unit": "items",
+                  "value": 1024
+                },
+                {
+                  "configurable": false,
+                  "id": "sequence_instance_depth",
+                  "unit": "levels",
+                  "value": 32
+                },
+                {
+                  "configurable": false,
+                  "id": "mix_output_channels",
+                  "unit": "channels",
+                  "value": 16
+                },
+                {
+                  "configurable": false,
+                  "id": "mix_coefficients_per_row",
+                  "unit": "coefficients",
+                  "value": 256
+                },
+                {
+                  "configurable": false,
+                  "id": "stem_request_bytes",
+                  "unit": "bytes",
+                  "value": 1048576
+                },
+                {
+                  "configurable": false,
+                  "id": "stem_count",
+                  "unit": "stems",
+                  "value": 32
+                },
+                {
+                  "configurable": false,
+                  "id": "stem_id_bytes",
+                  "unit": "bytes",
+                  "value": 64
+                },
+                {
+                  "configurable": false,
+                  "id": "stem_output_channel_frames",
+                  "unit": "channel_frames",
+                  "value": 64000000
+                },
+                {
+                  "configurable": false,
+                  "id": "stem_output_wav_bytes",
+                  "unit": "bytes",
+                  "value": 268435456
+                },
+                {
+                  "configurable": false,
+                  "id": "stem_analysis_manifest_bytes",
+                  "unit": "bytes",
+                  "value": 4194304
+                },
+                {
+                  "configurable": false,
+                  "id": "stem_analysis_json_bytes",
+                  "unit": "bytes",
+                  "value": 33554432
+                },
+                {
+                  "configurable": false,
+                  "id": "stem_analysis_channel_frames",
+                  "unit": "channel_frames",
+                  "value": 64000000
+                },
+                {
+                  "configurable": false,
+                  "id": "stem_analysis_spectral_work",
+                  "unit": "work_units",
+                  "value": 1000000000
+                },
+                {
+                  "configurable": false,
+                  "id": "stem_analysis_spectrum_bins",
+                  "unit": "bins",
+                  "value": 65536
+                }
+              ],
+              "overrides": {},
+              "profile": "large",
+              "schema_version": 1
+            },
+            "resource_profile": "large",
+            "resource_usage": {
+              "estimated": true,
+              "measured": false,
+              "resource_profile": "large",
+              "resource_usage_version": 1,
+              "resources": [
+                {
+                  "availability": "not_computed",
+                  "basis": "estimated",
+                  "exceeded": null,
+                  "excess": null,
+                  "id": "expanded_notes",
+                  "limit": 8192,
+                  "remaining": null,
+                  "unit": "notes",
+                  "usage_ratio": null,
+                  "used": null
+                },
+                {
+                  "availability": "not_computed",
+                  "basis": "estimated",
+                  "exceeded": null,
+                  "excess": null,
+                  "id": "output_frames",
+                  "limit": 32000000,
+                  "remaining": null,
+                  "unit": "frames",
+                  "usage_ratio": null,
+                  "used": null
+                },
+                {
+                  "availability": "not_computed",
+                  "basis": "estimated",
+                  "exceeded": null,
+                  "excess": null,
+                  "id": "renderer_output_frames_sum",
+                  "limit": 128000000,
+                  "remaining": null,
+                  "unit": "frames",
+                  "usage_ratio": null,
+                  "used": null
+                },
+                {
+                  "availability": "available",
+                  "basis": "estimated",
+                  "exceeded": true,
+                  "excess": 1600,
+                  "id": "cumulative_voice_graph_node_frames",
+                  "limit": 128000000,
+                  "remaining": 0,
+                  "unit": "node_frames",
+                  "usage_ratio": 1.0000125,
+                  "used": 128001600
+                },
+                {
+                  "availability": "not_computed",
+                  "basis": "estimated",
+                  "exceeded": null,
+                  "excess": null,
+                  "id": "intermediate_channel_frames",
+                  "limit": 128000000,
+                  "remaining": null,
+                  "unit": "channel_frames",
+                  "usage_ratio": null,
+                  "used": null
+                },
+                {
+                  "availability": "not_computed",
+                  "basis": "estimated",
+                  "exceeded": null,
+                  "excess": null,
+                  "id": "harmonic_stack_partial_frames",
+                  "limit": 256000000,
+                  "remaining": null,
+                  "unit": "partial_frames",
+                  "usage_ratio": null,
+                  "used": null
+                },
+                {
+                  "availability": "not_computed",
+                  "basis": "estimated",
+                  "exceeded": null,
+                  "excess": null,
+                  "id": "formant_frames",
+                  "limit": 256000000,
+                  "remaining": null,
+                  "unit": "formant_frames",
+                  "usage_ratio": null,
+                  "used": null
+                },
+                {
+                  "availability": "not_computed",
+                  "basis": "estimated",
+                  "exceeded": null,
+                  "excess": null,
+                  "id": "maximum_gate_polyphony",
+                  "limit": 128,
+                  "remaining": null,
+                  "unit": "voices",
+                  "usage_ratio": null,
+                  "used": null
+                },
+                {
+                  "availability": "not_computed",
+                  "basis": "estimated",
+                  "exceeded": null,
+                  "excess": null,
+                  "id": "expanded_sample_placements",
+                  "limit": 8192,
+                  "remaining": null,
+                  "unit": "placements",
+                  "usage_ratio": null,
+                  "used": null
+                }
+              ],
+              "status": "partial"
+            },
+            "schema_version": 1,
+            "valid": false,
+            "validation_report_version": 1
+          },
+          "stderr": "functone: Resource limit exceeded: cumulative_voice_graph_node_frames requires 128001600 (limit 128000000)\n",
+          "system_cpu_seconds": 0.003028,
+          "user_cpu_seconds": 0.012112999999999999,
+          "wall_seconds": 0.015966418
+        },
+        {
+          "argv": [
+            "validate",
+            "/tmp/nix-shell.Ogbx07/functone-ai8c-23jnw0iv/jazz-640s.json",
+            "--profile",
+            "native_longform",
+            "--json"
+          ],
+          "exit_status": 0,
+          "peak_rss_kib": 14016,
+          "profile": "native_longform",
+          "report": {
+            "completion": "complete",
+            "diagnostics": [],
+            "render_plan": {
+              "audio_rendered": false,
+              "cumulative_voice_graph_node_frames": 235008000,
+              "estimates": [
+                "frame counts are logical/channel-frame counts, not bytes or RSS"
+              ],
+              "expanded_notes": 8320,
+              "expanded_sample_placements": 0,
+              "formant_frames": 0,
+              "harmonic_stack_partial_frames": 0,
+              "intermediate_channel_frames": 307200000,
+              "maximum_gate_polyphony": 10,
+              "output_channels": 2,
+              "output_frames": 30720000,
+              "renderer_count": 6,
+              "renderer_output_frames_sum": 184320000,
+              "resource_limits": {
+                "limits": [
+                  {
+                    "configurable": true,
+                    "id": "expanded_notes",
+                    "unit": "notes",
+                    "value": 32768
+                  },
+                  {
+                    "configurable": true,
+                    "id": "output_frames",
+                    "unit": "frames",
+                    "value": 48000000
+                  },
+                  {
+                    "configurable": true,
+                    "id": "renderer_output_frames_sum",
+                    "unit": "frames",
+                    "value": 256000000
+                  },
+                  {
+                    "configurable": true,
+                    "id": "cumulative_voice_graph_node_frames",
+                    "unit": "node_frames",
+                    "value": 256000000
+                  },
+                  {
+                    "configurable": true,
+                    "id": "intermediate_channel_frames",
+                    "unit": "channel_frames",
+                    "value": 512000000
+                  },
+                  {
+                    "configurable": true,
+                    "id": "harmonic_stack_partial_frames",
+                    "unit": "partial_frames",
+                    "value": 512000000
+                  },
+                  {
+                    "configurable": true,
+                    "id": "formant_frames",
+                    "unit": "formant_frames",
+                    "value": 512000000
+                  },
+                  {
+                    "configurable": true,
+                    "id": "maximum_gate_polyphony",
+                    "unit": "voices",
+                    "value": 128
+                  },
+                  {
+                    "configurable": false,
+                    "id": "graph_nodes",
+                    "unit": "nodes",
+                    "value": 256
+                  },
+                  {
+                    "configurable": false,
+                    "id": "graph_connections",
+                    "unit": "connections",
+                    "value": 256
+                  },
+                  {
+                    "configurable": false,
+                    "id": "json_input_bytes",
+                    "unit": "bytes",
+                    "value": 67108864
+                  },
+                  {
+                    "configurable": false,
+                    "id": "json_depth",
+                    "unit": "levels",
+                    "value": 128
+                  },
+                  {
+                    "configurable": false,
+                    "id": "json_number_token_bytes",
+                    "unit": "bytes",
+                    "value": 4096
+                  },
+                  {
+                    "configurable": false,
+                    "id": "json_string_token_bytes",
+                    "unit": "bytes",
+                    "value": 8388608
+                  },
+                  {
+                    "configurable": false,
+                    "id": "json_nodes",
+                    "unit": "values",
+                    "value": 1000000
+                  },
+                  {
+                    "configurable": false,
+                    "id": "sequence_definitions",
+                    "unit": "definitions",
+                    "value": 256
+                  },
+                  {
+                    "configurable": false,
+                    "id": "graph_definitions",
+                    "unit": "definitions",
+                    "value": 257
+                  },
+                  {
+                    "configurable": false,
+                    "id": "authored_notes_per_sequence",
+                    "unit": "notes",
+                    "value": 1024
+                  },
+                  {
+                    "configurable": false,
+                    "id": "sequence_items_per_definition",
+                    "unit": "items",
+                    "value": 1024
+                  },
+                  {
+                    "configurable": false,
+                    "id": "sequence_instance_depth",
+                    "unit": "levels",
+                    "value": 32
+                  },
+                  {
+                    "configurable": false,
+                    "id": "mix_output_channels",
+                    "unit": "channels",
+                    "value": 16
+                  },
+                  {
+                    "configurable": false,
+                    "id": "mix_coefficients_per_row",
+                    "unit": "coefficients",
+                    "value": 256
+                  },
+                  {
+                    "configurable": false,
+                    "id": "stem_request_bytes",
+                    "unit": "bytes",
+                    "value": 1048576
+                  },
+                  {
+                    "configurable": false,
+                    "id": "stem_count",
+                    "unit": "stems",
+                    "value": 32
+                  },
+                  {
+                    "configurable": false,
+                    "id": "stem_id_bytes",
+                    "unit": "bytes",
+                    "value": 64
+                  },
+                  {
+                    "configurable": false,
+                    "id": "stem_output_channel_frames",
+                    "unit": "channel_frames",
+                    "value": 64000000
+                  },
+                  {
+                    "configurable": false,
+                    "id": "stem_output_wav_bytes",
+                    "unit": "bytes",
+                    "value": 268435456
+                  },
+                  {
+                    "configurable": false,
+                    "id": "stem_analysis_manifest_bytes",
+                    "unit": "bytes",
+                    "value": 4194304
+                  },
+                  {
+                    "configurable": false,
+                    "id": "stem_analysis_json_bytes",
+                    "unit": "bytes",
+                    "value": 33554432
+                  },
+                  {
+                    "configurable": false,
+                    "id": "stem_analysis_channel_frames",
+                    "unit": "channel_frames",
+                    "value": 64000000
+                  },
+                  {
+                    "configurable": false,
+                    "id": "stem_analysis_spectral_work",
+                    "unit": "work_units",
+                    "value": 1000000000
+                  },
+                  {
+                    "configurable": false,
+                    "id": "stem_analysis_spectrum_bins",
+                    "unit": "bins",
+                    "value": 65536
+                  }
+                ],
+                "overrides": {},
+                "profile": "native_longform",
+                "schema_version": 1
+              },
+              "resource_profile": "native_longform",
+              "resources": [
+                {
+                  "basis": "exact",
+                  "exceeded": false,
+                  "id": "expanded_notes",
+                  "limit": 32768,
+                  "unit": "notes",
+                  "used": 8320
+                },
+                {
+                  "basis": "exact",
+                  "exceeded": false,
+                  "id": "expanded_sample_placements",
+                  "limit": 32768,
+                  "unit": "placements",
+                  "used": 0
+                },
+                {
+                  "basis": "exact",
+                  "exceeded": false,
+                  "id": "maximum_gate_polyphony",
+                  "limit": 128,
+                  "unit": "voices",
+                  "used": 10
+                },
+                {
+                  "basis": "estimated",
+                  "exceeded": false,
+                  "id": "output_frames",
+                  "limit": 48000000,
+                  "unit": "frames",
+                  "used": 30720000
+                },
+                {
+                  "basis": "exact",
+                  "exceeded": false,
+                  "id": "renderer_output_frames_sum",
+                  "limit": 256000000,
+                  "unit": "frames",
+                  "used": 184320000
+                },
+                {
+                  "basis": "exact",
+                  "exceeded": false,
+                  "id": "cumulative_voice_graph_node_frames",
+                  "limit": 256000000,
+                  "unit": "node_frames",
+                  "used": 235008000
+                },
+                {
+                  "basis": "estimated",
+                  "exceeded": false,
+                  "id": "intermediate_channel_frames",
+                  "limit": 512000000,
+                  "unit": "channel_frames",
+                  "used": 307200000
+                },
+                {
+                  "basis": "estimated",
+                  "exceeded": false,
+                  "id": "harmonic_stack_partial_frames",
+                  "limit": 512000000,
+                  "unit": "partial_frames",
+                  "used": 0
+                },
+                {
+                  "basis": "estimated",
+                  "exceeded": false,
+                  "id": "formant_frames",
+                  "limit": 512000000,
+                  "unit": "formant_frames",
+                  "used": 0
+                }
+              ],
+              "sample_rate": 48000,
+              "voice_graph_count": 6
+            },
+            "resource_usage": {
+              "estimated": true,
+              "measured": false,
+              "resource_profile": "native_longform",
+              "resource_usage_version": 1,
+              "resources": [
+                {
+                  "availability": "available",
+                  "basis": "exact",
+                  "exceeded": false,
+                  "excess": 0,
+                  "id": "expanded_notes",
+                  "limit": 32768,
+                  "remaining": 24448,
+                  "unit": "notes",
+                  "usage_ratio": 0.25390625,
+                  "used": 8320
+                },
+                {
+                  "availability": "available",
+                  "basis": "estimated",
+                  "exceeded": false,
+                  "excess": 0,
+                  "id": "output_frames",
+                  "limit": 48000000,
+                  "remaining": 17280000,
+                  "unit": "frames",
+                  "usage_ratio": 0.64,
+                  "used": 30720000
+                },
+                {
+                  "availability": "available",
+                  "basis": "exact",
+                  "exceeded": false,
+                  "excess": 0,
+                  "id": "renderer_output_frames_sum",
+                  "limit": 256000000,
+                  "remaining": 71680000,
+                  "unit": "frames",
+                  "usage_ratio": 0.72,
+                  "used": 184320000
+                },
+                {
+                  "availability": "available",
+                  "basis": "exact",
+                  "exceeded": false,
+                  "excess": 0,
+                  "id": "cumulative_voice_graph_node_frames",
+                  "limit": 256000000,
+                  "remaining": 20992000,
+                  "unit": "node_frames",
+                  "usage_ratio": 0.918,
+                  "used": 235008000
+                },
+                {
+                  "availability": "available",
+                  "basis": "estimated",
+                  "exceeded": false,
+                  "excess": 0,
+                  "id": "intermediate_channel_frames",
+                  "limit": 512000000,
+                  "remaining": 204800000,
+                  "unit": "channel_frames",
+                  "usage_ratio": 0.6,
+                  "used": 307200000
+                },
+                {
+                  "availability": "available",
+                  "basis": "estimated",
+                  "exceeded": false,
+                  "excess": 0,
+                  "id": "harmonic_stack_partial_frames",
+                  "limit": 512000000,
+                  "remaining": 512000000,
+                  "unit": "partial_frames",
+                  "usage_ratio": 0.0,
+                  "used": 0
+                },
+                {
+                  "availability": "available",
+                  "basis": "estimated",
+                  "exceeded": false,
+                  "excess": 0,
+                  "id": "formant_frames",
+                  "limit": 512000000,
+                  "remaining": 512000000,
+                  "unit": "formant_frames",
+                  "usage_ratio": 0.0,
+                  "used": 0
+                },
+                {
+                  "availability": "available",
+                  "basis": "exact",
+                  "exceeded": false,
+                  "excess": 0,
+                  "id": "maximum_gate_polyphony",
+                  "limit": 128,
+                  "remaining": 118,
+                  "unit": "voices",
+                  "usage_ratio": 0.078125,
+                  "used": 10
+                },
+                {
+                  "availability": "available",
+                  "basis": "exact",
+                  "exceeded": false,
+                  "excess": 0,
+                  "id": "expanded_sample_placements",
+                  "limit": 32768,
+                  "remaining": 32768,
+                  "unit": "placements",
+                  "usage_ratio": 0.0,
+                  "used": 0
+                }
+              ],
+              "status": "complete"
+            },
+            "schema_version": 1,
+            "stage": "preflight",
+            "valid": true,
+            "validation_report_version": 1
+          },
+          "stderr": "",
+          "system_cpu_seconds": 0.0039239999999999995,
+          "user_cpu_seconds": 0.014749,
+          "wall_seconds": 0.019256584
+        }
+      ],
+      "wall_medians_seconds": {
+        "cold_cache": 6.604248968,
+        "uncached": 5.874249277,
+        "warm_cache": 4.515788327
+      }
+    }
+  ]
+}
