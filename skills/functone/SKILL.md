@@ -138,6 +138,17 @@ selection ideas, consult the revisioned
 metrics as observations rather than quality ratings, and listen in the full
 arrangement where possible.
 
+For editable starting points for guitar, bass, electric piano, and a
+FormantSynth vowel chain, consult the
+[Instrument Effect Recipes](../../docs/INSTRUMENT_EFFECT_RECIPES.md). Keep
+instrument source selection separate from downstream processing. Compressor
+threshold depends on the level at its input; inspect that signal and adjust
+threshold and makeup for the arrangement. EQ, gain, stereo conversion, and
+reverb depend on musical role and available headroom. Recipes are editable
+initial settings, not guarantees of a finished sound. Use `audio_pad` before
+time-dependent effects when a longer tail is intended; effects do not extend
+their own output automatically.
+
 ### Formant vowels and diphthong-like transitions
 
 Use the five existing `formant_vowel_*` Source Presets when a Japanese vowel

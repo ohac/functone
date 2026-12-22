@@ -1,0 +1,458 @@
+{
+  "format_version": 1,
+  "metadata": {
+    "name": "Jazz Bass effect recipe"
+  },
+  "settings": {
+    "sample_rate": 48000
+  },
+  "tunings": {
+    "twelve_tet": {
+      "kind": "equal_divisions",
+      "reference_hz": 440.0,
+      "reference_degree": "69",
+      "period_ratio": {
+        "kind": "rational",
+        "value": "2/1"
+      },
+      "divisions": 12
+    }
+  },
+  "tempo_maps": {
+    "tempo": {
+      "base_bpm": "112/1",
+      "changes": []
+    }
+  },
+  "sequences": {
+    "phrase": {
+      "length": "8/1",
+      "notes": [
+        {
+          "id": "note_01",
+          "start": "0/1",
+          "duration": "1/1",
+          "gate": "9/10",
+          "pitch": {
+            "kind": "degree",
+            "value": "28"
+          },
+          "amplitude": 0.9
+        },
+        {
+          "id": "note_02",
+          "start": "1/1",
+          "duration": "1/1",
+          "gate": "9/10",
+          "pitch": {
+            "kind": "degree",
+            "value": "35"
+          },
+          "amplitude": 0.9
+        },
+        {
+          "id": "note_03",
+          "start": "2/1",
+          "duration": "1/1",
+          "gate": "9/10",
+          "pitch": {
+            "kind": "degree",
+            "value": "40"
+          },
+          "amplitude": 0.9
+        },
+        {
+          "id": "note_04",
+          "start": "3/1",
+          "duration": "1/1",
+          "gate": "9/10",
+          "pitch": {
+            "kind": "degree",
+            "value": "35"
+          },
+          "amplitude": 0.9
+        },
+        {
+          "id": "note_05",
+          "start": "4/1",
+          "duration": "1/1",
+          "gate": "9/10",
+          "pitch": {
+            "kind": "degree",
+            "value": "33"
+          },
+          "amplitude": 0.9
+        },
+        {
+          "id": "note_06",
+          "start": "5/1",
+          "duration": "1/1",
+          "gate": "9/10",
+          "pitch": {
+            "kind": "degree",
+            "value": "40"
+          },
+          "amplitude": 0.9
+        },
+        {
+          "id": "note_07",
+          "start": "6/1",
+          "duration": "1/1",
+          "gate": "9/10",
+          "pitch": {
+            "kind": "degree",
+            "value": "35"
+          },
+          "amplitude": 0.9
+        },
+        {
+          "id": "note_08",
+          "start": "7/1",
+          "duration": "1/1",
+          "gate": "9/10",
+          "pitch": {
+            "kind": "degree",
+            "value": "28"
+          },
+          "amplitude": 0.9
+        }
+      ],
+      "instances": []
+    }
+  },
+  "graphs": {
+    "main": {
+      "parameters": {},
+      "inputs": {},
+      "nodes": {
+        "source": {
+          "kind": "sequence_renderer",
+          "mode": "per_note",
+          "sequence": {
+            "kind": "literal",
+            "value": "phrase"
+          },
+          "tuning": {
+            "kind": "literal",
+            "value": "twelve_tet"
+          },
+          "tempo_map": {
+            "kind": "literal",
+            "value": "tempo"
+          },
+          "output_channels": {
+            "kind": "literal",
+            "value": 1
+          },
+          "voice": {
+            "graph": "jazz_bass_voice",
+            "output": "audio",
+            "arguments": {
+              "frequency_hz": {
+                "kind": "note_field",
+                "field": "frequency_hz"
+              },
+              "frames": {
+                "kind": "note_field",
+                "field": "gate_frames"
+              },
+              "velocity": {
+                "kind": "note_field",
+                "field": "amplitude"
+              }
+            },
+            "inputs": {}
+          }
+        },
+        "eq_1": {
+          "kind": "primitive",
+          "op": "biquad",
+          "parameters": {
+            "kind": {
+              "kind": "literal",
+              "value": "high_pass"
+            }
+          },
+          "inputs": {
+            "audio": {
+              "kind": "node_output",
+              "node": "source",
+              "port": "audio"
+            },
+            "frequency_hz": {
+              "kind": "constant",
+              "value": {
+                "kind": "literal",
+                "value": 32.0
+              }
+            },
+            "q": {
+              "kind": "constant",
+              "value": {
+                "kind": "literal",
+                "value": 0.7071067811865476
+              }
+            },
+            "gain_db": {
+              "kind": "constant",
+              "value": {
+                "kind": "literal",
+                "value": 0.0
+              }
+            },
+            "slope": {
+              "kind": "constant",
+              "value": {
+                "kind": "literal",
+                "value": 0.7071067811865476
+              }
+            }
+          }
+        },
+        "eq_2": {
+          "kind": "primitive",
+          "op": "biquad",
+          "parameters": {
+            "kind": {
+              "kind": "literal",
+              "value": "peaking"
+            }
+          },
+          "inputs": {
+            "audio": {
+              "kind": "node_output",
+              "node": "eq_1",
+              "port": "audio"
+            },
+            "frequency_hz": {
+              "kind": "constant",
+              "value": {
+                "kind": "literal",
+                "value": 100.0
+              }
+            },
+            "q": {
+              "kind": "constant",
+              "value": {
+                "kind": "literal",
+                "value": 0.8
+              }
+            },
+            "gain_db": {
+              "kind": "constant",
+              "value": {
+                "kind": "literal",
+                "value": 1.5
+              }
+            },
+            "slope": {
+              "kind": "constant",
+              "value": {
+                "kind": "literal",
+                "value": 0.7071067811865476
+              }
+            }
+          }
+        },
+        "eq_3": {
+          "kind": "primitive",
+          "op": "biquad",
+          "parameters": {
+            "kind": {
+              "kind": "literal",
+              "value": "low_pass"
+            }
+          },
+          "inputs": {
+            "audio": {
+              "kind": "node_output",
+              "node": "eq_2",
+              "port": "audio"
+            },
+            "frequency_hz": {
+              "kind": "constant",
+              "value": {
+                "kind": "literal",
+                "value": 5000.0
+              }
+            },
+            "q": {
+              "kind": "constant",
+              "value": {
+                "kind": "literal",
+                "value": 0.7071067811865476
+              }
+            },
+            "gain_db": {
+              "kind": "constant",
+              "value": {
+                "kind": "literal",
+                "value": 0.0
+              }
+            },
+            "slope": {
+              "kind": "constant",
+              "value": {
+                "kind": "literal",
+                "value": 0.7071067811865476
+              }
+            }
+          }
+        },
+        "pre_compressor": {
+          "kind": "primitive",
+          "op": "gain",
+          "parameters": {
+            "gain": {
+              "kind": "literal",
+              "value": 1.0
+            }
+          },
+          "inputs": {
+            "audio": {
+              "kind": "node_output",
+              "node": "eq_3",
+              "port": "audio"
+            }
+          }
+        },
+        "compressor": {
+          "kind": "primitive",
+          "op": "compressor",
+          "parameters": {
+            "ratio": {
+              "kind": "literal",
+              "value": 2.5
+            },
+            "attack": {
+              "kind": "literal",
+              "value": "1200"
+            },
+            "release": {
+              "kind": "literal",
+              "value": "5760"
+            },
+            "knee": {
+              "kind": "literal",
+              "value": {
+                "kind": "hard"
+              }
+            },
+            "lookahead": {
+              "kind": "literal",
+              "value": "0"
+            },
+            "external_sidechain": {
+              "kind": "literal",
+              "value": false
+            }
+          },
+          "inputs": {
+            "audio": {
+              "kind": "node_output",
+              "node": "pre_compressor",
+              "port": "audio"
+            },
+            "threshold_dbfs": {
+              "kind": "constant",
+              "value": {
+                "kind": "literal",
+                "value": -26.0
+              }
+            },
+            "makeup_db": {
+              "kind": "constant",
+              "value": {
+                "kind": "literal",
+                "value": 0.8
+              }
+            }
+          }
+        }
+      },
+      "outputs": {
+        "audio": {
+          "type": {
+            "kind": "audio"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "compressor",
+            "port": "audio"
+          }
+        },
+        "dry": {
+          "type": {
+            "kind": "audio"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "source",
+            "port": "audio"
+          }
+        }
+      }
+    },
+    "jazz_bass_voice": {
+      "parameters": {
+        "frequency_hz": {
+          "type": {
+            "kind": "f64"
+          }
+        },
+        "frames": {
+          "type": {
+            "kind": "frame_count"
+          }
+        },
+        "velocity": {
+          "type": {
+            "kind": "f64"
+          }
+        }
+      },
+      "inputs": {},
+      "nodes": {
+        "instrument": {
+          "kind": "primitive",
+          "op": "gm_instrument",
+          "parameters": {
+            "program_number": {
+              "kind": "literal",
+              "value": 34
+            },
+            "frequency_hz": {
+              "kind": "parameter",
+              "parameter": "frequency_hz"
+            },
+            "velocity": {
+              "kind": "parameter",
+              "parameter": "velocity"
+            },
+            "frames": {
+              "kind": "parameter",
+              "parameter": "frames"
+            },
+            "model_version": {
+              "kind": "literal",
+              "value": 2
+            }
+          },
+          "inputs": {}
+        }
+      },
+      "outputs": {
+        "audio": {
+          "type": {
+            "kind": "audio"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "instrument",
+            "port": "audio"
+          }
+        }
+      }
+    }
+  }
+}

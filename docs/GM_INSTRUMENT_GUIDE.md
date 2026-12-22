@@ -202,6 +202,13 @@ velocities, rates, and 0.5-second buffers. They do not establish a universal
 level balance, tuning or timbral quality ranking. No controlled human listening
 rating was performed for MP10c.
 
+For editable downstream chains that keep these source models unchanged, see
+the [Instrument Effect Recipes](INSTRUMENT_EFFECT_RECIPES.md). They provide
+matched dry/processed short Projects for GM guitar and bass, electric piano,
+and a FormantSynth vowel reference. The recipes are starting points whose
+compressor thresholds and effect levels depend on the signal reaching each
+stage; they are not instrument-quality ratings or fixed mix targets.
+
 For a matched musical comparison, use
 [`gm_selected_instrument_models.json`](../examples/authoring/gm_selected_instrument_models.json).
 The project pairs the six added models in short guitar/bass sections. Render

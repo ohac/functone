@@ -170,7 +170,7 @@ advance H.3g.8b.2 Step 3 (not started), F-H3G8A-01 (Open), H.3g, H.3, or M5.1
 | MP10a | GM Instrument Baseline & Timbre Guide | M | Complete |
 | MP10b | Improved Guitar Synthesis | M | Complete |
 | MP10c | Selected Instrument Improvements | M | Complete |
-| MP10d | Instrument Effect Recipes | M | Not started |
+| MP10d | Instrument Effect Recipes | M | Complete |
 | MP10e | Integration Review | S–M | Not started |
 | MP10 | Instrument Quality | — | In progress |
 
@@ -224,9 +224,14 @@ and MP10b/MP10c harnesses describe their limits and provide optional local
 audition workflows. See
 [`MP10a completion`](MP10A_COMPLETION.md),
 [`MP10b completion`](MP10B_COMPLETION.md), and
-[`MP10c completion`](MP10C_COMPLETION.md). MP10a–c are Complete; MP10d and
-MP10e are Not started; MP10 remains In progress. AI5d, M5.1, and H.3 retain
-their prior states.
+[`MP10c completion`](MP10C_COMPLETION.md). MP10d adds seven editable
+downstream JSON effect recipes for improved guitar and bass models, electric
+piano, and FormantSynth. Their Dry and Processed graph outputs share the same
+performance, and the recipes retain existing Operations and explicit reverb
+tail padding. MP10a–d are Complete; MP10e is Not started; MP10 remains In
+progress. AI5d, M5.1, and H.3 retain their prior states. See the
+[Instrument Effect Recipes guide](INSTRUMENT_EFFECT_RECIPES.md) and
+[MP10d completion](MP10D_COMPLETION.md).
 
 MP6a adds `functone project import-midi` on top of the existing
 `functone-seq::midi::import_smf` API. SMF Format 0/1 PPQ notes and Tempo Maps
