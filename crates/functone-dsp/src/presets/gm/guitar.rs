@@ -14,8 +14,9 @@ use crate::presets::effects::{distortion_heavy, distortion_light_drive};
 use crate::presets::sources::{karplus_nylon, karplus_steel};
 use crate::{
     BiquadKind, BiquadSpec, ControlSignal, DampedSineSpec, DistortionSpec, ImpulseAtomSpec,
-    KarplusStrongSpec, ModulatedDelaySpec, ResonatorBankSpec, ResonatorMode, biquad, control_gain,
-    damped_sine, distortion, gain, impulse_atom, karplus_strong, modulated_delay, resonator_bank,
+    KarplusStrongSpec, ModulatedDelaySpec, PluckedStringSpec, ResonatorBankSpec, ResonatorMode,
+    biquad, control_gain, damped_sine, distortion, gain, impulse_atom, karplus_strong,
+    modulated_delay, plucked_string, resonator_bank,
 };
 use functone_core::{AudioBuffer, FrameCount, FramePosition, PositionedAudio, SampleRate};
 
@@ -178,6 +179,56 @@ pub fn gm_027_electric_guitar_jazz(
     mix_mono(&[(mellow, 0.92), (body, 0.10)])
 }
 
+/// GM Program 27 model version 2: time-decay and pick-position string source
+/// followed by the same fixed low-pass and body-resonance chain as version 1.
+pub fn gm_027_electric_guitar_jazz_v2(
+    frequency_hz: f64,
+    velocity: f64,
+    frames: FrameCount,
+    sample_rate: SampleRate,
+) -> Result<AudioBuffer, GmPresetError> {
+    validate_note(frequency_hz, velocity, sample_rate)?;
+    if let Some(silent) = silence_if_empty_or_zero(velocity, frames)? {
+        return Ok(silent);
+    }
+    let plucked = plucked_string(PluckedStringSpec {
+        frequency_hz,
+        decay_seconds: 2.0,
+        pick_position: 0.18,
+        brightness: 0.30,
+        amplitude: sample_from_f64(0.78 * velocity)?,
+        seed: 1_027,
+        frames,
+        sample_rate,
+    })
+    .map_err(|_| GmPresetError::DspFailure)?;
+    let mellow = apply_lowpass(&plucked, 1_600.0, sample_rate)?;
+    let nyquist = sample_rate.get() as f64 / 2.0;
+    let body_modes: Vec<ResonatorMode> = [(115.0, 14.0, 0.08), (235.0, 18.0, 0.06)]
+        .into_iter()
+        .filter(|&(hz, _, _)| hz < nyquist)
+        .map(
+            |(frequency_hz, damping_rate_per_second, amplitude)| ResonatorMode {
+                frequency_hz,
+                damping_rate_per_second,
+                amplitude,
+            },
+        )
+        .collect();
+    if body_modes.is_empty() {
+        return Ok(mellow);
+    }
+    let body = resonator_bank(
+        &mellow,
+        &ResonatorBankSpec {
+            modes: body_modes,
+            sample_rate,
+        },
+    )
+    .map_err(|_| GmPresetError::DspFailure)?;
+    mix_mono(&[(mellow, 0.92), (body, 0.10)])
+}
+
 /// GM Program 28: **Electric Guitar (clean)**.
 ///
 /// # Target instrument characteristics
@@ -228,6 +279,32 @@ pub fn gm_028_electric_guitar_clean(
             sample_rate,
         },
     )
+    .map_err(|_| GmPresetError::DspFailure)
+}
+
+/// GM Program 28 model version 2: a bright, pick-position shaped string
+/// without the legacy preset's fixed chorus, so downstream effects stay
+/// independently selectable.
+pub fn gm_028_electric_guitar_clean_v2(
+    frequency_hz: f64,
+    velocity: f64,
+    frames: FrameCount,
+    sample_rate: SampleRate,
+) -> Result<AudioBuffer, GmPresetError> {
+    validate_note(frequency_hz, velocity, sample_rate)?;
+    if let Some(silent) = silence_if_empty_or_zero(velocity, frames)? {
+        return Ok(silent);
+    }
+    plucked_string(PluckedStringSpec {
+        frequency_hz,
+        decay_seconds: 2.8,
+        pick_position: 0.20,
+        brightness: 0.78,
+        amplitude: sample_from_f64(0.65 * velocity)?,
+        seed: 1_028,
+        frames,
+        sample_rate,
+    })
     .map_err(|_| GmPresetError::DspFailure)
 }
 

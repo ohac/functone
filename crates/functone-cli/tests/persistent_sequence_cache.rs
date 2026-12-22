@@ -325,6 +325,44 @@ fn pitch_formant_and_amplitude_curves_participate_in_renderer_identity() {
 }
 
 #[test]
+fn gm_model_version_participates_in_persistent_renderer_identity() {
+    let directory = temp_dir("gm-model-version");
+    let source = include_str!("../../../examples/authoring/gm_guitar_model_versions.json");
+    let project = write_project(&directory, "guitar.json", source);
+    let cache = directory.join("cache");
+    let cold = render(&project, Some(&cache), &directory.join("cold.wav"));
+    check_success(&cold);
+    let warm = render(&project, Some(&cache), &directory.join("warm.wav"));
+    check_success(&warm);
+    let cache_available = assert_cache_stats(&warm, "hits=4 misses=0", 4);
+
+    let edited_source = source.replacen(
+        r#""model_version": { "kind": "literal", "value": 2 }"#,
+        r#""model_version": { "kind": "literal", "value": 1 }"#,
+        1,
+    );
+    assert_ne!(edited_source, source);
+    let edited_project = write_project(&directory, "guitar-model-edited.json", &edited_source);
+    let edited_cached_path = directory.join("edited-cached.wav");
+    let edited_run = render(&edited_project, Some(&cache), &edited_cached_path);
+    check_success(&edited_run);
+    assert_eq!(
+        assert_cache_stats(&edited_run, "hits=3 misses=1", 4),
+        cache_available,
+        "{}",
+        stats(&edited_run)
+    );
+    let edited_uncached_path = directory.join("edited-uncached.wav");
+    let reference = render(&edited_project, None, &edited_uncached_path);
+    check_success(&reference);
+    assert_eq!(
+        std::fs::read(edited_cached_path).unwrap(),
+        std::fs::read(edited_uncached_path).unwrap()
+    );
+    let _ = std::fs::remove_dir_all(directory);
+}
+
+#[test]
 fn persistent_cache_is_shared_by_full_node_stem_and_exact_range_renders() {
     let directory = temp_dir("node-stem-sharing");
     let project = write_project(

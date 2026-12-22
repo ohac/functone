@@ -8,10 +8,13 @@ use std::path::Path;
 const RATE: u32 = 48_000;
 const FRAMES: u64 = 12_000;
 
-fn preview_project(operation: &str, preset_value: &str) -> String {
+fn preview_project(operation: &str, preset_value: &str, model_version: Option<u32>) -> String {
     let op_parameters = if operation == "gm_instrument" {
+        let version_parameter = model_version.map_or_else(String::new, |version| {
+            format!(r#","model_version":{{"kind":"literal","value":{version}}}"#)
+        });
         format!(
-            r#""program_number":{{"kind":"literal","value":{preset_value}}},"frequency_hz":{{"kind":"parameter","parameter":"frequency_hz"}},"velocity":{{"kind":"parameter","parameter":"amplitude"}},"frames":{{"kind":"parameter","parameter":"frames"}}"#
+            r#""program_number":{{"kind":"literal","value":{preset_value}}}{version_parameter},"frequency_hz":{{"kind":"parameter","parameter":"frequency_hz"}},"velocity":{{"kind":"parameter","parameter":"amplitude"}},"frames":{{"kind":"parameter","parameter":"frames"}}"#
         )
     } else {
         format!(
@@ -95,7 +98,7 @@ fn default_path(id: &str) -> String {
 pub(crate) fn run(args: &[String]) -> Result<(), String> {
     if args.iter().any(|arg| arg == "--help" || arg == "-h") {
         println!(
-            "Preview one preset to WAV.\nUsage: functone presets preview ID [-o WAV] [--format pcm16|pcm24] [--profile standard|large]\nDefaults: 48 kHz, C4, velocity 0.6, 0.25 seconds, PCM24; output is derived safely from ID."
+            "Preview one preset to WAV.\nUsage: functone presets preview ID [-o WAV] [--format pcm16|pcm24] [--profile standard|large] [--model-version 1|2]\nDefaults: 48 kHz, C4, velocity 0.6, 0.25 seconds, PCM24, and legacy GM model version 1; output is derived safely from ID. Version 2 is available for gm:027 and gm:028."
         );
         return Ok(());
     }
@@ -103,6 +106,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
         .get(2)
         .ok_or("usage: functone presets preview ID [-o WAV] [--format pcm16|pcm24]")?;
     let mut output = None;
+    let mut model_version = None;
     let mut format = PcmFormat::Pcm24;
     let mut limits = ResourceLimits::standard();
     let mut profile_seen = false;
@@ -120,6 +124,18 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
                     Some("pcm24") => PcmFormat::Pcm24,
                     _ => return Err("--format must be pcm16 or pcm24".into()),
                 };
+                i += 2;
+            }
+            "--model-version" => {
+                if model_version.is_some() {
+                    return Err("--model-version may only be specified once".into());
+                }
+                let version = args
+                    .get(i + 1)
+                    .ok_or("missing value for --model-version")?
+                    .parse::<u32>()
+                    .map_err(|_| "--model-version must be an unsigned integer")?;
+                model_version = Some(version);
                 i += 2;
             }
             "--profile" => {
@@ -164,15 +180,20 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
             .ok()
             .filter(|n| (1..=128).contains(n))
             .ok_or_else(|| format!("unknown preset ID `{id}`"))?;
-        if !ALL_GM_PRESETS
+        let preset = ALL_GM_PRESETS
             .iter()
-            .any(|preset| preset.program_number() == program)
-        {
-            return Err(format!("unknown preset ID `{id}`"));
+            .find(|preset| preset.program_number() == program)
+            .ok_or_else(|| format!("unknown preset ID `{id}`"))?;
+        let selected_version = model_version.unwrap_or(1);
+        if !preset.supports_model_version(selected_version) {
+            return Err(format!(
+                "GM Program {program} (`{}`) does not support model_version {selected_version}",
+                preset.name()
+            ));
         }
         (
             project_render::render_bytes(
-                preview_project("gm_instrument", &program.to_string()).as_bytes(),
+                preview_project("gm_instrument", &program.to_string(), model_version).as_bytes(),
                 "<preview>",
                 "main",
                 "audio",
@@ -182,6 +203,9 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
             128,
         )
     } else if let Some(value) = id.strip_prefix("source:") {
+        if model_version.is_some() {
+            return Err("--model-version is only valid for GM instrument previews".into());
+        }
         if !ALL_SOURCE_PRESETS
             .iter()
             .any(|preset| preset.name() == value)
@@ -190,7 +214,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
         }
         (
             project_render::render_bytes(
-                preview_project("source_preset", value).as_bytes(),
+                preview_project("source_preset", value, None).as_bytes(),
                 "<preview>",
                 "main",
                 "audio",
@@ -200,6 +224,9 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
             13,
         )
     } else if let Some(value) = id.strip_prefix("drum:") {
+        if model_version.is_some() {
+            return Err("--model-version is only valid for GM instrument previews".into());
+        }
         let note = value
             .parse::<u8>()
             .ok()
@@ -218,6 +245,9 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
             47,
         )
     } else if let Some(value) = id.strip_prefix("effect:") {
+        if model_version.is_some() {
+            return Err("--model-version is only valid for GM instrument previews".into());
+        }
         if !ALL_EFFECT_PRESETS
             .iter()
             .any(|preset| preset.name() == value)
@@ -288,7 +318,8 @@ mod tests {
         let limits = ResourceLimits::standard();
         let mut count = 0;
         for preset in ALL_GM_PRESETS {
-            let project = preview_project("gm_instrument", &preset.program_number().to_string());
+            let project =
+                preview_project("gm_instrument", &preset.program_number().to_string(), None);
             let wav = project_render::render_bytes(
                 project.as_bytes(),
                 "<test>",
@@ -323,7 +354,7 @@ mod tests {
             count += 1;
         }
         for preset in ALL_SOURCE_PRESETS {
-            let project = preview_project("source_preset", preset.name());
+            let project = preview_project("source_preset", preset.name(), None);
             let wav = project_render::render_bytes(
                 project.as_bytes(),
                 "<test>",
@@ -374,5 +405,35 @@ mod tests {
             count += 1;
         }
         assert_eq!(count, 215);
+    }
+
+    #[test]
+    fn guitar_model_version_previews_are_explicit_and_supported_only() {
+        let limits = ResourceLimits::standard();
+        for program in [27_u32, 28] {
+            let project = preview_project("gm_instrument", &program.to_string(), Some(2));
+            let wav = project_render::render_bytes(
+                project.as_bytes(),
+                "<test>",
+                "main",
+                "audio",
+                &limits,
+                PcmFormat::Pcm24,
+            )
+            .unwrap();
+            assert_audible_preview(&wav);
+        }
+        let unsupported = preview_project("gm_instrument", "5", Some(2));
+        assert!(
+            project_render::render_bytes(
+                unsupported.as_bytes(),
+                "<test>",
+                "main",
+                "audio",
+                &limits,
+                PcmFormat::Pcm24,
+            )
+            .is_err()
+        );
     }
 }

@@ -65,6 +65,7 @@ pub mod noise_band;
 pub mod oscillator;
 pub mod paul_stretch;
 pub mod pitch_shift;
+pub mod plucked_string;
 pub mod polyphase_resampler;
 pub mod presets;
 pub mod resampler;
@@ -124,6 +125,7 @@ pub use oscillator::{
 };
 pub use paul_stretch::{PaulStretchError, PaulStretchSpec, paul_stretch};
 pub use pitch_shift::{PitchShiftError, PitchShiftSpec, pitch_shift};
+pub use plucked_string::{PluckedStringError, PluckedStringSpec, plucked_string};
 pub use polyphase_resampler::{
     PolyphaseResamplerError, PolyphaseResamplerSpec, polyphase_resampler,
 };

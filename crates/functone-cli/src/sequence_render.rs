@@ -48,6 +48,7 @@ const GM_SOURCE_CACHE_MAX_ENTRY_BYTES: u64 = 4 * 1024 * 1024;
 enum GmSourceKey {
     Melodic {
         program_number: u32,
+        model_version: u32,
         frequency_bits: u64,
         frequency_control_hash: Option<AudioHash>,
         velocity_bits: u64,
@@ -4614,7 +4615,7 @@ fn render_voice_graph(
                 if node.parameters.keys().any(|key| {
                     !matches!(
                         key.as_str(),
-                        "program_number" | "frequency_hz" | "velocity" | "frames"
+                        "program_number" | "model_version" | "frequency_hz" | "velocity" | "frames"
                     )
                 }) {
                     return Err(format!(
@@ -4625,6 +4626,14 @@ fn render_voice_graph(
                     voice_u32(node, "program_number", &values, plan)?.ok_or_else(|| {
                         format!("GM Instrument Node `{project_id}` requires program_number")
                     })?;
+                let model_version = voice_gm_model_version(node)?;
+                let preset = gm_preset_for_program(program)?;
+                if !preset.supports_model_version(model_version) {
+                    return Err(format!(
+                        "GM Program {program} (`{}`) does not support model_version {model_version}",
+                        preset.name()
+                    ));
+                }
                 let frequency =
                     voice_f64(node, "frequency_hz", &values, plan)?.ok_or_else(|| {
                         format!("GM Instrument Node `{project_id}` requires frequency_hz")
@@ -4673,6 +4682,7 @@ fn render_voice_graph(
                     } else {
                         let key = GmSourceKey::Melodic {
                             program_number: program,
+                            model_version,
                             frequency_bits: frequency.to_bits(),
                             frequency_control_hash: pitch_control
                                 .as_ref()
@@ -4709,8 +4719,13 @@ fn render_voice_graph(
                                 .ok_or("GM instrument pitch-curve output exceeds supported frame range")?;
                                 Ok(std::sync::Arc::new(positioned))
                             } else {
-                                match crate::project_render::lower_gm_source(
-                                    program, frequency, velocity, frames, rate,
+                                match crate::project_render::lower_gm_source_version(
+                                    program,
+                                    model_version,
+                                    frequency,
+                                    velocity,
+                                    frames,
+                                    rate,
                                 )? {
                                     AudioOp::Source(source) => Ok(source),
                                     _ => Err(
@@ -5138,6 +5153,18 @@ fn voice_u32(
         Some(TypedLiteral::U32(value)) => Ok(Some(value)),
         Some(_) => Err(format!("Voice Parameter `{name}` must resolve to u32")),
         None => Ok(None),
+    }
+}
+
+fn voice_gm_model_version(
+    node: &functone_project::model::PrimitiveNodeDefinition,
+) -> Result<u32, String> {
+    match node.parameters.get("model_version") {
+        None => Ok(1),
+        Some(StaticBinding::Literal(LiteralValue::Typed(TypedLiteral::U32(version)))) => {
+            Ok(*version)
+        }
+        Some(_) => Err("GM Instrument model_version must be a u32 literal".into()),
     }
 }
 
@@ -5968,6 +5995,23 @@ fn validate_pitch_voice_compatibility(
 mod mp3b_tests {
     use super::*;
 
+    #[test]
+    fn gm_model_version_defaults_to_one_and_requires_a_typed_literal() {
+        let mut node =
+            functone_project::model::PrimitiveNodeDefinition::new("gm_instrument".parse().unwrap());
+        assert_eq!(voice_gm_model_version(&node).unwrap(), 1);
+        node.parameters.insert(
+            "model_version".parse().unwrap(),
+            StaticBinding::Literal(LiteralValue::Typed(TypedLiteral::U32(2))),
+        );
+        assert_eq!(voice_gm_model_version(&node).unwrap(), 2);
+        node.parameters.insert(
+            "model_version".parse().unwrap(),
+            StaticBinding::Parameter("version".parse().unwrap()),
+        );
+        assert!(voice_gm_model_version(&node).is_err());
+    }
+
     fn beat(numerator: i64, denominator: u64) -> Rational {
         Rational::new(numerator, denominator).unwrap()
     }
@@ -6137,6 +6181,7 @@ mod mp3b_tests {
     ) -> GmSourceKey {
         GmSourceKey::Melodic {
             program_number,
+            model_version: 1,
             frequency_bits: frequency.to_bits(),
             frequency_control_hash: None,
             velocity_bits: velocity.to_bits(),
@@ -6155,8 +6200,28 @@ mod mp3b_tests {
     ) -> GmSourceKey {
         GmSourceKey::Melodic {
             program_number,
+            model_version: 1,
             frequency_bits: frequency.to_bits(),
             frequency_control_hash: Some(control.canonical_hash()),
+            velocity_bits: velocity.to_bits(),
+            frames,
+            sample_rate,
+        }
+    }
+
+    fn melodic_version_key(
+        program_number: u32,
+        model_version: u32,
+        frequency: f64,
+        velocity: f64,
+        frames: u64,
+        sample_rate: u32,
+    ) -> GmSourceKey {
+        GmSourceKey::Melodic {
+            program_number,
+            model_version,
+            frequency_bits: frequency.to_bits(),
+            frequency_control_hash: None,
             velocity_bits: velocity.to_bits(),
             frames,
             sample_rate,
@@ -6167,7 +6232,7 @@ mod mp3b_tests {
     fn gm_source_cache_reuses_exact_melodic_and_percussion_keys() {
         let mut cache = GmSourceCache::new();
         let key = melodic_key(1, 440.0, 0.7, 4, 48_000);
-        let mut generated = 0;
+        let mut generated = 0_i32;
         let first = cache
             .get_or_generate(key, || {
                 generated += 1;
@@ -6243,6 +6308,26 @@ mod mp3b_tests {
             melodic_key(1, 0.0, 0.5, 1, 48_000),
             melodic_key(1, -0.0, 0.5, 1, 48_000)
         );
+    }
+
+    #[test]
+    fn gm_source_cache_separates_model_versions() {
+        let first = melodic_version_key(27, 1, 220.0, 0.6, 4096, 48_000);
+        let second = melodic_version_key(27, 2, 220.0, 0.6, 4096, 48_000);
+        assert_ne!(first, second);
+        let mut cache = GmSourceCache::new();
+        let mut generated = 0;
+        for key in [first, second] {
+            cache
+                .get_or_generate(key, || {
+                    generated += 1;
+                    Ok(source(4096, generated))
+                })
+                .unwrap();
+        }
+        assert_eq!(generated, 2);
+        assert_eq!(cache.melodic.misses, 2);
+        assert_eq!(cache.melodic.hits, 0);
     }
 
     #[test]

@@ -1526,12 +1526,24 @@ fn lower_primitive_mode(
             if node.parameters.keys().any(|key| {
                 !matches!(
                     key.as_str(),
-                    "program_number" | "frequency_hz" | "velocity" | "frames"
+                    "program_number" | "model_version" | "frequency_hz" | "velocity" | "frames"
                 )
             }) {
                 return Err("GM Instrument has an unsupported Parameter".into());
             }
             let program = gm_program_number(node)?;
+            let model_version = gm_model_version(node)?;
+            let preset = ALL_GM_PRESETS
+                .iter()
+                .copied()
+                .find(|preset| u32::from(preset.program_number()) == program)
+                .ok_or_else(|| format!("GM program_number must be in 1..=128, got {program}"))?;
+            if !preset.supports_model_version(model_version) {
+                return Err(format!(
+                    "GM Program {program} (`{}`) does not support model_version {model_version}",
+                    preset.name()
+                ));
+            }
             let frequency = f64_parameter(node, "frequency_hz")?
                 .ok_or("GM Instrument requires frequency_hz")?;
             let velocity =
@@ -1562,7 +1574,15 @@ fn lower_primitive_mode(
                     phase_cycles: 0.0,
                 })
             } else {
-                lower_gm_source_with_limits(program, frequency, velocity, frames, rate, limits)?
+                lower_gm_source_version_with_limits(
+                    program,
+                    model_version,
+                    frequency,
+                    velocity,
+                    frames,
+                    rate,
+                    limits,
+                )?
             };
             Ok((operation, Vec::new()))
         }
@@ -2136,6 +2156,7 @@ fn string_parameter<'a>(
     }
 }
 
+#[cfg(test)]
 pub(crate) fn lower_gm_source(
     program_number: u32,
     frequency_hz: f64,
@@ -2143,8 +2164,20 @@ pub(crate) fn lower_gm_source(
     frames: u64,
     rate: SampleRate,
 ) -> Result<AudioOp, String> {
-    lower_gm_source_with_limits(
+    lower_gm_source_version(program_number, 1, frequency_hz, velocity, frames, rate)
+}
+
+pub(crate) fn lower_gm_source_version(
+    program_number: u32,
+    model_version: u32,
+    frequency_hz: f64,
+    velocity: f64,
+    frames: u64,
+    rate: SampleRate,
+) -> Result<AudioOp, String> {
+    lower_gm_source_version_with_limits(
         program_number,
+        model_version,
         frequency_hz,
         velocity,
         frames,
@@ -2153,8 +2186,9 @@ pub(crate) fn lower_gm_source(
     )
 }
 
-fn lower_gm_source_with_limits(
+fn lower_gm_source_version_with_limits(
     program_number: u32,
+    model_version: u32,
     frequency_hz: f64,
     velocity: f64,
     frames: u64,
@@ -2172,9 +2206,26 @@ fn lower_gm_source_with_limits(
         .copied()
         .find(|preset| u32::from(preset.program_number()) == program_number)
         .ok_or_else(|| format!("GM program_number must be in 1..=128, got {program_number}"))?;
+    if !preset.supports_model_version(model_version) {
+        return Err(format!(
+            "GM Program {program_number} (`{}`) does not support model_version {model_version}",
+            preset.name()
+        ));
+    }
     let buffer = preset
-        .render(frequency_hz, velocity, FrameCount::new(frames), rate)
-        .map_err(|error| format!("GM instrument {} failed: {error}", preset.name()))?;
+        .render_with_model_version(
+            model_version,
+            frequency_hz,
+            velocity,
+            FrameCount::new(frames),
+            rate,
+        )
+        .map_err(|error| {
+            format!(
+                "GM instrument {} model version {model_version} failed: {error}",
+                preset.name()
+            )
+        })?;
     let positioned = PositionedAudio::new(FramePosition::new(0), buffer)
         .ok_or("GM Instrument output exceeds supported frame range")?;
     Ok(AudioOp::Source(std::sync::Arc::new(positioned)))
@@ -2307,6 +2358,14 @@ fn gm_program_number(node: &PrimitiveNodeDefinition) -> Result<u32, String> {
             "GM program_number must be in 1..=128, got {number}"
         )),
         _ => Err("GM Instrument requires u32 program_number".into()),
+    }
+}
+
+fn gm_model_version(node: &PrimitiveNodeDefinition) -> Result<u32, String> {
+    match literal(node, "model_version")? {
+        None => Ok(1),
+        Some(TypedLiteral::U32(version)) => Ok(*version),
+        _ => Err("GM model_version must be a u32 literal".into()),
     }
 }
 
@@ -2985,6 +3044,57 @@ mod tests {
         assert!(lower_gm_source(0, 440.0, 0.8, 480, rate).is_err());
         assert!(lower_gm_percussion_source(34, 0.8, 480, rate).is_err());
         assert!(lower_gm_source(25, 440.0, 1.01, 480, rate).is_err());
+    }
+
+    #[test]
+    fn gm_model_versions_lower_explicitly_and_reject_unsupported_pairs() {
+        let rate = SampleRate::new(48_000).unwrap();
+        let legacy = lower_gm_source(27, 440.0, 0.6, 2_400, rate).unwrap();
+        let version_one = lower_gm_source_version(27, 1, 440.0, 0.6, 2_400, rate).unwrap();
+        match (&legacy, &version_one) {
+            (AudioOp::Source(left), AudioOp::Source(right)) => assert_eq!(left, right),
+            _ => panic!("GM source lowering must produce source nodes"),
+        }
+        let version_two = lower_gm_source_version(27, 2, 440.0, 0.6, 2_400, rate).unwrap();
+        match (&legacy, &version_two) {
+            (AudioOp::Source(left), AudioOp::Source(right)) => assert_ne!(left, right),
+            _ => panic!("GM source lowering must produce source nodes"),
+        }
+        assert!(lower_gm_source_version(5, 2, 440.0, 0.6, 2_400, rate).is_err());
+        assert!(lower_gm_source_version(27, 3, 440.0, 0.6, 2_400, rate).is_err());
+    }
+
+    #[test]
+    fn public_guitar_model_comparison_project_validates_and_renders() {
+        let project = include_str!("../../../examples/authoring/gm_guitar_model_versions.json");
+        let rendered = render_bytes(
+            project.as_bytes(),
+            "<guitar-model-comparison>",
+            "main",
+            "audio",
+            &ResourceLimits::standard(),
+            PcmFormat::Pcm24,
+        )
+        .unwrap();
+        let info = functone_core::inspect_wav(&rendered).unwrap();
+        assert_eq!(info.channels, 2);
+        assert_eq!(info.frames, 384_000);
+        let unsupported = project.replace(
+            "\"model_version\": { \"kind\": \"literal\", \"value\": 2 }",
+            "\"model_version\": { \"kind\": \"literal\", \"value\": 3 }",
+        );
+        assert!(unsupported.contains("\"value\": 3"));
+        assert!(
+            render_bytes(
+                unsupported.as_bytes(),
+                "<unsupported-guitar-model>",
+                "main",
+                "audio",
+                &ResourceLimits::standard(),
+                PcmFormat::Pcm24,
+            )
+            .is_err()
+        );
     }
 
     fn put(node: &mut PrimitiveNodeDefinition, key: &str, value: TypedLiteral) {

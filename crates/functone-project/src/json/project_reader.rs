@@ -3416,6 +3416,7 @@ fn validate_voice_node_parameters(
             ("source_preset", "frequency_hz") => Some(ParameterType::F64),
             ("source_preset", "frames") => Some(ParameterType::FrameCount),
             ("gm_instrument", "program_number") => Some(ParameterType::U32),
+            ("gm_instrument", "model_version") => Some(ParameterType::U32),
             ("gm_instrument", "frequency_hz" | "velocity") => Some(ParameterType::F64),
             ("gm_instrument", "frames") => Some(ParameterType::FrameCount),
             ("gm_percussion", "note_number") => Some(ParameterType::U32),
@@ -4019,7 +4020,7 @@ fn read_early_parameter(
         "source_preset" => matches!(parameter, "preset_id" | "frequency_hz" | "frames"),
         "gm_instrument" => matches!(
             parameter,
-            "program_number" | "frequency_hz" | "velocity" | "frames"
+            "program_number" | "model_version" | "frequency_hz" | "velocity" | "frames"
         ),
         "gm_percussion" => matches!(parameter, "note_number" | "velocity" | "frames"),
         "effect_preset" => parameter == "preset_id",
@@ -4242,6 +4243,9 @@ fn read_early_parameter(
             )
         }
         ("gm_instrument", "program_number") => {
+            TypedLiteral::U32(u32_number(document, value_id, &format!("{path}.value"))?)
+        }
+        ("gm_instrument", "model_version") => {
             TypedLiteral::U32(u32_number(document, value_id, &format!("{path}.value"))?)
         }
         ("gm_percussion", "note_number") => {

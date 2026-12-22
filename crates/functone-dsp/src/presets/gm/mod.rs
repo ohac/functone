@@ -254,6 +254,8 @@ pub enum GmPresetError {
     InvalidPercussionNote,
     /// This GM instrument does not accept a NoteField-following frequency control.
     UnsupportedFrequencyControl,
+    /// No implementation exists for the selected Program/model-version pair.
+    UnsupportedModelVersion,
     /// Output buffer allocation or frame-count conversion failed.
     Allocation,
     /// An underlying `functone-dsp` operation failed for the given parameters.
@@ -662,6 +664,48 @@ pub const ALL_GM_PRESETS: [GmPresetId; 128] = [
 ];
 
 impl GmPresetId {
+    /// Returns whether a GM model version is implemented for this preset.
+    /// Version 1 is the original implementation for every Program. Version 2
+    /// is currently available for Programs 27 and 28 only.
+    pub const fn supports_model_version(self, version: u32) -> bool {
+        match version {
+            1 => true,
+            2 => matches!(self, Self::ElectricGuitarJazz | Self::ElectricGuitarClean),
+            _ => false,
+        }
+    }
+
+    /// Renders an explicitly selected GM model version. Version 1 dispatches
+    /// to the legacy `render` path without changing its samples.
+    pub fn render_with_model_version(
+        self,
+        version: u32,
+        frequency_hz: f64,
+        velocity: f64,
+        frames: FrameCount,
+        sample_rate: SampleRate,
+    ) -> Result<AudioBuffer, GmPresetError> {
+        match version {
+            1 => self.render(frequency_hz, velocity, frames, sample_rate),
+            2 => match self {
+                Self::ElectricGuitarJazz => guitar::gm_027_electric_guitar_jazz_v2(
+                    frequency_hz,
+                    velocity,
+                    frames,
+                    sample_rate,
+                ),
+                Self::ElectricGuitarClean => guitar::gm_028_electric_guitar_clean_v2(
+                    frequency_hz,
+                    velocity,
+                    frames,
+                    sample_rate,
+                ),
+                _ => Err(GmPresetError::UnsupportedModelVersion),
+            },
+            _ => Err(GmPresetError::UnsupportedModelVersion),
+        }
+    }
+
     /// Whether this preset currently supports a per-note pitch curve.
     ///
     /// Pitch-curve support is deliberately opt-in per preset because many GM
@@ -1872,6 +1916,57 @@ mod tests {
         )
         .unwrap();
         assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn gm_model_version_one_is_legacy_and_version_two_is_explicit() {
+        let rate = sample_rate();
+        let frames = FrameCount::new(12_000);
+        for preset in ALL_GM_PRESETS
+            .iter()
+            .copied()
+            .filter(|preset| (25..=32).contains(&preset.program_number()))
+        {
+            let legacy = preset
+                .render(329.627_556_912_869_9, 0.6, frames, rate)
+                .unwrap();
+            assert_eq!(
+                legacy,
+                preset
+                    .render_with_model_version(1, 329.627_556_912_869_9, 0.6, frames, rate)
+                    .unwrap(),
+                "{} version 1 must preserve its legacy PCM",
+                preset.name()
+            );
+        }
+        for preset in [
+            GmPresetId::ElectricGuitarJazz,
+            GmPresetId::ElectricGuitarClean,
+        ] {
+            let legacy = preset
+                .render(329.627_556_912_869_9, 0.6, frames, rate)
+                .unwrap();
+            let version_one = preset
+                .render_with_model_version(1, 329.627_556_912_869_9, 0.6, frames, rate)
+                .unwrap();
+            let first_v2 = preset
+                .render_with_model_version(2, 329.627_556_912_869_9, 0.6, frames, rate)
+                .unwrap();
+            let second_v2 = preset
+                .render_with_model_version(2, 329.627_556_912_869_9, 0.6, frames, rate)
+                .unwrap();
+            assert_eq!(legacy, version_one);
+            assert_eq!(first_v2, second_v2);
+            assert_ne!(legacy, first_v2);
+        }
+        assert_eq!(
+            GmPresetId::ElectricPiano1.render_with_model_version(2, 440.0, 0.6, frames, rate,),
+            Err(GmPresetError::UnsupportedModelVersion)
+        );
+        assert_eq!(
+            GmPresetId::ElectricGuitarJazz.render_with_model_version(3, 440.0, 0.6, frames, rate,),
+            Err(GmPresetError::UnsupportedModelVersion)
+        );
     }
 
     #[test]

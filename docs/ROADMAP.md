@@ -168,7 +168,7 @@ advance H.3g.8b.2 Step 3 (not started), F-H3G8A-01 (Open), H.3g, H.3, or M5.1
 | MP9c | Multilingual Vowel Integration Review | M | Complete |
 | MP9 | Multilingual Vowel Synthesis | — | Complete |
 | MP10a | GM Instrument Baseline & Timbre Guide | M | Complete |
-| MP10b | Improved Guitar Synthesis | M | Not started |
+| MP10b | Improved Guitar Synthesis | M | Complete |
 | MP10c | Selected Instrument Improvements | M | Not started |
 | MP10d | Integration Review | S–M | Not started |
 | MP10 | Instrument Quality | — | In progress |
@@ -209,19 +209,22 @@ matching audio hashes and sizes; the current Manifest content hash differs
 from the older recorded JSON hash while its declared data matches the files.
 See [MP9c completion](MP9C_COMPLETION.md). MP9a–MP9c and MP9 are Complete.
 
-MP10a creates a deterministic source-level baseline for all 128 built-in GM
-Programs, with three common registers and a focused Programs 25–29 grid. The
-measurement harness and raw CSVs record levels, decay-window behavior,
-internal endpoint/full-scale observations, and bounded pitch candidates.
-Those measurements are not listening ratings or universal gain targets. The
-[GM Instrument Guide](GM_INSTRUMENT_GUIDE.md) keeps source-code intent,
-measurements, and listening evidence distinct and records the limitations of
-the available guitar observation. MP10b is expected to investigate Programs
-25–29 while preserving existing behavior. See
-[`MP10a completion`](MP10A_COMPLETION.md) and
-[`MP10a harness`](../benchmarks/mp10a/README.md). MP10a is Complete; MP10b–d
-are Not started; MP10 is In progress. AI5d, M5.1, and H.3 retain their prior
-states.
+MP10a created a deterministic source-level baseline for all 128 built-in GM
+Programs, with three common registers and a focused Programs 25–29 grid.
+MP10b adds a separate explicit `gm_instrument.model_version` 2 for Programs
+27 and 28 while preserving all legacy version-1 output. The new
+`plucked_string` DSP uses a time-based nominal loop decay and pick-position
+comb excitation. A bounded Release harness compares both versions and
+preserves raw measurements for pitch candidates, decay windows, harmonic
+energy, headroom, and rendering time. These are observations, not listening
+ratings or universal gain targets. The [GM Instrument Guide](GM_INSTRUMENT_GUIDE.md)
+and [MP10b harness](../benchmarks/mp10b/README.md) describe their limits and
+provide an optional local audition workflow. See
+[`MP10a completion`](MP10A_COMPLETION.md),
+[`MP10b completion`](MP10B_COMPLETION.md), and
+[`MP10a harness`](../benchmarks/mp10a/README.md). MP10a and MP10b are Complete;
+MP10c and MP10d are Not started; MP10 remains In progress. AI5d, M5.1, and H.3
+retain their prior states.
 
 MP6a adds `functone project import-midi` on top of the existing
 `functone-seq::midi::import_smf` API. SMF Format 0/1 PPQ notes and Tempo Maps

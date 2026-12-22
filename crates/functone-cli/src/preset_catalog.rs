@@ -23,6 +23,11 @@ fn entries() -> Vec<Entry> {
     let mut all = Vec::with_capacity(capacity);
     for preset in ALL_GM_PRESETS {
         let number = preset.program_number();
+        let supported_versions = if preset.supports_model_version(2) {
+            "[1,2]"
+        } else {
+            "[1]"
+        };
         let name = preset
             .name()
             .strip_prefix("gm_")
@@ -35,7 +40,7 @@ fn entries() -> Vec<Entry> {
             family: gm_family(number),
             project_supported: true,
             details: format!(
-                "\"program_number\":{number},\"index_base\":1,\"parameters\":[{{\"id\":\"program_number\",\"type\":\"u32\",\"required\":true,\"unit\":\"GM1 1-based program\"}},{{\"id\":\"frequency_hz\",\"type\":\"f64\",\"required\":true,\"unit\":\"Hz\"}},{{\"id\":\"velocity\",\"type\":\"f64\",\"required\":true,\"range\":[0,1]}},{{\"id\":\"frames\",\"type\":\"frame_count\",\"required\":true}}],\"seed_policy\":\"fixed_by_preset_implementation\""
+                "\"program_number\":{number},\"index_base\":1,\"parameters\":[{{\"id\":\"program_number\",\"type\":\"u32\",\"required\":true,\"unit\":\"GM1 1-based program\"}},{{\"id\":\"model_version\",\"type\":\"u32\",\"required\":false,\"default\":1,\"supported_versions\":{supported_versions}}},{{\"id\":\"frequency_hz\",\"type\":\"f64\",\"required\":true,\"unit\":\"Hz\"}},{{\"id\":\"velocity\",\"type\":\"f64\",\"required\":true,\"range\":[0,1]}},{{\"id\":\"frames\",\"type\":\"frame_count\",\"required\":true}}],\"seed_policy\":\"fixed_by_preset_implementation\""
             ),
         });
     }
@@ -412,6 +417,18 @@ mod tests {
         assert!(ids.contains("drum:081"));
         assert!(ids.contains("source:karplus_nylon"));
         assert!(ids.contains("effect:reverb_small_room"));
+        assert!(
+            info_json(values.iter().find(|entry| entry.id == "gm:027").unwrap())
+                .contains("\"supported_versions\":[1,2]")
+        );
+        assert!(
+            info_json(values.iter().find(|entry| entry.id == "gm:028").unwrap())
+                .contains("\"supported_versions\":[1,2]")
+        );
+        assert!(
+            info_json(values.iter().find(|entry| entry.id == "gm:026").unwrap())
+                .contains("\"supported_versions\":[1]")
+        );
         for id in [
             "effect:stereo_fdn_reverb_small_room",
             "effect:stereo_fdn_reverb_chamber",

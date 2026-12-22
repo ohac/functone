@@ -72,6 +72,10 @@ const FEATURES: &[(&str, &str)] = &[
     ),
     ("gm_percussion", "GM percussion notes in Sequence renderers"),
     (
+        "gm_instrument_model_versions",
+        "Explicit GM Instrument model_version literal; version 1 preserves all legacy Programs, version 2 is currently available only for Programs 27 Jazz Guitar and 28 Clean Guitar",
+    ),
+    (
         "one_shot_samples",
         "Project-relative PCM WAV one-shot placement",
     ),

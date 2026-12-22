@@ -829,10 +829,16 @@ nix run . -- presets info source:karplus_nylon --json
 ```
 
 Project Operations are `gm_instrument`, `gm_percussion`, `source_preset`, and
-`effect_preset`. GM instrument uses `program_number` (u32 1–128),
-`frequency_hz`, `velocity` (normalized [0,1]), and `frames`; a Voice may omit
-velocity to use Note amplitude as velocity. The program selection is a
-literal. Direct Graph use of GM percussion retains fixed literal
+`effect_preset`. GM instrument uses `program_number` (u32 1–128), optional
+literal `model_version` (u32, default 1), `frequency_hz`, `velocity`
+(normalized [0,1]), and `frames`; a Voice may omit velocity to use Note
+amplitude as velocity. Version 1 is the original implementation for every
+Program. Version 2 is currently supported only by Program 27 Electric Guitar
+(jazz) and Program 28 Electric Guitar (clean); unsupported Program/version
+pairs are rejected, with no fallback. See the
+[`gm_guitar_model_versions.json`](../examples/authoring/gm_guitar_model_versions.json)
+comparison Project and [MP10b measurements](../benchmarks/mp10b/README.md).
+The Program and model version selections are typed literals. Direct Graph use of GM percussion retains fixed literal
 `note_number` (u32 35–81), velocity, and frames. MP1 also supports a GM
 percussion `Pitch` in Sequence Notes, encoded as
 `{"kind":"gm_percussion","value":38}`. In a Sequence Voice Graph,

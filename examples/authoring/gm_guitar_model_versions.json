@@ -1,0 +1,48 @@
+{
+  "format_version": 1,
+  "metadata": { "name": "Legacy and improved GM guitar models" },
+  "settings": { "sample_rate": 48000 },
+  "tunings": {
+    "twelve_tet": {
+      "kind": "equal_divisions", "reference_hz": 440.0,
+      "reference_degree": "69", "period_ratio": { "kind": "rational", "value": "2/1" },
+      "divisions": 12
+    }
+  },
+  "tempo_maps": { "tempo": { "base_bpm": "120/1", "changes": [] } },
+  "sequences": {
+    "guitar_phrase": {
+      "length": "4/1", "notes": [
+        { "id": "g1", "start": "0/1", "duration": "1/2", "gate": "9/20", "pitch": { "kind": "degree", "value": "52" }, "amplitude": 0.55 },
+        { "id": "g2", "start": "1/2", "duration": "1/2", "gate": "9/20", "pitch": { "kind": "degree", "value": "59" }, "amplitude": 0.55 },
+        { "id": "g3", "start": "1/1", "duration": "1/2", "gate": "9/20", "pitch": { "kind": "degree", "value": "64" }, "amplitude": 0.55 },
+        { "id": "g4", "start": "3/2", "duration": "1/2", "gate": "9/20", "pitch": { "kind": "degree", "value": "59" }, "amplitude": 0.55 },
+        { "id": "g5", "start": "2/1", "duration": "1/2", "gate": "9/20", "pitch": { "kind": "degree", "value": "55" }, "amplitude": 0.55 },
+        { "id": "g6", "start": "5/2", "duration": "1/2", "gate": "9/20", "pitch": { "kind": "degree", "value": "60" }, "amplitude": 0.55 },
+        { "id": "g7", "start": "3/1", "duration": "1/2", "gate": "9/20", "pitch": { "kind": "degree", "value": "64" }, "amplitude": 0.55 },
+        { "id": "g8", "start": "7/2", "duration": "1/2", "gate": "9/20", "pitch": { "kind": "degree", "value": "59" }, "amplitude": 0.55 }
+      ], "instances": []
+    },
+    "jazz_v1": { "length": "16/1", "notes": [], "instances": [{ "id": "phrase", "sequence": "guitar_phrase", "start": "0/1", "repeat": 1 }] },
+    "jazz_v2": { "length": "16/1", "notes": [], "instances": [{ "id": "phrase", "sequence": "guitar_phrase", "start": "4/1", "repeat": 1 }] },
+    "clean_v1": { "length": "16/1", "notes": [], "instances": [{ "id": "phrase", "sequence": "guitar_phrase", "start": "8/1", "repeat": 1 }] },
+    "clean_v2": { "length": "16/1", "notes": [], "instances": [{ "id": "phrase", "sequence": "guitar_phrase", "start": "12/1", "repeat": 1 }] }
+  },
+  "graphs": {
+    "main": {
+      "parameters": {}, "inputs": {},
+      "nodes": {
+        "jazz_v1": { "kind": "sequence_renderer", "mode": "per_note", "sequence": { "kind": "literal", "value": "jazz_v1" }, "tuning": { "kind": "literal", "value": "twelve_tet" }, "tempo_map": { "kind": "literal", "value": "tempo" }, "output_channels": { "kind": "literal", "value": 1 }, "voice": { "graph": "jazz_voice_v1", "output": "audio", "arguments": { "frequency_hz": { "kind": "note_field", "field": "frequency_hz" }, "amplitude": { "kind": "note_field", "field": "amplitude" }, "frames": { "kind": "note_field", "field": "gate_frames" } }, "inputs": {} } },
+        "jazz_v2": { "kind": "sequence_renderer", "mode": "per_note", "sequence": { "kind": "literal", "value": "jazz_v2" }, "tuning": { "kind": "literal", "value": "twelve_tet" }, "tempo_map": { "kind": "literal", "value": "tempo" }, "output_channels": { "kind": "literal", "value": 1 }, "voice": { "graph": "jazz_voice_v2", "output": "audio", "arguments": { "frequency_hz": { "kind": "note_field", "field": "frequency_hz" }, "amplitude": { "kind": "note_field", "field": "amplitude" }, "frames": { "kind": "note_field", "field": "gate_frames" } }, "inputs": {} } },
+        "clean_v1": { "kind": "sequence_renderer", "mode": "per_note", "sequence": { "kind": "literal", "value": "clean_v1" }, "tuning": { "kind": "literal", "value": "twelve_tet" }, "tempo_map": { "kind": "literal", "value": "tempo" }, "output_channels": { "kind": "literal", "value": 1 }, "voice": { "graph": "clean_voice_v1", "output": "audio", "arguments": { "frequency_hz": { "kind": "note_field", "field": "frequency_hz" }, "amplitude": { "kind": "note_field", "field": "amplitude" }, "frames": { "kind": "note_field", "field": "gate_frames" } }, "inputs": {} } },
+        "clean_v2": { "kind": "sequence_renderer", "mode": "per_note", "sequence": { "kind": "literal", "value": "clean_v2" }, "tuning": { "kind": "literal", "value": "twelve_tet" }, "tempo_map": { "kind": "literal", "value": "tempo" }, "output_channels": { "kind": "literal", "value": 1 }, "voice": { "graph": "clean_voice_v2", "output": "audio", "arguments": { "frequency_hz": { "kind": "note_field", "field": "frequency_hz" }, "amplitude": { "kind": "note_field", "field": "amplitude" }, "frames": { "kind": "note_field", "field": "gate_frames" } }, "inputs": {} } },
+        "stereo_compare": { "kind": "primitive", "op": "mix_matrix", "parameters": { "matrix": { "kind": "literal", "value": [[0.25, 0.25, 0.25, 0.25], [0.25, 0.25, 0.25, 0.25]] } }, "inputs": { "audio": [ { "kind": "node_output", "node": "jazz_v1", "port": "audio" }, { "kind": "node_output", "node": "jazz_v2", "port": "audio" }, { "kind": "node_output", "node": "clean_v1", "port": "audio" }, { "kind": "node_output", "node": "clean_v2", "port": "audio" } ] } }
+      },
+      "outputs": { "audio": { "type": { "kind": "audio" }, "source": { "kind": "node_output", "node": "stereo_compare", "port": "audio" } } }
+    },
+    "jazz_voice_v1": { "parameters": { "frequency_hz": { "type": { "kind": "f64" } }, "amplitude": { "type": { "kind": "f64" } }, "frames": { "type": { "kind": "frame_count" } } }, "inputs": {}, "nodes": { "guitar": { "kind": "primitive", "op": "gm_instrument", "parameters": { "program_number": { "kind": "literal", "value": 27 }, "frequency_hz": { "kind": "parameter", "parameter": "frequency_hz" }, "velocity": { "kind": "literal", "value": 0.65 }, "frames": { "kind": "parameter", "parameter": "frames" } }, "inputs": {} } }, "outputs": { "audio": { "type": { "kind": "audio" }, "source": { "kind": "node_output", "node": "guitar", "port": "audio" } } } },
+    "jazz_voice_v2": { "parameters": { "frequency_hz": { "type": { "kind": "f64" } }, "amplitude": { "type": { "kind": "f64" } }, "frames": { "type": { "kind": "frame_count" } } }, "inputs": {}, "nodes": { "guitar": { "kind": "primitive", "op": "gm_instrument", "parameters": { "program_number": { "kind": "literal", "value": 27 }, "model_version": { "kind": "literal", "value": 2 }, "frequency_hz": { "kind": "parameter", "parameter": "frequency_hz" }, "velocity": { "kind": "literal", "value": 0.65 }, "frames": { "kind": "parameter", "parameter": "frames" } }, "inputs": {} } }, "outputs": { "audio": { "type": { "kind": "audio" }, "source": { "kind": "node_output", "node": "guitar", "port": "audio" } } } },
+    "clean_voice_v1": { "parameters": { "frequency_hz": { "type": { "kind": "f64" } }, "amplitude": { "type": { "kind": "f64" } }, "frames": { "type": { "kind": "frame_count" } } }, "inputs": {}, "nodes": { "guitar": { "kind": "primitive", "op": "gm_instrument", "parameters": { "program_number": { "kind": "literal", "value": 28 }, "frequency_hz": { "kind": "parameter", "parameter": "frequency_hz" }, "velocity": { "kind": "literal", "value": 0.65 }, "frames": { "kind": "parameter", "parameter": "frames" } }, "inputs": {} } }, "outputs": { "audio": { "type": { "kind": "audio" }, "source": { "kind": "node_output", "node": "guitar", "port": "audio" } } } },
+    "clean_voice_v2": { "parameters": { "frequency_hz": { "type": { "kind": "f64" } }, "amplitude": { "type": { "kind": "f64" } }, "frames": { "type": { "kind": "frame_count" } } }, "inputs": {}, "nodes": { "guitar": { "kind": "primitive", "op": "gm_instrument", "parameters": { "program_number": { "kind": "literal", "value": 28 }, "model_version": { "kind": "literal", "value": 2 }, "frequency_hz": { "kind": "parameter", "parameter": "frequency_hz" }, "velocity": { "kind": "literal", "value": 0.65 }, "frames": { "kind": "parameter", "parameter": "frames" } }, "inputs": {} } }, "outputs": { "audio": { "type": { "kind": "audio" }, "source": { "kind": "node_output", "node": "guitar", "port": "audio" } } } }
+  }
+}

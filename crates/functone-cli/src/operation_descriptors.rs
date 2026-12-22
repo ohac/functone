@@ -741,6 +741,15 @@ pub(crate) const DESCRIPTORS: &[OperationDescriptor] = &[
                 LITERAL
             ),
             p!(
+                "model_version",
+                "u32",
+                false,
+                DefaultSpec::Fixed("1"),
+                "synthesis implementation version",
+                "Version 1 preserves the original Program; version 2 is currently implemented only for GM Programs 27 and 28",
+                LITERAL
+            ),
+            p!(
                 "frequency_hz",
                 "f64",
                 true,
