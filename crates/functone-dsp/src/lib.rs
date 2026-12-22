@@ -117,7 +117,10 @@ pub use inharmonic_additive::{
 };
 pub use karplus_strong::{KarplusStrongError, KarplusStrongSpec, karplus_strong};
 pub use modal_plate::{MAX_MODAL_PLATE_MODES, ModalPlateError, ModalPlateSpec, modal_plate};
-pub use modulated_delay::{ModulatedDelayError, ModulatedDelaySpec, modulated_delay};
+pub use modulated_delay::{
+    MAX_MODULATED_DELAY_RING_FRAMES, ModulatedDelayBufferPlan, ModulatedDelayError,
+    ModulatedDelaySpec, modulated_delay, modulated_delay_buffer_plan,
+};
 pub use noise_band::{NoiseBandError, NoiseBandSpec, noise_band};
 pub use oscillator::{
     ControlledOscillatorSpec, OscillatorError, OscillatorSpec, OscillatorWaveform,
@@ -1832,7 +1835,8 @@ fn operation_profile_name(op: &AudioOp) -> &'static str {
         AudioOp::Biquad(_) => "operation.biquad",
         AudioOp::Compressor(_) => "operation.compressor",
         AudioOp::Limiter(_) => "operation.limiter",
-        AudioOp::Delay(_) | AudioOp::ModulatedDelay(_) => "operation.delay",
+        AudioOp::Delay(_) => "operation.delay",
+        AudioOp::ModulatedDelay(_) => "operation.modulated-delay",
         AudioOp::Reverb(_) | AudioOp::FdnReverb(_) | AudioOp::ReverseReverb(_) => {
             "operation.reverb"
         }

@@ -98,6 +98,11 @@ Operation for Mono/Stereo input with Stereo output; inspect it with
 MP8c adds an optional deterministic eight-tap early-reflection blend to that
 Operation; see the [Early Reflections example](examples/early_cli/stereo_fdn_reverb_early_reflections_project.json)
 and [MP8c record](docs/MP8C_COMPLETION.md).
+The `modulated_delay` Operation exposes the existing Pure modulated-delay DSP
+for Chorus-, Vibrato-, and Flanger-style settings. It preserves the input
+channels and extent, has no automatic tail, and uses a bounded shared f64 ring
+buffer. Inspect `functone operations info modulated_delay --json` or render the
+[Dry/Chorus/Vibrato/Flanger example](examples/early_cli/modulated_delay_project.json).
 Gate-relative per-note Pitch Curves are available for Voice Graphs whose Sine,
 basic Oscillator, or HarmonicStack frequency follows the Note Field; run
 `functone examples show sine-pitch-curve` for bend/vibrato, Release, Instance,

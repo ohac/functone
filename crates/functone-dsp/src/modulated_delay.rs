@@ -2,6 +2,18 @@
 
 use functone_core::{AudioBuffer, Sample, SampleRate};
 
+/// Safety ceiling for the shared modulated-delay ring. At the limit this is
+/// 8 MiB of f64 storage, reused sequentially for every input channel.
+pub const MAX_MODULATED_DELAY_RING_FRAMES: usize = 1_048_576;
+
+/// Exact auxiliary ring-buffer dimensions for [`modulated_delay`]. This is
+/// not PCM channel-frame usage and excludes the output AudioBuffer.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ModulatedDelayBufferPlan {
+    pub ring_frames: usize,
+    pub buffer_bytes: u64,
+}
+
 /// Parameters for a multichannel LFO-modulated feedback delay effect.
 ///
 /// Chorus, flanger, and vibrato behaviors are expressed through parameter
@@ -47,18 +59,13 @@ impl core::fmt::Display for ModulatedDelayError {
 
 impl std::error::Error for ModulatedDelayError {}
 
-/// Applies a sinusoidally modulated fractional feedback delay to every channel
-/// independently with shared LFO phase.
-///
-/// Output channel count and frame count match `input`. The internal ring buffer
-/// is sized for the maximum modulated delay `base_delay_seconds + depth_seconds`.
-/// Floating-point LFO evaluation, linear interpolation, and dry/wet mixing
-/// classify this operation as `Pure`. Each output sample is quantized once to
-/// signed Q4.28 using ties-to-even rounding and saturation.
-pub fn modulated_delay(
-    input: &AudioBuffer,
+/// Validates a specification and returns the exact shared f64 delay-ring
+/// dimensions used by [`modulated_delay`]. The finite ceiling is independent
+/// of Project Resource Profile limits; it prevents a single pathological
+/// delay from requesting an excessively large auxiliary allocation.
+pub fn modulated_delay_buffer_plan(
     spec: ModulatedDelaySpec,
-) -> Result<AudioBuffer, ModulatedDelayError> {
+) -> Result<ModulatedDelayBufferPlan, ModulatedDelayError> {
     let rate = spec.sample_rate.get() as f64;
     if !spec.base_delay_seconds.is_finite() || spec.base_delay_seconds <= 0.0 {
         return Err(ModulatedDelayError::InvalidBaseDelay);
@@ -67,18 +74,14 @@ pub fn modulated_delay(
     if !base_samples.is_finite() || base_samples < 1.0 {
         return Err(ModulatedDelayError::InvalidBaseDelay);
     }
-
     if !spec.depth_seconds.is_finite() || spec.depth_seconds < 0.0 {
         return Err(ModulatedDelayError::InvalidDepth);
     }
-    let min_delay_seconds = spec.base_delay_seconds - spec.depth_seconds;
-    let max_delay_seconds = spec.base_delay_seconds + spec.depth_seconds;
-    let min_delay_samples = min_delay_seconds * rate;
-    let max_delay_samples = max_delay_seconds * rate;
+    let min_delay_samples = (spec.base_delay_seconds - spec.depth_seconds) * rate;
+    let max_delay_samples = (spec.base_delay_seconds + spec.depth_seconds) * rate;
     if !min_delay_samples.is_finite() || min_delay_samples < 1.0 || !max_delay_samples.is_finite() {
         return Err(ModulatedDelayError::InvalidDepth);
     }
-
     if !spec.rate_hz.is_finite() || spec.rate_hz < 0.0 || spec.rate_hz >= rate / 2.0 {
         return Err(ModulatedDelayError::InvalidRate);
     }
@@ -93,13 +96,45 @@ pub fn modulated_delay(
     }
 
     let max_int_delay_f = max_delay_samples.floor();
-    if max_int_delay_f > usize::MAX as f64 {
+    if !max_int_delay_f.is_finite() || max_int_delay_f > usize::MAX as f64 {
         return Err(ModulatedDelayError::Allocation);
     }
-    let max_int_delay = max_int_delay_f as usize;
-    let ring_len = max_int_delay
+    let ring_frames = (max_int_delay_f as usize)
         .checked_add(2)
         .ok_or(ModulatedDelayError::Allocation)?;
+    if ring_frames > MAX_MODULATED_DELAY_RING_FRAMES {
+        return Err(ModulatedDelayError::Allocation);
+    }
+    let bytes_per_frame =
+        u64::try_from(core::mem::size_of::<f64>()).map_err(|_| ModulatedDelayError::Allocation)?;
+    let buffer_bytes = u64::try_from(ring_frames)
+        .map_err(|_| ModulatedDelayError::Allocation)?
+        .checked_mul(bytes_per_frame)
+        .ok_or(ModulatedDelayError::Allocation)?;
+    Ok(ModulatedDelayBufferPlan {
+        ring_frames,
+        buffer_bytes,
+    })
+}
+
+/// Applies a sinusoidally modulated fractional feedback delay to every channel
+/// independently with shared LFO phase.
+///
+/// Output channel count and frame count match `input`. The internal ring buffer
+/// is sized for the maximum modulated delay `base_delay_seconds + depth_seconds`.
+/// Floating-point LFO evaluation, linear interpolation, and dry/wet mixing
+/// classify this operation as `Pure`. Each output sample is quantized once to
+/// signed Q4.28 using ties-to-even rounding and saturation.
+pub fn modulated_delay(
+    input: &AudioBuffer,
+    spec: ModulatedDelaySpec,
+) -> Result<AudioBuffer, ModulatedDelayError> {
+    let plan = modulated_delay_buffer_plan(spec)?;
+    let rate = spec.sample_rate.get() as f64;
+    let min_delay_samples = (spec.base_delay_seconds - spec.depth_seconds) * rate;
+    let max_delay_samples = (spec.base_delay_seconds + spec.depth_seconds) * rate;
+    let ring_len = plan.ring_frames;
+    let max_int_delay = ring_len - 2;
 
     let channel_count = input.channel_count();
     let frames = input.frame_count();
@@ -187,6 +222,36 @@ mod tests {
 
     fn sample_rate() -> SampleRate {
         SampleRate::new(48_000).unwrap()
+    }
+
+    #[test]
+    fn buffer_plan_uses_runtime_ring_formula_and_finite_ceiling() {
+        let rate = sample_rate();
+        let spec = ModulatedDelaySpec {
+            base_delay_seconds: 0.020,
+            depth_seconds: 0.002,
+            rate_hz: 0.8,
+            phase_cycles: 0.0,
+            feedback: 0.0,
+            mix: 0.3,
+            sample_rate: rate,
+        };
+        let plan = modulated_delay_buffer_plan(spec).unwrap();
+        assert_eq!(plan.ring_frames, 1_058);
+        assert_eq!(
+            plan.buffer_bytes,
+            1_058 * core::mem::size_of::<f64>() as u64
+        );
+
+        let oversized = ModulatedDelaySpec {
+            base_delay_seconds: (MAX_MODULATED_DELAY_RING_FRAMES as f64) / f64::from(rate.get()),
+            depth_seconds: 0.0,
+            ..spec
+        };
+        assert_eq!(
+            modulated_delay_buffer_plan(oversized),
+            Err(ModulatedDelayError::Allocation)
+        );
     }
 
     fn test_tone(frames: u64) -> AudioBuffer {

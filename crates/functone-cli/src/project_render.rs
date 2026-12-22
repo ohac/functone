@@ -3,7 +3,7 @@ use functone_core::{FrameCount, FramePosition, PcmFormat, PositionedAudio, Sampl
 use functone_dsp::{
     AudioGraph, AudioOp, BiquadKind, BiquadSpec, CompressorSpec, ControlSignal, DelaySpec,
     FdnReverbSpec, Formant, FormantKeyframe, FormantSynthSpec, GraphError, HarmonicStackSpec, Knee,
-    LimiterSpec, OscillatorSpec, OscillatorWaveform, ReverbSpec, SineSpec,
+    LimiterSpec, ModulatedDelaySpec, OscillatorSpec, OscillatorWaveform, ReverbSpec, SineSpec,
     StereoFdnReverbEarlyReflectionsSpec, StereoFdnReverbSpec, oscillator_duty_threshold,
     oscillator_phase_increment,
     presets::{
@@ -1824,6 +1824,32 @@ fn lower_primitive_mode(
                 one_audio_input(node, "Delay")?,
             ))
         }
+        "modulated_delay" => {
+            let spec = ModulatedDelaySpec {
+                base_delay_seconds: f64_parameter(node, "base_delay_seconds")?
+                    .ok_or("Modulated Delay requires `base_delay_seconds`")?,
+                depth_seconds: f64_parameter(node, "depth_seconds")?
+                    .ok_or("Modulated Delay requires `depth_seconds`")?,
+                rate_hz: f64_parameter(node, "rate_hz")?
+                    .ok_or("Modulated Delay requires `rate_hz`")?,
+                phase_cycles: f64_parameter(node, "phase_cycles")?
+                    .ok_or("Modulated Delay requires `phase_cycles`")?,
+                feedback: f64_parameter(node, "feedback")?
+                    .ok_or("Modulated Delay requires `feedback`")?,
+                mix: f64_parameter(node, "mix")?.ok_or("Modulated Delay requires `mix`")?,
+                sample_rate: rate,
+            };
+            functone_dsp::modulated_delay_buffer_plan(spec).map_err(|error| {
+                format!(
+                    "Modulated Delay parameters are invalid or exceed the finite ring-buffer allocation bound ({} f64 frames): {error}",
+                    functone_dsp::MAX_MODULATED_DELAY_RING_FRAMES
+                )
+            })?;
+            Ok((
+                AudioOp::ModulatedDelay(spec),
+                one_audio_input(node, "Modulated Delay")?,
+            ))
+        }
         "reverb" => {
             let room_size =
                 f64_parameter(node, "room_size")?.ok_or("Reverb requires `room_size`")?;
@@ -2125,6 +2151,7 @@ fn validate_node_output(
             | "compressor"
             | "limiter"
             | "delay"
+            | "modulated_delay"
             | "reverb"
             | "fdn_reverb"
             | "stereo_fdn_reverb"
@@ -2507,6 +2534,21 @@ fn resolve_dimensions(
                             node.project_id
                         ));
                     }
+                    dimensions[&audio_reference(&node.inputs[0])?.node]
+                }
+                AudioOp::ModulatedDelay(spec) => {
+                    if node.inputs.len() != 1 {
+                        return Err(format!(
+                            "Modulated Delay `{}` requires one input",
+                            node.project_id
+                        ));
+                    }
+                    functone_dsp::modulated_delay_buffer_plan(*spec).map_err(|error| {
+                        format!(
+                            "Modulated Delay `{}` buffer plan failed: {error}",
+                            node.project_id
+                        )
+                    })?;
                     dimensions[&audio_reference(&node.inputs[0])?.node]
                 }
                 AudioOp::StereoFdnReverb(spec) => {

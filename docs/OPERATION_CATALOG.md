@@ -146,6 +146,7 @@ reproducibility, Render Keys, caching, or runtime port ordering.
 | `compressor` | Processing | `AudioOp::Compressor(CompressorSpec)` | Pure |
 | `limiter` | Processing | `AudioOp::Limiter(LimiterSpec)` | Pure |
 | `delay` | Processing | `AudioOp::Delay(DelaySpec)` | Pure |
+| `modulated_delay` | Processing | `AudioOp::ModulatedDelay(ModulatedDelaySpec)` | Pure |
 | `reverb` | Processing | `AudioOp::Reverb(ReverbSpec)` | Pure |
 | `fdn_reverb` | Processing | `AudioOp::FdnReverb(FdnReverbSpec)` | Pure |
 | `stereo_fdn_reverb` | Processing | `AudioOp::StereoFdnReverb(StereoFdnReverbSpec)` | Pure |
@@ -522,6 +523,29 @@ existing linear interpolation after converting seconds to frames. Every
 channel has an independent delay line. Delay feedback does not extend output;
 put `audio_pad` before this Operation to render explicit tail frames. Intrinsic
 class is Pure.
+
+#### `modulated_delay`
+
+| Parameter | Project type | Default | Runtime type / constraint |
+| --- | --- | --- | --- |
+| `base_delay_seconds` | `f64` | required | finite, positive; center delay |
+| `depth_seconds` | `f64` | required | finite, nonnegative; excursion |
+| `rate_hz` | `f64` | required | finite, `[0, sample_rate / 2)` |
+| `phase_cycles` | `f64` | required | finite; phase at input Buffer frame zero |
+| `feedback` | `f64` | required | finite, `[0, 1)` |
+| `mix` | `f64` | required | finite, `[0, 1]` |
+
+Project sample rate is injected. Output 0 `audio` preserves input position,
+frame count, and channels. All channels share LFO phase, while each channel's
+delay state is independent. The minimum modulated delay must be at least one
+sample frame. The checked ring plan is
+`floor((base_delay_seconds + depth_seconds) * sample_rate) + 2` `f64` frames,
+with one ring reused sequentially across channels and capped at 1,048,576
+frames (8 MiB). This auxiliary allocation is not PCM
+`intermediate_channel_frames`. It has no automatic tail extension; place
+`audio_pad` before the effect. Parameter validation is not bypassed when
+`mix` is zero. All parameters and Sample Rate are included in Runtime
+identity. Intrinsic class is Pure.
 
 #### `reverb`
 

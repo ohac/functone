@@ -58,6 +58,7 @@ pub(crate) struct OperationDescriptor {
 }
 
 const LITERAL: &[&str] = &["literal"];
+const VOICE_ARGUMENT: &[&str] = &["literal", "voice_argument_parameter"];
 const VOICE_VALUES: &[&str] = &["literal", "voice_argument_parameter", "note_field"];
 const VOICE_NUMERIC: &[&str] = &["literal", "voice_argument_parameter", "note_field"];
 const NODE_OUTPUT: &[&str] = &["node_output"];
@@ -194,6 +195,15 @@ const AUDIO_INPUT: &[PortSpec] = &[port!(
     "audio",
     false,
     true,
+    "preserve_input",
+    "always",
+    NODE_OUTPUT
+)];
+const SINGLE_AUDIO_INPUT: &[PortSpec] = &[port!(
+    "audio",
+    "audio",
+    true,
+    false,
     "preserve_input",
     "always",
     NODE_OUTPUT
@@ -1158,6 +1168,96 @@ pub(crate) const DESCRIPTORS: &[OperationDescriptor] = &[
         r#"{"kind":"primitive","op":"delay","parameters":{"delay_seconds":{"kind":"literal","value":0.25},"feedback":{"kind":"literal","value":0.3},"mix":{"kind":"literal","value":0.25}},"inputs":{"audio":{"kind":"node_output","node":"mono_source","port":"audio"}}}"#
     ),
     op!(
+        "modulated_delay",
+        "Modulated Delay",
+        "Sinusoidally modulated fractional feedback delay",
+        "processing",
+        GRAPH_VOICE,
+        &[
+            p!(
+                "base_delay_seconds",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "seconds",
+                "Finite and positive; minimum delay after depth must remain at least one frame",
+                VOICE_ARGUMENT
+            ),
+            pr!(
+                "depth_seconds",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "seconds",
+                "0",
+                true,
+                "base_delay_seconds - one frame",
+                true,
+                "Nonnegative; base minus depth must be at least one frame and base plus depth must fit the ring ceiling",
+                VOICE_ARGUMENT
+            ),
+            pr!(
+                "rate_hz",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "Hz",
+                "0",
+                true,
+                "sample_rate / 2",
+                false,
+                "LFO rate must be below Nyquist",
+                VOICE_ARGUMENT
+            ),
+            p!(
+                "phase_cycles",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "cycles",
+                "Finite; initial phase at the input's first frame",
+                VOICE_ARGUMENT
+            ),
+            pr!(
+                "feedback",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "linear",
+                "0",
+                true,
+                "1",
+                false,
+                "Feedback must be less than 1",
+                VOICE_ARGUMENT
+            ),
+            pr!(
+                "mix",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "dry/wet ratio",
+                "0",
+                true,
+                "1",
+                true,
+                "Dry/wet ratio",
+                VOICE_ARGUMENT
+            ),
+        ],
+        SINGLE_AUDIO_INPUT,
+        "preserve_input",
+        "Pure",
+        "Existing ModulatedDelay DSP; same-environment deterministic rendering.",
+        &[
+            "Requires one Audio input; preserves input start, frame count, and channel count.",
+            "The shared LFO phase starts at the input Buffer's first frame and is shared by all channels.",
+            "The f64 ring buffer is reused between channels and is limited to 1,048,576 frames (8 MiB of f64 storage).",
+            "No automatic tail extension; put audio_pad before this Operation to render an explicit tail."
+        ],
+        r#"{"kind":"primitive","op":"modulated_delay","parameters":{"base_delay_seconds":{"kind":"literal","value":0.02},"depth_seconds":{"kind":"literal","value":0.002},"rate_hz":{"kind":"literal","value":0.8},"phase_cycles":{"kind":"literal","value":0.0},"feedback":{"kind":"literal","value":0.0},"mix":{"kind":"literal","value":0.3}},"inputs":{"audio":{"kind":"node_output","node":"mono_source","port":"audio"}}}"#
+    ),
+    op!(
         "reverb",
         "Reverb",
         "Reverb effect",
@@ -1583,7 +1683,7 @@ mod tests {
         ids.sort_unstable();
         ids.dedup();
         assert_eq!(ids.len(), DESCRIPTORS.len());
-        assert_eq!(DESCRIPTORS.len(), 21);
+        assert_eq!(DESCRIPTORS.len(), 22);
 
         for descriptor in DESCRIPTORS {
             assert!(

@@ -92,8 +92,8 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
                     "Always outputs Stereo, preserving input start frame and frame count; Width affects Wet Side only; deterministic fixed early taps are parallel to FDN and do not feed back; use audio_pad before it for a tail",
                     false,
                 ),
-                "effect_preset" | "biquad" | "compressor" | "limiter" | "delay" | "reverb"
-                | "fdn_reverb" => (
+                "effect_preset" | "biquad" | "compressor" | "limiter" | "delay"
+                | "modulated_delay" | "reverb" | "fdn_reverb" => (
                     "{\"schema_reference\":\"docs/OPERATION_CATALOG.md\"}",
                     "See docs/OPERATION_CATALOG.md for parameter schema, units, ranges, and defaults",
                     "audio: Audio (Vocoder preset accepts two ordered inputs)",

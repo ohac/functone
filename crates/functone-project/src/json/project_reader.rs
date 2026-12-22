@@ -3432,6 +3432,11 @@ fn validate_voice_node_parameters(
                 | "predelay_seconds"
                 | "early_reflections_mix",
             ) => Some(ParameterType::F64),
+            (
+                "modulated_delay",
+                "base_delay_seconds" | "depth_seconds" | "rate_hz" | "phase_cycles" | "feedback"
+                | "mix",
+            ) => Some(ParameterType::F64),
             ("effect_preset", "preset_id") => Some(ParameterType::String),
             ("mix_matrix", "matrix") => None,
             _ => {
@@ -3738,6 +3743,7 @@ fn read_early_node(
             | "compressor"
             | "limiter"
             | "delay"
+            | "modulated_delay"
             | "reverb"
             | "fdn_reverb"
             | "stereo_fdn_reverb"
@@ -3862,6 +3868,18 @@ fn read_early_node(
         }
         "delay" => {
             for name in ["delay_seconds", "feedback", "mix"] {
+                require_parameter(&node, name, path)?;
+            }
+        }
+        "modulated_delay" => {
+            for name in [
+                "base_delay_seconds",
+                "depth_seconds",
+                "rate_hz",
+                "phase_cycles",
+                "feedback",
+                "mix",
+            ] {
                 require_parameter(&node, name, path)?;
             }
         }
@@ -4035,6 +4053,15 @@ fn read_early_parameter(
         ),
         "limiter" => matches!(parameter, "ceiling_dbfs" | "lookahead" | "release"),
         "delay" => matches!(parameter, "delay_seconds" | "feedback" | "mix"),
+        "modulated_delay" => matches!(
+            parameter,
+            "base_delay_seconds"
+                | "depth_seconds"
+                | "rate_hz"
+                | "phase_cycles"
+                | "feedback"
+                | "mix"
+        ),
         "reverb" => matches!(parameter, "room_size" | "damping" | "mix"),
         "fdn_reverb" => matches!(parameter, "decay_seconds" | "damping" | "size" | "mix"),
         "stereo_fdn_reverb" => matches!(
@@ -4087,6 +4114,7 @@ fn read_early_parameter(
                     | "compressor"
                     | "limiter"
                     | "delay"
+                    | "modulated_delay"
                     | "reverb"
                     | "fdn_reverb"
                     | "stereo_fdn_reverb"
@@ -4136,6 +4164,7 @@ fn read_early_parameter(
                     | "compressor"
                     | "limiter"
                     | "delay"
+                    | "modulated_delay"
                     | "reverb"
                     | "fdn_reverb"
                     | "stereo_fdn_reverb"

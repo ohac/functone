@@ -3428,6 +3428,7 @@ fn preflight_composition_graph_dimensions(
                             AudioOp::Reverb(_)
                             | AudioOp::FdnReverb(_)
                             | AudioOp::Delay(_)
+                            | AudioOp::ModulatedDelay(_)
                             | AudioOp::TapeSim(_)
                             | AudioOp::Distortion(_)
                             | AudioOp::RotarySpeaker(_) => {
@@ -3737,7 +3738,8 @@ fn validate_pitch_curve_voice_graph(
                     .ok_or("Pitch Curve frequency source count overflow")?;
             }
             "gain" | "mix_matrix" | "reverse" | "biquad" | "compressor" | "limiter" | "delay"
-            | "reverb" | "fdn_reverb" | "stereo_fdn_reverb" | "audio_pad" | "effect_preset" => {}
+            | "modulated_delay" | "reverb" | "fdn_reverb" | "stereo_fdn_reverb" | "audio_pad"
+            | "effect_preset" => {}
             _ => {
                 return Err(format!(
                     "Pitch Curve is not supported by Voice Node `{id}` operation `{}`",
@@ -4820,6 +4822,49 @@ fn render_voice_graph(
                         AudioOp::Source(source)
                     },
                     Vec::new(),
+                )
+            }
+            "modulated_delay" => {
+                let allowed = [
+                    "base_delay_seconds",
+                    "depth_seconds",
+                    "rate_hz",
+                    "phase_cycles",
+                    "feedback",
+                    "mix",
+                ];
+                if node
+                    .parameters
+                    .keys()
+                    .any(|key| !allowed.contains(&key.as_str()))
+                {
+                    return Err(format!(
+                        "Modulated Delay Node `{project_id}` has an unsupported Parameter"
+                    ));
+                }
+                let spec = functone_dsp::ModulatedDelaySpec {
+                    base_delay_seconds: voice_f64(node, "base_delay_seconds", &values, plan)?
+                        .ok_or("Modulated Delay requires base_delay_seconds")?,
+                    depth_seconds: voice_f64(node, "depth_seconds", &values, plan)?
+                        .ok_or("Modulated Delay requires depth_seconds")?,
+                    rate_hz: voice_f64(node, "rate_hz", &values, plan)?
+                        .ok_or("Modulated Delay requires rate_hz")?,
+                    phase_cycles: voice_f64(node, "phase_cycles", &values, plan)?
+                        .ok_or("Modulated Delay requires phase_cycles")?,
+                    feedback: voice_f64(node, "feedback", &values, plan)?
+                        .ok_or("Modulated Delay requires feedback")?,
+                    mix: voice_f64(node, "mix", &values, plan)?
+                        .ok_or("Modulated Delay requires mix")?,
+                    sample_rate: rate,
+                };
+                functone_dsp::modulated_delay_buffer_plan(spec).map_err(|error| {
+                    format!(
+                        "Modulated Delay Node `{project_id}` parameters or ring-buffer plan are invalid: {error}"
+                    )
+                })?;
+                (
+                    AudioOp::ModulatedDelay(spec),
+                    voice_single_input(node, "Modulated Delay")?,
                 )
             }
             "gain" => {

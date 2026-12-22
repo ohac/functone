@@ -1718,6 +1718,42 @@ The MP8a standalone specification is summarized in
 [`MP8A_COMPLETION.md`](MP8A_COMPLETION.md); the four presets are recorded in
 [`MP8D_COMPLETION.md`](MP8D_COMPLETION.md).
 
+## MP11a Modulated Delay
+
+The `modulated_delay` Operation exposes the existing `ModulatedDelaySpec`
+through the bounded Early CLI. It requires one Audio input and all six literal
+parameters below; the Project Sample Rate is injected by lowering.
+
+| Parameter | Contract |
+| --- | --- |
+| `base_delay_seconds` | finite and positive; center delay |
+| `depth_seconds` | finite and nonnegative; LFO delay excursion |
+| `rate_hz` | finite in `[0, sample_rate / 2)` |
+| `phase_cycles` | finite; LFO phase at the input Buffer's first frame |
+| `feedback` | finite in `[0, 1)` |
+| `mix` | finite in `[0, 1]`; zero is dry-only |
+
+The minimum modulated delay must be at least one sample frame. The effect
+preserves input channel count, start frame, and frame count. One LFO phase is
+shared by all channels; the delay-line state is independent per channel. The
+effect has no automatic tail extension, so put `audio_pad` before it when a
+longer processing interval is desired. A range render begins from the full
+input Buffer's frame-zero LFO phase, matching the existing DSP operation.
+
+Preflight uses the same checked ring plan as the DSP. Its frame count is
+`floor((base_delay_seconds + depth_seconds) * sample_rate) + 2`; one `f64`
+ring is reused sequentially across channels. The fixed safety ceiling is
+1,048,576 ring frames (8 MiB of auxiliary `f64` storage). This auxiliary
+allocation is distinct from PCM `intermediate_channel_frames`; Project
+Resource Profile limits are unchanged. Parameter checks still apply when
+`mix` is zero. `modulated_delay` is Pure and all six parameters plus Sample
+Rate contribute to the Render Key.
+
+Chorus-, Vibrato-, and Flanger-style explicit settings are shown by the
+[`modulated-delay example`](../examples/early_cli/modulated_delay_project.json)
+and discovered with `functone examples show modulated-delay` or
+`functone operations info modulated_delay --json`.
+
 `audio_pad.tail_frames` is a required nonnegative decimal frame-count string.
 It appends exactly that many digital-zero frames to every planar channel while
 preserving the input audio. Connect the pad before an effect when that effect

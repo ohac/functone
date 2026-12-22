@@ -52,6 +52,14 @@ fn catalog() -> Vec<Example> {
             ),
         },
         Example {
+            id: "modulated-delay",
+            name: "Modulated Delay modes",
+            summary: "Dry, chorus, vibrato, and flanger variants of one GM Clean Guitar signal.",
+            features: &["gm_instrument", "modulated_delay", "graph_outputs"],
+            operations: &["gm_instrument", "audio_pad", "modulated_delay"],
+            project: include_str!("../../../examples/early_cli/modulated_delay_project.json"),
+        },
+        Example {
             id: "per-note-release",
             name: "Per-note Release override",
             summary: "A repeated GM percussion Sequence with explicit per-note Release overrides.",
@@ -367,7 +375,7 @@ mod tests {
         ids.sort_unstable();
         ids.dedup();
         assert_eq!(ids.len(), examples.len());
-        assert_eq!(examples.len(), 22);
+        assert_eq!(examples.len(), 23);
         let pitch_curve = examples
             .iter()
             .find(|example| example.id == "sine-pitch-curve")

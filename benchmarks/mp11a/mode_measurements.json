@@ -1,0 +1,94 @@
+{
+  "measurement_version": 1,
+  "host": "NixOS x86_64, Linux 6.18.67",
+  "sample_rate": 48000,
+  "render_format": "PCM24",
+  "project": "examples/early_cli/modulated_delay_project.json",
+  "input": "GM Program 28 model_version 2, 220 Hz, velocity 0.65, 48000 source frames followed by 24000 explicit pad frames",
+  "analysis_domain": "decoded Q4.28 from rendered WAV",
+  "cli_timing_scope": "Elapsed time reported by render --stats --json; includes Project read, Preflight, graph rendering, WAV write, SHA-256 and statistics; excludes process and Nix launcher startup.",
+  "outputs": [
+    {
+      "id": "dry",
+      "parameters": null,
+      "frames": 72000,
+      "channels": 1,
+      "wav_bytes": 216044,
+      "elapsed_ms": 3.123,
+      "sha256": "79ccf8be9bafd8fcf7463f0cde0f0f70e138f6fe7a9f422c662c34a9166344b2",
+      "peak": 0.63408649,
+      "peak_dbfs": -3.95703000,
+      "rms": 0.04403440,
+      "rms_dbfs": -27.12415829,
+      "full_scale_samples": 0
+    },
+    {
+      "id": "chorus",
+      "parameters": {
+        "base_delay_seconds": 0.02,
+        "depth_seconds": 0.002,
+        "rate_hz": 0.8,
+        "phase_cycles": 0.0,
+        "feedback": 0.0,
+        "mix": 0.3
+      },
+      "frames": 72000,
+      "channels": 1,
+      "wav_bytes": 216044,
+      "elapsed_ms": 6.298,
+      "sha256": "be596ca644fe7d22d382176db4e4a5126123d920443ecf6cad40a8c5708a2713",
+      "peak": 0.44386053,
+      "peak_dbfs": -7.05506944,
+      "rms": 0.03274007,
+      "rms_dbfs": -29.69840923,
+      "full_scale_samples": 0
+    },
+    {
+      "id": "vibrato",
+      "parameters": {
+        "base_delay_seconds": 0.008,
+        "depth_seconds": 0.002,
+        "rate_hz": 4.0,
+        "phase_cycles": 0.0,
+        "feedback": 0.0,
+        "mix": 1.0
+      },
+      "frames": 72000,
+      "channels": 1,
+      "wav_bytes": 216044,
+      "elapsed_ms": 6.959,
+      "sha256": "223bbddf0cf182feebedd8e9fe156875d8bff8edc1562eea2a78d26f9c67f5c9",
+      "peak": 0.50629461,
+      "peak_dbfs": -5.91193395,
+      "rms": 0.04227591,
+      "rms_dbfs": -27.47814088,
+      "full_scale_samples": 0
+    },
+    {
+      "id": "flanger",
+      "parameters": {
+        "base_delay_seconds": 0.003,
+        "depth_seconds": 0.0015,
+        "rate_hz": 0.3,
+        "phase_cycles": 0.0,
+        "feedback": 0.65,
+        "mix": 0.5
+      },
+      "frames": 72000,
+      "channels": 1,
+      "wav_bytes": 216044,
+      "elapsed_ms": 5.749,
+      "sha256": "428f587a41937b86543cfc37b60c99e9b2ed060ffe1c03ce6acc806f85959c0d",
+      "peak": 0.43968034,
+      "peak_dbfs": -7.13725910,
+      "rms": 0.03372844,
+      "rms_dbfs": -29.44007577,
+      "full_scale_samples": 0
+    }
+  ],
+  "limitations": [
+    "The example is mono; stereo channel preservation and shared LFO behavior are covered by DSP tests.",
+    "The four mixes are illustrative parameter combinations, not new Presets or universal level targets.",
+    "Wall times are one local run and are not a performance claim."
+  ]
+}

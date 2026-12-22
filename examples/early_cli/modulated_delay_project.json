@@ -1,0 +1,102 @@
+{
+  "format_version": 1,
+  "metadata": {
+    "name": "Modulated Delay Modes on GM Clean Guitar"
+  },
+  "settings": {
+    "sample_rate": 48000
+  },
+  "graphs": {
+    "main": {
+      "parameters": {},
+      "inputs": {},
+      "nodes": {
+        "guitar": {
+          "kind": "primitive",
+          "op": "gm_instrument",
+          "parameters": {
+            "program_number": { "kind": "literal", "value": 28 },
+            "model_version": { "kind": "literal", "value": 2 },
+            "frequency_hz": { "kind": "literal", "value": 220.0 },
+            "velocity": { "kind": "literal", "value": 0.65 },
+            "frames": { "kind": "literal", "value": "48000" }
+          },
+          "inputs": {}
+        },
+        "tail_pad": {
+          "kind": "primitive",
+          "op": "audio_pad",
+          "parameters": {
+            "tail_frames": { "kind": "literal", "value": "24000" }
+          },
+          "inputs": {
+            "audio": { "kind": "node_output", "node": "guitar", "port": "audio" }
+          }
+        },
+        "chorus": {
+          "kind": "primitive",
+          "op": "modulated_delay",
+          "parameters": {
+            "base_delay_seconds": { "kind": "literal", "value": 0.020 },
+            "depth_seconds": { "kind": "literal", "value": 0.002 },
+            "rate_hz": { "kind": "literal", "value": 0.8 },
+            "phase_cycles": { "kind": "literal", "value": 0.0 },
+            "feedback": { "kind": "literal", "value": 0.0 },
+            "mix": { "kind": "literal", "value": 0.30 }
+          },
+          "inputs": {
+            "audio": { "kind": "node_output", "node": "tail_pad", "port": "audio" }
+          }
+        },
+        "vibrato": {
+          "kind": "primitive",
+          "op": "modulated_delay",
+          "parameters": {
+            "base_delay_seconds": { "kind": "literal", "value": 0.008 },
+            "depth_seconds": { "kind": "literal", "value": 0.002 },
+            "rate_hz": { "kind": "literal", "value": 4.0 },
+            "phase_cycles": { "kind": "literal", "value": 0.0 },
+            "feedback": { "kind": "literal", "value": 0.0 },
+            "mix": { "kind": "literal", "value": 1.0 }
+          },
+          "inputs": {
+            "audio": { "kind": "node_output", "node": "tail_pad", "port": "audio" }
+          }
+        },
+        "flanger": {
+          "kind": "primitive",
+          "op": "modulated_delay",
+          "parameters": {
+            "base_delay_seconds": { "kind": "literal", "value": 0.003 },
+            "depth_seconds": { "kind": "literal", "value": 0.0015 },
+            "rate_hz": { "kind": "literal", "value": 0.3 },
+            "phase_cycles": { "kind": "literal", "value": 0.0 },
+            "feedback": { "kind": "literal", "value": 0.65 },
+            "mix": { "kind": "literal", "value": 0.50 }
+          },
+          "inputs": {
+            "audio": { "kind": "node_output", "node": "tail_pad", "port": "audio" }
+          }
+        }
+      },
+      "outputs": {
+        "dry": {
+          "type": { "kind": "audio" },
+          "source": { "kind": "node_output", "node": "tail_pad", "port": "audio" }
+        },
+        "chorus": {
+          "type": { "kind": "audio" },
+          "source": { "kind": "node_output", "node": "chorus", "port": "audio" }
+        },
+        "vibrato": {
+          "type": { "kind": "audio" },
+          "source": { "kind": "node_output", "node": "vibrato", "port": "audio" }
+        },
+        "flanger": {
+          "type": { "kind": "audio" },
+          "source": { "kind": "node_output", "node": "flanger", "port": "audio" }
+        }
+      }
+    }
+  }
+}

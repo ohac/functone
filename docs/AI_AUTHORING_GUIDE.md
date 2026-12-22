@@ -288,6 +288,20 @@ the effect when the rendered Project needs an explicit tail interval. The
 bounded Preset Preview builds that pad for these four previews only. See the
 [`MP8d completion record`](MP8D_COMPLETION.md).
 
+For pitch/time modulation, use the Pure `modulated_delay` Operation with
+explicit parameters. A short base delay, modest depth, low LFO rate, zero
+feedback, and partial mix gives a Chorus-style starting point; a short delay
+with mix near one gives Vibrato-style output; a very short delay and feedback
+can produce a Flanger-style response. These are parameter combinations, not
+separate presets. The LFO begins at the first frame of the input Buffer and
+shares phase across channels. Channel count and extent are preserved, so add
+`audio_pad` before the operation when an explicit longer processing window is
+needed. The shared f64 ring is bounded to 1,048,576 frames; inspect Preflight
+and `functone operations info modulated_delay --json`. The
+[`modulated-delay comparison project`](../examples/early_cli/modulated_delay_project.json)
+provides Dry, Chorus, Vibrato, and Flanger outputs from the same GM Clean
+Guitar source.
+
 ## 7. Resource profiles and safe recovery
 
 `standard` is the default; `large` admits larger bounded workloads. Native

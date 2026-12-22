@@ -1,5 +1,18 @@
 # Roadmap
 
+## MP11 — Modulation Effects
+
+| Milestone | Scope | Status |
+|---|---|---|
+| MP11a — Modulated Delay Early CLI Integration | Expose the existing Modulated Delay DSP through Project Operations, Preflight, Discovery, and runnable examples | Complete |
+| MP11b — Stereo Chorus | Add the next approved stereo chorus capability | Not started |
+| MP11c — Tremolo and Auto Pan | Add amplitude and stereo-position modulation capabilities | Not started |
+| MP11d — Presets, Recipes and Integration Review | Add approved modulation presets/recipes and review integration | Not started |
+
+MP11a is the active scope. MP11b–MP11d and the MP11 umbrella remain
+incomplete. MP10 stays Complete; AI5d, M5.1, and H.3 retain their existing
+deferred or incomplete status.
+
 ## Early CLI priority (approved)
 
 Development now prioritizes a useful vertical slice that reads the existing
