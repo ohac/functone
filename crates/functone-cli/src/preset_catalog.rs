@@ -425,10 +425,20 @@ mod tests {
             info_json(values.iter().find(|entry| entry.id == "gm:028").unwrap())
                 .contains("\"supported_versions\":[1,2]")
         );
-        assert!(
-            info_json(values.iter().find(|entry| entry.id == "gm:026").unwrap())
-                .contains("\"supported_versions\":[1]")
-        );
+        for id in ["gm:025", "gm:026", "gm:029", "gm:033", "gm:034", "gm:035"] {
+            assert!(
+                info_json(values.iter().find(|entry| entry.id == id).unwrap())
+                    .contains("\"supported_versions\":[1,2]"),
+                "expected version 2 in {id} info"
+            );
+        }
+        for id in ["gm:030", "gm:032", "gm:036"] {
+            assert!(
+                info_json(values.iter().find(|entry| entry.id == id).unwrap())
+                    .contains("\"supported_versions\":[1]"),
+                "expected version 1 only in {id} info"
+            );
+        }
         for id in [
             "effect:stereo_fdn_reverb_small_room",
             "effect:stereo_fdn_reverb_chamber",

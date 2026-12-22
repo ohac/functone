@@ -851,10 +851,12 @@ nix run . -- project render examples/early_cli/gm_percussion_project.json \
 
 Project Operations are `gm_instrument`, `gm_percussion`, `source_preset`, and
 `effect_preset`. GM program/note selections are literal IDs. GM instrument
-`model_version` defaults to legacy version 1; improved version 2 is explicitly
-available for Programs 27 Jazz Guitar and 28 Clean Guitar only. See the
-[GM Instrument Guide](docs/GM_INSTRUMENT_GUIDE.md) and the
-[version comparison Project](examples/authoring/gm_guitar_model_versions.json).
+`model_version` defaults to legacy version 1; alternate version 2 is explicitly
+available for Programs 25–29 and 33–35. See the
+[GM Instrument Guide](docs/GM_INSTRUMENT_GUIDE.md), the
+[Jazz/Clean comparison Project](examples/authoring/gm_guitar_model_versions.json),
+the [selected guitar/bass Project](examples/authoring/gm_selected_instrument_models.json),
+and the [MP10c measurement harness](benchmarks/mp10c/README.md).
 GM velocity uses
 normalized [0,1] intensity; in a Voice, Note amplitude supplies it only when
 velocity is omitted. Drum selection is a fixed note-number Parameter,

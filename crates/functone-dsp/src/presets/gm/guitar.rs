@@ -77,6 +77,30 @@ pub fn gm_025_acoustic_guitar_nylon(
     karplus_strong(spec).map_err(|_| GmPresetError::DspFailure)
 }
 
+/// GM Program 25 model version 2: a warm, softly plucked string source.
+pub fn gm_025_acoustic_guitar_nylon_v2(
+    frequency_hz: f64,
+    velocity: f64,
+    frames: FrameCount,
+    sample_rate: SampleRate,
+) -> Result<AudioBuffer, GmPresetError> {
+    validate_note(frequency_hz, velocity, sample_rate)?;
+    if let Some(silent) = silence_if_empty_or_zero(velocity, frames)? {
+        return Ok(silent);
+    }
+    plucked_string(PluckedStringSpec {
+        frequency_hz,
+        decay_seconds: 2.2,
+        pick_position: 0.24,
+        brightness: 0.28,
+        amplitude: sample_from_f64(0.60 * velocity)?,
+        seed: 1_025,
+        frames,
+        sample_rate,
+    })
+    .map_err(|_| GmPresetError::DspFailure)
+}
+
 /// GM Program 26: **Acoustic Guitar (steel)**.
 ///
 /// # Target instrument characteristics
@@ -101,6 +125,30 @@ pub fn gm_026_acoustic_guitar_steel(
     let mut spec = karplus_steel(frequency_hz, frames, sample_rate);
     spec.amplitude = sample_from_f64(0.8 * velocity)?;
     karplus_strong(spec).map_err(|_| GmPresetError::DspFailure)
+}
+
+/// GM Program 26 model version 2: a bright, longer-decay steel-string source.
+pub fn gm_026_acoustic_guitar_steel_v2(
+    frequency_hz: f64,
+    velocity: f64,
+    frames: FrameCount,
+    sample_rate: SampleRate,
+) -> Result<AudioBuffer, GmPresetError> {
+    validate_note(frequency_hz, velocity, sample_rate)?;
+    if let Some(silent) = silence_if_empty_or_zero(velocity, frames)? {
+        return Ok(silent);
+    }
+    plucked_string(PluckedStringSpec {
+        frequency_hz,
+        decay_seconds: 3.8,
+        pick_position: 0.16,
+        brightness: 0.78,
+        amplitude: sample_from_f64(0.60 * velocity)?,
+        seed: 1_026,
+        frames,
+        sample_rate,
+    })
+    .map_err(|_| GmPresetError::DspFailure)
 }
 
 /// GM Program 27: **Electric Guitar (jazz)**.
@@ -360,6 +408,42 @@ pub fn gm_029_electric_guitar_muted(
     })
     .map_err(|_| GmPresetError::DspFailure)?;
 
+    mix_mono(&[(muted_body, 1.0), (pick_click, 1.0)])
+}
+
+/// GM Program 29 model version 2: a short, dark string with the legacy pick
+/// click retained as a separate transient layer.
+pub fn gm_029_electric_guitar_muted_v2(
+    frequency_hz: f64,
+    velocity: f64,
+    frames: FrameCount,
+    sample_rate: SampleRate,
+) -> Result<AudioBuffer, GmPresetError> {
+    validate_note(frequency_hz, velocity, sample_rate)?;
+    if let Some(silent) = silence_if_empty_or_zero(velocity, frames)? {
+        return Ok(silent);
+    }
+    let string = plucked_string(PluckedStringSpec {
+        frequency_hz,
+        decay_seconds: 0.30,
+        pick_position: 0.20,
+        brightness: 0.24,
+        amplitude: sample_from_f64(0.78 * velocity)?,
+        seed: 1_029,
+        frames,
+        sample_rate,
+    })
+    .map_err(|_| GmPresetError::DspFailure)?;
+    let muted_body = apply_lowpass(&string, 950.0, sample_rate)?;
+    let duration_seconds = frames.get() as f64 / sample_rate.get() as f64;
+    let pick_click = impulse_atom(ImpulseAtomSpec {
+        center_seconds: 0.000_4_f64.min(0.25 * duration_seconds),
+        sigma_seconds: 0.000_12,
+        amplitude: sample_from_f64(0.09 * velocity)?,
+        frames,
+        sample_rate,
+    })
+    .map_err(|_| GmPresetError::DspFailure)?;
     mix_mono(&[(muted_body, 1.0), (pick_click, 1.0)])
 }
 

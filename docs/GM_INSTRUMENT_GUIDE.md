@@ -1,7 +1,7 @@
 # GM Instrument Guide
 
 This guide records Functone's built-in GM Program implementations, including
-the additions in MP10b after baseline revision
+the additions in MP10b and MP10c after baseline revision
 `cb1521b1efe4edcf3b969cfa5e61f440f8f5b62f`. Program numbers are
 one-based in the Functone API. Names are preset labels, not a promise of
 compatibility with a standardized commercial sound set.
@@ -175,24 +175,53 @@ observation; the original guitar Program and arrangement conditions are not
 known, so the observation is not attributed to Program 27 or any measured
 condition.
 
-### Follow-up questions for MP10c
+## Selected instrument model versions (MP10c)
 
-1. Keep Programs 27/28 version 2 explicit and leave version 1 as the default;
-   a default switch would need separate compatibility and listening evidence.
-2. Extend frequency, rate, velocity, and note-duration measurements only when
-   a concrete use case requires it. The MP10b grid is finite and does not
-   prove full-range tuning or decay behavior.
-3. Treat pickup position as an excitation control, not a hardware pickup
-   model. Any additional pickup/body controls need matched source and preset
-   measurements before they are exposed.
-4. Program 27 already has two designed body resonances in both versions.
-   Measure any proposed resonance change separately from the string source.
-5. String inharmonicity and richer velocity-dependent excitation remain
-   candidates only if future measurements or listening identify a specific
-   limitation worth the added model complexity.
-6. Keep controlled listening separate from numeric metrics, with normalized
-   timbre excerpts distinct from unnormalized balance excerpts.
+MP10c adds explicit `model_version: 2` renderers for Programs 25 Acoustic
+Guitar (nylon), 26 Acoustic Guitar (steel), 29 Electric Guitar (muted), 33
+Acoustic Bass, 34 Electric Bass (finger), and 35 Electric Bass (pick).
+Programs 27 Jazz Guitar and 28 Clean Guitar retain their MP10b version 2
+settings. Omitting `model_version` and selecting version 1 continue to use the
+legacy sound. These are alternative synthesis approximations, not claims of
+physical instrument simulation. See the [MP10c completion record](MP10C_COMPLETION.md)
+and its machine-readable comparison grid for exact conditions and results.
 
-The raw conditions and re-run commands are documented in
-[`benchmarks/mp10a/README.md`](../benchmarks/mp10a/README.md). MP10a makes no
-Production DSP or Project Format changes.
+The current version 2 settings use `plucked_string()` with program-specific
+decay, pick-position, brightness, and amplitude settings. Program 33 keeps its
+legacy low-pass and body-resonator bank; Program 34 keeps its low-pass; Program
+35 keeps its low-pass and pick transient. Programs 29 and 35 also preserve
+their existing transient/filter stages. The new string layer is not intended
+to replace these post-processing stages.
+
+In the tested grid, the six new version 2 models were deterministic and had no
+Q4.28 endpoint samples. Programs 25, 26, 29, and 33–35 also had no samples at
+or beyond full scale. Program 28's two full-scale-or-beyond samples in the
+grid are from the unchanged MP10b version 2 model; its settings were kept
+fixed for compatibility. These measurements describe only the tested pitches,
+velocities, rates, and 0.5-second buffers. They do not establish a universal
+level balance, tuning or timbral quality ranking. No controlled human listening
+rating was performed for MP10c.
+
+For a matched musical comparison, use
+[`gm_selected_instrument_models.json`](../examples/authoring/gm_selected_instrument_models.json).
+The project pairs the six added models in short guitar/bass sections. Render
+the same project after changing one model version at a time to compare against
+the legacy version; do not infer that RMS should match across instruments.
+
+### Follow-up for MP10d / MP10e
+
+1. Keep version 1 as the default. A default switch requires separate
+   compatibility and listening evidence.
+2. Treat pick position as an excitation control, not a hardware pickup model.
+   Any extra body or pickup controls need matched source and preset measures.
+3. Program 33's body resonators, Program 34's low-pass and Program 35's pick
+   transient should be evaluated separately from the new string excitation.
+4. Consider effect recipes as optional downstream graphs in MP10d. Do not
+   bake fixed compression, chorus or reverb into these instrument models.
+5. Expand the finite MP10c grid only where a production case suggests a
+   specific limitation. Keep measured facts separate from listening reports.
+
+The MP10a and MP10b raw conditions and re-run commands are documented in
+[`benchmarks/mp10a/README.md`](../benchmarks/mp10a/README.md) and
+[`benchmarks/mp10b/README.md`](../benchmarks/mp10b/README.md). MP10c's focused
+grid is documented in [`benchmarks/mp10c/README.md`](../benchmarks/mp10c/README.md).

@@ -3061,7 +3061,55 @@ mod tests {
             _ => panic!("GM source lowering must produce source nodes"),
         }
         assert!(lower_gm_source_version(5, 2, 440.0, 0.6, 2_400, rate).is_err());
+        for program in [25, 26, 29, 33, 34, 35] {
+            assert!(lower_gm_source_version(program, 2, 110.0, 0.6, 2_400, rate).is_ok());
+        }
+        for program in [30, 32, 36] {
+            assert!(lower_gm_source_version(program, 2, 110.0, 0.6, 2_400, rate).is_err());
+        }
         assert!(lower_gm_source_version(27, 3, 440.0, 0.6, 2_400, rate).is_err());
+    }
+
+    #[test]
+    fn selected_instrument_v2_models_render_through_the_project_voice_path() {
+        let source = include_str!("../../../examples/authoring/gm_guitar_model_versions.json");
+        for program in [25_u32, 26, 29, 33, 34, 35] {
+            let project = source
+                .replace("\"value\": 27", &format!("\"value\": {program}"))
+                .replace("\"value\": 28", &format!("\"value\": {program}"));
+            let rendered = render_bytes(
+                project.as_bytes(),
+                "<selected-instrument-v2>",
+                "main",
+                "audio",
+                &ResourceLimits::standard(),
+                PcmFormat::Pcm24,
+            )
+            .unwrap_or_else(|error| panic!("Program {program} failed: {error}"));
+            let info = functone_core::inspect_wav(&rendered).unwrap();
+            assert_eq!(info.channels, 2);
+            assert_eq!(info.frames, 384_000);
+            assert!(rendered.iter().any(|byte| *byte != 0));
+        }
+    }
+
+    #[test]
+    fn public_selected_instrument_models_project_validates_and_renders() {
+        let project =
+            include_str!("../../../examples/authoring/gm_selected_instrument_models.json");
+        let rendered = render_bytes(
+            project.as_bytes(),
+            "<selected-instrument-models>",
+            "main",
+            "audio",
+            &ResourceLimits::standard(),
+            PcmFormat::Pcm24,
+        )
+        .expect("selected instrument comparison project should render");
+        let info = functone_core::inspect_wav(&rendered).unwrap();
+        assert_eq!(info.channels, 2);
+        assert_eq!(info.frames, 576_000);
+        assert!(rendered.iter().any(|byte| *byte != 0));
     }
 
     #[test]

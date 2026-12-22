@@ -98,7 +98,7 @@ fn default_path(id: &str) -> String {
 pub(crate) fn run(args: &[String]) -> Result<(), String> {
     if args.iter().any(|arg| arg == "--help" || arg == "-h") {
         println!(
-            "Preview one preset to WAV.\nUsage: functone presets preview ID [-o WAV] [--format pcm16|pcm24] [--profile standard|large] [--model-version 1|2]\nDefaults: 48 kHz, C4, velocity 0.6, 0.25 seconds, PCM24, and legacy GM model version 1; output is derived safely from ID. Version 2 is available for gm:027 and gm:028."
+            "Preview one preset to WAV.\nUsage: functone presets preview ID [-o WAV] [--format pcm16|pcm24] [--profile standard|large] [--model-version 1|2]\nDefaults: 48 kHz, C4, velocity 0.6, 0.25 seconds, PCM24, and legacy GM model version 1; output is derived safely from ID. Version 2 is available for gm:025–gm:029 and gm:033–gm:035."
         );
         return Ok(());
     }
@@ -410,7 +410,7 @@ mod tests {
     #[test]
     fn guitar_model_version_previews_are_explicit_and_supported_only() {
         let limits = ResourceLimits::standard();
-        for program in [27_u32, 28] {
+        for program in [25_u32, 26, 27, 28, 29, 33, 34, 35] {
             let project = preview_project("gm_instrument", &program.to_string(), Some(2));
             let wav = project_render::render_bytes(
                 project.as_bytes(),
@@ -423,17 +423,20 @@ mod tests {
             .unwrap();
             assert_audible_preview(&wav);
         }
-        let unsupported = preview_project("gm_instrument", "5", Some(2));
-        assert!(
-            project_render::render_bytes(
-                unsupported.as_bytes(),
-                "<test>",
-                "main",
-                "audio",
-                &limits,
-                PcmFormat::Pcm24,
-            )
-            .is_err()
-        );
+        for unsupported_program in [5_u32, 30, 36] {
+            let unsupported =
+                preview_project("gm_instrument", &unsupported_program.to_string(), Some(2));
+            assert!(
+                project_render::render_bytes(
+                    unsupported.as_bytes(),
+                    "<test>",
+                    "main",
+                    "audio",
+                    &limits,
+                    PcmFormat::Pcm24,
+                )
+                .is_err()
+            );
+        }
     }
 }

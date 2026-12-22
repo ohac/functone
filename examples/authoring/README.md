@@ -10,6 +10,13 @@ for setup notes and limits.
 - [`gm_percussion_per_note_envelope.json`](gm_percussion_per_note_envelope.json):
   repeated GM percussion showing inherited values, Attack-only, Release-only,
   and combined per-Note overrides through Instance, Repeat, and Swing.
+- [`gm_guitar_model_versions.json`](gm_guitar_model_versions.json): paired
+  legacy/version 2 guitar rendering for explicit model selection.
+- [`gm_selected_instrument_models.json`](gm_selected_instrument_models.json):
+  a short stereo arrangement pairing nylon/steel/muted guitar and acoustic/
+  finger/pick bass version 2 models. Compare a version 1 by editing one
+  `model_version` value at a time; no instrument-wide level matching is
+  implied. See the [MP10c measurements](../../benchmarks/mp10c/README.md).
 
 From the Engine Repository root, validate and render with:
 

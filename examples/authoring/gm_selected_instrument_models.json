@@ -1,0 +1,1538 @@
+{
+  "format_version": 1,
+  "metadata": {
+    "name": "Selected guitar and bass model comparison"
+  },
+  "settings": {
+    "sample_rate": 48000
+  },
+  "tunings": {
+    "twelve_tet": {
+      "kind": "equal_divisions",
+      "reference_hz": 440.0,
+      "reference_degree": "69",
+      "period_ratio": {
+        "kind": "rational",
+        "value": "2/1"
+      },
+      "divisions": 12
+    }
+  },
+  "tempo_maps": {
+    "tempo": {
+      "base_bpm": "120/1",
+      "changes": []
+    }
+  },
+  "sequences": {
+    "seq_nylon": {
+      "length": "24/1",
+      "notes": [
+        {
+          "id": "nylon_1",
+          "start": "0/1",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "40"
+          },
+          "amplitude": 0.55
+        },
+        {
+          "id": "nylon_2",
+          "start": "1/2",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "47"
+          },
+          "amplitude": 0.55
+        },
+        {
+          "id": "nylon_3",
+          "start": "1/1",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "52"
+          },
+          "amplitude": 0.55
+        },
+        {
+          "id": "nylon_4",
+          "start": "3/2",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "55"
+          },
+          "amplitude": 0.55
+        },
+        {
+          "id": "nylon_5",
+          "start": "2/1",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "59"
+          },
+          "amplitude": 0.55
+        },
+        {
+          "id": "nylon_6",
+          "start": "5/2",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "64"
+          },
+          "amplitude": 0.55
+        },
+        {
+          "id": "nylon_7",
+          "start": "3/1",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "59"
+          },
+          "amplitude": 0.55
+        },
+        {
+          "id": "nylon_8",
+          "start": "7/2",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "55"
+          },
+          "amplitude": 0.55
+        },
+        {
+          "id": "nylon_9",
+          "start": "4/1",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "52"
+          },
+          "amplitude": 0.55
+        },
+        {
+          "id": "nylon_10",
+          "start": "9/2",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "59"
+          },
+          "amplitude": 0.55
+        },
+        {
+          "id": "nylon_11",
+          "start": "5/1",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "64"
+          },
+          "amplitude": 0.55
+        },
+        {
+          "id": "nylon_12",
+          "start": "11/2",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "67"
+          },
+          "amplitude": 0.55
+        },
+        {
+          "id": "nylon_13",
+          "start": "6/1",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "64"
+          },
+          "amplitude": 0.55
+        },
+        {
+          "id": "nylon_14",
+          "start": "13/2",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "59"
+          },
+          "amplitude": 0.55
+        },
+        {
+          "id": "nylon_15",
+          "start": "7/1",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "55"
+          },
+          "amplitude": 0.55
+        },
+        {
+          "id": "nylon_16",
+          "start": "15/2",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "52"
+          },
+          "amplitude": 0.55
+        }
+      ],
+      "instances": []
+    },
+    "seq_steel": {
+      "length": "24/1",
+      "notes": [
+        {
+          "id": "steel_1",
+          "start": "8/1",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "40"
+          },
+          "amplitude": 0.55
+        },
+        {
+          "id": "steel_2",
+          "start": "17/2",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "47"
+          },
+          "amplitude": 0.55
+        },
+        {
+          "id": "steel_3",
+          "start": "9/1",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "52"
+          },
+          "amplitude": 0.55
+        },
+        {
+          "id": "steel_4",
+          "start": "19/2",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "55"
+          },
+          "amplitude": 0.55
+        },
+        {
+          "id": "steel_5",
+          "start": "10/1",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "59"
+          },
+          "amplitude": 0.55
+        },
+        {
+          "id": "steel_6",
+          "start": "21/2",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "64"
+          },
+          "amplitude": 0.55
+        },
+        {
+          "id": "steel_7",
+          "start": "11/1",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "59"
+          },
+          "amplitude": 0.55
+        },
+        {
+          "id": "steel_8",
+          "start": "23/2",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "55"
+          },
+          "amplitude": 0.55
+        },
+        {
+          "id": "steel_9",
+          "start": "12/1",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "52"
+          },
+          "amplitude": 0.55
+        },
+        {
+          "id": "steel_10",
+          "start": "25/2",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "59"
+          },
+          "amplitude": 0.55
+        },
+        {
+          "id": "steel_11",
+          "start": "13/1",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "64"
+          },
+          "amplitude": 0.55
+        },
+        {
+          "id": "steel_12",
+          "start": "27/2",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "67"
+          },
+          "amplitude": 0.55
+        },
+        {
+          "id": "steel_13",
+          "start": "14/1",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "64"
+          },
+          "amplitude": 0.55
+        },
+        {
+          "id": "steel_14",
+          "start": "29/2",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "59"
+          },
+          "amplitude": 0.55
+        },
+        {
+          "id": "steel_15",
+          "start": "15/1",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "55"
+          },
+          "amplitude": 0.55
+        },
+        {
+          "id": "steel_16",
+          "start": "31/2",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "52"
+          },
+          "amplitude": 0.55
+        }
+      ],
+      "instances": []
+    },
+    "seq_muted": {
+      "length": "24/1",
+      "notes": [
+        {
+          "id": "muted_1",
+          "start": "16/1",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "40"
+          },
+          "amplitude": 0.55
+        },
+        {
+          "id": "muted_2",
+          "start": "33/2",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "47"
+          },
+          "amplitude": 0.55
+        },
+        {
+          "id": "muted_3",
+          "start": "17/1",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "52"
+          },
+          "amplitude": 0.55
+        },
+        {
+          "id": "muted_4",
+          "start": "35/2",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "55"
+          },
+          "amplitude": 0.55
+        },
+        {
+          "id": "muted_5",
+          "start": "18/1",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "59"
+          },
+          "amplitude": 0.55
+        },
+        {
+          "id": "muted_6",
+          "start": "37/2",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "64"
+          },
+          "amplitude": 0.55
+        },
+        {
+          "id": "muted_7",
+          "start": "19/1",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "59"
+          },
+          "amplitude": 0.55
+        },
+        {
+          "id": "muted_8",
+          "start": "39/2",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "55"
+          },
+          "amplitude": 0.55
+        },
+        {
+          "id": "muted_9",
+          "start": "20/1",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "52"
+          },
+          "amplitude": 0.55
+        },
+        {
+          "id": "muted_10",
+          "start": "41/2",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "59"
+          },
+          "amplitude": 0.55
+        },
+        {
+          "id": "muted_11",
+          "start": "21/1",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "64"
+          },
+          "amplitude": 0.55
+        },
+        {
+          "id": "muted_12",
+          "start": "43/2",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "67"
+          },
+          "amplitude": 0.55
+        },
+        {
+          "id": "muted_13",
+          "start": "22/1",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "64"
+          },
+          "amplitude": 0.55
+        },
+        {
+          "id": "muted_14",
+          "start": "45/2",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "59"
+          },
+          "amplitude": 0.55
+        },
+        {
+          "id": "muted_15",
+          "start": "23/1",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "55"
+          },
+          "amplitude": 0.55
+        },
+        {
+          "id": "muted_16",
+          "start": "47/2",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "52"
+          },
+          "amplitude": 0.55
+        }
+      ],
+      "instances": []
+    },
+    "seq_acoustic_bass": {
+      "length": "24/1",
+      "notes": [
+        {
+          "id": "acoustic_bass_1",
+          "start": "0/1",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "28"
+          },
+          "amplitude": 0.62
+        },
+        {
+          "id": "acoustic_bass_2",
+          "start": "1/1",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "35"
+          },
+          "amplitude": 0.62
+        },
+        {
+          "id": "acoustic_bass_3",
+          "start": "2/1",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "40"
+          },
+          "amplitude": 0.62
+        },
+        {
+          "id": "acoustic_bass_4",
+          "start": "3/1",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "35"
+          },
+          "amplitude": 0.62
+        },
+        {
+          "id": "acoustic_bass_5",
+          "start": "4/1",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "33"
+          },
+          "amplitude": 0.62
+        },
+        {
+          "id": "acoustic_bass_6",
+          "start": "5/1",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "40"
+          },
+          "amplitude": 0.62
+        },
+        {
+          "id": "acoustic_bass_7",
+          "start": "6/1",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "35"
+          },
+          "amplitude": 0.62
+        },
+        {
+          "id": "acoustic_bass_8",
+          "start": "7/1",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "28"
+          },
+          "amplitude": 0.62
+        }
+      ],
+      "instances": []
+    },
+    "seq_finger_bass": {
+      "length": "24/1",
+      "notes": [
+        {
+          "id": "finger_bass_1",
+          "start": "8/1",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "28"
+          },
+          "amplitude": 0.62
+        },
+        {
+          "id": "finger_bass_2",
+          "start": "9/1",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "35"
+          },
+          "amplitude": 0.62
+        },
+        {
+          "id": "finger_bass_3",
+          "start": "10/1",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "40"
+          },
+          "amplitude": 0.62
+        },
+        {
+          "id": "finger_bass_4",
+          "start": "11/1",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "35"
+          },
+          "amplitude": 0.62
+        },
+        {
+          "id": "finger_bass_5",
+          "start": "12/1",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "33"
+          },
+          "amplitude": 0.62
+        },
+        {
+          "id": "finger_bass_6",
+          "start": "13/1",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "40"
+          },
+          "amplitude": 0.62
+        },
+        {
+          "id": "finger_bass_7",
+          "start": "14/1",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "35"
+          },
+          "amplitude": 0.62
+        },
+        {
+          "id": "finger_bass_8",
+          "start": "15/1",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "28"
+          },
+          "amplitude": 0.62
+        }
+      ],
+      "instances": []
+    },
+    "seq_pick_bass": {
+      "length": "24/1",
+      "notes": [
+        {
+          "id": "pick_bass_1",
+          "start": "16/1",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "28"
+          },
+          "amplitude": 0.62
+        },
+        {
+          "id": "pick_bass_2",
+          "start": "17/1",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "35"
+          },
+          "amplitude": 0.62
+        },
+        {
+          "id": "pick_bass_3",
+          "start": "18/1",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "40"
+          },
+          "amplitude": 0.62
+        },
+        {
+          "id": "pick_bass_4",
+          "start": "19/1",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "35"
+          },
+          "amplitude": 0.62
+        },
+        {
+          "id": "pick_bass_5",
+          "start": "20/1",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "33"
+          },
+          "amplitude": 0.62
+        },
+        {
+          "id": "pick_bass_6",
+          "start": "21/1",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "40"
+          },
+          "amplitude": 0.62
+        },
+        {
+          "id": "pick_bass_7",
+          "start": "22/1",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "35"
+          },
+          "amplitude": 0.62
+        },
+        {
+          "id": "pick_bass_8",
+          "start": "23/1",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "28"
+          },
+          "amplitude": 0.62
+        }
+      ],
+      "instances": []
+    }
+  },
+  "graphs": {
+    "main": {
+      "parameters": {},
+      "inputs": {},
+      "nodes": {
+        "nylon": {
+          "kind": "sequence_renderer",
+          "mode": "per_note",
+          "sequence": {
+            "kind": "literal",
+            "value": "seq_nylon"
+          },
+          "tuning": {
+            "kind": "literal",
+            "value": "twelve_tet"
+          },
+          "tempo_map": {
+            "kind": "literal",
+            "value": "tempo"
+          },
+          "output_channels": {
+            "kind": "literal",
+            "value": 1
+          },
+          "voice": {
+            "graph": "voice_nylon",
+            "output": "audio",
+            "arguments": {
+              "frequency_hz": {
+                "kind": "note_field",
+                "field": "frequency_hz"
+              },
+              "amplitude": {
+                "kind": "note_field",
+                "field": "amplitude"
+              },
+              "frames": {
+                "kind": "note_field",
+                "field": "gate_frames"
+              }
+            },
+            "inputs": {}
+          }
+        },
+        "steel": {
+          "kind": "sequence_renderer",
+          "mode": "per_note",
+          "sequence": {
+            "kind": "literal",
+            "value": "seq_steel"
+          },
+          "tuning": {
+            "kind": "literal",
+            "value": "twelve_tet"
+          },
+          "tempo_map": {
+            "kind": "literal",
+            "value": "tempo"
+          },
+          "output_channels": {
+            "kind": "literal",
+            "value": 1
+          },
+          "voice": {
+            "graph": "voice_steel",
+            "output": "audio",
+            "arguments": {
+              "frequency_hz": {
+                "kind": "note_field",
+                "field": "frequency_hz"
+              },
+              "amplitude": {
+                "kind": "note_field",
+                "field": "amplitude"
+              },
+              "frames": {
+                "kind": "note_field",
+                "field": "gate_frames"
+              }
+            },
+            "inputs": {}
+          }
+        },
+        "muted": {
+          "kind": "sequence_renderer",
+          "mode": "per_note",
+          "sequence": {
+            "kind": "literal",
+            "value": "seq_muted"
+          },
+          "tuning": {
+            "kind": "literal",
+            "value": "twelve_tet"
+          },
+          "tempo_map": {
+            "kind": "literal",
+            "value": "tempo"
+          },
+          "output_channels": {
+            "kind": "literal",
+            "value": 1
+          },
+          "voice": {
+            "graph": "voice_muted",
+            "output": "audio",
+            "arguments": {
+              "frequency_hz": {
+                "kind": "note_field",
+                "field": "frequency_hz"
+              },
+              "amplitude": {
+                "kind": "note_field",
+                "field": "amplitude"
+              },
+              "frames": {
+                "kind": "note_field",
+                "field": "gate_frames"
+              }
+            },
+            "inputs": {}
+          }
+        },
+        "acoustic_bass": {
+          "kind": "sequence_renderer",
+          "mode": "per_note",
+          "sequence": {
+            "kind": "literal",
+            "value": "seq_acoustic_bass"
+          },
+          "tuning": {
+            "kind": "literal",
+            "value": "twelve_tet"
+          },
+          "tempo_map": {
+            "kind": "literal",
+            "value": "tempo"
+          },
+          "output_channels": {
+            "kind": "literal",
+            "value": 1
+          },
+          "voice": {
+            "graph": "voice_acoustic_bass",
+            "output": "audio",
+            "arguments": {
+              "frequency_hz": {
+                "kind": "note_field",
+                "field": "frequency_hz"
+              },
+              "amplitude": {
+                "kind": "note_field",
+                "field": "amplitude"
+              },
+              "frames": {
+                "kind": "note_field",
+                "field": "gate_frames"
+              }
+            },
+            "inputs": {}
+          }
+        },
+        "finger_bass": {
+          "kind": "sequence_renderer",
+          "mode": "per_note",
+          "sequence": {
+            "kind": "literal",
+            "value": "seq_finger_bass"
+          },
+          "tuning": {
+            "kind": "literal",
+            "value": "twelve_tet"
+          },
+          "tempo_map": {
+            "kind": "literal",
+            "value": "tempo"
+          },
+          "output_channels": {
+            "kind": "literal",
+            "value": 1
+          },
+          "voice": {
+            "graph": "voice_finger_bass",
+            "output": "audio",
+            "arguments": {
+              "frequency_hz": {
+                "kind": "note_field",
+                "field": "frequency_hz"
+              },
+              "amplitude": {
+                "kind": "note_field",
+                "field": "amplitude"
+              },
+              "frames": {
+                "kind": "note_field",
+                "field": "gate_frames"
+              }
+            },
+            "inputs": {}
+          }
+        },
+        "pick_bass": {
+          "kind": "sequence_renderer",
+          "mode": "per_note",
+          "sequence": {
+            "kind": "literal",
+            "value": "seq_pick_bass"
+          },
+          "tuning": {
+            "kind": "literal",
+            "value": "twelve_tet"
+          },
+          "tempo_map": {
+            "kind": "literal",
+            "value": "tempo"
+          },
+          "output_channels": {
+            "kind": "literal",
+            "value": 1
+          },
+          "voice": {
+            "graph": "voice_pick_bass",
+            "output": "audio",
+            "arguments": {
+              "frequency_hz": {
+                "kind": "note_field",
+                "field": "frequency_hz"
+              },
+              "amplitude": {
+                "kind": "note_field",
+                "field": "amplitude"
+              },
+              "frames": {
+                "kind": "note_field",
+                "field": "gate_frames"
+              }
+            },
+            "inputs": {}
+          }
+        },
+        "stereo_mix": {
+          "kind": "primitive",
+          "op": "mix_matrix",
+          "parameters": {
+            "matrix": {
+              "kind": "literal",
+              "value": [
+                [
+                  0.24,
+                  0.24,
+                  0.24,
+                  0.24,
+                  0.24,
+                  0.24
+                ],
+                [
+                  0.24,
+                  0.24,
+                  0.24,
+                  0.24,
+                  0.24,
+                  0.24
+                ]
+              ]
+            }
+          },
+          "inputs": {
+            "audio": [
+              {
+                "kind": "node_output",
+                "node": "nylon",
+                "port": "audio"
+              },
+              {
+                "kind": "node_output",
+                "node": "steel",
+                "port": "audio"
+              },
+              {
+                "kind": "node_output",
+                "node": "muted",
+                "port": "audio"
+              },
+              {
+                "kind": "node_output",
+                "node": "acoustic_bass",
+                "port": "audio"
+              },
+              {
+                "kind": "node_output",
+                "node": "finger_bass",
+                "port": "audio"
+              },
+              {
+                "kind": "node_output",
+                "node": "pick_bass",
+                "port": "audio"
+              }
+            ]
+          }
+        }
+      },
+      "outputs": {
+        "audio": {
+          "type": {
+            "kind": "audio"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "stereo_mix",
+            "port": "audio"
+          }
+        }
+      }
+    },
+    "voice_nylon": {
+      "parameters": {
+        "frequency_hz": {
+          "type": {
+            "kind": "f64"
+          }
+        },
+        "amplitude": {
+          "type": {
+            "kind": "f64"
+          }
+        },
+        "frames": {
+          "type": {
+            "kind": "frame_count"
+          }
+        }
+      },
+      "inputs": {},
+      "nodes": {
+        "instrument": {
+          "kind": "primitive",
+          "op": "gm_instrument",
+          "parameters": {
+            "program_number": {
+              "kind": "literal",
+              "value": 25
+            },
+            "model_version": {
+              "kind": "literal",
+              "value": 2
+            },
+            "frequency_hz": {
+              "kind": "parameter",
+              "parameter": "frequency_hz"
+            },
+            "velocity": {
+              "kind": "literal",
+              "value": 0.66
+            },
+            "frames": {
+              "kind": "parameter",
+              "parameter": "frames"
+            }
+          },
+          "inputs": {}
+        }
+      },
+      "outputs": {
+        "audio": {
+          "type": {
+            "kind": "audio"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "instrument",
+            "port": "audio"
+          }
+        }
+      }
+    },
+    "voice_steel": {
+      "parameters": {
+        "frequency_hz": {
+          "type": {
+            "kind": "f64"
+          }
+        },
+        "amplitude": {
+          "type": {
+            "kind": "f64"
+          }
+        },
+        "frames": {
+          "type": {
+            "kind": "frame_count"
+          }
+        }
+      },
+      "inputs": {},
+      "nodes": {
+        "instrument": {
+          "kind": "primitive",
+          "op": "gm_instrument",
+          "parameters": {
+            "program_number": {
+              "kind": "literal",
+              "value": 26
+            },
+            "model_version": {
+              "kind": "literal",
+              "value": 2
+            },
+            "frequency_hz": {
+              "kind": "parameter",
+              "parameter": "frequency_hz"
+            },
+            "velocity": {
+              "kind": "literal",
+              "value": 0.66
+            },
+            "frames": {
+              "kind": "parameter",
+              "parameter": "frames"
+            }
+          },
+          "inputs": {}
+        }
+      },
+      "outputs": {
+        "audio": {
+          "type": {
+            "kind": "audio"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "instrument",
+            "port": "audio"
+          }
+        }
+      }
+    },
+    "voice_muted": {
+      "parameters": {
+        "frequency_hz": {
+          "type": {
+            "kind": "f64"
+          }
+        },
+        "amplitude": {
+          "type": {
+            "kind": "f64"
+          }
+        },
+        "frames": {
+          "type": {
+            "kind": "frame_count"
+          }
+        }
+      },
+      "inputs": {},
+      "nodes": {
+        "instrument": {
+          "kind": "primitive",
+          "op": "gm_instrument",
+          "parameters": {
+            "program_number": {
+              "kind": "literal",
+              "value": 29
+            },
+            "model_version": {
+              "kind": "literal",
+              "value": 2
+            },
+            "frequency_hz": {
+              "kind": "parameter",
+              "parameter": "frequency_hz"
+            },
+            "velocity": {
+              "kind": "literal",
+              "value": 0.66
+            },
+            "frames": {
+              "kind": "parameter",
+              "parameter": "frames"
+            }
+          },
+          "inputs": {}
+        }
+      },
+      "outputs": {
+        "audio": {
+          "type": {
+            "kind": "audio"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "instrument",
+            "port": "audio"
+          }
+        }
+      }
+    },
+    "voice_acoustic_bass": {
+      "parameters": {
+        "frequency_hz": {
+          "type": {
+            "kind": "f64"
+          }
+        },
+        "amplitude": {
+          "type": {
+            "kind": "f64"
+          }
+        },
+        "frames": {
+          "type": {
+            "kind": "frame_count"
+          }
+        }
+      },
+      "inputs": {},
+      "nodes": {
+        "instrument": {
+          "kind": "primitive",
+          "op": "gm_instrument",
+          "parameters": {
+            "program_number": {
+              "kind": "literal",
+              "value": 33
+            },
+            "model_version": {
+              "kind": "literal",
+              "value": 2
+            },
+            "frequency_hz": {
+              "kind": "parameter",
+              "parameter": "frequency_hz"
+            },
+            "velocity": {
+              "kind": "literal",
+              "value": 0.68
+            },
+            "frames": {
+              "kind": "parameter",
+              "parameter": "frames"
+            }
+          },
+          "inputs": {}
+        }
+      },
+      "outputs": {
+        "audio": {
+          "type": {
+            "kind": "audio"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "instrument",
+            "port": "audio"
+          }
+        }
+      }
+    },
+    "voice_finger_bass": {
+      "parameters": {
+        "frequency_hz": {
+          "type": {
+            "kind": "f64"
+          }
+        },
+        "amplitude": {
+          "type": {
+            "kind": "f64"
+          }
+        },
+        "frames": {
+          "type": {
+            "kind": "frame_count"
+          }
+        }
+      },
+      "inputs": {},
+      "nodes": {
+        "instrument": {
+          "kind": "primitive",
+          "op": "gm_instrument",
+          "parameters": {
+            "program_number": {
+              "kind": "literal",
+              "value": 34
+            },
+            "model_version": {
+              "kind": "literal",
+              "value": 2
+            },
+            "frequency_hz": {
+              "kind": "parameter",
+              "parameter": "frequency_hz"
+            },
+            "velocity": {
+              "kind": "literal",
+              "value": 0.68
+            },
+            "frames": {
+              "kind": "parameter",
+              "parameter": "frames"
+            }
+          },
+          "inputs": {}
+        }
+      },
+      "outputs": {
+        "audio": {
+          "type": {
+            "kind": "audio"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "instrument",
+            "port": "audio"
+          }
+        }
+      }
+    },
+    "voice_pick_bass": {
+      "parameters": {
+        "frequency_hz": {
+          "type": {
+            "kind": "f64"
+          }
+        },
+        "amplitude": {
+          "type": {
+            "kind": "f64"
+          }
+        },
+        "frames": {
+          "type": {
+            "kind": "frame_count"
+          }
+        }
+      },
+      "inputs": {},
+      "nodes": {
+        "instrument": {
+          "kind": "primitive",
+          "op": "gm_instrument",
+          "parameters": {
+            "program_number": {
+              "kind": "literal",
+              "value": 35
+            },
+            "model_version": {
+              "kind": "literal",
+              "value": 2
+            },
+            "frequency_hz": {
+              "kind": "parameter",
+              "parameter": "frequency_hz"
+            },
+            "velocity": {
+              "kind": "literal",
+              "value": 0.68
+            },
+            "frames": {
+              "kind": "parameter",
+              "parameter": "frames"
+            }
+          },
+          "inputs": {}
+        }
+      },
+      "outputs": {
+        "audio": {
+          "type": {
+            "kind": "audio"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "instrument",
+            "port": "audio"
+          }
+        }
+      }
+    }
+  }
+}

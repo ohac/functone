@@ -10,10 +10,10 @@ use super::{
 };
 use crate::{
     BiquadKind, BiquadSpec, ControlSignal, ControlledHarmonicStackSpec, DampedSineSpec,
-    HarmonicStackSpec, ImpulseAtomSpec, KarplusStrongSpec, NoiseBandSpec, ResonatorBankSpec,
-    ResonatorMode, VibratoAtomSpec, WaveshaperKind, WaveshaperSpec, biquad, control_gain,
-    controlled_harmonic_stack, damped_sine, harmonic_stack, impulse_atom, karplus_strong,
-    noise_band, resonator_bank, vibrato_atom, waveshaper,
+    HarmonicStackSpec, ImpulseAtomSpec, KarplusStrongSpec, NoiseBandSpec, PluckedStringSpec,
+    ResonatorBankSpec, ResonatorMode, VibratoAtomSpec, WaveshaperKind, WaveshaperSpec, biquad,
+    control_gain, controlled_harmonic_stack, damped_sine, harmonic_stack, impulse_atom,
+    karplus_strong, noise_band, plucked_string, resonator_bank, vibrato_atom, waveshaper,
 };
 use functone_core::{AudioBuffer, FrameCount, FramePosition, PositionedAudio, SampleRate};
 
@@ -169,6 +169,56 @@ pub fn gm_033_acoustic_bass(
     mix_mono(&[(warm, 0.90), (body, 0.14)])
 }
 
+/// GM Program 33 model version 2: a fundamental-forward string source with
+/// the legacy low-pass and wooden-body resonances retained.
+pub fn gm_033_acoustic_bass_v2(
+    frequency_hz: f64,
+    velocity: f64,
+    frames: FrameCount,
+    sample_rate: SampleRate,
+) -> Result<AudioBuffer, GmPresetError> {
+    validate_note(frequency_hz, velocity, sample_rate)?;
+    if let Some(silent) = silence_if_empty_or_zero(velocity, frames)? {
+        return Ok(silent);
+    }
+    let string = plucked_string(PluckedStringSpec {
+        frequency_hz,
+        decay_seconds: 2.6,
+        pick_position: 0.34,
+        brightness: 0.24,
+        amplitude: sample_from_f64(0.76 * velocity)?,
+        seed: 1_033,
+        frames,
+        sample_rate,
+    })
+    .map_err(|_| GmPresetError::DspFailure)?;
+    let warm = apply_lowpass(&string, 1_200.0, sample_rate)?;
+    let nyquist = sample_rate.get() as f64 / 2.0;
+    let body_modes = [(65.0, 10.0, 0.10), (125.0, 14.0, 0.08)]
+        .into_iter()
+        .filter(|&(hz, _, _)| hz < nyquist)
+        .map(
+            |(frequency_hz, damping_rate_per_second, amplitude)| ResonatorMode {
+                frequency_hz,
+                damping_rate_per_second,
+                amplitude,
+            },
+        )
+        .collect::<Vec<_>>();
+    if body_modes.is_empty() {
+        return Ok(warm);
+    }
+    let body = resonator_bank(
+        &warm,
+        &ResonatorBankSpec {
+            modes: body_modes,
+            sample_rate,
+        },
+    )
+    .map_err(|_| GmPresetError::DspFailure)?;
+    mix_mono(&[(warm, 0.90), (body, 0.14)])
+}
+
 /// GM Program 34: **Electric Bass (finger)**.
 ///
 /// # Target instrument characteristics
@@ -206,6 +256,32 @@ pub fn gm_034_electric_bass_finger(
 
     // Roll off upper string noise above 900 Hz for a round, warm finger bass.
     apply_lowpass(&plucked, 900.0, sample_rate)
+}
+
+/// GM Program 34 model version 2: a soft string excitation with the legacy
+/// 900 Hz low-pass retained.
+pub fn gm_034_electric_bass_finger_v2(
+    frequency_hz: f64,
+    velocity: f64,
+    frames: FrameCount,
+    sample_rate: SampleRate,
+) -> Result<AudioBuffer, GmPresetError> {
+    validate_note(frequency_hz, velocity, sample_rate)?;
+    if let Some(silent) = silence_if_empty_or_zero(velocity, frames)? {
+        return Ok(silent);
+    }
+    let string = plucked_string(PluckedStringSpec {
+        frequency_hz,
+        decay_seconds: 2.8,
+        pick_position: 0.32,
+        brightness: 0.30,
+        amplitude: sample_from_f64(0.74 * velocity)?,
+        seed: 1_034,
+        frames,
+        sample_rate,
+    })
+    .map_err(|_| GmPresetError::DspFailure)?;
+    apply_lowpass(&string, 900.0, sample_rate)
 }
 
 /// GM Program 35: **Electric Bass (pick)**.
@@ -258,6 +334,42 @@ pub fn gm_035_electric_bass_pick(
     })
     .map_err(|_| GmPresetError::DspFailure)?;
 
+    mix_mono(&[(bright, 1.0), (pick_click, 1.0)])
+}
+
+/// GM Program 35 model version 2: a bright picked string and the legacy
+/// short pick transient, without changing its output Frame extent.
+pub fn gm_035_electric_bass_pick_v2(
+    frequency_hz: f64,
+    velocity: f64,
+    frames: FrameCount,
+    sample_rate: SampleRate,
+) -> Result<AudioBuffer, GmPresetError> {
+    validate_note(frequency_hz, velocity, sample_rate)?;
+    if let Some(silent) = silence_if_empty_or_zero(velocity, frames)? {
+        return Ok(silent);
+    }
+    let string = plucked_string(PluckedStringSpec {
+        frequency_hz,
+        decay_seconds: 2.6,
+        pick_position: 0.18,
+        brightness: 0.76,
+        amplitude: sample_from_f64(0.66 * velocity)?,
+        seed: 1_035,
+        frames,
+        sample_rate,
+    })
+    .map_err(|_| GmPresetError::DspFailure)?;
+    let bright = apply_lowpass(&string, 4_500.0, sample_rate)?;
+    let duration_seconds = frames.get() as f64 / sample_rate.get() as f64;
+    let pick_click = impulse_atom(ImpulseAtomSpec {
+        center_seconds: 0.000_4_f64.min(0.25 * duration_seconds),
+        sigma_seconds: 0.000_09,
+        amplitude: sample_from_f64(0.12 * velocity)?,
+        frames,
+        sample_rate,
+    })
+    .map_err(|_| GmPresetError::DspFailure)?;
     mix_mono(&[(bright, 1.0), (pick_click, 1.0)])
 }
 

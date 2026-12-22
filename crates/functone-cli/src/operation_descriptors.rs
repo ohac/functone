@@ -746,7 +746,7 @@ pub(crate) const DESCRIPTORS: &[OperationDescriptor] = &[
                 false,
                 DefaultSpec::Fixed("1"),
                 "synthesis implementation version",
-                "Version 1 preserves the original Program; version 2 is currently implemented only for GM Programs 27 and 28",
+                "Version 1 preserves the original Program; version 2 is implemented for GM Programs 25-29 and 33-35",
                 LITERAL
             ),
             p!(

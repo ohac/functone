@@ -666,11 +666,21 @@ pub const ALL_GM_PRESETS: [GmPresetId; 128] = [
 impl GmPresetId {
     /// Returns whether a GM model version is implemented for this preset.
     /// Version 1 is the original implementation for every Program. Version 2
-    /// is currently available for Programs 27 and 28 only.
+    /// is currently available for Programs 25–29 and 33–35.
     pub const fn supports_model_version(self, version: u32) -> bool {
         match version {
             1 => true,
-            2 => matches!(self, Self::ElectricGuitarJazz | Self::ElectricGuitarClean),
+            2 => matches!(
+                self,
+                Self::AcousticGuitarNylon
+                    | Self::AcousticGuitarSteel
+                    | Self::ElectricGuitarJazz
+                    | Self::ElectricGuitarClean
+                    | Self::ElectricGuitarMuted
+                    | Self::AcousticBass
+                    | Self::ElectricBassFinger
+                    | Self::ElectricBassPick
+            ),
             _ => false,
         }
     }
@@ -688,6 +698,18 @@ impl GmPresetId {
         match version {
             1 => self.render(frequency_hz, velocity, frames, sample_rate),
             2 => match self {
+                Self::AcousticGuitarNylon => guitar::gm_025_acoustic_guitar_nylon_v2(
+                    frequency_hz,
+                    velocity,
+                    frames,
+                    sample_rate,
+                ),
+                Self::AcousticGuitarSteel => guitar::gm_026_acoustic_guitar_steel_v2(
+                    frequency_hz,
+                    velocity,
+                    frames,
+                    sample_rate,
+                ),
                 Self::ElectricGuitarJazz => guitar::gm_027_electric_guitar_jazz_v2(
                     frequency_hz,
                     velocity,
@@ -700,6 +722,24 @@ impl GmPresetId {
                     frames,
                     sample_rate,
                 ),
+                Self::ElectricGuitarMuted => guitar::gm_029_electric_guitar_muted_v2(
+                    frequency_hz,
+                    velocity,
+                    frames,
+                    sample_rate,
+                ),
+                Self::AcousticBass => {
+                    bass::gm_033_acoustic_bass_v2(frequency_hz, velocity, frames, sample_rate)
+                }
+                Self::ElectricBassFinger => bass::gm_034_electric_bass_finger_v2(
+                    frequency_hz,
+                    velocity,
+                    frames,
+                    sample_rate,
+                ),
+                Self::ElectricBassPick => {
+                    bass::gm_035_electric_bass_pick_v2(frequency_hz, velocity, frames, sample_rate)
+                }
                 _ => Err(GmPresetError::UnsupportedModelVersion),
             },
             _ => Err(GmPresetError::UnsupportedModelVersion),
@@ -1940,8 +1980,14 @@ mod tests {
             );
         }
         for preset in [
+            GmPresetId::AcousticGuitarNylon,
+            GmPresetId::AcousticGuitarSteel,
             GmPresetId::ElectricGuitarJazz,
             GmPresetId::ElectricGuitarClean,
+            GmPresetId::ElectricGuitarMuted,
+            GmPresetId::AcousticBass,
+            GmPresetId::ElectricBassFinger,
+            GmPresetId::ElectricBassPick,
         ] {
             let legacy = preset
                 .render(329.627_556_912_869_9, 0.6, frames, rate)
@@ -1961,6 +2007,10 @@ mod tests {
         }
         assert_eq!(
             GmPresetId::ElectricPiano1.render_with_model_version(2, 440.0, 0.6, frames, rate,),
+            Err(GmPresetError::UnsupportedModelVersion)
+        );
+        assert_eq!(
+            GmPresetId::FretlessBass.render_with_model_version(2, 110.0, 0.6, frames, rate,),
             Err(GmPresetError::UnsupportedModelVersion)
         );
         assert_eq!(

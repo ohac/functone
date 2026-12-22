@@ -2,6 +2,8 @@
 
 use functone_core::{AudioBuffer, FrameCount, Sample, SampleRate};
 
+const MAX_DELAY_BUFFER_FRAMES: usize = 1_048_576;
+
 /// Parameters for [`plucked_string`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PluckedStringSpec {
@@ -101,6 +103,9 @@ pub fn plucked_string(spec: PluckedStringSpec) -> Result<AudioBuffer, PluckedStr
     let ring_len = integer_delay
         .checked_add(2)
         .ok_or(PluckedStringError::Allocation)?;
+    if ring_len > MAX_DELAY_BUFFER_FRAMES {
+        return Err(PluckedStringError::Allocation);
+    }
     let burst_len_f = period.ceil();
     if !burst_len_f.is_finite() || burst_len_f < 2.0 || burst_len_f > usize::MAX as f64 {
         return Err(PluckedStringError::Allocation);
@@ -277,5 +282,12 @@ mod tests {
         let mut empty = spec();
         empty.frames = FrameCount::new(0);
         assert_eq!(plucked_string(empty).unwrap().frame_count(), 0);
+    }
+
+    #[test]
+    fn rejects_pathologically_long_delay_buffers_before_allocation() {
+        let mut low = spec();
+        low.frequency_hz = 0.02;
+        assert_eq!(plucked_string(low), Err(PluckedStringError::Allocation));
     }
 }

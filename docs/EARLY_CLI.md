@@ -833,11 +833,12 @@ Project Operations are `gm_instrument`, `gm_percussion`, `source_preset`, and
 literal `model_version` (u32, default 1), `frequency_hz`, `velocity`
 (normalized [0,1]), and `frames`; a Voice may omit velocity to use Note
 amplitude as velocity. Version 1 is the original implementation for every
-Program. Version 2 is currently supported only by Program 27 Electric Guitar
-(jazz) and Program 28 Electric Guitar (clean); unsupported Program/version
-pairs are rejected, with no fallback. See the
+Program. Version 2 is currently supported by Programs 25–29 and 33–35;
+unsupported Program/version pairs are rejected, with no fallback. See the
 [`gm_guitar_model_versions.json`](../examples/authoring/gm_guitar_model_versions.json)
-comparison Project and [MP10b measurements](../benchmarks/mp10b/README.md).
+comparison Project, the
+[`gm_selected_instrument_models.json`](../examples/authoring/gm_selected_instrument_models.json)
+Project and [MP10c measurements](../benchmarks/mp10c/README.md).
 The Program and model version selections are typed literals. Direct Graph use of GM percussion retains fixed literal
 `note_number` (u32 35–81), velocity, and frames. MP1 also supports a GM
 percussion `Pitch` in Sequence Notes, encoded as

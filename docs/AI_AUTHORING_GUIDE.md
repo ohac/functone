@@ -73,15 +73,18 @@ possible. There is no universal adjacent-sample threshold for audible clicks.
 
 ## 3. GM Instrument Voice Envelope
 
-GM Program 27 (Electric Guitar Jazz) and Program 28 (Electric Guitar Clean)
-also expose an explicit `model_version` literal on `gm_instrument`. Omitted
-or `1` selects the legacy implementation; `2` selects the new plucked-string
-model. Other Programs reject version 2. The
+GM Programs 25–29 and 33–35 expose an explicit `model_version` literal on
+`gm_instrument`. Omitted or `1` selects the legacy implementation; `2`
+selects a separately measured plucked-string variant for those Programs.
+Other Programs reject version 2. The
 [model comparison Project](../examples/authoring/gm_guitar_model_versions.json)
-uses equal notes and velocity in four sequential intervals. Inspect the
+compares Jazz and Clean guitar. The
+[selected guitar and bass Project](../examples/authoring/gm_selected_instrument_models.json)
+demonstrates nylon/steel arpeggios, muted guitar rhythm, and a common bassline
+across acoustic/finger/pick models. Inspect the
 [GM Instrument Guide](GM_INSTRUMENT_GUIDE.md) for measured source-level
-differences. The models are not loudness matched; use the dry comparison to
-make an informed arrangement choice, then set gain in the project mix.
+differences and limits. The models are not loudness matched; set gain in the
+project mix for the arrangement.
 
 The bounded Early CLI supports a paired `envelope_attack_frames` and
 `envelope_release_frames` argument on a Sequence Renderer Voice. Both must be

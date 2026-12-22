@@ -110,10 +110,10 @@ observation, not a duration or RAM guarantee.
 - Use supported GM instruments, percussion, synthesis operations, and source
   and effect presets.
 - GM Instrument version 1 is the legacy default. Explicit `model_version: 2`
-  is currently supported for Programs 27 Jazz Guitar and 28 Clean Guitar.
-  Compare them with the published guitar example; inspect the GM Instrument
-  Guide for implementation and measurement context. The models are not
-  loudness matched, and measurements are not listening quality ratings.
+  is currently supported for Programs 25–29 and 33–35. Compare them with the
+  published guitar/bass example; inspect the GM Instrument Guide for
+  implementation and measurement context. The models are not loudness
+  matched, and measurements are not listening quality ratings.
 - PCM sample assets are supported under the documented asset constraints.
 - Use instrument placement, `pan_mono`, `stereo_balance`, and `mix_matrix` as
   appropriate.
