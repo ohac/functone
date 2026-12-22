@@ -1258,6 +1258,96 @@ pub(crate) const DESCRIPTORS: &[OperationDescriptor] = &[
         r#"{"kind":"primitive","op":"modulated_delay","parameters":{"base_delay_seconds":{"kind":"literal","value":0.02},"depth_seconds":{"kind":"literal","value":0.002},"rate_hz":{"kind":"literal","value":0.8},"phase_cycles":{"kind":"literal","value":0.0},"feedback":{"kind":"literal","value":0.0},"mix":{"kind":"literal","value":0.3}},"inputs":{"audio":{"kind":"node_output","node":"mono_source","port":"audio"}}}"#
     ),
     op!(
+        "stereo_chorus",
+        "Stereo Chorus",
+        "Independent stereo modulated fractional delays with a right-channel LFO phase offset",
+        "processing",
+        GRAPH_VOICE,
+        &[
+            p!(
+                "base_delay_seconds",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "seconds",
+                "Finite and positive; minimum delay after depth must remain at least one frame",
+                VOICE_ARGUMENT
+            ),
+            pr!(
+                "depth_seconds",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "seconds",
+                "0",
+                true,
+                "base_delay_seconds - one frame",
+                true,
+                "Nonnegative; delay range must be valid and within the shared 1,048,576-frame ring bound",
+                VOICE_ARGUMENT
+            ),
+            pr!(
+                "rate_hz",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "Hz",
+                "0",
+                true,
+                "sample_rate / 2",
+                false,
+                "LFO rate must be below Nyquist",
+                VOICE_ARGUMENT
+            ),
+            p!(
+                "phase_cycles",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "cycles",
+                "Finite; initial left LFO phase at the input's first frame",
+                VOICE_ARGUMENT
+            ),
+            pr!(
+                "phase_offset_cycles",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "cycles",
+                "0",
+                true,
+                "1",
+                true,
+                "Right-channel LFO offset; finite and in [0, 1]",
+                VOICE_ARGUMENT
+            ),
+            pr!(
+                "mix",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "dry/wet ratio",
+                "0",
+                true,
+                "1",
+                true,
+                "Linear dry/wet ratio; zero duplicates Mono or exactly preserves Stereo input",
+                VOICE_ARGUMENT
+            ),
+        ],
+        SINGLE_AUDIO_INPUT,
+        "stereo",
+        "Pure",
+        "Existing Modulated Delay fractional-delay DSP with independently processed channels.",
+        &[
+            "Accepts Mono or Stereo input and always returns Stereo with the input start frame and extent.",
+            "Mono feeds the same input to both channels; Stereo channels are processed independently without crossfeed.",
+            "The right LFO phase is the normalized left phase plus phase_offset_cycles; phase offset is in [0, 1] cycles.",
+            "One f64 ring is reused sequentially and bounded to 1,048,576 frames (8 MiB). No automatic tail extension; pad before the effect when needed."
+        ],
+        r#"{"kind":"primitive","op":"stereo_chorus","parameters":{"base_delay_seconds":{"kind":"literal","value":0.02},"depth_seconds":{"kind":"literal","value":0.002},"rate_hz":{"kind":"literal","value":0.8},"phase_cycles":{"kind":"literal","value":0.0},"phase_offset_cycles":{"kind":"literal","value":0.25},"mix":{"kind":"literal","value":0.3}},"inputs":{"audio":{"kind":"node_output","node":"mono_source","port":"audio"}}}"#
+    ),
+    op!(
         "reverb",
         "Reverb",
         "Reverb effect",
@@ -1683,7 +1773,7 @@ mod tests {
         ids.sort_unstable();
         ids.dedup();
         assert_eq!(ids.len(), DESCRIPTORS.len());
-        assert_eq!(DESCRIPTORS.len(), 22);
+        assert_eq!(DESCRIPTORS.len(), 23);
 
         for descriptor in DESCRIPTORS {
             assert!(

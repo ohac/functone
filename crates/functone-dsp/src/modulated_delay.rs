@@ -134,7 +134,6 @@ pub fn modulated_delay(
     let min_delay_samples = (spec.base_delay_seconds - spec.depth_seconds) * rate;
     let max_delay_samples = (spec.base_delay_seconds + spec.depth_seconds) * rate;
     let ring_len = plan.ring_frames;
-    let max_int_delay = ring_len - 2;
 
     let channel_count = input.channel_count();
     let frames = input.frame_count();
@@ -160,54 +159,84 @@ pub fn modulated_delay(
         let source = input
             .channel(channel_index)
             .ok_or(ModulatedDelayError::Allocation)?;
-        let mut out_channel = Vec::new();
-        out_channel
-            .try_reserve_exact(frames)
-            .map_err(|_| ModulatedDelayError::Allocation)?;
-
-        ring.fill(0.0_f64);
-        let mut write_idx = 0_usize;
-
-        for (frame_index, &sample) in source.iter().enumerate() {
-            let phase =
-                (initial_phase + spec.rate_hz * (frame_index as f64 / rate)).rem_euclid(1.0);
-            let lfo = (core::f64::consts::TAU * phase).sin();
-            let delay_seconds = spec.base_delay_seconds + spec.depth_seconds * lfo;
-            let delay_samples = (delay_seconds * rate).clamp(min_delay_samples, max_delay_samples);
-            let int_delay_f = delay_samples.floor();
-            let int_delay = (int_delay_f as usize).min(max_int_delay);
-            let frac = (delay_samples - int_delay_f).clamp(0.0, 1.0);
-
-            let idx_0 = if write_idx >= int_delay {
-                write_idx - int_delay
-            } else {
-                write_idx + (ring_len - int_delay)
-            };
-            let idx_1 = if idx_0 > 0 { idx_0 - 1 } else { ring_len - 1 };
-
-            let delayed = (1.0 - frac) * ring[idx_0] + frac * ring[idx_1];
-            let dry = sample.to_f64();
-            let fed = dry + spec.feedback * delayed;
-            let value = dry_gain * dry + wet_gain * delayed;
-            if !fed.is_finite() || !value.is_finite() {
-                return Err(ModulatedDelayError::NonFinite);
-            }
-
-            ring[write_idx] = fed;
-            write_idx = if write_idx + 1 < ring_len {
-                write_idx + 1
-            } else {
-                0
-            };
-
-            let quantized = Sample::from_f64(value).ok_or(ModulatedDelayError::NonFinite)?;
-            out_channel.push(quantized);
-        }
-
-        channels.push(out_channel);
+        channels.push(render_modulated_delay_channel(
+            source,
+            &mut ring,
+            spec,
+            ModulatedDelayChannelPlan {
+                initial_phase,
+                min_delay_samples,
+                max_delay_samples,
+                dry_gain,
+                wet_gain,
+            },
+        )?);
     }
 
     AudioBuffer::from_channels(channels).map_err(|_| ModulatedDelayError::Allocation)
+}
+
+pub(crate) struct ModulatedDelayChannelPlan {
+    pub(crate) initial_phase: f64,
+    pub(crate) min_delay_samples: f64,
+    pub(crate) max_delay_samples: f64,
+    pub(crate) dry_gain: f64,
+    pub(crate) wet_gain: f64,
+}
+
+pub(crate) fn render_modulated_delay_channel(
+    source: &[Sample],
+    ring: &mut [f64],
+    spec: ModulatedDelaySpec,
+    plan: ModulatedDelayChannelPlan,
+) -> Result<Vec<Sample>, ModulatedDelayError> {
+    let rate = spec.sample_rate.get() as f64;
+    let ring_len = ring.len();
+    let max_int_delay = ring_len - 2;
+    let mut out_channel = Vec::new();
+    out_channel
+        .try_reserve_exact(source.len())
+        .map_err(|_| ModulatedDelayError::Allocation)?;
+
+    ring.fill(0.0_f64);
+    let mut write_idx = 0_usize;
+
+    for (frame_index, &sample) in source.iter().enumerate() {
+        let phase =
+            (plan.initial_phase + spec.rate_hz * (frame_index as f64 / rate)).rem_euclid(1.0);
+        let lfo = (core::f64::consts::TAU * phase).sin();
+        let delay_seconds = spec.base_delay_seconds + spec.depth_seconds * lfo;
+        let delay_samples =
+            (delay_seconds * rate).clamp(plan.min_delay_samples, plan.max_delay_samples);
+        let int_delay_f = delay_samples.floor();
+        let int_delay = (int_delay_f as usize).min(max_int_delay);
+        let frac = (delay_samples - int_delay_f).clamp(0.0, 1.0);
+
+        let idx_0 = if write_idx >= int_delay {
+            write_idx - int_delay
+        } else {
+            write_idx + (ring_len - int_delay)
+        };
+        let idx_1 = if idx_0 > 0 { idx_0 - 1 } else { ring_len - 1 };
+
+        let delayed = (1.0 - frac) * ring[idx_0] + frac * ring[idx_1];
+        let dry = sample.to_f64();
+        let fed = dry + spec.feedback * delayed;
+        let value = plan.dry_gain * dry + plan.wet_gain * delayed;
+        if !fed.is_finite() || !value.is_finite() {
+            return Err(ModulatedDelayError::NonFinite);
+        }
+
+        ring[write_idx] = fed;
+        write_idx = if write_idx + 1 < ring_len {
+            write_idx + 1
+        } else {
+            0
+        };
+
+        out_channel.push(Sample::from_f64(value).ok_or(ModulatedDelayError::NonFinite)?);
+    }
+    Ok(out_channel)
 }
 
 #[cfg(test)]

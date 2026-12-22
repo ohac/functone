@@ -4,8 +4,8 @@ use functone_dsp::{
     AudioGraph, AudioOp, BiquadKind, BiquadSpec, CompressorSpec, ControlSignal, DelaySpec,
     FdnReverbSpec, Formant, FormantKeyframe, FormantSynthSpec, GraphError, HarmonicStackSpec, Knee,
     LimiterSpec, ModulatedDelaySpec, OscillatorSpec, OscillatorWaveform, ReverbSpec, SineSpec,
-    StereoFdnReverbEarlyReflectionsSpec, StereoFdnReverbSpec, oscillator_duty_threshold,
-    oscillator_phase_increment,
+    StereoChorusSpec, StereoFdnReverbEarlyReflectionsSpec, StereoFdnReverbSpec,
+    oscillator_duty_threshold, oscillator_phase_increment,
     presets::{
         ALL_EFFECT_PRESETS, ALL_SOURCE_PRESETS,
         gm::{ALL_GM_PRESETS, GmPercussionId},
@@ -1850,6 +1850,32 @@ fn lower_primitive_mode(
                 one_audio_input(node, "Modulated Delay")?,
             ))
         }
+        "stereo_chorus" => {
+            let spec = StereoChorusSpec {
+                base_delay_seconds: f64_parameter(node, "base_delay_seconds")?
+                    .ok_or("Stereo Chorus requires `base_delay_seconds`")?,
+                depth_seconds: f64_parameter(node, "depth_seconds")?
+                    .ok_or("Stereo Chorus requires `depth_seconds`")?,
+                rate_hz: f64_parameter(node, "rate_hz")?
+                    .ok_or("Stereo Chorus requires `rate_hz`")?,
+                phase_cycles: f64_parameter(node, "phase_cycles")?
+                    .ok_or("Stereo Chorus requires `phase_cycles`")?,
+                phase_offset_cycles: f64_parameter(node, "phase_offset_cycles")?
+                    .ok_or("Stereo Chorus requires `phase_offset_cycles`")?,
+                mix: f64_parameter(node, "mix")?.ok_or("Stereo Chorus requires `mix`")?,
+                sample_rate: rate,
+            };
+            functone_dsp::stereo_chorus_buffer_plan(spec).map_err(|error| {
+                format!(
+                    "Stereo Chorus parameters are invalid or exceed the finite ring-buffer allocation bound ({} f64 frames): {error}",
+                    functone_dsp::MAX_MODULATED_DELAY_RING_FRAMES
+                )
+            })?;
+            Ok((
+                AudioOp::StereoChorus(spec),
+                one_audio_input(node, "Stereo Chorus")?,
+            ))
+        }
         "reverb" => {
             let room_size =
                 f64_parameter(node, "room_size")?.ok_or("Reverb requires `room_size`")?;
@@ -2152,6 +2178,7 @@ fn validate_node_output(
             | "limiter"
             | "delay"
             | "modulated_delay"
+            | "stereo_chorus"
             | "reverb"
             | "fdn_reverb"
             | "stereo_fdn_reverb"
@@ -2550,6 +2577,28 @@ fn resolve_dimensions(
                         )
                     })?;
                     dimensions[&audio_reference(&node.inputs[0])?.node]
+                }
+                AudioOp::StereoChorus(spec) => {
+                    if node.inputs.len() != 1 {
+                        return Err(format!(
+                            "Stereo Chorus `{}` requires one input",
+                            node.project_id
+                        ));
+                    }
+                    let input = dimensions[&audio_reference(&node.inputs[0])?.node];
+                    if !(1..=2).contains(&input.1) {
+                        return Err(format!(
+                            "Stereo Chorus `{}` accepts Mono or Stereo input",
+                            node.project_id
+                        ));
+                    }
+                    functone_dsp::stereo_chorus_buffer_plan(*spec).map_err(|error| {
+                        format!(
+                            "Stereo Chorus `{}` buffer plan failed: {error}",
+                            node.project_id
+                        )
+                    })?;
+                    (input.0, 2)
                 }
                 AudioOp::StereoFdnReverb(spec) => {
                     if node.inputs.len() != 1 {

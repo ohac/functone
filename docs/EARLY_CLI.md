@@ -1754,6 +1754,32 @@ Chorus-, Vibrato-, and Flanger-style explicit settings are shown by the
 and discovered with `functone examples show modulated-delay` or
 `functone operations info modulated_delay --json`.
 
+## MP11b Stereo Chorus
+
+The `stereo_chorus` Operation reuses the existing Modulated Delay fractional
+delay renderer and sets feedback to zero. It requires one Mono or Stereo Audio
+input and six finite parameters: `base_delay_seconds`, `depth_seconds`,
+`rate_hz`, `phase_cycles`, `phase_offset_cycles`, and `mix`. The Project
+Sample Rate is injected. `phase_offset_cycles` is in `[0, 1]`; the right
+channel uses the normalized left phase plus this offset. Input channels are
+processed independently (no crossfeed), and a shared f64 delay ring is reused
+sequentially. The operation always outputs Stereo while preserving start
+frame and frame count. `mix=0` exactly duplicates Mono to Stereo or preserves
+the Stereo samples; Parameter validation still runs. There is no automatic
+tail extension, so place `audio_pad` before the operation when the desired
+processing extent is longer than the source.
+
+Its Ring plan is shared with DSP and uses the MP11a formula
+`floor((base_delay_seconds + depth_seconds) * sample_rate) + 2`, with the
+same finite ceiling of 1,048,576 f64 frames (8 MiB). This auxiliary delay
+storage is separate from PCM channel-frame accounting; existing Resource
+Profiles are unchanged. The operation is Pure, and every parameter plus
+Sample Rate is part of its Render Key. The
+[`stereo-chorus example`](../examples/early_cli/stereo_chorus_project.json)
+compares Dry, Mono Modulated Delay, and Stereo Chorus phase offsets 0, 0.25,
+and 0.5. Discover it with `functone examples show stereo-chorus` or inspect
+`functone operations info stereo_chorus --json`.
+
 `audio_pad.tail_frames` is a required nonnegative decimal frame-count string.
 It appends exactly that many digital-zero frames to every planar channel while
 preserving the input audio. Connect the pad before an effect when that effect

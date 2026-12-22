@@ -1,0 +1,123 @@
+{
+  "measurement_version": 1,
+  "host": "Linux 6.18.67 x86_64 GNU/Linux",
+  "profile": "standard",
+  "project": "/home/ohashi/work/functone/examples/early_cli/stereo_chorus_project.json",
+  "binary": "/home/ohashi/work/functone/target/release/functone",
+  "binary_sha256": "abcb5f5a3cae2d0cf24a2606eb0e05b47bc40f12acda3749aea71fc474d5be5c",
+  "timing_scope": "One independent CLI process per output; process startup through completed WAV write.",
+  "fixture_parameters": {
+    "sample_rate": 48000,
+    "base_delay_seconds": 0.02,
+    "depth_seconds": 0.002,
+    "rate_hz": 0.8,
+    "phase_cycles": 0.0,
+    "mix": 0.3,
+    "phase_offsets_cycles": [
+      0.0,
+      0.25,
+      0.5
+    ],
+    "explicit_tail_pad_frames": 24000
+  },
+  "outputs": {
+    "dry": {
+      "sample_rate": 48000,
+      "channels": 2,
+      "frames": 72000,
+      "wav_bytes": 432044,
+      "peak": 0.6340864896774292,
+      "rms": 0.0440344002210952,
+      "pcm24_full_scale_samples": 0,
+      "sha256": "814cc9a0e458d48d3372fe12c739cde009ffd51ca2f3f89d59fecc4e386b6ec1",
+      "lr_correlation": 1.0,
+      "mid_rms": 0.0440344002210952,
+      "side_rms": 0.0,
+      "side_mid_db": null,
+      "mono_fold_down_rms": 0.0440344002210952,
+      "wall_ms_process_inclusive": 5.49069699991378,
+      "node_id": "dry_stereo",
+      "phase_offset_cycles": null
+    },
+    "mono_chorus": {
+      "sample_rate": 48000,
+      "channels": 2,
+      "frames": 72000,
+      "wav_bytes": 432044,
+      "peak": 0.4438605308532715,
+      "rms": 0.03274006510690037,
+      "pcm24_full_scale_samples": 0,
+      "sha256": "8a117c835430ed8d184adb8f3d4ef4fb673ad1f59d505eb118b46120d407be5f",
+      "lr_correlation": 1.0,
+      "mid_rms": 0.03274006510690037,
+      "side_rms": 0.0,
+      "side_mid_db": null,
+      "mono_fold_down_rms": 0.03274006510690037,
+      "wall_ms_process_inclusive": 8.976445000371314,
+      "node_id": "mono_chorus_stereo",
+      "phase_offset_cycles": null
+    },
+    "stereo_phase_0": {
+      "sample_rate": 48000,
+      "channels": 2,
+      "frames": 72000,
+      "wav_bytes": 432044,
+      "peak": 0.4438605308532715,
+      "rms": 0.03274006510690037,
+      "pcm24_full_scale_samples": 0,
+      "sha256": "8a117c835430ed8d184adb8f3d4ef4fb673ad1f59d505eb118b46120d407be5f",
+      "lr_correlation": 1.0,
+      "mid_rms": 0.03274006510690037,
+      "side_rms": 0.0,
+      "side_mid_db": null,
+      "mono_fold_down_rms": 0.03274006510690037,
+      "wall_ms_process_inclusive": 10.169621000386542,
+      "node_id": "stereo_chorus_phase_0",
+      "phase_offset_cycles": 0.0
+    },
+    "stereo_phase_025": {
+      "sample_rate": 48000,
+      "channels": 2,
+      "frames": 72000,
+      "wav_bytes": 432044,
+      "peak": 0.4438605308532715,
+      "rms": 0.03273251246791125,
+      "pcm24_full_scale_samples": 0,
+      "sha256": "b675c15f45acade4ae8fce633cc5b10b089b221067ed7f6c727bd24d501c4de6",
+      "lr_correlation": 0.8491751337875161,
+      "mid_rms": 0.03147410257785715,
+      "side_rms": 0.008988784087989388,
+      "side_mid_db": -10.88504814344741,
+      "mono_fold_down_rms": 0.03147410257785715,
+      "wall_ms_process_inclusive": 9.94942000033916,
+      "node_id": "stereo_chorus_phase_025",
+      "phase_offset_cycles": 0.25
+    },
+    "stereo_phase_05": {
+      "sample_rate": 48000,
+      "channels": 2,
+      "frames": 72000,
+      "wav_bytes": 432044,
+      "peak": 0.4438605308532715,
+      "rms": 0.0333745027108243,
+      "pcm24_full_scale_samples": 0,
+      "sha256": "4b489b44c006987be91e0f8268c0cb21e953d1175d3faadba3a39d9551d855e2",
+      "lr_correlation": 0.8534024247441188,
+      "mid_rms": 0.03212282533126759,
+      "side_rms": 0.009054364910455725,
+      "side_mid_db": -10.999114854201068,
+      "mono_fold_down_rms": 0.03212282533126759,
+      "wall_ms_process_inclusive": 9.857938999630278,
+      "node_id": "stereo_chorus_phase_05",
+      "phase_offset_cycles": 0.5
+    }
+  },
+  "checks": {
+    "phase_offset_zero_matches_mono_modulated_delay_bytes": true
+  },
+  "limitations": [
+    "One timing observation per output; timings are illustrative and include process startup.",
+    "Peak/RMS and correlation are signal measurements, not a perceptual quality rating.",
+    "PCM full-scale count is after PCM24 encoding and is not an internal Q4.28 saturation counter."
+  ]
+}

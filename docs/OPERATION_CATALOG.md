@@ -147,6 +147,7 @@ reproducibility, Render Keys, caching, or runtime port ordering.
 | `limiter` | Processing | `AudioOp::Limiter(LimiterSpec)` | Pure |
 | `delay` | Processing | `AudioOp::Delay(DelaySpec)` | Pure |
 | `modulated_delay` | Processing | `AudioOp::ModulatedDelay(ModulatedDelaySpec)` | Pure |
+| `stereo_chorus` | Processing | `AudioOp::StereoChorus(StereoChorusSpec)` | Pure |
 | `reverb` | Processing | `AudioOp::Reverb(ReverbSpec)` | Pure |
 | `fdn_reverb` | Processing | `AudioOp::FdnReverb(FdnReverbSpec)` | Pure |
 | `stereo_fdn_reverb` | Processing | `AudioOp::StereoFdnReverb(StereoFdnReverbSpec)` | Pure |
@@ -546,6 +547,31 @@ frames (8 MiB). This auxiliary allocation is not PCM
 `audio_pad` before the effect. Parameter validation is not bypassed when
 `mix` is zero. All parameters and Sample Rate are included in Runtime
 identity. Intrinsic class is Pure.
+
+#### `stereo_chorus`
+
+| Parameter | Project type | Default | Runtime type / constraint |
+| --- | --- | --- | --- |
+| `base_delay_seconds` | `f64` | required | finite, positive; center delay |
+| `depth_seconds` | `f64` | required | finite, nonnegative; excursion |
+| `rate_hz` | `f64` | required | finite, `[0, sample_rate / 2)` |
+| `phase_cycles` | `f64` | required | finite; left LFO phase at input Buffer frame zero |
+| `phase_offset_cycles` | `f64` | required | finite, `[0, 1]`; right-channel phase offset |
+| `mix` | `f64` | required | finite, `[0, 1]`; linear dry/wet blend |
+
+Project sample rate is injected. It accepts Mono or Stereo and always outputs
+Stereo, preserving start frame and frame count. Mono is fed identically to
+both paths; Stereo channels are independent and have no crossfeed. The right
+LFO phase is the normalized left phase plus `phase_offset_cycles`, normalized
+to one cycle. The checked ring plan is shared with Modulated Delay and uses
+`floor((base_delay_seconds + depth_seconds) * sample_rate) + 2` f64 frames,
+with one ring reused sequentially for the two channels and capped at
+1,048,576 frames (8 MiB). This auxiliary storage is separate from PCM
+channel-frame accounting. `mix = 0` exactly duplicates Mono or preserves
+Stereo input while still validating all parameters. There is no crossfeed,
+automatic tail extension, width control, or multi-voice path; use `audio_pad`
+before the operation when needed. Every parameter and Sample Rate contributes
+to Runtime identity. Intrinsic class is Pure.
 
 #### `reverb`
 

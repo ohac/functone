@@ -3460,6 +3460,22 @@ fn preflight_composition_graph_dimensions(
                                 )?;
                                 Some((start, end, 2))
                             }
+                            AudioOp::StereoChorus(spec) => {
+                                if inputs.len() != 1 {
+                                    return Err(format!("Stereo Chorus `{id}` requires one input"));
+                                }
+                                let (start, end, channels) = dimensions
+                                    [&crate::project_render::audio_reference(&inputs[0])?.node];
+                                if !(1..=2).contains(&channels) {
+                                    return Err(format!(
+                                        "Stereo Chorus `{id}` accepts Mono or Stereo input"
+                                    ));
+                                }
+                                functone_dsp::stereo_chorus_buffer_plan(spec).map_err(|error| {
+                                    format!("Stereo Chorus `{id}` buffer plan failed: {error}")
+                                })?;
+                                Some((start, end, 2))
+                            }
                             AudioOp::StereoFdnReverbEarlyReflections(spec) => {
                                 if inputs.len() != 1 {
                                     return Err(format!(
@@ -3738,8 +3754,8 @@ fn validate_pitch_curve_voice_graph(
                     .ok_or("Pitch Curve frequency source count overflow")?;
             }
             "gain" | "mix_matrix" | "reverse" | "biquad" | "compressor" | "limiter" | "delay"
-            | "modulated_delay" | "reverb" | "fdn_reverb" | "stereo_fdn_reverb" | "audio_pad"
-            | "effect_preset" => {}
+            | "modulated_delay" | "stereo_chorus" | "reverb" | "fdn_reverb"
+            | "stereo_fdn_reverb" | "audio_pad" | "effect_preset" => {}
             _ => {
                 return Err(format!(
                     "Pitch Curve is not supported by Voice Node `{id}` operation `{}`",
@@ -4867,6 +4883,32 @@ fn render_voice_graph(
                     voice_single_input(node, "Modulated Delay")?,
                 )
             }
+            "stereo_chorus" => {
+                let spec = functone_dsp::StereoChorusSpec {
+                    base_delay_seconds: voice_f64(node, "base_delay_seconds", &values, plan)?
+                        .ok_or("Stereo Chorus requires `base_delay_seconds`")?,
+                    depth_seconds: voice_f64(node, "depth_seconds", &values, plan)?
+                        .ok_or("Stereo Chorus requires `depth_seconds`")?,
+                    rate_hz: voice_f64(node, "rate_hz", &values, plan)?
+                        .ok_or("Stereo Chorus requires `rate_hz`")?,
+                    phase_cycles: voice_f64(node, "phase_cycles", &values, plan)?
+                        .ok_or("Stereo Chorus requires `phase_cycles`")?,
+                    phase_offset_cycles: voice_f64(node, "phase_offset_cycles", &values, plan)?
+                        .ok_or("Stereo Chorus requires `phase_offset_cycles`")?,
+                    mix: voice_f64(node, "mix", &values, plan)?
+                        .ok_or("Stereo Chorus requires `mix`")?,
+                    sample_rate: rate,
+                };
+                functone_dsp::stereo_chorus_buffer_plan(spec).map_err(|error| {
+                    format!(
+                        "Stereo Chorus Voice Node `{project_id}` parameters or ring-buffer plan are invalid: {error}"
+                    )
+                })?;
+                (
+                    AudioOp::StereoChorus(spec),
+                    voice_single_input(node, "Stereo Chorus")?,
+                )
+            }
             "gain" => {
                 if node
                     .parameters
@@ -5054,11 +5096,13 @@ fn resolve_voice_output_channels(
             };
             let count = if matches!(
                 &node.operation,
-                AudioOp::StereoFdnReverb(_) | AudioOp::StereoFdnReverbEarlyReflections(_)
+                AudioOp::StereoFdnReverb(_)
+                    | AudioOp::StereoFdnReverbEarlyReflections(_)
+                    | AudioOp::StereoChorus(_)
             ) {
                 if input_channels.len() != 1 || !(1..=2).contains(&input_channels[0]) {
                     return Err(format!(
-                        "Stereo FDN Reverb Voice Node `{}` requires one Mono or Stereo input",
+                        "Stereo effect Voice Node `{}` requires one Mono or Stereo input",
                         node.project_id
                     ));
                 }

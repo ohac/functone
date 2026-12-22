@@ -74,6 +74,7 @@ pub mod reverb;
 pub mod reverse_reverb;
 pub mod rotary_speaker;
 pub mod spectral_freeze;
+pub mod stereo_chorus;
 pub mod tape_sim;
 pub mod vibrato_atom;
 pub mod vocoder;
@@ -138,6 +139,9 @@ pub use reverb::{ReverbError, ReverbSpec, reverb};
 pub use reverse_reverb::{ReverseReverbError, ReverseReverbSpec, reverse_reverb};
 pub use rotary_speaker::{RotarySpeakerError, RotarySpeakerSpec, rotary_speaker};
 pub use spectral_freeze::{SpectralFreezeError, SpectralFreezeSpec, spectral_freeze};
+pub use stereo_chorus::{
+    StereoChorusError, StereoChorusSpec, stereo_chorus, stereo_chorus_buffer_plan,
+};
 pub use tape_sim::{TapeSimError, TapeSimSpec, tape_sim};
 pub use vibrato_atom::{VibratoAtomError, VibratoAtomSpec, vibrato_atom};
 pub use vocoder::{VocoderError, VocoderSpec, vocoder};
@@ -615,6 +619,8 @@ pub enum AudioOp {
         tail_frames: FrameCount,
     },
     ModulatedDelay(ModulatedDelaySpec),
+    /// Independent left/right modulated delay paths with a phase offset.
+    StereoChorus(StereoChorusSpec),
     Reverb(ReverbSpec),
     FdnReverb(FdnReverbSpec),
     /// Shared-network stereo 8-line Hadamard FDN reverb.
@@ -1021,6 +1027,16 @@ fn op_key(op: &AudioOp, rate: SampleRate) -> (&'static str, Vec<u8>) {
             p.extend_from_slice(&spec.sample_rate.get().to_le_bytes());
             "dsp.modulated-delay.v1"
         }
+        AudioOp::StereoChorus(spec) => {
+            p.extend_from_slice(&spec.base_delay_seconds.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.depth_seconds.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.rate_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.phase_cycles.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.phase_offset_cycles.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.mix.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.sample_rate.get().to_le_bytes());
+            "dsp.stereo-chorus.modulated-delay.v1"
+        }
         AudioOp::Reverb(spec) => {
             p.extend_from_slice(&spec.room_size.to_bits().to_le_bytes());
             p.extend_from_slice(&spec.damping.to_bits().to_le_bytes());
@@ -1293,6 +1309,7 @@ impl AudioGraph {
             | AudioOp::Delay(_)
             | AudioOp::AudioPad { .. }
             | AudioOp::ModulatedDelay(_)
+            | AudioOp::StereoChorus(_)
             | AudioOp::Reverb(_)
             | AudioOp::FdnReverb(_)
             | AudioOp::StereoFdnReverb(_)
@@ -1362,6 +1379,7 @@ impl AudioGraph {
             | AudioOp::Delay(_)
             | AudioOp::AudioPad { .. }
             | AudioOp::ModulatedDelay(_)
+            | AudioOp::StereoChorus(_)
             | AudioOp::Reverb(_)
             | AudioOp::FdnReverb(_)
             | AudioOp::StereoFdnReverb(_)
@@ -1447,6 +1465,7 @@ impl AudioGraph {
             | AudioOp::Limiter(_)
             | AudioOp::Delay(_)
             | AudioOp::ModulatedDelay(_)
+            | AudioOp::StereoChorus(_)
             | AudioOp::Reverb(_)
             | AudioOp::FdnReverb(_)
             | AudioOp::StereoFdnReverb(_)
@@ -1837,6 +1856,7 @@ fn operation_profile_name(op: &AudioOp) -> &'static str {
         AudioOp::Limiter(_) => "operation.limiter",
         AudioOp::Delay(_) => "operation.delay",
         AudioOp::ModulatedDelay(_) => "operation.modulated-delay",
+        AudioOp::StereoChorus(_) => "operation.stereo-chorus",
         AudioOp::Reverb(_) | AudioOp::FdnReverb(_) | AudioOp::ReverseReverb(_) => {
             "operation.reverb"
         }
@@ -2130,6 +2150,13 @@ fn render_audio_node(op: &AudioOp, args: &[SignalValue]) -> Result<PositionedAud
             let input = audio_arg(args, 0)?;
             positioned(
                 modulated_delay(input.buffer(), *spec).map_err(|_| GraphError::RenderFailure)?,
+                input.start(),
+            )
+        }
+        AudioOp::StereoChorus(spec) => {
+            let input = audio_arg(args, 0)?;
+            positioned(
+                stereo_chorus(input.buffer(), *spec).map_err(|_| GraphError::RenderFailure)?,
                 input.start(),
             )
         }

@@ -302,6 +302,19 @@ and `functone operations info modulated_delay --json`. The
 provides Dry, Chorus, Vibrato, and Flanger outputs from the same GM Clean
 Guitar source.
 
+For a Stereo Chorus, use the distinct Pure `stereo_chorus` operation. It
+accepts Mono or Stereo and always returns Stereo, preserving the start frame
+and extent. Its six required parameters are `base_delay_seconds`,
+`depth_seconds`, `rate_hz`, `phase_cycles`, `phase_offset_cycles`, and `mix`.
+The right LFO phase is the normalized left phase plus the finite offset in
+`[0, 1]` cycles. Stereo inputs are processed independently without crossfeed;
+the same f64 delay ring is reused for both channels. The bounded ring plan is
+shared with the DSP and capped at 1,048,576 frames (8 MiB). There is no
+automatic tail extension; place `audio_pad` before the effect as in the
+[`stereo-chorus example`](../examples/early_cli/stereo_chorus_project.json).
+Phase offsets 0, 0.25, and 0.5 are shown there for comparison. This is a
+single delayed voice per channel, not a multi-voice chorus or a preset.
+
 ## 7. Resource profiles and safe recovery
 
 `standard` is the default; `large` admits larger bounded workloads. Native

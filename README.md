@@ -103,6 +103,14 @@ for Chorus-, Vibrato-, and Flanger-style settings. It preserves the input
 channels and extent, has no automatic tail, and uses a bounded shared f64 ring
 buffer. Inspect `functone operations info modulated_delay --json` or render the
 [Dry/Chorus/Vibrato/Flanger example](examples/early_cli/modulated_delay_project.json).
+The separate `stereo_chorus` operation accepts mono or stereo input and always
+returns stereo. It independently modulates the left and right fractional
+delays, with a cyclic right-channel phase offset and no crossfeed. Inspect
+`functone operations info stereo_chorus --json` or render the
+[Stereo Chorus phase comparison](examples/early_cli/stereo_chorus_project.json).
+The comparison also includes the Phase Offset 0 identity case, a Mono
+Modulated Delay reference, and a 0.5-cycle offset; its stereo output can feed
+normal Mix Matrix, Node Output, Stem, and Exact Range paths.
 Gate-relative per-note Pitch Curves are available for Voice Graphs whose Sine,
 basic Oscillator, or HarmonicStack frequency follows the Note Field; run
 `functone examples show sine-pitch-curve` for bend/vibrato, Release, Instance,

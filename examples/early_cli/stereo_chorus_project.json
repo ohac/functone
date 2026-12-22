@@ -1,0 +1,151 @@
+{
+  "format_version": 1,
+  "metadata": {
+    "name": "Stereo Chorus Phase Comparison on GM Clean Guitar"
+  },
+  "settings": {
+    "sample_rate": 48000
+  },
+  "graphs": {
+    "main": {
+      "parameters": {},
+      "inputs": {},
+      "nodes": {
+        "guitar": {
+          "kind": "primitive",
+          "op": "gm_instrument",
+          "parameters": {
+            "program_number": { "kind": "literal", "value": 28 },
+            "model_version": { "kind": "literal", "value": 2 },
+            "frequency_hz": { "kind": "literal", "value": 220.0 },
+            "velocity": { "kind": "literal", "value": 0.65 },
+            "frames": { "kind": "literal", "value": "48000" }
+          },
+          "inputs": {}
+        },
+        "tail_pad": {
+          "kind": "primitive",
+          "op": "audio_pad",
+          "parameters": {
+            "tail_frames": { "kind": "literal", "value": "24000" }
+          },
+          "inputs": {
+            "audio": { "kind": "node_output", "node": "guitar", "port": "audio" }
+          }
+        },
+        "dry_stereo": {
+          "kind": "primitive",
+          "op": "mix_matrix",
+          "parameters": {
+            "matrix": { "kind": "literal", "value": [[1.0], [1.0]] }
+          },
+          "inputs": {
+            "audio": [{ "kind": "node_output", "node": "tail_pad", "port": "audio" }]
+          }
+        },
+        "mono_chorus": {
+          "kind": "primitive",
+          "op": "modulated_delay",
+          "parameters": {
+            "base_delay_seconds": { "kind": "literal", "value": 0.02 },
+            "depth_seconds": { "kind": "literal", "value": 0.002 },
+            "rate_hz": { "kind": "literal", "value": 0.8 },
+            "phase_cycles": { "kind": "literal", "value": 0.0 },
+            "feedback": { "kind": "literal", "value": 0.0 },
+            "mix": { "kind": "literal", "value": 0.3 }
+          },
+          "inputs": {
+            "audio": { "kind": "node_output", "node": "tail_pad", "port": "audio" }
+          }
+        },
+        "mono_chorus_stereo": {
+          "kind": "primitive",
+          "op": "mix_matrix",
+          "parameters": {
+            "matrix": { "kind": "literal", "value": [[1.0], [1.0]] }
+          },
+          "inputs": {
+            "audio": [{ "kind": "node_output", "node": "mono_chorus", "port": "audio" }]
+          }
+        },
+        "stereo_chorus_phase_0": {
+          "kind": "primitive",
+          "op": "stereo_chorus",
+          "parameters": {
+            "base_delay_seconds": { "kind": "literal", "value": 0.02 },
+            "depth_seconds": { "kind": "literal", "value": 0.002 },
+            "rate_hz": { "kind": "literal", "value": 0.8 },
+            "phase_cycles": { "kind": "literal", "value": 0.0 },
+            "phase_offset_cycles": { "kind": "literal", "value": 0.0 },
+            "mix": { "kind": "literal", "value": 0.3 }
+          },
+          "inputs": {
+            "audio": { "kind": "node_output", "node": "tail_pad", "port": "audio" }
+          }
+        },
+        "stereo_chorus_phase_025": {
+          "kind": "primitive",
+          "op": "stereo_chorus",
+          "parameters": {
+            "base_delay_seconds": { "kind": "literal", "value": 0.02 },
+            "depth_seconds": { "kind": "literal", "value": 0.002 },
+            "rate_hz": { "kind": "literal", "value": 0.8 },
+            "phase_cycles": { "kind": "literal", "value": 0.0 },
+            "phase_offset_cycles": { "kind": "literal", "value": 0.25 },
+            "mix": { "kind": "literal", "value": 0.3 }
+          },
+          "inputs": {
+            "audio": { "kind": "node_output", "node": "tail_pad", "port": "audio" }
+          }
+        },
+        "stereo_chorus_phase_05": {
+          "kind": "primitive",
+          "op": "stereo_chorus",
+          "parameters": {
+            "base_delay_seconds": { "kind": "literal", "value": 0.02 },
+            "depth_seconds": { "kind": "literal", "value": 0.002 },
+            "rate_hz": { "kind": "literal", "value": 0.8 },
+            "phase_cycles": { "kind": "literal", "value": 0.0 },
+            "phase_offset_cycles": { "kind": "literal", "value": 0.5 },
+            "mix": { "kind": "literal", "value": 0.3 }
+          },
+          "inputs": {
+            "audio": { "kind": "node_output", "node": "tail_pad", "port": "audio" }
+          }
+        },
+        "mono_fold_down_check": {
+          "kind": "primitive",
+          "op": "mix_matrix",
+          "parameters": {
+            "matrix": { "kind": "literal", "value": [[0.5, 0.5]] }
+          },
+          "inputs": {
+            "audio": [{ "kind": "node_output", "node": "stereo_chorus_phase_025", "port": "audio" }]
+          }
+        }
+      },
+      "outputs": {
+        "dry": {
+          "type": { "kind": "audio" },
+          "source": { "kind": "node_output", "node": "dry_stereo", "port": "audio" }
+        },
+        "mono_chorus": {
+          "type": { "kind": "audio" },
+          "source": { "kind": "node_output", "node": "mono_chorus_stereo", "port": "audio" }
+        },
+        "stereo_phase_0": {
+          "type": { "kind": "audio" },
+          "source": { "kind": "node_output", "node": "stereo_chorus_phase_0", "port": "audio" }
+        },
+        "stereo_phase_025": {
+          "type": { "kind": "audio" },
+          "source": { "kind": "node_output", "node": "stereo_chorus_phase_025", "port": "audio" }
+        },
+        "stereo_phase_05": {
+          "type": { "kind": "audio" },
+          "source": { "kind": "node_output", "node": "stereo_chorus_phase_05", "port": "audio" }
+        }
+      }
+    }
+  }
+}

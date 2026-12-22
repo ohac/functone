@@ -3437,6 +3437,15 @@ fn validate_voice_node_parameters(
                 "base_delay_seconds" | "depth_seconds" | "rate_hz" | "phase_cycles" | "feedback"
                 | "mix",
             ) => Some(ParameterType::F64),
+            (
+                "stereo_chorus",
+                "base_delay_seconds"
+                | "depth_seconds"
+                | "rate_hz"
+                | "phase_cycles"
+                | "phase_offset_cycles"
+                | "mix",
+            ) => Some(ParameterType::F64),
             ("effect_preset", "preset_id") => Some(ParameterType::String),
             ("mix_matrix", "matrix") => None,
             _ => {
@@ -3744,6 +3753,7 @@ fn read_early_node(
             | "limiter"
             | "delay"
             | "modulated_delay"
+            | "stereo_chorus"
             | "reverb"
             | "fdn_reverb"
             | "stereo_fdn_reverb"
@@ -3878,6 +3888,18 @@ fn read_early_node(
                 "rate_hz",
                 "phase_cycles",
                 "feedback",
+                "mix",
+            ] {
+                require_parameter(&node, name, path)?;
+            }
+        }
+        "stereo_chorus" => {
+            for name in [
+                "base_delay_seconds",
+                "depth_seconds",
+                "rate_hz",
+                "phase_cycles",
+                "phase_offset_cycles",
                 "mix",
             ] {
                 require_parameter(&node, name, path)?;
@@ -4062,6 +4084,15 @@ fn read_early_parameter(
                 | "feedback"
                 | "mix"
         ),
+        "stereo_chorus" => matches!(
+            parameter,
+            "base_delay_seconds"
+                | "depth_seconds"
+                | "rate_hz"
+                | "phase_cycles"
+                | "phase_offset_cycles"
+                | "mix"
+        ),
         "reverb" => matches!(parameter, "room_size" | "damping" | "mix"),
         "fdn_reverb" => matches!(parameter, "decay_seconds" | "damping" | "size" | "mix"),
         "stereo_fdn_reverb" => matches!(
@@ -4115,6 +4146,7 @@ fn read_early_parameter(
                     | "limiter"
                     | "delay"
                     | "modulated_delay"
+                    | "stereo_chorus"
                     | "reverb"
                     | "fdn_reverb"
                     | "stereo_fdn_reverb"
@@ -4165,6 +4197,7 @@ fn read_early_parameter(
                     | "limiter"
                     | "delay"
                     | "modulated_delay"
+                    | "stereo_chorus"
                     | "reverb"
                     | "fdn_reverb"
                     | "stereo_fdn_reverb"

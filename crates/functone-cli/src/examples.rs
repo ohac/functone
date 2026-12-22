@@ -60,6 +60,20 @@ fn catalog() -> Vec<Example> {
             project: include_str!("../../../examples/early_cli/modulated_delay_project.json"),
         },
         Example {
+            id: "stereo-chorus",
+            name: "Stereo Chorus phase comparison",
+            summary: "Dry and modulated-delay comparisons with independent stereo LFO phase offsets.",
+            features: &["stereo_chorus", "modulated_delay", "graph_outputs"],
+            operations: &[
+                "gm_instrument",
+                "audio_pad",
+                "mix_matrix",
+                "modulated_delay",
+                "stereo_chorus",
+            ],
+            project: include_str!("../../../examples/early_cli/stereo_chorus_project.json"),
+        },
+        Example {
             id: "per-note-release",
             name: "Per-note Release override",
             summary: "A repeated GM percussion Sequence with explicit per-note Release overrides.",
@@ -375,7 +389,7 @@ mod tests {
         ids.sort_unstable();
         ids.dedup();
         assert_eq!(ids.len(), examples.len());
-        assert_eq!(examples.len(), 23);
+        assert_eq!(examples.len(), 24);
         let pitch_curve = examples
             .iter()
             .find(|example| example.id == "sine-pitch-curve")
