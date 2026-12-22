@@ -149,6 +149,35 @@ initial settings, not guarantees of a finished sound. Use `audio_pad` before
 time-dependent effects when a longer tail is intended; effects do not extend
 their own output automatically.
 
+The [GM Instrument Guide](../../docs/GM_INSTRUMENT_GUIDE.md) records common
+baseline measurements for all 128 GM Programs and describes the eight
+explicit version 2 models currently available for Programs 25–29 and 33–35.
+Version 1 remains the default. Treat source-model selection and downstream
+Effect Recipe selection independently. Metrics are context for a choice, not
+a timbre ranking or universal gain target.
+
+The MP10d Vocal recipe measured a −11.20 dB RMS change across its Compressor
+for one FormantSynth fixture. This measurement is not by itself a defect. If
+less reduction is desired, inspect the Compressor input and try a gentler
+ratio or higher threshold, then reassess makeup gain and headroom. Recipe
+Compressor Attack/Release and `audio_pad` are frame counts; recalculate them
+for a different sample rate.
+
+See
+[`small_ensemble_jazz_recipe_integration.json`](../../examples/authoring/small_ensemble_jazz_recipe_integration.json)
+for an original short arrangement using Jazz Guitar v2, Electric Piano, Bass
+v2, drums, separate downstream chains, and a shared padded Stereo FDN room.
+The matching Stem request supports part and mix-stage inspection. Its
+Preflight requires `large` because it exceeds `standard` at
+`intermediate_channel_frames`; choose a profile from resource diagnostics,
+not duration alone.
+
+An enabled Persistent Sequence Renderer Cache can reuse eligible unchanged
+renderers when downstream EQ or Compressor settings change. A GM
+`model_version` edit changes Renderer identity. The cache is opt-in and never
+replaces Validation or Resource Preflight; see
+[`AI8d`](../../docs/AI8D_COMPLETION.md) for its contract and limitations.
+
 ### Formant vowels and diphthong-like transitions
 
 Use the five existing `formant_vowel_*` Source Presets when a Japanese vowel

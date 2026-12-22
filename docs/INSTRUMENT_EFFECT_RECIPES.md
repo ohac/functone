@@ -76,6 +76,51 @@ half of the explicit pad.
 These measurements document these fixtures only; they do not rank timbral
 quality or establish universally suitable settings.
 
+## MP10e ensemble example
+
+[`small_ensemble_jazz_recipe_integration.json`](../examples/authoring/small_ensemble_jazz_recipe_integration.json)
+combines the Warm Jazz Guitar, Electric Piano, and Jazz Bass downstream
+chains with GM percussion and a shared Stereo FDN room. Its generated file is
+an original 8-bar, 80 BPM arrangement (31.5 beats, 23.625 seconds of written
+music) with a 72,000-frame / 1.5-second explicit `audio_pad`; the final output
+is 25.125 seconds at 48 kHz. The matching Node Tap / Stem request and
+re-generation instructions are in the
+[authoring examples index](../examples/authoring/README.md). Program 27 and
+34 use explicit model version 2, Program 5 uses its existing model, and the
+GM percussion renderer supplies the drum part. The guitar, piano, bass, and
+drum source renders remain separate from their downstream effect chains; the
+final mix uses a Stereo `mix_matrix` and the FDN room.
+
+On the recorded Native Release CLI, the Project exceeded `standard` at the
+fail-fast `intermediate_channel_frames` check (17,010,000 used of 16,000,000;
+the report was partial, so later values were not computed). `large` completed
+Preflight with 199 expanded notes, 1,206,000 output frames, 4,536,000
+renderer-output frames, 4,984,200 cumulative Voice Graph node frames,
+25,236,000 intermediate channel-frames, and maximum Gate polyphony 9. This
+is why the example is documented with `large`; no Profile limit was changed.
+
+The original recipe settings were retained as the source for their effect
+chains. The integration's final mix matrix is tuned for this arrangement:
+`[[0.80, 0.34, 0.15, 0.22], [0.30, 0.52, 0.15, 0.22]]` in guitar, piano,
+bass, drums order. Its 25.125-second PCM24 Stereo render had a −13.76 dBFS
+sample peak, −33.63 dBFS RMS, zero full-scale samples, L/R correlation 0.902,
+and channel RMS balance −1.48 dB. These are measurements of this fixture, not
+a quality score or a universal mix target. Inspect the individual taps and
+adjust the matrix and upstream levels for a different arrangement.
+
+Vocal recipe detail: in its 48 kHz FormantSynth fixture, compressor-input
+Node Tap RMS was −17.02 dBFS and compressor-output RMS was −28.22 dBFS, a
+−11.20 dB change. That observation is not by itself a defect. If a gentler
+dynamic change is wanted, try a lower ratio and/or a higher threshold based
+on the measured compressor input, then reassess makeup gain and downstream
+level. Do not compensate blindly with a master gain; retain peak headroom and
+compare the full arrangement. These frame counts are specific to 48 kHz:
+convert millisecond Attack/Release with `frames = milliseconds * sample_rate /
+1000` (rounded to a frame using the CLI's established integer conversion),
+and recalculate `audio_pad` in frames at the target sample rate. The FDN's
+decay parameter is in seconds, but its explicit input extent still depends on
+the pad length.
+
 See [`GM_INSTRUMENT_GUIDE.md`](GM_INSTRUMENT_GUIDE.md) for source-model
 measurements and the [AI Authoring Guide](AI_AUTHORING_GUIDE.md) for general
 project workflow.

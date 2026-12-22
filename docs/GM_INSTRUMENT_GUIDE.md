@@ -215,7 +215,7 @@ The project pairs the six added models in short guitar/bass sections. Render
 the same project after changing one model version at a time to compare against
 the legacy version; do not infer that RMS should match across instruments.
 
-### Follow-up for MP10d / MP10e
+### Instrument recipes and integration
 
 1. Keep version 1 as the default. A default switch requires separate
    compatibility and listening evidence.
@@ -223,8 +223,9 @@ the legacy version; do not infer that RMS should match across instruments.
    Any extra body or pickup controls need matched source and preset measures.
 3. Program 33's body resonators, Program 34's low-pass and Program 35's pick
    transient should be evaluated separately from the new string excitation.
-4. Consider effect recipes as optional downstream graphs in MP10d. Do not
-   bake fixed compression, chorus or reverb into these instrument models.
+4. Effect recipes are optional downstream graphs, not settings baked into
+   these instrument models. Do not add fixed compression, chorus or reverb
+   to the GM source implementation.
 5. Expand the finite MP10c grid only where a production case suggests a
    specific limitation. Keep measured facts separate from listening reports.
 
@@ -232,3 +233,10 @@ The MP10a and MP10b raw conditions and re-run commands are documented in
 [`benchmarks/mp10a/README.md`](../benchmarks/mp10a/README.md) and
 [`benchmarks/mp10b/README.md`](../benchmarks/mp10b/README.md). MP10c's focused
 grid is documented in [`benchmarks/mp10c/README.md`](../benchmarks/mp10c/README.md).
+For an integrated original small-ensemble Jazz arrangement combining the
+Warm Jazz Guitar, Electric Piano, and Jazz Bass chains with percussion and a
+shared Stereo FDN room, see
+[`small_ensemble_jazz_recipe_integration.json`](../examples/authoring/small_ensemble_jazz_recipe_integration.json)
+and the [MP10e completion record](MP10E_COMPLETION.md). This example preserves
+the four instrument renderers as separate nodes for Node Output and Stem
+inspection; its effect chain and mix settings are composition-specific.

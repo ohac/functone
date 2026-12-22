@@ -17,6 +17,18 @@ for setup notes and limits.
   finger/pick bass version 2 models. Compare a version 1 by editing one
   `model_version` value at a time; no instrument-wide level matching is
   implied. See the [MP10c measurements](../../benchmarks/mp10c/README.md).
+- [`small_ensemble_jazz_recipe_integration.json`](small_ensemble_jazz_recipe_integration.json):
+  an original small-ensemble jazz example using Program 27 v2, Program 5,
+  Program 34 v2, and GM percussion. It separates four Sequence Renderers
+  from editable downstream instrument chains and a shared Stereo FDN room.
+  Its sibling Stem request lists four instrument taps plus pre/post-room taps.
+  Recreate both files with
+  [`create_integration_example.py`](../../benchmarks/mp10e/create_integration_example.py);
+  the generator reads the seven MP10d recipe Projects, so editing and
+  regenerating that source pair overwrites these two outputs. Render the
+  Project with `large`: its `standard` Preflight stops at the
+  `intermediate_channel_frames` limit. See the [MP10e completion record](../../docs/MP10E_COMPLETION.md)
+  for validation, cache, exact-range, and output-hash checks.
 
 From the Engine Repository root, validate and render with:
 

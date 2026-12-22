@@ -609,6 +609,45 @@ reports the curve as information loss and uses the existing `--allow-lossy`
 opt-in. Try [`per_note_amplitude_curve.json`](../examples/authoring/per_note_amplitude_curve.json)
 with `functone examples show per-note-amplitude-curve`.
 
+## GM model measurements and instrument recipes
+
+The [GM Instrument Guide](GM_INSTRUMENT_GUIDE.md) describes the common
+48 kHz baseline measurements for all 128 built-in GM Programs and the
+explicit version 2 models currently available for Programs 25–29 and 33–35.
+Version 1 remains the default and its established output is retained. The
+source-level measurements are bounded observations, not an instrument rating
+or cross-instrument loudness target. Select the model for its synthesis
+character, then treat post-render EQ, Compression, panning, and Reverb as
+independent arrangement decisions.
+
+The seven [Instrument Effect Recipes](INSTRUMENT_EFFECT_RECIPES.md) are
+editable examples made from existing Operations. Their Compressor thresholds
+depend on the actual input level; inspect the matching Node Tap, adjust the
+threshold and makeup, and retain headroom. The MP10d Vocal FormantSynth
+fixture measured a −11.20 dB RMS change across its Compressor at its recorded
+settings. This is a fixture-specific observation, not automatically a fault;
+use a gentler ratio/threshold and reassess makeup if the intended dynamics
+need a smaller change. Recipe timing is frame-based: recompute Compressor
+Attack/Release frames and explicit `audio_pad` frames when changing Sample
+Rate.
+
+[`small_ensemble_jazz_recipe_integration.json`](../examples/authoring/small_ensemble_jazz_recipe_integration.json)
+shows Program 27 v2 Jazz Guitar, Program 5 Electric Piano, Program 34 v2
+Electric Bass, and GM percussion in a short original arrangement. Four
+Sequence Renderers feed separate effect chains, a Stereo mix, and a shared
+room after explicit padding. The sibling Stem request and completion record
+show Node Output, Stem, Exact Range, and Persistent Cache checks. Its Preflight
+requires `large` because it exceeds the `standard`
+`intermediate_channel_frames` limit; choose by the reported resource fields,
+not by duration alone.
+
+When only a downstream EQ or Compressor parameter changes, an enabled
+Persistent Sequence Renderer Cache can reuse unchanged eligible renderers.
+Changing `gm_instrument.model_version` changes that renderer's dependency and
+must not reuse the other version's audio. Cache remains opt-in; Validation and
+Preflight still run on hits. See [AI8d](AI8D_COMPLETION.md) for the cache
+contract and restrictions.
+
 ## Further references
 
 - [Quickstart](AI_QUICKSTART.md): installation, first Project, first render.

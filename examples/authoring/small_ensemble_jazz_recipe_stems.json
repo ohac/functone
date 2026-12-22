@@ -1,0 +1,36 @@
+{
+  "stem_request_version": 1,
+  "graph_id": "main",
+  "stems": [
+    {
+      "id": "guitar",
+      "node_id": "guitar_compressor",
+      "port_id": "audio"
+    },
+    {
+      "id": "piano",
+      "node_id": "piano_compressor",
+      "port_id": "audio"
+    },
+    {
+      "id": "bass",
+      "node_id": "bass_compressor",
+      "port_id": "audio"
+    },
+    {
+      "id": "drums",
+      "node_id": "drums_renderer",
+      "port_id": "audio"
+    },
+    {
+      "id": "pre_room_mix",
+      "node_id": "ensemble_mix",
+      "port_id": "audio"
+    },
+    {
+      "id": "final_room",
+      "node_id": "shared_room",
+      "port_id": "audio"
+    }
+  ]
+}

@@ -171,8 +171,8 @@ advance H.3g.8b.2 Step 3 (not started), F-H3G8A-01 (Open), H.3g, H.3, or M5.1
 | MP10b | Improved Guitar Synthesis | M | Complete |
 | MP10c | Selected Instrument Improvements | M | Complete |
 | MP10d | Instrument Effect Recipes | M | Complete |
-| MP10e | Integration Review | S–M | Not started |
-| MP10 | Instrument Quality | — | In progress |
+| MP10e | Instrument Quality Integration Review | S–M | Complete |
+| MP10 | Instrument Quality | — | Complete |
 
 MP9a adds a compact IPA-referenced catalog of 13 static three-Formant vowel
 presets through the existing `source_preset` operation. Twelve English vowel
@@ -228,10 +228,13 @@ audition workflows. See
 downstream JSON effect recipes for improved guitar and bass models, electric
 piano, and FormantSynth. Their Dry and Processed graph outputs share the same
 performance, and the recipes retain existing Operations and explicit reverb
-tail padding. MP10a–d are Complete; MP10e is Not started; MP10 remains In
-progress. AI5d, M5.1, and H.3 retain their prior states. See the
-[Instrument Effect Recipes guide](INSTRUMENT_EFFECT_RECIPES.md) and
-[MP10d completion](MP10D_COMPLETION.md).
+tail padding. MP10e adds an original short small-ensemble Jazz integration
+Project with separate instrument renderer and effect chains, cache
+verification, Node/Stem inspection, and Exact Range comparison. MP10a–e and
+MP10 are Complete. AI5d, M5.1, and H.3 retain their prior states. See the
+[Instrument Effect Recipes guide](INSTRUMENT_EFFECT_RECIPES.md),
+[MP10d completion](MP10D_COMPLETION.md), and
+[MP10e completion](MP10E_COMPLETION.md).
 
 MP6a adds `functone project import-midi` on top of the existing
 `functone-seq::midi::import_smf` API. SMF Format 0/1 PPQ notes and Tempo Maps
