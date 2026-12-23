@@ -312,6 +312,15 @@ the same f64 delay ring is reused for both channels. The bounded ring plan is
 shared with the DSP and capped at 1,048,576 frames (8 MiB). There is no
 automatic tail extension; place `audio_pad` before the effect as in the
 [`stereo-chorus example`](../examples/early_cli/stereo_chorus_project.json).
+
+For periodic level movement, `tremolo` applies a shared gain curve between
+`1-depth` and `1` without makeup gain. For moving Mono placement, `auto_pan`
+uses equal-power panning; for Stereo, it performs attenuation-only balance
+without crossfeed. Depth-zero Mono Auto Pan is centered at about −3.01 dB per
+channel, unlike Stereo Chorus's Mono duplication, and the Auto Pan sign is
+opposite to `stereo_balance`. See the [Tremolo and Auto Pan
+example](../examples/early_cli/tremolo_auto_pan_project.json) and inspect each
+Operation's machine-readable description before adapting its Phase or rate.
 Phase offsets 0, 0.25, and 0.5 are shown there for comparison. This is a
 single delayed voice per channel, not a multi-voice chorus or a preset.
 

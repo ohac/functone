@@ -1348,6 +1348,113 @@ pub(crate) const DESCRIPTORS: &[OperationDescriptor] = &[
         r#"{"kind":"primitive","op":"stereo_chorus","parameters":{"base_delay_seconds":{"kind":"literal","value":0.02},"depth_seconds":{"kind":"literal","value":0.002},"rate_hz":{"kind":"literal","value":0.8},"phase_cycles":{"kind":"literal","value":0.0},"phase_offset_cycles":{"kind":"literal","value":0.25},"mix":{"kind":"literal","value":0.3}},"inputs":{"audio":{"kind":"node_output","node":"mono_source","port":"audio"}}}"#
     ),
     op!(
+        "tremolo",
+        "Tremolo",
+        "Sine-wave amplitude modulation without gain boost",
+        "processing",
+        GRAPH_VOICE,
+        &[
+            pr!(
+                "rate_hz",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "Hz",
+                "0",
+                true,
+                "sample_rate / 2",
+                false,
+                "Finite LFO rate from zero (static phase) to below Nyquist",
+                VOICE_ARGUMENT
+            ),
+            pr!(
+                "depth",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "normalized",
+                "0",
+                true,
+                "1",
+                true,
+                "Gain range is [1 - depth, 1]; no makeup gain",
+                VOICE_ARGUMENT
+            ),
+            p!(
+                "phase_cycles",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "cycles",
+                "Finite; phase at the input Buffer's first frame",
+                VOICE_ARGUMENT
+            ),
+        ],
+        SINGLE_AUDIO_INPUT,
+        "same as input",
+        "Pure",
+        "Deterministic sine gain modulation in f64 with existing Q4.28 Sample quantization.",
+        &[
+            "Applies one shared gain to every channel and preserves channel count, start frame, and extent.",
+            "No full-length LFO buffer or automatic tail extension is used."
+        ],
+        r#"{"kind":"primitive","op":"tremolo","parameters":{"rate_hz":{"kind":"literal","value":4.0},"depth":{"kind":"literal","value":0.5},"phase_cycles":{"kind":"literal","value":0.0}},"inputs":{"audio":{"kind":"node_output","node":"mono_source","port":"audio"}}}"#
+    ),
+    op!(
+        "auto_pan",
+        "Auto Pan",
+        "Sine-wave stereo position modulation for Mono or Stereo audio",
+        "processing",
+        GRAPH_VOICE,
+        &[
+            pr!(
+                "rate_hz",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "Hz",
+                "0",
+                true,
+                "sample_rate / 2",
+                false,
+                "Finite LFO rate from zero (static phase) to below Nyquist",
+                VOICE_ARGUMENT
+            ),
+            pr!(
+                "depth",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "normalized",
+                "0",
+                true,
+                "1",
+                true,
+                "Normalized panning or balance depth",
+                VOICE_ARGUMENT
+            ),
+            p!(
+                "phase_cycles",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "cycles",
+                "Finite; phase at the input Buffer's first frame",
+                VOICE_ARGUMENT
+            ),
+        ],
+        SINGLE_AUDIO_INPUT,
+        "stereo",
+        "Pure",
+        "Deterministic sine position modulation in f64 with existing Q4.28 Sample quantization.",
+        &[
+            "Mono uses equal-power center panning at depth zero (about -3.01 dB per side); Stereo uses attenuation-only auto balance and is bit-exact at depth zero.",
+            "Positive modulation moves Mono toward Right and attenuates only Left in Stereo. This sign convention is opposite to stereo_balance; there is no crossfeed, Mono fold, or gain boost.",
+            "Preserves start frame and extent; no automatic tail extension."
+        ],
+        r#"{"kind":"primitive","op":"auto_pan","parameters":{"rate_hz":{"kind":"literal","value":0.5},"depth":{"kind":"literal","value":0.8},"phase_cycles":{"kind":"literal","value":0.0}},"inputs":{"audio":{"kind":"node_output","node":"mono_source","port":"audio"}}}"#
+    ),
+    op!(
         "reverb",
         "Reverb",
         "Reverb effect",
@@ -1773,7 +1880,7 @@ mod tests {
         ids.sort_unstable();
         ids.dedup();
         assert_eq!(ids.len(), DESCRIPTORS.len());
-        assert_eq!(DESCRIPTORS.len(), 23);
+        assert_eq!(DESCRIPTORS.len(), 25);
 
         for descriptor in DESCRIPTORS {
             assert!(

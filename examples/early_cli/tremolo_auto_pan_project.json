@@ -1,0 +1,62 @@
+{
+  "format_version": 1,
+  "metadata": { "name": "Tremolo and Auto Pan comparison" },
+  "settings": { "sample_rate": 48000 },
+  "graphs": {
+    "main": {
+      "parameters": {},
+      "inputs": {},
+      "nodes": {
+        "electric_piano": {
+          "kind": "primitive",
+          "op": "gm_instrument",
+          "parameters": {
+            "program_number": { "kind": "literal", "value": 5 },
+            "frequency_hz": { "kind": "literal", "value": 220.0 },
+            "velocity": { "kind": "literal", "value": 0.6 },
+            "frames": { "kind": "literal", "value": "96000" }
+          },
+          "inputs": {}
+        },
+        "tremolo": {
+          "kind": "primitive",
+          "op": "tremolo",
+          "parameters": {
+            "rate_hz": { "kind": "literal", "value": 4.0 },
+            "depth": { "kind": "literal", "value": 0.5 },
+            "phase_cycles": { "kind": "literal", "value": 0.0 }
+          },
+          "inputs": {
+            "audio": { "kind": "node_output", "node": "electric_piano", "port": "audio" }
+          }
+        },
+        "auto_pan": {
+          "kind": "primitive",
+          "op": "auto_pan",
+          "parameters": {
+            "rate_hz": { "kind": "literal", "value": 0.5 },
+            "depth": { "kind": "literal", "value": 0.8 },
+            "phase_cycles": { "kind": "literal", "value": 0.0 }
+          },
+          "inputs": {
+            "audio": { "kind": "node_output", "node": "electric_piano", "port": "audio" }
+          }
+        }
+      },
+      "outputs": {
+        "dry": {
+          "type": { "kind": "audio" },
+          "source": { "kind": "node_output", "node": "electric_piano", "port": "audio" }
+        },
+        "tremolo": {
+          "type": { "kind": "audio" },
+          "source": { "kind": "node_output", "node": "tremolo", "port": "audio" }
+        },
+        "auto_pan": {
+          "type": { "kind": "audio" },
+          "source": { "kind": "node_output", "node": "auto_pan", "port": "audio" }
+        }
+      }
+    }
+  }
+}

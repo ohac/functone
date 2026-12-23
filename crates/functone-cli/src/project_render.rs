@@ -1,11 +1,11 @@
 use crate::resource_limits::ResourceLimits;
 use functone_core::{FrameCount, FramePosition, PcmFormat, PositionedAudio, Sample, SampleRate};
 use functone_dsp::{
-    AudioGraph, AudioOp, BiquadKind, BiquadSpec, CompressorSpec, ControlSignal, DelaySpec,
-    FdnReverbSpec, Formant, FormantKeyframe, FormantSynthSpec, GraphError, HarmonicStackSpec, Knee,
-    LimiterSpec, ModulatedDelaySpec, OscillatorSpec, OscillatorWaveform, ReverbSpec, SineSpec,
-    StereoChorusSpec, StereoFdnReverbEarlyReflectionsSpec, StereoFdnReverbSpec,
-    oscillator_duty_threshold, oscillator_phase_increment,
+    AudioGraph, AudioOp, AutoPanSpec, BiquadKind, BiquadSpec, CompressorSpec, ControlSignal,
+    DelaySpec, FdnReverbSpec, Formant, FormantKeyframe, FormantSynthSpec, GraphError,
+    HarmonicStackSpec, Knee, LimiterSpec, ModulatedDelaySpec, OscillatorSpec, OscillatorWaveform,
+    ReverbSpec, SineSpec, StereoChorusSpec, StereoFdnReverbEarlyReflectionsSpec,
+    StereoFdnReverbSpec, TremoloSpec, oscillator_duty_threshold, oscillator_phase_increment,
     presets::{
         ALL_EFFECT_PRESETS, ALL_SOURCE_PRESETS,
         gm::{ALL_GM_PRESETS, GmPercussionId},
@@ -1876,6 +1876,40 @@ fn lower_primitive_mode(
                 one_audio_input(node, "Stereo Chorus")?,
             ))
         }
+        "tremolo" => {
+            let spec = TremoloSpec {
+                rate_hz: f64_parameter(node, "rate_hz")?.ok_or("Tremolo requires `rate_hz`")?,
+                depth: f64_parameter(node, "depth")?.ok_or("Tremolo requires `depth`")?,
+                phase_cycles: f64_parameter(node, "phase_cycles")?
+                    .ok_or("Tremolo requires `phase_cycles`")?,
+                sample_rate: rate,
+            };
+            functone_dsp::validate_modulation_parameters(
+                spec.rate_hz,
+                spec.depth,
+                spec.phase_cycles,
+                spec.sample_rate,
+            )
+            .map_err(|error| format!("Tremolo parameters are invalid: {error}"))?;
+            Ok((AudioOp::Tremolo(spec), one_audio_input(node, "Tremolo")?))
+        }
+        "auto_pan" => {
+            let spec = AutoPanSpec {
+                rate_hz: f64_parameter(node, "rate_hz")?.ok_or("Auto Pan requires `rate_hz`")?,
+                depth: f64_parameter(node, "depth")?.ok_or("Auto Pan requires `depth`")?,
+                phase_cycles: f64_parameter(node, "phase_cycles")?
+                    .ok_or("Auto Pan requires `phase_cycles`")?,
+                sample_rate: rate,
+            };
+            functone_dsp::validate_modulation_parameters(
+                spec.rate_hz,
+                spec.depth,
+                spec.phase_cycles,
+                spec.sample_rate,
+            )
+            .map_err(|error| format!("Auto Pan parameters are invalid: {error}"))?;
+            Ok((AudioOp::AutoPan(spec), one_audio_input(node, "Auto Pan")?))
+        }
         "reverb" => {
             let room_size =
                 f64_parameter(node, "room_size")?.ok_or("Reverb requires `room_size`")?;
@@ -2179,6 +2213,8 @@ fn validate_node_output(
             | "delay"
             | "modulated_delay"
             | "stereo_chorus"
+            | "tremolo"
+            | "auto_pan"
             | "reverb"
             | "fdn_reverb"
             | "stereo_fdn_reverb"
@@ -2598,6 +2634,25 @@ fn resolve_dimensions(
                             node.project_id
                         )
                     })?;
+                    (input.0, 2)
+                }
+                AudioOp::Tremolo(_) => {
+                    if node.inputs.len() != 1 {
+                        return Err(format!("Tremolo `{}` requires one input", node.project_id));
+                    }
+                    dimensions[&audio_reference(&node.inputs[0])?.node]
+                }
+                AudioOp::AutoPan(_) => {
+                    if node.inputs.len() != 1 {
+                        return Err(format!("Auto Pan `{}` requires one input", node.project_id));
+                    }
+                    let input = dimensions[&audio_reference(&node.inputs[0])?.node];
+                    if !(1..=2).contains(&input.1) {
+                        return Err(format!(
+                            "Auto Pan `{}` accepts Mono or Stereo input",
+                            node.project_id
+                        ));
+                    }
                     (input.0, 2)
                 }
                 AudioOp::StereoFdnReverb(spec) => {

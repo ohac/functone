@@ -148,6 +148,8 @@ reproducibility, Render Keys, caching, or runtime port ordering.
 | `delay` | Processing | `AudioOp::Delay(DelaySpec)` | Pure |
 | `modulated_delay` | Processing | `AudioOp::ModulatedDelay(ModulatedDelaySpec)` | Pure |
 | `stereo_chorus` | Processing | `AudioOp::StereoChorus(StereoChorusSpec)` | Pure |
+| `tremolo` | Processing | `AudioOp::Tremolo(TremoloSpec)` | Pure |
+| `auto_pan` | Processing | `AudioOp::AutoPan(AutoPanSpec)` | Pure |
 | `reverb` | Processing | `AudioOp::Reverb(ReverbSpec)` | Pure |
 | `fdn_reverb` | Processing | `AudioOp::FdnReverb(FdnReverbSpec)` | Pure |
 | `stereo_fdn_reverb` | Processing | `AudioOp::StereoFdnReverb(StereoFdnReverbSpec)` | Pure |
@@ -572,6 +574,41 @@ Stereo input while still validating all parameters. There is no crossfeed,
 automatic tail extension, width control, or multi-voice path; use `audio_pad`
 before the operation when needed. Every parameter and Sample Rate contributes
 to Runtime identity. Intrinsic class is Pure.
+
+#### `tremolo`
+
+| Parameter | Project type | Default | Runtime type / constraint |
+| --- | --- | --- | --- |
+| `rate_hz` | `f64` | required | finite, `[0, sample_rate / 2)` |
+| `depth` | `f64` | required | finite, `[0, 1]` |
+| `phase_cycles` | `f64` | required | finite; phase at input Buffer frame zero |
+
+Uses the Sine LFO `s = sin(2π * phase)` and applies `gain = 1 - depth * (1 -
+s) / 2` to every input channel. Gain remains in `[1-depth, 1]`: there is no
+boost or makeup gain. It preserves channel count, start frame, and frame count;
+depth zero is PCM-identical. Rate zero holds the selected phase. It allocates
+no full-length LFO buffer and has no automatic tail extension. All parameters
+and Sample Rate contribute to Runtime identity. Intrinsic class is Pure.
+
+#### `auto_pan`
+
+| Parameter | Project type | Default | Runtime type / constraint |
+| --- | --- | --- | --- |
+| `rate_hz` | `f64` | required | finite, `[0, sample_rate / 2)` |
+| `depth` | `f64` | required | finite, `[0, 1]` |
+| `phase_cycles` | `f64` | required | finite; phase at input Buffer frame zero |
+
+Uses `p = depth * sin(2π * phase)`. Mono uses equal-power gains
+`sqrt((1-p)/2)` and `sqrt((1+p)/2)`. A centered Mono input therefore has
+about −3.01 dB per output channel even at depth zero. Stereo uses attenuation
+only: Left gain `1-max(p, 0)`, Right gain `1+min(p, 0)`. It never crossfeeds,
+folds to Mono, or boosts; depth zero exactly preserves Stereo PCM. Positive
+`p` moves Mono right and attenuates only Left for Stereo, which has the
+opposite sign convention from `stereo_balance`. It accepts only Mono/Stereo,
+always outputs Stereo, and preserves start frame and extent. Rate zero holds
+the selected phase. No full-length LFO buffer or automatic tail extension is
+used. All parameters and Sample Rate contribute to Runtime identity. Intrinsic
+class is Pure.
 
 #### `reverb`
 

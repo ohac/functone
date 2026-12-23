@@ -31,7 +31,7 @@ fn operations_discovery_keeps_the_legacy_list_and_extends_info() {
     assert!(list.status.success());
     let list = String::from_utf8(list.stdout).unwrap();
     assert!(list.starts_with("[{") && list.ends_with("]\n"));
-    assert_eq!(list.matches("\"project_cli_supported\":true").count(), 23);
+    assert_eq!(list.matches("\"project_cli_supported\":true").count(), 25);
     let operation_ids = [
         "noise",
         "sine",
@@ -52,6 +52,8 @@ fn operations_discovery_keeps_the_legacy_list_and_extends_info() {
         "delay",
         "modulated_delay",
         "stereo_chorus",
+        "tremolo",
+        "auto_pan",
         "reverb",
         "fdn_reverb",
         "stereo_fdn_reverb",

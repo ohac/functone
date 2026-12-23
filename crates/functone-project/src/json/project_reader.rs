@@ -3446,6 +3446,9 @@ fn validate_voice_node_parameters(
                 | "phase_offset_cycles"
                 | "mix",
             ) => Some(ParameterType::F64),
+            ("tremolo" | "auto_pan", "rate_hz" | "depth" | "phase_cycles") => {
+                Some(ParameterType::F64)
+            }
             ("effect_preset", "preset_id") => Some(ParameterType::String),
             ("mix_matrix", "matrix") => None,
             _ => {
@@ -3754,6 +3757,8 @@ fn read_early_node(
             | "delay"
             | "modulated_delay"
             | "stereo_chorus"
+            | "tremolo"
+            | "auto_pan"
             | "reverb"
             | "fdn_reverb"
             | "stereo_fdn_reverb"
@@ -3902,6 +3907,11 @@ fn read_early_node(
                 "phase_offset_cycles",
                 "mix",
             ] {
+                require_parameter(&node, name, path)?;
+            }
+        }
+        "tremolo" | "auto_pan" => {
+            for name in ["rate_hz", "depth", "phase_cycles"] {
                 require_parameter(&node, name, path)?;
             }
         }
@@ -4093,6 +4103,7 @@ fn read_early_parameter(
                 | "phase_offset_cycles"
                 | "mix"
         ),
+        "tremolo" | "auto_pan" => matches!(parameter, "rate_hz" | "depth" | "phase_cycles"),
         "reverb" => matches!(parameter, "room_size" | "damping" | "mix"),
         "fdn_reverb" => matches!(parameter, "decay_seconds" | "damping" | "size" | "mix"),
         "stereo_fdn_reverb" => matches!(
@@ -4147,6 +4158,8 @@ fn read_early_parameter(
                     | "delay"
                     | "modulated_delay"
                     | "stereo_chorus"
+                    | "tremolo"
+                    | "auto_pan"
                     | "reverb"
                     | "fdn_reverb"
                     | "stereo_fdn_reverb"
@@ -4198,6 +4211,8 @@ fn read_early_parameter(
                     | "delay"
                     | "modulated_delay"
                     | "stereo_chorus"
+                    | "tremolo"
+                    | "auto_pan"
                     | "reverb"
                     | "fdn_reverb"
                     | "stereo_fdn_reverb"

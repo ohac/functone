@@ -111,6 +111,14 @@ delays, with a cyclic right-channel phase offset and no crossfeed. Inspect
 The comparison also includes the Phase Offset 0 identity case, a Mono
 Modulated Delay reference, and a 0.5-cycle offset; its stereo output can feed
 normal Mix Matrix, Node Output, Stem, and Exact Range paths.
+Pure `tremolo` applies a shared non-boosting sine gain to every input channel.
+Pure `auto_pan` maps Mono to Stereo with equal-power panning; Stereo input uses
+attenuation-only Auto Balance. At depth zero Auto Pan's Mono center is about
+−3.01 dB per side, while Stereo is unchanged. Its positive direction pans
+Mono right and attenuates only the left channel for Stereo, opposite to
+`stereo_balance`'s sign convention. See `operations info tremolo --json`,
+`operations info auto_pan --json`, and the [Tremolo/Auto Pan comparison
+Project](examples/early_cli/tremolo_auto_pan_project.json).
 Gate-relative per-note Pitch Curves are available for Voice Graphs whose Sine,
 basic Oscillator, or HarmonicStack frequency follows the Note Field; run
 `functone examples show sine-pitch-curve` for bend/vibrato, Release, Instance,

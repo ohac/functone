@@ -41,6 +41,7 @@ pub fn profiling_snapshot_json() -> String {
 }
 
 pub mod analysis;
+pub mod auto_pan;
 pub mod bowed_string;
 pub mod chirplet;
 pub mod convolution;
@@ -61,6 +62,7 @@ pub mod inharmonic_additive;
 pub mod karplus_strong;
 pub mod modal_plate;
 pub mod modulated_delay;
+pub mod modulation;
 pub mod noise_band;
 pub mod oscillator;
 pub mod paul_stretch;
@@ -76,6 +78,7 @@ pub mod rotary_speaker;
 pub mod spectral_freeze;
 pub mod stereo_chorus;
 pub mod tape_sim;
+pub mod tremolo;
 pub mod vibrato_atom;
 pub mod vocoder;
 pub mod waveshaper;
@@ -83,6 +86,7 @@ pub use analysis::{
     AmplitudeDistributionData, AnalysisControlField, AnalysisData, AnalysisError, AnalysisKind,
     AnalysisNodeSpec, AnalysisWindow, LoudnessLayout, Measurement, PeakNormalizationInfo,
 };
+pub use auto_pan::{AutoPanSpec, auto_pan};
 pub use bowed_string::{BowedStringError, BowedStringSpec, bowed_string};
 pub use chirplet::{ChirpletError, ChirpletSpec, chirplet};
 pub use convolution::{ConvolutionError, ConvolutionSpec, convolution};
@@ -122,6 +126,7 @@ pub use modulated_delay::{
     MAX_MODULATED_DELAY_RING_FRAMES, ModulatedDelayBufferPlan, ModulatedDelayError,
     ModulatedDelaySpec, modulated_delay, modulated_delay_buffer_plan,
 };
+pub use modulation::{ModulationError, validate_modulation_parameters};
 pub use noise_band::{NoiseBandError, NoiseBandSpec, noise_band};
 pub use oscillator::{
     ControlledOscillatorSpec, OscillatorError, OscillatorSpec, OscillatorWaveform,
@@ -143,6 +148,7 @@ pub use stereo_chorus::{
     StereoChorusError, StereoChorusSpec, stereo_chorus, stereo_chorus_buffer_plan,
 };
 pub use tape_sim::{TapeSimError, TapeSimSpec, tape_sim};
+pub use tremolo::{TremoloSpec, tremolo};
 pub use vibrato_atom::{VibratoAtomError, VibratoAtomSpec, vibrato_atom};
 pub use vocoder::{VocoderError, VocoderSpec, vocoder};
 pub use waveshaper::{WaveshaperError, WaveshaperKind, WaveshaperSpec, waveshaper};
@@ -621,6 +627,8 @@ pub enum AudioOp {
     ModulatedDelay(ModulatedDelaySpec),
     /// Independent left/right modulated delay paths with a phase offset.
     StereoChorus(StereoChorusSpec),
+    Tremolo(TremoloSpec),
+    AutoPan(AutoPanSpec),
     Reverb(ReverbSpec),
     FdnReverb(FdnReverbSpec),
     /// Shared-network stereo 8-line Hadamard FDN reverb.
@@ -1037,6 +1045,20 @@ fn op_key(op: &AudioOp, rate: SampleRate) -> (&'static str, Vec<u8>) {
             p.extend_from_slice(&spec.sample_rate.get().to_le_bytes());
             "dsp.stereo-chorus.modulated-delay.v1"
         }
+        AudioOp::Tremolo(spec) => {
+            p.extend_from_slice(&spec.rate_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.depth.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.phase_cycles.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.sample_rate.get().to_le_bytes());
+            "dsp.tremolo.sine.v1"
+        }
+        AudioOp::AutoPan(spec) => {
+            p.extend_from_slice(&spec.rate_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.depth.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.phase_cycles.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.sample_rate.get().to_le_bytes());
+            "dsp.auto-pan.sine.v1"
+        }
         AudioOp::Reverb(spec) => {
             p.extend_from_slice(&spec.room_size.to_bits().to_le_bytes());
             p.extend_from_slice(&spec.damping.to_bits().to_le_bytes());
@@ -1310,6 +1332,8 @@ impl AudioGraph {
             | AudioOp::AudioPad { .. }
             | AudioOp::ModulatedDelay(_)
             | AudioOp::StereoChorus(_)
+            | AudioOp::Tremolo(_)
+            | AudioOp::AutoPan(_)
             | AudioOp::Reverb(_)
             | AudioOp::FdnReverb(_)
             | AudioOp::StereoFdnReverb(_)
@@ -1380,6 +1404,8 @@ impl AudioGraph {
             | AudioOp::AudioPad { .. }
             | AudioOp::ModulatedDelay(_)
             | AudioOp::StereoChorus(_)
+            | AudioOp::Tremolo(_)
+            | AudioOp::AutoPan(_)
             | AudioOp::Reverb(_)
             | AudioOp::FdnReverb(_)
             | AudioOp::StereoFdnReverb(_)
@@ -1466,6 +1492,8 @@ impl AudioGraph {
             | AudioOp::Delay(_)
             | AudioOp::ModulatedDelay(_)
             | AudioOp::StereoChorus(_)
+            | AudioOp::Tremolo(_)
+            | AudioOp::AutoPan(_)
             | AudioOp::Reverb(_)
             | AudioOp::FdnReverb(_)
             | AudioOp::StereoFdnReverb(_)
@@ -1857,6 +1885,8 @@ fn operation_profile_name(op: &AudioOp) -> &'static str {
         AudioOp::Delay(_) => "operation.delay",
         AudioOp::ModulatedDelay(_) => "operation.modulated-delay",
         AudioOp::StereoChorus(_) => "operation.stereo-chorus",
+        AudioOp::Tremolo(_) => "operation.tremolo",
+        AudioOp::AutoPan(_) => "operation.auto-pan",
         AudioOp::Reverb(_) | AudioOp::FdnReverb(_) | AudioOp::ReverseReverb(_) => {
             "operation.reverb"
         }
@@ -2157,6 +2187,20 @@ fn render_audio_node(op: &AudioOp, args: &[SignalValue]) -> Result<PositionedAud
             let input = audio_arg(args, 0)?;
             positioned(
                 stereo_chorus(input.buffer(), *spec).map_err(|_| GraphError::RenderFailure)?,
+                input.start(),
+            )
+        }
+        AudioOp::Tremolo(spec) => {
+            let input = audio_arg(args, 0)?;
+            positioned(
+                tremolo(input.buffer(), *spec).map_err(|_| GraphError::RenderFailure)?,
+                input.start(),
+            )
+        }
+        AudioOp::AutoPan(spec) => {
+            let input = audio_arg(args, 0)?;
+            positioned(
+                auto_pan(input.buffer(), *spec).map_err(|_| GraphError::RenderFailure)?,
                 input.start(),
             )
         }

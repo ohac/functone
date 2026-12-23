@@ -1,0 +1,104 @@
+{
+  "binary_sha256": "f702e4987b3cbf5c4532f46f557c0016e64e9b1b0fcd674af062889fa24d57c7",
+  "checks": {
+    "all_rerenders_match": true,
+    "auto_pan_is_stereo": true,
+    "dry_and_tremolo_are_mono": true
+  },
+  "measurement_version": 1,
+  "outputs": {
+    "auto_pan": {
+      "channel_rms_250ms": [
+        [
+          0.16411930136108002,
+          0.08084246436068371,
+          0.05905268766407122,
+          0.07106992536078713,
+          0.07409372549532846,
+          0.06524908100762923,
+          0.049883377941690295,
+          0.03315013854742966
+        ],
+        [
+          0.2184132615581481,
+          0.1958965600106658,
+          0.14985618215739765,
+          0.09958879416232747,
+          0.05609256429222899,
+          0.026930261694226805,
+          0.019657192058641023,
+          0.023657103670758777
+        ]
+      ],
+      "channels": 2,
+      "cli_report_elapsed_ms": 18.998,
+      "frames": 96000,
+      "lr_correlation": 0.8985274115317036,
+      "mono_fold_down_rms": 0.10110201711614757,
+      "pcm24_full_scale_samples": 0,
+      "peak": 0.31945693492889404,
+      "repeat_hash_matches": true,
+      "rms": 0.10565737845877556,
+      "sample_rate": 48000,
+      "sha256": "f1b810c09ea91a0cc8f4e265263d05c277579bcc6b68bbfc1cbdb2d79de0e159",
+      "wall_ms_process_inclusive": 20.38417899984779,
+      "wav_bytes": 576044
+    },
+    "dry": {
+      "channel_rms_250ms": [
+        [
+          0.2732023018365375,
+          0.2119220758649057,
+          0.16107170815030553,
+          0.12234730147454069,
+          0.09293145838741819,
+          0.07058811160283664,
+          0.05361675664537085,
+          0.04072579354442129
+        ]
+      ],
+      "channels": 1,
+      "cli_report_elapsed_ms": 11.492,
+      "frames": 96000,
+      "lr_correlation": null,
+      "mono_fold_down_rms": 0.14942209743830204,
+      "pcm24_full_scale_samples": 0,
+      "peak": 0.4473675489425659,
+      "repeat_hash_matches": true,
+      "rms": 0.14942209743830204,
+      "sample_rate": 48000,
+      "sha256": "1933ebbc1d45a7181c42ae392945bdb796987a180c2ab8fc7f069870bec41402",
+      "wall_ms_process_inclusive": 13.015329999916503,
+      "wav_bytes": 288044
+    },
+    "tremolo": {
+      "channel_rms_250ms": [
+        [
+          0.21559395102601436,
+          0.1676774162486558,
+          0.12746121226376478,
+          0.09681793115595025,
+          0.07354011637308541,
+          0.05585899816972754,
+          0.0424289336292405,
+          0.03222783531468054
+        ]
+      ],
+      "channels": 1,
+      "cli_report_elapsed_ms": 14.961,
+      "frames": 96000,
+      "lr_correlation": null,
+      "mono_fold_down_rms": 0.1181015263632188,
+      "pcm24_full_scale_samples": 0,
+      "peak": 0.42165708541870117,
+      "repeat_hash_matches": true,
+      "rms": 0.1181015263632188,
+      "sample_rate": 48000,
+      "sha256": "9a35d72749da3c7ab8c33b1b3ca520c6ffffaf5f6ee56da97d1090a98e9eebcc",
+      "wall_ms_process_inclusive": 16.336193000142885,
+      "wav_bytes": 288044
+    }
+  },
+  "project": "examples/early_cli/tremolo_auto_pan_project.json",
+  "timing_scope": "One independent CLI process from startup through completed WAV write; single observation, descriptive only."
+}

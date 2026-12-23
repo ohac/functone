@@ -1780,6 +1780,36 @@ compares Dry, Mono Modulated Delay, and Stereo Chorus phase offsets 0, 0.25,
 and 0.5. Discover it with `functone examples show stereo-chorus` or inspect
 `functone operations info stereo_chorus --json`.
 
+### Tremolo and Auto Pan
+
+The Pure `tremolo` and `auto_pan` Operations use a deterministic sine LFO
+whose phase starts at frame zero of the input Buffer. Both require finite
+`rate_hz` in `[0, sample_rate / 2)`, `depth` in `[0, 1]`, and finite
+`phase_cycles`; the Project Sample Rate is used. A zero rate holds the LFO at
+the requested phase. No full-length LFO buffer or automatic tail is added.
+
+`tremolo` preserves input channel count and applies
+`gain = 1 - depth * (1 - sin(phase)) / 2` to every channel. It never boosts;
+gain stays in `[1-depth, 1]`, and depth zero is PCM-identical.
+
+`auto_pan` accepts Mono or Stereo and always outputs Stereo. Mono uses
+equal-power panning, so depth zero places the signal at center with about
+−3.01 dB on each output channel. Stereo uses attenuation-only Auto Balance:
+positive modulation attenuates only Left and negative modulation attenuates
+only Right. It never crossfeeds, folds to Mono, or boosts. This polarity is
+opposite to `stereo_balance`. With depth zero, Stereo input is PCM-identical.
+
+Both preserve start frame and extent, are Pure, and quantize through the
+existing Q4.28 path. Tremolo works on any positive channel count; Auto Pan
+rejects more than two channels. For Sequence Voice Graphs, Auto Pan requires a
+Stereo Renderer, while Tremolo preserves the Voice channel count. These
+effects do not alter Note Pan semantics. Render Resource accounting follows
+the output channels, so Auto Pan output is always budgeted as Stereo.
+
+The [Tremolo and Auto Pan example](../examples/early_cli/tremolo_auto_pan_project.json)
+provides Dry, Tremolo, and Auto Pan outputs from the same GM Electric Piano
+source.
+
 `audio_pad.tail_frames` is a required nonnegative decimal frame-count string.
 It appends exactly that many digital-zero frames to every planar channel while
 preserving the input audio. Connect the pad before an effect when that effect

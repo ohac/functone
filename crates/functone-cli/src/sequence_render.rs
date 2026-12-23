@@ -3476,6 +3476,28 @@ fn preflight_composition_graph_dimensions(
                                 })?;
                                 Some((start, end, 2))
                             }
+                            AudioOp::Tremolo(_) => {
+                                if inputs.len() != 1 {
+                                    return Err(format!("Tremolo `{id}` requires one input"));
+                                }
+                                Some(
+                                    dimensions
+                                        [&crate::project_render::audio_reference(&inputs[0])?.node],
+                                )
+                            }
+                            AudioOp::AutoPan(_) => {
+                                if inputs.len() != 1 {
+                                    return Err(format!("Auto Pan `{id}` requires one input"));
+                                }
+                                let (start, end, channels) = dimensions
+                                    [&crate::project_render::audio_reference(&inputs[0])?.node];
+                                if !(1..=2).contains(&channels) {
+                                    return Err(format!(
+                                        "Auto Pan `{id}` accepts Mono or Stereo input"
+                                    ));
+                                }
+                                Some((start, end, 2))
+                            }
                             AudioOp::StereoFdnReverbEarlyReflections(spec) => {
                                 if inputs.len() != 1 {
                                     return Err(format!(
@@ -3754,8 +3776,8 @@ fn validate_pitch_curve_voice_graph(
                     .ok_or("Pitch Curve frequency source count overflow")?;
             }
             "gain" | "mix_matrix" | "reverse" | "biquad" | "compressor" | "limiter" | "delay"
-            | "modulated_delay" | "stereo_chorus" | "reverb" | "fdn_reverb"
-            | "stereo_fdn_reverb" | "audio_pad" | "effect_preset" => {}
+            | "modulated_delay" | "stereo_chorus" | "tremolo" | "auto_pan" | "reverb"
+            | "fdn_reverb" | "stereo_fdn_reverb" | "audio_pad" | "effect_preset" => {}
             _ => {
                 return Err(format!(
                     "Pitch Curve is not supported by Voice Node `{id}` operation `{}`",
@@ -4909,6 +4931,51 @@ fn render_voice_graph(
                     voice_single_input(node, "Stereo Chorus")?,
                 )
             }
+            "tremolo" => {
+                let spec = functone_dsp::TremoloSpec {
+                    rate_hz: voice_f64(node, "rate_hz", &values, plan)?
+                        .ok_or("Tremolo requires `rate_hz`")?,
+                    depth: voice_f64(node, "depth", &values, plan)?
+                        .ok_or("Tremolo requires `depth`")?,
+                    phase_cycles: voice_f64(node, "phase_cycles", &values, plan)?
+                        .ok_or("Tremolo requires `phase_cycles`")?,
+                    sample_rate: rate,
+                };
+                functone_dsp::validate_modulation_parameters(
+                    spec.rate_hz,
+                    spec.depth,
+                    spec.phase_cycles,
+                    spec.sample_rate,
+                )
+                .map_err(|error| {
+                    format!("Tremolo Voice Node `{project_id}` has invalid parameters: {error}")
+                })?;
+                (AudioOp::Tremolo(spec), voice_single_input(node, "Tremolo")?)
+            }
+            "auto_pan" => {
+                let spec = functone_dsp::AutoPanSpec {
+                    rate_hz: voice_f64(node, "rate_hz", &values, plan)?
+                        .ok_or("Auto Pan requires `rate_hz`")?,
+                    depth: voice_f64(node, "depth", &values, plan)?
+                        .ok_or("Auto Pan requires `depth`")?,
+                    phase_cycles: voice_f64(node, "phase_cycles", &values, plan)?
+                        .ok_or("Auto Pan requires `phase_cycles`")?,
+                    sample_rate: rate,
+                };
+                functone_dsp::validate_modulation_parameters(
+                    spec.rate_hz,
+                    spec.depth,
+                    spec.phase_cycles,
+                    spec.sample_rate,
+                )
+                .map_err(|error| {
+                    format!("Auto Pan Voice Node `{project_id}` has invalid parameters: {error}")
+                })?;
+                (
+                    AudioOp::AutoPan(spec),
+                    voice_single_input(node, "Auto Pan")?,
+                )
+            }
             "gain" => {
                 if node
                     .parameters
@@ -5099,6 +5166,7 @@ fn resolve_voice_output_channels(
                 AudioOp::StereoFdnReverb(_)
                     | AudioOp::StereoFdnReverbEarlyReflections(_)
                     | AudioOp::StereoChorus(_)
+                    | AudioOp::AutoPan(_)
             ) {
                 if input_channels.len() != 1 || !(1..=2).contains(&input_channels[0]) {
                     return Err(format!(
