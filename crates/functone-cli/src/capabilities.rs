@@ -212,8 +212,8 @@ mod tests {
     fn capabilities_derive_operation_and_preset_counts_from_catalogs() {
         let output = super::document();
         assert!(output.contains("\"count\":25"));
-        assert!(output.contains("\"effect\":14"));
-        assert!(output.contains("\"total\":215"));
+        assert!(output.contains("\"effect\":21"));
+        assert!(output.contains("\"total\":222"));
         assert!(!output.contains("Draft 2020-12"));
         assert!(output.contains("draft/2020-12/schema"));
         assert!(output.contains("\"semantic_editing\""));

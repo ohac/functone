@@ -99,7 +99,13 @@ On NixOS x86_64 with the locked workspace toolchain:
 
 ## Remaining scope
 
+The recorded verification above identifies the NixOS x86_64 host and locked
+workspace toolchain, but does not list separate `nix flake check` or Nix
+package-build commands. MP11d's Nix checks are recorded in its completion
+report as validation of the integrated tree; they are not retroactively
+reported as commands executed during the MP11c run.
+
 These are single sine LFO operations, not multi-voice modulation effects.
 Auto Pan's Stereo mode attenuates existing channels and does not create
-cross-channel motion. No Effect Presets or Recipes were added; those remain
-MP11d work.
+cross-channel motion. Effect Presets and Recipes were subsequently added in
+MP11d.

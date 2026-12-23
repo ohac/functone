@@ -324,6 +324,17 @@ Operation's machine-readable description before adapting its Phase or rate.
 Phase offsets 0, 0.25, and 0.5 are shown there for comparison. This is a
 single delayed voice per channel, not a multi-voice chorus or a preset.
 
+The effect catalog also provides fixed starting settings: `modulated_delay_chorus`,
+`modulated_delay_vibrato`, `modulated_delay_flanger`, `stereo_chorus_subtle`,
+`stereo_chorus_deep`, `tremolo_classic`, and `auto_pan_slow`. Presets are
+non-overridable; use the explicit operations to edit their settings. See the
+[instrument effect recipe guide](INSTRUMENT_EFFECT_RECIPES.md) and its
+[MP11d project examples](../examples/authoring/instrument_effect_recipes/modulation/).
+The three modulation recipes use Clean Guitar, Vintage Electric Piano, and
+Floating Electric Piano chains. Their `audio_pad` nodes deliberately precede
+the FDN so a tail can be rendered. In Voice Graph use, LFO phase is anchored
+to each input buffer and may therefore restart at each note.
+
 ## 7. Resource profiles and safe recovery
 
 `standard` is the default; `large` admits larger bounded workloads. Native

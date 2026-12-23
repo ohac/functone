@@ -329,10 +329,17 @@ pub enum EffectPresetId {
     StereoFdnReverbChamber,
     StereoFdnReverbHall,
     StereoFdnReverbPlateStyle,
+    ModulatedDelayChorus,
+    ModulatedDelayVibrato,
+    ModulatedDelayFlanger,
+    StereoChorusSubtle,
+    StereoChorusDeep,
+    TremoloClassic,
+    AutoPanSlow,
 }
 
 /// Complete catalog of all built-in effect presets.
-pub const ALL_EFFECT_PRESETS: [EffectPresetId; 14] = [
+pub const ALL_EFFECT_PRESETS: [EffectPresetId; 21] = [
     EffectPresetId::ReverbSmallRoom,
     EffectPresetId::ReverbHall,
     EffectPresetId::FdnReverbNaturalHall,
@@ -347,6 +354,13 @@ pub const ALL_EFFECT_PRESETS: [EffectPresetId; 14] = [
     EffectPresetId::StereoFdnReverbChamber,
     EffectPresetId::StereoFdnReverbHall,
     EffectPresetId::StereoFdnReverbPlateStyle,
+    EffectPresetId::ModulatedDelayChorus,
+    EffectPresetId::ModulatedDelayVibrato,
+    EffectPresetId::ModulatedDelayFlanger,
+    EffectPresetId::StereoChorusSubtle,
+    EffectPresetId::StereoChorusDeep,
+    EffectPresetId::TremoloClassic,
+    EffectPresetId::AutoPanSlow,
 ];
 
 impl EffectPresetId {
@@ -360,6 +374,13 @@ impl EffectPresetId {
             Self::StereoFdnReverbChamber => "stereo_fdn_reverb_chamber",
             Self::StereoFdnReverbHall => "stereo_fdn_reverb_hall",
             Self::StereoFdnReverbPlateStyle => "stereo_fdn_reverb_plate_style",
+            Self::ModulatedDelayChorus => "modulated_delay_chorus",
+            Self::ModulatedDelayVibrato => "modulated_delay_vibrato",
+            Self::ModulatedDelayFlanger => "modulated_delay_flanger",
+            Self::StereoChorusSubtle => "stereo_chorus_subtle",
+            Self::StereoChorusDeep => "stereo_chorus_deep",
+            Self::TremoloClassic => "tremolo_classic",
+            Self::AutoPanSlow => "auto_pan_slow",
             Self::TapeSubtle => "tape_subtle",
             Self::TapeWorn => "tape_worn",
             Self::DistortionLightDrive => "distortion_light_drive",
@@ -390,6 +411,23 @@ impl EffectPresetId {
             Self::StereoFdnReverbPlateStyle => AudioOp::StereoFdnReverbEarlyReflections(
                 effects::stereo_fdn_reverb_plate_style(sample_rate),
             ),
+            Self::ModulatedDelayChorus => {
+                AudioOp::ModulatedDelay(effects::modulated_delay_chorus(sample_rate))
+            }
+            Self::ModulatedDelayVibrato => {
+                AudioOp::ModulatedDelay(effects::modulated_delay_vibrato(sample_rate))
+            }
+            Self::ModulatedDelayFlanger => {
+                AudioOp::ModulatedDelay(effects::modulated_delay_flanger(sample_rate))
+            }
+            Self::StereoChorusSubtle => {
+                AudioOp::StereoChorus(effects::stereo_chorus_subtle(sample_rate))
+            }
+            Self::StereoChorusDeep => {
+                AudioOp::StereoChorus(effects::stereo_chorus_deep(sample_rate))
+            }
+            Self::TremoloClassic => AudioOp::Tremolo(effects::tremolo_classic(sample_rate)),
+            Self::AutoPanSlow => AudioOp::AutoPan(effects::auto_pan_slow(sample_rate)),
             Self::TapeSubtle => AudioOp::TapeSim(effects::tape_subtle(sample_rate)),
             Self::TapeWorn => AudioOp::TapeSim(effects::tape_worn(sample_rate)),
             Self::DistortionLightDrive => {
@@ -409,9 +447,9 @@ impl EffectPresetId {
 mod tests {
     use super::*;
     use crate::{
-        AudioGraph, AudioOp, ControlSignal, SineSpec, bowed_string, damped_sine, distortion,
-        fdn_reverb, formant_synth, glottal_pulse_lf_rd, harmonic_stack, karplus_strong, reverb,
-        rotary_speaker, sine, tape_sim, vocoder,
+        AudioGraph, AudioOp, ControlSignal, SineSpec, auto_pan, bowed_string, damped_sine,
+        distortion, fdn_reverb, formant_synth, glottal_pulse_lf_rd, harmonic_stack, karplus_strong,
+        modulated_delay, reverb, rotary_speaker, sine, stereo_chorus, tape_sim, tremolo, vocoder,
     };
     use functone_core::{AudioBuffer, FramePosition, PositionedAudio, Sample};
     use std::collections::BTreeSet;
@@ -689,6 +727,27 @@ mod tests {
                     )
                     .unwrap()
                 }
+                EffectPresetId::ModulatedDelayChorus => {
+                    modulated_delay(&test_signal, effects::modulated_delay_chorus(rate)).unwrap()
+                }
+                EffectPresetId::ModulatedDelayVibrato => {
+                    modulated_delay(&test_signal, effects::modulated_delay_vibrato(rate)).unwrap()
+                }
+                EffectPresetId::ModulatedDelayFlanger => {
+                    modulated_delay(&test_signal, effects::modulated_delay_flanger(rate)).unwrap()
+                }
+                EffectPresetId::StereoChorusSubtle => {
+                    stereo_chorus(&test_signal, effects::stereo_chorus_subtle(rate)).unwrap()
+                }
+                EffectPresetId::StereoChorusDeep => {
+                    stereo_chorus(&test_signal, effects::stereo_chorus_deep(rate)).unwrap()
+                }
+                EffectPresetId::TremoloClassic => {
+                    tremolo(&test_signal, effects::tremolo_classic(rate)).unwrap()
+                }
+                EffectPresetId::AutoPanSlow => {
+                    auto_pan(&test_signal, effects::auto_pan_slow(rate)).unwrap()
+                }
                 EffectPresetId::TapeSubtle => {
                     tape_sim(&test_signal, effects::tape_subtle(rate)).unwrap()
                 }
@@ -719,7 +778,10 @@ mod tests {
                 EffectPresetId::StereoFdnReverbSmallRoom
                 | EffectPresetId::StereoFdnReverbChamber
                 | EffectPresetId::StereoFdnReverbHall
-                | EffectPresetId::StereoFdnReverbPlateStyle => 2,
+                | EffectPresetId::StereoFdnReverbPlateStyle
+                | EffectPresetId::StereoChorusSubtle
+                | EffectPresetId::StereoChorusDeep
+                | EffectPresetId::AutoPanSlow => 2,
                 _ => 1,
             };
             assert_eq!(out.channel_count(), channels, "preset {}", preset.name());
@@ -801,5 +863,81 @@ mod tests {
         }
 
         assert_eq!(tested, ALL_EFFECT_PRESETS.len());
+    }
+
+    #[test]
+    fn modulation_effect_preset_parameters_match_the_catalog_contract() {
+        let rate = sample_rate();
+        let chorus = effects::modulated_delay_chorus(rate);
+        assert_eq!(
+            (
+                chorus.base_delay_seconds,
+                chorus.depth_seconds,
+                chorus.rate_hz
+            ),
+            (0.020, 0.002, 0.8)
+        );
+        assert_eq!(
+            (chorus.phase_cycles, chorus.feedback, chorus.mix),
+            (0.0, 0.0, 0.30)
+        );
+        let vibrato = effects::modulated_delay_vibrato(rate);
+        assert_eq!(
+            (
+                vibrato.base_delay_seconds,
+                vibrato.depth_seconds,
+                vibrato.rate_hz
+            ),
+            (0.008, 0.002, 4.0)
+        );
+        assert_eq!(
+            (vibrato.phase_cycles, vibrato.feedback, vibrato.mix),
+            (0.0, 0.0, 1.0)
+        );
+        let flanger = effects::modulated_delay_flanger(rate);
+        assert_eq!(
+            (
+                flanger.base_delay_seconds,
+                flanger.depth_seconds,
+                flanger.rate_hz
+            ),
+            (0.003, 0.0015, 0.3)
+        );
+        assert_eq!(
+            (flanger.phase_cycles, flanger.feedback, flanger.mix),
+            (0.0, 0.65, 0.50)
+        );
+        let subtle = effects::stereo_chorus_subtle(rate);
+        assert_eq!(
+            (
+                subtle.base_delay_seconds,
+                subtle.depth_seconds,
+                subtle.rate_hz
+            ),
+            (0.020, 0.002, 0.8)
+        );
+        assert_eq!(
+            (subtle.phase_cycles, subtle.phase_offset_cycles, subtle.mix),
+            (0.0, 0.25, 0.30)
+        );
+        let deep = effects::stereo_chorus_deep(rate);
+        assert_eq!(
+            (deep.base_delay_seconds, deep.depth_seconds, deep.rate_hz),
+            (0.025, 0.004, 0.9)
+        );
+        assert_eq!(
+            (deep.phase_cycles, deep.phase_offset_cycles, deep.mix),
+            (0.0, 0.5, 0.45)
+        );
+        let tremolo = effects::tremolo_classic(rate);
+        assert_eq!(
+            (tremolo.rate_hz, tremolo.depth, tremolo.phase_cycles),
+            (4.0, 0.5, 0.0)
+        );
+        let auto_pan = effects::auto_pan_slow(rate);
+        assert_eq!(
+            (auto_pan.rate_hz, auto_pan.depth, auto_pan.phase_cycles),
+            (0.5, 0.8, 0.0)
+        );
     }
 }

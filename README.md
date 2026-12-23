@@ -119,6 +119,11 @@ Mono right and attenuates only the left channel for Stereo, opposite to
 `stereo_balance`'s sign convention. See `operations info tremolo --json`,
 `operations info auto_pan --json`, and the [Tremolo/Auto Pan comparison
 Project](examples/early_cli/tremolo_auto_pan_project.json).
+The modulation catalog also contains three Modulated Delay settings, two
+Stereo Chorus settings, a classic Tremolo, and a slow Auto Pan. They have
+fixed parameters; use the explicit Operation when editing values. See the
+[MP11d modulation recipes](examples/authoring/instrument_effect_recipes/modulation/)
+and [instrument effect recipe guide](docs/INSTRUMENT_EFFECT_RECIPES.md).
 Gate-relative per-note Pitch Curves are available for Voice Graphs whose Sine,
 basic Oscillator, or HarmonicStack frequency follows the Note Field; run
 `functone examples show sine-pitch-curve` for bend/vibrato, Release, Instance,
@@ -848,13 +853,16 @@ See [MP3b Swing and Amplitude Ramp syntax](docs/EARLY_CLI.md#mp3b-swing-and-note
 ### DSP preset catalog and Project support
 
 The CLI catalog lists 128 Functone GM-named instrument syntheses, 47 GM
-percussion syntheses, 26 typed source presets, and 14 typed effect presets
-(215 entries total). Four Stereo FDN effect presets accept Mono or Stereo and
+percussion syntheses, 26 typed source presets, and 21 typed effect presets
+(222 entries total). Four Stereo FDN effect presets accept Mono or Stereo and
 always output Stereo: `stereo_fdn_reverb_small_room`,
 `stereo_fdn_reverb_chamber`, `stereo_fdn_reverb_hall`, and
 `stereo_fdn_reverb_plate_style`. Plate Style is a bright FDN preset, not a
 physical metal-plate simulation. Their typed internals cannot be overridden;
 use the `stereo_fdn_reverb` Operation when explicit parameters are needed.
+Seven additional modulation presets provide fixed Modulated Delay, Stereo
+Chorus, Tremolo, and Auto Pan starting settings; use their explicit Operations
+to edit values.
 GM Program numbers are one-based (`gm:001`–`gm:128`); percussion uses note
 numbers (`drum:035`–`drum:081`). These are Functone synthesis definitions,
 not a promise of standard Sound Set compatibility.

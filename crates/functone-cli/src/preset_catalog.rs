@@ -110,14 +110,50 @@ fn entries() -> Vec<Entry> {
             kind: "effect_preset",
             family: "effect",
             project_supported: true,
-            details: if preset.name().starts_with("stereo_fdn_reverb_") {
-                "\"parameters\":[{\"id\":\"preset_id\",\"type\":\"string\",\"required\":true}],\"preset_values_overridable\":false,\"inputs\":\"one Mono or Stereo Audio input\",\"output_channels\":\"always stereo\",\"tail\":\"preserves input frame extent; no automatic extension\"".to_owned()
-            } else {
-                "\"parameters\":[{\"id\":\"preset_id\",\"type\":\"string\",\"required\":true}],\"preset_values_overridable\":false,\"inputs\":\"one audio input; vocoder uses two ordered inputs\",\"tail\":\"Runtime operation contract\"".to_owned()
-            },
+            details: effect_preset_details(preset.name()),
         });
     }
     all
+}
+
+fn effect_preset_details(name: &str) -> String {
+    let fixed_parameters = match name {
+        "modulated_delay_chorus" => {
+            ",\"fixed_parameters\":{\"base_delay_seconds\":0.02,\"depth_seconds\":0.002,\"rate_hz\":0.8,\"phase_cycles\":0.0,\"feedback\":0.0,\"mix\":0.3}"
+        }
+        "modulated_delay_vibrato" => {
+            ",\"fixed_parameters\":{\"base_delay_seconds\":0.008,\"depth_seconds\":0.002,\"rate_hz\":4.0,\"phase_cycles\":0.0,\"feedback\":0.0,\"mix\":1.0}"
+        }
+        "modulated_delay_flanger" => {
+            ",\"fixed_parameters\":{\"base_delay_seconds\":0.003,\"depth_seconds\":0.0015,\"rate_hz\":0.3,\"phase_cycles\":0.0,\"feedback\":0.65,\"mix\":0.5}"
+        }
+        "stereo_chorus_subtle" => {
+            ",\"fixed_parameters\":{\"base_delay_seconds\":0.02,\"depth_seconds\":0.002,\"rate_hz\":0.8,\"phase_cycles\":0.0,\"phase_offset_cycles\":0.25,\"mix\":0.3}"
+        }
+        "stereo_chorus_deep" => {
+            ",\"fixed_parameters\":{\"base_delay_seconds\":0.025,\"depth_seconds\":0.004,\"rate_hz\":0.9,\"phase_cycles\":0.0,\"phase_offset_cycles\":0.5,\"mix\":0.45}"
+        }
+        "tremolo_classic" => {
+            ",\"fixed_parameters\":{\"rate_hz\":4.0,\"depth\":0.5,\"phase_cycles\":0.0}"
+        }
+        "auto_pan_slow" => {
+            ",\"fixed_parameters\":{\"rate_hz\":0.5,\"depth\":0.8,\"phase_cycles\":0.0}"
+        }
+        _ => "",
+    };
+    let output_channels = if name.starts_with("stereo_fdn_reverb_")
+        || name.starts_with("stereo_chorus_")
+        || name == "auto_pan_slow"
+    {
+        "always stereo"
+    } else {
+        "preserves input channels"
+    };
+    format!(
+        "\"parameters\":[{{\"id\":\"preset_id\",\"type\":\"string\",\"required\":true}}],\"preset_values_overridable\":false,\"fixed_parameters_available\":{},\"fixed_parameters_sample_rate\":\"Project Sample Rate\",\"inputs\":\"one Audio input; vocoder uses two ordered inputs\",\"output_channels\":{},\"tail\":\"preserves input frame extent; no automatic extension\"",
+        !fixed_parameters.is_empty(),
+        quote_json(output_channels),
+    ) + fixed_parameters
 }
 
 pub(crate) fn counts_json() -> String {
@@ -227,7 +263,10 @@ fn info_json(entry: &Entry) -> String {
             (
                 "effect_preset",
                 "graph,sequence_voice",
-                if entry.id.starts_with("effect:stereo_fdn_reverb_") {
+                if entry.id.starts_with("effect:stereo_fdn_reverb_")
+                    || entry.id.starts_with("effect:stereo_chorus_")
+                    || entry.id == "effect:auto_pan_slow"
+                {
                     "accepts Mono or Stereo; always outputs Stereo"
                 } else {
                     "preserves input channels"
@@ -235,6 +274,14 @@ fn info_json(entry: &Entry) -> String {
                 example,
                 if entry.id.starts_with("effect:stereo_fdn_reverb_") {
                     "Fixed typed Stereo FDN parameters; no overrides. Use a Stereo Sequence Renderer for a Stereo Voice output; per-note Pan cannot be combined with Stereo Voice output. No automatic tail extension; Preview adds an explicit audio_pad. Plate Style is not a physical plate model."
+                } else if entry.id.starts_with("effect:stereo_chorus_") {
+                    "Fixed typed Stereo Chorus parameters; no overrides. Accepts Mono or Stereo and always outputs Stereo. No automatic tail extension; Preview adds an explicit audio_pad."
+                } else if entry.id == "effect:auto_pan_slow" {
+                    "Fixed typed Auto Pan parameters; no overrides. Mono uses equal-power center panning; Stereo uses attenuation-only auto balance. No automatic tail extension."
+                } else if entry.id.starts_with("effect:modulated_delay_") {
+                    "Fixed typed Modulated Delay parameters; no overrides. Preserves input channels and frame extent. Use the explicit operation to edit delay, feedback, or mix values; Preview adds an explicit audio_pad."
+                } else if entry.id == "effect:tremolo_classic" {
+                    "Fixed typed Tremolo parameters; no overrides. Preserves channels and never boosts above the input level; use a later Gain if required."
                 } else if entry.id == "effect:vocoder_talking_synth" {
                     "Vocoder requires two ordered Audio inputs; no internal overrides."
                 } else {
@@ -408,9 +455,9 @@ mod tests {
             .iter()
             .map(|entry| entry.id.as_str())
             .collect::<std::collections::BTreeSet<_>>();
-        assert_eq!(values.len(), 215);
+        assert_eq!(values.len(), 222);
         assert_eq!(ids.len(), values.len());
-        assert_eq!(ALL_EFFECT_PRESETS.len(), 14);
+        assert_eq!(ALL_EFFECT_PRESETS.len(), 21);
         assert!(ids.contains("gm:001"));
         assert!(ids.contains("gm:128"));
         assert!(ids.contains("drum:035"));
@@ -450,6 +497,37 @@ mod tests {
             assert!(detail.contains("always outputs Stereo"));
             assert!(detail.contains("no overrides"));
         }
+        for id in [
+            "effect:modulated_delay_chorus",
+            "effect:modulated_delay_vibrato",
+            "effect:modulated_delay_flanger",
+            "effect:stereo_chorus_subtle",
+            "effect:stereo_chorus_deep",
+            "effect:tremolo_classic",
+            "effect:auto_pan_slow",
+        ] {
+            let entry = values.iter().find(|entry| entry.id == id).unwrap();
+            let detail = info_json(entry);
+            assert!(
+                detail.contains("fixed_parameters"),
+                "missing values for {id}"
+            );
+            assert!(
+                detail.contains("no overrides"),
+                "missing fixed contract for {id}"
+            );
+        }
+        for id in [
+            "effect:stereo_chorus_subtle",
+            "effect:stereo_chorus_deep",
+            "effect:auto_pan_slow",
+        ] {
+            let detail = info_json(values.iter().find(|entry| entry.id == id).unwrap());
+            assert!(
+                detail.contains("always outputs Stereo"),
+                "missing channel contract for {id}"
+            );
+        }
     }
 
     #[test]
@@ -475,7 +553,7 @@ mod tests {
             all.iter()
                 .filter(|entry| kind_matches("effect", entry))
                 .count(),
-            14
+            21
         );
         let find = |needle: &str| {
             all.iter()

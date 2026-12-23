@@ -248,6 +248,36 @@ rendered, so it does not guarantee less DSP work or lower peak memory. Preview
 can skip non-overlapping Notes but may reset composition-effect history at
 the requested start.
 
+## Modulation effects and recipes
+
+The effect preset catalog includes `modulated_delay_chorus`,
+`modulated_delay_vibrato`, `modulated_delay_flanger`,
+`stereo_chorus_subtle`, `stereo_chorus_deep`, `tremolo_classic`, and
+`auto_pan_slow`. These presets have fixed values; inspect them with
+`functone presets info effect:<id> --json`. Use explicit `modulated_delay`,
+`stereo_chorus`, `tremolo`, or `auto_pan` Operations when values should be
+edited.
+
+Modulated Delay varies delay time and may create pitch movement. Stereo Chorus
+processes left and right independently, accepts Mono or Stereo, and always
+outputs Stereo. Tremolo applies a non-boosting gain movement in `[1-depth, 1]`;
+use a downstream Gain only when measured level requires it. Auto Pan outputs
+Stereo: Mono uses equal-power panning, while Stereo uses attenuation-only
+balance. Its positive direction moves Mono right / attenuates the left side,
+opposite to the sign convention of `stereo_balance`. In a Voice Graph the LFO
+phase starts at the input buffer and can restart for every note. None of these
+effects automatically extends the render tail; put `audio_pad` before an
+effect when more input duration is needed for its tail.
+
+See [Instrument Effect Recipes](../../docs/INSTRUMENT_EFFECT_RECIPES.md) for
+the MP11d `clean_chorus_guitar`, `vintage_electric_piano`, and
+`floating_electric_piano` starting projects. They separate the GM source from
+editable EQ/compression/modulation/reverb processing, and include dry and
+processed outputs from the same Sequence Renderer. They are starting points,
+not loudness or sound-quality guarantees. Measure compressor input, headroom,
+stereo behavior, and mono fold-down in the arrangement before adjusting EQ,
+threshold, makeup gain, width, or wet amount.
+
 ## Composition and measurement
 
 Create original musical material or use source material authorized for the

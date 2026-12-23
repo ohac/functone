@@ -1,11 +1,96 @@
 //! Typed effect presets returning `functone-dsp` effect `*Spec` structs.
 
 use crate::{
-    DistortionSpec, FdnReverbSpec, ReverbSpec, RotarySpeakerSpec,
-    StereoFdnReverbEarlyReflectionsSpec, StereoFdnReverbSpec, TapeSimSpec, VocoderSpec,
-    WaveshaperKind,
+    AutoPanSpec, DistortionSpec, FdnReverbSpec, ModulatedDelaySpec, ReverbSpec, RotarySpeakerSpec,
+    StereoChorusSpec, StereoFdnReverbEarlyReflectionsSpec, StereoFdnReverbSpec, TapeSimSpec,
+    TremoloSpec, VocoderSpec, WaveshaperKind,
 };
 use functone_core::SampleRate;
+
+/// Chorus-like mono or multichannel modulation using the shared Modulated Delay DSP.
+pub fn modulated_delay_chorus(sample_rate: SampleRate) -> ModulatedDelaySpec {
+    ModulatedDelaySpec {
+        base_delay_seconds: 0.020,
+        depth_seconds: 0.002,
+        rate_hz: 0.8,
+        phase_cycles: 0.0,
+        feedback: 0.0,
+        mix: 0.30,
+        sample_rate,
+    }
+}
+
+/// Full-wet short-delay pitch modulation using the shared Modulated Delay DSP.
+pub fn modulated_delay_vibrato(sample_rate: SampleRate) -> ModulatedDelaySpec {
+    ModulatedDelaySpec {
+        base_delay_seconds: 0.008,
+        depth_seconds: 0.002,
+        rate_hz: 4.0,
+        phase_cycles: 0.0,
+        feedback: 0.0,
+        mix: 1.0,
+        sample_rate,
+    }
+}
+
+/// Feedback short-delay comb modulation using the shared Modulated Delay DSP.
+pub fn modulated_delay_flanger(sample_rate: SampleRate) -> ModulatedDelaySpec {
+    ModulatedDelaySpec {
+        base_delay_seconds: 0.003,
+        depth_seconds: 0.0015,
+        rate_hz: 0.3,
+        phase_cycles: 0.0,
+        feedback: 0.65,
+        mix: 0.50,
+        sample_rate,
+    }
+}
+
+/// Subtle Stereo Chorus with a quarter-cycle right-channel phase offset.
+pub fn stereo_chorus_subtle(sample_rate: SampleRate) -> StereoChorusSpec {
+    StereoChorusSpec {
+        base_delay_seconds: 0.020,
+        depth_seconds: 0.002,
+        rate_hz: 0.8,
+        phase_cycles: 0.0,
+        phase_offset_cycles: 0.25,
+        mix: 0.30,
+        sample_rate,
+    }
+}
+
+/// Deeper Stereo Chorus with a half-cycle right-channel phase offset.
+pub fn stereo_chorus_deep(sample_rate: SampleRate) -> StereoChorusSpec {
+    StereoChorusSpec {
+        base_delay_seconds: 0.025,
+        depth_seconds: 0.004,
+        rate_hz: 0.9,
+        phase_cycles: 0.0,
+        phase_offset_cycles: 0.5,
+        mix: 0.45,
+        sample_rate,
+    }
+}
+
+/// Classic non-boosting amplitude modulation.
+pub fn tremolo_classic(sample_rate: SampleRate) -> TremoloSpec {
+    TremoloSpec {
+        rate_hz: 4.0,
+        depth: 0.5,
+        phase_cycles: 0.0,
+        sample_rate,
+    }
+}
+
+/// Slow stereo position modulation with attenuation-only balance for Stereo input.
+pub fn auto_pan_slow(sample_rate: SampleRate) -> AutoPanSpec {
+    AutoPanSpec {
+        rate_hz: 0.5,
+        depth: 0.8,
+        phase_cycles: 0.0,
+        sample_rate,
+    }
+}
 
 /// Compact fixed-tap room using the shared stereo FDN. Always outputs stereo.
 pub fn stereo_fdn_reverb_small_room(

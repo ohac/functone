@@ -29,6 +29,11 @@ for setup notes and limits.
   Project with `large`: its `standard` Preflight stops at the
   `intermediate_channel_frames` limit. See the [MP10e completion record](../../docs/MP10E_COMPLETION.md)
   for validation, cache, exact-range, and output-hash checks.
+- [MP11d modulation recipes](instrument_effect_recipes/modulation/): three
+  generated, independent Project examples for Clean Chorus Guitar, Vintage
+  Electric Piano, and Floating Electric Piano. Regenerate only these files
+  with `benchmarks/mp11d/create_modulation_recipes.py`; details and measured
+  settings are in the [Instrument Effect Recipes guide](../../docs/INSTRUMENT_EFFECT_RECIPES.md).
 
 From the Engine Repository root, validate and render with:
 

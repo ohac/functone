@@ -25,6 +25,15 @@ acyclic, a binding is valid in its context, a referenced WAV exists or matches
 its hash, Preflight resources fit, or DSP rendering succeeds. Run
 `functone validate` before rendering.
 
+`effect_preset.preset_id` remains a string rather than a closed Schema enum;
+the current catalog is obtained from `functone presets list --kind effect
+--json`. It includes the MP11d fixed modulation presets
+`modulated_delay_chorus`, `modulated_delay_vibrato`,
+`modulated_delay_flanger`, `stereo_chorus_subtle`, `stereo_chorus_deep`,
+`tremolo_classic`, and `auto_pan_slow`. Their parameter values are exposed by
+`functone presets info effect:<id> --json`; to change those values, replace
+the preset Operation with the corresponding explicit Processing Operation.
+
 The Schema is intentionally broader than some selected CLI paths. For example,
 the Graph schema describes the composition Graph shape, while the Graph-only
 Reader rejects non-empty Sequence/Asset sections; Sequence render paths require

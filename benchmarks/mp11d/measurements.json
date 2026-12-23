@@ -1,0 +1,413 @@
+{
+  "binary": "/home/ohashi/work/functone/target/release/functone",
+  "binary_sha256": "441d5ca716ec0273d53d5ce842131af06d98ce185a1e52c53d1503de554e7684",
+  "version": "functone 0.1.0",
+  "preset_catalog": [
+    {
+      "id": "modulated_delay_chorus",
+      "fixed_parameters_match": true,
+      "channels": "preserves input channels",
+      "preset_values_overridable": false
+    },
+    {
+      "id": "modulated_delay_vibrato",
+      "fixed_parameters_match": true,
+      "channels": "preserves input channels",
+      "preset_values_overridable": false
+    },
+    {
+      "id": "modulated_delay_flanger",
+      "fixed_parameters_match": true,
+      "channels": "preserves input channels",
+      "preset_values_overridable": false
+    },
+    {
+      "id": "stereo_chorus_subtle",
+      "fixed_parameters_match": true,
+      "channels": "accepts Mono or Stereo; always outputs Stereo",
+      "preset_values_overridable": false
+    },
+    {
+      "id": "stereo_chorus_deep",
+      "fixed_parameters_match": true,
+      "channels": "accepts Mono or Stereo; always outputs Stereo",
+      "preset_values_overridable": false
+    },
+    {
+      "id": "tremolo_classic",
+      "fixed_parameters_match": true,
+      "channels": "preserves input channels",
+      "preset_values_overridable": false
+    },
+    {
+      "id": "auto_pan_slow",
+      "fixed_parameters_match": true,
+      "channels": "accepts Mono or Stereo; always outputs Stereo",
+      "preset_values_overridable": false
+    }
+  ],
+  "preset_previews": [
+    {
+      "id": "modulated_delay_chorus",
+      "channels": 1,
+      "frames": 36000,
+      "sample_rate": 48000,
+      "wav_bytes": 108044,
+      "peak": 0.5999674797058105,
+      "rms": 0.17350160564061543,
+      "channel_rms": [
+        0.17350160564061543
+      ],
+      "pcm24_full_scale_count": 0,
+      "stereo_correlation": null,
+      "side_mid_db": null,
+      "mono_fold_down_rms": null,
+      "explicit_pad_start_frame": null,
+      "explicit_pad_first_half_rms": null,
+      "explicit_pad_last_half_rms": null,
+      "explicit_pad_last_vs_first_db": null,
+      "sha256": "8fffb90383171186f9cac90a76ebbe5280e60b83b9cb27c8dea520104f8421a4",
+      "internal_q4_28_peak_magnitude": 0.5999675356,
+      "q4_28_endpoint_count": 0,
+      "pcm_out_of_range_count": 0
+    },
+    {
+      "id": "modulated_delay_vibrato",
+      "channels": 1,
+      "frames": 36000,
+      "sample_rate": 48000,
+      "wav_bytes": 108044,
+      "peak": 0.5999981164932251,
+      "rms": 0.24488214782838524,
+      "channel_rms": [
+        0.24488214782838524
+      ],
+      "pcm24_full_scale_count": 0,
+      "stereo_correlation": null,
+      "side_mid_db": null,
+      "mono_fold_down_rms": null,
+      "explicit_pad_start_frame": null,
+      "explicit_pad_first_half_rms": null,
+      "explicit_pad_last_half_rms": null,
+      "explicit_pad_last_vs_first_db": null,
+      "sha256": "437fca1ccb635d13a55d6dc16a00a4ea8ba15743c69e9a912700a399306b6530",
+      "internal_q4_28_peak_magnitude": 0.5999981165,
+      "q4_28_endpoint_count": 0,
+      "pcm_out_of_range_count": 0
+    },
+    {
+      "id": "modulated_delay_flanger",
+      "channels": 1,
+      "frames": 36000,
+      "sample_rate": 48000,
+      "wav_bytes": 108044,
+      "peak": 0.31505417823791504,
+      "rms": 0.060047495580851346,
+      "channel_rms": [
+        0.060047495580851346
+      ],
+      "pcm24_full_scale_count": 0,
+      "stereo_correlation": null,
+      "side_mid_db": null,
+      "mono_fold_down_rms": null,
+      "explicit_pad_start_frame": null,
+      "explicit_pad_first_half_rms": null,
+      "explicit_pad_last_half_rms": null,
+      "explicit_pad_last_vs_first_db": null,
+      "sha256": "b6b1159bb78ad3e63153be920e800cca8cf5b345e3c0a35d9a057a33f147c902",
+      "internal_q4_28_peak_magnitude": 0.3150541857,
+      "q4_28_endpoint_count": 0,
+      "pcm_out_of_range_count": 0
+    },
+    {
+      "id": "stereo_chorus_subtle",
+      "channels": 2,
+      "frames": 36000,
+      "sample_rate": 48000,
+      "wav_bytes": 216044,
+      "peak": 0.5999674797058105,
+      "rms": 0.1642226337882201,
+      "channel_rms": [
+        0.17350160564061543,
+        0.1543869804640536
+      ],
+      "pcm24_full_scale_count": 0,
+      "stereo_correlation": 0.7589746429159442,
+      "side_mid_db": -8.527593356020677,
+      "mono_fold_down_rms": 0.15378436766304365,
+      "explicit_pad_start_frame": null,
+      "explicit_pad_first_half_rms": null,
+      "explicit_pad_last_half_rms": null,
+      "explicit_pad_last_vs_first_db": null,
+      "sha256": "56d28e2759c08b66116bf7f48b75748e868ba89f5328bec5f6e6bcd9030a5420",
+      "internal_q4_28_peak_magnitude": 0.5999675356,
+      "q4_28_endpoint_count": 0,
+      "pcm_out_of_range_count": 0
+    },
+    {
+      "id": "stereo_chorus_deep",
+      "channels": 2,
+      "frames": 36000,
+      "sample_rate": 48000,
+      "wav_bytes": 216044,
+      "peak": 0.5997767448425293,
+      "rms": 0.15177325604251576,
+      "channel_rms": [
+        0.15231980684290053,
+        0.15122472993143535
+      ],
+      "pcm24_full_scale_count": 0,
+      "stereo_correlation": 0.40972069249001014,
+      "side_mid_db": -3.780643828604893,
+      "mono_fold_down_rms": 0.12742221431633263,
+      "explicit_pad_start_frame": null,
+      "explicit_pad_first_half_rms": null,
+      "explicit_pad_last_half_rms": null,
+      "explicit_pad_last_vs_first_db": null,
+      "sha256": "eae40acc56739145c65570a4b80417244f4d63c9a078a945feb125077ea96360",
+      "internal_q4_28_peak_magnitude": 0.599776756,
+      "q4_28_endpoint_count": 0,
+      "pcm_out_of_range_count": 0
+    },
+    {
+      "id": "tremolo_classic",
+      "channels": 1,
+      "frames": 12000,
+      "sample_rate": 48000,
+      "wav_bytes": 36044,
+      "peak": 0.5999109745025635,
+      "rms": 0.3269174218791402,
+      "channel_rms": [
+        0.3269174218791402
+      ],
+      "pcm24_full_scale_count": 0,
+      "stereo_correlation": null,
+      "side_mid_db": null,
+      "mono_fold_down_rms": null,
+      "explicit_pad_start_frame": null,
+      "explicit_pad_first_half_rms": null,
+      "explicit_pad_last_half_rms": null,
+      "explicit_pad_last_vs_first_db": null,
+      "sha256": "902e5d525ae070c5b3c3b45f92824da84529a60f7bc5326f536c2fd09d4d529e",
+      "internal_q4_28_peak_magnitude": 0.5999109931,
+      "q4_28_endpoint_count": 0,
+      "pcm_out_of_range_count": 0
+    },
+    {
+      "id": "auto_pan_slow",
+      "channels": 2,
+      "frames": 12000,
+      "sample_rate": 48000,
+      "wav_bytes": 72044,
+      "peak": 0.5306352376937866,
+      "rms": 0.30000000058093007,
+      "channel_rms": [
+        0.25129568039809214,
+        0.341833997300409
+      ],
+      "pcm24_full_scale_count": 0,
+      "stereo_correlation": 0.9833329180883537,
+      "side_mid_db": -14.989640864836943,
+      "mono_fold_down_rms": 0.2953553887709652,
+      "explicit_pad_start_frame": null,
+      "explicit_pad_first_half_rms": null,
+      "explicit_pad_last_half_rms": null,
+      "explicit_pad_last_vs_first_db": null,
+      "sha256": "63b540a6c48127001c0e1d13ca430b850962885cbd857d7ce3c5a7a3643a9cdc",
+      "internal_q4_28_peak_magnitude": 0.5306352749,
+      "q4_28_endpoint_count": 0,
+      "pcm_out_of_range_count": 0
+    }
+  ],
+  "explicit_operation_matches": [
+    {
+      "id": "modulated_delay_chorus",
+      "preset_sha256": "8fffb90383171186f9cac90a76ebbe5280e60b83b9cb27c8dea520104f8421a4",
+      "explicit_sha256": "8fffb90383171186f9cac90a76ebbe5280e60b83b9cb27c8dea520104f8421a4",
+      "matches": true
+    },
+    {
+      "id": "modulated_delay_vibrato",
+      "preset_sha256": "437fca1ccb635d13a55d6dc16a00a4ea8ba15743c69e9a912700a399306b6530",
+      "explicit_sha256": "437fca1ccb635d13a55d6dc16a00a4ea8ba15743c69e9a912700a399306b6530",
+      "matches": true
+    },
+    {
+      "id": "modulated_delay_flanger",
+      "preset_sha256": "b6b1159bb78ad3e63153be920e800cca8cf5b345e3c0a35d9a057a33f147c902",
+      "explicit_sha256": "b6b1159bb78ad3e63153be920e800cca8cf5b345e3c0a35d9a057a33f147c902",
+      "matches": true
+    },
+    {
+      "id": "stereo_chorus_subtle",
+      "preset_sha256": "56d28e2759c08b66116bf7f48b75748e868ba89f5328bec5f6e6bcd9030a5420",
+      "explicit_sha256": "56d28e2759c08b66116bf7f48b75748e868ba89f5328bec5f6e6bcd9030a5420",
+      "matches": true
+    },
+    {
+      "id": "stereo_chorus_deep",
+      "preset_sha256": "eae40acc56739145c65570a4b80417244f4d63c9a078a945feb125077ea96360",
+      "explicit_sha256": "eae40acc56739145c65570a4b80417244f4d63c9a078a945feb125077ea96360",
+      "matches": true
+    },
+    {
+      "id": "tremolo_classic",
+      "preset_sha256": "902e5d525ae070c5b3c3b45f92824da84529a60f7bc5326f536c2fd09d4d529e",
+      "explicit_sha256": "902e5d525ae070c5b3c3b45f92824da84529a60f7bc5326f536c2fd09d4d529e",
+      "matches": true
+    },
+    {
+      "id": "auto_pan_slow",
+      "preset_sha256": "63b540a6c48127001c0e1d13ca430b850962885cbd857d7ce3c5a7a3643a9cdc",
+      "explicit_sha256": "63b540a6c48127001c0e1d13ca430b850962885cbd857d7ce3c5a7a3643a9cdc",
+      "matches": true
+    }
+  ],
+  "recipes": [
+    {
+      "id": "clean_chorus_guitar",
+      "validation": "pass",
+      "render": {
+        "channels": 2,
+        "frames": 261333,
+        "sample_rate": 48000,
+        "wav_bytes": 1568042,
+        "peak": 0.3552219867706299,
+        "rms": 0.026931886148038525,
+        "channel_rms": [
+          0.026684977172708544,
+          0.02717655195704272
+        ],
+        "pcm24_full_scale_count": 0,
+        "stereo_correlation": 0.8457580667607347,
+        "side_mid_db": -10.775426630971555,
+        "mono_fold_down_rms": 0.025871558088316312,
+        "explicit_pad_start_frame": 213333,
+        "explicit_pad_first_half_rms": 0.00018938350058586996,
+        "explicit_pad_last_half_rms": 1.0664436714353211e-06,
+        "explicit_pad_last_vs_first_db": -44.9880843695643,
+        "sha256": "8b2f4933aed1bb8d78dd0e1d08d8618687bfa1a8b6763eca2c175edb35478eed",
+        "internal_q4_28_peak_magnitude": 0.3552219272,
+        "q4_28_endpoint_count": 0,
+        "pcm_out_of_range_count": 0
+      },
+      "repeat_sha256": "8b2f4933aed1bb8d78dd0e1d08d8618687bfa1a8b6763eca2c175edb35478eed",
+      "repeat_matches": true,
+      "compressor_input_output": {
+        "input_peak": 0.6268104315,
+        "input_rms": 0.0563591973,
+        "input_peak_dbfs": -4.0572756909,
+        "input_rms_dbfs": -24.9807040256,
+        "output_peak": 0.6507169008,
+        "output_rms": 0.0508646588,
+        "output_peak_dbfs": -3.732158267,
+        "output_rms_dbfs": -25.8716772864,
+        "threshold_dbfs": -23.0,
+        "makeup_db": 0.5
+      },
+      "exact_range_pcm_matches_full_crop": true,
+      "stem_dimensions_match": true
+    },
+    {
+      "id": "floating_electric_piano",
+      "validation": "pass",
+      "render": {
+        "channels": 2,
+        "frames": 278400,
+        "sample_rate": 48000,
+        "wav_bytes": 1670444,
+        "peak": 0.18137454986572266,
+        "rms": 0.033151221862796364,
+        "channel_rms": [
+          0.03184413864858505,
+          0.034408688666125994
+        ],
+        "pcm24_full_scale_count": 0,
+        "stereo_correlation": 0.8058584562820855,
+        "side_mid_db": -9.626241048406728,
+        "mono_fold_down_rms": 0.03148011089080467,
+        "explicit_pad_start_frame": 230400,
+        "explicit_pad_first_half_rms": 0.00030159230767971287,
+        "explicit_pad_last_half_rms": 2.0839864302718154e-06,
+        "explicit_pad_last_vs_first_db": -43.21050747197407,
+        "sha256": "86f7a7522aeda01423c509f0f945247146ed716e4e5f9c65a2d97a32c1eb34f5",
+        "internal_q4_28_peak_magnitude": 0.1813745871,
+        "q4_28_endpoint_count": 0,
+        "pcm_out_of_range_count": 0
+      },
+      "repeat_sha256": "86f7a7522aeda01423c509f0f945247146ed716e4e5f9c65a2d97a32c1eb34f5",
+      "repeat_matches": true,
+      "compressor_input_output": {
+        "input_peak": 0.2641158104,
+        "input_rms": 0.0809402885,
+        "input_peak_dbfs": -11.5641120091,
+        "input_rms_dbfs": -21.8367050386,
+        "output_peak": 0.2725411654,
+        "output_rms": 0.0657633882,
+        "output_peak_dbfs": -11.2913578285,
+        "output_rms_dbfs": -23.6403163915,
+        "threshold_dbfs": -25.0,
+        "makeup_db": 0.5
+      },
+      "exact_range_pcm_matches_full_crop": true,
+      "stem_dimensions_match": true
+    },
+    {
+      "id": "vintage_electric_piano",
+      "validation": "pass",
+      "render": {
+        "channels": 2,
+        "frames": 288000,
+        "sample_rate": 48000,
+        "wav_bytes": 1728044,
+        "peak": 0.13942992687225342,
+        "rms": 0.02689632696516474,
+        "channel_rms": [
+          0.027253959609884026,
+          0.026533874462974796
+        ],
+        "pcm24_full_scale_count": 0,
+        "stereo_correlation": 0.5513885090716665,
+        "side_mid_db": -5.3860376638247685,
+        "mono_fold_down_rms": 0.0236870306092425,
+        "explicit_pad_start_frame": 240000,
+        "explicit_pad_first_half_rms": 0.0013693828199561955,
+        "explicit_pad_last_half_rms": 0.0001226786130974585,
+        "explicit_pad_last_vs_first_db": -20.95512034830889,
+        "sha256": "963de848bcf169daff815ae9465737d368909718d83f7a2cd191264a401aaeb5",
+        "internal_q4_28_peak_magnitude": 0.1394298933,
+        "q4_28_endpoint_count": 0,
+        "pcm_out_of_range_count": 0
+      },
+      "repeat_sha256": "963de848bcf169daff815ae9465737d368909718d83f7a2cd191264a401aaeb5",
+      "repeat_matches": true,
+      "compressor_input_output": {
+        "input_peak": 0.322983861,
+        "input_rms": 0.1231630584,
+        "input_peak_dbfs": -9.8163835637,
+        "input_rms_dbfs": -18.1903907041,
+        "output_peak": 0.300796032,
+        "output_rms": 0.0780784405,
+        "output_peak_dbfs": -10.4345579436,
+        "output_rms_dbfs": -22.1493773893,
+        "threshold_dbfs": -26.0,
+        "makeup_db": 0.5
+      },
+      "exact_range_pcm_matches_full_crop": true,
+      "stem_dimensions_match": true
+    }
+  ],
+  "persistent_cache": {
+    "cold_wav_sha256": "8b2f4933aed1bb8d78dd0e1d08d8618687bfa1a8b6763eca2c175edb35478eed",
+    "warm_wav_sha256": "8b2f4933aed1bb8d78dd0e1d08d8618687bfa1a8b6763eca2c175edb35478eed",
+    "changed_cached_sha256": "ecc2a9158cc98798659cee4d0490ea01ea5c68927dd531f47f0bebe8d180e958",
+    "changed_uncached_sha256": "ecc2a9158cc98798659cee4d0490ea01ea5c68927dd531f47f0bebe8d180e958",
+    "changed_output_matches": true,
+    "cold_cache_stats": null,
+    "warm_cache_stats": null,
+    "changed_cache_stats": null,
+    "cold_cache_stderr": "persistent_sequence_cache hits=0 misses=1 skips=0 bytes_read=0 bytes_written=853432 reasons={\"not_found\": 1} evicted_entries=0 evicted_bytes=0 max_bytes=1073741824\n",
+    "warm_cache_stderr": "persistent_sequence_cache hits=1 misses=0 skips=0 bytes_read=853432 bytes_written=0 reasons={} evicted_entries=0 evicted_bytes=0 max_bytes=1073741824\n",
+    "changed_cache_stderr": "persistent_sequence_cache hits=1 misses=0 skips=0 bytes_read=853432 bytes_written=0 reasons={} evicted_entries=0 evicted_bytes=0 max_bytes=1073741824\n"
+  }
+}
