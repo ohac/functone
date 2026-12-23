@@ -62,6 +62,17 @@ fn shape(kind: WaveshaperKind, x: f64) -> f64 {
     }
 }
 
+/// Validates a Waveshaper configuration without allocating or rendering audio.
+pub fn validate_waveshaper_spec(spec: WaveshaperSpec) -> Result<(), WaveshaperError> {
+    if !spec.drive.is_finite() || spec.drive < 0.0 {
+        return Err(WaveshaperError::InvalidDrive);
+    }
+    if !spec.mix.is_finite() || !(0.0..=1.0).contains(&spec.mix) {
+        return Err(WaveshaperError::InvalidMix);
+    }
+    Ok(())
+}
+
 /// Applies a waveshaper curve to every channel independently.
 ///
 /// Output channel count and frame count match `input`. Floating-point curve
@@ -72,12 +83,7 @@ pub fn waveshaper(
     input: &AudioBuffer,
     spec: WaveshaperSpec,
 ) -> Result<AudioBuffer, WaveshaperError> {
-    if !spec.drive.is_finite() || spec.drive < 0.0 {
-        return Err(WaveshaperError::InvalidDrive);
-    }
-    if !spec.mix.is_finite() || !(0.0..=1.0).contains(&spec.mix) {
-        return Err(WaveshaperError::InvalidMix);
-    }
+    validate_waveshaper_spec(spec)?;
 
     let channel_count = input.channel_count();
     let frames = input.frame_count();

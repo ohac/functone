@@ -352,6 +352,23 @@ count, start, and extent, and do not add an automatic tail. As time-varying
 filters they can produce peaks above the input; inspect headroom after
 rendering. See the [Wah comparison Project](../examples/early_cli/wah_comparison_project.json).
 
+## MP12b Drive Effects
+
+Use `waveshaper` for a light, inexpensive nonlinear curve (`tanh`, `cubic`, or
+`hard_clip`). It is not oversampled, so generated harmonics can alias. Use
+`distortion` when the existing windowed-sinc oversampling and tone filter are
+wanted; choose factor 1, 2, 4, or 8 based on signal and measurement rather than
+assuming the largest factor is always better. Both preserve channel count and
+extent, classify as Pure, and do not apply automatic gain compensation. Check
+the signal level entering the effect and rendered peak/RMS; add an explicit
+`gain` operation when needed. Distortion preflight and DSP share a 128 MiB
+auxiliary-buffer ceiling, including both oversampled buffers and filter
+kernels. The cap applies to the explicit operation and existing Distortion
+Effect Presets, independently of Resource Profile PCM budgets. See
+`functone operations info waveshaper --json`,
+`functone operations info distortion --json`, and the
+[drive comparison Project](../examples/early_cli/drive_effects_project.json).
+
 ## 7. Resource profiles and safe recovery
 
 `standard` is the default; `large` admits larger bounded workloads. Native

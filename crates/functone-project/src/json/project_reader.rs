@@ -3463,6 +3463,11 @@ fn validate_voice_node_parameters(
                 "lfo_wah",
                 "min_frequency_hz" | "max_frequency_hz" | "q" | "mix" | "rate_hz" | "phase_cycles",
             ) => Some(ParameterType::F64),
+            ("waveshaper", "drive" | "mix") => Some(ParameterType::F64),
+            ("waveshaper", "kind") => Some(ParameterType::String),
+            ("distortion", "drive" | "tone" | "mix") => Some(ParameterType::F64),
+            ("distortion", "oversample_factor") => Some(ParameterType::U32),
+            ("distortion", "kind") => Some(ParameterType::String),
             ("auto_wah", "sweep_direction") => Some(ParameterType::String),
             ("control_source", "definition") => Some(ParameterType::Builtin(
                 crate::model::BuiltinType::ControlDefinition,
@@ -3780,6 +3785,8 @@ fn read_early_node(
             | "wah"
             | "auto_wah"
             | "lfo_wah"
+            | "waveshaper"
+            | "distortion"
             | "control_source"
             | "reverb"
             | "fdn_reverb"
@@ -3966,6 +3973,16 @@ fn read_early_node(
                 "rate_hz",
                 "phase_cycles",
             ] {
+                require_parameter(&node, name, path)?;
+            }
+        }
+        "waveshaper" => {
+            for name in ["kind", "drive", "mix"] {
+                require_parameter(&node, name, path)?;
+            }
+        }
+        "distortion" => {
+            for name in ["kind", "drive", "tone", "mix", "oversample_factor"] {
                 require_parameter(&node, name, path)?;
             }
         }
@@ -4187,6 +4204,11 @@ fn read_early_parameter(
         "lfo_wah" => matches!(
             parameter,
             "min_frequency_hz" | "max_frequency_hz" | "q" | "mix" | "rate_hz" | "phase_cycles"
+        ),
+        "waveshaper" => matches!(parameter, "kind" | "drive" | "mix"),
+        "distortion" => matches!(
+            parameter,
+            "kind" | "drive" | "tone" | "mix" | "oversample_factor"
         ),
         "control_source" => parameter == "definition",
         "reverb" => matches!(parameter, "room_size" | "damping" | "mix"),
@@ -4418,6 +4440,9 @@ fn read_early_parameter(
         ("gm_percussion", "note_number") => {
             TypedLiteral::U32(u32_number(document, value_id, &format!("{path}.value"))?)
         }
+        ("distortion", "oversample_factor") => {
+            TypedLiteral::U32(u32_number(document, value_id, &format!("{path}.value"))?)
+        }
         ("compressor", "attack" | "release" | "lookahead")
         | ("limiter", "release" | "lookahead") => {
             let text = string(document, value_id, &format!("{path}.value"))?;
@@ -4436,7 +4461,10 @@ fn read_early_parameter(
         ("compressor", "external_sidechain") => {
             TypedLiteral::Bool(boolean(document, value_id, &format!("{path}.value"))?)
         }
-        ("biquad", "kind") | ("oscillator", "waveform") | ("auto_wah", "sweep_direction") => {
+        ("biquad", "kind")
+        | ("oscillator", "waveform")
+        | ("auto_wah", "sweep_direction")
+        | ("waveshaper" | "distortion", "kind") => {
             TypedLiteral::Enum(string(document, value_id, &format!("{path}.value"))?.to_owned())
         }
         ("compressor", "knee") => TypedLiteral::Builtin(BuiltinValue::CompressorKnee(

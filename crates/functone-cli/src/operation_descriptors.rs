@@ -1521,10 +1521,10 @@ pub(crate) const DESCRIPTORS: &[OperationDescriptor] = &[
         ],
         "same as input",
         "Pure",
-        "Per-frame RBJ constant-skirt band-pass with 2 ms position smoothing.",
+        "Per-frame RBJ constant-peak band-pass with unity center response and 2 ms position smoothing.",
         &[
             "Position 0 is heel and 1 is toe; control is evaluated in absolute frame coordinates.",
-            "The center frequency follows exponential interpolation. Q is not an added gain control; the band-pass is unity at its center frequency."
+            "Uses alpha = sin(w0)/(2Q), giving unity center peak; Q narrows the response rather than raising the center peak."
         ],
         r#"{"kind":"primitive","op":"wah","parameters":{"min_frequency_hz":{"kind":"literal","value":350.0},"max_frequency_hz":{"kind":"literal","value":2000.0},"q":{"kind":"literal","value":4.0},"mix":{"kind":"literal","value":0.85}},"inputs":{"audio":{"kind":"node_output","node":"mono_source","port":"audio"},"position":{"kind":"constant","value":{"kind":"literal","value":0.5}}}}"#
     ),
@@ -1925,6 +1925,100 @@ pub(crate) const DESCRIPTORS: &[OperationDescriptor] = &[
         r#"{"kind":"primitive","op":"stereo_fdn_reverb","parameters":{"decay_seconds":{"kind":"literal","value":1.8},"damping":{"kind":"literal","value":0.45},"size":{"kind":"literal","value":0.7},"mix":{"kind":"literal","value":0.32},"width":{"kind":"literal","value":0.8},"predelay_seconds":{"kind":"literal","value":0.018},"early_reflections_mix":{"kind":"literal","value":0.3}},"inputs":{"audio":{"kind":"node_output","node":"mono_source","port":"audio"}}}"#
     ),
     op!(
+        "waveshaper",
+        "Waveshaper",
+        "Apply an un-oversampled nonlinear waveshaper",
+        "processing",
+        GRAPH_VOICE,
+        &[
+            p!("kind", enum["tanh", "cubic", "hard_clip"], true, DefaultSpec::None, "shape", "one supported shape", VOICE_ARGUMENT),
+            p!(
+                "drive",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "linear gain",
+                "finite and nonnegative",
+                VOICE_NUMERIC
+            ),
+            p!(
+                "mix",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "linear",
+                "Finite in [0, 1]",
+                VOICE_NUMERIC
+            ),
+        ],
+        SINGLE_AUDIO_INPUT,
+        "same as input",
+        "Pure",
+        "Tanh, cubic, or hard-clip waveshaping without oversampling or automatic gain compensation.",
+        &[
+            "Preserves input channels and extent; mix zero is an exact dry copy.",
+            "Nonlinear harmonics can alias because this lightweight operation does not oversample.",
+            "Use a following `gain` operation if the level needs adjustment."
+        ],
+        r#"{"kind":"primitive","op":"waveshaper","parameters":{"kind":{"kind":"literal","value":"tanh"},"drive":{"kind":"literal","value":2.0},"mix":{"kind":"literal","value":0.6}},"inputs":{"audio":{"kind":"node_output","node":"mono_source","port":"audio"}}}"#
+    ),
+    op!(
+        "distortion",
+        "Oversampled Distortion",
+        "Apply oversampled nonlinear distortion with tone filtering",
+        "processing",
+        GRAPH_VOICE,
+        &[
+            p!("kind", enum["tanh", "cubic", "hard_clip"], true, DefaultSpec::None, "shape", "one supported shape", VOICE_ARGUMENT),
+            p!(
+                "drive",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "linear gain",
+                "finite and nonnegative",
+                VOICE_NUMERIC
+            ),
+            p!(
+                "tone",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "normalized",
+                "Finite in [0, 1]",
+                VOICE_NUMERIC
+            ),
+            p!(
+                "mix",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "linear",
+                "Finite in [0, 1]",
+                VOICE_NUMERIC
+            ),
+            p!(
+                "oversample_factor",
+                "u32",
+                true,
+                DefaultSpec::None,
+                "x",
+                "one of 1, 2, 4, or 8; auxiliary plan is capped at 128 MiB",
+                VOICE_ARGUMENT
+            ),
+        ],
+        SINGLE_AUDIO_INPUT,
+        "same as input",
+        "Pure",
+        "Deterministic oversampled waveshaping and tone filtering without automatic gain compensation.",
+        &[
+            "Preserves input channels and extent; mix zero is an exact dry copy.",
+            "Oversampled processing uses a shared preflight plan and has a 128 MiB auxiliary-buffer ceiling.",
+            "Use a following `gain` operation if the level needs adjustment."
+        ],
+        r#"{"kind":"primitive","op":"distortion","parameters":{"kind":{"kind":"literal","value":"tanh"},"drive":{"kind":"literal","value":4.0},"tone":{"kind":"literal","value":0.65},"mix":{"kind":"literal","value":0.7},"oversample_factor":{"kind":"literal","value":4}},"inputs":{"audio":{"kind":"node_output","node":"mono_source","port":"audio"}}}"#
+    ),
+    op!(
         "audio_pad",
         "Audio Pad",
         "Append exact digital-zero frames",
@@ -2117,7 +2211,7 @@ mod tests {
         ids.sort_unstable();
         ids.dedup();
         assert_eq!(ids.len(), DESCRIPTORS.len());
-        assert_eq!(DESCRIPTORS.len(), 28);
+        assert_eq!(DESCRIPTORS.len(), 30);
 
         for descriptor in DESCRIPTORS {
             assert!(

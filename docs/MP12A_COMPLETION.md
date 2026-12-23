@@ -18,9 +18,13 @@ and output channel storage use fallible reservations.
 
 ## Filter and control contracts
 
-The shared filter is the existing RBJ constant-skirt Band-pass form. Its
-response is unity at the center frequency; increasing Q narrows the response
-and is not treated as a simple gain increase. Position maps exponentially:
+The shared filter uses the existing RBJ constant-peak Band-pass coefficients
+`(alpha, 0, -alpha) / (1 + alpha, -2 cos(w0), 1 - alpha)`, where
+`alpha = sin(w0) / (2Q)`. Their response is unity at the center frequency;
+increasing Q narrows the response without raising the center peak. The prior
+constant-skirt label was inaccurate for these coefficients (the corresponding
+constant-skirt numerator is proportional to `sin(w0) / 2`). Position maps
+exponentially:
 
 `f = min_frequency_hz * (max_frequency_hz / min_frequency_hz)^position`
 

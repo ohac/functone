@@ -37,6 +37,27 @@ const SINC_CUTOFF_RATIO: f64 = 0.46;
 const TONE_MIN_HZ: f64 = 1_000.0;
 /// Maximum tone low-pass cutoff frequency in Hz (`tone = 1.0`).
 const TONE_MAX_HZ: f64 = 18_000.0;
+/// Combined payload ceiling for the shaped and tone-filtered oversampled
+/// buffers. At 128 MiB this keeps one Drive node's auxiliary PCM allocation
+/// bounded independently of the Project's ordinary channel-frame budget.
+pub const MAX_DISTORTION_AUXILIARY_BYTES: u64 = 128 * 1024 * 1024;
+const DISTORTION_OVERSAMPLED_BUFFER_COUNT: u64 = 2;
+
+/// Checked dimensions for the two simultaneously live oversampled PCM buffers
+/// and the small windowed-sinc kernels used by [`distortion`]. These auxiliary
+/// bytes are distinct from ordinary graph PCM channel-frame accounting.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct DistortionBufferPlan {
+    pub oversampled_sample_rate: SampleRate,
+    pub oversampled_frames_per_channel: usize,
+    pub oversampled_samples_per_buffer: u64,
+    pub oversampled_buffer_count: u64,
+    pub oversampled_pcm_bytes: u64,
+    pub kernel_f64_values: u64,
+    pub kernel_metadata_bytes: u64,
+    pub kernel_bytes: u64,
+    pub auxiliary_bytes: u64,
+}
 
 /// Parameters for a multichannel oversampled distortion effect.
 ///
@@ -93,6 +114,120 @@ fn shape(kind: WaveshaperKind, x: f64) -> f64 {
             }
         }
     }
+}
+
+/// Validates a distortion configuration and reports the checked auxiliary
+/// allocation dimensions used by the current renderer.
+pub fn distortion_buffer_plan(
+    spec: DistortionSpec,
+    input_frames: usize,
+    input_channels: usize,
+) -> Result<DistortionBufferPlan, DistortionError> {
+    if !spec.drive.is_finite() || spec.drive < 0.0 {
+        return Err(DistortionError::InvalidDrive);
+    }
+    if !spec.tone.is_finite() || !(0.0..=1.0).contains(&spec.tone) {
+        return Err(DistortionError::InvalidTone);
+    }
+    if !spec.mix.is_finite() || !(0.0..=1.0).contains(&spec.mix) {
+        return Err(DistortionError::InvalidMix);
+    }
+    if !matches!(spec.oversample_factor, 1 | 2 | 4 | 8) {
+        return Err(DistortionError::InvalidOversampleFactor);
+    }
+
+    let factor_u32 =
+        u32::try_from(spec.oversample_factor).map_err(|_| DistortionError::Allocation)?;
+    let oversampled_rate = spec
+        .sample_rate
+        .get()
+        .checked_mul(factor_u32)
+        .ok_or(DistortionError::Allocation)?;
+    let oversampled_sample_rate =
+        SampleRate::new(oversampled_rate).ok_or(DistortionError::Allocation)?;
+    let oversampled_frames_per_channel = input_frames
+        .checked_mul(spec.oversample_factor)
+        .ok_or(DistortionError::Allocation)?;
+    let max_isize = isize::MAX as usize;
+    if input_frames > max_isize || oversampled_frames_per_channel > max_isize {
+        return Err(DistortionError::Allocation);
+    }
+
+    let (oversampled_buffer_count, oversampled_samples_per_buffer, oversampled_pcm_bytes) =
+        if input_frames == 0 || input_channels == 0 {
+            (0, 0, 0)
+        } else {
+            let samples = input_channels
+                .checked_mul(oversampled_frames_per_channel)
+                .ok_or(DistortionError::Allocation)?;
+            let samples_u64 = u64::try_from(samples).map_err(|_| DistortionError::Allocation)?;
+            let all_samples = samples_u64
+                .checked_mul(DISTORTION_OVERSAMPLED_BUFFER_COUNT)
+                .ok_or(DistortionError::Allocation)?;
+            let pcm_bytes = all_samples
+                .checked_mul(
+                    u64::try_from(core::mem::size_of::<Sample>())
+                        .map_err(|_| DistortionError::Allocation)?,
+                )
+                .ok_or(DistortionError::Allocation)?;
+            if pcm_bytes > isize::MAX as u64 {
+                return Err(DistortionError::Allocation);
+            }
+            (DISTORTION_OVERSAMPLED_BUFFER_COUNT, samples_u64, pcm_bytes)
+        };
+
+    let kernel_f64_values =
+        if spec.oversample_factor == 1 || input_frames == 0 || input_channels == 0 {
+            0
+        } else {
+            let factor =
+                u64::try_from(spec.oversample_factor).map_err(|_| DistortionError::Allocation)?;
+            let decimation = 48_u64
+                .checked_mul(factor)
+                .and_then(|value| value.checked_add(1))
+                .ok_or(DistortionError::Allocation)?;
+            let polyphase = factor.checked_mul(49).ok_or(DistortionError::Allocation)?;
+            decimation
+                .checked_add(polyphase)
+                .ok_or(DistortionError::Allocation)?
+        };
+    let kernel_bytes = kernel_f64_values
+        .checked_mul(
+            u64::try_from(core::mem::size_of::<f64>()).map_err(|_| DistortionError::Allocation)?,
+        )
+        .ok_or(DistortionError::Allocation)?;
+    let kernel_metadata_bytes = if kernel_f64_values == 0 {
+        0
+    } else {
+        u64::try_from(spec.oversample_factor)
+            .map_err(|_| DistortionError::Allocation)?
+            .checked_mul(
+                u64::try_from(core::mem::size_of::<Vec<f64>>())
+                    .map_err(|_| DistortionError::Allocation)?,
+            )
+            .ok_or(DistortionError::Allocation)?
+    };
+    let kernel_bytes = kernel_bytes
+        .checked_add(kernel_metadata_bytes)
+        .ok_or(DistortionError::Allocation)?;
+    let auxiliary_bytes = oversampled_pcm_bytes
+        .checked_add(kernel_bytes)
+        .ok_or(DistortionError::Allocation)?;
+    if auxiliary_bytes > MAX_DISTORTION_AUXILIARY_BYTES {
+        return Err(DistortionError::Allocation);
+    }
+
+    Ok(DistortionBufferPlan {
+        oversampled_sample_rate,
+        oversampled_frames_per_channel,
+        oversampled_samples_per_buffer,
+        oversampled_buffer_count,
+        oversampled_pcm_bytes,
+        kernel_f64_values,
+        kernel_metadata_bytes,
+        kernel_bytes,
+        auxiliary_bytes,
+    })
 }
 
 fn sinc(x: f64) -> f64 {
@@ -191,26 +326,9 @@ pub fn distortion(
     input: &AudioBuffer,
     spec: DistortionSpec,
 ) -> Result<AudioBuffer, DistortionError> {
-    if !spec.drive.is_finite() || spec.drive < 0.0 {
-        return Err(DistortionError::InvalidDrive);
-    }
-    if !spec.tone.is_finite() || !(0.0..=1.0).contains(&spec.tone) {
-        return Err(DistortionError::InvalidTone);
-    }
-    if !spec.mix.is_finite() || !(0.0..=1.0).contains(&spec.mix) {
-        return Err(DistortionError::InvalidMix);
-    }
-    if !matches!(spec.oversample_factor, 1 | 2 | 4 | 8) {
-        return Err(DistortionError::InvalidOversampleFactor);
-    }
-
+    let plan = distortion_buffer_plan(spec, input.frame_count(), input.channel_count())?;
     let factor = spec.oversample_factor;
-    let os_rate_u32 = spec
-        .sample_rate
-        .get()
-        .checked_mul(factor as u32)
-        .ok_or(DistortionError::Allocation)?;
-    let os_sample_rate = SampleRate::new(os_rate_u32).ok_or(DistortionError::Allocation)?;
+    let os_sample_rate = plan.oversampled_sample_rate;
 
     let channel_count = input.channel_count();
     let frames = input.frame_count();
@@ -218,9 +336,7 @@ pub fn distortion(
         return AudioBuffer::silence(channel_count, 0).map_err(|_| DistortionError::Allocation);
     }
 
-    let os_frames = frames
-        .checked_mul(factor)
-        .ok_or(DistortionError::Allocation)?;
+    let os_frames = plan.oversampled_frames_per_channel;
 
     let (decim_kernel, polyphase) = if factor > 1 {
         build_sinc_kernels(factor)?
@@ -394,6 +510,116 @@ mod tests {
             oversample_factor: 4,
             sample_rate: sample_rate(),
         }
+    }
+
+    #[test]
+    fn buffer_plan_matches_all_live_oversampled_buffers_and_kernels() {
+        for factor in [1, 2, 4, 8] {
+            let plan = distortion_buffer_plan(
+                DistortionSpec {
+                    oversample_factor: factor,
+                    ..base_spec()
+                },
+                1_000,
+                2,
+            )
+            .unwrap();
+            assert_eq!(plan.oversampled_frames_per_channel, 1_000 * factor);
+            assert_eq!(plan.oversampled_buffer_count, 2);
+            assert_eq!(
+                plan.oversampled_pcm_bytes,
+                1_000_u64 * factor as u64 * 2 * 2 * core::mem::size_of::<Sample>() as u64
+            );
+            if factor == 1 {
+                assert_eq!(plan.kernel_f64_values, 0);
+            } else {
+                assert_eq!(
+                    plan.kernel_f64_values,
+                    48 * factor as u64 + 1 + factor as u64 * 49
+                );
+            }
+            assert_eq!(
+                plan.auxiliary_bytes,
+                plan.oversampled_pcm_bytes + plan.kernel_bytes
+            );
+            assert_eq!(
+                plan.kernel_bytes,
+                plan.kernel_f64_values * core::mem::size_of::<f64>() as u64
+                    + plan.kernel_metadata_bytes
+            );
+            assert!(plan.auxiliary_bytes <= MAX_DISTORTION_AUXILIARY_BYTES);
+        }
+    }
+
+    #[test]
+    fn buffer_plan_rejects_oversized_auxiliary_storage_before_render() {
+        let error = distortion_buffer_plan(
+            DistortionSpec {
+                oversample_factor: 8,
+                ..base_spec()
+            },
+            2_100_000,
+            1,
+        )
+        .unwrap_err();
+        assert_eq!(error, DistortionError::Allocation);
+
+        let boundary_frames = ((MAX_DISTORTION_AUXILIARY_BYTES
+            - (48 * 8 + 1 + 8 * 49) * core::mem::size_of::<f64>() as u64
+            - 8 * core::mem::size_of::<Vec<f64>>() as u64)
+            / (8 * 2 * core::mem::size_of::<Sample>() as u64))
+            as usize;
+        let boundary = distortion_buffer_plan(
+            DistortionSpec {
+                oversample_factor: 8,
+                ..base_spec()
+            },
+            boundary_frames,
+            1,
+        )
+        .unwrap();
+        assert!(boundary.auxiliary_bytes <= MAX_DISTORTION_AUXILIARY_BYTES);
+        assert_eq!(
+            distortion_buffer_plan(
+                DistortionSpec {
+                    oversample_factor: 8,
+                    ..base_spec()
+                },
+                boundary_frames + 1,
+                1,
+            ),
+            Err(DistortionError::Allocation)
+        );
+    }
+
+    #[test]
+    fn buffer_plan_checks_rate_and_frame_overflow_and_validates_empty_input() {
+        let invalid = DistortionSpec {
+            sample_rate: SampleRate::new(u32::MAX).unwrap(),
+            oversample_factor: 8,
+            ..base_spec()
+        };
+        assert_eq!(
+            distortion_buffer_plan(invalid, 0, 0),
+            Err(DistortionError::Allocation)
+        );
+        assert_eq!(
+            distortion_buffer_plan(
+                DistortionSpec {
+                    oversample_factor: 3,
+                    ..base_spec()
+                },
+                0,
+                0
+            ),
+            Err(DistortionError::InvalidOversampleFactor)
+        );
+        assert!(
+            distortion_buffer_plan(base_spec(), 0, 2)
+                .unwrap()
+                .auxiliary_bytes
+                == 0
+        );
     }
 
     #[test]

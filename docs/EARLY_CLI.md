@@ -2378,3 +2378,20 @@ Program 29 Version 2 and exposes Dry, Manual, Auto Up/Down, and LFO outputs.
 Inspect `functone operations info wah --json`,
 `functone operations info auto_wah --json`, or
 `functone operations info lfo_wah --json`.
+
+### MP12b Drive Effects
+
+`waveshaper` exposes the existing un-oversampled Tanh, Cubic, and Hard Clip
+curves with required linear `drive` and `[0,1]` `mix`. Nonlinear harmonics can
+alias. `distortion` exposes the existing oversampled path, adding `[0,1]`
+`tone` and `oversample_factor` in `{1,2,4,8}`. Tone retains the DSP's
+logarithmic cutoff mapping. Both Operations preserve channels and frame extent,
+are Pure, and do not auto-compensate gain or extend tails. Explicit `gain` may
+be placed afterwards as needed.
+
+Distortion Preflight uses the same checked plan as the DSP for sample-rate and
+frame oversampling, both live auxiliary PCM buffers, kernel storage, and
+platform dimensions. Combined auxiliary storage is capped at 128 MiB for the
+explicit Operation and Distortion Effect Presets; the ordinary Resource Profile
+limits are unchanged. See the [drive comparison example](../examples/early_cli/drive_effects_project.json)
+or run `functone examples show drive-effects`.

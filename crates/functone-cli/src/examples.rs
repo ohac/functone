@@ -96,6 +96,14 @@ fn catalog() -> Vec<Example> {
             project: include_str!("../../../examples/early_cli/wah_comparison_project.json"),
         },
         Example {
+            id: "drive-effects",
+            name: "Saturation, Overdrive and Distortion",
+            summary: "Dry, un-oversampled saturation, and two oversampled drive settings on one GM Clean Guitar Version 2 phrase.",
+            features: &["gm_instrument", "waveshaper", "distortion", "graph_outputs"],
+            operations: &["gm_instrument", "waveshaper", "distortion"],
+            project: include_str!("../../../examples/early_cli/drive_effects_project.json"),
+        },
+        Example {
             id: "per-note-release",
             name: "Per-note Release override",
             summary: "A repeated GM percussion Sequence with explicit per-note Release overrides.",
@@ -411,7 +419,7 @@ mod tests {
         ids.sort_unstable();
         ids.dedup();
         assert_eq!(ids.len(), examples.len());
-        assert_eq!(examples.len(), 26);
+        assert_eq!(examples.len(), 27);
         let pitch_curve = examples
             .iter()
             .find(|example| example.id == "sine-pitch-curve")

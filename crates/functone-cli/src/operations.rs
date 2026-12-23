@@ -106,6 +106,20 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
                     "Preserves channels and extent; no tail extension; 2 ms position smoothing",
                     false,
                 ),
+                "waveshaper" => (
+                    "{\"schema_reference\":\"docs/OPERATION_CATALOG.md\"}",
+                    "kind: tanh|cubic|hard_clip; drive: finite nonnegative linear f64; mix: f64 in [0,1]",
+                    "audio: Audio",
+                    "Preserves input channels and frame extent; un-oversampled and potentially aliased; no automatic gain compensation",
+                    true,
+                ),
+                "distortion" => (
+                    "{\"schema_reference\":\"docs/OPERATION_CATALOG.md\"}",
+                    "kind: tanh|cubic|hard_clip; drive: finite nonnegative linear f64; tone/mix: [0,1]; oversample_factor: 1|2|4|8",
+                    "audio: Audio",
+                    "Preserves input channels and frame extent; shared 128 MiB auxiliary-buffer ceiling; no automatic gain compensation",
+                    true,
+                ),
                 "effect_preset" | "biquad" | "compressor" | "limiter" | "delay"
                 | "modulated_delay" | "reverb" | "fdn_reverb" => (
                     "{\"schema_reference\":\"docs/OPERATION_CATALOG.md\"}",

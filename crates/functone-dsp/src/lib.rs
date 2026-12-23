@@ -93,7 +93,10 @@ pub use chirplet::{ChirpletError, ChirpletSpec, chirplet};
 pub use convolution::{ConvolutionError, ConvolutionSpec, convolution};
 pub use damped_sine::{DampedSineError, DampedSineSpec, damped_sine};
 pub use delay::{DelayError, DelaySpec, delay};
-pub use distortion::{DistortionError, DistortionSpec, distortion};
+pub use distortion::{
+    DistortionBufferPlan, DistortionError, DistortionSpec, MAX_DISTORTION_AUXILIARY_BYTES,
+    distortion, distortion_buffer_plan,
+};
 pub use exp_chirplet::{ExpChirpletError, ExpChirpletSpec, exp_chirplet};
 pub use fdn_reverb::{
     FdnReverbError, FdnReverbSpec, StereoFdnReverbBufferPlan, StereoFdnReverbEarlyReflectionsPlan,
@@ -156,7 +159,9 @@ pub use wah::{
     AutoWahSpec, LfoWahSpec, WAH_POSITION_SMOOTHING_SECONDS, WahError, WahSpec, WahSweepDirection,
     auto_wah, lfo_wah, validate_auto_wah_spec, validate_lfo_wah_spec, validate_wah_spec, wah,
 };
-pub use waveshaper::{WaveshaperError, WaveshaperKind, WaveshaperSpec, waveshaper};
+pub use waveshaper::{
+    WaveshaperError, WaveshaperKind, WaveshaperSpec, validate_waveshaper_spec, waveshaper,
+};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
 pub struct RenderKey(pub AudioHash);

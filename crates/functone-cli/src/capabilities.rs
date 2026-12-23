@@ -23,6 +23,10 @@ const FEATURES: &[(&str, &str)] = &[
     ("swing", "Per-instance Swing mapping"),
     ("amplitude_ramp", "Per-instance Note amplitude ramp"),
     (
+        "drive_effects",
+        "Early CLI `waveshaper` and `distortion` Operations reuse the existing Pure DSP; distortion is oversampled with a 128 MiB auxiliary-buffer ceiling",
+    ),
+    (
         "per_note_release_frames",
         "Optional positive frame-count Release override per authored Note; requires a Renderer Attack/Release Envelope pair",
     ),
@@ -211,7 +215,7 @@ mod tests {
     #[test]
     fn capabilities_derive_operation_and_preset_counts_from_catalogs() {
         let output = super::document();
-        assert!(output.contains("\"count\":28"));
+        assert!(output.contains("\"count\":30"));
         assert!(output.contains("\"effect\":21"));
         assert!(output.contains("\"total\":222"));
         assert!(!output.contains("Draft 2020-12"));

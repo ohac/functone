@@ -39,6 +39,12 @@ available. Manual `wah.position` accepts a constant or node output from a
 frame-domain `control_source` curve/sample in the current Early CLI subset;
 the Control's values must stay in `[0, 1]`.
 
+The current Early CLI also exposes the existing `waveshaper` and `distortion`
+DSP as explicit Processing Operations. `waveshaper` uses `kind`, `drive`, and
+`mix`; `distortion` adds `tone` and `oversample_factor`. Their closed value
+ranges and resource checks are described by the current Operation Discovery
+and `docs/OPERATION_CATALOG.md`.
+
 The Schema is intentionally broader than some selected CLI paths. For example,
 the Graph schema describes the composition Graph shape, while the Graph-only
 Reader rejects non-empty Sequence/Asset sections; Sequence render paths require

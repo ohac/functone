@@ -131,6 +131,14 @@ share bounded band-pass settings and 2 ms position smoothing, preserve input
 extent/channels, and add no automatic tail. The [Wah comparison
 Project](examples/early_cli/wah_comparison_project.json) exposes Dry, Manual,
 Auto Up/Down, and LFO outputs.
+MP12b exposes the existing Pure `waveshaper` and oversampled `distortion`
+DSP through the Early CLI. Both preserve channel count and extent, accept
+`tanh`, `cubic`, or `hard_clip`, and perform no automatic gain compensation.
+The lightweight Waveshaper can alias; Distortion retains its windowed-sinc
+oversampling and tone filter and is limited to 128 MiB of planned auxiliary
+buffers per operation. See `functone operations info waveshaper --json`,
+`functone operations info distortion --json`, and the
+[drive comparison Project](examples/early_cli/drive_effects_project.json).
 Gate-relative per-note Pitch Curves are available for Voice Graphs whose Sine,
 basic Oscillator, or HarmonicStack frequency follows the Note Field; run
 `functone examples show sine-pitch-curve` for bend/vibrato, Release, Instance,

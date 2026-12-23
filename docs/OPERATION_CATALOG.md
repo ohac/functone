@@ -152,6 +152,8 @@ reproducibility, Render Keys, caching, or runtime port ordering.
 | `wah` | Processing | `AudioOp::Wah(WahSpec)` | Pure |
 | `auto_wah` | Processing | `AudioOp::AutoWah(AutoWahSpec)` | Pure |
 | `lfo_wah` | Processing | `AudioOp::LfoWah(LfoWahSpec)` | Pure |
+| `waveshaper` | Processing | `AudioOp::Waveshaper(WaveshaperSpec)` | Pure |
+| `distortion` | Processing | `AudioOp::Distortion(DistortionSpec)` | Pure |
 | `auto_pan` | Processing | `AudioOp::AutoPan(AutoPanSpec)` | Pure |
 
 The effect preset catalog includes fixed modulation starting settings
@@ -615,8 +617,8 @@ and Sample Rate contribute to Runtime identity. Intrinsic class is Pure.
 
 Position 0 is heel and 1 is toe. Center frequency follows
 `min * (max / min)^position`; a 2 ms one-pole smoother starts at the first
-control value at the input's absolute start frame. The filter is the existing
-RBJ constant-skirt Band-pass with unity gain at its center; Q is not a gain
+control value at the input's absolute start frame. The filter uses the existing
+RBJ constant-peak Band-pass coefficients with unity response at its center; Q is not a gain
 control. It preserves channels, start, and extent. No pedal device or MIDI CC
 runtime control is provided. The current Early CLI lowers frame-domain
 Control Curves and Samples; seconds/beat Control Curves remain unsupported.
@@ -642,6 +644,39 @@ Pure, preserve extent and channels, allocate no full-length control buffer,
 and do not add an automatic tail. Their time-varying filter can exceed the
 input peak. All settings, including Sample Rate, are included in Runtime
 identity.
+
+#### `waveshaper`
+
+Parameters are required: `kind` (`tanh`, `cubic`, or `hard_clip`), `drive`
+(finite, nonnegative linear input gain), and `mix` (finite `[0,1]`). It uses
+the existing Waveshaper DSP without oversampling. Nonlinear harmonics can
+alias. Channels and extent are preserved, `mix = 0` is PCM-identical, and no
+automatic gain compensation or tail extension is applied.
+
+#### `distortion`
+
+Parameters are required: the same `kind`, nonnegative finite linear `drive`,
+`tone` and `mix` in `[0,1]`, and `oversample_factor` in `{1,2,4,8}`. Tone uses
+the existing logarithmic 1,000–18,000 Hz mapping, clamped below 0.9 of the
+oversampled Nyquist frequency. Existing windowed-sinc oversampling, shaping,
+tone filtering, dry/wet mix, and quantization order are reused unchanged.
+Channels and extent are preserved; `mix = 0` is PCM-identical. No automatic
+gain compensation or tail extension is applied.
+
+DSP and Early CLI preflight share a checked auxiliary-buffer plan. It accounts
+for both simultaneously live oversampled `i32` buffers and the exact decimation
+and polyphase `f64` kernel elements. Combined auxiliary storage is capped at
+128 MiB, independent of Resource Profile PCM channel-frame budgets. At 8x this
+is approximately 2,097,152 Mono input frames or 1,048,576 Stereo frames before
+the small kernel allowance. The limit applies to explicit `distortion` and
+existing Distortion Effect Presets. It prevents large allocations before
+rendering; existing Resource Profile limits remain unchanged.
+
+`waveshaper` has no oversampling and can alias. Use `distortion` when
+oversampling is needed, while noting that higher factors do not guarantee a
+universal quality improvement. Both operations are Pure and do not compensate
+output level; use a following `gain` operation when needed. A short runnable
+comparison is available with `functone examples show drive-effects`.
 
 #### `auto_pan`
 

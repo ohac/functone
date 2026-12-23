@@ -2,11 +2,12 @@ use crate::resource_limits::ResourceLimits;
 use functone_core::{FrameCount, FramePosition, PcmFormat, PositionedAudio, Sample, SampleRate};
 use functone_dsp::{
     AudioGraph, AudioOp, AutoPanSpec, AutoWahSpec, BiquadKind, BiquadSpec, CompressorSpec,
-    ControlSignal, DelaySpec, FdnReverbSpec, Formant, FormantKeyframe, FormantSynthSpec,
-    GraphError, HarmonicStackSpec, Knee, LfoWahSpec, LimiterSpec, ModulatedDelaySpec,
-    OscillatorSpec, OscillatorWaveform, ReverbSpec, SineSpec, StereoChorusSpec,
+    ControlSignal, DelaySpec, DistortionSpec, FdnReverbSpec, Formant, FormantKeyframe,
+    FormantSynthSpec, GraphError, HarmonicStackSpec, Knee, LfoWahSpec, LimiterSpec,
+    ModulatedDelaySpec, OscillatorSpec, OscillatorWaveform, ReverbSpec, SineSpec, StereoChorusSpec,
     StereoFdnReverbEarlyReflectionsSpec, StereoFdnReverbSpec, TremoloSpec, WahSpec,
-    WahSweepDirection, oscillator_duty_threshold, oscillator_phase_increment,
+    WahSweepDirection, WaveshaperKind, WaveshaperSpec, oscillator_duty_threshold,
+    oscillator_phase_increment,
     presets::{
         ALL_EFFECT_PRESETS, ALL_SOURCE_PRESETS,
         gm::{ALL_GM_PRESETS, GmPercussionId},
@@ -2047,6 +2048,58 @@ fn lower_primitive_mode(
                 .map_err(|error| format!("LFO Wah parameters are invalid: {error}"))?;
             Ok((AudioOp::LfoWah(spec), one_audio_input(node, "LFO Wah")?))
         }
+        "waveshaper" => {
+            reject_unknown_parameters(node, &["kind", "drive", "mix"], "Waveshaper")?;
+            let kind = match string_parameter(node, "kind")? {
+                Some("tanh") => WaveshaperKind::Tanh,
+                Some("cubic") => WaveshaperKind::Cubic,
+                Some("hard_clip") => WaveshaperKind::HardClip,
+                Some(other) => return Err(format!("unsupported Waveshaper kind `{other}`")),
+                None => return Err("Waveshaper requires `kind`".into()),
+            };
+            let spec = WaveshaperSpec {
+                kind,
+                drive: f64_parameter(node, "drive")?.ok_or("Waveshaper requires `drive`")?,
+                mix: f64_parameter(node, "mix")?.ok_or("Waveshaper requires `mix`")?,
+            };
+            functone_dsp::validate_waveshaper_spec(spec)
+                .map_err(|error| format!("Waveshaper parameters are invalid: {error}"))?;
+            Ok((
+                AudioOp::Waveshaper(spec),
+                one_audio_input(node, "Waveshaper")?,
+            ))
+        }
+        "distortion" => {
+            reject_unknown_parameters(
+                node,
+                &["kind", "drive", "tone", "mix", "oversample_factor"],
+                "Distortion",
+            )?;
+            let kind = match string_parameter(node, "kind")? {
+                Some("tanh") => WaveshaperKind::Tanh,
+                Some("cubic") => WaveshaperKind::Cubic,
+                Some("hard_clip") => WaveshaperKind::HardClip,
+                Some(other) => return Err(format!("unsupported Distortion kind `{other}`")),
+                None => return Err("Distortion requires `kind`".into()),
+            };
+            let oversample_factor = u32_parameter(node, "oversample_factor")?
+                .ok_or("Distortion requires `oversample_factor`")?;
+            let spec = DistortionSpec {
+                kind,
+                drive: f64_parameter(node, "drive")?.ok_or("Distortion requires `drive`")?,
+                tone: f64_parameter(node, "tone")?.ok_or("Distortion requires `tone`")?,
+                mix: f64_parameter(node, "mix")?.ok_or("Distortion requires `mix`")?,
+                oversample_factor: usize::try_from(oversample_factor)
+                    .map_err(|_| "Distortion oversample_factor does not fit platform usize")?,
+                sample_rate: rate,
+            };
+            functone_dsp::distortion_buffer_plan(spec, 0, 1)
+                .map_err(|error| format!("Distortion parameters are invalid: {error}"))?;
+            Ok((
+                AudioOp::Distortion(spec),
+                one_audio_input(node, "Distortion")?,
+            ))
+        }
         "reverb" => {
             let room_size =
                 f64_parameter(node, "room_size")?.ok_or("Reverb requires `room_size`")?;
@@ -2804,7 +2857,8 @@ fn resolve_dimensions(
                 AudioOp::Biquad(_)
                 | AudioOp::Wah(_)
                 | AudioOp::Compressor(_)
-                | AudioOp::Limiter(_) => {
+                | AudioOp::Limiter(_)
+                | AudioOp::Waveshaper(_) => {
                     let input = node
                         .inputs
                         .iter()
@@ -2819,7 +2873,6 @@ fn resolve_dimensions(
                 | AudioOp::FdnReverb(_)
                 | AudioOp::Delay(_)
                 | AudioOp::TapeSim(_)
-                | AudioOp::Distortion(_)
                 | AudioOp::RotarySpeaker(_) => {
                     if node.inputs.len() != 1 {
                         return Err(format!(
@@ -2828,6 +2881,25 @@ fn resolve_dimensions(
                         ));
                     }
                     dimensions[&audio_reference(&node.inputs[0])?.node]
+                }
+                AudioOp::Distortion(spec) => {
+                    if node.inputs.len() != 1 {
+                        return Err(format!(
+                            "Distortion `{}` requires one input",
+                            node.project_id
+                        ));
+                    }
+                    let input = dimensions[&audio_reference(&node.inputs[0])?.node];
+                    let frames = usize::try_from(input.0)
+                        .map_err(|_| "Distortion input frame count does not fit platform usize")?;
+                    functone_dsp::distortion_buffer_plan(*spec, frames, input.1).map_err(|error| {
+                        format!(
+                            "Distortion `{}` auxiliary buffer plan failed (limit {} bytes): {error}",
+                            node.project_id,
+                            functone_dsp::MAX_DISTORTION_AUXILIARY_BYTES
+                        )
+                    })?;
+                    input
                 }
                 AudioOp::ModulatedDelay(spec) => {
                     if node.inputs.len() != 1 {
@@ -3256,6 +3328,16 @@ fn f64_parameter(node: &PrimitiveNodeDefinition, name: &str) -> Result<Option<f6
     match literal(node, name)? {
         Some(TypedLiteral::F64(value)) => Ok(Some(value.get())),
         Some(_) => Err(format!("Sine Parameter `{name}` must be an f64 literal")),
+        None => Ok(None),
+    }
+}
+
+fn u32_parameter(node: &PrimitiveNodeDefinition, name: &str) -> Result<Option<u32>, String> {
+    match literal(node, name)? {
+        Some(TypedLiteral::U32(value)) => Ok(Some(*value)),
+        Some(_) => Err(format!(
+            "Operation Parameter `{name}` must be a u32 literal"
+        )),
         None => Ok(None),
     }
 }

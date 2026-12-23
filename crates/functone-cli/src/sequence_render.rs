@@ -7,11 +7,12 @@ use functone_core::{
 };
 use functone_dsp::{
     AudioGraph, AudioOp, ControlPoint, ControlSignal, ControlledHarmonicStackSpec,
-    ControlledOscillatorSpec, ControlledSineSpec, Envelope, Formant, FormantKeyframe,
-    FormantSynthSpec, GraphError, HarmonicStackSpec, Interpolation, Reproducibility,
-    SamplerInterpolation, SamplerLoop, SamplerRange, SamplerSpec, SineSpec, control_gain,
-    controlled_harmonic_stack, controlled_oscillator, formant_synth_with_frequency_control,
-    mix_in_range, mix_in_range_refs, oscillator_phase_increment,
+    ControlledOscillatorSpec, ControlledSineSpec, DistortionSpec, Envelope, Formant,
+    FormantKeyframe, FormantSynthSpec, GraphError, HarmonicStackSpec, Interpolation,
+    Reproducibility, SamplerInterpolation, SamplerLoop, SamplerRange, SamplerSpec, SineSpec,
+    WaveshaperKind, WaveshaperSpec, control_gain, controlled_harmonic_stack, controlled_oscillator,
+    formant_synth_with_frequency_control, mix_in_range, mix_in_range_refs,
+    oscillator_phase_increment,
     presets::{
         ALL_EFFECT_PRESETS, ALL_SOURCE_PRESETS, SourcePresetId,
         gm::{ALL_GM_PRESETS, GmPresetId},
@@ -3435,7 +3436,8 @@ fn preflight_composition_graph_dimensions(
                             AudioOp::Biquad(_)
                             | AudioOp::Wah(_)
                             | AudioOp::Compressor(_)
-                            | AudioOp::Limiter(_) => {
+                            | AudioOp::Limiter(_)
+                            | AudioOp::Waveshaper(_) => {
                                 let main = inputs
                                     .iter()
                                     .find_map(|input| match input {
@@ -3452,7 +3454,6 @@ fn preflight_composition_graph_dimensions(
                             | AudioOp::Delay(_)
                             | AudioOp::ModulatedDelay(_)
                             | AudioOp::TapeSim(_)
-                            | AudioOp::Distortion(_)
                             | AudioOp::RotarySpeaker(_) => {
                                 if inputs.len() != 1 {
                                     return Err(format!("Effect Preset `{id}` requires one input"));
@@ -3461,6 +3462,23 @@ fn preflight_composition_graph_dimensions(
                                     dimensions
                                         [&crate::project_render::audio_reference(&inputs[0])?.node],
                                 )
+                            }
+                            AudioOp::Distortion(spec) => {
+                                if inputs.len() != 1 {
+                                    return Err(format!("Distortion `{id}` requires one input"));
+                                }
+                                let input = dimensions
+                                    [&crate::project_render::audio_reference(&inputs[0])?.node];
+                                let frames = usize::try_from(input.1 as i128 - input.0 as i128)
+                                    .map_err(|_| "Distortion input frame count is invalid")?;
+                                functone_dsp::distortion_buffer_plan(spec, frames, input.2)
+                                    .map_err(|error| {
+                                        format!(
+                                            "Distortion `{id}` auxiliary buffer plan failed (limit {} bytes): {error}",
+                                            functone_dsp::MAX_DISTORTION_AUXILIARY_BYTES
+                                        )
+                                    })?;
+                                Some(input)
                             }
                             AudioOp::StereoFdnReverb(spec) => {
                                 if inputs.len() != 1 {
@@ -3809,8 +3827,8 @@ fn validate_pitch_curve_voice_graph(
             }
             "gain" | "mix_matrix" | "reverse" | "biquad" | "compressor" | "limiter" | "delay"
             | "modulated_delay" | "stereo_chorus" | "tremolo" | "auto_pan" | "wah" | "auto_wah"
-            | "lfo_wah" | "reverb" | "fdn_reverb" | "stereo_fdn_reverb" | "audio_pad"
-            | "effect_preset" => {}
+            | "lfo_wah" | "waveshaper" | "distortion" | "reverb" | "fdn_reverb"
+            | "stereo_fdn_reverb" | "audio_pad" | "effect_preset" => {}
             _ => {
                 return Err(format!(
                     "Pitch Curve is not supported by Voice Node `{id}` operation `{}`",
@@ -5138,6 +5156,96 @@ fn render_voice_graph(
                 })?;
                 (AudioOp::LfoWah(spec), voice_single_input(node, "LFO Wah")?)
             }
+            "waveshaper" => {
+                if node
+                    .parameters
+                    .keys()
+                    .any(|key| !matches!(key.as_str(), "kind" | "drive" | "mix"))
+                {
+                    return Err(format!(
+                        "Waveshaper Node `{project_id}` has an unsupported Parameter"
+                    ));
+                }
+                let kind = match voice_value(node, "kind", &values, plan)? {
+                    Some(TypedLiteral::String(value) | TypedLiteral::Enum(value))
+                        if value == "tanh" =>
+                    {
+                        WaveshaperKind::Tanh
+                    }
+                    Some(TypedLiteral::String(value) | TypedLiteral::Enum(value))
+                        if value == "cubic" =>
+                    {
+                        WaveshaperKind::Cubic
+                    }
+                    Some(TypedLiteral::String(value) | TypedLiteral::Enum(value))
+                        if value == "hard_clip" =>
+                    {
+                        WaveshaperKind::HardClip
+                    }
+                    _ => return Err("Waveshaper kind must be tanh, cubic, or hard_clip".into()),
+                };
+                let spec = WaveshaperSpec {
+                    kind,
+                    drive: voice_f64(node, "drive", &values, plan)?
+                        .ok_or("Waveshaper requires drive")?,
+                    mix: voice_f64(node, "mix", &values, plan)?.ok_or("Waveshaper requires mix")?,
+                };
+                functone_dsp::validate_waveshaper_spec(spec)
+                    .map_err(|error| format!("Waveshaper parameters are invalid: {error}"))?;
+                (
+                    AudioOp::Waveshaper(spec),
+                    voice_single_input(node, "Waveshaper")?,
+                )
+            }
+            "distortion" => {
+                if node.parameters.keys().any(|key| {
+                    !matches!(
+                        key.as_str(),
+                        "kind" | "drive" | "tone" | "mix" | "oversample_factor"
+                    )
+                }) {
+                    return Err(format!(
+                        "Distortion Node `{project_id}` has an unsupported Parameter"
+                    ));
+                }
+                let kind = match voice_value(node, "kind", &values, plan)? {
+                    Some(TypedLiteral::String(value) | TypedLiteral::Enum(value))
+                        if value == "tanh" =>
+                    {
+                        WaveshaperKind::Tanh
+                    }
+                    Some(TypedLiteral::String(value) | TypedLiteral::Enum(value))
+                        if value == "cubic" =>
+                    {
+                        WaveshaperKind::Cubic
+                    }
+                    Some(TypedLiteral::String(value) | TypedLiteral::Enum(value))
+                        if value == "hard_clip" =>
+                    {
+                        WaveshaperKind::HardClip
+                    }
+                    _ => return Err("Distortion kind must be tanh, cubic, or hard_clip".into()),
+                };
+                let factor = voice_u32(node, "oversample_factor", &values, plan)?
+                    .ok_or("Distortion requires oversample_factor")?;
+                let spec = DistortionSpec {
+                    kind,
+                    drive: voice_f64(node, "drive", &values, plan)?
+                        .ok_or("Distortion requires drive")?,
+                    tone: voice_f64(node, "tone", &values, plan)?
+                        .ok_or("Distortion requires tone")?,
+                    mix: voice_f64(node, "mix", &values, plan)?.ok_or("Distortion requires mix")?,
+                    oversample_factor: usize::try_from(factor)
+                        .map_err(|_| "Distortion oversample_factor exceeds usize")?,
+                    sample_rate: rate,
+                };
+                functone_dsp::distortion_buffer_plan(spec, 0, 1)
+                    .map_err(|error| format!("Distortion parameters are invalid: {error}"))?;
+                (
+                    AudioOp::Distortion(spec),
+                    voice_single_input(node, "Distortion")?,
+                )
+            }
             "gain" => {
                 if node
                     .parameters
@@ -5288,6 +5396,23 @@ fn render_voice_graph(
         .ok_or_else(|| format!("Voice Output references missing Node `{}`", source.node))?;
     let channels = resolve_voice_output_channels(&lowered, &source.node)?;
     for node in &lowered {
+        if let AudioOp::Distortion(spec) = &node.operation {
+            let input = node.inputs.first().ok_or_else(|| {
+                format!("Distortion Voice Node `{}` has no input", node.project_id)
+            })?;
+            let input_channels = resolve_voice_output_channels(&lowered, &input.node)?;
+            let frames = usize::try_from(voice_frames)
+                .map_err(|_| "Distortion Voice frame count exceeds platform usize")?;
+            functone_dsp::distortion_buffer_plan(*spec, frames, input_channels).map_err(
+                |error| {
+                    format!(
+                        "Distortion Voice Node `{}` auxiliary buffer plan failed (limit {} bytes): {error}",
+                        node.project_id,
+                        functone_dsp::MAX_DISTORTION_AUXILIARY_BYTES
+                    )
+                },
+            )?;
+        }
         if let AudioOp::StereoFdnReverb(spec) = &node.operation {
             crate::project_render::check_stereo_fdn_internal_buffers(*spec, voice_frames, limits)
                 .map_err(|error| format!("Voice Node `{}`: {error}", node.project_id))?;
@@ -5374,6 +5499,14 @@ fn resolve_voice_output_channels(
             } else if input_channels.is_empty() {
                 1
             } else {
+                if matches!(&node.operation, AudioOp::Distortion(_))
+                    && (input_channels.len() != 1 || !(1..=2).contains(&input_channels[0]))
+                {
+                    return Err(format!(
+                        "Distortion Voice Node `{}` requires one Mono or Stereo input",
+                        node.project_id
+                    ));
+                }
                 if matches!(&node.operation, AudioOp::Vocoder(_))
                     && input_channels
                         .iter()
