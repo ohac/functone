@@ -81,6 +81,7 @@ pub mod tape_sim;
 pub mod tremolo;
 pub mod vibrato_atom;
 pub mod vocoder;
+pub mod wah;
 pub mod waveshaper;
 pub use analysis::{
     AmplitudeDistributionData, AnalysisControlField, AnalysisData, AnalysisError, AnalysisKind,
@@ -151,6 +152,10 @@ pub use tape_sim::{TapeSimError, TapeSimSpec, tape_sim};
 pub use tremolo::{TremoloSpec, tremolo};
 pub use vibrato_atom::{VibratoAtomError, VibratoAtomSpec, vibrato_atom};
 pub use vocoder::{VocoderError, VocoderSpec, vocoder};
+pub use wah::{
+    AutoWahSpec, LfoWahSpec, WAH_POSITION_SMOOTHING_SECONDS, WahError, WahSpec, WahSweepDirection,
+    auto_wah, lfo_wah, validate_auto_wah_spec, validate_lfo_wah_spec, validate_wah_spec, wah,
+};
 pub use waveshaper::{WaveshaperError, WaveshaperKind, WaveshaperSpec, waveshaper};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
@@ -629,6 +634,10 @@ pub enum AudioOp {
     StereoChorus(StereoChorusSpec),
     Tremolo(TremoloSpec),
     AutoPan(AutoPanSpec),
+    /// Manual wah: Audio input and normalized Position Control input.
+    Wah(WahSpec),
+    AutoWah(AutoWahSpec),
+    LfoWah(LfoWahSpec),
     Reverb(ReverbSpec),
     FdnReverb(FdnReverbSpec),
     /// Shared-network stereo 8-line Hadamard FDN reverb.
@@ -1059,6 +1068,40 @@ fn op_key(op: &AudioOp, rate: SampleRate) -> (&'static str, Vec<u8>) {
             p.extend_from_slice(&spec.sample_rate.get().to_le_bytes());
             "dsp.auto-pan.sine.v1"
         }
+        AudioOp::Wah(spec) => {
+            p.extend_from_slice(&spec.min_frequency_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.max_frequency_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.q.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.mix.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.sample_rate.get().to_le_bytes());
+            "dsp.wah.manual.v1"
+        }
+        AudioOp::AutoWah(spec) => {
+            p.extend_from_slice(&spec.min_frequency_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.max_frequency_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.q.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.mix.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.attack_seconds.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.release_seconds.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.envelope_low_dbfs.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.envelope_high_dbfs.to_bits().to_le_bytes());
+            p.push(match spec.sweep_direction {
+                WahSweepDirection::Up => 0,
+                WahSweepDirection::Down => 1,
+            });
+            p.extend_from_slice(&spec.sample_rate.get().to_le_bytes());
+            "dsp.wah.auto.v1"
+        }
+        AudioOp::LfoWah(spec) => {
+            p.extend_from_slice(&spec.min_frequency_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.max_frequency_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.q.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.mix.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.rate_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.phase_cycles.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.sample_rate.get().to_le_bytes());
+            "dsp.wah.lfo.v1"
+        }
         AudioOp::Reverb(spec) => {
             p.extend_from_slice(&spec.room_size.to_bits().to_le_bytes());
             p.extend_from_slice(&spec.damping.to_bits().to_le_bytes());
@@ -1326,6 +1369,8 @@ impl AudioGraph {
             AudioOp::ControlledSine(_) | AudioOp::Fm(_) | AudioOp::Pm(_) => Some(2),
             AudioOp::Sampler(_) => Some(3),
             AudioOp::Biquad(_) => Some(5),
+            AudioOp::Wah(_) => Some(2),
+            AudioOp::AutoWah(_) | AudioOp::LfoWah(_) => Some(1),
             AudioOp::Compressor(spec) => Some(if spec.external_sidechain { 4 } else { 3 }),
             AudioOp::Limiter(_)
             | AudioOp::Delay(_)
@@ -1391,6 +1436,7 @@ impl AudioGraph {
                 PortType::Control,
                 PortType::Control,
             ],
+            AudioOp::Wah(_) => vec![PortType::Audio, PortType::Control],
             AudioOp::Compressor(spec) => {
                 let mut types = vec![PortType::Audio];
                 if spec.external_sidechain {
@@ -1406,6 +1452,8 @@ impl AudioGraph {
             | AudioOp::StereoChorus(_)
             | AudioOp::Tremolo(_)
             | AudioOp::AutoPan(_)
+            | AudioOp::AutoWah(_)
+            | AudioOp::LfoWah(_)
             | AudioOp::Reverb(_)
             | AudioOp::FdnReverb(_)
             | AudioOp::StereoFdnReverb(_)
@@ -1482,6 +1530,7 @@ impl AudioGraph {
             | AudioOp::FormantSynth(_)
             | AudioOp::HarmonicStack(_)
             | AudioOp::InharmonicAdditive(_)
+            | AudioOp::Wah(_)
             | AudioOp::ControlledSine(_)
             | AudioOp::Additive(_)
             | AudioOp::Fm(_)
@@ -1494,6 +1543,8 @@ impl AudioGraph {
             | AudioOp::StereoChorus(_)
             | AudioOp::Tremolo(_)
             | AudioOp::AutoPan(_)
+            | AudioOp::AutoWah(_)
+            | AudioOp::LfoWah(_)
             | AudioOp::Reverb(_)
             | AudioOp::FdnReverb(_)
             | AudioOp::StereoFdnReverb(_)
@@ -1887,6 +1938,9 @@ fn operation_profile_name(op: &AudioOp) -> &'static str {
         AudioOp::StereoChorus(_) => "operation.stereo-chorus",
         AudioOp::Tremolo(_) => "operation.tremolo",
         AudioOp::AutoPan(_) => "operation.auto-pan",
+        AudioOp::Wah(_) => "operation.wah",
+        AudioOp::AutoWah(_) => "operation.auto-wah",
+        AudioOp::LfoWah(_) => "operation.lfo-wah",
         AudioOp::Reverb(_) | AudioOp::FdnReverb(_) | AudioOp::ReverseReverb(_) => {
             "operation.reverb"
         }
@@ -2203,6 +2257,14 @@ fn render_audio_node(op: &AudioOp, args: &[SignalValue]) -> Result<PositionedAud
                 auto_pan(input.buffer(), *spec).map_err(|_| GraphError::RenderFailure)?,
                 input.start(),
             )
+        }
+        AudioOp::Wah(spec) => wah(audio_arg(args, 0)?, control_arg(args, 1)?, *spec)
+            .map_err(|_| GraphError::RenderFailure),
+        AudioOp::AutoWah(spec) => {
+            auto_wah(audio_arg(args, 0)?, *spec).map_err(|_| GraphError::RenderFailure)
+        }
+        AudioOp::LfoWah(spec) => {
+            lfo_wah(audio_arg(args, 0)?, *spec).map_err(|_| GraphError::RenderFailure)
         }
         AudioOp::Reverb(spec) => {
             let input = audio_arg(args, 0)?;

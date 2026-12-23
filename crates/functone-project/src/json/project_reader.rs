@@ -11,15 +11,15 @@ use crate::{
     },
     model::{
         AmplitudeRamp, AssetDefinition, AssetId, AssetPath, AudioAssetFormat, BuiltinValue,
-        CompressorKnee, ControlInterpolation, FileHash, FormantSynthFormant, FormantSynthKeyframe,
-        GraphDefinition, GraphId, LiteralValue, NodeId, NodeOutputRef, NoteEvent, NoteEventId,
-        NoteField, OperationId, OutputPortDefinition, OutputPortId, ParameterDefinition,
-        ParameterId, ParameterType, Pitch, PortType, PrimitiveNodeDefinition, ProjectDefaults,
-        ProjectMetadata, ProjectSettings, Ratio, SampleRendererDefinition, SequenceDefinition,
-        SequenceId, SequenceInstance, SequenceInstanceId, SequenceRendererDefinition,
-        SequenceRendererMode, SignalBinding, StaticBinding, Swing, SwingSubdivision, TempoChange,
-        TempoMapDefinition, TempoMapId, TuningDefinition, TuningId, TuningScale, TypedLiteral,
-        VoiceDefinition,
+        CompressorKnee, ControlCurve, ControlDefinition, ControlInterpolation, ControlPoint,
+        FileHash, FormantSynthFormant, FormantSynthKeyframe, GraphDefinition, GraphId,
+        LiteralValue, NodeId, NodeOutputRef, NoteEvent, NoteEventId, NoteField, OperationId,
+        OutputPortDefinition, OutputPortId, ParameterDefinition, ParameterId, ParameterType, Pitch,
+        PortType, PrimitiveNodeDefinition, ProjectDefaults, ProjectMetadata, ProjectSettings,
+        Ratio, SampleRendererDefinition, SequenceDefinition, SequenceId, SequenceInstance,
+        SequenceInstanceId, SequenceRendererDefinition, SequenceRendererMode, SignalBinding,
+        StaticBinding, Swing, SwingSubdivision, TempoChange, TempoMapDefinition, TempoMapId,
+        TuningDefinition, TuningId, TuningScale, TypedLiteral, VoiceDefinition,
     },
     parse_i64_decimal, parse_rational, parse_u64_decimal,
     types::{FiniteF64, LogicalId},
@@ -27,6 +27,10 @@ use crate::{
 
 /// Temporary limit for the early Graph-rendering Project subset.
 pub const MAX_EARLY_GRAPH_NODES: usize = 256;
+/// Temporary limit on a frame-domain Control Curve's authored points.
+pub const MAX_EARLY_CONTROL_POINTS: usize = 4096;
+/// Temporary limit on an inline Control Samples signal.
+pub const MAX_EARLY_CONTROL_SAMPLES: usize = 8_000_000;
 /// Temporary cap on Project-wide Sequences accepted by Sequence rendering.
 pub const MAX_EARLY_SEQUENCE_DEFINITIONS: usize = 256;
 /// Temporary cap on Project-wide Graph Definitions in Sequence rendering.
@@ -3449,6 +3453,20 @@ fn validate_voice_node_parameters(
             ("tremolo" | "auto_pan", "rate_hz" | "depth" | "phase_cycles") => {
                 Some(ParameterType::F64)
             }
+            ("wah", "min_frequency_hz" | "max_frequency_hz" | "q" | "mix")
+            | (
+                "auto_wah",
+                "min_frequency_hz" | "max_frequency_hz" | "q" | "mix" | "attack_seconds"
+                | "release_seconds" | "envelope_low_dbfs" | "envelope_high_dbfs",
+            )
+            | (
+                "lfo_wah",
+                "min_frequency_hz" | "max_frequency_hz" | "q" | "mix" | "rate_hz" | "phase_cycles",
+            ) => Some(ParameterType::F64),
+            ("auto_wah", "sweep_direction") => Some(ParameterType::String),
+            ("control_source", "definition") => Some(ParameterType::Builtin(
+                crate::model::BuiltinType::ControlDefinition,
+            )),
             ("effect_preset", "preset_id") => Some(ParameterType::String),
             ("mix_matrix", "matrix") => None,
             _ => {
@@ -3759,6 +3777,10 @@ fn read_early_node(
             | "stereo_chorus"
             | "tremolo"
             | "auto_pan"
+            | "wah"
+            | "auto_wah"
+            | "lfo_wah"
+            | "control_source"
             | "reverb"
             | "fdn_reverb"
             | "stereo_fdn_reverb"
@@ -3915,6 +3937,39 @@ fn read_early_node(
                 require_parameter(&node, name, path)?;
             }
         }
+        "wah" => {
+            for name in ["min_frequency_hz", "max_frequency_hz", "q", "mix"] {
+                require_parameter(&node, name, path)?;
+            }
+        }
+        "auto_wah" => {
+            for name in [
+                "min_frequency_hz",
+                "max_frequency_hz",
+                "q",
+                "mix",
+                "attack_seconds",
+                "release_seconds",
+                "envelope_low_dbfs",
+                "envelope_high_dbfs",
+                "sweep_direction",
+            ] {
+                require_parameter(&node, name, path)?;
+            }
+        }
+        "lfo_wah" => {
+            for name in [
+                "min_frequency_hz",
+                "max_frequency_hz",
+                "q",
+                "mix",
+                "rate_hz",
+                "phase_cycles",
+            ] {
+                require_parameter(&node, name, path)?;
+            }
+        }
+        "control_source" => require_parameter(&node, "definition", path)?,
         "reverb" => {
             for name in ["room_size", "damping", "mix"] {
                 require_parameter(&node, name, path)?;
@@ -3960,6 +4015,7 @@ fn read_early_node(
                     input.key.as_ref(),
                     "audio" | "sidechain" | "threshold_dbfs" | "makeup_db"
                 ),
+                "wah" => matches!(input.key.as_ref(), "audio" | "position"),
                 _ => input.key == "audio",
             };
             if !valid_input
@@ -3973,6 +4029,7 @@ fn read_early_node(
                         | "source_preset"
                         | "gm_instrument"
                         | "gm_percussion"
+                        | "control_source"
                 )
             {
                 return Err(EarlyProjectReadError::new(
@@ -4012,9 +4069,16 @@ fn read_early_node(
                 crate::model::PrimitiveInputBinding::Multiple(bindings)
             } else {
                 let input_path = format!("{path}.inputs.{}", input.key);
-                let binding = if matches!(operation.as_str(), "biquad" | "compressor")
+                let binding = if (matches!(operation.as_str(), "biquad" | "compressor")
                     && input.key != "audio"
-                    && input.key != "sidechain"
+                    && input.key != "sidechain")
+                    || (operation == "wah"
+                        && input.key == "position"
+                        && string(
+                            document,
+                            required(document, input.value, "kind", &input_path)?,
+                            &format!("{input_path}.kind"),
+                        )? == "constant")
                 {
                     read_control_input_binding(document, input.value, &input_path)?
                 } else {
@@ -4104,6 +4168,27 @@ fn read_early_parameter(
                 | "mix"
         ),
         "tremolo" | "auto_pan" => matches!(parameter, "rate_hz" | "depth" | "phase_cycles"),
+        "wah" => matches!(
+            parameter,
+            "min_frequency_hz" | "max_frequency_hz" | "q" | "mix"
+        ),
+        "auto_wah" => matches!(
+            parameter,
+            "min_frequency_hz"
+                | "max_frequency_hz"
+                | "q"
+                | "mix"
+                | "attack_seconds"
+                | "release_seconds"
+                | "envelope_low_dbfs"
+                | "envelope_high_dbfs"
+                | "sweep_direction"
+        ),
+        "lfo_wah" => matches!(
+            parameter,
+            "min_frequency_hz" | "max_frequency_hz" | "q" | "mix" | "rate_hz" | "phase_cycles"
+        ),
+        "control_source" => parameter == "definition",
         "reverb" => matches!(parameter, "room_size" | "damping" | "mix"),
         "fdn_reverb" => matches!(parameter, "decay_seconds" | "damping" | "size" | "mix"),
         "stereo_fdn_reverb" => matches!(
@@ -4285,6 +4370,11 @@ fn read_early_parameter(
         ("harmonic_stack", "partials") => {
             TypedLiteral::U32(u32_number(document, value_id, &format!("{path}.value"))?)
         }
+        ("control_source", "definition") => {
+            TypedLiteral::Builtin(BuiltinValue::ControlDefinition(Box::new(
+                read_control_definition(document, value_id, &format!("{path}.value"))?,
+            )))
+        }
         ("formant_synth", "keyframes") => {
             let keyframes = array(document, value_id, &format!("{path}.value"))?;
             if keyframes.len() > MAX_EARLY_FORMANT_SYNTH_KEYFRAMES {
@@ -4346,7 +4436,7 @@ fn read_early_parameter(
         ("compressor", "external_sidechain") => {
             TypedLiteral::Bool(boolean(document, value_id, &format!("{path}.value"))?)
         }
-        ("biquad", "kind") | ("oscillator", "waveform") => {
+        ("biquad", "kind") | ("oscillator", "waveform") | ("auto_wah", "sweep_direction") => {
             TypedLiteral::Enum(string(document, value_id, &format!("{path}.value"))?.to_owned())
         }
         ("compressor", "knee") => TypedLiteral::Builtin(BuiltinValue::CompressorKnee(
@@ -4500,6 +4590,148 @@ fn read_control_input_binding(
     Ok(SignalBinding::Constant(StaticBinding::Literal(
         LiteralValue::Typed(TypedLiteral::F64(number)),
     )))
+}
+
+fn read_control_definition(
+    document: &JsonDocument<'_>,
+    id: JsonNodeId,
+    path: &str,
+) -> Result<ControlDefinition, EarlyProjectReadError> {
+    let kind = string(
+        document,
+        required(document, id, "kind", path)?,
+        &format!("{path}.kind"),
+    )?;
+    match kind.as_str() {
+        "constant" => {
+            fields(document, id, path, &["kind", "value"])?;
+            let value_id = required(document, id, "value", path)?;
+            let value = f64_number(document, value_id, &format!("{path}.value"))?;
+            Ok(ControlDefinition::Constant { value })
+        }
+        "samples" => {
+            fields(document, id, path, &["kind", "start", "values"])?;
+            let start_text = string(
+                document,
+                required(document, id, "start", path)?,
+                &format!("{path}.start"),
+            )?;
+            let start = parse_i64_decimal(&start_text)
+                .map_err(|error| EarlyProjectReadError::new(&format!("{path}.start"), error))?;
+            let values_id = required(document, id, "values", path)?;
+            let values = array(document, values_id, &format!("{path}.values"))?;
+            if values.len() > MAX_EARLY_CONTROL_SAMPLES {
+                return Err(EarlyProjectReadError::new(
+                    &format!("{path}.values"),
+                    format!("Control Samples exceed {MAX_EARLY_CONTROL_SAMPLES} values"),
+                ));
+            }
+            let values = values
+                .iter()
+                .enumerate()
+                .map(|(index, value_id)| {
+                    let value =
+                        f64_number(document, *value_id, &format!("{path}.values[{index}]"))?;
+                    Ok(value)
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            start
+                .checked_add(i64::try_from(values.len()).map_err(|_| {
+                    EarlyProjectReadError::new(
+                        &format!("{path}.values"),
+                        "Control sample extent exceeds i64",
+                    )
+                })?)
+                .ok_or_else(|| {
+                    EarlyProjectReadError::new(
+                        &format!("{path}.values"),
+                        "Control sample extent overflows i64",
+                    )
+                })?;
+            Ok(ControlDefinition::Samples { start, values })
+        }
+        "curve" => {
+            fields(document, id, path, &["kind", "time", "points"])?;
+            let time_id = required(document, id, "time", path)?;
+            fields(document, time_id, &format!("{path}.time"), &["kind"])?;
+            let time_kind = string(
+                document,
+                required(document, time_id, "kind", path)?,
+                &format!("{path}.time.kind"),
+            )?;
+            if time_kind != "frame" {
+                return Err(EarlyProjectReadError::new(
+                    &format!("{path}.time.kind"),
+                    "Early CLI control_source currently supports frame-domain Control Curves",
+                ));
+            }
+            let points_id = required(document, id, "points", path)?;
+            let points = array(document, points_id, &format!("{path}.points"))?;
+            if points.is_empty() || points.len() > MAX_EARLY_CONTROL_POINTS {
+                return Err(EarlyProjectReadError::new(
+                    &format!("{path}.points"),
+                    format!("Control Curve requires 1..={MAX_EARLY_CONTROL_POINTS} points"),
+                ));
+            }
+            let mut parsed = Vec::with_capacity(points.len());
+            for (index, point_id) in points.iter().enumerate() {
+                let point_path = format!("{path}.points[{index}]");
+                fields(
+                    document,
+                    *point_id,
+                    &point_path,
+                    &["at", "value", "interpolation"],
+                )?;
+                let at_text = string(
+                    document,
+                    required(document, *point_id, "at", &point_path)?,
+                    &format!("{point_path}.at"),
+                )?;
+                let at = parse_i64_decimal(&at_text).map_err(|error| {
+                    EarlyProjectReadError::new(&format!("{point_path}.at"), error)
+                })?;
+                if parsed
+                    .last()
+                    .is_some_and(|previous: &ControlPoint<i64>| previous.at >= at)
+                {
+                    return Err(EarlyProjectReadError::new(
+                        &format!("{point_path}.at"),
+                        "Control Curve frames must be strictly increasing",
+                    ));
+                }
+                let value_id = required(document, *point_id, "value", &point_path)?;
+                let value = f64_number(document, value_id, &format!("{point_path}.value"))?;
+                let interpolation = match string(
+                    document,
+                    required(document, *point_id, "interpolation", &point_path)?,
+                    &format!("{point_path}.interpolation"),
+                )?
+                .as_str()
+                {
+                    "step" => ControlInterpolation::Step,
+                    "linear" => ControlInterpolation::Linear,
+                    other => {
+                        return Err(EarlyProjectReadError::new(
+                            &format!("{point_path}.interpolation"),
+                            format!("unsupported Control interpolation `{other}`"),
+                        ));
+                    }
+                };
+                parsed.push(ControlPoint {
+                    at,
+                    value,
+                    interpolation,
+                });
+            }
+            Ok(ControlDefinition::Curve(ControlCurve::Frame {
+                points: parsed,
+            }))
+        }
+        other => Err(EarlyProjectReadError::new(
+            &format!("{path}.kind"),
+            format!("unsupported Control Definition `{other}`"),
+        )),
+    }
 }
 
 fn read_formant_synth_keyframe(

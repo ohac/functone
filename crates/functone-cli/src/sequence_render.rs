@@ -3249,6 +3249,14 @@ fn lower_composition_graph(
                     ids[&reference.node]
                 }
                 crate::project_render::LoweredInput::Control { runtime_id, .. } => *runtime_id,
+                crate::project_render::LoweredInput::ControlOutput(reference) => {
+                    if reference.port.as_str() != "control" || !ids.contains_key(&reference.node) {
+                        return Err(format!(
+                            "Node `{node_id}` references a missing or unsupported Control output"
+                        ));
+                    }
+                    ids[&reference.node]
+                }
             };
             runtime
                 .connect(
@@ -3350,6 +3358,15 @@ fn preflight_composition_graph_dimensions(
                         crate::project_render::lower_primitive_for_preflight_with_limits(
                             node, rate, limits,
                         )?;
+                    for input in &inputs {
+                        if let crate::project_render::LoweredInput::ControlOutput(reference) = input
+                        {
+                            crate::project_render::validate_control_node_output(
+                                project.graph.nodes.get(&reference.node),
+                                reference,
+                            )?;
+                        }
+                    }
                     if inputs
                         .iter()
                         .filter_map(|input| match input {
@@ -3357,6 +3374,7 @@ fn preflight_composition_graph_dimensions(
                                 Some(reference)
                             }
                             crate::project_render::LoweredInput::Control { .. } => None,
+                            crate::project_render::LoweredInput::ControlOutput(_) => None,
                         })
                         .any(|input| !dimensions.contains_key(&input.node))
                     {
@@ -3399,6 +3417,7 @@ fn preflight_composition_graph_dimensions(
                                     .map_err(|_| "Sine frame extent overflow")?;
                                 Some((0, frames, 1))
                             }
+                            AudioOp::ControlSource(_) => Some((0, 0, 0)),
                             AudioOp::Oscillator(spec) => {
                                 let frames = i64::try_from(spec.frames.get())
                                     .map_err(|_| "Oscillator frame extent overflow")?;
@@ -3413,7 +3432,10 @@ fn preflight_composition_graph_dimensions(
                                         [&crate::project_render::audio_reference(&inputs[0])?.node],
                                 )
                             }
-                            AudioOp::Biquad(_) | AudioOp::Compressor(_) | AudioOp::Limiter(_) => {
+                            AudioOp::Biquad(_)
+                            | AudioOp::Wah(_)
+                            | AudioOp::Compressor(_)
+                            | AudioOp::Limiter(_) => {
                                 let main = inputs
                                     .iter()
                                     .find_map(|input| match input {
@@ -3479,6 +3501,15 @@ fn preflight_composition_graph_dimensions(
                             AudioOp::Tremolo(_) => {
                                 if inputs.len() != 1 {
                                     return Err(format!("Tremolo `{id}` requires one input"));
+                                }
+                                Some(
+                                    dimensions
+                                        [&crate::project_render::audio_reference(&inputs[0])?.node],
+                                )
+                            }
+                            AudioOp::AutoWah(_) | AudioOp::LfoWah(_) => {
+                                if inputs.len() != 1 {
+                                    return Err(format!("Wah `{id}` requires one Audio input"));
                                 }
                                 Some(
                                     dimensions
@@ -3661,6 +3692,7 @@ struct LoweredVoiceNode {
     runtime_id: u32,
     operation: AudioOp,
     inputs: Vec<NodeOutputRef>,
+    control_position: Option<f64>,
 }
 
 fn validate_pitch_curve_voice_graph(
@@ -3776,8 +3808,9 @@ fn validate_pitch_curve_voice_graph(
                     .ok_or("Pitch Curve frequency source count overflow")?;
             }
             "gain" | "mix_matrix" | "reverse" | "biquad" | "compressor" | "limiter" | "delay"
-            | "modulated_delay" | "stereo_chorus" | "tremolo" | "auto_pan" | "reverb"
-            | "fdn_reverb" | "stereo_fdn_reverb" | "audio_pad" | "effect_preset" => {}
+            | "modulated_delay" | "stereo_chorus" | "tremolo" | "auto_pan" | "wah" | "auto_wah"
+            | "lfo_wah" | "reverb" | "fdn_reverb" | "stereo_fdn_reverb" | "audio_pad"
+            | "effect_preset" => {}
             _ => {
                 return Err(format!(
                     "Pitch Curve is not supported by Voice Node `{id}` operation `{}`",
@@ -3840,6 +3873,7 @@ fn render_voice_graph(
         };
         let runtime_id = u32::try_from(index)
             .map_err(|_| "Voice Graph has too many Runtime Nodes".to_owned())?;
+        let mut control_position = None;
         let (operation, inputs) = match node.operation.as_str() {
             "sine" => {
                 if !node.inputs.is_empty() {
@@ -4976,6 +5010,134 @@ fn render_voice_graph(
                     voice_single_input(node, "Auto Pan")?,
                 )
             }
+            "wah" => {
+                if node.parameters.keys().any(|key| {
+                    !matches!(
+                        key.as_str(),
+                        "min_frequency_hz" | "max_frequency_hz" | "q" | "mix"
+                    )
+                }) {
+                    return Err(format!(
+                        "Wah Node `{project_id}` has an unsupported Parameter"
+                    ));
+                }
+                if node.inputs.len() != 2 || !node.inputs.contains_key("position") {
+                    return Err("Manual Wah Voice Node requires `audio` and constant `position` Control inputs".into());
+                }
+                let value = match &node.inputs["position"] {
+                    PrimitiveInputBinding::Single(SignalBinding::Constant(StaticBinding::Literal(LiteralValue::Typed(TypedLiteral::F64(value))))) => value.get(),
+                    _ => return Err("Manual Wah position must be a constant f64 Control in this Voice Graph subset".into()),
+                };
+                if !value.is_finite() || !(0.0..=1.0).contains(&value) {
+                    return Err("Manual Wah position must be in [0,1]".into());
+                }
+                let spec = functone_dsp::WahSpec {
+                    min_frequency_hz: voice_f64(node, "min_frequency_hz", &values, plan)?
+                        .ok_or("Wah requires min_frequency_hz")?,
+                    max_frequency_hz: voice_f64(node, "max_frequency_hz", &values, plan)?
+                        .ok_or("Wah requires max_frequency_hz")?,
+                    q: voice_f64(node, "q", &values, plan)?.ok_or("Wah requires q")?,
+                    mix: voice_f64(node, "mix", &values, plan)?.ok_or("Wah requires mix")?,
+                    sample_rate: rate,
+                };
+                functone_dsp::validate_wah_spec(spec).map_err(|error| {
+                    format!("Wah Voice Node `{project_id}` has invalid parameters: {error}")
+                })?;
+                control_position = Some(value);
+                (AudioOp::Wah(spec), voice_single_audio_input(node, "Wah")?)
+            }
+            "auto_wah" => {
+                if node.parameters.keys().any(|key| {
+                    !matches!(
+                        key.as_str(),
+                        "min_frequency_hz"
+                            | "max_frequency_hz"
+                            | "q"
+                            | "mix"
+                            | "attack_seconds"
+                            | "release_seconds"
+                            | "envelope_low_dbfs"
+                            | "envelope_high_dbfs"
+                            | "sweep_direction"
+                    )
+                }) {
+                    return Err(format!(
+                        "Auto Wah Node `{project_id}` has an unsupported Parameter"
+                    ));
+                }
+                let sweep_direction = match voice_value(node, "sweep_direction", &values, plan)? {
+                    Some(TypedLiteral::String(value) | TypedLiteral::Enum(value))
+                        if value == "up" =>
+                    {
+                        functone_dsp::WahSweepDirection::Up
+                    }
+                    Some(TypedLiteral::String(value) | TypedLiteral::Enum(value))
+                        if value == "down" =>
+                    {
+                        functone_dsp::WahSweepDirection::Down
+                    }
+                    _ => return Err("Auto Wah sweep_direction must be `up` or `down`".into()),
+                };
+                let spec = functone_dsp::AutoWahSpec {
+                    min_frequency_hz: voice_f64(node, "min_frequency_hz", &values, plan)?
+                        .ok_or("Auto Wah requires min_frequency_hz")?,
+                    max_frequency_hz: voice_f64(node, "max_frequency_hz", &values, plan)?
+                        .ok_or("Auto Wah requires max_frequency_hz")?,
+                    q: voice_f64(node, "q", &values, plan)?.ok_or("Auto Wah requires q")?,
+                    mix: voice_f64(node, "mix", &values, plan)?.ok_or("Auto Wah requires mix")?,
+                    attack_seconds: voice_f64(node, "attack_seconds", &values, plan)?
+                        .ok_or("Auto Wah requires attack_seconds")?,
+                    release_seconds: voice_f64(node, "release_seconds", &values, plan)?
+                        .ok_or("Auto Wah requires release_seconds")?,
+                    envelope_low_dbfs: voice_f64(node, "envelope_low_dbfs", &values, plan)?
+                        .ok_or("Auto Wah requires envelope_low_dbfs")?,
+                    envelope_high_dbfs: voice_f64(node, "envelope_high_dbfs", &values, plan)?
+                        .ok_or("Auto Wah requires envelope_high_dbfs")?,
+                    sweep_direction,
+                    sample_rate: rate,
+                };
+                functone_dsp::validate_auto_wah_spec(spec).map_err(|error| {
+                    format!("Auto Wah Voice Node `{project_id}` has invalid parameters: {error}")
+                })?;
+                (
+                    AudioOp::AutoWah(spec),
+                    voice_single_input(node, "Auto Wah")?,
+                )
+            }
+            "lfo_wah" => {
+                if node.parameters.keys().any(|key| {
+                    !matches!(
+                        key.as_str(),
+                        "min_frequency_hz"
+                            | "max_frequency_hz"
+                            | "q"
+                            | "mix"
+                            | "rate_hz"
+                            | "phase_cycles"
+                    )
+                }) {
+                    return Err(format!(
+                        "LFO Wah Node `{project_id}` has an unsupported Parameter"
+                    ));
+                }
+                let spec = functone_dsp::LfoWahSpec {
+                    min_frequency_hz: voice_f64(node, "min_frequency_hz", &values, plan)?
+                        .ok_or("LFO Wah requires min_frequency_hz")?,
+                    max_frequency_hz: voice_f64(node, "max_frequency_hz", &values, plan)?
+                        .ok_or("LFO Wah requires max_frequency_hz")?,
+                    q: voice_f64(node, "q", &values, plan)?.ok_or("LFO Wah requires q")?,
+                    mix: voice_f64(node, "mix", &values, plan)?.ok_or("LFO Wah requires mix")?,
+                    rate_hz: voice_f64(node, "rate_hz", &values, plan)?
+                        .ok_or("LFO Wah requires rate_hz")?,
+                    phase_cycles: voice_f64(node, "phase_cycles", &values, plan)?
+                        .ok_or("LFO Wah requires phase_cycles")?,
+                    sample_rate: rate,
+                };
+                functone_dsp::validate_lfo_wah_spec(spec).map_err(|error| {
+                    format!("LFO Wah Voice Node `{project_id}` has invalid parameters: {error}")
+                })?;
+                (AudioOp::LfoWah(spec), voice_single_input(node, "LFO Wah")?)
+            }
             "gain" => {
                 if node
                     .parameters
@@ -5023,6 +5185,7 @@ fn render_voice_graph(
             runtime_id,
             operation,
             inputs,
+            control_position,
         });
     }
 
@@ -5032,11 +5195,21 @@ fn render_voice_graph(
         .map(|node| (node.project_id.clone(), node.runtime_id))
         .collect::<std::collections::BTreeMap<_, _>>();
     for node in &lowered {
+        if let Some(position) = node.control_position {
+            let control_id = 256_u32
+                .checked_add(node.runtime_id)
+                .ok_or("Wah Control Node id overflow")?;
+            let control = ControlSignal::constant(position)
+                .map_err(|error| format!("invalid Wah position: {error:?}"))?;
+            runtime
+                .add_node(control_id, AudioOp::ControlSource(control), 0, 1)
+                .map_err(|error| format!("could not create Wah Control: {error:?}"))?;
+        }
         runtime
             .add_node(
                 node.runtime_id,
                 node.operation.clone(),
-                node.inputs.len(),
+                node.inputs.len() + usize::from(node.control_position.is_some()),
                 1,
             )
             .map_err(|error| {
@@ -5085,6 +5258,20 @@ fn render_voice_graph(
                         node.project_id
                     ),
                 })?;
+        }
+        if node.control_position.is_some() {
+            let control_id = 256_u32
+                .checked_add(node.runtime_id)
+                .ok_or("Wah Control Node id overflow")?;
+            runtime
+                .connect(
+                    control_id,
+                    0,
+                    node.runtime_id,
+                    u32::try_from(node.inputs.len())
+                        .map_err(|_| "Voice Node input count overflow")?,
+                )
+                .map_err(|error| format!("could not connect Wah Control: {error:?}"))?;
         }
     }
     let output = definition
@@ -5480,6 +5667,20 @@ fn voice_single_input(
         }
         _ => Err(format!(
             "{operation} `audio` input must be a single node_output binding"
+        )),
+    }
+}
+
+fn voice_single_audio_input(
+    node: &functone_project::model::PrimitiveNodeDefinition,
+    operation: &str,
+) -> Result<Vec<NodeOutputRef>, String> {
+    match node.inputs.get("audio") {
+        Some(PrimitiveInputBinding::Single(SignalBinding::NodeOutput(reference))) => {
+            Ok(vec![reference.clone()])
+        }
+        _ => Err(format!(
+            "{operation} requires a single `audio` node_output input"
         )),
     }
 }
@@ -6189,6 +6390,7 @@ mod mp3b_tests {
                     phase_cycles: 0.0,
                 }),
                 inputs: Vec::new(),
+                control_position: None,
             },
             LoweredVoiceNode {
                 project_id: stereo_id.clone(),
@@ -6200,6 +6402,7 @@ mod mp3b_tests {
                     node: source_id,
                     port: "audio".parse().unwrap(),
                 }],
+                control_position: None,
             },
         ];
         assert_eq!(

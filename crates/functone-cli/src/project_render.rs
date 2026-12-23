@@ -1,11 +1,12 @@
 use crate::resource_limits::ResourceLimits;
 use functone_core::{FrameCount, FramePosition, PcmFormat, PositionedAudio, Sample, SampleRate};
 use functone_dsp::{
-    AudioGraph, AudioOp, AutoPanSpec, BiquadKind, BiquadSpec, CompressorSpec, ControlSignal,
-    DelaySpec, FdnReverbSpec, Formant, FormantKeyframe, FormantSynthSpec, GraphError,
-    HarmonicStackSpec, Knee, LimiterSpec, ModulatedDelaySpec, OscillatorSpec, OscillatorWaveform,
-    ReverbSpec, SineSpec, StereoChorusSpec, StereoFdnReverbEarlyReflectionsSpec,
-    StereoFdnReverbSpec, TremoloSpec, oscillator_duty_threshold, oscillator_phase_increment,
+    AudioGraph, AudioOp, AutoPanSpec, AutoWahSpec, BiquadKind, BiquadSpec, CompressorSpec,
+    ControlSignal, DelaySpec, FdnReverbSpec, Formant, FormantKeyframe, FormantSynthSpec,
+    GraphError, HarmonicStackSpec, Knee, LfoWahSpec, LimiterSpec, ModulatedDelaySpec,
+    OscillatorSpec, OscillatorWaveform, ReverbSpec, SineSpec, StereoChorusSpec,
+    StereoFdnReverbEarlyReflectionsSpec, StereoFdnReverbSpec, TremoloSpec, WahSpec,
+    WahSweepDirection, oscillator_duty_threshold, oscillator_phase_increment,
     presets::{
         ALL_EFFECT_PRESETS, ALL_SOURCE_PRESETS,
         gm::{ALL_GM_PRESETS, GmPercussionId},
@@ -14,9 +15,9 @@ use functone_dsp::{
 use functone_project::{
     JsonLimits,
     model::{
-        BuiltinValue, CompressorKnee, GraphId, LiteralValue, NodeDefinition, NodeId, NodeOutputRef,
-        OutputPortId, PortType, PrimitiveInputBinding, PrimitiveNodeDefinition, SignalBinding,
-        StaticBinding, TypedLiteral,
+        BuiltinValue, CompressorKnee, ControlCurve, ControlDefinition, GraphId, LiteralValue,
+        NodeDefinition, NodeId, NodeOutputRef, OutputPortId, PortType, PrimitiveInputBinding,
+        PrimitiveNodeDefinition, SignalBinding, StaticBinding, TypedLiteral,
     },
     reader::{
         MAX_EARLY_GRAPH_NODES, read_early_graph_project, read_early_sequence_composition_project,
@@ -242,8 +243,14 @@ fn validate_project_selection(
             }
         }
         for input in &inputs {
-            if let LoweredInput::Audio(reference) = input {
-                validate_node_output(graph.nodes.get(&reference.node), reference)?;
+            match input {
+                LoweredInput::Audio(reference) => {
+                    validate_node_output(graph.nodes.get(&reference.node), reference)?
+                }
+                LoweredInput::ControlOutput(reference) => {
+                    validate_control_node_output(graph.nodes.get(&reference.node), reference)?
+                }
+                LoweredInput::Control { .. } => {}
             }
         }
         connections = connections
@@ -279,6 +286,7 @@ fn validate_project_selection(
             let source_id = match input {
                 LoweredInput::Audio(reference) => ids[&reference.node],
                 LoweredInput::Control { runtime_id, .. } => *runtime_id,
+                LoweredInput::ControlOutput(reference) => ids[&reference.node],
             };
             runtime
                 .connect(
@@ -1139,8 +1147,14 @@ fn render_project_outputs(
         let (operation, mut inputs) = lower_primitive_with_limits(primitive, rate, limits)?;
         assign_control_ids(&mut inputs, &mut next_runtime_id)?;
         for input in &inputs {
-            if let LoweredInput::Audio(reference) = input {
-                validate_node_output(graph.nodes.get(&reference.node), reference)?;
+            match input {
+                LoweredInput::Audio(reference) => {
+                    validate_node_output(graph.nodes.get(&reference.node), reference)?
+                }
+                LoweredInput::ControlOutput(reference) => {
+                    validate_control_node_output(graph.nodes.get(&reference.node), reference)?
+                }
+                LoweredInput::Control { .. } => {}
             }
         }
         let input_count = inputs.len();
@@ -1179,6 +1193,7 @@ fn render_project_outputs(
             let source_id = match source {
                 LoweredInput::Audio(reference) => ids[&reference.node],
                 LoweredInput::Control { runtime_id, .. } => *runtime_id,
+                LoweredInput::ControlOutput(reference) => ids[&reference.node],
             };
             let input_index = u32::try_from(input_index)
                 .map_err(|_| "Node has too many input bindings".to_owned())?;
@@ -1266,6 +1281,7 @@ struct LoweredNode {
 pub(crate) enum LoweredInput {
     Audio(NodeOutputRef),
     Control { value: f64, runtime_id: u32 },
+    ControlOutput(NodeOutputRef),
 }
 
 pub(crate) fn assign_control_ids(
@@ -1286,7 +1302,9 @@ pub(crate) fn assign_control_ids(
 pub(crate) fn audio_reference(input: &LoweredInput) -> Result<&NodeOutputRef, String> {
     match input {
         LoweredInput::Audio(reference) => Ok(reference),
-        LoweredInput::Control { .. } => Err("Control input has no audio dimensions".into()),
+        LoweredInput::Control { .. } | LoweredInput::ControlOutput(_) => {
+            Err("Control input has no audio dimensions".into())
+        }
     }
 }
 
@@ -1910,6 +1928,125 @@ fn lower_primitive_mode(
             .map_err(|error| format!("Auto Pan parameters are invalid: {error}"))?;
             Ok((AudioOp::AutoPan(spec), one_audio_input(node, "Auto Pan")?))
         }
+        "control_source" => {
+            reject_unknown_parameters(node, &["definition"], "Control Source")?;
+            if !node.inputs.is_empty() {
+                return Err("Control Source does not accept inputs".into());
+            }
+            let definition = match literal(node, "definition")? {
+                Some(TypedLiteral::Builtin(BuiltinValue::ControlDefinition(definition))) => {
+                    definition
+                }
+                _ => return Err("Control Source requires a Control Definition".into()),
+            };
+            let signal = lower_control_definition(definition)?;
+            Ok((AudioOp::ControlSource(signal), Vec::new()))
+        }
+        "wah" => {
+            reject_unknown_parameters(
+                node,
+                &["min_frequency_hz", "max_frequency_hz", "q", "mix"],
+                "Wah",
+            )?;
+            let spec = WahSpec {
+                min_frequency_hz: f64_parameter(node, "min_frequency_hz")?
+                    .ok_or("Wah requires `min_frequency_hz`")?,
+                max_frequency_hz: f64_parameter(node, "max_frequency_hz")?
+                    .ok_or("Wah requires `max_frequency_hz`")?,
+                q: f64_parameter(node, "q")?.ok_or("Wah requires `q`")?,
+                mix: f64_parameter(node, "mix")?.ok_or("Wah requires `mix`")?,
+                sample_rate: rate,
+            };
+            functone_dsp::validate_wah_spec(spec)
+                .map_err(|error| format!("Wah parameters are invalid: {error}"))?;
+            if node.inputs.len() != 2 {
+                return Err("Wah requires exactly `audio` and `position` inputs".into());
+            }
+            let position = control_input(node, "position", None)?;
+            if matches!(&position, LoweredInput::Control { value, .. } if !value.is_finite() || !(0.0..=1.0).contains(value))
+            {
+                return Err("Wah position Control must be finite and in [0, 1]".into());
+            }
+            Ok((
+                AudioOp::Wah(spec),
+                vec![audio_input(node, "audio", "Wah")?, position],
+            ))
+        }
+        "auto_wah" => {
+            reject_unknown_parameters(
+                node,
+                &[
+                    "min_frequency_hz",
+                    "max_frequency_hz",
+                    "q",
+                    "mix",
+                    "attack_seconds",
+                    "release_seconds",
+                    "envelope_low_dbfs",
+                    "envelope_high_dbfs",
+                    "sweep_direction",
+                ],
+                "Auto Wah",
+            )?;
+            let direction = match string_parameter(node, "sweep_direction")? {
+                Some("up") => WahSweepDirection::Up,
+                Some("down") => WahSweepDirection::Down,
+                Some(other) => {
+                    return Err(format!("unsupported Auto Wah sweep_direction `{other}`"));
+                }
+                None => return Err("Auto Wah requires `sweep_direction`".into()),
+            };
+            let spec = AutoWahSpec {
+                min_frequency_hz: f64_parameter(node, "min_frequency_hz")?
+                    .ok_or("Auto Wah requires `min_frequency_hz`")?,
+                max_frequency_hz: f64_parameter(node, "max_frequency_hz")?
+                    .ok_or("Auto Wah requires `max_frequency_hz`")?,
+                q: f64_parameter(node, "q")?.ok_or("Auto Wah requires `q`")?,
+                mix: f64_parameter(node, "mix")?.ok_or("Auto Wah requires `mix`")?,
+                attack_seconds: f64_parameter(node, "attack_seconds")?
+                    .ok_or("Auto Wah requires `attack_seconds`")?,
+                release_seconds: f64_parameter(node, "release_seconds")?
+                    .ok_or("Auto Wah requires `release_seconds`")?,
+                envelope_low_dbfs: f64_parameter(node, "envelope_low_dbfs")?
+                    .ok_or("Auto Wah requires `envelope_low_dbfs`")?,
+                envelope_high_dbfs: f64_parameter(node, "envelope_high_dbfs")?
+                    .ok_or("Auto Wah requires `envelope_high_dbfs`")?,
+                sweep_direction: direction,
+                sample_rate: rate,
+            };
+            functone_dsp::validate_auto_wah_spec(spec)
+                .map_err(|error| format!("Auto Wah parameters are invalid: {error}"))?;
+            Ok((AudioOp::AutoWah(spec), one_audio_input(node, "Auto Wah")?))
+        }
+        "lfo_wah" => {
+            reject_unknown_parameters(
+                node,
+                &[
+                    "min_frequency_hz",
+                    "max_frequency_hz",
+                    "q",
+                    "mix",
+                    "rate_hz",
+                    "phase_cycles",
+                ],
+                "LFO Wah",
+            )?;
+            let spec = LfoWahSpec {
+                min_frequency_hz: f64_parameter(node, "min_frequency_hz")?
+                    .ok_or("LFO Wah requires `min_frequency_hz`")?,
+                max_frequency_hz: f64_parameter(node, "max_frequency_hz")?
+                    .ok_or("LFO Wah requires `max_frequency_hz`")?,
+                q: f64_parameter(node, "q")?.ok_or("LFO Wah requires `q`")?,
+                mix: f64_parameter(node, "mix")?.ok_or("LFO Wah requires `mix`")?,
+                rate_hz: f64_parameter(node, "rate_hz")?.ok_or("LFO Wah requires `rate_hz`")?,
+                phase_cycles: f64_parameter(node, "phase_cycles")?
+                    .ok_or("LFO Wah requires `phase_cycles`")?,
+                sample_rate: rate,
+            };
+            functone_dsp::validate_lfo_wah_spec(spec)
+                .map_err(|error| format!("LFO Wah parameters are invalid: {error}"))?;
+            Ok((AudioOp::LfoWah(spec), one_audio_input(node, "LFO Wah")?))
+        }
         "reverb" => {
             let room_size =
                 f64_parameter(node, "room_size")?.ok_or("Reverb requires `room_size`")?;
@@ -2141,6 +2278,9 @@ fn control_input(
             value: value.get(),
             runtime_id: u32::MAX,
         }),
+        Some(PrimitiveInputBinding::Single(SignalBinding::NodeOutput(reference))) => {
+            Ok(LoweredInput::ControlOutput(reference.clone()))
+        }
         Some(_) => Err(format!(
             "Control input `{name}` must be a constant f64 literal in this CLI subset"
         )),
@@ -2150,6 +2290,44 @@ fn control_input(
                 runtime_id: u32::MAX,
             })
             .ok_or_else(|| format!("required Control input `{name}` is missing")),
+    }
+}
+
+fn lower_control_definition(definition: &ControlDefinition) -> Result<ControlSignal, String> {
+    match definition {
+        ControlDefinition::Constant { value } => ControlSignal::constant(value.get())
+            .map_err(|error| format!("invalid Control constant: {error:?}")),
+        ControlDefinition::Samples { start, values } => ControlSignal::samples(
+            FramePosition::new(*start),
+            values.iter().map(|value| value.get()).collect(),
+        )
+        .map_err(|error| format!("invalid Control samples: {error:?}")),
+        ControlDefinition::Curve(ControlCurve::Frame { points }) => {
+            let points = points
+                .iter()
+                .map(|point| functone_dsp::ControlPoint {
+                    position: FramePosition::new(point.at),
+                    value: point.value.get(),
+                    interpolation: match point.interpolation {
+                        functone_project::model::ControlInterpolation::Step => {
+                            functone_dsp::Interpolation::Step
+                        }
+                        functone_project::model::ControlInterpolation::Linear => {
+                            functone_dsp::Interpolation::Linear
+                        }
+                    },
+                })
+                .collect();
+            let envelope = functone_dsp::Envelope::new(points)
+                .map_err(|error| format!("invalid Control Curve: {error:?}"))?;
+            Ok(ControlSignal::curve(envelope))
+        }
+        ControlDefinition::Curve(ControlCurve::Seconds { .. }) => {
+            Err("Early CLI Control Source currently supports frame-domain curves only".into())
+        }
+        ControlDefinition::Curve(ControlCurve::Beat { .. }) => {
+            Err("Early CLI Control Source currently supports frame-domain curves only".into())
+        }
     }
 }
 
@@ -2223,6 +2401,54 @@ fn validate_node_output(
         return Err(format!(
             "unsupported source Operation `{}`",
             primitive.operation
+        ));
+    }
+    Ok(())
+}
+
+pub(crate) fn validate_control_node_output(
+    definition: Option<&NodeDefinition>,
+    reference: &NodeOutputRef,
+) -> Result<(), String> {
+    let Some(NodeDefinition::Primitive(primitive)) = definition else {
+        return Err(format!(
+            "Control binding references missing or unsupported Node `{}`",
+            reference.node
+        ));
+    };
+    if primitive.operation.as_str() != "control_source" || reference.port.as_str() != "control" {
+        return Err(format!(
+            "Node `{}` does not expose Control Output Port `{}`",
+            reference.node, reference.port
+        ));
+    }
+    let Some(TypedLiteral::Builtin(BuiltinValue::ControlDefinition(definition))) =
+        literal(primitive, "definition")?
+    else {
+        return Err(format!(
+            "Control Source `{}` has no supported definition",
+            reference.node
+        ));
+    };
+    let valid = match definition.as_ref() {
+        ControlDefinition::Constant { value } => (0.0..=1.0).contains(&value.get()),
+        ControlDefinition::Samples { values, .. } => values
+            .iter()
+            .all(|value| (0.0..=1.0).contains(&value.get())),
+        ControlDefinition::Curve(ControlCurve::Frame { points }) => points
+            .iter()
+            .all(|point| (0.0..=1.0).contains(&point.value.get())),
+        ControlDefinition::Curve(ControlCurve::Seconds { points }) => points
+            .iter()
+            .all(|point| (0.0..=1.0).contains(&point.value.get())),
+        ControlDefinition::Curve(ControlCurve::Beat { points, .. }) => points
+            .iter()
+            .all(|point| (0.0..=1.0).contains(&point.value.get())),
+    };
+    if !valid {
+        return Err(format!(
+            "Wah position Control Source `{}` values must be finite and in [0, 1]",
+            reference.node
         ));
     }
     Ok(())
@@ -2535,7 +2761,7 @@ fn resolve_dimensions(
                     .iter()
                     .filter_map(|input| match input {
                         LoweredInput::Audio(reference) => Some(reference),
-                        LoweredInput::Control { .. } => None,
+                        LoweredInput::Control { .. } | LoweredInput::ControlOutput(_) => None,
                     })
                     .any(|input| !dimensions.contains_key(&input.node))
             {
@@ -2543,6 +2769,7 @@ fn resolve_dimensions(
             }
             let (frames, channels) = match &node.operation {
                 AudioOp::Sine(spec) => (spec.frames.get(), 1),
+                AudioOp::ControlSource(_) => (0, 0),
                 AudioOp::Oscillator(spec) => (spec.frames.get(), 1),
                 AudioOp::HarmonicStack(spec) => {
                     harmonic_work = harmonic_work
@@ -2574,7 +2801,10 @@ fn resolve_dimensions(
                     })?
                 }
                 AudioOp::Gain(_) => dimensions[&audio_reference(&node.inputs[0])?.node],
-                AudioOp::Biquad(_) | AudioOp::Compressor(_) | AudioOp::Limiter(_) => {
+                AudioOp::Biquad(_)
+                | AudioOp::Wah(_)
+                | AudioOp::Compressor(_)
+                | AudioOp::Limiter(_) => {
                     let input = node
                         .inputs
                         .iter()
@@ -2639,6 +2869,15 @@ fn resolve_dimensions(
                 AudioOp::Tremolo(_) => {
                     if node.inputs.len() != 1 {
                         return Err(format!("Tremolo `{}` requires one input", node.project_id));
+                    }
+                    dimensions[&audio_reference(&node.inputs[0])?.node]
+                }
+                AudioOp::AutoWah(_) | AudioOp::LfoWah(_) => {
+                    if node.inputs.len() != 1 {
+                        return Err(format!(
+                            "Wah effect `{}` requires one Audio input",
+                            node.project_id
+                        ));
                     }
                     dimensions[&audio_reference(&node.inputs[0])?.node]
                 }

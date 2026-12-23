@@ -82,6 +82,20 @@ fn catalog() -> Vec<Example> {
             project: include_str!("../../../examples/early_cli/tremolo_auto_pan_project.json"),
         },
         Example {
+            id: "wah",
+            name: "Manual, Auto and LFO Wah",
+            summary: "Dry and three Wah control styles applied to one GM Program 29 Version 2 funk performance.",
+            features: &[
+                "gm_instrument",
+                "manual_wah",
+                "auto_wah",
+                "lfo_wah",
+                "graph_outputs",
+            ],
+            operations: &["gm_instrument", "wah", "auto_wah", "lfo_wah"],
+            project: include_str!("../../../examples/early_cli/wah_comparison_project.json"),
+        },
+        Example {
             id: "per-note-release",
             name: "Per-note Release override",
             summary: "A repeated GM percussion Sequence with explicit per-note Release overrides.",
@@ -397,7 +411,7 @@ mod tests {
         ids.sort_unstable();
         ids.dedup();
         assert_eq!(ids.len(), examples.len());
-        assert_eq!(examples.len(), 25);
+        assert_eq!(examples.len(), 26);
         let pitch_curve = examples
             .iter()
             .find(|example| example.id == "sine-pitch-curve")

@@ -63,6 +63,7 @@ const VOICE_VALUES: &[&str] = &["literal", "voice_argument_parameter", "note_fie
 const VOICE_NUMERIC: &[&str] = &["literal", "voice_argument_parameter", "note_field"];
 const NODE_OUTPUT: &[&str] = &["node_output"];
 const CONSTANT_CONTROL: &[&str] = &["constant"];
+const WAH_POSITION_BINDINGS: &[&str] = &["constant", "node_output"];
 const NODE_OUTPUTS: &[&str] = &["ordered_node_output_array"];
 const EFFECT_AUDIO_BINDINGS: &[&str] = &["node_output", "ordered_node_output_array"];
 
@@ -1455,6 +1456,242 @@ pub(crate) const DESCRIPTORS: &[OperationDescriptor] = &[
         r#"{"kind":"primitive","op":"auto_pan","parameters":{"rate_hz":{"kind":"literal","value":0.5},"depth":{"kind":"literal","value":0.8},"phase_cycles":{"kind":"literal","value":0.0}},"inputs":{"audio":{"kind":"node_output","node":"mono_source","port":"audio"}}}"#
     ),
     op!(
+        "wah",
+        "Manual Wah",
+        "Control-driven resonant band-pass wah filter",
+        "processing",
+        GRAPH_VOICE,
+        &[
+            p!(
+                "min_frequency_hz",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "Hz",
+                "Finite, >= 20 Hz and below max_frequency_hz",
+                VOICE_ARGUMENT
+            ),
+            p!(
+                "max_frequency_hz",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "Hz",
+                "Finite, above min_frequency_hz and below Nyquist",
+                VOICE_ARGUMENT
+            ),
+            p!(
+                "q",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "Q",
+                "Finite and in [0.5, 12]",
+                VOICE_ARGUMENT
+            ),
+            p!(
+                "mix",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "linear",
+                "Finite in [0, 1]",
+                VOICE_ARGUMENT
+            ),
+        ],
+        &[
+            port!(
+                "audio",
+                "audio",
+                true,
+                false,
+                "same as input",
+                "main input",
+                NODE_OUTPUT
+            ),
+            port!(
+                "position",
+                "control",
+                true,
+                false,
+                "n/a",
+                "normalized heel-to-toe [0,1]; absolute frame Control Source",
+                WAH_POSITION_BINDINGS
+            )
+        ],
+        "same as input",
+        "Pure",
+        "Per-frame RBJ constant-skirt band-pass with 2 ms position smoothing.",
+        &[
+            "Position 0 is heel and 1 is toe; control is evaluated in absolute frame coordinates.",
+            "The center frequency follows exponential interpolation. Q is not an added gain control; the band-pass is unity at its center frequency."
+        ],
+        r#"{"kind":"primitive","op":"wah","parameters":{"min_frequency_hz":{"kind":"literal","value":350.0},"max_frequency_hz":{"kind":"literal","value":2000.0},"q":{"kind":"literal","value":4.0},"mix":{"kind":"literal","value":0.85}},"inputs":{"audio":{"kind":"node_output","node":"mono_source","port":"audio"},"position":{"kind":"constant","value":{"kind":"literal","value":0.5}}}}"#
+    ),
+    op!(
+        "auto_wah",
+        "Auto Wah",
+        "Envelope-following resonant band-pass wah filter",
+        "processing",
+        GRAPH_VOICE,
+        &[
+            p!(
+                "min_frequency_hz",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "Hz",
+                "Finite, >= 20 Hz and below max_frequency_hz",
+                VOICE_ARGUMENT
+            ),
+            p!(
+                "max_frequency_hz",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "Hz",
+                "Finite, above min_frequency_hz and below Nyquist",
+                VOICE_ARGUMENT
+            ),
+            p!(
+                "q",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "Q",
+                "Finite and in [0.5, 12]",
+                VOICE_ARGUMENT
+            ),
+            p!(
+                "mix",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "linear",
+                "Finite in [0, 1]",
+                VOICE_ARGUMENT
+            ),
+            p!(
+                "attack_seconds",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "seconds",
+                "Finite in [0.0001, 5]",
+                VOICE_ARGUMENT
+            ),
+            p!(
+                "release_seconds",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "seconds",
+                "Finite in [0.0001, 10]",
+                VOICE_ARGUMENT
+            ),
+            p!(
+                "envelope_low_dbfs",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "dBFS",
+                "-120 <= low < high <= 0",
+                VOICE_ARGUMENT
+            ),
+            p!(
+                "envelope_high_dbfs",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "dBFS",
+                "-120 <= low < high <= 0",
+                VOICE_ARGUMENT
+            ),
+            p!("sweep_direction", enum["up", "down"], true, DefaultSpec::None, "direction", "up maps quiet to heel; down reverses it", VOICE_ARGUMENT),
+        ],
+        SINGLE_AUDIO_INPUT,
+        "same as input",
+        "Pure",
+        "Deterministic linked-peak envelope-following wah with asymmetric one-pole attack/release.",
+        &[
+            "The envelope starts at zero and is shared across channels; filter state is independent per channel.",
+            "Input level sensitivity is set by envelope_low_dbfs and envelope_high_dbfs; position smoothing is 2 ms."
+        ],
+        r#"{"kind":"primitive","op":"auto_wah","parameters":{"min_frequency_hz":{"kind":"literal","value":350.0},"max_frequency_hz":{"kind":"literal","value":2000.0},"q":{"kind":"literal","value":4.0},"mix":{"kind":"literal","value":0.85},"attack_seconds":{"kind":"literal","value":0.005},"release_seconds":{"kind":"literal","value":0.12},"envelope_low_dbfs":{"kind":"literal","value":-45.0},"envelope_high_dbfs":{"kind":"literal","value":-18.0},"sweep_direction":{"kind":"literal","value":"up"}},"inputs":{"audio":{"kind":"node_output","node":"mono_source","port":"audio"}}}"#
+    ),
+    op!(
+        "lfo_wah",
+        "LFO Wah",
+        "Sine-LFO-controlled resonant band-pass wah filter",
+        "processing",
+        GRAPH_VOICE,
+        &[
+            p!(
+                "min_frequency_hz",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "Hz",
+                "Finite, >= 20 Hz and below max_frequency_hz",
+                VOICE_ARGUMENT
+            ),
+            p!(
+                "max_frequency_hz",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "Hz",
+                "Finite, above min_frequency_hz and below Nyquist",
+                VOICE_ARGUMENT
+            ),
+            p!(
+                "q",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "Q",
+                "Finite and in [0.5, 12]",
+                VOICE_ARGUMENT
+            ),
+            p!(
+                "mix",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "linear",
+                "Finite in [0, 1]",
+                VOICE_ARGUMENT
+            ),
+            p!(
+                "rate_hz",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "Hz",
+                "Finite in [0, Nyquist)",
+                VOICE_ARGUMENT
+            ),
+            p!(
+                "phase_cycles",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "cycles",
+                "Finite; phase relative to input start",
+                VOICE_ARGUMENT
+            ),
+        ],
+        SINGLE_AUDIO_INPUT,
+        "same as input",
+        "Pure",
+        "Deterministic sine-LFO-controlled wah with 2 ms position smoothing.",
+        &[
+            "Position is (1 + sin(2π phase)) / 2; rate zero holds the phase position.",
+            "LFO phase is relative to the input Buffer's first frame; no automatic tail extension."
+        ],
+        r#"{"kind":"primitive","op":"lfo_wah","parameters":{"min_frequency_hz":{"kind":"literal","value":350.0},"max_frequency_hz":{"kind":"literal","value":2000.0},"q":{"kind":"literal","value":4.0},"mix":{"kind":"literal","value":0.85},"rate_hz":{"kind":"literal","value":2.0},"phase_cycles":{"kind":"literal","value":0.0}},"inputs":{"audio":{"kind":"node_output","node":"mono_source","port":"audio"}}}"#
+    ),
+    op!(
         "reverb",
         "Reverb",
         "Reverb effect",
@@ -1880,7 +2117,7 @@ mod tests {
         ids.sort_unstable();
         ids.dedup();
         assert_eq!(ids.len(), DESCRIPTORS.len());
-        assert_eq!(DESCRIPTORS.len(), 25);
+        assert_eq!(DESCRIPTORS.len(), 28);
 
         for descriptor in DESCRIPTORS {
             assert!(

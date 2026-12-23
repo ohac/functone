@@ -149,6 +149,9 @@ reproducibility, Render Keys, caching, or runtime port ordering.
 | `modulated_delay` | Processing | `AudioOp::ModulatedDelay(ModulatedDelaySpec)` | Pure |
 | `stereo_chorus` | Processing | `AudioOp::StereoChorus(StereoChorusSpec)` | Pure |
 | `tremolo` | Processing | `AudioOp::Tremolo(TremoloSpec)` | Pure |
+| `wah` | Processing | `AudioOp::Wah(WahSpec)` | Pure |
+| `auto_wah` | Processing | `AudioOp::AutoWah(AutoWahSpec)` | Pure |
+| `lfo_wah` | Processing | `AudioOp::LfoWah(LfoWahSpec)` | Pure |
 | `auto_pan` | Processing | `AudioOp::AutoPan(AutoPanSpec)` | Pure |
 
 The effect preset catalog includes fixed modulation starting settings
@@ -598,6 +601,47 @@ boost or makeup gain. It preserves channel count, start frame, and frame count;
 depth zero is PCM-identical. Rate zero holds the selected phase. It allocates
 no full-length LFO buffer and has no automatic tail extension. All parameters
 and Sample Rate contribute to Runtime identity. Intrinsic class is Pure.
+
+#### `wah`
+
+| Parameter / input | Project type | Constraint |
+| --- | --- | --- |
+| `min_frequency_hz` | `f64` | finite, at least 20 Hz |
+| `max_frequency_hz` | `f64` | finite, greater than minimum and below Nyquist |
+| `q` | `f64` | finite, `[0.5, 12]` |
+| `mix` | `f64` | finite, `[0, 1]` |
+| `audio` | Audio | one Node Output |
+| `position` | Control | constant or Control Source Node Output, all values `[0, 1]` |
+
+Position 0 is heel and 1 is toe. Center frequency follows
+`min * (max / min)^position`; a 2 ms one-pole smoother starts at the first
+control value at the input's absolute start frame. The filter is the existing
+RBJ constant-skirt Band-pass with unity gain at its center; Q is not a gain
+control. It preserves channels, start, and extent. No pedal device or MIDI CC
+runtime control is provided. The current Early CLI lowers frame-domain
+Control Curves and Samples; seconds/beat Control Curves remain unsupported.
+
+#### `auto_wah`
+
+Uses the same four frequency/filter parameters as `wah`, plus
+`attack_seconds` (`[0.0001, 5]`), `release_seconds` (`[0.0001, 10]`),
+`envelope_low_dbfs`, `envelope_high_dbfs` (`-120 <= low < high <= 0`), and
+`sweep_direction` (`up` or `down`). It follows the linked absolute peak across
+all input channels with a shared zero-initialized envelope, asymmetric
+one-pole attack/release, and the same 2 ms position smoother. Filter state is
+independent per channel. Quiet/high threshold endpoints map to heel/toe for
+`up`, and are reversed for `down`.
+
+#### `lfo_wah`
+
+Uses the same four frequency/filter parameters plus finite `rate_hz` in
+`[0, Nyquist)` and finite `phase_cycles`. Position is
+`(1 + sin(2π * phase)) / 2`; phase is relative to the input Buffer's first
+frame and rate zero holds the selected phase. All three Wah Operations are
+Pure, preserve extent and channels, allocate no full-length control buffer,
+and do not add an automatic tail. Their time-varying filter can exceed the
+input peak. All settings, including Sample Rate, are included in Runtime
+identity.
 
 #### `auto_pan`
 

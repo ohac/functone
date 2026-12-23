@@ -2347,3 +2347,34 @@ the curve as an untouched JSON field. The public
 demonstrates GM Instrument, FormantSynth, and un-enveloped Sine Notes with
 crescendo/diminuendo shapes, stereo Pan, and Pitch/Formant Curve combinations.
 Discover it with `functone examples show per-note-amplitude-curve`.
+
+### MP12a Wah Effects
+
+`wah`, `auto_wah`, and `lfo_wah` are Pure, same-channel effects. They preserve
+the positioned input extent and do not add a tail. All three use the existing
+unity-at-center Band-pass response, exponential mapping from
+`min_frequency_hz` to `max_frequency_hz`, and a 2 ms one-pole smoothing of
+filter position. `q` is finite in `[0.5, 12]`, `mix` is in `[0, 1]`, the
+minimum frequency is at least 20 Hz, and the maximum is below Nyquist.
+
+Manual `wah` takes `audio` and normalized `position` Control inputs. Position
+0 is heel and 1 is toe. The Control is evaluated in absolute frame
+coordinates; the bounded Early CLI subset accepts constant bindings and
+`control_source` frame curves or samples. Every supplied Control value must be
+in `[0, 1]`; invalid values are rejected in Preflight. Seconds- and
+beat-domain Control Curves are not currently lowered by this Early CLI path.
+
+`auto_wah` derives one linked peak envelope from all input channels, starts
+from zero, and applies separate attack/release one-pole smoothing. Its dBFS
+low/high bounds map the envelope into the sweep range; `sweep_direction` is
+`up` or `down`. `lfo_wah` uses the existing deterministic sine LFO, with phase
+relative to the input's first frame; rate zero holds the phase's static
+position. Filter states remain independent per channel, with no crossfeed.
+
+Wah has no pedal-device or MIDI CC runtime control. It is a time-varying
+filter, so output peaks may exceed input peaks. The comparison
+[`wah` example](../examples/early_cli/wah_comparison_project.json) uses GM
+Program 29 Version 2 and exposes Dry, Manual, Auto Up/Down, and LFO outputs.
+Inspect `functone operations info wah --json`,
+`functone operations info auto_wah --json`, or
+`functone operations info lfo_wah --json`.

@@ -92,6 +92,20 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
                     "Always outputs Stereo, preserving input start frame and frame count; Width affects Wet Side only; deterministic fixed early taps are parallel to FDN and do not feed back; use audio_pad before it for a tail",
                     false,
                 ),
+                "wah" => (
+                    "{\"schema_reference\":\"docs/OPERATION_CATALOG.md\"}",
+                    "min_frequency_hz, max_frequency_hz, q, mix: required f64; position: required normalized Control in [0,1]",
+                    "audio: Audio; position: Control",
+                    "Position 0 is heel and 1 is toe; absolute frame Control; preserves channels and extent; 2 ms position smoothing",
+                    false,
+                ),
+                "auto_wah" | "lfo_wah" => (
+                    "{\"schema_reference\":\"docs/OPERATION_CATALOG.md\"}",
+                    "See docs/OPERATION_CATALOG.md for Wah frequency, Q, mix, and control parameters",
+                    "audio: Audio",
+                    "Preserves channels and extent; no tail extension; 2 ms position smoothing",
+                    false,
+                ),
                 "effect_preset" | "biquad" | "compressor" | "limiter" | "delay"
                 | "modulated_delay" | "reverb" | "fdn_reverb" => (
                     "{\"schema_reference\":\"docs/OPERATION_CATALOG.md\"}",

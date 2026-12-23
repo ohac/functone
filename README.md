@@ -124,6 +124,13 @@ Stereo Chorus settings, a classic Tremolo, and a slow Auto Pan. They have
 fixed parameters; use the explicit Operation when editing values. See the
 [MP11d modulation recipes](examples/authoring/instrument_effect_recipes/modulation/)
 and [instrument effect recipe guide](docs/INSTRUMENT_EFFECT_RECIPES.md).
+MP12a adds three Pure Wah filters: `wah` takes a normalized absolute-frame
+Control Source for pedal-like automation, `auto_wah` maps a linked peak
+envelope to the sweep, and `lfo_wah` uses a deterministic sine sweep. They
+share bounded band-pass settings and 2 ms position smoothing, preserve input
+extent/channels, and add no automatic tail. The [Wah comparison
+Project](examples/early_cli/wah_comparison_project.json) exposes Dry, Manual,
+Auto Up/Down, and LFO outputs.
 Gate-relative per-note Pitch Curves are available for Voice Graphs whose Sine,
 basic Oscillator, or HarmonicStack frequency follows the Note Field; run
 `functone examples show sine-pitch-curve` for bend/vibrato, Release, Instance,

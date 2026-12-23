@@ -34,6 +34,11 @@ the current catalog is obtained from `functone presets list --kind effect
 `functone presets info effect:<id> --json`; to change those values, replace
 the preset Operation with the corresponding explicit Processing Operation.
 
+The explicit `wah`, `auto_wah`, and `lfo_wah` Processing Operations are also
+available. Manual `wah.position` accepts a constant or node output from a
+frame-domain `control_source` curve/sample in the current Early CLI subset;
+the Control's values must stay in `[0, 1]`.
+
 The Schema is intentionally broader than some selected CLI paths. For example,
 the Graph schema describes the composition Graph shape, while the Graph-only
 Reader rejects non-empty Sequence/Asset sections; Sequence render paths require

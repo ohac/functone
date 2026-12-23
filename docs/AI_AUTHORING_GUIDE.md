@@ -335,6 +335,23 @@ Floating Electric Piano chains. Their `audio_pad` nodes deliberately precede
 the FDN so a tail can be rendered. In Voice Graph use, LFO phase is anchored
 to each input buffer and may therefore restart at each note.
 
+## MP12a Wah filters
+
+Use `wah` for a manually authored heel-to-toe sweep, `auto_wah` for a
+linked-peak envelope follower, or `lfo_wah` for periodic motion. All three
+share a unity-at-center band-pass, exponential min/max frequency mapping,
+`q` in `[0.5, 12]`, and 2 ms one-pole position smoothing. The maximum
+frequency must remain below Nyquist. Manual Position 0 is heel and 1 is toe;
+connect an absolute-frame `control_source` to the `position` Control input.
+The current Early CLI supports frame-domain curves and sampled controls for
+this connection; every value must be in `[0, 1]`. Auto Wah starts its linked
+peak envelope at zero and maps `envelope_low_dbfs` to heel and
+`envelope_high_dbfs` to toe, reversing this mapping for `down`. LFO phase is
+anchored at the input buffer's first frame. These filters preserve channel
+count, start, and extent, and do not add an automatic tail. As time-varying
+filters they can produce peaks above the input; inspect headroom after
+rendering. See the [Wah comparison Project](../examples/early_cli/wah_comparison_project.json).
+
 ## 7. Resource profiles and safe recovery
 
 `standard` is the default; `large` admits larger bounded workloads. Native
