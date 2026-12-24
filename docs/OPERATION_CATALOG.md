@@ -1003,3 +1003,15 @@ the example or adding future DSP operations.
 The exact Project/runtime validation API, lowering entry points, Analysis
 Artifact payload mapping, Asset Resolver and catalog API remain unimplemented.
 This decision does not complete M5.1.
+
+## MP13b bounded plugin Source extension
+
+MP13b adds the Early CLI `plugin_source` primitive in Sequence Renderer Voice
+Graphs only. It is not part of the original twenty-operation M5.1 catalog or a
+dynamic operation registry. Its required parameters are Plugin ID, package
+version, module SHA-256, sample rate, channel count, seed, frequency, velocity,
+and frame count. Project authoring records identity and typed voice bindings;
+the invoking Native CLI separately authorizes the matching bundle with
+`--plugin-bundle ID=PATH`. The operation emits mono audio and is always treated
+as Impure. See [MP13b completion](MP13B_COMPLETION.md) for accepted bindings,
+resource limits, and unsupported combinations.

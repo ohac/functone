@@ -111,6 +111,7 @@ type ParsedInfoValidateOptions = (
     Option<String>,
     bool,
     ResourceLimits,
+    std::collections::BTreeMap<String, PathBuf>,
 );
 type ParsedProjectOptions = (
     PathBuf,
@@ -127,6 +128,7 @@ type ParsedProjectOptions = (
     Option<String>,
     Option<PathBuf>,
     Option<u64>,
+    std::collections::BTreeMap<String, PathBuf>,
 );
 
 fn limits_for_profile(profile: ResourceProfile) -> ResourceLimits {
@@ -762,6 +764,7 @@ fn project_render_command(args: &[String], alias: bool) -> Result<(), String> {
         port,
         cache_dir,
         cache_max_bytes,
+        plugin_bundles,
     ) = parse_project_options(rest)?;
     if node.is_some() || port.is_some() {
         return project_node_render_human(
@@ -778,6 +781,7 @@ fn project_render_command(args: &[String], alias: bool) -> Result<(), String> {
             port,
             cache_dir,
             cache_max_bytes,
+            plugin_bundles,
         );
     }
     if preview && range_spec.is_none() {
@@ -809,6 +813,8 @@ fn project_render_command(args: &[String], alias: bool) -> Result<(), String> {
             ));
         }
     };
+    let plugin_authorization =
+        plugin::authorize_project(&bytes, &graph, &output_id, &plugin_bundles)?;
     let range = range_spec
         .as_deref()
         .map(|value| parse_frame_range(value, plan.sample_rate))
@@ -839,6 +845,7 @@ fn project_render_command(args: &[String], alias: bool) -> Result<(), String> {
         preview,
         cache_dir,
         cache_max_bytes,
+        plugin_authorization,
     })?;
     if let Some(range) = range {
         if preview {
@@ -980,6 +987,7 @@ fn project_node_render_human(
     port: Option<String>,
     cache_dir: Option<PathBuf>,
     cache_max_bytes: Option<u64>,
+    plugin_bundles: std::collections::BTreeMap<String, PathBuf>,
 ) -> Result<(), String> {
     let wav = wav.ok_or("Node Output rendering requires an explicit -o WAV path")?;
     let node = node.ok_or("Node Output selection requires --node ID")?;
@@ -1004,6 +1012,21 @@ fn project_node_render_human(
         .as_deref()
         .map(|value| parse_frame_range(value, sample_rate))
         .transpose()?;
+    if project_summary.sequence_renderer_count > 0 {
+        sequence_render::validate_node_output_and_samples(
+            &bytes,
+            input.to_string_lossy().as_ref(),
+            &graph,
+            &output_id,
+            &node,
+            &port,
+            &limits,
+        )?;
+    } else {
+        project_render::validate_node_output_project(&bytes, &graph, &node, &port, &limits)?;
+    }
+    let plugin_authorization =
+        plugin::authorize_project(&bytes, &graph, &output_id, &plugin_bundles)?;
     let (rendered, _) = project_render::render_node_output(
         &bytes,
         input.to_string_lossy().as_ref(),
@@ -1018,6 +1041,7 @@ fn project_node_render_human(
         range,
         cache_dir,
         cache_max_bytes,
+        plugin_authorization,
     )?;
     output::write_atomic(&wav, &rendered)?;
     let info =
@@ -1054,6 +1078,7 @@ fn project_node_render_json(
     port: Option<String>,
     cache_dir: Option<PathBuf>,
     cache_max_bytes: Option<u64>,
+    plugin_bundles: std::collections::BTreeMap<String, PathBuf>,
     started: Instant,
 ) -> Result<(), String> {
     let node = node.unwrap_or_default();
@@ -1114,6 +1139,28 @@ fn project_node_render_json(
         Ok(value) => value,
         Err(error) => return fail(&error, Some(&bytes)),
     };
+    if project_summary.sequence_renderer_count > 0 {
+        if let Err(error) = sequence_render::validate_node_output_and_samples(
+            &bytes,
+            input.to_string_lossy().as_ref(),
+            &graph,
+            &output_id,
+            &node,
+            &port,
+            &limits,
+        ) {
+            return fail(&error, Some(&bytes));
+        }
+    } else if let Err(error) =
+        project_render::validate_node_output_project(&bytes, &graph, &node, &port, &limits)
+    {
+        return fail(&error, Some(&bytes));
+    }
+    let plugin_authorization =
+        match plugin::authorize_project(&bytes, &graph, &output_id, &plugin_bundles) {
+            Ok(authorization) => authorization,
+            Err(error) => return fail(&error, Some(&bytes)),
+        };
     let (rendered, node_summary) = match project_render::render_node_output(
         &bytes,
         input.to_string_lossy().as_ref(),
@@ -1128,6 +1175,7 @@ fn project_node_render_json(
         range,
         cache_dir,
         cache_max_bytes,
+        plugin_authorization,
     ) {
         Ok(value) => value,
         Err(error) => return fail(&error, Some(&bytes)),
@@ -1249,6 +1297,7 @@ fn project_render_json_command(rest: &[String]) -> Result<(), String> {
         port,
         cache_dir,
         cache_max_bytes,
+        plugin_bundles,
     ) = match parse_project_options(rest) {
         Ok(options) => options,
         Err(error) => {
@@ -1283,6 +1332,7 @@ fn project_render_json_command(rest: &[String]) -> Result<(), String> {
             port,
             cache_dir,
             cache_max_bytes,
+            plugin_bundles,
             started,
         );
     }
@@ -1347,6 +1397,11 @@ fn project_render_json_command(rest: &[String]) -> Result<(), String> {
             return Err(message);
         }
     };
+    let plugin_authorization =
+        match plugin::authorize_project(&bytes, &graph, &output_id, &plugin_bundles) {
+            Ok(authorization) => authorization,
+            Err(error) => return fail(&error, Some(&bytes)),
+        };
     let range = match range_spec
         .as_deref()
         .map(|value| parse_frame_range(value, plan.sample_rate))
@@ -1387,6 +1442,7 @@ fn project_render_json_command(rest: &[String]) -> Result<(), String> {
         preview,
         cache_dir,
         cache_max_bytes,
+        plugin_authorization,
     }) {
         return fail(&error, Some(&bytes));
     }
@@ -1464,7 +1520,7 @@ fn project_info_command(args: &[String], alias: bool) -> Result<(), String> {
         print_help("project info");
         return Ok(());
     }
-    let (input, graph, output, json, limits) = parse_info_validate_options(rest)?;
+    let (input, graph, output, json, limits, _plugin_bundles) = parse_info_validate_options(rest)?;
     let bytes = match fs::read(&input) {
         Ok(value) => value,
         Err(error) => {
@@ -1521,7 +1577,7 @@ fn project_validate_command(args: &[String], alias: bool) -> Result<(), String> 
         print_help("project validate");
         return Ok(());
     }
-    let (input, graph, output, json, limits) = parse_info_validate_options(rest)?;
+    let (input, graph, output, json, limits, plugin_bundles) = parse_info_validate_options(rest)?;
     let bytes = match fs::read(&input) {
         Ok(value) => value,
         Err(error) => {
@@ -1542,6 +1598,17 @@ fn project_validate_command(args: &[String], alias: bool) -> Result<(), String> 
         &limits,
     ) {
         Ok((plan, _)) => {
+            if let Err(error) = plugin::authorize_project(&bytes, &graph, &output, &plugin_bundles)
+            {
+                if json {
+                    validation_failure_json(
+                        &ValidationFailure::generic(error.clone()),
+                        &bytes,
+                        &limits,
+                    );
+                }
+                return Err(error);
+            }
             if json {
                 print_validation_json(&plan, &limits);
             } else {
@@ -1639,6 +1706,7 @@ fn parse_project_options(rest: &[String]) -> Result<ParsedProjectOptions, String
     let mut port_id = None;
     let mut cache_dir = None;
     let mut cache_max_bytes = None;
+    let mut plugin_bundles = std::collections::BTreeMap::new();
     let mut wav = None;
     let mut format = PcmFormat::Pcm24;
     let mut stats = false;
@@ -1652,7 +1720,7 @@ fn parse_project_options(rest: &[String]) -> Result<ParsedProjectOptions, String
     while i < rest.len() {
         match rest[i].as_str() {
             "--graph" | "--output" | "--node" | "--port" | "-o" | "--output-file" | "--format"
-            | "--range" | "--cache-dir" | "--cache-max-bytes" => {
+            | "--range" | "--cache-dir" | "--cache-max-bytes" | "--plugin-bundle" => {
                 let key = rest[i].as_str();
                 let value = rest
                     .get(i + 1)
@@ -1680,6 +1748,22 @@ fn parse_project_options(rest: &[String]) -> Result<ParsedProjectOptions, String
                         crate::persistent_sequence_cache::validate_configured_capacity(parsed)?;
                         if cache_max_bytes.replace(parsed).is_some() {
                             return Err("--cache-max-bytes may only be specified once".into());
+                        }
+                    }
+                    "--plugin-bundle" => {
+                        let (id, path) = value
+                            .split_once('=')
+                            .ok_or("--plugin-bundle expects PLUGIN_ID=PATH")?;
+                        if id.is_empty() || path.is_empty() {
+                            return Err("--plugin-bundle expects non-empty PLUGIN_ID=PATH".into());
+                        }
+                        if plugin_bundles
+                            .insert(id.to_owned(), PathBuf::from(path))
+                            .is_some()
+                        {
+                            return Err(format!(
+                                "--plugin-bundle for `{id}` was specified more than once"
+                            ));
                         }
                     }
                     "-o" | "--output-file" => wav = Some(PathBuf::from(value)),
@@ -1776,6 +1860,7 @@ fn parse_project_options(rest: &[String]) -> Result<ParsedProjectOptions, String
         port_id,
         cache_dir,
         cache_max_bytes,
+        plugin_bundles,
     ))
 }
 
@@ -1861,6 +1946,7 @@ fn parse_info_validate_options(rest: &[String]) -> Result<ParsedInfoValidateOpti
     let mut profile = ResourceProfile::Standard;
     let mut seen_profile = false;
     let mut overrides = std::collections::BTreeMap::new();
+    let mut plugin_bundles = std::collections::BTreeMap::new();
     let mut i = 0;
     while i < rest.len() {
         match rest[i].as_str() {
@@ -1904,6 +1990,24 @@ fn parse_info_validate_options(rest: &[String]) -> Result<ParsedInfoValidateOpti
                 }
                 i += 2;
             }
+            "--plugin-bundle" => {
+                let value = rest.get(i + 1).ok_or("missing value for --plugin-bundle")?;
+                let (id, path) = value
+                    .split_once('=')
+                    .ok_or("--plugin-bundle expects PLUGIN_ID=PATH")?;
+                if id.is_empty() || path.is_empty() {
+                    return Err("--plugin-bundle expects non-empty PLUGIN_ID=PATH".into());
+                }
+                if plugin_bundles
+                    .insert(id.to_owned(), PathBuf::from(path))
+                    .is_some()
+                {
+                    return Err(format!(
+                        "--plugin-bundle for `{id}` was specified more than once"
+                    ));
+                }
+                i += 2;
+            }
             option if option.starts_with('-') => {
                 return Err(format!("unknown project option: {option}"));
             }
@@ -1925,6 +2029,7 @@ fn parse_info_validate_options(rest: &[String]) -> Result<ParsedInfoValidateOpti
         output,
         json,
         limits,
+        plugin_bundles,
     ))
 }
 
@@ -2485,13 +2590,13 @@ fn print_help(command: &str) {
             "Project commands\nUsage: functone project <render|info|validate|inspect|references|timeline|edit|import-midi|export-midi> [FILE] [OPTIONS]\nDefaults: FILE=./functone.json, Graph=main, Output=audio. `info` reports counts and optional render preflight; `inspect` reads authored definitions without Preflight; `timeline` expands bounded Note occurrences without DSP and reports effective `attack_frames`, `release_frames`, resolved `pitch_curve`, `formant_curve`, and `amplitude_curve` points including their interpolation; `edit` applies versioned semantic Edit Requests to a new output Project, including `set_note_attack_frames` and `set_note_release_frames`; `import-midi` converts SMF Format 0/1 into a validated Project v1 (optional `--pitch-bend` imports a fixed ±2-semitone range on GM Program 39; optional `--expression` imports CC7/CC11 as Step Amplitude Curves); `export-midi` writes a Format 1 SMF without rendering audio.\nExamples: functone project info --json; functone project inspect song.json --sequence melody --json; functone project references song.json --sequence melody --json; functone project timeline song.json --range 8s:12s --json; functone project edit song.json --edits changes.json --dry-run --json; functone project import-midi song.mid --gm --sustain --pitch-bend --expression -o song.json; functone project export-midi song.json -o song.mid"
         }
         "project render" => {
-            "Render a selected Project Graph Output or top-level Audio Node Output to WAV.\nUsage: functone project render [FILE] [--graph ID] [--output ID | --node ID --port ID] [-o WAV] [--format pcm16|pcm24] [--stats] [--json] [--range START:END] [--preview] [--cache-dir DIR] [--cache-max-bytes N] [--profile standard|large|native_authoring|native_longform] [--limit KEY=VALUE]...\nDefaults: FILE=./functone.json, Graph=main, Output=audio, WAV=FILE with .wav extension (functone.wav when FILE is omitted), format=pcm24, Resource Profile=standard. `--cache-dir` explicitly enables the bounded Native persistent Q4.28 Sequence Renderer cache; its directory limit defaults to 1 GiB, and `--cache-max-bytes` accepts at most 64 GiB. Validation and Resource Preflight always run. Cache statistics are reported separately on stderr. Cache is shared by full, Exact Range, Node Output, and Stem renders; Preview Range does not use persistent cache. Node Output requires --graph, both --node and --port, an explicit -o WAV path, and supports Audio Port `audio` only; it preserves the DAG's required upstream dependencies and is not Solo Render. --json emits a versioned Render Summary; --stats includes quantized WAV statistics. Range endpoints use exact decimal seconds (`45s:60s`) or frames (`2160000f:2880000f`); the interval is half-open and endpoints round ties-to-even. --range performs the full DSP render and encodes only the selected Q4.28 frame range. --preview skips non-overlapping Notes and crops Samples, but resets composition Effect history at the range boundary.\nExample: functone render song.json --cache-dir .functone-cache --cache-max-bytes 4294967296 --stats --json"
+            "Render a selected Project Graph Output or top-level Audio Node Output to WAV.\nUsage: functone project render [FILE] [--graph ID] [--output ID | --node ID --port ID] [-o WAV] [--format pcm16|pcm24] [--stats] [--json] [--range START:END] [--preview] [--cache-dir DIR] [--cache-max-bytes N] [--plugin-bundle ID=PATH]... [--profile standard|large|native_authoring|native_longform] [--limit KEY=VALUE]...\nDefaults: FILE=./functone.json, Graph=main, Output=audio, WAV=FILE with .wav extension (functone.wav when FILE is omitted), format=pcm24, Resource Profile=standard. `--cache-dir` explicitly enables the bounded Native persistent Q4.28 Sequence Renderer cache; its directory limit defaults to 1 GiB, and `--cache-max-bytes` accepts at most 64 GiB. Validation and Resource Preflight always run. Cache statistics are reported separately on stderr. Cache is shared by full, Exact Range, Node Output, and Stem renders; Preview Range does not use persistent cache. `--plugin-bundle ID=PATH` explicitly authorizes a referenced WASM Plugin Source for this command and requires a Native binary built with `plugin-wasmtime`. Node Output requires --graph, both --node and --port, an explicit -o WAV path, and supports Audio Port `audio` only; it preserves the DAG's required upstream dependencies and is not Solo Render. --json emits a versioned Render Summary; --stats includes quantized WAV statistics. Range endpoints use exact decimal seconds (`45s:60s`) or frames (`2160000f:2880000f`); the interval is half-open and endpoints round ties-to-even. --range performs the full DSP render and encodes only the selected Q4.28 frame range. --preview skips non-overlapping Notes and crops Samples, but resets composition Effect history at the range boundary.\nExample: functone render song.json --plugin-bundle org.example.sine=plugins/sine/bundle --stats --json"
         }
         "project info" => {
             "Inspect Project structure and, when selected, its preflight render plan.\nUsage: functone project info [FILE] [--graph ID] [--output ID] [--profile standard|large|native_authoring|native_longform] [--limit KEY=VALUE]... [--json]\nDefault FILE=./functone.json and Resource Profile=standard. Without Graph/Output selection, reports whole-project structure. `--json` emits machine-readable JSON."
         }
         "project validate" => {
-            "Preflight-validate a selected Early CLI render without rendering audio.\nUsage: functone project validate [FILE] [--graph ID] [--output ID] [--profile standard|large|native_authoring|native_longform] [--limit KEY=VALUE]... [--json]\nDefaults: FILE=./functone.json, Graph=main, Output=audio, Resource Profile=standard. Successful preflight does not guarantee runtime DSP success."
+            "Preflight-validate a selected Early CLI render without rendering audio.\nUsage: functone project validate [FILE] [--graph ID] [--output ID] [--plugin-bundle ID=PATH]... [--profile standard|large|native_authoring|native_longform] [--limit KEY=VALUE]... [--json]\nDefaults: FILE=./functone.json, Graph=main, Output=audio, Resource Profile=standard. `--plugin-bundle` is required for referenced Plugin Sources and checks the Bundle without executing Plugin DSP; it requires a Native binary built with `plugin-wasmtime`. Successful preflight does not guarantee runtime DSP success."
         }
         "project import-midi" => project_import_midi::usage(),
         "project export-midi" => project_export_midi::usage(),
@@ -2520,14 +2625,14 @@ fn print_help(command: &str) {
             "Inspect WAV metadata and optional audio statistics.\nUsage: functone info [FILE] [--stats] [--json]\nDefault FILE=./functone.wav; stats report sample peak/RMS and counts; True Peak is not measured."
         }
         "render" => {
-            "Alias for `functone project render`. Defaults to ./functone.json, Graph main, Output audio, PCM24, and the input filename with .wav extension. Use --format pcm16|pcm24, --stats, --json, `--cache-dir DIR [--cache-max-bytes N]`, or --range START:END [--preview]."
+            "Alias for `functone project render`. Defaults to ./functone.json, Graph main, Output audio, PCM24, and the input filename with .wav extension. Use --format pcm16|pcm24, --stats, --json, `--cache-dir DIR [--cache-max-bytes N]`, `--plugin-bundle ID=PATH`, or --range START:END [--preview]."
         }
         "stems" => stems::usage(),
         "cache" => {
             "Manage the optional persistent Sequence Renderer cache.\nUsage: functone cache <info|prune|clear> --cache-dir DIR [--cache-max-bytes N] [--json]"
         }
         "validate" => {
-            "Alias for `functone project validate`. Defaults to ./functone.json, Graph main, Output audio."
+            "Alias for `functone project validate`. Defaults to ./functone.json, Graph main, Output audio. Pass `--plugin-bundle ID=PATH` to authorize a referenced WASM Plugin Source in a feature-enabled Native build."
         }
         "limits" => {
             "Show effective Resource limits.\nUsage: functone limits [--profile standard|large|native_authoring|native_longform] [--limit KEY=VALUE]... [--json]"

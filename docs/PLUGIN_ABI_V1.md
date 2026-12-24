@@ -114,7 +114,14 @@ The process remains usable for subsequent independent Host invocations.
 Output is written only after validation and rendering complete, through the
 existing no-overwrite atomic output path. PCM24 uses the existing WAV encoder.
 
-The MP13a CLI supports Source smoke rendering only. Project JSON and Sequence
-Renderer integration, Effect execution, SDK ergonomics, GUI or browser hosts,
-and full AudioGraph integration are deferred to later milestones. The bundled
-Sine example is a small ABI fixture, not a production instrument.
+The MP13b Native CLI can use a Source plugin in a Sequence Renderer Voice
+Graph when the caller explicitly supplies and authorizes the matching bundle.
+The Project records Plugin ID, package Version, and module SHA-256, but never a
+path or command. Plugin Instances are created per Note and processed in
+continuous blocks of at most 4096 frames. Project integration remains opt-in
+through the Native `plugin-wasmtime` feature. Plugins are treated as Impure
+and excluded from the Persistent Sequence Renderer Cache. Plugin Effects,
+plugin parameters, random access, MIDI event streams, external assets, and
+realtime scheduling remain unsupported. SDK ergonomics, GUI/browser hosts,
+and full AudioGraph integration remain deferred. The bundled Sine example is
+a small ABI fixture, not a production instrument.

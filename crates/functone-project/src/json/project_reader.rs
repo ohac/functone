@@ -3355,11 +3355,13 @@ fn read_early_voice_parameter(
     let parameter_type = match kind.as_str() {
         "f64" => ParameterType::F64,
         "u32" => ParameterType::U32,
+        "u64" => ParameterType::U64,
+        "string" => ParameterType::String,
         "frame_count" => ParameterType::FrameCount,
         _ => {
             return Err(EarlyProjectReadError::new(
                 &format!("{path}.type"),
-                "early Voice Parameters support only f64, u32, and frame_count",
+                "early Voice Parameters support only f64, u32, u64, string, and frame_count",
             ));
         }
     };
@@ -3426,6 +3428,13 @@ fn validate_voice_node_parameters(
             ("gm_percussion", "note_number") => Some(ParameterType::U32),
             ("gm_percussion", "velocity") => Some(ParameterType::F64),
             ("gm_percussion", "frames") => Some(ParameterType::FrameCount),
+            ("plugin_source", "plugin_id" | "plugin_version" | "module_sha256") => {
+                Some(ParameterType::String)
+            }
+            ("plugin_source", "sample_rate" | "channel_count") => Some(ParameterType::U32),
+            ("plugin_source", "seed") => Some(ParameterType::U64),
+            ("plugin_source", "frequency_hz" | "velocity") => Some(ParameterType::F64),
+            ("plugin_source", "frames") => Some(ParameterType::FrameCount),
             (
                 "stereo_fdn_reverb",
                 "decay_seconds"
@@ -3779,6 +3788,7 @@ fn read_early_node(
             | "source_preset"
             | "gm_instrument"
             | "gm_percussion"
+            | "plugin_source"
             | "effect_preset"
             | "gain"
             | "pan_mono"
@@ -3903,6 +3913,21 @@ fn read_early_node(
             }
             if !allow_parameter_bindings {
                 require_parameter(&node, "velocity", path)?;
+            }
+        }
+        "plugin_source" => {
+            for name in [
+                "plugin_id",
+                "plugin_version",
+                "module_sha256",
+                "sample_rate",
+                "channel_count",
+                "seed",
+                "frequency_hz",
+                "velocity",
+                "frames",
+            ] {
+                require_parameter(&node, name, path)?;
             }
         }
         "effect_preset" => require_parameter(&node, "preset_id", path)?,
@@ -4191,6 +4216,18 @@ fn read_early_parameter(
             "program_number" | "model_version" | "frequency_hz" | "velocity" | "frames"
         ),
         "gm_percussion" => matches!(parameter, "note_number" | "velocity" | "frames"),
+        "plugin_source" => matches!(
+            parameter,
+            "plugin_id"
+                | "plugin_version"
+                | "module_sha256"
+                | "sample_rate"
+                | "channel_count"
+                | "seed"
+                | "frequency_hz"
+                | "velocity"
+                | "frames"
+        ),
         "effect_preset" => parameter == "preset_id",
         "gain" => matches!(parameter, "gain" | "gain_db"),
         "pan_mono" => parameter == "pan",
@@ -4294,7 +4331,7 @@ fn read_early_parameter(
         )
         .with_diagnostic(diagnostic));
     }
-    fields(document, id, path, &["kind", "value", "parameter"])?;
+    fields(document, id, path, &["kind", "value", "parameter", "field"])?;
     let kind_node = required(document, id, "kind", path)?;
     let kind = string(document, kind_node, &format!("{path}.kind"))?;
     if kind == "parameter" {
@@ -4307,6 +4344,8 @@ fn read_early_parameter(
                 && !matches!(parameter, "frequency_hz" | "velocity" | "frames"))
             || (operation == "gm_percussion"
                 && !matches!(parameter, "note_number" | "velocity" | "frames"))
+            || (operation == "plugin_source"
+                && !matches!(parameter, "frequency_hz" | "velocity" | "frames"))
             || (operation == "oscillator"
                 && !matches!(parameter, "frequency_hz" | "amplitude" | "frames"))
             || (operation == "formant_synth"
@@ -4360,6 +4399,8 @@ fn read_early_parameter(
                 && !matches!(parameter, "frequency_hz" | "velocity" | "frames"))
             || (operation == "gm_percussion"
                 && !matches!(parameter, "note_number" | "velocity" | "frames"))
+            || (operation == "plugin_source"
+                && !matches!(parameter, "frequency_hz" | "velocity" | "frames"))
             || (operation == "oscillator"
                 && !matches!(parameter, "frequency_hz" | "amplitude" | "frames"))
             || (operation == "formant_synth"
@@ -4437,7 +4478,7 @@ fn read_early_parameter(
     let value = match (operation, parameter) {
         (
             "noise" | "sine" | "oscillator" | "harmonic_stack" | "formant_synth" | "source_preset"
-            | "gm_instrument" | "gm_percussion",
+            | "gm_instrument" | "gm_percussion" | "plugin_source",
             "frames",
         ) => {
             let text = string(document, value_id, &format!("{path}.value"))?;
@@ -4487,6 +4528,16 @@ fn read_early_parameter(
                     .map_err(|e| EarlyProjectReadError::new(&format!("{path}.value"), e))?,
             )
         }
+        ("plugin_source", "seed") => {
+            let text = string(document, value_id, &format!("{path}.value"))?;
+            TypedLiteral::U64(
+                parse_u64_decimal(&text)
+                    .map_err(|e| EarlyProjectReadError::new(&format!("{path}.value"), e))?,
+            )
+        }
+        ("plugin_source", "sample_rate" | "channel_count") => {
+            TypedLiteral::U32(u32_number(document, value_id, &format!("{path}.value"))?)
+        }
         ("gm_instrument", "program_number") => {
             TypedLiteral::U32(u32_number(document, value_id, &format!("{path}.value"))?)
         }
@@ -4530,6 +4581,9 @@ fn read_early_parameter(
             read_compressor_knee(document, value_id, &format!("{path}.value"))?,
         )),
         ("source_preset" | "effect_preset", "preset_id") => {
+            TypedLiteral::String(string(document, value_id, &format!("{path}.value"))?.to_owned())
+        }
+        ("plugin_source", "plugin_id" | "plugin_version" | "module_sha256") => {
             TypedLiteral::String(string(document, value_id, &format!("{path}.value"))?.to_owned())
         }
         ("mix_matrix", "matrix") => {

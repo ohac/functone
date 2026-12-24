@@ -1,3 +1,269 @@
+#[cfg(feature = "plugin-wasmtime")]
+use std::sync::Arc;
+use std::{collections::BTreeMap, path::PathBuf};
+
+#[derive(Clone, Default)]
+pub(crate) struct PluginAuthorization {
+    #[cfg(feature = "plugin-wasmtime")]
+    bundles: BTreeMap<String, Arc<functone_plugin_host::ValidatedBundle>>,
+}
+
+#[derive(Clone)]
+struct PluginSourceIdentity {
+    id: String,
+    version: String,
+    sha256: String,
+    sample_rate: u32,
+    channel_count: u32,
+    seed: u64,
+}
+
+impl PluginAuthorization {}
+
+pub(crate) fn authorize_project(
+    input: &[u8],
+    graph_id: &str,
+    output_id: &str,
+    bundle_paths: &BTreeMap<String, PathBuf>,
+) -> Result<PluginAuthorization, String> {
+    let summary = functone_project::reader::inspect_early_project(
+        input,
+        functone_project::JsonLimits::default(),
+    )
+    .map_err(|error| format!("cannot inspect Project for Plugin Sources: {error}"))?;
+    let mut identities = Vec::new();
+    if summary.sequence_count > 0 || summary.sequence_renderer_count > 0 {
+        let project = functone_project::reader::read_early_sequence_composition_project(
+            input,
+            functone_project::JsonLimits::default(),
+            graph_id,
+            output_id,
+        )
+        .map_err(|error| format!("cannot read Sequence Project for Plugin Sources: {error}"))?;
+        for renderer in project.renderers.values() {
+            let voice_graph = project
+                .voice_graphs
+                .get(&renderer.voice_graph)
+                .ok_or_else(|| format!("Voice Graph `{}` is missing", renderer.voice_graph))?;
+            for node in voice_graph.nodes.values() {
+                if let functone_project::model::NodeDefinition::Primitive(node) = node {
+                    if node.operation.as_str() == "plugin_source" {
+                        identities.push(read_plugin_source_identity(node)?);
+                    }
+                }
+            }
+        }
+        for node in project.graph.nodes.values() {
+            if matches!(node, functone_project::model::NodeDefinition::Primitive(node) if node.operation.as_str() == "plugin_source")
+            {
+                return Err(
+                    "plugin_source is supported only inside a Sequence Renderer Voice Graph".into(),
+                );
+            }
+        }
+    }
+
+    let mut required = BTreeMap::new();
+    for identity in identities {
+        if identity.sample_rate != summary.sample_rate.unwrap_or(0) {
+            return Err(format!(
+                "Plugin `{}` sample_rate {} does not match Project sample_rate {}",
+                identity.id,
+                identity.sample_rate,
+                summary.sample_rate.unwrap_or(0)
+            ));
+        }
+        if identity.channel_count != 1 {
+            return Err(format!(
+                "Plugin `{}` currently requires channel_count=1",
+                identity.id
+            ));
+        }
+        if !identity.sha256.bytes().all(|byte| byte.is_ascii_hexdigit())
+            || identity.sha256.len() != 64
+        {
+            return Err(format!(
+                "Plugin `{}` module_sha256 must contain 64 hexadecimal digits",
+                identity.id
+            ));
+        }
+        if let Some(previous) = required.insert(identity.id.clone(), identity.clone()) {
+            if previous.version != identity.version
+                || !previous.sha256.eq_ignore_ascii_case(&identity.sha256)
+                || previous.seed != identity.seed
+                || previous.channel_count != identity.channel_count
+            {
+                return Err(format!(
+                    "Plugin `{}` has inconsistent identity or configuration across Voice Graphs",
+                    identity.id
+                ));
+            }
+        }
+    }
+    for id in bundle_paths.keys() {
+        if !required.contains_key(id) {
+            return Err(format!(
+                "Plugin bundle `{id}` was supplied but is not referenced by the selected Project"
+            ));
+        }
+    }
+    for identity in required.values() {
+        if !bundle_paths.contains_key(&identity.id) {
+            return Err(format!(
+                "Plugin `{}` requires an explicitly authorized bundle via --plugin-bundle {}=PATH",
+                identity.id, identity.id
+            ));
+        }
+    }
+    if required.is_empty() {
+        return Ok(PluginAuthorization::default());
+    }
+    #[cfg(not(feature = "plugin-wasmtime"))]
+    {
+        Err(
+            "Project requires plugin_source, but plugin execution is disabled; rebuild with --features plugin-wasmtime".into(),
+        )
+    }
+    #[cfg(feature = "plugin-wasmtime")]
+    {
+        let mut bundles = BTreeMap::new();
+        for identity in required.values() {
+            let path = &bundle_paths[&identity.id];
+            let bundle = functone_plugin_host::validate_bundle(path).map_err(|error| {
+                format!("Plugin `{}` bundle validation failed: {error}", identity.id)
+            })?;
+            functone_plugin_host::validate_module_structure(&bundle).map_err(|error| {
+                format!("Plugin `{}` module validation failed: {error}", identity.id)
+            })?;
+            if bundle.manifest.kind != functone_plugin_host::PluginKind::Source
+                || bundle.manifest.plugin_id != identity.id
+                || bundle.manifest.plugin_version != identity.version
+                || !bundle.module_sha256.eq_ignore_ascii_case(&identity.sha256)
+            {
+                return Err(format!(
+                    "Plugin bundle identity mismatch for `{}`: Project requires version {} and SHA-256 {}; supplied bundle is version {} and SHA-256 {}",
+                    identity.id,
+                    identity.version,
+                    identity.sha256,
+                    bundle.manifest.plugin_version,
+                    bundle.module_sha256
+                ));
+            }
+            if !bundle.manifest.parameters.is_empty() {
+                return Err(format!(
+                    "Plugin `{}` declares Parameters; Project Plugin Parameter authoring is not supported in MP13b",
+                    identity.id
+                ));
+            }
+            if bundle.manifest.audio.outputs.len() != 1
+                || !bundle.manifest.audio.outputs[0].channels.contains(&1)
+                || !bundle.manifest.audio.inputs.is_empty()
+            {
+                return Err(format!(
+                    "Plugin `{}` must declare no Audio inputs and one mono Source output",
+                    identity.id
+                ));
+            }
+            bundles.insert(identity.id.clone(), Arc::new(bundle));
+        }
+        Ok(PluginAuthorization { bundles })
+    }
+}
+
+fn read_plugin_source_identity(
+    node: &functone_project::model::PrimitiveNodeDefinition,
+) -> Result<PluginSourceIdentity, String> {
+    use functone_project::model::{LiteralValue, StaticBinding, TypedLiteral};
+    let string_literal = |key: &str| -> Result<String, String> {
+        match node.parameters.get(key) {
+            Some(StaticBinding::Literal(LiteralValue::Typed(TypedLiteral::String(value)))) => {
+                Ok(value.clone())
+            }
+            _ => Err(format!("plugin_source requires literal string `{key}`")),
+        }
+    };
+    let u32_literal = |key: &str| -> Result<u32, String> {
+        match node.parameters.get(key) {
+            Some(StaticBinding::Literal(LiteralValue::Typed(TypedLiteral::U32(value)))) => {
+                Ok(*value)
+            }
+            _ => Err(format!("plugin_source requires literal u32 `{key}`")),
+        }
+    };
+    let seed = match node.parameters.get("seed") {
+        Some(StaticBinding::Literal(LiteralValue::Typed(TypedLiteral::U64(value)))) => *value,
+        _ => return Err("plugin_source requires literal decimal-string u64 `seed`".into()),
+    };
+    for (key, field) in [
+        (
+            "frequency_hz",
+            functone_project::model::NoteField::FrequencyHz,
+        ),
+        ("velocity", functone_project::model::NoteField::Amplitude),
+        ("frames", functone_project::model::NoteField::GateFrames),
+    ] {
+        if !matches!(node.parameters.get(key), Some(StaticBinding::NoteField(actual)) if *actual == field)
+        {
+            return Err(format!(
+                "plugin_source `{key}` must bind the matching Note Field"
+            ));
+        }
+    }
+    if !node.inputs.is_empty() {
+        return Err("plugin_source must not have Audio inputs".into());
+    }
+    Ok(PluginSourceIdentity {
+        id: string_literal("plugin_id")?,
+        version: string_literal("plugin_version")?,
+        sha256: string_literal("module_sha256")?,
+        sample_rate: u32_literal("sample_rate")?,
+        channel_count: u32_literal("channel_count")?,
+        seed,
+    })
+}
+
+#[cfg(feature = "plugin-wasmtime")]
+pub(crate) fn render_source(
+    authorization: &PluginAuthorization,
+    plugin_id: &str,
+    context: functone_plugin_host::VoiceContextV1,
+    frames: u64,
+) -> Result<Vec<i32>, String> {
+    use functone_plugin_host::{DEFAULT_FUEL_PER_CALL, PluginInstance};
+    let bundle = authorization
+        .bundles
+        .get(plugin_id)
+        .ok_or_else(|| format!("Plugin `{plugin_id}` was not explicitly authorized"))?;
+    if frames == 0 || frames > i64::MAX as u64 {
+        return Err("Plugin Source frame count is outside the supported range".into());
+    }
+    let mut instance = PluginInstance::new(bundle, context, DEFAULT_FUEL_PER_CALL)
+        .map_err(|error| format!("Plugin `{plugin_id}` create failed: {error}"))?;
+    let capacity =
+        usize::try_from(frames).map_err(|_| "Plugin Source frame count exceeds usize")?;
+    let mut samples = Vec::new();
+    samples
+        .try_reserve_exact(capacity)
+        .map_err(|error| format!("Plugin Source output allocation failed: {error}"))?;
+    let mut start = 0_u64;
+    while start < frames {
+        let count =
+            (frames - start).min(functone_plugin_host::MAX_PROCESS_BLOCK_FRAMES as u64) as u32;
+        samples.extend(
+            instance
+                .process_source_block(start, count)
+                .map_err(|error| format!("Plugin `{plugin_id}` Process failed: {error}"))?,
+        );
+        start = start
+            .checked_add(u64::from(count))
+            .ok_or("Plugin Source block position overflow")?;
+    }
+    instance
+        .destroy()
+        .map_err(|error| format!("Plugin `{plugin_id}` Destroy failed: {error}"))?;
+    Ok(samples)
+}
+
 pub fn run(args: &[String]) -> Result<(), String> {
     #[cfg(feature = "plugin-wasmtime")]
     {

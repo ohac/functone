@@ -77,6 +77,13 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
                     "rows are outputs; columns span concatenated inputs",
                     false,
                 ),
+                "plugin_source" => (
+                    "{\"schema_reference\":\"docs/OPERATION_CATALOG.md\"}",
+                    "plugin_id, plugin_version, module_sha256, sample_rate, channel_count, seed are required literals; frequency_hz, velocity and frames bind Note Fields",
+                    "Sequence Renderer Voice Graph only; no Audio inputs; mono Source",
+                    "Requires --plugin-bundle ID=PATH and the plugin-wasmtime feature; always Impure; per-Note instance; no Pitch/Formant Curves; Persistent Sequence Cache is skipped",
+                    true,
+                ),
                 "sine" | "oscillator" | "noise" | "harmonic_stack" | "formant_synth"
                 | "source_preset" | "gm_instrument" | "gm_percussion" => (
                     "{\"schema_reference\":\"docs/OPERATION_CATALOG.md\"}",

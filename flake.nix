@@ -21,7 +21,7 @@
         overlays = [ rust-overlay.overlays.default ];
       });
       cargoWorkspace = builtins.fromTOML (builtins.readFile ./Cargo.toml);
-      functoneForSystem = system:
+      functoneForSystem = system: buildFeatures:
         let
           pkgs = pkgsForSystem.${system};
           rust = toolchain pkgs;
@@ -36,6 +36,7 @@
           cargoLock.lockFile = ./Cargo.lock;
           cargoBuildType = "release";
           cargoTestType = "release";
+          inherit buildFeatures;
           cargoBuildFlags = [ "-p" "functone-cli" "--bin" "functone" ];
           cargoTestFlags = [ "-p" "functone-cli" ];
           meta = {
@@ -46,10 +47,13 @@
           };
         };
       functonePackages = forSystems packageSystems (system:
-        functoneForSystem system);
+        functoneForSystem system [ ]);
+      functoneFullPackages = forSystems packageSystems (system:
+        functoneForSystem system [ "plugin-wasmtime" ]);
     in {
       packages = forSystems packageSystems (system: {
         functone = functonePackages.${system};
+        functone-full = functoneFullPackages.${system};
         default = functonePackages.${system};
       });
 

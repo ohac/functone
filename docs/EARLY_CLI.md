@@ -1,20 +1,54 @@
 # Early CLI
 
-## Native WASM plugin smoke commands (MP13a)
+## Native WASM Plugin Source (MP13b)
 
-Native plugin commands are unavailable in the default CLI build. A Native
-build using `--features plugin-wasmtime` can inspect an explicitly named
-bundle and render a standalone Source plugin to PCM24 WAV:
+Plugin execution is unavailable in the default CLI build. A Native build using
+`--features plugin-wasmtime` can inspect and smoke-test an explicitly named
+bundle, and a Project command must separately grant access with
+`--plugin-bundle PLUGIN_ID=PATH`:
 
 ```sh
 functone plugin inspect plugins/test-sine/bundle --json
 functone plugin test plugins/test-sine/bundle --sample-rate 48000 \
   --frames 48000 --frequency 440 --velocity 1 --seed 1 -o test-sine.wav
+functone project validate examples/early_cli/plugin_source_project.json \
+  --plugin-bundle org.functone.test-sine=plugins/test-sine/bundle
+functone project render examples/early_cli/plugin_source_project.json \
+  --plugin-bundle org.functone.test-sine=plugins/test-sine/bundle -o plugin-source.wav
 ```
 
-This path validates the bundle Manifest, SHA-256, ABI exports, imports and
-resource limits before writing output. It is not a Project operation and does
-not enable plugin execution from arbitrary Project JSON. See
+The flake keeps `functone` and `default` Plugin-disabled. Use its opt-in full
+package when a prebuilt Feature-enabled CLI is useful:
+
+```sh
+nix build .#functone-full
+nix shell .#functone-full -c functone plugin inspect plugins/test-sine/bundle --json
+```
+
+The package build and inspect smoke are verified on NixOS x86_64-linux. The
+flake also declares aarch64-linux and Darwin package systems, but the
+Wasmtime-enabled package on those platforms is unverified.
+
+Project JSON records the stable Plugin ID, package Version and exact Module
+SHA-256, but no path or execution command. The CLI must explicitly map each
+referenced Plugin ID to a Bundle. Validate checks the Bundle, Manifest, Module
+hash, ABI and render/resource plan, but does not instantiate or process Plugin
+DSP. Render, Node Output, Stem and Exact Range commands use the same explicit
+authorization. A Project that references a Plugin without the matching bundle,
+version, or Module hash is rejected before output publication.
+
+The `plugin_source` Primitive is limited to Sequence Renderer Voice Graphs.
+It creates one Instance per Note, passes the resolved Note frequency and Note
+amplitude (after renderer scales) as Plugin velocity exactly once, and processes
+consecutive blocks of at most 4096 frames. The output must be mono; the normal
+Voice renderer may place it into a mono or stereo mix. Pitch/Formant Curves,
+Plugin parameters, Audio inputs and Effect Plugins are unsupported. Plugin
+output is classified Impure even if the Manifest says Pure, and its renderer
+skips the Persistent Sequence Cache. Exact Range uses the same full Note/DSP
+history; Preview follows the existing Preview effect-history boundary behavior.
+
+Standalone smoke rendering validates the bundle Manifest, SHA-256, ABI exports,
+imports and resource limits before writing output. See
 [`PLUGIN_ABI_V1.md`](PLUGIN_ABI_V1.md) for the fixed byte contract and limits.
 
 ## Approved priority

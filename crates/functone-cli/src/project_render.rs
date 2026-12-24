@@ -49,6 +49,7 @@ pub(crate) struct RenderFileRequest<'a> {
     pub(crate) preview: bool,
     pub(crate) cache_dir: Option<std::path::PathBuf>,
     pub(crate) cache_max_bytes: Option<u64>,
+    pub(crate) plugin_authorization: crate::plugin::PluginAuthorization,
 }
 
 #[derive(Clone, Debug)]
@@ -82,6 +83,7 @@ pub(crate) struct NodeOutputsRequest<'a> {
     pub(crate) range: Option<crate::sequence_render::FrameRange>,
     pub(crate) cache_dir: Option<std::path::PathBuf>,
     pub(crate) cache_max_bytes: Option<u64>,
+    pub(crate) plugin_authorization: crate::plugin::PluginAuthorization,
 }
 
 struct RenderSettings {
@@ -91,6 +93,7 @@ struct RenderSettings {
     preview: bool,
     cache_dir: Option<std::path::PathBuf>,
     cache_max_bytes: Option<u64>,
+    plugin_authorization: crate::plugin::PluginAuthorization,
 }
 
 pub(crate) fn validate_project(
@@ -116,6 +119,12 @@ pub(crate) fn validate_node_output_project(
         Some((node_name, port_name)),
         limits,
     )
+}
+
+fn project_has_sequence_renderer(input: &[u8]) -> Result<bool, String> {
+    let summary = functone_project::reader::inspect_early_project(input, JsonLimits::default())
+        .map_err(|error| format!("cannot inspect Project for Node Output: {error}"))?;
+    Ok(summary.sequence_renderer_count > 0)
 }
 
 fn validate_project_selection(
@@ -364,6 +373,7 @@ pub(crate) fn render_file(request: RenderFileRequest<'_>) -> Result<(), String> 
             preview: request.preview,
             cache_dir: request.cache_dir,
             cache_max_bytes: request.cache_max_bytes,
+            plugin_authorization: request.plugin_authorization,
         },
     )?;
     let start = if request.preview {
@@ -400,6 +410,7 @@ pub(crate) fn render_node_output(
     range: Option<crate::sequence_render::FrameRange>,
     cache_dir: Option<std::path::PathBuf>,
     cache_max_bytes: Option<u64>,
+    plugin_authorization: crate::plugin::PluginAuthorization,
 ) -> Result<(Vec<u8>, NodeOutputSummary), String> {
     let NodeOutputSelection {
         node_name,
@@ -410,8 +421,8 @@ pub(crate) fn render_node_output(
             "Node Output Port `{port_name}` is unavailable or not Audio"
         ));
     }
-    let (plan, audio, rate, node_kind, operation_id) =
-        match crate::sequence_render::validate_node_output_and_samples(
+    let sequence_preflight = if project_has_sequence_renderer(input)? {
+        crate::sequence_render::validate_node_output_and_samples(
             input,
             input_path,
             graph_name,
@@ -419,74 +430,79 @@ pub(crate) fn render_node_output(
             node_name,
             port_name,
             limits,
-        ) {
-            Ok((plan, prepared_samples)) => {
-                let project = read_early_sequence_composition_project(
-                    input,
-                    JsonLimits::default(),
-                    graph_name,
-                    output_name,
-                )
-                .map_err(|error| format!("cannot read Sequence Project: {error}"))?;
-                let node_id: NodeId = node_name
-                    .parse()
-                    .map_err(|error| format!("invalid Node ID `{node_name}`: {error}"))?;
-                let definition = project
-                    .graph
-                    .nodes
-                    .get(&node_id)
-                    .ok_or_else(|| format!("Graph `{graph_name}` has no Node `{node_name}`"))?;
-                let (node_kind, operation_id) = node_operation_id(definition);
-                let (audio, rate) = crate::sequence_render::render_project(
-                    input,
-                    input_path,
-                    graph_name,
-                    output_name,
-                    limits,
-                    crate::sequence_render::SequenceRenderOptions {
-                        format,
-                        prepared_samples: Some(prepared_samples),
-                        preview_range: None,
-                        node_output: Some((node_name.to_owned(), port_name.to_owned())),
-                        cache_dir: cache_dir.clone(),
-                        cache_max_bytes,
-                    },
-                )?;
-                (plan, audio, rate, node_kind, operation_id)
-            }
-            Err(sequence_error) => {
-                let plan =
-                    validate_node_output_project(input, graph_name, node_name, port_name, limits)
-                        .map_err(|graph_error| {
+        )
+    } else {
+        Err("Project has no Sequence Renderer".to_owned())
+    };
+    let (plan, audio, rate, node_kind, operation_id) = match sequence_preflight {
+        Ok((plan, prepared_samples)) => {
+            let project = read_early_sequence_composition_project(
+                input,
+                JsonLimits::default(),
+                graph_name,
+                output_name,
+            )
+            .map_err(|error| format!("cannot read Sequence Project: {error}"))?;
+            let node_id: NodeId = node_name
+                .parse()
+                .map_err(|error| format!("invalid Node ID `{node_name}`: {error}"))?;
+            let definition = project
+                .graph
+                .nodes
+                .get(&node_id)
+                .ok_or_else(|| format!("Graph `{graph_name}` has no Node `{node_name}`"))?;
+            let (node_kind, operation_id) = node_operation_id(definition);
+            let (audio, rate) = crate::sequence_render::render_project(
+                input,
+                input_path,
+                graph_name,
+                output_name,
+                limits,
+                crate::sequence_render::SequenceRenderOptions {
+                    format,
+                    prepared_samples: Some(prepared_samples),
+                    preview_range: None,
+                    node_output: Some((node_name.to_owned(), port_name.to_owned())),
+                    cache_dir: cache_dir.clone(),
+                    cache_max_bytes,
+                    plugin_authorization: plugin_authorization.clone(),
+                },
+            )?;
+            (plan, audio, rate, node_kind, operation_id)
+        }
+        Err(sequence_error) => {
+            let plan =
+                validate_node_output_project(input, graph_name, node_name, port_name, limits)
+                    .map_err(|graph_error| {
                         format!("{graph_error}; Sequence subset: {sequence_error}")
                     })?;
-                let project = read_early_graph_project(input, JsonLimits::default())
-                    .map_err(|error| format!("cannot read Project: {error}"))?;
-                let graph_id: GraphId = graph_name
-                    .parse()
-                    .map_err(|error| format!("invalid Graph ID `{graph_name}`: {error}"))?;
-                let graph = project
-                    .graphs
-                    .get(&graph_id)
-                    .ok_or_else(|| format!("Graph `{graph_name}` does not exist"))?;
-                let node_id: NodeId = node_name
-                    .parse()
-                    .map_err(|error| format!("invalid Node ID `{node_name}`: {error}"))?;
-                let definition = graph
-                    .nodes
-                    .get(&node_id)
-                    .ok_or_else(|| format!("Graph `{graph_name}` has no Node `{node_name}`"))?;
-                let (node_kind, operation_id) = node_operation_id(definition);
-                let (audio, rate) = render_project(
-                    &project,
-                    &graph_id,
-                    output_name,
-                    limits,
-                    Some((node_name, port_name)),
-                )?;
-                (plan, audio, rate, node_kind, operation_id)
-            }
-        };
+            let project = read_early_graph_project(input, JsonLimits::default())
+                .map_err(|error| format!("cannot read Project: {error}"))?;
+            let graph_id: GraphId = graph_name
+                .parse()
+                .map_err(|error| format!("invalid Graph ID `{graph_name}`: {error}"))?;
+            let graph = project
+                .graphs
+                .get(&graph_id)
+                .ok_or_else(|| format!("Graph `{graph_name}` does not exist"))?;
+            let node_id: NodeId = node_name
+                .parse()
+                .map_err(|error| format!("invalid Node ID `{node_name}`: {error}"))?;
+            let definition = graph
+                .nodes
+                .get(&node_id)
+                .ok_or_else(|| format!("Graph `{graph_name}` has no Node `{node_name}`"))?;
+            let (node_kind, operation_id) = node_operation_id(definition);
+            let (audio, rate) = render_project(
+                &project,
+                &graph_id,
+                output_name,
+                limits,
+                Some((node_name, port_name)),
+            )?;
+            (plan, audio, rate, node_kind, operation_id)
+        }
+    };
     let native_frames = audio.buffer().frame_count() as u64;
     let native_channels = audio.buffer().channel_count();
     if audio.start().get() != 0 {
@@ -579,6 +595,7 @@ where
         range,
         cache_dir,
         cache_max_bytes,
+        plugin_authorization,
     } = request;
     let (first_node, first_port) = selections
         .first()
@@ -595,8 +612,8 @@ where
         ));
     }
     let path = input_path;
-    let (plan, audio_outputs, rate, definitions, cache_stats, preflight_root_extents) =
-        match crate::sequence_render::validate_node_output_and_samples(
+    let sequence_preflight = if project_has_sequence_renderer(input)? {
+        crate::sequence_render::validate_node_output_and_samples(
             input,
             path,
             graph_name,
@@ -604,7 +621,12 @@ where
             first_node,
             first_port,
             limits,
-        ) {
+        )
+    } else {
+        Err("Project has no Sequence Renderer".to_owned())
+    };
+    let (plan, audio_outputs, rate, definitions, cache_stats, preflight_root_extents) =
+        match sequence_preflight {
             Ok((plan, prepared_samples)) => {
                 let project = read_early_sequence_composition_project(
                     input,
@@ -655,6 +677,7 @@ where
                         node_output: None,
                         cache_dir: cache_dir.clone(),
                         cache_max_bytes,
+                        plugin_authorization: plugin_authorization.clone(),
                     },
                     selections,
                 )?;
@@ -886,6 +909,7 @@ pub(crate) fn render_bytes(
             preview: false,
             cache_dir: None,
             cache_max_bytes: None,
+            plugin_authorization: crate::plugin::PluginAuthorization::default(),
         },
     )
 }
@@ -905,6 +929,7 @@ fn render_bytes_with_prepared(
         preview,
         cache_dir,
         cache_max_bytes,
+        plugin_authorization,
     } = settings;
     let (audio, rate) = render_audio_with_prepared(
         input,
@@ -919,6 +944,7 @@ fn render_bytes_with_prepared(
             preview,
             cache_dir,
             cache_max_bytes,
+            plugin_authorization,
         },
     )?;
     let start = if preview {
@@ -958,6 +984,7 @@ fn render_audio_with_prepared(
         preview,
         cache_dir,
         cache_max_bytes,
+        plugin_authorization,
     } = settings;
     let json_limits = JsonLimits::default();
     if input.len() > json_limits.max_input_bytes {
@@ -979,6 +1006,7 @@ fn render_audio_with_prepared(
             node_output: None,
             cache_dir: cache_dir.clone(),
             cache_max_bytes,
+            plugin_authorization,
         },
     ) {
         Ok(rendered) => return Ok(rendered),

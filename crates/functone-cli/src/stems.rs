@@ -25,6 +25,7 @@ struct StemOptions {
     output_dir: PathBuf,
     cache_dir: Option<PathBuf>,
     cache_max_bytes: Option<u64>,
+    plugin_bundles: std::collections::BTreeMap<String, PathBuf>,
     profile: crate::resource_limits::ResourceProfile,
     format: PcmFormat,
     range: Option<String>,
@@ -160,6 +161,7 @@ fn parse_options(args: &[String]) -> Result<StemOptions, String> {
     let mut output_dir = None;
     let mut cache_dir = None;
     let mut cache_max_bytes = None;
+    let mut plugin_bundles = std::collections::BTreeMap::new();
     let mut profile = crate::resource_limits::ResourceProfile::Standard;
     let mut format = PcmFormat::Pcm24;
     let mut range = None;
@@ -182,8 +184,9 @@ fn parse_options(args: &[String]) -> Result<StemOptions, String> {
                 | "--cache-dir"
                 | "--cache-max-bytes"
                 | "--analysis-domain"
+                | "--plugin-bundle"
         ) {
-            if !seen.insert(arg) {
+            if arg != "--plugin-bundle" && !seen.insert(arg) {
                 return Err(format!("{arg} may only be specified once"));
             }
             let value = args
@@ -215,6 +218,22 @@ fn parse_options(args: &[String]) -> Result<StemOptions, String> {
                     analysis_domain = value.clone();
                     if !matches!(analysis_domain.as_str(), "wav" | "internal" | "both") {
                         return Err("--analysis-domain must be wav, internal, or both".into());
+                    }
+                }
+                "--plugin-bundle" => {
+                    let (id, path) = value
+                        .split_once('=')
+                        .ok_or("--plugin-bundle expects PLUGIN_ID=PATH")?;
+                    if id.is_empty() || path.is_empty() {
+                        return Err("--plugin-bundle expects non-empty PLUGIN_ID=PATH".into());
+                    }
+                    if plugin_bundles
+                        .insert(id.to_owned(), PathBuf::from(path))
+                        .is_some()
+                    {
+                        return Err(format!(
+                            "--plugin-bundle for `{id}` was specified more than once"
+                        ));
                     }
                 }
                 _ => unreachable!(),
@@ -286,6 +305,7 @@ fn parse_options(args: &[String]) -> Result<StemOptions, String> {
         output_dir: output_dir.ok_or("stems render requires --output-dir DIRECTORY")?,
         cache_dir,
         cache_max_bytes,
+        plugin_bundles,
         profile,
         format,
         range,
@@ -357,6 +377,15 @@ fn render(options: StemOptions) -> Result<(), (String, bool, Option<PathBuf>, Op
         Ok(summary) => summary,
         Err(error) => return fail(format!("cannot inspect Project: {error}")),
     };
+    let plugin_authorization = match crate::plugin::authorize_project(
+        &project_bytes,
+        &request.graph_id,
+        "audio",
+        &options.plugin_bundles,
+    ) {
+        Ok(authorization) => authorization,
+        Err(error) => return fail(error),
+    };
     let Some(sample_rate) = summary.sample_rate else {
         return fail("Project sample rate is unavailable".into());
     };
@@ -417,6 +446,7 @@ fn render(options: StemOptions) -> Result<(), (String, bool, Option<PathBuf>, Op
             range,
             cache_dir: options.cache_dir.clone(),
             cache_max_bytes: options.cache_max_bytes,
+            plugin_authorization: plugin_authorization.clone(),
         },
         |wav, node, internal_audio| {
             let stem = &request.stems[records.len()];
@@ -1022,5 +1052,5 @@ fn decorate_render_analysis(
 }
 
 pub(crate) fn usage() -> &'static str {
-    "Render and analyze several top-level Audio Node Taps with shared Project preparation and Runtime Cache.\nUsage: functone stems render FILE --request REQUEST.json --output-dir NEW_DIRECTORY [--range START:END] [--format pcm16|pcm24] [--profile standard|large|native_authoring|native_longform] [--cache-dir DIR] [--cache-max-bytes N] [--stats] [--analyze [--analysis-domain wav|internal|both] [analysis options]] [--json]\nFull render is default. --range is a common exact half-open frame range: full DSP history is rendered and only the selected Q4.28 range is encoded. Preview is unsupported. --cache-dir reuses eligible Sequence Renderer Q4.28 outputs shared with full and Node Output renders; --cache-max-bytes defaults to 1 GiB. Outputs are node_tap observations, not Solo Render or Mix Contribution. --analyze is opt-in; wav is the default domain. Internal Loudness/True Peak currently return an explicit unsupported error. The directory is new-only; manifests are completion markers."
+    "Render and analyze several top-level Audio Node Taps with shared Project preparation and Runtime Cache.\nUsage: functone stems render FILE --request REQUEST.json --output-dir NEW_DIRECTORY [--range START:END] [--format pcm16|pcm24] [--profile standard|large|native_authoring|native_longform] [--cache-dir DIR] [--cache-max-bytes N] [--plugin-bundle ID=PATH]... [--stats] [--analyze [--analysis-domain wav|internal|both] [analysis options]] [--json]\nFull render is default. --range is a common exact half-open frame range: full DSP history is rendered and only the selected Q4.28 range is encoded. Preview is unsupported. --cache-dir reuses eligible Sequence Renderer Q4.28 outputs shared with full and Node Output renders; --cache-max-bytes defaults to 1 GiB. --plugin-bundle explicitly authorizes referenced Plugin Sources and requires a Native build with plugin-wasmtime. Outputs are node_tap observations, not Solo Render or Mix Contribution. --analyze is opt-in; wav is the default domain. Internal Loudness/True Peak currently return an explicit unsupported error. The directory is new-only; manifests are completion markers."
 }

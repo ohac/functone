@@ -342,6 +342,7 @@ pub(crate) struct SequenceRenderOptions {
     pub(crate) node_output: Option<(String, String)>,
     pub(crate) cache_dir: Option<std::path::PathBuf>,
     pub(crate) cache_max_bytes: Option<u64>,
+    pub(crate) plugin_authorization: crate::plugin::PluginAuthorization,
 }
 
 impl FrameRange {
@@ -1250,6 +1251,7 @@ fn validate_project_selection_and_samples(
                 true,
                 limits,
                 None,
+                &crate::plugin::PluginAuthorization::default(),
             )?;
         }
         if part_end > limits.output_frames {
@@ -1425,6 +1427,7 @@ fn render_project_outputs(
         node_output,
         cache_dir,
         cache_max_bytes,
+        plugin_authorization,
     } = options;
     let _phase = crate::profile::scope("project_reader_parse_and_model");
     let project = read_early_sequence_composition_project(
@@ -1648,9 +1651,15 @@ fn render_project_outputs(
         }
         let persistent_key = if let Some(cache) = &mut persistent_cache {
             if voice_graph.nodes.values().any(|node| {
-                matches!(node, NodeDefinition::Primitive(primitive) if primitive.operation.as_str() == "sampler")
+                matches!(node, NodeDefinition::Primitive(primitive) if matches!(primitive.operation.as_str(), "sampler" | "plugin_source"))
             }) {
-                cache.skip("external_or_sample_voice_dependency");
+                if voice_graph.nodes.values().any(|node| {
+                    matches!(node, NodeDefinition::Primitive(primitive) if primitive.operation.as_str() == "plugin_source")
+                }) {
+                    cache.skip("plugin_source_impure");
+                } else {
+                    cache.skip("external_or_sample_voice_dependency");
+                }
                 None
             } else if let (Some(host_identity), Some(binary_identity)) =
                 (host_identity.as_deref(), binary_identity)
@@ -1734,6 +1743,7 @@ fn render_project_outputs(
                 false,
                 limits,
                 Some(&mut gm_source_cache),
+                &plugin_authorization,
             )?
             .ok_or_else(|| "Voice Graph produced no rendered audio".to_owned())?;
             drop(_phase);
@@ -3889,6 +3899,7 @@ fn render_voice_graph(
     validation_only: bool,
     limits: &ResourceLimits,
     mut gm_source_cache: Option<&mut GmSourceCache>,
+    plugin_authorization: &crate::plugin::PluginAuthorization,
 ) -> Result<Option<std::sync::Arc<functone_core::PositionedAudio>>, String> {
     if definition.nodes.is_empty() || definition.nodes.len() > 256 {
         return Err("Voice Graph must contain between 1 and 256 Nodes".into());
@@ -3899,6 +3910,14 @@ fn render_voice_graph(
     }
     if plan.pitch_curve.is_some() {
         validate_pitch_curve_voice_graph(definition, arguments, &values, plan)?;
+    }
+    let contains_plugin_source = definition.nodes.values().any(|node| {
+        matches!(node, NodeDefinition::Primitive(node) if node.operation.as_str() == "plugin_source")
+    });
+    if contains_plugin_source && (plan.pitch_curve.is_some() || plan.formant_curve.is_some()) {
+        return Err(
+            "plugin_source does not support per-note Pitch or Formant Curves in MP13b".into(),
+        );
     }
     if plan.formant_curve.is_some()
         && definition
@@ -4042,6 +4061,140 @@ fn render_voice_graph(
                         }),
                         Vec::new(),
                     )
+                }
+            }
+            "plugin_source" => {
+                if !node.inputs.is_empty() {
+                    return Err(format!(
+                        "Plugin Source Node `{project_id}` cannot have inputs"
+                    ));
+                }
+                let get_string = |key: &str| -> Result<String, String> {
+                    match voice_value(node, key, &values, plan)? {
+                        Some(TypedLiteral::String(value)) => Ok(value),
+                        _ => Err(format!(
+                            "Plugin Source Node `{project_id}` requires literal `{key}`"
+                        )),
+                    }
+                };
+                let get_u32 = |key: &str| -> Result<u32, String> {
+                    match voice_value(node, key, &values, plan)? {
+                        Some(TypedLiteral::U32(value)) => Ok(value),
+                        _ => Err(format!(
+                            "Plugin Source Node `{project_id}` requires literal `{key}`"
+                        )),
+                    }
+                };
+                let get_u64 = |key: &str| -> Result<u64, String> {
+                    match voice_value(node, key, &values, plan)? {
+                        Some(TypedLiteral::U64(value)) => Ok(value),
+                        _ => Err(format!(
+                            "Plugin Source Node `{project_id}` requires literal `{key}`"
+                        )),
+                    }
+                };
+                let plugin_id = get_string("plugin_id")?;
+                let plugin_version = get_string("plugin_version")?;
+                let module_sha256 = get_string("module_sha256")?;
+                let sample_rate = get_u32("sample_rate")?;
+                let channel_count = get_u32("channel_count")?;
+                let seed = get_u64("seed")?;
+                if sample_rate != rate.get() || channel_count != 1 {
+                    return Err(format!(
+                        "Plugin Source Node `{project_id}` has incompatible Sample Rate or Channel Count"
+                    ));
+                }
+                if !plan.amplitude.is_finite() || !(0.0..=1.0).contains(&plan.amplitude) {
+                    return Err(format!(
+                        "Plugin Source Node `{project_id}` Note amplitude must be a finite plugin velocity in 0..=1"
+                    ));
+                }
+                let frequency_hz = match plan.pitch {
+                    PlannedPitch::FrequencyHz(frequency) => frequency,
+                    PlannedPitch::GmPercussion(_) => {
+                        return Err("plugin_source does not accept GM Percussion Notes".into());
+                    }
+                };
+                let mut frames = voice_frames_parameter(node, &values, plan)?.ok_or_else(|| {
+                    format!("Plugin Source Node `{project_id}` is missing frames")
+                })?;
+                if envelope.is_some()
+                    && frames == gate_frames
+                    && sine_frames_follow_gate(node, arguments)
+                {
+                    frames = voice_frames;
+                }
+                if frames != voice_frames {
+                    return Err(format!(
+                        "Plugin Source Node `{project_id}` renders {frames} frames; this Voice requires {voice_frames}"
+                    ));
+                }
+                if frames > limits.output_frames {
+                    return Err(format!(
+                        "Resource limit exceeded: output_frames requires {frames} (limit {})",
+                        limits.output_frames
+                    ));
+                }
+                let frequency =
+                    voice_f64(node, "frequency_hz", &values, plan)?.ok_or_else(|| {
+                        format!("Plugin Source Node `{project_id}` is missing frequency_hz")
+                    })?;
+                if (frequency - frequency_hz).abs() > f64::EPSILON {
+                    return Err(
+                        "plugin_source frequency_hz must bind NoteField frequency_hz".into(),
+                    );
+                }
+                let _ = plugin_version;
+                let _ = module_sha256;
+                if validation_only {
+                    (
+                        AudioOp::Sine(SineSpec {
+                            frequency_hz,
+                            amplitude: Sample::from_raw(0),
+                            frames: FrameCount::new(frames),
+                            sample_rate: rate,
+                            phase_cycles: 0.0,
+                        }),
+                        Vec::new(),
+                    )
+                } else {
+                    #[cfg(feature = "plugin-wasmtime")]
+                    {
+                        let samples = crate::plugin::render_source(
+                            plugin_authorization,
+                            &plugin_id,
+                            functone_plugin_host::VoiceContextV1 {
+                                sample_rate,
+                                channel_count,
+                                voice_start_frame: u64::try_from(plan.start_frame.get()).map_err(
+                                    |_| "Plugin Source Voice Start Frame must be nonnegative",
+                                )?,
+                                seed,
+                                frequency_hz,
+                                velocity: plan.amplitude,
+                                gate_frames,
+                            },
+                            frames,
+                        )?;
+                        let audio = functone_core::AudioBuffer::from_channels(vec![
+                            samples.into_iter().map(Sample::from_raw).collect(),
+                        ])
+                        .map_err(|error| format!("Plugin Source audio is invalid: {error:?}"))?;
+                        let positioned = PositionedAudio::new(FramePosition::new(0), audio)
+                            .ok_or("Plugin Source audio extent is invalid")?;
+                        (
+                            AudioOp::SourceWithReproducibility(
+                                std::sync::Arc::new(positioned),
+                                Reproducibility::Impure,
+                            ),
+                            Vec::new(),
+                        )
+                    }
+                    #[cfg(not(feature = "plugin-wasmtime"))]
+                    {
+                        let _ = (plugin_authorization, plugin_id, seed);
+                        return Err("Project requires plugin_source, but plugin execution is disabled; rebuild with --features plugin-wasmtime".into());
+                    }
                 }
             }
             "oscillator" => {

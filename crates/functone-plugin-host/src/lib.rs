@@ -465,12 +465,12 @@ mod runtime {
                 .ok()
                 .and_then(|n| n.checked_mul(4))
                 .ok_or_else(|| PluginError::Resource("output length overflow".into()))?;
-            let ptr = match call_alloc(
+            let req_ptr = match call_alloc(
                 &mut self.store,
                 &self.memory,
                 &self.alloc,
-                len,
-                4,
+                PROCESS_REQUEST_V1_BYTES,
+                8,
                 self.fuel_per_call,
             ) {
                 Ok(ptr) => ptr,
@@ -479,6 +479,30 @@ mod runtime {
                         self.poisoned = true;
                     }
                     return Err(error);
+                }
+            };
+            let ptr = match call_alloc(
+                &mut self.store,
+                &self.memory,
+                &self.alloc,
+                len,
+                4,
+                self.fuel_per_call,
+            ) {
+                Ok(p) => p,
+                Err(e) => {
+                    let _ = free(
+                        &mut self.store,
+                        &self.dealloc,
+                        req_ptr,
+                        PROCESS_REQUEST_V1_BYTES,
+                        8,
+                        self.fuel_per_call,
+                    );
+                    if matches!(&e, PluginError::Runtime(_)) {
+                        self.poisoned = true;
+                    }
+                    return Err(e);
                 }
             };
             let req = ProcessRequestV1 {
@@ -494,30 +518,6 @@ mod runtime {
                 parameter_count: 0,
             }
             .encode();
-            let req_ptr = match call_alloc(
-                &mut self.store,
-                &self.memory,
-                &self.alloc,
-                PROCESS_REQUEST_V1_BYTES,
-                8,
-                self.fuel_per_call,
-            ) {
-                Ok(p) => p,
-                Err(e) => {
-                    let _ = free(
-                        &mut self.store,
-                        &self.dealloc,
-                        ptr,
-                        len,
-                        4,
-                        self.fuel_per_call,
-                    );
-                    if matches!(&e, PluginError::Runtime(_)) {
-                        self.poisoned = true;
-                    }
-                    return Err(e);
-                }
-            };
             let result = (|| {
                 self.memory
                     .write(&mut self.store, req_ptr, &req)
@@ -551,20 +551,20 @@ mod runtime {
                     .map(|b| i32::from_le_bytes([b[0], b[1], b[2], b[3]]))
                     .collect())
             })();
-            let free_req = free(
-                &mut self.store,
-                &self.dealloc,
-                req_ptr,
-                PROCESS_REQUEST_V1_BYTES,
-                8,
-                self.fuel_per_call,
-            );
             let free_out = free(
                 &mut self.store,
                 &self.dealloc,
                 ptr,
                 len,
                 4,
+                self.fuel_per_call,
+            );
+            let free_req = free(
+                &mut self.store,
+                &self.dealloc,
+                req_ptr,
+                PROCESS_REQUEST_V1_BYTES,
+                8,
                 self.fuel_per_call,
             );
             if free_req.is_err() || free_out.is_err() {

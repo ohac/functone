@@ -95,6 +95,21 @@ The Early CLI also exposes the shared-network `stereo_fdn_reverb` Graph
 Operation for Mono/Stereo input with Stereo output; inspect it with
 `functone operations info stereo_fdn_reverb --json` or use the
 [Stereo FDN example](examples/early_cli/stereo_fdn_reverb_project.json).
+Native builds with the opt-in `plugin-wasmtime` feature can use explicitly
+authorized WASM Source bundles in Sequence Voice Graphs. The Project stores
+Plugin ID, version, and module hash; each render command must separately pass
+`--plugin-bundle ID=PATH`. See the [MP13b workflow](docs/EARLY_CLI.md#native-wasm-plugin-source-mp13b)
+and [completion record](docs/MP13B_COMPLETION.md).
+The default Nix `functone` and `default` packages keep Plugin execution
+disabled. Build/use `functone-full` to enable the optional Wasmtime host:
+
+```sh
+nix build .#functone-full
+nix shell .#functone-full -c functone plugin inspect plugins/test-sine/bundle --json
+```
+
+The full package is verified on NixOS x86_64-linux only; the other systems
+listed by the flake are not verified for the Wasmtime-enabled package.
 MP8c adds an optional deterministic eight-tap early-reflection blend to that
 Operation; see the [Early Reflections example](examples/early_cli/stereo_fdn_reverb_early_reflections_project.json)
 and [MP8c record](docs/MP8C_COMPLETION.md).

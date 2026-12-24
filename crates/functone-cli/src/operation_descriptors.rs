@@ -656,6 +656,108 @@ pub(crate) const DESCRIPTORS: &[OperationDescriptor] = &[
         r#"{"kind":"primitive","op":"formant_synth","parameters":{"frequency_hz":{"kind":"literal","value":120.0},"amplitude":{"kind":"literal","value":0.15},"open_quotient":{"kind":"literal","value":0.6},"skew":{"kind":"literal","value":0.7},"frames":{"kind":"literal","value":"4800"},"keyframes":{"kind":"literal","value":[{"at_frame":"0","formants":[{"frequency_hz":730.0,"bandwidth_hz":80.0,"amplitude":0.8},{"frequency_hz":1090.0,"bandwidth_hz":120.0,"amplitude":0.5}]}]},"vibrato_rate_hz":{"kind":"literal","value":0.0},"vibrato_depth":{"kind":"literal","value":0.0}},"inputs":{}}"#
     ),
     op!(
+        "plugin_source",
+        "WASM Plugin Source",
+        "Explicitly authorized external WASM Source in a Sequence Voice Graph",
+        "plugin_source",
+        GRAPH_VOICE,
+        &[
+            p!(
+                "plugin_id",
+                "string",
+                true,
+                DefaultSpec::None,
+                "stable Plugin ID",
+                "Must match an explicitly supplied --plugin-bundle ID=PATH",
+                LITERAL
+            ),
+            p!(
+                "plugin_version",
+                "string",
+                true,
+                DefaultSpec::None,
+                "Plugin package version",
+                "Must exactly match the authorized bundle Manifest",
+                LITERAL
+            ),
+            p!(
+                "module_sha256",
+                "string",
+                true,
+                DefaultSpec::None,
+                "lowercase or uppercase SHA-256",
+                "Must match the authorized WASM Module bytes",
+                LITERAL
+            ),
+            p!(
+                "sample_rate",
+                "u32",
+                true,
+                DefaultSpec::None,
+                "Hz",
+                "Must match Project Sample Rate",
+                LITERAL
+            ),
+            p!(
+                "channel_count",
+                "u32",
+                true,
+                DefaultSpec::None,
+                "channels",
+                "MP13b requires exactly 1",
+                LITERAL
+            ),
+            p!(
+                "seed",
+                "u64",
+                true,
+                DefaultSpec::None,
+                "seed",
+                "Explicit literal forwarded to every per-Note Plugin Instance",
+                LITERAL
+            ),
+            p!(
+                "frequency_hz",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "Hz",
+                "Must bind NoteField frequency_hz and remain below Nyquist",
+                VOICE_NUMERIC
+            ),
+            p!(
+                "velocity",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "normalized velocity",
+                "Must bind NoteField amplitude; resolved Note amplitude is passed once as Plugin velocity",
+                VOICE_NUMERIC
+            ),
+            p!(
+                "frames",
+                "frame_count",
+                true,
+                DefaultSpec::None,
+                "frames",
+                "Must bind NoteField gate_frames; Host extends output through the existing Voice Envelope extent",
+                VOICE_NUMERIC
+            ),
+        ],
+        NO_INPUTS,
+        "mono",
+        "Impure",
+        "The Manifest reproducibility declaration is not trusted; MP13b Plugin Sources are always Impure and are never stored in the Persistent Sequence Renderer Cache.",
+        &[
+            "Sequence Renderer Voice Graph only; Project identity fields are literals and require an explicit CLI bundle authorization.",
+            "One Plugin Instance is created per Note and processed in consecutive blocks of at most 4096 frames.",
+            "Mono output only. Pitch and Formant Curves, Plugin Parameters, audio inputs, and other channel counts are unsupported.",
+            "Validation verifies the authorized bundle and resource plan without instantiating or processing Plugin DSP.",
+            "Note amplitude after renderer scales is passed as normalized Plugin velocity and is not multiplied a second time by the Host."
+        ],
+        r#"{"kind":"primitive","op":"plugin_source","parameters":{"plugin_id":{"kind":"literal","value":"org.functone.test-sine"},"plugin_version":{"kind":"literal","value":"1.0.0"},"module_sha256":{"kind":"literal","value":"911bdb383bf0882b989e98713cf7a7931da38c3a52b8c09f1afa117de874c6eb"},"sample_rate":{"kind":"literal","value":48000},"channel_count":{"kind":"literal","value":1},"seed":{"kind":"literal","value":"13"},"frequency_hz":{"kind":"note_field","field":"frequency_hz"},"velocity":{"kind":"note_field","field":"amplitude"},"frames":{"kind":"note_field","field":"gate_frames"}},"inputs":{}}"#
+    ),
+    op!(
         "source_preset",
         "Source Preset",
         "Typed source preset",
@@ -2359,7 +2461,7 @@ mod tests {
         ids.sort_unstable();
         ids.dedup();
         assert_eq!(ids.len(), DESCRIPTORS.len());
-        assert_eq!(DESCRIPTORS.len(), 32);
+        assert_eq!(DESCRIPTORS.len(), 33);
 
         for descriptor in DESCRIPTORS {
             assert!(
@@ -2372,6 +2474,9 @@ mod tests {
                 "{} has no example",
                 descriptor.id
             );
+            if descriptor.id == "plugin_source" {
+                continue;
+            }
             let project = format!(
                 r#"{{"format_version":1,"settings":{{"sample_rate":48000}},"graphs":{{"main":{{"name":"Discovery example","parameters":{{}},"inputs":{{}},"nodes":{{"mono_source":{{"kind":"primitive","op":"sine","parameters":{{"frequency_hz":{{"kind":"literal","value":440.0}},"frames":{{"kind":"literal","value":"4800"}}}},"inputs":{{}}}},"left_source":{{"kind":"primitive","op":"sine","parameters":{{"frequency_hz":{{"kind":"literal","value":440.0}},"frames":{{"kind":"literal","value":"4800"}}}},"inputs":{{}}}},"right_source":{{"kind":"primitive","op":"sine","parameters":{{"frequency_hz":{{"kind":"literal","value":660.0}},"frames":{{"kind":"literal","value":"4800"}}}},"inputs":{{}}}},"stereo_source":{{"kind":"primitive","op":"mix_matrix","parameters":{{"matrix":{{"kind":"literal","value":[[1.0,0.0],[0.0,1.0]]}}}},"inputs":{{"audio":[{{"kind":"node_output","node":"left_source","port":"audio"}},{{"kind":"node_output","node":"right_source","port":"audio"}}]}}}},"candidate":{}}},"outputs":{{"audio":{{"type":{{"kind":"audio"}},"source":{{"kind":"node_output","node":"candidate","port":"audio"}}}}}}}}}}}}"#,
                 descriptor.example_node
@@ -2389,5 +2494,16 @@ mod tests {
                 )
             });
         }
+
+        crate::sequence_render::validate_project_and_samples(
+            include_str!("../../../examples/early_cli/plugin_source_project.json").as_bytes(),
+            "plugin-source-example.json",
+            "main",
+            "audio",
+            &ResourceLimits::standard(),
+        )
+        .expect(
+            "plugin_source Sequence Voice Graph example should preflight without executing DSP",
+        );
     }
 }

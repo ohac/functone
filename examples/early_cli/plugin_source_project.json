@@ -1,0 +1,90 @@
+{
+  "format_version": 1,
+  "metadata": {
+    "name": "Explicit WASM Plugin Source",
+    "description": "Two notes from an explicitly authorized WASM Source Plugin mixed with a native Sine Voice, then enveloped and gained."
+  },
+  "settings": { "sample_rate": 48000 },
+  "tunings": {
+    "twelve_tet": {
+      "kind": "equal_divisions", "name": "12-TET A440", "reference_hz": 440.0,
+      "reference_degree": "69", "period_ratio": { "kind": "rational", "value": "2/1" }, "divisions": 12
+    }
+  },
+  "tempo_maps": { "main_tempo": { "base_bpm": "120/1", "changes": [] } },
+  "sequences": {
+    "plugin_notes": {
+      "length": "4/1",
+      "notes": [
+        { "id": "c4", "start": "0/1", "duration": "1/1", "gate": "9/10", "pitch": { "kind": "degree", "value": "60" }, "amplitude": 0.35 },
+        { "id": "e4", "start": "1/1", "duration": "1/1", "gate": "9/10", "pitch": { "kind": "degree", "value": "64" }, "amplitude": 0.35 },
+        { "id": "g4", "start": "2/1", "duration": "1/1", "gate": "9/10", "pitch": { "kind": "degree", "value": "67" }, "amplitude": 0.35 },
+        { "id": "c5", "start": "3/1", "duration": "1/1", "gate": "9/10", "pitch": { "kind": "degree", "value": "72" }, "amplitude": 0.35 }
+      ]
+    }
+  },
+  "graphs": {
+    "main": {
+      "parameters": {}, "inputs": {},
+      "nodes": {
+        "voice": {
+          "kind": "sequence_renderer", "mode": "per_note",
+          "sequence": { "kind": "literal", "value": "plugin_notes" },
+          "tuning": { "kind": "literal", "value": "twelve_tet" },
+          "tempo_map": { "kind": "literal", "value": "main_tempo" },
+          "output_channels": { "kind": "literal", "value": 1 },
+          "voice": {
+            "graph": "plugin_voice", "output": "audio", "arguments": {
+              "envelope_attack_frames": { "kind": "literal", "value": "240" },
+              "envelope_release_frames": { "kind": "literal", "value": "2400" }
+            }, "inputs": {}
+          }
+        }
+      },
+      "outputs": { "audio": { "type": { "kind": "audio" }, "source": { "kind": "node_output", "node": "voice", "port": "audio" } } }
+    },
+    "plugin_voice": {
+      "parameters": {
+        "envelope_attack_frames": { "type": { "kind": "frame_count" } },
+        "envelope_release_frames": { "type": { "kind": "frame_count" } }
+      }, "inputs": {},
+      "nodes": {
+        "plugin": {
+          "kind": "primitive", "op": "plugin_source",
+          "parameters": {
+            "plugin_id": { "kind": "literal", "value": "org.functone.test-sine" },
+            "plugin_version": { "kind": "literal", "value": "1.0.0" },
+            "module_sha256": { "kind": "literal", "value": "911bdb383bf0882b989e98713cf7a7931da38c3a52b8c09f1afa117de874c6eb" },
+            "sample_rate": { "kind": "literal", "value": 48000 },
+            "channel_count": { "kind": "literal", "value": 1 },
+            "seed": { "kind": "literal", "value": "13" },
+            "frequency_hz": { "kind": "note_field", "field": "frequency_hz" },
+            "velocity": { "kind": "note_field", "field": "amplitude" },
+            "frames": { "kind": "note_field", "field": "gate_frames" }
+          }, "inputs": {}
+        },
+        "native_sine": {
+          "kind": "primitive", "op": "sine",
+          "parameters": {
+            "frequency_hz": { "kind": "literal", "value": 220.0 },
+            "amplitude": { "kind": "literal", "value": 0.08 },
+            "frames": { "kind": "note_field", "field": "gate_frames" }
+          }, "inputs": {}
+        },
+        "sum": {
+          "kind": "primitive", "op": "mix_matrix",
+          "parameters": { "matrix": { "kind": "literal", "value": [[0.7, 0.4]] } },
+          "inputs": { "audio": [
+            { "kind": "node_output", "node": "plugin", "port": "audio" },
+            { "kind": "node_output", "node": "native_sine", "port": "audio" }
+          ] }
+        },
+        "post_gain": {
+          "kind": "primitive", "op": "gain", "parameters": { "gain": { "kind": "literal", "value": 0.8 } },
+          "inputs": { "audio": { "kind": "node_output", "node": "sum", "port": "audio" } }
+        }
+      },
+      "outputs": { "audio": { "type": { "kind": "audio" }, "source": { "kind": "node_output", "node": "post_gain", "port": "audio" } } }
+    }
+  }
+}

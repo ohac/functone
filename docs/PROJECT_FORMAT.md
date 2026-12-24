@@ -4620,3 +4620,15 @@ includes deterministic synthetic WAV fixtures and records static validation
 results. It is an example and future integration-test fixture, not evidence
 that Project loading, Runtime lowering or full-project rendering has been
 implemented.
+
+### MP13b bounded WASM Source reference
+
+Early CLI Project v1 can describe `plugin_source` only inside a Sequence
+Renderer Voice Graph. The primitive stores a Plugin ID, package version, and
+module SHA-256 plus explicit sample rate, mono channel count, seed, and Note
+bindings for frequency, amplitude-as-velocity, and gate frames. It never stores
+a bundle path, shell command, or host executable. A Native CLI invocation must
+separately authorize the matching bundle with `--plugin-bundle ID=PATH` and
+must be built with the opt-in `plugin-wasmtime` feature. This is a bounded Early
+CLI extension, not a Project Format version change or a general Plugin node
+contract. See [MP13b completion](MP13B_COMPLETION.md).

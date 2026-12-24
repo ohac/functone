@@ -306,13 +306,25 @@ Stereo at 4x and 41 s / 21 s at 8x, with Preflight deciding actual acceptance.
 
 ## External WASM plugins
 
-MP13a provides an opt-in Native smoke host for explicitly selected bundles.
-The default CLI does not enable it. A feature-enabled Native binary can run
-`functone plugin inspect BUNDLE` and `functone plugin test BUNDLE ...` for a
-standalone Source plugin. This does not make plugins available from Project
-JSON; Project and Sequence integration is a later milestone. Review
+The Native CLI can run a WASM Source in a Sequence Voice Graph only when built
+with `plugin-wasmtime` and when the caller explicitly authorizes the matching
+bundle with `--plugin-bundle ID=PATH`. Project JSON records Plugin ID, package
+Version, and module SHA-256, never a filesystem path or command. Validation
+checks the bundle and resource plan without running Plugin DSP. Plugin Sources
+are per-Note, mono, Impure, and excluded from the Persistent Sequence Renderer
+Cache. Pitch/Formant Curves, Plugin parameters, Effect Plugins, and external
+assets are unsupported. Review
 [`docs/PLUGIN_ABI_V1.md`](../../docs/PLUGIN_ABI_V1.md) and bundle contents
-before executing a plugin. Manifest declarations do not establish trust.
+before execution; Manifest declarations do not establish trust. The Nix
+`functone` and `default` packages keep this feature disabled. On verified
+NixOS x86_64-linux, build and use `functone-full` to enable it:
+
+```sh
+nix build .#functone-full
+nix shell .#functone-full -c functone plugin inspect plugins/test-sine/bundle --json
+```
+
+Other flake package systems are not verified for the Wasmtime-enabled build.
 
 ## Composition and measurement
 
