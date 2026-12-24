@@ -139,6 +139,16 @@ oversampling and tone filter and is limited to 128 MiB of planned auxiliary
 buffers per operation. See `functone operations info waveshaper --json`,
 `functone operations info distortion --json`, and the
 [drive comparison Project](examples/early_cli/drive_effects_project.json).
+MP12c adds the Pure `guitar_amp` and `guitar_cabinet` Operations. Amp offers a
+linear Clean path or Tanh/Cubic/Hard Clip through the existing oversampled
+Distortion, followed by fixed Bass/Mid/Treble EQ and Master Gain. Cabinet uses
+five static Biquad stages. Both preserve Mono/Stereo channel count, start, and
+extent and add no automatic tail. Clean requires oversample factor 1; nonlinear
+amp shares a 128 MiB auxiliary-buffer limit with Distortion. These are generic
+algorithmic tone models, not recreations of specific equipment. See the
+[five-way guitar comparison](examples/early_cli/guitar_amp_cabinet_project.json),
+[`guitar_amp` Discovery](docs/OPERATION_CATALOG.md#guitar-amp-and-cabinet), and
+[MP12c measurements](docs/MP12C_COMPLETION.md).
 Gate-relative per-note Pitch Curves are available for Voice Graphs whose Sine,
 basic Oscillator, or HarmonicStack frequency follows the Note Field; run
 `functone examples show sine-pitch-curve` for bend/vibrato, Release, Instance,

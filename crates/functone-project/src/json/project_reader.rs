@@ -3468,6 +3468,16 @@ fn validate_voice_node_parameters(
             ("distortion", "drive" | "tone" | "mix") => Some(ParameterType::F64),
             ("distortion", "oversample_factor") => Some(ParameterType::U32),
             ("distortion", "kind") => Some(ParameterType::String),
+            ("guitar_amp", "drive" | "bass_db" | "mid_db" | "treble_db" | "master_db") => {
+                Some(ParameterType::F64)
+            }
+            ("guitar_amp", "oversample_factor") => Some(ParameterType::U32),
+            ("guitar_amp", "kind") => Some(ParameterType::String),
+            (
+                "guitar_cabinet",
+                "low_cut_hz" | "resonance_hz" | "resonance_gain_db" | "mid_hz" | "mid_gain_db"
+                | "high_cut_hz",
+            ) => Some(ParameterType::F64),
             ("auto_wah", "sweep_direction") => Some(ParameterType::String),
             ("control_source", "definition") => Some(ParameterType::Builtin(
                 crate::model::BuiltinType::ControlDefinition,
@@ -3787,6 +3797,8 @@ fn read_early_node(
             | "lfo_wah"
             | "waveshaper"
             | "distortion"
+            | "guitar_amp"
+            | "guitar_cabinet"
             | "control_source"
             | "reverb"
             | "fdn_reverb"
@@ -3983,6 +3995,31 @@ fn read_early_node(
         }
         "distortion" => {
             for name in ["kind", "drive", "tone", "mix", "oversample_factor"] {
+                require_parameter(&node, name, path)?;
+            }
+        }
+        "guitar_amp" => {
+            for name in [
+                "kind",
+                "drive",
+                "bass_db",
+                "mid_db",
+                "treble_db",
+                "master_db",
+                "oversample_factor",
+            ] {
+                require_parameter(&node, name, path)?;
+            }
+        }
+        "guitar_cabinet" => {
+            for name in [
+                "low_cut_hz",
+                "resonance_hz",
+                "resonance_gain_db",
+                "mid_hz",
+                "mid_gain_db",
+                "high_cut_hz",
+            ] {
                 require_parameter(&node, name, path)?;
             }
         }
@@ -4209,6 +4246,25 @@ fn read_early_parameter(
         "distortion" => matches!(
             parameter,
             "kind" | "drive" | "tone" | "mix" | "oversample_factor"
+        ),
+        "guitar_amp" => matches!(
+            parameter,
+            "kind"
+                | "drive"
+                | "bass_db"
+                | "mid_db"
+                | "treble_db"
+                | "master_db"
+                | "oversample_factor"
+        ),
+        "guitar_cabinet" => matches!(
+            parameter,
+            "low_cut_hz"
+                | "resonance_hz"
+                | "resonance_gain_db"
+                | "mid_hz"
+                | "mid_gain_db"
+                | "high_cut_hz"
         ),
         "control_source" => parameter == "definition",
         "reverb" => matches!(parameter, "room_size" | "damping" | "mix"),
@@ -4443,6 +4499,9 @@ fn read_early_parameter(
         ("distortion", "oversample_factor") => {
             TypedLiteral::U32(u32_number(document, value_id, &format!("{path}.value"))?)
         }
+        ("guitar_amp", "oversample_factor") => {
+            TypedLiteral::U32(u32_number(document, value_id, &format!("{path}.value"))?)
+        }
         ("compressor", "attack" | "release" | "lookahead")
         | ("limiter", "release" | "lookahead") => {
             let text = string(document, value_id, &format!("{path}.value"))?;
@@ -4464,7 +4523,7 @@ fn read_early_parameter(
         ("biquad", "kind")
         | ("oscillator", "waveform")
         | ("auto_wah", "sweep_direction")
-        | ("waveshaper" | "distortion", "kind") => {
+        | ("waveshaper" | "distortion" | "guitar_amp", "kind") => {
             TypedLiteral::Enum(string(document, value_id, &format!("{path}.value"))?.to_owned())
         }
         ("compressor", "knee") => TypedLiteral::Builtin(BuiltinValue::CompressorKnee(

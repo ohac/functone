@@ -120,6 +120,20 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
                     "Preserves input channels and frame extent; shared 128 MiB auxiliary-buffer ceiling; no automatic gain compensation",
                     true,
                 ),
+                "guitar_amp" => (
+                    "{\"schema_reference\":\"docs/OPERATION_CATALOG.md\"}",
+                    "kind: clean|tanh|cubic|hard_clip; drive: [0,12]; bass/mid/treble: [-12,12] dB; master: [-24,12] dB; oversample_factor: 1|2|4|8 (Clean requires 1)",
+                    "audio: Audio",
+                    "Preserves channels and frame extent; Pure; no normalization, limiter, or automatic tail",
+                    true,
+                ),
+                "guitar_cabinet" => (
+                    "{\"schema_reference\":\"docs/OPERATION_CATALOG.md\"}",
+                    "low_cut_hz, resonance_hz, resonance_gain_db, mid_hz, mid_gain_db, high_cut_hz: required f64; gains [-12,12] dB; frequencies below Nyquist",
+                    "audio: Audio",
+                    "Preserves channels and frame extent; Pure static Biquad approximation; no IR or automatic tail",
+                    true,
+                ),
                 "effect_preset" | "biquad" | "compressor" | "limiter" | "delay"
                 | "modulated_delay" | "reverb" | "fdn_reverb" => (
                     "{\"schema_reference\":\"docs/OPERATION_CATALOG.md\"}",

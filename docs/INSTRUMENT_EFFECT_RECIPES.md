@@ -1,5 +1,22 @@
 # Instrument Effect Recipes
 
+## MP12c guitar amp and cabinet building blocks
+
+MP12c adds the explicit `guitar_amp` and `guitar_cabinet` Operations without
+changing the existing MP10/MP11 recipes or GM models. Place these after a
+complete guitar Sequence Renderer so Drive processes the instrument mix,
+rather than independently distorting each note/string. A common chain is
+`guitar_amp` → `guitar_cabinet`; measure the renderer output first, then set
+Drive, EQ and Master Gain for headroom. Clean is linear and requires
+`oversample_factor: 1`; the nonlinear kinds reuse Distortion with maximum Tone.
+Cabinet is a static Biquad approximation and does not represent a specific
+manufacturer, microphone placement, or IR. Both preserve channel count and
+extent. Put `audio_pad` before the chain for a longer processed tail.
+
+See the [MP12c comparison Project](../examples/early_cli/guitar_amp_cabinet_project.json),
+[operation parameters and tests](MP12C_COMPLETION.md), and the
+[frequency response CSV/harness](../benchmarks/mp12c/response.csv).
+
 These seven small Project v1 examples are editable starting points for
 post-render instrument processing. They separate the GM/FormantSynth source
 from its downstream graph. The `dry` and `audio` outputs refer to the same

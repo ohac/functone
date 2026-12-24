@@ -8,11 +8,11 @@ use functone_core::{
 use functone_dsp::{
     AudioGraph, AudioOp, ControlPoint, ControlSignal, ControlledHarmonicStackSpec,
     ControlledOscillatorSpec, ControlledSineSpec, DistortionSpec, Envelope, Formant,
-    FormantKeyframe, FormantSynthSpec, GraphError, HarmonicStackSpec, Interpolation,
-    Reproducibility, SamplerInterpolation, SamplerLoop, SamplerRange, SamplerSpec, SineSpec,
-    WaveshaperKind, WaveshaperSpec, control_gain, controlled_harmonic_stack, controlled_oscillator,
-    formant_synth_with_frequency_control, mix_in_range, mix_in_range_refs,
-    oscillator_phase_increment,
+    FormantKeyframe, FormantSynthSpec, GraphError, GuitarAmpKind, GuitarAmpSpec, GuitarCabinetSpec,
+    HarmonicStackSpec, Interpolation, Reproducibility, SamplerInterpolation, SamplerLoop,
+    SamplerRange, SamplerSpec, SineSpec, WaveshaperKind, WaveshaperSpec, control_gain,
+    controlled_harmonic_stack, controlled_oscillator, formant_synth_with_frequency_control,
+    mix_in_range, mix_in_range_refs, oscillator_phase_increment,
     presets::{
         ALL_EFFECT_PRESETS, ALL_SOURCE_PRESETS, SourcePresetId,
         gm::{ALL_GM_PRESETS, GmPresetId},
@@ -3449,6 +3449,36 @@ fn preflight_composition_graph_dimensions(
                                     .ok_or("effect has no main Audio input")?;
                                 Some(dimensions[&main.node])
                             }
+                            AudioOp::GuitarAmp(spec) => {
+                                if inputs.len() != 1 {
+                                    return Err(format!("Guitar Amp `{id}` requires one input"));
+                                }
+                                let input = dimensions
+                                    [&crate::project_render::audio_reference(&inputs[0])?.node];
+                                let frames = usize::try_from(input.1 as i128 - input.0 as i128)
+                                    .map_err(|_| "Guitar Amp input frame count is invalid")?;
+                                functone_dsp::guitar_amp_buffer_plan(spec, frames, input.2)
+                                    .map_err(|error| {
+                                        format!("Guitar Amp `{id}` buffer plan failed: {error}")
+                                    })?;
+                                Some(input)
+                            }
+                            AudioOp::GuitarCabinet(spec) => {
+                                if inputs.len() != 1 {
+                                    return Err(format!(
+                                        "Guitar Cabinet `{id}` requires one input"
+                                    ));
+                                }
+                                let input = dimensions
+                                    [&crate::project_render::audio_reference(&inputs[0])?.node];
+                                let frames = usize::try_from(input.1 as i128 - input.0 as i128)
+                                    .map_err(|_| "Guitar Cabinet input frame count is invalid")?;
+                                functone_dsp::guitar_cabinet_buffer_plan(spec, frames, input.2)
+                                    .map_err(|error| {
+                                        format!("Guitar Cabinet `{id}` buffer plan failed: {error}")
+                                    })?;
+                                Some(input)
+                            }
                             AudioOp::Reverb(_)
                             | AudioOp::FdnReverb(_)
                             | AudioOp::Delay(_)
@@ -3827,8 +3857,8 @@ fn validate_pitch_curve_voice_graph(
             }
             "gain" | "mix_matrix" | "reverse" | "biquad" | "compressor" | "limiter" | "delay"
             | "modulated_delay" | "stereo_chorus" | "tremolo" | "auto_pan" | "wah" | "auto_wah"
-            | "lfo_wah" | "waveshaper" | "distortion" | "reverb" | "fdn_reverb"
-            | "stereo_fdn_reverb" | "audio_pad" | "effect_preset" => {}
+            | "lfo_wah" | "waveshaper" | "distortion" | "guitar_amp" | "guitar_cabinet"
+            | "reverb" | "fdn_reverb" | "stereo_fdn_reverb" | "audio_pad" | "effect_preset" => {}
             _ => {
                 return Err(format!(
                     "Pitch Curve is not supported by Voice Node `{id}` operation `{}`",
@@ -5246,6 +5276,113 @@ fn render_voice_graph(
                     voice_single_input(node, "Distortion")?,
                 )
             }
+            "guitar_amp" => {
+                if node.parameters.keys().any(|key| {
+                    !matches!(
+                        key.as_str(),
+                        "kind"
+                            | "drive"
+                            | "bass_db"
+                            | "mid_db"
+                            | "treble_db"
+                            | "master_db"
+                            | "oversample_factor"
+                    )
+                }) {
+                    return Err(format!(
+                        "Guitar Amp Node `{project_id}` has an unsupported Parameter"
+                    ));
+                }
+                let kind = match voice_value(node, "kind", &values, plan)? {
+                    Some(TypedLiteral::String(value) | TypedLiteral::Enum(value))
+                        if value == "clean" =>
+                    {
+                        GuitarAmpKind::Clean
+                    }
+                    Some(TypedLiteral::String(value) | TypedLiteral::Enum(value))
+                        if value == "tanh" =>
+                    {
+                        GuitarAmpKind::Tanh
+                    }
+                    Some(TypedLiteral::String(value) | TypedLiteral::Enum(value))
+                        if value == "cubic" =>
+                    {
+                        GuitarAmpKind::Cubic
+                    }
+                    Some(TypedLiteral::String(value) | TypedLiteral::Enum(value))
+                        if value == "hard_clip" =>
+                    {
+                        GuitarAmpKind::HardClip
+                    }
+                    _ => {
+                        return Err(
+                            "Guitar Amp kind must be clean, tanh, cubic, or hard_clip".into()
+                        );
+                    }
+                };
+                let factor = voice_u32(node, "oversample_factor", &values, plan)?
+                    .ok_or("Guitar Amp requires oversample_factor")?;
+                let spec = GuitarAmpSpec {
+                    kind,
+                    drive: voice_f64(node, "drive", &values, plan)?
+                        .ok_or("Guitar Amp requires drive")?,
+                    bass_db: voice_f64(node, "bass_db", &values, plan)?
+                        .ok_or("Guitar Amp requires bass_db")?,
+                    mid_db: voice_f64(node, "mid_db", &values, plan)?
+                        .ok_or("Guitar Amp requires mid_db")?,
+                    treble_db: voice_f64(node, "treble_db", &values, plan)?
+                        .ok_or("Guitar Amp requires treble_db")?,
+                    master_db: voice_f64(node, "master_db", &values, plan)?
+                        .ok_or("Guitar Amp requires master_db")?,
+                    oversample_factor: usize::try_from(factor)
+                        .map_err(|_| "Guitar Amp oversample_factor exceeds usize")?,
+                    sample_rate: rate,
+                };
+                functone_dsp::guitar_amp_buffer_plan(spec, 0, 0)
+                    .map_err(|error| format!("Guitar Amp parameters are invalid: {error}"))?;
+                (
+                    AudioOp::GuitarAmp(spec),
+                    voice_single_input(node, "Guitar Amp")?,
+                )
+            }
+            "guitar_cabinet" => {
+                if node.parameters.keys().any(|key| {
+                    !matches!(
+                        key.as_str(),
+                        "low_cut_hz"
+                            | "resonance_hz"
+                            | "resonance_gain_db"
+                            | "mid_hz"
+                            | "mid_gain_db"
+                            | "high_cut_hz"
+                    )
+                }) {
+                    return Err(format!(
+                        "Guitar Cabinet Node `{project_id}` has an unsupported Parameter"
+                    ));
+                }
+                let spec = GuitarCabinetSpec {
+                    low_cut_hz: voice_f64(node, "low_cut_hz", &values, plan)?
+                        .ok_or("Guitar Cabinet requires low_cut_hz")?,
+                    resonance_hz: voice_f64(node, "resonance_hz", &values, plan)?
+                        .ok_or("Guitar Cabinet requires resonance_hz")?,
+                    resonance_gain_db: voice_f64(node, "resonance_gain_db", &values, plan)?
+                        .ok_or("Guitar Cabinet requires resonance_gain_db")?,
+                    mid_hz: voice_f64(node, "mid_hz", &values, plan)?
+                        .ok_or("Guitar Cabinet requires mid_hz")?,
+                    mid_gain_db: voice_f64(node, "mid_gain_db", &values, plan)?
+                        .ok_or("Guitar Cabinet requires mid_gain_db")?,
+                    high_cut_hz: voice_f64(node, "high_cut_hz", &values, plan)?
+                        .ok_or("Guitar Cabinet requires high_cut_hz")?,
+                    sample_rate: rate,
+                };
+                functone_dsp::guitar_cabinet_buffer_plan(spec, 0, 0)
+                    .map_err(|error| format!("Guitar Cabinet parameters are invalid: {error}"))?;
+                (
+                    AudioOp::GuitarCabinet(spec),
+                    voice_single_input(node, "Guitar Cabinet")?,
+                )
+            }
             "gain" => {
                 if node
                     .parameters
@@ -5409,6 +5546,41 @@ fn render_voice_graph(
                         "Distortion Voice Node `{}` auxiliary buffer plan failed (limit {} bytes): {error}",
                         node.project_id,
                         functone_dsp::MAX_DISTORTION_AUXILIARY_BYTES
+                    )
+                },
+            )?;
+        }
+        if let AudioOp::GuitarAmp(spec) = &node.operation {
+            let input = node.inputs.first().ok_or_else(|| {
+                format!("Guitar Amp Voice Node `{}` has no input", node.project_id)
+            })?;
+            let input_channels = resolve_voice_output_channels(&lowered, &input.node)?;
+            let frames = usize::try_from(voice_frames)
+                .map_err(|_| "Guitar Amp Voice frame count exceeds platform usize")?;
+            functone_dsp::guitar_amp_buffer_plan(*spec, frames, input_channels).map_err(
+                |error| {
+                    format!(
+                        "Guitar Amp Voice Node `{}` buffer plan failed: {error}",
+                        node.project_id
+                    )
+                },
+            )?;
+        }
+        if let AudioOp::GuitarCabinet(spec) = &node.operation {
+            let input = node.inputs.first().ok_or_else(|| {
+                format!(
+                    "Guitar Cabinet Voice Node `{}` has no input",
+                    node.project_id
+                )
+            })?;
+            let input_channels = resolve_voice_output_channels(&lowered, &input.node)?;
+            let frames = usize::try_from(voice_frames)
+                .map_err(|_| "Guitar Cabinet Voice frame count exceeds platform usize")?;
+            functone_dsp::guitar_cabinet_buffer_plan(*spec, frames, input_channels).map_err(
+                |error| {
+                    format!(
+                        "Guitar Cabinet Voice Node `{}` buffer plan failed: {error}",
+                        node.project_id
                     )
                 },
             )?;

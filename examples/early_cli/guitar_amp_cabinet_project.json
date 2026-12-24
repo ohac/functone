@@ -1,0 +1,800 @@
+{
+  "format_version": 1,
+  "metadata": {
+    "name": "MP12c Guitar Amp and Cabinet Comparison"
+  },
+  "settings": {
+    "sample_rate": 48000
+  },
+  "tunings": {
+    "twelve_tet": {
+      "kind": "equal_divisions",
+      "reference_hz": 440.0,
+      "reference_degree": "69",
+      "period_ratio": {
+        "kind": "rational",
+        "value": "2/1"
+      },
+      "divisions": 12
+    }
+  },
+  "tempo_maps": {
+    "tempo": {
+      "base_bpm": "112/1",
+      "changes": []
+    }
+  },
+  "sequences": {
+    "phrase": {
+      "length": "8/1",
+      "notes": [
+        {
+          "id": "note_01",
+          "start": "0/2",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "52"
+          },
+          "amplitude": 0.42
+        },
+        {
+          "id": "note_02",
+          "start": "1/2",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "52"
+          },
+          "amplitude": 0.58
+        },
+        {
+          "id": "note_03",
+          "start": "2/2",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "55"
+          },
+          "amplitude": 0.82
+        },
+        {
+          "id": "note_04",
+          "start": "3/2",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "52"
+          },
+          "amplitude": 0.68
+        },
+        {
+          "id": "note_05",
+          "start": "4/2",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "59"
+          },
+          "amplitude": 0.42
+        },
+        {
+          "id": "note_06",
+          "start": "5/2",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "52"
+          },
+          "amplitude": 0.58
+        },
+        {
+          "id": "note_07",
+          "start": "6/2",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "55"
+          },
+          "amplitude": 0.82
+        },
+        {
+          "id": "note_08",
+          "start": "7/2",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "52"
+          },
+          "amplitude": 0.68
+        },
+        {
+          "id": "note_09",
+          "start": "8/2",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "52"
+          },
+          "amplitude": 0.42
+        },
+        {
+          "id": "note_10",
+          "start": "9/2",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "55"
+          },
+          "amplitude": 0.58
+        },
+        {
+          "id": "note_11",
+          "start": "10/2",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "52"
+          },
+          "amplitude": 0.82
+        },
+        {
+          "id": "note_12",
+          "start": "11/2",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "59"
+          },
+          "amplitude": 0.68
+        },
+        {
+          "id": "note_13",
+          "start": "12/2",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "55"
+          },
+          "amplitude": 0.42
+        },
+        {
+          "id": "note_14",
+          "start": "13/2",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "52"
+          },
+          "amplitude": 0.58
+        },
+        {
+          "id": "note_15",
+          "start": "14/2",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "55"
+          },
+          "amplitude": 0.82
+        },
+        {
+          "id": "note_16",
+          "start": "15/2",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "52"
+          },
+          "amplitude": 0.68
+        },
+        {
+          "id": "harmony_01",
+          "start": "0/1",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "59"
+          },
+          "amplitude": 0.26
+        },
+        {
+          "id": "harmony_02",
+          "start": "2/1",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "62"
+          },
+          "amplitude": 0.3
+        },
+        {
+          "id": "harmony_03",
+          "start": "4/1",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "64"
+          },
+          "amplitude": 0.28
+        },
+        {
+          "id": "harmony_04",
+          "start": "6/1",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "62"
+          },
+          "amplitude": 0.3
+        }
+      ],
+      "instances": []
+    }
+  },
+  "graphs": {
+    "main": {
+      "parameters": {},
+      "inputs": {},
+      "nodes": {
+        "source": {
+          "kind": "sequence_renderer",
+          "mode": "per_note",
+          "sequence": {
+            "kind": "literal",
+            "value": "phrase"
+          },
+          "tuning": {
+            "kind": "literal",
+            "value": "twelve_tet"
+          },
+          "tempo_map": {
+            "kind": "literal",
+            "value": "tempo"
+          },
+          "output_channels": {
+            "kind": "literal",
+            "value": 1
+          },
+          "voice": {
+            "graph": "funk_guitar_voice",
+            "output": "audio",
+            "arguments": {
+              "frequency_hz": {
+                "kind": "note_field",
+                "field": "frequency_hz"
+              },
+              "frames": {
+                "kind": "note_field",
+                "field": "gate_frames"
+              },
+              "velocity": {
+                "kind": "note_field",
+                "field": "amplitude"
+              }
+            },
+            "inputs": {}
+          }
+        },
+        "saturation": {
+          "kind": "primitive",
+          "op": "waveshaper",
+          "parameters": {
+            "kind": {
+              "kind": "literal",
+              "value": "tanh"
+            },
+            "drive": {
+              "kind": "literal",
+              "value": 2.0
+            },
+            "mix": {
+              "kind": "literal",
+              "value": 0.65
+            }
+          },
+          "inputs": {
+            "audio": {
+              "kind": "node_output",
+              "node": "source",
+              "port": "audio"
+            }
+          }
+        },
+        "overdrive": {
+          "kind": "primitive",
+          "op": "distortion",
+          "parameters": {
+            "kind": {
+              "kind": "literal",
+              "value": "tanh"
+            },
+            "drive": {
+              "kind": "literal",
+              "value": 5.0
+            },
+            "tone": {
+              "kind": "literal",
+              "value": 0.68
+            },
+            "mix": {
+              "kind": "literal",
+              "value": 0.7
+            },
+            "oversample_factor": {
+              "kind": "literal",
+              "value": 4
+            }
+          },
+          "inputs": {
+            "audio": {
+              "kind": "node_output",
+              "node": "source",
+              "port": "audio"
+            }
+          }
+        },
+        "distortion": {
+          "kind": "primitive",
+          "op": "distortion",
+          "parameters": {
+            "kind": {
+              "kind": "literal",
+              "value": "hard_clip"
+            },
+            "drive": {
+              "kind": "literal",
+              "value": 11.0
+            },
+            "tone": {
+              "kind": "literal",
+              "value": 0.55
+            },
+            "mix": {
+              "kind": "literal",
+              "value": 0.6
+            },
+            "oversample_factor": {
+              "kind": "literal",
+              "value": 8
+            }
+          },
+          "inputs": {
+            "audio": {
+              "kind": "node_output",
+              "node": "source",
+              "port": "audio"
+            }
+          }
+        },
+        "explicit_preset_settings": {
+          "kind": "primitive",
+          "op": "distortion",
+          "parameters": {
+            "kind": {
+              "kind": "literal",
+              "value": "tanh"
+            },
+            "drive": {
+              "kind": "literal",
+              "value": 2.5
+            },
+            "tone": {
+              "kind": "literal",
+              "value": 0.65
+            },
+            "mix": {
+              "kind": "literal",
+              "value": 0.85
+            },
+            "oversample_factor": {
+              "kind": "literal",
+              "value": 4
+            }
+          },
+          "inputs": {
+            "audio": {
+              "kind": "node_output",
+              "node": "source",
+              "port": "audio"
+            }
+          }
+        },
+        "distortion_preset": {
+          "kind": "primitive",
+          "op": "effect_preset",
+          "parameters": {
+            "preset_id": {
+              "kind": "literal",
+              "value": "distortion_light_drive"
+            }
+          },
+          "inputs": {
+            "audio": {
+              "kind": "node_output",
+              "node": "source",
+              "port": "audio"
+            }
+          }
+        },
+        "clean_amp": {
+          "kind": "primitive",
+          "op": "guitar_amp",
+          "parameters": {
+            "kind": {
+              "kind": "literal",
+              "value": "clean"
+            },
+            "drive": {
+              "kind": "literal",
+              "value": 1.0
+            },
+            "bass_db": {
+              "kind": "literal",
+              "value": 0.0
+            },
+            "mid_db": {
+              "kind": "literal",
+              "value": 0.0
+            },
+            "treble_db": {
+              "kind": "literal",
+              "value": 0.0
+            },
+            "master_db": {
+              "kind": "literal",
+              "value": 0.0
+            },
+            "oversample_factor": {
+              "kind": "literal",
+              "value": 1
+            }
+          },
+          "inputs": {
+            "audio": {
+              "kind": "node_output",
+              "node": "source",
+              "port": "audio"
+            }
+          }
+        },
+        "clean_amp_cabinet": {
+          "kind": "primitive",
+          "op": "guitar_cabinet",
+          "parameters": {
+            "low_cut_hz": {
+              "kind": "literal",
+              "value": 80.0
+            },
+            "resonance_hz": {
+              "kind": "literal",
+              "value": 120.0
+            },
+            "resonance_gain_db": {
+              "kind": "literal",
+              "value": 2.0
+            },
+            "mid_hz": {
+              "kind": "literal",
+              "value": 2000.0
+            },
+            "mid_gain_db": {
+              "kind": "literal",
+              "value": 2.0
+            },
+            "high_cut_hz": {
+              "kind": "literal",
+              "value": 5000.0
+            }
+          },
+          "inputs": {
+            "audio": {
+              "kind": "node_output",
+              "node": "clean_amp",
+              "port": "audio"
+            }
+          }
+        },
+        "crunch_amp": {
+          "kind": "primitive",
+          "op": "guitar_amp",
+          "parameters": {
+            "kind": {
+              "kind": "literal",
+              "value": "tanh"
+            },
+            "drive": {
+              "kind": "literal",
+              "value": 4.0
+            },
+            "bass_db": {
+              "kind": "literal",
+              "value": 0.0
+            },
+            "mid_db": {
+              "kind": "literal",
+              "value": 2.0
+            },
+            "treble_db": {
+              "kind": "literal",
+              "value": -1.0
+            },
+            "master_db": {
+              "kind": "literal",
+              "value": -5.0
+            },
+            "oversample_factor": {
+              "kind": "literal",
+              "value": 4
+            }
+          },
+          "inputs": {
+            "audio": {
+              "kind": "node_output",
+              "node": "source",
+              "port": "audio"
+            }
+          }
+        },
+        "crunch_amp_cabinet": {
+          "kind": "primitive",
+          "op": "guitar_cabinet",
+          "parameters": {
+            "low_cut_hz": {
+              "kind": "literal",
+              "value": 80.0
+            },
+            "resonance_hz": {
+              "kind": "literal",
+              "value": 120.0
+            },
+            "resonance_gain_db": {
+              "kind": "literal",
+              "value": 2.0
+            },
+            "mid_hz": {
+              "kind": "literal",
+              "value": 2000.0
+            },
+            "mid_gain_db": {
+              "kind": "literal",
+              "value": 2.0
+            },
+            "high_cut_hz": {
+              "kind": "literal",
+              "value": 5000.0
+            }
+          },
+          "inputs": {
+            "audio": {
+              "kind": "node_output",
+              "node": "crunch_amp",
+              "port": "audio"
+            }
+          }
+        },
+        "high_gain_amp": {
+          "kind": "primitive",
+          "op": "guitar_amp",
+          "parameters": {
+            "kind": {
+              "kind": "literal",
+              "value": "hard_clip"
+            },
+            "drive": {
+              "kind": "literal",
+              "value": 8.0
+            },
+            "bass_db": {
+              "kind": "literal",
+              "value": -1.0
+            },
+            "mid_db": {
+              "kind": "literal",
+              "value": 1.0
+            },
+            "treble_db": {
+              "kind": "literal",
+              "value": -2.0
+            },
+            "master_db": {
+              "kind": "literal",
+              "value": -10.0
+            },
+            "oversample_factor": {
+              "kind": "literal",
+              "value": 8
+            }
+          },
+          "inputs": {
+            "audio": {
+              "kind": "node_output",
+              "node": "source",
+              "port": "audio"
+            }
+          }
+        },
+        "high_gain_amp_cabinet": {
+          "kind": "primitive",
+          "op": "guitar_cabinet",
+          "parameters": {
+            "low_cut_hz": {
+              "kind": "literal",
+              "value": 80.0
+            },
+            "resonance_hz": {
+              "kind": "literal",
+              "value": 120.0
+            },
+            "resonance_gain_db": {
+              "kind": "literal",
+              "value": 2.0
+            },
+            "mid_hz": {
+              "kind": "literal",
+              "value": 2000.0
+            },
+            "mid_gain_db": {
+              "kind": "literal",
+              "value": 2.0
+            },
+            "high_cut_hz": {
+              "kind": "literal",
+              "value": 5000.0
+            }
+          },
+          "inputs": {
+            "audio": {
+              "kind": "node_output",
+              "node": "high_gain_amp",
+              "port": "audio"
+            }
+          }
+        }
+      },
+      "outputs": {
+        "dry": {
+          "type": {
+            "kind": "audio"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "source",
+            "port": "audio"
+          }
+        },
+        "clean_amp_cabinet": {
+          "type": {
+            "kind": "audio"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "clean_amp_cabinet",
+            "port": "audio"
+          }
+        },
+        "crunch_amp": {
+          "type": {
+            "kind": "audio"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "crunch_amp",
+            "port": "audio"
+          }
+        },
+        "crunch_amp_cabinet": {
+          "type": {
+            "kind": "audio"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "crunch_amp_cabinet",
+            "port": "audio"
+          }
+        },
+        "high_gain_amp_cabinet": {
+          "type": {
+            "kind": "audio"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "high_gain_amp_cabinet",
+            "port": "audio"
+          }
+        },
+        "audio": {
+          "type": {
+            "kind": "audio"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "clean_amp_cabinet",
+            "port": "audio"
+          }
+        }
+      }
+    },
+    "funk_guitar_voice": {
+      "parameters": {
+        "frequency_hz": {
+          "type": {
+            "kind": "f64"
+          }
+        },
+        "frames": {
+          "type": {
+            "kind": "frame_count"
+          }
+        },
+        "velocity": {
+          "type": {
+            "kind": "f64"
+          }
+        }
+      },
+      "inputs": {},
+      "nodes": {
+        "instrument": {
+          "kind": "primitive",
+          "op": "gm_instrument",
+          "parameters": {
+            "program_number": {
+              "kind": "literal",
+              "value": 28
+            },
+            "frequency_hz": {
+              "kind": "parameter",
+              "parameter": "frequency_hz"
+            },
+            "velocity": {
+              "kind": "parameter",
+              "parameter": "velocity"
+            },
+            "frames": {
+              "kind": "parameter",
+              "parameter": "frames"
+            },
+            "model_version": {
+              "kind": "literal",
+              "value": 2
+            }
+          },
+          "inputs": {}
+        }
+      },
+      "outputs": {
+        "audio": {
+          "type": {
+            "kind": "audio"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "instrument",
+            "port": "audio"
+          }
+        }
+      }
+    }
+  }
+}

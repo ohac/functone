@@ -56,6 +56,7 @@ pub mod gabor_atom;
 pub mod glottal_pulse;
 pub mod glottal_pulse_lf;
 pub mod granular;
+pub mod guitar_effects;
 pub mod harmonic_stack;
 pub mod impulse_atom;
 pub mod inharmonic_additive;
@@ -116,6 +117,11 @@ pub use glottal_pulse_lf::{
     glottal_pulse_lf, glottal_pulse_lf_rd,
 };
 pub use granular::{GranularError, GranularSpec, granular};
+pub use guitar_effects::{
+    GuitarAmpKind, GuitarAmpSpec, GuitarCabinetSpec, GuitarEffectBufferPlan, GuitarEffectError,
+    MAX_GUITAR_AMP_AUXILIARY_BYTES, guitar_amp, guitar_amp_buffer_plan, guitar_cabinet,
+    guitar_cabinet_buffer_plan, validate_guitar_amp_spec, validate_guitar_cabinet_spec,
+};
 pub use harmonic_stack::{
     ControlledHarmonicStackSpec, HarmonicStackError, HarmonicStackSpec, controlled_harmonic_stack,
     harmonic_stack,
@@ -665,6 +671,8 @@ pub enum AudioOp {
     Vocoder(VocoderSpec),
     Waveshaper(WaveshaperSpec),
     Distortion(DistortionSpec),
+    GuitarAmp(GuitarAmpSpec),
+    GuitarCabinet(GuitarCabinetSpec),
     TapeSim(TapeSimSpec),
     Analyze(AnalysisNodeSpec),
     AnalysisToControl {
@@ -1246,6 +1254,27 @@ fn op_key(op: &AudioOp, rate: SampleRate) -> (&'static str, Vec<u8>) {
             p.extend_from_slice(&spec.sample_rate.get().to_le_bytes());
             "dsp.distortion.sinc-os.v1"
         }
+        AudioOp::GuitarAmp(spec) => {
+            p.push(spec.kind as u8);
+            p.extend_from_slice(&spec.drive.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.bass_db.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.mid_db.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.treble_db.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.master_db.to_bits().to_le_bytes());
+            p.extend_from_slice(&(spec.oversample_factor as u64).to_le_bytes());
+            p.extend_from_slice(&spec.sample_rate.get().to_le_bytes());
+            "dsp.guitar-amp.v1"
+        }
+        AudioOp::GuitarCabinet(spec) => {
+            p.extend_from_slice(&spec.low_cut_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.resonance_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.resonance_gain_db.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.mid_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.mid_gain_db.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.high_cut_hz.to_bits().to_le_bytes());
+            p.extend_from_slice(&spec.sample_rate.get().to_le_bytes());
+            "dsp.guitar-cabinet.biquad.v1"
+        }
         AudioOp::TapeSim(spec) => {
             p.extend_from_slice(&spec.drive.to_bits().to_le_bytes());
             p.extend_from_slice(&spec.wow_flutter_depth.to_bits().to_le_bytes());
@@ -1400,6 +1429,8 @@ impl AudioGraph {
             | AudioOp::RotarySpeaker(_)
             | AudioOp::Waveshaper(_)
             | AudioOp::Distortion(_)
+            | AudioOp::GuitarAmp(_)
+            | AudioOp::GuitarCabinet(_)
             | AudioOp::TapeSim(_) => Some(1),
             AudioOp::Convolution(_) | AudioOp::Vocoder(_) => Some(2),
             AudioOp::Gain(_) | AudioOp::Reverse => Some(1),
@@ -1475,6 +1506,8 @@ impl AudioGraph {
             | AudioOp::RotarySpeaker(_)
             | AudioOp::Waveshaper(_)
             | AudioOp::Distortion(_)
+            | AudioOp::GuitarAmp(_)
+            | AudioOp::GuitarCabinet(_)
             | AudioOp::TapeSim(_) => {
                 vec![PortType::Audio]
             }
@@ -1568,6 +1601,8 @@ impl AudioGraph {
             | AudioOp::Vocoder(_)
             | AudioOp::Waveshaper(_)
             | AudioOp::Distortion(_)
+            | AudioOp::GuitarAmp(_)
+            | AudioOp::GuitarCabinet(_)
             | AudioOp::TapeSim(_) => Reproducibility::Pure,
             AudioOp::Analyze(spec) => spec.reproducibility(),
             AudioOp::AnalysisToControl { .. } => Reproducibility::Pure,
@@ -1946,6 +1981,8 @@ fn operation_profile_name(op: &AudioOp) -> &'static str {
         AudioOp::Wah(_) => "operation.wah",
         AudioOp::AutoWah(_) => "operation.auto-wah",
         AudioOp::LfoWah(_) => "operation.lfo-wah",
+        AudioOp::GuitarAmp(_) => "operation.guitar-amp",
+        AudioOp::GuitarCabinet(_) => "operation.guitar-cabinet",
         AudioOp::Reverb(_) | AudioOp::FdnReverb(_) | AudioOp::ReverseReverb(_) => {
             "operation.reverb"
         }
@@ -1991,6 +2028,8 @@ fn operation_profile_name(op: &AudioOp) -> &'static str {
         | AudioOp::Vocoder(_)
         | AudioOp::Waveshaper(_)
         | AudioOp::Distortion(_)
+        | AudioOp::GuitarAmp(_)
+        | AudioOp::GuitarCabinet(_)
         | AudioOp::TapeSim(_)
         | AudioOp::ControlSource(_) => "operation.other",
     }
@@ -2402,6 +2441,14 @@ fn render_audio_node(op: &AudioOp, args: &[SignalValue]) -> Result<PositionedAud
                 distortion(input.buffer(), *spec).map_err(|_| GraphError::RenderFailure)?,
                 input.start(),
             )
+        }
+        AudioOp::GuitarAmp(spec) => {
+            let input = audio_arg(args, 0)?;
+            guitar_amp(input, *spec).map_err(|_| GraphError::RenderFailure)
+        }
+        AudioOp::GuitarCabinet(spec) => {
+            let input = audio_arg(args, 0)?;
+            guitar_cabinet(input, *spec).map_err(|_| GraphError::RenderFailure)
         }
         AudioOp::TapeSim(spec) => {
             let input = audio_arg(args, 0)?;
@@ -5454,6 +5501,89 @@ mod analysis_graph_tests {
             .render_cached((1, 0), sample_rate(), "native", &mut cache)
             .unwrap();
         assert!(cache.stats().misses > first_misses);
+        assert_ne!(*first, *changed);
+    }
+
+    #[test]
+    fn guitar_amp_and_cabinet_are_pure_and_cache_keys_cover_their_settings() {
+        let input = PositionedAudio::new(
+            FramePosition::new(12),
+            AudioBuffer::from_channels(vec![
+                (0..512)
+                    .map(|frame| {
+                        Sample::from_f64(
+                            0.2 * (2.0 * core::f64::consts::PI * 440.0 * frame as f64 / 48_000.0)
+                                .sin(),
+                        )
+                        .unwrap()
+                    })
+                    .collect(),
+            ])
+            .unwrap(),
+        )
+        .unwrap();
+        let rate = sample_rate();
+        let graph_for = |operation| {
+            let mut graph = AudioGraph::default();
+            graph
+                .add_node(1, AudioOp::Source(Arc::new(input.clone())), 0, 1)
+                .unwrap();
+            graph.add_node(2, operation, 1, 1).unwrap();
+            graph.connect(1, 0, 2, 0).unwrap();
+            graph
+        };
+        let amp = GuitarAmpSpec {
+            kind: GuitarAmpKind::Tanh,
+            drive: 2.0,
+            bass_db: 0.0,
+            mid_db: 0.0,
+            treble_db: 0.0,
+            master_db: -3.0,
+            oversample_factor: 2,
+            sample_rate: rate,
+        };
+        let amp_graph = graph_for(AudioOp::GuitarAmp(amp));
+        assert_eq!(
+            amp_graph.intrinsic_reproducibility(2),
+            Ok(Reproducibility::Pure)
+        );
+        let mut cache = MemoryRenderCache::default();
+        let first = amp_graph
+            .render_cached((2, 0), rate, "native", &mut cache)
+            .unwrap();
+        assert_eq!(*first, guitar_amp(&input, amp).unwrap());
+        let misses = cache.stats().misses;
+        let changed = graph_for(AudioOp::GuitarAmp(GuitarAmpSpec {
+            master_db: -2.0,
+            ..amp
+        }))
+        .render_cached((2, 0), rate, "native", &mut cache)
+        .unwrap();
+        assert!(cache.stats().misses > misses);
+        assert_ne!(*first, *changed);
+
+        let cabinet = GuitarCabinetSpec {
+            low_cut_hz: 80.0,
+            resonance_hz: 120.0,
+            resonance_gain_db: 2.0,
+            mid_hz: 2_000.0,
+            mid_gain_db: 2.0,
+            high_cut_hz: 5_000.0,
+            sample_rate: rate,
+        };
+        let cabinet_graph = graph_for(AudioOp::GuitarCabinet(cabinet));
+        let first = cabinet_graph
+            .render_cached((2, 0), rate, "native", &mut cache)
+            .unwrap();
+        assert_eq!(*first, guitar_cabinet(&input, cabinet).unwrap());
+        let misses = cache.stats().misses;
+        let changed = graph_for(AudioOp::GuitarCabinet(GuitarCabinetSpec {
+            high_cut_hz: 4_500.0,
+            ..cabinet
+        }))
+        .render_cached((2, 0), rate, "native", &mut cache)
+        .unwrap();
+        assert!(cache.stats().misses > misses);
         assert_ne!(*first, *changed);
     }
     fn input() -> PositionedAudio {

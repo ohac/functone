@@ -678,6 +678,43 @@ universal quality improvement. Both operations are Pure and do not compensate
 output level; use a following `gain` operation when needed. A short runnable
 comparison is available with `functone examples show drive-effects`.
 
+### Guitar amp and cabinet
+
+#### `guitar_amp`
+
+Required parameters are `kind` (`clean`, `tanh`, `cubic`, `hard_clip`),
+`drive` `[0,12]` linear, `bass_db` / `mid_db` / `treble_db` `[-12,12]`,
+`master_db` `[-24,12]`, and `oversample_factor` `{1,2,4,8}`. Clean requires
+factor 1 and uses a linear preamp gain without nonlinear DSP. Its order is
+75 Hz HPF, preamp gain or the existing Distortion DSP at Tone 1 / Mix 1, then
+120 Hz Low Shelf, 750 Hz Peaking EQ (Q=0.9), 3 kHz High Shelf, and Master
+Gain. Shelf slope and HPF Q are 1 and 1/sqrt(2), respectively. The parameter
+limits keep finite gains in the documented operating range; Q4.28 stages can
+still saturate at high input levels.
+
+#### `guitar_cabinet`
+
+Required parameters: `low_cut_hz`, `resonance_hz`, `resonance_gain_db`,
+`mid_hz`, `mid_gain_db`, `high_cut_hz`. Frequencies are finite, positive and
+below Nyquist, with `low_cut_hz < high_cut_hz`; the two gains are `[-12,12]`
+dB. Processing order is HPF (Q=1/sqrt(2)), resonance Peaking (fixed Q=1),
+mid Peaking (fixed Q=0.9), and two cascaded second-order Low-pass sections
+(each Q=1/sqrt(2)). The cascade is not a fourth-order Butterworth alignment
+and is approximately −6 dB at the shared cutoff. This is a static algorithmic
+cabinet approximation; it uses no IR, mic position, or external samples.
+
+Both operations are Pure and preserve input channel count, start frame, and
+frame count. No automatic tail is added; an upstream `audio_pad` can extend
+the processed interval. The nonlinear amp's checked peak auxiliary plan
+combines the existing Distortion plan and a transient Biquad scratch allocation
+under 128 MiB. The cabinet uses one transient Biquad output buffer. These
+auxiliary estimates are separate from normal PCM Resource Profile accounting.
+Neither operation changes existing GM models or Distortion Presets. The
+[comparison Project](../examples/early_cli/guitar_amp_cabinet_project.json)
+places the amp and cabinet after a GM Program 28 v2 Sequence Renderer.
+
+See [MP12c completion and response measurements](MP12C_COMPLETION.md).
+
 #### `auto_pan`
 
 | Parameter | Project type | Default | Runtime type / constraint |

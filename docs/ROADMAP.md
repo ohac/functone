@@ -6,11 +6,17 @@
 |---|---|---|
 | MP12a — Manual Wah, Auto Wah and LFO Wah | Add deterministic resonant Wah controls through DSP and Early CLI | Complete |
 | MP12b — Saturation, Overdrive and Distortion | Expose the existing Waveshaper and oversampled Distortion DSP through Early CLI | Complete |
-| MP12c — Guitar Amp and Cabinet Simulation | Add amp and cabinet tone shaping | Not started |
+| MP12c — Guitar Amp and Cabinet Simulation | Add amp and cabinet tone shaping | Complete |
 | MP12d — Presets, Recipes and Integration Review | Add guitar effect presets and review integration | Not started |
 
-MP12a and MP12b are Complete. MP12c and MP12d have not started, and MP12
-overall remains unfinished. MP11 and earlier completion states are unchanged.
+MP12a through MP12c are Complete. MP12d has not started, and MP12 overall
+remains unfinished. MP11 and earlier completion states are unchanged.
+
+MP12c adds Pure `guitar_amp` and `guitar_cabinet` Operations, reusing the
+existing Biquad and Distortion DSP. Its [completion record](MP12C_COMPLETION.md)
+contains parameter contracts, measurements, resource limits, and regression
+results. The comparison Project is
+[`guitar_amp_cabinet_project.json`](../examples/early_cli/guitar_amp_cabinet_project.json).
 
 ## MP11 — Modulation Effects
 

@@ -278,6 +278,18 @@ not loudness or sound-quality guarantees. Measure compressor input, headroom,
 stereo behavior, and mono fold-down in the arrangement before adjusting EQ,
 threshold, makeup gain, width, or wet amount.
 
+The `guitar_amp` and `guitar_cabinet` Operations are explicit post-render
+building blocks for guitar tone shaping. Clean amp mode is linear and requires
+oversample factor 1; Tanh, Cubic, and Hard Clip use the existing Distortion
+path. Cabinet is a static Biquad approximation, not an IR or a specific
+hardware model. Both preserve Mono/Stereo input channels and do not extend the
+tail. Inspect input level and output headroom; amp EQ and Master Gain can reach
+Q4.28 saturation. The nonlinear amp shares the existing 128 MiB Distortion
+auxiliary allocation ceiling. See the
+[MP12c comparison Project](../../examples/early_cli/guitar_amp_cabinet_project.json),
+[operation details](../../docs/OPERATION_CATALOG.md#guitar-amp-and-cabinet),
+and [repeatable frequency measurements](../../benchmarks/mp12c/measure_response.py).
+
 ## Composition and measurement
 
 Create original musical material or use source material authorized for the

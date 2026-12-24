@@ -369,6 +369,42 @@ Effect Presets, independently of Resource Profile PCM budgets. See
 `functone operations info distortion --json`, and the
 [drive comparison Project](../examples/early_cli/drive_effects_project.json).
 
+## MP12c Guitar amp and cabinet
+
+Keep the instrument model and downstream tone shaping separate. `guitar_amp`
+is an algorithmic channel-preserving effect, not a particular amplifier. Its
+clean kind is a linear path (and requires `oversample_factor: 1`); Tanh, Cubic,
+and Hard Clip reuse the existing oversampled Distortion path. The amp uses a
+75 Hz HPF, Bass Low Shelf at 120 Hz, Mid Peaking EQ at 750 Hz, Treble High
+Shelf at 3 kHz, and a final master gain. Keep the Distortion Tone at its
+maximum internally so a following cabinet filter does not receive redundant
+high-frequency damping.
+
+`guitar_cabinet` uses HPF, low resonance and mid Peaking EQs, and two cascaded
+second-order low-pass stages. The stages use Q=1/sqrt(2), but their cascade is
+not a fourth-order Butterworth filter. Both operations preserve Mono/Stereo
+channels and frame extent. Use explicit upstream `audio_pad` for additional
+filter tail. Measure incoming level, peak and RMS; amp EQ, Drive and Master can
+produce Q4.28 saturation, and there is no automatic normalization, limiter,
+noise, or power-sag model.
+
+The nonlinear amp shares the existing Distortion auxiliary allocation plan and
+128 MiB cap, including its two oversampled PCM buffers, kernel storage, and
+transient amp Biquad output. A rough 48 kHz planning estimate is
+`128 MiB / (4 bytes * channels * frames * (2 * oversample_factor + 1))`,
+before small FIR-kernel metadata: at 8x this is about 41 seconds Mono or 21
+seconds Stereo; at 4x about 78 or 39 seconds. These estimates describe this
+auxiliary ceiling only. The Resource Profile also limits overall PCM work,
+and the exact checked DSP plan may reject slightly earlier. Cabinet has no
+oversampled buffers, but its transient Biquad scratch still must fit platform
+dimensions and normal Resource Profile limits.
+
+Use the [five-output guitar amp/cabinet Project](../examples/early_cli/guitar_amp_cabinet_project.json)
+to compare dry, clean amp plus cabinet, crunch, crunch plus cabinet, and high
+gain plus cabinet from one GM Program 28 v2 renderer. This is a comparison
+fixture, not a quality guarantee. Formal presets and reusable amp recipes are
+left for MP12d.
+
 ## 7. Resource profiles and safe recovery
 
 `standard` is the default; `large` admits larger bounded workloads. Native

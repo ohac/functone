@@ -2019,6 +2019,154 @@ pub(crate) const DESCRIPTORS: &[OperationDescriptor] = &[
         r#"{"kind":"primitive","op":"distortion","parameters":{"kind":{"kind":"literal","value":"tanh"},"drive":{"kind":"literal","value":4.0},"tone":{"kind":"literal","value":0.65},"mix":{"kind":"literal","value":0.7},"oversample_factor":{"kind":"literal","value":4}},"inputs":{"audio":{"kind":"node_output","node":"mono_source","port":"audio"}}}"#
     ),
     op!(
+        "guitar_amp",
+        "Guitar Amp",
+        "Apply a deterministic generic amplifier tone model",
+        "processing",
+        GRAPH_VOICE,
+        &[
+            p!("kind", enum["clean", "tanh", "cubic", "hard_clip"], true, DefaultSpec::None, "model", "Clean or existing nonlinear shaper", VOICE_ARGUMENT),
+            p!(
+                "drive",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "linear gain",
+                "Finite in [0, 12]",
+                VOICE_NUMERIC
+            ),
+            p!(
+                "bass_db",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "dB",
+                "Finite in [-12, 12]",
+                VOICE_NUMERIC
+            ),
+            p!(
+                "mid_db",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "dB",
+                "Finite in [-12, 12]",
+                VOICE_NUMERIC
+            ),
+            p!(
+                "treble_db",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "dB",
+                "Finite in [-12, 12]",
+                VOICE_NUMERIC
+            ),
+            p!(
+                "master_db",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "dB",
+                "Finite in [-24, 12]",
+                VOICE_NUMERIC
+            ),
+            p!(
+                "oversample_factor",
+                "u32",
+                true,
+                DefaultSpec::None,
+                "x",
+                "1, 2, 4, or 8; Clean requires 1",
+                VOICE_ARGUMENT
+            ),
+        ],
+        SINGLE_AUDIO_INPUT,
+        "same as input",
+        "Pure",
+        "75 Hz High-pass, preamp drive, 120 Hz Bass Shelf, 750 Hz Mid Peaking EQ, 3 kHz Treble Shelf, and Master Gain.",
+        &[
+            "Clean uses a linear preamp gain and does not invoke nonlinear DSP or oversampling; its oversample_factor must be 1.",
+            "Nonlinear kinds reuse Distortion with maximum tone setting and Wet-only output, followed by the three amp EQ stages.",
+            "Preserves input channels and extent. Q4.28 stages can saturate; no normalization, limiter, noise, or sag is added.",
+            "This is an algorithmic tone model, not a specific amplifier circuit."
+        ],
+        r#"{"kind":"primitive","op":"guitar_amp","parameters":{"kind":{"kind":"literal","value":"tanh"},"drive":{"kind":"literal","value":5.0},"bass_db":{"kind":"literal","value":0.0},"mid_db":{"kind":"literal","value":2.0},"treble_db":{"kind":"literal","value":-1.0},"master_db":{"kind":"literal","value":-4.0},"oversample_factor":{"kind":"literal","value":4}},"inputs":{"audio":{"kind":"node_output","node":"mono_source","port":"audio"}}}"#
+    ),
+    op!(
+        "guitar_cabinet",
+        "Guitar Cabinet",
+        "Apply a deterministic static cabinet-filter approximation",
+        "processing",
+        GRAPH_VOICE,
+        &[
+            p!(
+                "low_cut_hz",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "Hz",
+                "Finite, positive, below Nyquist and below high_cut_hz",
+                VOICE_NUMERIC
+            ),
+            p!(
+                "resonance_hz",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "Hz",
+                "Finite, positive, below Nyquist",
+                VOICE_NUMERIC
+            ),
+            p!(
+                "resonance_gain_db",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "dB",
+                "Finite in [-12, 12]; fixed Q=1.0",
+                VOICE_NUMERIC
+            ),
+            p!(
+                "mid_hz",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "Hz",
+                "Finite, positive, below Nyquist",
+                VOICE_NUMERIC
+            ),
+            p!(
+                "mid_gain_db",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "dB",
+                "Finite in [-12, 12]; fixed Q=0.9",
+                VOICE_NUMERIC
+            ),
+            p!(
+                "high_cut_hz",
+                "f64",
+                true,
+                DefaultSpec::None,
+                "Hz",
+                "Finite, above low_cut_hz and below Nyquist",
+                VOICE_NUMERIC
+            ),
+        ],
+        SINGLE_AUDIO_INPUT,
+        "same as input",
+        "Pure",
+        "High-pass, low resonance and mid Peaking EQs, followed by two cascaded second-order Low-pass filters.",
+        &[
+            "Preserves input channels and extent; no external IR, convolution, mic positioning, or automatic tail.",
+            "The Low-pass stages both use Q=1/sqrt(2). Their cascade is not a fourth-order Butterworth alignment.",
+            "This is a static cabinet approximation, not a specific commercial cabinet."
+        ],
+        r#"{"kind":"primitive","op":"guitar_cabinet","parameters":{"low_cut_hz":{"kind":"literal","value":80.0},"resonance_hz":{"kind":"literal","value":120.0},"resonance_gain_db":{"kind":"literal","value":2.0},"mid_hz":{"kind":"literal","value":2000.0},"mid_gain_db":{"kind":"literal","value":2.0},"high_cut_hz":{"kind":"literal","value":5000.0}},"inputs":{"audio":{"kind":"node_output","node":"mono_source","port":"audio"}}}"#
+    ),
+    op!(
         "audio_pad",
         "Audio Pad",
         "Append exact digital-zero frames",
@@ -2211,7 +2359,7 @@ mod tests {
         ids.sort_unstable();
         ids.dedup();
         assert_eq!(ids.len(), DESCRIPTORS.len());
-        assert_eq!(DESCRIPTORS.len(), 30);
+        assert_eq!(DESCRIPTORS.len(), 32);
 
         for descriptor in DESCRIPTORS {
             assert!(

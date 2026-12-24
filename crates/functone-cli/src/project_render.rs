@@ -3,8 +3,9 @@ use functone_core::{FrameCount, FramePosition, PcmFormat, PositionedAudio, Sampl
 use functone_dsp::{
     AudioGraph, AudioOp, AutoPanSpec, AutoWahSpec, BiquadKind, BiquadSpec, CompressorSpec,
     ControlSignal, DelaySpec, DistortionSpec, FdnReverbSpec, Formant, FormantKeyframe,
-    FormantSynthSpec, GraphError, HarmonicStackSpec, Knee, LfoWahSpec, LimiterSpec,
-    ModulatedDelaySpec, OscillatorSpec, OscillatorWaveform, ReverbSpec, SineSpec, StereoChorusSpec,
+    FormantSynthSpec, GraphError, GuitarAmpKind, GuitarAmpSpec, GuitarCabinetSpec,
+    HarmonicStackSpec, Knee, LfoWahSpec, LimiterSpec, ModulatedDelaySpec, OscillatorSpec,
+    OscillatorWaveform, ReverbSpec, SineSpec, StereoChorusSpec,
     StereoFdnReverbEarlyReflectionsSpec, StereoFdnReverbSpec, TremoloSpec, WahSpec,
     WahSweepDirection, WaveshaperKind, WaveshaperSpec, oscillator_duty_threshold,
     oscillator_phase_increment,
@@ -2100,6 +2101,84 @@ fn lower_primitive_mode(
                 one_audio_input(node, "Distortion")?,
             ))
         }
+        "guitar_amp" => {
+            reject_unknown_parameters(
+                node,
+                &[
+                    "kind",
+                    "drive",
+                    "bass_db",
+                    "mid_db",
+                    "treble_db",
+                    "master_db",
+                    "oversample_factor",
+                ],
+                "Guitar Amp",
+            )?;
+            let kind = match string_parameter(node, "kind")? {
+                Some("clean") => GuitarAmpKind::Clean,
+                Some("tanh") => GuitarAmpKind::Tanh,
+                Some("cubic") => GuitarAmpKind::Cubic,
+                Some("hard_clip") => GuitarAmpKind::HardClip,
+                Some(other) => return Err(format!("unsupported Guitar Amp kind `{other}`")),
+                None => return Err("Guitar Amp requires `kind`".into()),
+            };
+            let factor = u32_parameter(node, "oversample_factor")?
+                .ok_or("Guitar Amp requires `oversample_factor`")?;
+            let spec = GuitarAmpSpec {
+                kind,
+                drive: f64_parameter(node, "drive")?.ok_or("Guitar Amp requires `drive`")?,
+                bass_db: f64_parameter(node, "bass_db")?.ok_or("Guitar Amp requires `bass_db`")?,
+                mid_db: f64_parameter(node, "mid_db")?.ok_or("Guitar Amp requires `mid_db`")?,
+                treble_db: f64_parameter(node, "treble_db")?
+                    .ok_or("Guitar Amp requires `treble_db`")?,
+                master_db: f64_parameter(node, "master_db")?
+                    .ok_or("Guitar Amp requires `master_db`")?,
+                oversample_factor: usize::try_from(factor)
+                    .map_err(|_| "Guitar Amp oversample_factor does not fit platform usize")?,
+                sample_rate: rate,
+            };
+            functone_dsp::guitar_amp_buffer_plan(spec, 0, 0)
+                .map_err(|error| format!("Guitar Amp parameters are invalid: {error}"))?;
+            Ok((
+                AudioOp::GuitarAmp(spec),
+                one_audio_input(node, "Guitar Amp")?,
+            ))
+        }
+        "guitar_cabinet" => {
+            reject_unknown_parameters(
+                node,
+                &[
+                    "low_cut_hz",
+                    "resonance_hz",
+                    "resonance_gain_db",
+                    "mid_hz",
+                    "mid_gain_db",
+                    "high_cut_hz",
+                ],
+                "Guitar Cabinet",
+            )?;
+            let spec = GuitarCabinetSpec {
+                low_cut_hz: f64_parameter(node, "low_cut_hz")?
+                    .ok_or("Guitar Cabinet requires `low_cut_hz`")?,
+                resonance_hz: f64_parameter(node, "resonance_hz")?
+                    .ok_or("Guitar Cabinet requires `resonance_hz`")?,
+                resonance_gain_db: f64_parameter(node, "resonance_gain_db")?
+                    .ok_or("Guitar Cabinet requires `resonance_gain_db`")?,
+                mid_hz: f64_parameter(node, "mid_hz")?.ok_or("Guitar Cabinet requires `mid_hz`")?,
+                mid_gain_db: f64_parameter(node, "mid_gain_db")?
+                    .ok_or("Guitar Cabinet requires `mid_gain_db`")?,
+                high_cut_hz: f64_parameter(node, "high_cut_hz")?
+                    .ok_or("Guitar Cabinet requires `high_cut_hz`")?,
+                sample_rate: rate,
+            };
+            functone_dsp::guitar_cabinet_buffer_plan(spec, 0, 0)
+                .map_err(|error| format!("Guitar Cabinet parameters are invalid: {error}"))?;
+            Ok((
+                AudioOp::GuitarCabinet(spec),
+                one_audio_input(node, "Guitar Cabinet")?,
+            ))
+        }
         "reverb" => {
             let room_size =
                 f64_parameter(node, "room_size")?.ok_or("Reverb requires `room_size`")?;
@@ -2868,6 +2947,47 @@ fn resolve_dimensions(
                         })
                         .ok_or("effect requires main audio input")?;
                     dimensions[&input.node]
+                }
+                AudioOp::GuitarAmp(spec) => {
+                    if node.inputs.len() != 1 {
+                        return Err(format!(
+                            "Guitar Amp `{}` requires one input",
+                            node.project_id
+                        ));
+                    }
+                    let input = dimensions[&audio_reference(&node.inputs[0])?.node];
+                    let frames = usize::try_from(input.0)
+                        .map_err(|_| "Guitar Amp input frame count does not fit platform usize")?;
+                    functone_dsp::guitar_amp_buffer_plan(*spec, frames, input.1).map_err(
+                        |error| {
+                            format!(
+                                "Guitar Amp `{}` buffer plan failed: {error}",
+                                node.project_id
+                            )
+                        },
+                    )?;
+                    input
+                }
+                AudioOp::GuitarCabinet(spec) => {
+                    if node.inputs.len() != 1 {
+                        return Err(format!(
+                            "Guitar Cabinet `{}` requires one input",
+                            node.project_id
+                        ));
+                    }
+                    let input = dimensions[&audio_reference(&node.inputs[0])?.node];
+                    let frames = usize::try_from(input.0).map_err(
+                        |_| "Guitar Cabinet input frame count does not fit platform usize",
+                    )?;
+                    functone_dsp::guitar_cabinet_buffer_plan(*spec, frames, input.1).map_err(
+                        |error| {
+                            format!(
+                                "Guitar Cabinet `{}` buffer plan failed: {error}",
+                                node.project_id
+                            )
+                        },
+                    )?;
+                    input
                 }
                 AudioOp::Reverb(_)
                 | AudioOp::FdnReverb(_)

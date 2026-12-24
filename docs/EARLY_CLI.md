@@ -2395,3 +2395,31 @@ platform dimensions. Combined auxiliary storage is capped at 128 MiB for the
 explicit Operation and Distortion Effect Presets; the ordinary Resource Profile
 limits are unchanged. See the [drive comparison example](../examples/early_cli/drive_effects_project.json)
 or run `functone examples show drive-effects`.
+
+### MP12c Guitar Amp and Cabinet
+
+`guitar_amp` is a generic algorithmic tone model. Its required parameters are
+`kind` (`clean`, `tanh`, `cubic`, or `hard_clip`), linear `drive` in `[0,12]`,
+`bass_db`, `mid_db`, and `treble_db` in `[-12,12]`, `master_db` in `[-24,12]`,
+and `oversample_factor` in `{1,2,4,8}`. Clean is linear and requires factor 1;
+other kinds reuse the existing Distortion shaper at maximum Tone and wet-only,
+then apply the EQ. Fixed centers are 75 Hz input HPF, 120 Hz Low Shelf, 750 Hz
+Peaking EQ, and 3 kHz High Shelf. Clean does not run oversampling.
+
+`guitar_cabinet` requires `low_cut_hz`, `resonance_hz`,
+`resonance_gain_db`, `mid_hz`, `mid_gain_db`, and `high_cut_hz`. Frequencies
+must be finite, positive, and below Nyquist; `low_cut_hz < high_cut_hz` and
+both EQ gains are in `[-12,12]` dB. The chain is HPF, Q=1 resonance Peaking,
+Q=0.9 mid Peaking, and two cascaded second-order Low-pass sections, each
+Q=1/sqrt(2). The two sections do not form a fourth-order Butterworth
+alignment.
+
+Both Pure Operations preserve the input channel count, start, and frame count.
+Neither adds a tail; put `audio_pad` before them if filter history needs more
+rendered frames. They do not normalize, limit, or add noise. The amp's
+nonlinear path and its transient Biquad scratch share a checked 128 MiB
+auxiliary-memory ceiling with the existing Distortion plan. Resource Profile
+PCM budgets remain separate. The [five-output comparison Project](../examples/early_cli/guitar_amp_cabinet_project.json)
+uses GM Clean Guitar v2 after the Sequence Renderer, with dry, clean amp plus
+cabinet, crunch, crunch plus cabinet, and high-gain plus cabinet taps. Run
+`functone examples show guitar-amp-cabinet` to retrieve it.
