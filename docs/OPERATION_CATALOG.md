@@ -898,14 +898,14 @@ Operations. Their identifiers select existing typed Rust preset definitions;
 they do not add new DSP algorithms. `presets list --json` and
 `presets info ID --json` expose the built-in catalog. The catalog is generated
 from the existing typed ID arrays and currently contains 128 GM instruments,
-47 GM percussion entries, 26 source presets, and 21 effect presets (222 total).
+47 GM percussion entries, 26 source presets, and 30 effect presets (231 total).
 
 | Project Operation | Parameters | Inputs | Project/Voice notes |
 | --- | --- | --- | --- |
 | `gm_instrument` | `program_number: u32` (1–128); optional `model_version: u32` (default 1); `frequency_hz: f64` (Hz); `velocity: f64` ([0,1]); `frames: frame_count` | None | Program and model version are typed literal selections. Version 1 is the legacy implementation for every Program; version 2 is available for Programs 25–29 and 33–35. In Voice Graphs, frequency, velocity, and frames accept the limited scalar bindings. Omitted Voice velocity uses Note amplitude as normalized velocity. |
 | `gm_percussion` | `note_number: u32` (35–81); `velocity: f64` ([0,1]); `frames: frame_count` | None | Direct Graph use retains fixed literal selection. In an Early CLI Sequence Voice, `note_number` may bind to the `gm_percussion_note_number` NoteField for a `gm_percussion` Pitch, enabling one Voice Graph to select different drums per Note. Omitted Voice velocity uses Note amplitude. No MIDI Channel 10 handling is implied. |
 | `source_preset` | `preset_id: string`; `frequency_hz: f64` (Hz); `frames: frame_count` | None | `preset_id` is a stable typed `SourcePresetId::name()` literal. Frequency and frames accept limited Voice scalar bindings. Preset-specific amplitudes, seeds, and other values remain fixed by the typed definition. Thirteen `ipa_vowel_*` IDs expose static three-Formant presets; `presets info source:ipa_vowel_i --json` reports IPA symbol, F1–F3 centers, shared bandwidth/gain estimates, and data basis. |
-| `effect_preset` | `preset_id: string` | One Audio input; `vocoder_talking_synth` takes exactly two ordered Audio bindings | ID and internal effect parameters are fixed by `EffectPresetId`; no independent override schema is exposed. Stereo FDN, Stereo Chorus, and Auto Pan presets accept Mono/Stereo and always output Stereo; all effects preserve input extent and do not add an automatic tail. |
+| `effect_preset` | `preset_id: string` | One Audio input; `vocoder_talking_synth` takes exactly two ordered Audio bindings | ID and internal effect parameters are fixed by `EffectPresetId`; no independent override schema is exposed. Stereo FDN, Stereo Chorus, and Auto Pan presets accept Mono/Stereo and always output Stereo; all other effects preserve input channels. All preserve input extent and add no automatic tail; use explicit `audio_pad` before time-dependent/tail processing as required. The MP12 guitar/Wah set includes `auto_wah_funk`, `auto_wah_reverse`, `lfo_wah_classic`, `waveshaper_soft_saturation`, three `guitar_amp_*`, and two `guitar_cabinet_*` presets. |
 
 GM Program numbers are one-based, matching the existing Rust preset IDs:
 `gm:001` through `gm:128`. For example, `gm:025` is the Functone nylon-guitar

@@ -1,0 +1,586 @@
+{
+  "format_version": 1,
+  "metadata": {
+    "name": "MP12d Funk Auto Wah"
+  },
+  "settings": {
+    "sample_rate": 48000
+  },
+  "tunings": {
+    "twelve_tet": {
+      "kind": "equal_divisions",
+      "reference_hz": 440.0,
+      "reference_degree": "69",
+      "period_ratio": {
+        "kind": "rational",
+        "value": "2/1"
+      },
+      "divisions": 12
+    }
+  },
+  "tempo_maps": {
+    "tempo": {
+      "base_bpm": "112/1",
+      "changes": []
+    }
+  },
+  "sequences": {
+    "phrase": {
+      "length": "8/1",
+      "notes": [
+        {
+          "id": "note_01",
+          "start": "0/2",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "52"
+          },
+          "amplitude": 0.42
+        },
+        {
+          "id": "note_02",
+          "start": "1/2",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "52"
+          },
+          "amplitude": 0.58
+        },
+        {
+          "id": "note_03",
+          "start": "2/2",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "55"
+          },
+          "amplitude": 0.82
+        },
+        {
+          "id": "note_04",
+          "start": "3/2",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "52"
+          },
+          "amplitude": 0.68
+        },
+        {
+          "id": "note_05",
+          "start": "4/2",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "59"
+          },
+          "amplitude": 0.42
+        },
+        {
+          "id": "note_06",
+          "start": "5/2",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "52"
+          },
+          "amplitude": 0.58
+        },
+        {
+          "id": "note_07",
+          "start": "6/2",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "55"
+          },
+          "amplitude": 0.82
+        },
+        {
+          "id": "note_08",
+          "start": "7/2",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "52"
+          },
+          "amplitude": 0.68
+        },
+        {
+          "id": "note_09",
+          "start": "8/2",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "52"
+          },
+          "amplitude": 0.42
+        },
+        {
+          "id": "note_10",
+          "start": "9/2",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "55"
+          },
+          "amplitude": 0.58
+        },
+        {
+          "id": "note_11",
+          "start": "10/2",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "52"
+          },
+          "amplitude": 0.82
+        },
+        {
+          "id": "note_12",
+          "start": "11/2",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "59"
+          },
+          "amplitude": 0.68
+        },
+        {
+          "id": "note_13",
+          "start": "12/2",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "55"
+          },
+          "amplitude": 0.42
+        },
+        {
+          "id": "note_14",
+          "start": "13/2",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "52"
+          },
+          "amplitude": 0.58
+        },
+        {
+          "id": "note_15",
+          "start": "14/2",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "55"
+          },
+          "amplitude": 0.82
+        },
+        {
+          "id": "note_16",
+          "start": "15/2",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "52"
+          },
+          "amplitude": 0.68
+        },
+        {
+          "id": "harmony_01",
+          "start": "0/1",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "59"
+          },
+          "amplitude": 0.26
+        },
+        {
+          "id": "harmony_02",
+          "start": "2/1",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "62"
+          },
+          "amplitude": 0.3
+        },
+        {
+          "id": "harmony_03",
+          "start": "4/1",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "64"
+          },
+          "amplitude": 0.28
+        },
+        {
+          "id": "harmony_04",
+          "start": "6/1",
+          "duration": "1/2",
+          "gate": "9/20",
+          "pitch": {
+            "kind": "degree",
+            "value": "62"
+          },
+          "amplitude": 0.3
+        }
+      ],
+      "instances": []
+    }
+  },
+  "graphs": {
+    "main": {
+      "parameters": {},
+      "inputs": {},
+      "nodes": {
+        "source": {
+          "kind": "sequence_renderer",
+          "mode": "per_note",
+          "sequence": {
+            "kind": "literal",
+            "value": "phrase"
+          },
+          "tuning": {
+            "kind": "literal",
+            "value": "twelve_tet"
+          },
+          "tempo_map": {
+            "kind": "literal",
+            "value": "tempo"
+          },
+          "output_channels": {
+            "kind": "literal",
+            "value": 1
+          },
+          "voice": {
+            "graph": "funk_guitar_voice",
+            "output": "audio",
+            "arguments": {
+              "frequency_hz": {
+                "kind": "note_field",
+                "field": "frequency_hz"
+              },
+              "frames": {
+                "kind": "note_field",
+                "field": "gate_frames"
+              },
+              "velocity": {
+                "kind": "note_field",
+                "field": "amplitude"
+              }
+            },
+            "inputs": {}
+          }
+        },
+        "auto_wah": {
+          "kind": "primitive",
+          "op": "effect_preset",
+          "parameters": {
+            "preset_id": {
+              "kind": "literal",
+              "value": "auto_wah_funk"
+            }
+          },
+          "inputs": {
+            "audio": {
+              "kind": "node_output",
+              "node": "source",
+              "port": "audio"
+            }
+          }
+        },
+        "compressor": {
+          "kind": "primitive",
+          "op": "compressor",
+          "parameters": {
+            "ratio": {
+              "kind": "literal",
+              "value": 2.0
+            },
+            "attack": {
+              "kind": "literal",
+              "value": "480"
+            },
+            "release": {
+              "kind": "literal",
+              "value": "4320"
+            },
+            "knee": {
+              "kind": "literal",
+              "value": {
+                "kind": "hard"
+              }
+            },
+            "lookahead": {
+              "kind": "literal",
+              "value": "0"
+            },
+            "external_sidechain": {
+              "kind": "literal",
+              "value": false
+            }
+          },
+          "inputs": {
+            "audio": {
+              "kind": "node_output",
+              "node": "auto_wah",
+              "port": "audio"
+            },
+            "threshold_dbfs": {
+              "kind": "constant",
+              "value": {
+                "kind": "literal",
+                "value": -27.0
+              }
+            },
+            "makeup_db": {
+              "kind": "constant",
+              "value": {
+                "kind": "literal",
+                "value": 0.0
+              }
+            }
+          }
+        },
+        "clean_amp": {
+          "kind": "primitive",
+          "op": "effect_preset",
+          "parameters": {
+            "preset_id": {
+              "kind": "literal",
+              "value": "guitar_amp_clean"
+            }
+          },
+          "inputs": {
+            "audio": {
+              "kind": "node_output",
+              "node": "compressor",
+              "port": "audio"
+            }
+          }
+        },
+        "bright_cabinet": {
+          "kind": "primitive",
+          "op": "effect_preset",
+          "parameters": {
+            "preset_id": {
+              "kind": "literal",
+              "value": "guitar_cabinet_bright"
+            }
+          },
+          "inputs": {
+            "audio": {
+              "kind": "node_output",
+              "node": "clean_amp",
+              "port": "audio"
+            }
+          }
+        },
+        "pedal_position": {
+          "kind": "primitive",
+          "op": "control_source",
+          "parameters": {
+            "definition": {
+              "kind": "literal",
+              "value": {
+                "kind": "curve",
+                "time": {
+                  "kind": "frame"
+                },
+                "points": [
+                  {
+                    "at": "0",
+                    "value": 0.1,
+                    "interpolation": "linear"
+                  },
+                  {
+                    "at": "48000",
+                    "value": 0.9,
+                    "interpolation": "linear"
+                  },
+                  {
+                    "at": "96000",
+                    "value": 0.2,
+                    "interpolation": "linear"
+                  },
+                  {
+                    "at": "144000",
+                    "value": 0.85,
+                    "interpolation": "linear"
+                  },
+                  {
+                    "at": "205714",
+                    "value": 0.4,
+                    "interpolation": "linear"
+                  }
+                ]
+              }
+            }
+          },
+          "inputs": {}
+        },
+        "manual_wah": {
+          "kind": "primitive",
+          "op": "wah",
+          "parameters": {
+            "min_frequency_hz": {
+              "kind": "literal",
+              "value": 350.0
+            },
+            "max_frequency_hz": {
+              "kind": "literal",
+              "value": 2000.0
+            },
+            "q": {
+              "kind": "literal",
+              "value": 4.0
+            },
+            "mix": {
+              "kind": "literal",
+              "value": 0.85
+            }
+          },
+          "inputs": {
+            "audio": {
+              "kind": "node_output",
+              "node": "source",
+              "port": "audio"
+            },
+            "position": {
+              "kind": "node_output",
+              "node": "pedal_position",
+              "port": "control"
+            }
+          }
+        }
+      },
+      "outputs": {
+        "dry": {
+          "type": {
+            "kind": "audio"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "source",
+            "port": "audio"
+          }
+        },
+        "processed": {
+          "type": {
+            "kind": "audio"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "bright_cabinet",
+            "port": "audio"
+          }
+        },
+        "audio": {
+          "type": {
+            "kind": "audio"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "bright_cabinet",
+            "port": "audio"
+          }
+        },
+        "manual_wah": {
+          "type": {
+            "kind": "audio"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "manual_wah",
+            "port": "audio"
+          }
+        }
+      }
+    },
+    "funk_guitar_voice": {
+      "parameters": {
+        "frequency_hz": {
+          "type": {
+            "kind": "f64"
+          }
+        },
+        "frames": {
+          "type": {
+            "kind": "frame_count"
+          }
+        },
+        "velocity": {
+          "type": {
+            "kind": "f64"
+          }
+        }
+      },
+      "inputs": {},
+      "nodes": {
+        "instrument": {
+          "kind": "primitive",
+          "op": "gm_instrument",
+          "parameters": {
+            "program_number": {
+              "kind": "literal",
+              "value": 29
+            },
+            "frequency_hz": {
+              "kind": "parameter",
+              "parameter": "frequency_hz"
+            },
+            "velocity": {
+              "kind": "parameter",
+              "parameter": "velocity"
+            },
+            "frames": {
+              "kind": "parameter",
+              "parameter": "frames"
+            },
+            "model_version": {
+              "kind": "literal",
+              "value": 2
+            }
+          },
+          "inputs": {}
+        }
+      },
+      "outputs": {
+        "audio": {
+          "type": {
+            "kind": "audio"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "instrument",
+            "port": "audio"
+          }
+        }
+      }
+    }
+  }
+}

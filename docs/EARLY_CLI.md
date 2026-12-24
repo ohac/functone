@@ -815,8 +815,9 @@ extent and resource requirements but does not render sample or effect audio.
 
 The CLI catalog is generated from the DSP crate's typed preset ID arrays. It
 contains 128 GM instrument entries (`gm:001`–`gm:128`), 47 GM percussion
-entries (`drum:035`–`drum:081`), 26 source presets, and 21 effect presets
-(222 entries total).
+entries (`drum:035`–`drum:081`), 26 source presets, and 30 effect presets
+(231 entries total). MP12d adds nine fixed guitar/Wah and saturation presets;
+use `presets info effect:ID --json` to inspect their typed fixed settings.
 Program numbers are one-based; drum IDs are GM percussion note numbers. These
 names identify Functone's own deterministic synthesis definitions and do not
 promise standard Sound Set audio compatibility.
@@ -919,12 +920,10 @@ associated with the checked-out Git revision; no cross-revision preset
 compatibility or cache reuse is promised. The Runtime's content/operation
 Render Key behavior is unchanged.
 
-The D3 tests dispatch every GM instrument and percussion ID through the shared
-source path, render representative GM percussion through Project to PCM24 WAV,
-exercise all 26 source presets and 21 effect presets through the Project graph
-path, and verify the catalog's 222 unique IDs. E4c adds Preview dispatch for
-128 GM, 47 percussion, 26 source, and 21 effect presets through the bounded
-Project render paths. Unrestricted per-operation Parameters, full
+The D3 tests originally covered the catalog's 198-entry revision. E4c added
+Preview dispatch for the then-current 21 Effect Presets. MP12d extends this
+coverage to 30 effects and 231 total IDs, and checks the nine new Effect
+Preset previews against their equivalent explicit Operations. Unrestricted per-operation Parameters, full
 Project validation, and the other DSP Suite Operations remain unsupported.
 Allocation Verification remains paused and F-H3G8A-01 remains Open.
 
@@ -986,8 +985,8 @@ functone examples list --json
 functone examples show minimal > new-project.json
 ```
 
-Capabilities reports 25 supported Operation IDs, 222 Presets (128 GM, 47 GM
-percussion, 26 source, 21 effect), the supported musical/audio features, range
+Capabilities reports 32 supported Operation IDs, 231 Presets (128 GM, 47 GM
+percussion, 26 source, 30 effect), the supported musical/audio features, range
 semantics, Resource Profile discovery, and available authoring/discovery
 commands. It does not embed all Operation or Preset details; use the AI1a
 commands for those records. `examples list` reports metadata and byte length
@@ -1022,8 +1021,8 @@ the Graph Schema is large enough that Example Discovery is a better default
 graph reference.
 
 The trial's complete Project and the eight public Examples pass an independent
-Draft 2020-12 Validator. All 25 Operation and 222 Preset node examples also
-pass Project Schema validation when embedded in complete Project/Graph
+Draft 2020-12 Validator. At the time of the trial, all 25 Operation and 222
+Preset node examples also passed Project Schema validation when embedded in complete Project/Graph
 documents; existing descriptor/catalog tests separately exercise their
 Reader/Preflight acceptance. Those fragments are not complete standalone
 Projects, and structural Schema conformance does not replace Preflight. The
@@ -2423,3 +2422,17 @@ PCM budgets remain separate. The [five-output comparison Project](../examples/ea
 uses GM Clean Guitar v2 after the Sequence Renderer, with dry, clean amp plus
 cabinet, crunch, crunch plus cabinet, and high-gain plus cabinet taps. Run
 `functone examples show guitar-amp-cabinet` to retrieve it.
+
+### MP12d guitar Effect Presets
+
+The catalog includes `auto_wah_funk`, `auto_wah_reverse`,
+`lfo_wah_classic`, `waveshaper_soft_saturation`, `guitar_amp_clean`,
+`guitar_amp_crunch`, `guitar_amp_high_gain`, `guitar_cabinet_warm`, and
+`guitar_cabinet_bright`. Query `functone presets info
+effect:guitar_amp_crunch --json` for its fixed settings. These presets lower
+through the same typed Spec and AudioOp as their explicit Operations and still
+run ordinary Resource Preflight. `effect_preset` does not support per-instance
+overrides; use `guitar_amp`, `guitar_cabinet`, `auto_wah`, `lfo_wah`, or
+`waveshaper` to change values. Manual `wah` is explicit because it requires
+an absolute-frame Control input. See the six copy-and-edit
+[guitar recipe Projects](INSTRUMENT_EFFECT_RECIPES.md#mp12-guitar-effect-presets-and-recipes).

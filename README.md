@@ -149,6 +149,15 @@ algorithmic tone models, not recreations of specific equipment. See the
 [five-way guitar comparison](examples/early_cli/guitar_amp_cabinet_project.json),
 [`guitar_amp` Discovery](docs/OPERATION_CATALOG.md#guitar-amp-and-cabinet), and
 [MP12c measurements](docs/MP12C_COMPLETION.md).
+MP12d adds nine fixed guitar/Wah/saturation Effect Presets and six editable
+guitar Project recipes. Query fixed values with `functone presets info
+effect:guitar_amp_crunch --json`; replace `effect_preset` with `guitar_amp`,
+`guitar_cabinet`, `auto_wah`, `lfo_wah`, or `waveshaper` when you need to edit
+parameters. Preset values are shared typed DSP definitions. The guitar recipe
+guide covers signal order, input-level measurement, Auto Wah/compressor
+interaction, Mono drive before optional Stereo effects, and the 128 MiB
+oversampling auxiliary-buffer planning limit. See
+[Instrument Effect Recipes](docs/INSTRUMENT_EFFECT_RECIPES.md).
 Gate-relative per-note Pitch Curves are available for Voice Graphs whose Sine,
 basic Oscillator, or HarmonicStack frequency follows the Note Field; run
 `functone examples show sine-pitch-curve` for bend/vibrato, Release, Instance,
@@ -878,8 +887,8 @@ See [MP3b Swing and Amplitude Ramp syntax](docs/EARLY_CLI.md#mp3b-swing-and-note
 ### DSP preset catalog and Project support
 
 The CLI catalog lists 128 Functone GM-named instrument syntheses, 47 GM
-percussion syntheses, 26 typed source presets, and 21 typed effect presets
-(222 entries total). Four Stereo FDN effect presets accept Mono or Stereo and
+percussion syntheses, 26 typed source presets, and 30 typed effect presets
+(231 entries total). Four Stereo FDN effect presets accept Mono or Stereo and
 always output Stereo: `stereo_fdn_reverb_small_room`,
 `stereo_fdn_reverb_chamber`, `stereo_fdn_reverb_hall`, and
 `stereo_fdn_reverb_plate_style`. Plate Style is a bright FDN preset, not a
@@ -887,7 +896,10 @@ physical metal-plate simulation. Their typed internals cannot be overridden;
 use the `stereo_fdn_reverb` Operation when explicit parameters are needed.
 Seven additional modulation presets provide fixed Modulated Delay, Stereo
 Chorus, Tremolo, and Auto Pan starting settings; use their explicit Operations
-to edit values.
+to edit values. MP12d adds nine fixed Wah/saturation/guitar amp/cabinet
+presets; query `presets info effect:ID --json` or see
+[Instrument Effect Recipes](docs/INSTRUMENT_EFFECT_RECIPES.md) for settings and
+six editable guitar-chain Projects.
 GM Program numbers are one-based (`gm:001`–`gm:128`); percussion uses note
 numbers (`drum:035`–`drum:081`). These are Functone synthesis definitions,
 not a promise of standard Sound Set compatibility.

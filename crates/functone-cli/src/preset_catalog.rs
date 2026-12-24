@@ -139,6 +139,33 @@ fn effect_preset_details(name: &str) -> String {
         "auto_pan_slow" => {
             ",\"fixed_parameters\":{\"rate_hz\":0.5,\"depth\":0.8,\"phase_cycles\":0.0}"
         }
+        "auto_wah_funk" => {
+            ",\"fixed_parameters\":{\"min_frequency_hz\":350.0,\"max_frequency_hz\":2000.0,\"q\":4.0,\"mix\":0.85,\"attack_seconds\":0.005,\"release_seconds\":0.12,\"envelope_low_dbfs\":-45.0,\"envelope_high_dbfs\":-18.0,\"sweep_direction\":\"up\"}"
+        }
+        "auto_wah_reverse" => {
+            ",\"fixed_parameters\":{\"min_frequency_hz\":350.0,\"max_frequency_hz\":2000.0,\"q\":4.0,\"mix\":0.85,\"attack_seconds\":0.005,\"release_seconds\":0.12,\"envelope_low_dbfs\":-45.0,\"envelope_high_dbfs\":-18.0,\"sweep_direction\":\"down\"}"
+        }
+        "lfo_wah_classic" => {
+            ",\"fixed_parameters\":{\"min_frequency_hz\":350.0,\"max_frequency_hz\":2000.0,\"q\":4.0,\"mix\":0.85,\"rate_hz\":2.0,\"phase_cycles\":0.0}"
+        }
+        "waveshaper_soft_saturation" => {
+            ",\"fixed_parameters\":{\"kind\":\"tanh\",\"drive\":1.5,\"mix\":0.75}"
+        }
+        "guitar_amp_clean" => {
+            ",\"fixed_parameters\":{\"kind\":\"clean\",\"drive\":1.0,\"bass_db\":0.0,\"mid_db\":0.0,\"treble_db\":0.0,\"master_db\":0.0,\"oversample_factor\":1}"
+        }
+        "guitar_amp_crunch" => {
+            ",\"fixed_parameters\":{\"kind\":\"tanh\",\"drive\":4.0,\"bass_db\":0.0,\"mid_db\":2.0,\"treble_db\":-1.0,\"master_db\":-5.0,\"oversample_factor\":4}"
+        }
+        "guitar_amp_high_gain" => {
+            ",\"fixed_parameters\":{\"kind\":\"hard_clip\",\"drive\":8.0,\"bass_db\":-1.0,\"mid_db\":1.0,\"treble_db\":-2.0,\"master_db\":-10.0,\"oversample_factor\":8}"
+        }
+        "guitar_cabinet_warm" => {
+            ",\"fixed_parameters\":{\"low_cut_hz\":70.0,\"resonance_hz\":120.0,\"resonance_gain_db\":2.0,\"mid_hz\":1500.0,\"mid_gain_db\":1.0,\"high_cut_hz\":4000.0}"
+        }
+        "guitar_cabinet_bright" => {
+            ",\"fixed_parameters\":{\"low_cut_hz\":80.0,\"resonance_hz\":120.0,\"resonance_gain_db\":2.0,\"mid_hz\":2000.0,\"mid_gain_db\":2.0,\"high_cut_hz\":5000.0}"
+        }
         _ => "",
     };
     let output_channels = if name.starts_with("stereo_fdn_reverb_")
@@ -455,9 +482,34 @@ mod tests {
             .iter()
             .map(|entry| entry.id.as_str())
             .collect::<std::collections::BTreeSet<_>>();
-        assert_eq!(values.len(), 222);
+        assert_eq!(values.len(), 231);
         assert_eq!(ids.len(), values.len());
-        assert_eq!(ALL_EFFECT_PRESETS.len(), 21);
+        assert_eq!(ALL_EFFECT_PRESETS.len(), 30);
+        for name in [
+            "auto_wah_funk",
+            "auto_wah_reverse",
+            "lfo_wah_classic",
+            "waveshaper_soft_saturation",
+            "guitar_amp_clean",
+            "guitar_amp_crunch",
+            "guitar_amp_high_gain",
+            "guitar_cabinet_warm",
+            "guitar_cabinet_bright",
+        ] {
+            let entry = values
+                .iter()
+                .find(|entry| entry.id == format!("effect:{name}"))
+                .unwrap();
+            let info = info_json(entry);
+            assert!(
+                info.contains("\"fixed_parameters_available\":true"),
+                "missing typed values for {name}"
+            );
+            assert!(
+                info.contains("\"output_channels\":\"preserves input channels\""),
+                "wrong channel contract for {name}"
+            );
+        }
         assert!(ids.contains("gm:001"));
         assert!(ids.contains("gm:128"));
         assert!(ids.contains("drum:035"));
@@ -553,7 +605,7 @@ mod tests {
             all.iter()
                 .filter(|entry| kind_matches("effect", entry))
                 .count(),
-            21
+            30
         );
         let find = |needle: &str| {
             all.iter()

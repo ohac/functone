@@ -33,7 +33,7 @@ fn capabilities_and_schema_discovery_are_machine_readable() {
     let capabilities = String::from_utf8(capabilities.stdout).unwrap();
     assert!(capabilities.contains("\"capabilities_version\":1"));
     assert!(capabilities.contains("\"count\":32"));
-    assert!(capabilities.contains("\"total\":222"));
+    assert!(capabilities.contains("\"total\":231"));
     assert!(!capabilities.contains("\"descriptor\":"));
 
     let list = run(&cwd, &["schema", "list", "--json"]);

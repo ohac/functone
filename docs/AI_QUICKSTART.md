@@ -249,7 +249,9 @@ functone operations info reverb --json
 ```
 
 The catalog contains GM instruments (`gm:001`–`gm:128`), percussion
-(`drum:035`–`drum:081`), 26 source presets and 21 effect presets (222 total).
+(`drum:035`–`drum:081`), 26 source presets and 30 effect presets (231 total).
+The guitar/Wah additions include fixed Auto Wah, LFO Wah, saturation, amp,
+and cabinet starts; use `presets info effect:ID --json` to inspect settings.
 Four Stereo FDN effect presets accept Mono/Stereo and always output Stereo;
 their internals are fixed. The names
 identify Functone's implementations, not a promise of compatibility with a

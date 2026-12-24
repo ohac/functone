@@ -97,6 +97,57 @@ fn effect_output_channels(name: &str) -> usize {
     ) + 1
 }
 
+#[cfg(test)]
+fn explicit_effect_project(name: &str) -> String {
+    let (operation, parameters) = match name {
+        "auto_wah_funk" => (
+            "auto_wah",
+            r#""min_frequency_hz":350.0,"max_frequency_hz":2000.0,"q":4.0,"mix":0.85,"attack_seconds":0.005,"release_seconds":0.12,"envelope_low_dbfs":-45.0,"envelope_high_dbfs":-18.0,"sweep_direction":"up""#,
+        ),
+        "auto_wah_reverse" => (
+            "auto_wah",
+            r#""min_frequency_hz":350.0,"max_frequency_hz":2000.0,"q":4.0,"mix":0.85,"attack_seconds":0.005,"release_seconds":0.12,"envelope_low_dbfs":-45.0,"envelope_high_dbfs":-18.0,"sweep_direction":"down""#,
+        ),
+        "lfo_wah_classic" => (
+            "lfo_wah",
+            r#""min_frequency_hz":350.0,"max_frequency_hz":2000.0,"q":4.0,"mix":0.85,"rate_hz":2.0,"phase_cycles":0.0"#,
+        ),
+        "waveshaper_soft_saturation" => ("waveshaper", r#""kind":"tanh","drive":1.5,"mix":0.75"#),
+        "guitar_amp_clean" => (
+            "guitar_amp",
+            r#""kind":"clean","drive":1.0,"bass_db":0.0,"mid_db":0.0,"treble_db":0.0,"master_db":0.0,"oversample_factor":1"#,
+        ),
+        "guitar_amp_crunch" => (
+            "guitar_amp",
+            r#""kind":"tanh","drive":4.0,"bass_db":0.0,"mid_db":2.0,"treble_db":-1.0,"master_db":-5.0,"oversample_factor":4"#,
+        ),
+        "guitar_amp_high_gain" => (
+            "guitar_amp",
+            r#""kind":"hard_clip","drive":8.0,"bass_db":-1.0,"mid_db":1.0,"treble_db":-2.0,"master_db":-10.0,"oversample_factor":8"#,
+        ),
+        "guitar_cabinet_warm" => (
+            "guitar_cabinet",
+            r#""low_cut_hz":70.0,"resonance_hz":120.0,"resonance_gain_db":2.0,"mid_hz":1500.0,"mid_gain_db":1.0,"high_cut_hz":4000.0"#,
+        ),
+        "guitar_cabinet_bright" => (
+            "guitar_cabinet",
+            r#""low_cut_hz":80.0,"resonance_hz":120.0,"resonance_gain_db":2.0,"mid_hz":2000.0,"mid_gain_db":2.0,"high_cut_hz":5000.0"#,
+        ),
+        _ => panic!("unknown MP12d preset {name}"),
+    };
+    let typed = parameters
+        .split(',')
+        .map(|parameter| {
+            let (key, value) = parameter.split_once(':').expect("key/value parameter");
+            format!("{key}:{{\"kind\":\"literal\",\"value\":{value}}}")
+        })
+        .collect::<Vec<_>>()
+        .join(",");
+    format!(
+        r#"{{"format_version":1,"settings":{{"sample_rate":{RATE}}},"graphs":{{"main":{{"nodes":{{"signal":{{"kind":"primitive","op":"sine","parameters":{{"frequency_hz":{{"kind":"literal","value":440.0}},"amplitude":{{"kind":"literal","value":0.6}},"frames":{{"kind":"literal","value":"{FRAMES}"}}}}}},"direct":{{"kind":"primitive","op":"{operation}","parameters":{{{typed}}},"inputs":{{"audio":{{"kind":"node_output","node":"signal","port":"audio"}}}}}}}},"outputs":{{"audio":{{"type":{{"kind":"audio"}},"source":{{"kind":"node_output","node":"direct","port":"audio"}}}}}}}}}}}}"#
+    )
+}
+
 fn default_path(id: &str) -> String {
     let mut result = String::new();
     for ch in id.chars() {
@@ -419,7 +470,7 @@ mod tests {
             }
             count += 1;
         }
-        assert_eq!(count, 222);
+        assert_eq!(count, 231);
     }
 
     #[test]
@@ -453,5 +504,73 @@ mod tests {
                 .is_err()
             );
         }
+    }
+
+    #[test]
+    fn mp12d_previews_match_the_equivalent_explicit_operations() {
+        let limits = ResourceLimits::standard();
+        for name in [
+            "auto_wah_funk",
+            "auto_wah_reverse",
+            "lfo_wah_classic",
+            "waveshaper_soft_saturation",
+            "guitar_amp_clean",
+            "guitar_amp_crunch",
+            "guitar_amp_high_gain",
+            "guitar_cabinet_warm",
+            "guitar_cabinet_bright",
+        ] {
+            let preset = project_render::render_bytes(
+                effect_project(name).as_bytes(),
+                "<preset>",
+                "main",
+                "audio",
+                &limits,
+                PcmFormat::Pcm24,
+            )
+            .unwrap();
+            let explicit = project_render::render_bytes(
+                explicit_effect_project(name).as_bytes(),
+                "<explicit>",
+                "main",
+                "audio",
+                &limits,
+                PcmFormat::Pcm24,
+            )
+            .unwrap();
+            assert_eq!(
+                preset, explicit,
+                "preset and explicit Operation differ: {name}"
+            );
+        }
+    }
+
+    #[test]
+    fn auto_wah_preset_responds_to_its_deterministic_input_level() {
+        let limits = ResourceLimits::standard();
+        let base = effect_project("auto_wah_funk");
+        let quieter = base.replace("\"value\":0.6", "\"value\":0.03");
+        let loud = project_render::render_bytes(
+            base.as_bytes(),
+            "<loud-auto-wah>",
+            "main",
+            "audio",
+            &limits,
+            PcmFormat::Pcm24,
+        )
+        .unwrap();
+        let quiet = project_render::render_bytes(
+            quieter.as_bytes(),
+            "<quiet-auto-wah>",
+            "main",
+            "audio",
+            &limits,
+            PcmFormat::Pcm24,
+        )
+        .unwrap();
+        assert_ne!(
+            loud, quiet,
+            "Auto Wah should respond to input envelope level"
+        );
     }
 }

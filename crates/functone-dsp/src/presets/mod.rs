@@ -336,10 +336,19 @@ pub enum EffectPresetId {
     StereoChorusDeep,
     TremoloClassic,
     AutoPanSlow,
+    AutoWahFunk,
+    AutoWahReverse,
+    LfoWahClassic,
+    WaveshaperSoftSaturation,
+    GuitarAmpClean,
+    GuitarAmpCrunch,
+    GuitarAmpHighGain,
+    GuitarCabinetWarm,
+    GuitarCabinetBright,
 }
 
 /// Complete catalog of all built-in effect presets.
-pub const ALL_EFFECT_PRESETS: [EffectPresetId; 21] = [
+pub const ALL_EFFECT_PRESETS: [EffectPresetId; 30] = [
     EffectPresetId::ReverbSmallRoom,
     EffectPresetId::ReverbHall,
     EffectPresetId::FdnReverbNaturalHall,
@@ -361,6 +370,15 @@ pub const ALL_EFFECT_PRESETS: [EffectPresetId; 21] = [
     EffectPresetId::StereoChorusDeep,
     EffectPresetId::TremoloClassic,
     EffectPresetId::AutoPanSlow,
+    EffectPresetId::AutoWahFunk,
+    EffectPresetId::AutoWahReverse,
+    EffectPresetId::LfoWahClassic,
+    EffectPresetId::WaveshaperSoftSaturation,
+    EffectPresetId::GuitarAmpClean,
+    EffectPresetId::GuitarAmpCrunch,
+    EffectPresetId::GuitarAmpHighGain,
+    EffectPresetId::GuitarCabinetWarm,
+    EffectPresetId::GuitarCabinetBright,
 ];
 
 impl EffectPresetId {
@@ -388,6 +406,15 @@ impl EffectPresetId {
             Self::VocoderTalkingSynth => "vocoder_talking_synth",
             Self::RotarySlow => "rotary_slow",
             Self::RotaryFast => "rotary_fast",
+            Self::AutoWahFunk => "auto_wah_funk",
+            Self::AutoWahReverse => "auto_wah_reverse",
+            Self::LfoWahClassic => "lfo_wah_classic",
+            Self::WaveshaperSoftSaturation => "waveshaper_soft_saturation",
+            Self::GuitarAmpClean => "guitar_amp_clean",
+            Self::GuitarAmpCrunch => "guitar_amp_crunch",
+            Self::GuitarAmpHighGain => "guitar_amp_high_gain",
+            Self::GuitarCabinetWarm => "guitar_cabinet_warm",
+            Self::GuitarCabinetBright => "guitar_cabinet_bright",
         }
     }
 
@@ -439,6 +466,23 @@ impl EffectPresetId {
             }
             Self::RotarySlow => AudioOp::RotarySpeaker(effects::rotary_slow(sample_rate)),
             Self::RotaryFast => AudioOp::RotarySpeaker(effects::rotary_fast(sample_rate)),
+            Self::AutoWahFunk => AudioOp::AutoWah(effects::auto_wah_funk(sample_rate)),
+            Self::AutoWahReverse => AudioOp::AutoWah(effects::auto_wah_reverse(sample_rate)),
+            Self::LfoWahClassic => AudioOp::LfoWah(effects::lfo_wah_classic(sample_rate)),
+            Self::WaveshaperSoftSaturation => {
+                AudioOp::Waveshaper(effects::waveshaper_soft_saturation())
+            }
+            Self::GuitarAmpClean => AudioOp::GuitarAmp(effects::guitar_amp_clean(sample_rate)),
+            Self::GuitarAmpCrunch => AudioOp::GuitarAmp(effects::guitar_amp_crunch(sample_rate)),
+            Self::GuitarAmpHighGain => {
+                AudioOp::GuitarAmp(effects::guitar_amp_high_gain(sample_rate))
+            }
+            Self::GuitarCabinetWarm => {
+                AudioOp::GuitarCabinet(effects::guitar_cabinet_warm(sample_rate))
+            }
+            Self::GuitarCabinetBright => {
+                AudioOp::GuitarCabinet(effects::guitar_cabinet_bright(sample_rate))
+            }
         }
     }
 }
@@ -447,9 +491,10 @@ impl EffectPresetId {
 mod tests {
     use super::*;
     use crate::{
-        AudioGraph, AudioOp, ControlSignal, SineSpec, auto_pan, bowed_string, damped_sine,
-        distortion, fdn_reverb, formant_synth, glottal_pulse_lf_rd, harmonic_stack, karplus_strong,
-        modulated_delay, reverb, rotary_speaker, sine, stereo_chorus, tape_sim, tremolo, vocoder,
+        AudioGraph, AudioOp, ControlSignal, SineSpec, auto_pan, auto_wah, bowed_string,
+        damped_sine, distortion, fdn_reverb, formant_synth, glottal_pulse_lf_rd, guitar_amp,
+        guitar_cabinet, harmonic_stack, karplus_strong, lfo_wah, modulated_delay, reverb,
+        rotary_speaker, sine, stereo_chorus, tape_sim, tremolo, vocoder, waveshaper,
     };
     use functone_core::{AudioBuffer, FramePosition, PositionedAudio, Sample};
     use std::collections::BTreeSet;
@@ -657,6 +702,8 @@ mod tests {
             phase_cycles: 0.0,
         })
         .unwrap();
+        let positioned_test_signal =
+            PositionedAudio::new(FramePosition::new(0), test_signal.clone()).unwrap();
         let carrier_signal = harmonic_stack(sources::harmonic_piano(150.0, frames, rate)).unwrap();
 
         let mut seen_names = BTreeSet::new();
@@ -748,6 +795,58 @@ mod tests {
                 EffectPresetId::AutoPanSlow => {
                     auto_pan(&test_signal, effects::auto_pan_slow(rate)).unwrap()
                 }
+                EffectPresetId::AutoWahFunk => {
+                    auto_wah(&positioned_test_signal, effects::auto_wah_funk(rate))
+                        .unwrap()
+                        .buffer()
+                        .clone()
+                }
+                EffectPresetId::AutoWahReverse => {
+                    auto_wah(&positioned_test_signal, effects::auto_wah_reverse(rate))
+                        .unwrap()
+                        .buffer()
+                        .clone()
+                }
+                EffectPresetId::LfoWahClassic => {
+                    lfo_wah(&positioned_test_signal, effects::lfo_wah_classic(rate))
+                        .unwrap()
+                        .buffer()
+                        .clone()
+                }
+                EffectPresetId::WaveshaperSoftSaturation => {
+                    waveshaper(&test_signal, effects::waveshaper_soft_saturation()).unwrap()
+                }
+                EffectPresetId::GuitarAmpClean => {
+                    guitar_amp(&positioned_test_signal, effects::guitar_amp_clean(rate))
+                        .unwrap()
+                        .buffer()
+                        .clone()
+                }
+                EffectPresetId::GuitarAmpCrunch => {
+                    guitar_amp(&positioned_test_signal, effects::guitar_amp_crunch(rate))
+                        .unwrap()
+                        .buffer()
+                        .clone()
+                }
+                EffectPresetId::GuitarAmpHighGain => {
+                    guitar_amp(&positioned_test_signal, effects::guitar_amp_high_gain(rate))
+                        .unwrap()
+                        .buffer()
+                        .clone()
+                }
+                EffectPresetId::GuitarCabinetWarm => {
+                    guitar_cabinet(&positioned_test_signal, effects::guitar_cabinet_warm(rate))
+                        .unwrap()
+                        .buffer()
+                        .clone()
+                }
+                EffectPresetId::GuitarCabinetBright => guitar_cabinet(
+                    &positioned_test_signal,
+                    effects::guitar_cabinet_bright(rate),
+                )
+                .unwrap()
+                .buffer()
+                .clone(),
                 EffectPresetId::TapeSubtle => {
                     tape_sim(&test_signal, effects::tape_subtle(rate)).unwrap()
                 }

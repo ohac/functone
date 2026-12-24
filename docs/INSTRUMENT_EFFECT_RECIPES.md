@@ -189,3 +189,47 @@ the pad length.
 See [`GM_INSTRUMENT_GUIDE.md`](GM_INSTRUMENT_GUIDE.md) for source-model
 measurements and the [AI Authoring Guide](AI_AUTHORING_GUIDE.md) for general
 project workflow.
+
+## MP12 guitar effect presets and recipes
+
+The typed Effect catalog now has 30 entries (231 total presets). The nine
+guitar-oriented entries are `auto_wah_funk`, `auto_wah_reverse`,
+`lfo_wah_classic`, `waveshaper_soft_saturation`, `guitar_amp_clean`,
+`guitar_amp_crunch`, `guitar_amp_high_gain`, `guitar_cabinet_warm`, and
+`guitar_cabinet_bright`. `presets info effect:ID --json` reports their fixed
+values. Presets are fixed starting points; replace `effect_preset` with the
+matching explicit Operation to edit settings. Manual Wah needs a Control
+input, so it stays an explicit `wah` Operation and is shown in the Funk
+example's `manual_wah` output.
+
+| Recipe | Suggested order | Example |
+|---|---|---|
+| Jazz Warm Clean | Compressor → Clean Amp → Warm Cabinet → Stereo FDN Small Room | [JSON](../examples/authoring/instrument_effect_recipes/guitar/jazz_warm_clean.json) |
+| Funk Auto Wah | Auto Wah → Compressor → Clean Amp → Bright Cabinet | [JSON](../examples/authoring/instrument_effect_recipes/guitar/funk_auto_wah.json) |
+| Clean Chorus | Compressor → Clean Amp → Bright Cabinet → Stereo Chorus → Stereo FDN Small Room | [JSON](../examples/authoring/instrument_effect_recipes/guitar/clean_chorus.json) |
+| Blues Crunch | Crunch Amp → Warm Cabinet → Stereo FDN Small Room | [JSON](../examples/authoring/instrument_effect_recipes/guitar/blues_crunch.json) |
+| Rock Overdrive | Light Drive Distortion → Clean Amp → Bright Cabinet → Stereo FDN Small Room | [JSON](../examples/authoring/instrument_effect_recipes/guitar/rock_overdrive.json) |
+| High Gain Lead | High Gain Amp → Bright Cabinet → Delay → Stereo FDN Reverb | [JSON](../examples/authoring/instrument_effect_recipes/guitar/high_gain_lead.json) |
+
+The projects share each performance between Dry and Processed outputs and
+place shaping after the complete Sequence Renderer. The Funk project also
+offers a frame-Controlled `manual_wah` branch. Its Auto Wah branch keeps
+pick-level changes ahead of compression; a strong compressor before Auto Wah
+would reduce the envelope movement that drives the sweep. Blues Crunch omits
+compression to retain more input dynamics. Avoid stacking a Distortion and a
+nonlinear Amp unless the measured input level and resulting drive are
+intentional. Each delay/reverb chain uses explicit `audio_pad`; effects do not
+extend their own frame extent.
+
+Use the Amp's `drive` to change pre-shaper level and `master_db` to set the
+level after Amp EQ; they have different roles. Amp shapes the combined guitar
+signal, Cabinet provides a static speaker-like filter approximation, and
+neither models a specific real device. Measure the GM source before adding
+effects. At 48 kHz, the existing 128 MiB nonlinear-Amp auxiliary plan gives
+rough approximate ceilings of 78 s Mono / 39 s Stereo at 4x, and 41 s Mono /
+21 s Stereo at 8x; exact Preflight depends on frames, channels, and kernel
+overhead. Mono processing and 2x oversampling can be options for longer
+material, but Resource Preflight decides acceptance. This limit was not
+raised for MP12d. Auto Wah responds to the signal level it receives, while
+Waveshaper/Distortion and Amp drive all depend on measured input level. These
+recipes are editable starts, not completed or universally suitable tones.

@@ -1,11 +1,126 @@
 //! Typed effect presets returning `functone-dsp` effect `*Spec` structs.
 
 use crate::{
-    AutoPanSpec, DistortionSpec, FdnReverbSpec, ModulatedDelaySpec, ReverbSpec, RotarySpeakerSpec,
+    AutoPanSpec, AutoWahSpec, DistortionSpec, FdnReverbSpec, GuitarAmpKind, GuitarAmpSpec,
+    GuitarCabinetSpec, LfoWahSpec, ModulatedDelaySpec, ReverbSpec, RotarySpeakerSpec,
     StereoChorusSpec, StereoFdnReverbEarlyReflectionsSpec, StereoFdnReverbSpec, TapeSimSpec,
     TremoloSpec, VocoderSpec, WaveshaperKind,
 };
 use functone_core::SampleRate;
+
+/// Auto Wah with an upward envelope sweep.
+pub fn auto_wah_funk(sample_rate: SampleRate) -> AutoWahSpec {
+    auto_wah(false, sample_rate)
+}
+
+/// Auto Wah with a downward envelope sweep.
+pub fn auto_wah_reverse(sample_rate: SampleRate) -> AutoWahSpec {
+    auto_wah(true, sample_rate)
+}
+
+fn auto_wah(reverse: bool, sample_rate: SampleRate) -> AutoWahSpec {
+    AutoWahSpec {
+        min_frequency_hz: 350.0,
+        max_frequency_hz: 2000.0,
+        q: 4.0,
+        mix: 0.85,
+        attack_seconds: 0.005,
+        release_seconds: 0.120,
+        envelope_low_dbfs: -45.0,
+        envelope_high_dbfs: -18.0,
+        sweep_direction: if reverse {
+            crate::WahSweepDirection::Down
+        } else {
+            crate::WahSweepDirection::Up
+        },
+        sample_rate,
+    }
+}
+
+/// Classic 2 Hz LFO-controlled Wah.
+pub fn lfo_wah_classic(sample_rate: SampleRate) -> LfoWahSpec {
+    LfoWahSpec {
+        min_frequency_hz: 350.0,
+        max_frequency_hz: 2000.0,
+        q: 4.0,
+        mix: 0.85,
+        rate_hz: 2.0,
+        phase_cycles: 0.0,
+        sample_rate,
+    }
+}
+
+/// Mild Tanh saturation.
+pub fn waveshaper_soft_saturation() -> crate::WaveshaperSpec {
+    crate::WaveshaperSpec {
+        kind: WaveshaperKind::Tanh,
+        drive: 1.5,
+        mix: 0.75,
+    }
+}
+
+pub fn guitar_amp_clean(sample_rate: SampleRate) -> GuitarAmpSpec {
+    GuitarAmpSpec {
+        kind: GuitarAmpKind::Clean,
+        drive: 1.0,
+        bass_db: 0.0,
+        mid_db: 0.0,
+        treble_db: 0.0,
+        master_db: 0.0,
+        oversample_factor: 1,
+        sample_rate,
+    }
+}
+
+pub fn guitar_amp_crunch(sample_rate: SampleRate) -> GuitarAmpSpec {
+    GuitarAmpSpec {
+        kind: GuitarAmpKind::Tanh,
+        drive: 4.0,
+        bass_db: 0.0,
+        mid_db: 2.0,
+        treble_db: -1.0,
+        master_db: -5.0,
+        oversample_factor: 4,
+        sample_rate,
+    }
+}
+
+pub fn guitar_amp_high_gain(sample_rate: SampleRate) -> GuitarAmpSpec {
+    GuitarAmpSpec {
+        kind: GuitarAmpKind::HardClip,
+        drive: 8.0,
+        bass_db: -1.0,
+        mid_db: 1.0,
+        treble_db: -2.0,
+        master_db: -10.0,
+        oversample_factor: 8,
+        sample_rate,
+    }
+}
+
+pub fn guitar_cabinet_warm(sample_rate: SampleRate) -> GuitarCabinetSpec {
+    GuitarCabinetSpec {
+        low_cut_hz: 70.0,
+        resonance_hz: 120.0,
+        resonance_gain_db: 2.0,
+        mid_hz: 1500.0,
+        mid_gain_db: 1.0,
+        high_cut_hz: 4000.0,
+        sample_rate,
+    }
+}
+
+pub fn guitar_cabinet_bright(sample_rate: SampleRate) -> GuitarCabinetSpec {
+    GuitarCabinetSpec {
+        low_cut_hz: 80.0,
+        resonance_hz: 120.0,
+        resonance_gain_db: 2.0,
+        mid_hz: 2000.0,
+        mid_gain_db: 2.0,
+        high_cut_hz: 5000.0,
+        sample_rate,
+    }
+}
 
 /// Chorus-like mono or multichannel modulation using the shared Modulated Delay DSP.
 pub fn modulated_delay_chorus(sample_rate: SampleRate) -> ModulatedDelaySpec {

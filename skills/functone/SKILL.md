@@ -290,6 +290,20 @@ auxiliary allocation ceiling. See the
 [operation details](../../docs/OPERATION_CATALOG.md#guitar-amp-and-cabinet),
 and [repeatable frequency measurements](../../benchmarks/mp12c/measure_response.py).
 
+MP12d adds fixed guitar-oriented Effect Presets for Auto/LFO Wah, soft
+saturation, Clean/Crunch/High Gain Amp, and warm/bright Cabinet. Inspect
+`functone presets info effect:ID --json`; `effect_preset` settings are fixed,
+so replace it with the matching explicit `auto_wah`, `lfo_wah`, `waveshaper`,
+`guitar_amp`, or `guitar_cabinet` Operation to tune values. Manual Wah remains
+an explicit `wah` Operation because it needs a Control input. The editable
+[guitar recipe Projects](../../docs/INSTRUMENT_EFFECT_RECIPES.md#mp12-guitar-effect-presets-and-recipes)
+show suggested order and Dry/Processed branches. Measure source level first:
+Auto Wah placed after a strong compressor receives a less dynamic envelope,
+and Drive is distinct from post-EQ Master Gain. Usually process the combined
+Mono renderer before widening with Chorus/Reverb. The nonlinear Amp uses the
+existing 128 MiB auxiliary plan; 48 kHz estimates are about 78 s Mono / 39 s
+Stereo at 4x and 41 s / 21 s at 8x, with Preflight deciding actual acceptance.
+
 ## Composition and measurement
 
 Create original musical material or use source material authorized for the

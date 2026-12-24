@@ -765,6 +765,31 @@ must not reuse the other version's audio. Cache remains opt-in; Validation and
 Preflight still run on hits. See [AI8d](AI8D_COMPLETION.md) for the cache
 contract and restrictions.
 
+## Guitar processing (MP12d)
+
+Use the new fixed Effect Presets for a quick starting point, then switch to
+the equivalent explicit Operation when settings need editing. The nine new
+entries cover Funk/Reverse/LFO Wah, soft saturation, three amp settings, and
+warm/bright cabinet filters. `presets info effect:ID --json` shows the exact
+values. `effect_preset` itself accepts only `preset_id`; it has no override
+parameters. Manual Wah uses explicit `wah` with an absolute-frame Control
+Curve.
+
+Measure the GM model's rendered level before choosing Drive, Compressor
+Threshold, or Makeup Gain. Amp Drive sets the pre-shaper level; Master Gain is
+post-EQ. Apply nonlinear processing after the complete Mono Sequence Renderer
+so notes/strings share the same amp input, then add Stereo Chorus or reverb
+when the arrangement needs width. Cabinet is a static algorithmic filter
+approximation, not an impulse response. Keep Wah before compression when its
+envelope should follow pick dynamics; compression before Wah smooths the
+detector input. Avoid unnecessary stacked distortion and nonlinear Amp.
+
+The existing 128 MiB auxiliary-buffer plan bounds oversampled Amp by sample
+rate-independent frame count, channel count, factor, and kernel overhead. At
+48 kHz the approximate maxima are 78 s Mono / 39 s Stereo at 4x and 41 s Mono
+/ 21 s Stereo at 8x; Preflight is authoritative. See the six
+[MP12d guitar recipes](INSTRUMENT_EFFECT_RECIPES.md#mp12-guitar-effect-presets-and-recipes).
+
 ## Further references
 
 - [Quickstart](AI_QUICKSTART.md): installation, first Project, first render.

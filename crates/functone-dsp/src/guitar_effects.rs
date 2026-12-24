@@ -489,17 +489,45 @@ mod tests {
     #[test]
     fn clean_amp_is_linear_for_small_signals_and_nonlinear_kinds_generate_harmonics() {
         let rate = rate(48_000);
-        let input = sine(48_000, 48_000, 1, 220.0, 0.03);
-        let clean = guitar_amp(
-            &input,
+        let quiet = sine(48_000, 48_000, 1, 250.0, 0.015);
+        let louder = sine(48_000, 48_000, 1, 250.0, 0.03);
+        let clean_quiet = guitar_amp(
+            &quiet,
             GuitarAmpSpec {
                 drive: 1.0,
                 ..amp(GuitarAmpKind::Clean, rate)
             },
         )
         .unwrap();
+        let clean_louder = guitar_amp(
+            &louder,
+            GuitarAmpSpec {
+                drive: 1.0,
+                ..amp(GuitarAmpKind::Clean, rate)
+            },
+        )
+        .unwrap();
+        // Ignore filter startup and allow accumulated Q4.28 quantization error.
+        let quiet_samples = &clean_quiet.buffer().channel(0).unwrap()[9_600..];
+        let louder_samples = &clean_louder.buffer().channel(0).unwrap()[9_600..];
+        let max_linearity_error = quiet_samples
+            .iter()
+            .zip(louder_samples)
+            .map(|(small, large)| (large.to_f64() - 2.0 * small.to_f64()).abs())
+            .fold(0.0, f64::max);
+        assert!(
+            max_linearity_error < 2.0e-7,
+            "Q4.28-aware linearity error: {max_linearity_error}"
+        );
+        let clean_fundamental = projected_amplitude(quiet_samples, 250.0, 48_000.0);
+        let clean_third = projected_amplitude(quiet_samples, 750.0, 48_000.0);
+        assert!(
+            clean_third / clean_fundamental < 1.0e-4,
+            "clean-path harmonic leakage"
+        );
+
         let nonlinear = guitar_amp(
-            &input,
+            &louder,
             GuitarAmpSpec {
                 drive: 6.0,
                 oversample_factor: 4,
@@ -507,22 +535,66 @@ mod tests {
             },
         )
         .unwrap();
-        let clean_peak = clean
-            .buffer()
-            .channel(0)
-            .unwrap()
-            .iter()
-            .map(|s| s.to_f64().abs())
-            .fold(0.0, f64::max);
-        let nonlinear_peak = nonlinear
-            .buffer()
-            .channel(0)
-            .unwrap()
-            .iter()
-            .map(|s| s.to_f64().abs())
-            .fold(0.0, f64::max);
-        assert!(clean_peak > 0.02);
-        assert!(nonlinear_peak > clean_peak);
+        let output = &nonlinear.buffer().channel(0).unwrap()[9_600..];
+        let fundamental = projected_amplitude(output, 250.0, 48_000.0);
+        let third_harmonic = projected_amplitude(output, 750.0, 48_000.0);
+        assert!(fundamental > 0.01);
+        assert!(
+            third_harmonic / fundamental > 0.001,
+            "third harmonic ratio {}",
+            third_harmonic / fundamental
+        );
+    }
+
+    fn projected_amplitude(samples: &[Sample], frequency: f64, sample_rate: f64) -> f64 {
+        let (mut real, mut imaginary) = (0.0, 0.0);
+        for (frame, sample) in samples.iter().enumerate() {
+            let phase = 2.0 * core::f64::consts::PI * frequency * frame as f64 / sample_rate;
+            real += sample.to_f64() * phase.cos();
+            imaginary -= sample.to_f64() * phase.sin();
+        }
+        2.0 * real.hypot(imaginary) / samples.len() as f64
+    }
+
+    #[test]
+    fn stereo_amp_and_cabinet_channels_match_independent_mono_processing() {
+        let rate = rate(48_000);
+        let left = sine(48_000, 16_384, 1, 330.0, 0.18);
+        let right = sine(48_000, 16_384, 1, 880.0, 0.11);
+        let stereo = PositionedAudio::new(
+            FramePosition::new(37),
+            AudioBuffer::from_channels(vec![
+                left.buffer().channel(0).unwrap().to_vec(),
+                right.buffer().channel(0).unwrap().to_vec(),
+            ])
+            .unwrap(),
+        )
+        .unwrap();
+        let amp_spec = amp(GuitarAmpKind::Tanh, rate);
+        let amp_stereo = guitar_amp(&stereo, amp_spec).unwrap();
+        let amp_left = guitar_amp(&left, amp_spec).unwrap();
+        let amp_right = guitar_amp(&right, amp_spec).unwrap();
+        assert_eq!(
+            amp_stereo.buffer().channel(0).unwrap(),
+            amp_left.buffer().channel(0).unwrap()
+        );
+        assert_eq!(
+            amp_stereo.buffer().channel(1).unwrap(),
+            amp_right.buffer().channel(0).unwrap()
+        );
+
+        let cab_spec = cabinet(rate);
+        let cab_stereo = guitar_cabinet(&stereo, cab_spec).unwrap();
+        let cab_left = guitar_cabinet(&left, cab_spec).unwrap();
+        let cab_right = guitar_cabinet(&right, cab_spec).unwrap();
+        assert_eq!(
+            cab_stereo.buffer().channel(0).unwrap(),
+            cab_left.buffer().channel(0).unwrap()
+        );
+        assert_eq!(
+            cab_stereo.buffer().channel(1).unwrap(),
+            cab_right.buffer().channel(0).unwrap()
+        );
     }
 
     #[test]
