@@ -1,0 +1,24 @@
+[package]
+name = "functone-plugin-host"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[features]
+default = []
+wasmtime = ["dep:wasmtime"]
+
+[dependencies]
+functone-plugin-api = { path = "../functone-plugin-api" }
+functone-core = { path = "../functone-core" }
+sha2.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+wasmtime = { workspace = true, optional = true }
+
+[dev-dependencies]
+wat = "=1.226.0"
+
+[lints]
+workspace = true

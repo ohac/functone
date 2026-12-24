@@ -1,0 +1,13 @@
+{
+  "manifest_version": 1,
+  "plugin_id": "org.functone.test-sine",
+  "plugin_version": "1.0.0",
+  "abi_version": 1,
+  "module": "test-sine.wasm",
+  "sha256": "911bdb383bf0882b989e98713cf7a7931da38c3a52b8c09f1afa117de874c6eb",
+  "kind": "source",
+  "reproducibility": "pure",
+  "audio": { "inputs": [], "outputs": [{ "id": "audio", "channels": [1] }] },
+  "parameters": [],
+  "capabilities": ["source"]
+}

@@ -1,0 +1,120 @@
+# Functone WASM Plugin ABI v1
+
+MP13a defines an opt-in Native host for Core WebAssembly modules compiled for
+`wasm32-unknown-unknown`. This ABI is a block-based offline interface. It is
+not a real-time callback, Project node, MIDI event stream, WASI interface, or
+native shared-library ABI.
+
+## Versions and scalar rules
+
+The Host ABI version is `1`, returned by `functone_abi_version()`. Every
+request starts with three little-endian `u32` fields: ABI version, request
+version (`1`), and exact request byte length. Plugin package version,
+Manifest version, ABI version, and request version are separate values.
+Pointers and lengths are unsigned 32-bit byte offsets into the exported
+linear memory. `u64`, `i32`, and `f64` are little-endian; `f64` is its IEEE
+754 bit pattern. Audio is planar signed Q4.28 `i32`. The Host passes one
+channel for the v1 Source smoke path. Effects can declare one input and one
+output in the Manifest, but the MP13a CLI does not run Effects.
+
+All structures are packed byte records; no C alignment or implicit padding is
+used.
+
+### Voice context (48 bytes)
+
+| Offset | Width | Field |
+|---:|---:|---|
+| 0 | 4 | Sample Rate, `u32` |
+| 4 | 4 | Channel Count, `u32` |
+| 8 | 8 | Voice Start Frame, `u64` |
+| 16 | 8 | Seed, `u64` |
+| 24 | 8 | Frequency Hz, `f64` bits |
+| 32 | 8 | Velocity, `f64` bits in `[0,1]` |
+| 40 | 8 | Gate Frames, `u64` |
+
+### Requests
+
+`functone_create(ptr:u32, len:u32) -> handle:u32` receives a 68-byte record:
+header (12), Voice Context (48), Parameter Table pointer (4), Parameter Count
+(4). A zero handle is failure. A Parameter Table entry is 24 bytes: ID
+pointer/length, type tag, value pointer/length, and a reserved `u32` which
+must be zero. Parameter type tags are defined by each Manifest schema; v1
+uses `1=f64` (8-byte LE IEEE bits), `2=i64` (8-byte LE), `3=bool` (one byte,
+only 0 or 1), and `4=string` (UTF-8 bytes). A Host that supplies parameters
+validates the table, string contents, and type/length agreement. The MP13a CLI
+currently has no parameter authoring surface.
+
+`functone_process(ptr:u32, len:u32) -> status:u32` receives 100 bytes:
+header (12), handle (4), Voice Context (48), block start relative to voice
+(8), block frame count (4), input pointer/byte length (8), output pointer/
+byte length (8), Parameter Table pointer/count (8). Source input length is
+zero. Output bytes must equal `frame_count * channel_count * 4`; each channel
+is a contiguous planar region. Blocks are sequential; v1 does not promise
+random access or state rewind.
+
+`functone_destroy(ptr:u32, len:u32) -> status:u32` receives 16 bytes:
+header and handle. `functone_alloc(size:u32, align:u32) -> ptr:u32` returns
+zero on failure. `functone_dealloc(ptr:u32, size:u32, align:u32) -> status`
+must accept only guest-owned allocation descriptors. Host calls each export
+with a fresh Fuel budget. Status values are 0 success, 1 invalid request, 2
+unsupported, 3 invalid handle, 4 invalid buffer, 5 resource limit, 6 plugin
+error. Unknown status values are host errors.
+
+## Manifest v1
+
+Bundles are explicit directories containing `plugin.json` and the declared
+module. The Host does not scan directories or execute plugins automatically.
+The JSON object rejects unknown fields and duplicate struct keys.
+
+```json
+{
+  "manifest_version": 1,
+  "plugin_id": "org.example.sine",
+  "plugin_version": "1.0.0",
+  "abi_version": 1,
+  "module": "plugin.wasm",
+  "sha256": "<64 hexadecimal digits of plugin.wasm>",
+  "kind": "source",
+  "reproducibility": "pure",
+  "audio": { "inputs": [], "outputs": [{ "id": "audio", "channels": [1] }] },
+  "parameters": [],
+  "capabilities": ["source"]
+}
+```
+
+IDs are 1–64 lowercase ASCII letters, digits, dot, underscore, or hyphen;
+versions are three numeric dot-separated components. `module` must be a
+bundle-relative path made only of normal path components. Absolute paths,
+parent traversal, symlink files, and canonical paths outside the bundle are
+rejected. Manifest size is at most 64 KiB; module size at most 32 MiB. SHA-256
+is checked over the exact module bytes used to compile the Wasmtime Module.
+Source manifests have no audio inputs and exactly one output; effect
+manifests have one input and one output. Port channel choices are 1 or 2.
+Parameter types currently name `f64`, `i64`, `bool`, or `string`.
+
+The Manifest's reproducibility and capabilities are declarations, not Host
+trust decisions. Plugin code is untrusted input.
+
+## Native sandbox and failure handling
+
+The optional `plugin-wasmtime` Cargo feature uses Wasmtime 31.0.0 with only
+Cranelift, runtime, and standard-library features. It installs no imports,
+WASI, filesystem, network, clock, or entropy services. Linear memory is capped
+at 64 MiB, one memory and one instance are allowed, and at most one table of
+10,000 elements is allowed. Process blocks are limited to 4096 frames. Each
+export and Host-requested guest allocation uses
+the configured per-call Fuel budget (the smoke CLI default is 10,000,000
+Fuel; `--fuel` overrides it). This bounds executed Wasm instructions, not
+wall-clock time. Epoch interruption or OS process isolation is future work
+for a strict adversarial wall-clock deadline.
+
+Module compile, start, ABI, allocation, create, process, and destroy errors
+become Host errors. A process trap poisons that instance; it is never resumed.
+The process remains usable for subsequent independent Host invocations.
+Output is written only after validation and rendering complete, through the
+existing no-overwrite atomic output path. PCM24 uses the existing WAV encoder.
+
+The MP13a CLI supports Source smoke rendering only. Project JSON and Sequence
+Renderer integration, Effect execution, SDK ergonomics, GUI or browser hosts,
+and full AudioGraph integration are deferred to later milestones. The bundled
+Sine example is a small ABI fixture, not a production instrument.

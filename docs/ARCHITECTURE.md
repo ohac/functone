@@ -1,5 +1,14 @@
 # Architecture
 
+## MP13a Native external WASM host
+
+`functone-plugin-api` owns portable ABI v1 byte layouts and does not depend on
+the runtime or filesystem. The separate `functone-plugin-host` owns native
+bundle validation and optional Wasmtime execution. Neither core, DSP, Project,
+nor AudioGraph references the host. The CLI exposes `plugin inspect` and
+`plugin test` only when built with `plugin-wasmtime`; this boundary does not
+add Project JSON or Sequence Renderer plugin execution.
+
 ## Project data and serialization policy (M5.1)
 
 The project layer is a portable typed Project Data Model. Its sole

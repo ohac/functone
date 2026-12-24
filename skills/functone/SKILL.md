@@ -304,6 +304,16 @@ Mono renderer before widening with Chorus/Reverb. The nonlinear Amp uses the
 existing 128 MiB auxiliary plan; 48 kHz estimates are about 78 s Mono / 39 s
 Stereo at 4x and 41 s / 21 s at 8x, with Preflight deciding actual acceptance.
 
+## External WASM plugins
+
+MP13a provides an opt-in Native smoke host for explicitly selected bundles.
+The default CLI does not enable it. A feature-enabled Native binary can run
+`functone plugin inspect BUNDLE` and `functone plugin test BUNDLE ...` for a
+standalone Source plugin. This does not make plugins available from Project
+JSON; Project and Sequence integration is a later milestone. Review
+[`docs/PLUGIN_ABI_V1.md`](../../docs/PLUGIN_ABI_V1.md) and bundle contents
+before executing a plugin. Manifest declarations do not establish trust.
+
 ## Composition and measurement
 
 Create original musical material or use source material authorized for the

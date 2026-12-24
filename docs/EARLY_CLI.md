@@ -1,5 +1,22 @@
 # Early CLI
 
+## Native WASM plugin smoke commands (MP13a)
+
+Native plugin commands are unavailable in the default CLI build. A Native
+build using `--features plugin-wasmtime` can inspect an explicitly named
+bundle and render a standalone Source plugin to PCM24 WAV:
+
+```sh
+functone plugin inspect plugins/test-sine/bundle --json
+functone plugin test plugins/test-sine/bundle --sample-rate 48000 \
+  --frames 48000 --frequency 440 --velocity 1 --seed 1 -o test-sine.wav
+```
+
+This path validates the bundle Manifest, SHA-256, ABI exports, imports and
+resource limits before writing output. It is not a Project operation and does
+not enable plugin execution from arbitrary Project JSON. See
+[`PLUGIN_ABI_V1.md`](PLUGIN_ABI_V1.md) for the fixed byte contract and limits.
+
 ## Approved priority
 
 E0 changes the project priority from completing each Project foundation layer

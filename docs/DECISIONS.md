@@ -1,5 +1,23 @@
 # Decisions and design direction
 
+## MP13a — External plugin boundary
+
+- ABI v1 uses a Core WebAssembly module (`wasm32-unknown-unknown`) with
+  versioned little-endian byte requests, 32-bit linear-memory offsets, and
+  planar Q4.28 `i32` audio. ABI, request, Manifest, and plugin package
+  versions are distinct.
+- A portable `functone-plugin-api` crate contains only ABI values and byte
+  encoding. A separate native `functone-plugin-host` owns bundle I/O and the
+  optional Wasmtime 31 runtime. Core/DSP/Project crates do not depend on the
+  host. CLI support is opt-in through `plugin-wasmtime`.
+- Plugin execution is explicit. The host accepts a bundle directory, validates
+  its strict Manifest and module digest, forbids module imports, and applies
+  bounded memory and per-export Fuel. Manifest capability and reproducibility
+  declarations are not trusted assertions.
+- MP13a runs standalone Source smoke tests only. Project references, effect
+  invocation, and Sequence integration are deferred to MP13b; the authoring
+  SDK and wider integration review are MP13c.
+
 ## AI6b.3a — Resource accounting interpretation (audit finding)
 
 - Treat current `intermediate_channel_frames` as a cumulative logical output

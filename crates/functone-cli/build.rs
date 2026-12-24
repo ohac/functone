@@ -35,6 +35,8 @@ fn main() {
         "functone-math",
         "functone-project",
         "functone-seq",
+        "functone-plugin-api",
+        "functone-plugin-host",
     ] {
         let source_directory = workspace.join("crates").join(crate_name).join("src");
         // Watching the directory itself makes additions/removals of Rust

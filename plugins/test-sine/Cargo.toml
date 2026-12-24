@@ -1,0 +1,13 @@
+[package]
+name = "functone-test-sine-plugin"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+functone-plugin-api = { path = "../../crates/functone-plugin-api" }

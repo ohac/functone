@@ -26,6 +26,7 @@ mod operation_descriptors;
 mod operations;
 mod output;
 mod persistent_sequence_cache;
+mod plugin;
 mod preset_catalog;
 mod preset_preview;
 mod profile;
@@ -2535,7 +2536,7 @@ fn print_help(command: &str) {
             "Render a standalone Sine to PCM24 WAV.\nUsage: functone sine HZ AMPLITUDE FRAMES RATE OUTPUT"
         }
         _ => {
-            "Functone offline audio renderer\nUsage: functone <capabilities|schema|examples|init|render|stems|cache|validate|project|info|analyze|presets|operations|limits|sine> [OPTIONS]\n\nDefaults: Project ./functone.json; Graph main; Output audio; WAV output uses input filename with .wav extension; PCM24; info defaults to ./functone.wav. Resource Profile defaults to standard.\nQuick start: functone capabilities; functone examples show minimal; functone validate; functone render --stats; functone info --stats; functone analyze song.wav --window 1s --json.\nPersistent Sequence Renderer cache: add `--cache-dir DIR` to render, Node Output, or Stem Render; manage it with `functone cache info|prune|clear`.\nMIDI import: functone project import-midi song.mid --gm --sustain --pitch-bend --expression -o song.json. MIDI export: functone project export-midi song.json -o song.mid (strict by default; see the MIDI guide for explicit loss options).\nTry `functone capabilities --help`, `functone schema --help`, `functone examples --help`, or `functone operations --help`."
+            "Functone offline audio renderer\nUsage: functone <capabilities|schema|examples|init|render|stems|cache|plugin|validate|project|info|analyze|presets|operations|limits|sine> [OPTIONS]\n\nDefaults: Project ./functone.json; Graph main; Output audio; WAV output uses input filename with .wav extension; PCM24; info defaults to ./functone.wav. Resource Profile defaults to standard.\nQuick start: functone capabilities; functone examples show minimal; functone validate; functone render --stats; functone info --stats; functone analyze song.wav --window 1s --json.\nPersistent Sequence Renderer cache: add `--cache-dir DIR` to render, Node Output, or Stem Render; manage it with `functone cache info|prune|clear`.\nMIDI import: functone project import-midi song.mid --gm --sustain --pitch-bend --expression -o song.json. MIDI export: functone project export-midi song.json -o song.mid (strict by default; see the MIDI guide for explicit loss options).\nNative plugin smoke test (feature build): functone plugin inspect BUNDLE; functone plugin test BUNDLE --frames 48000 -o test.wav.\nTry `functone capabilities --help`, `functone schema --help`, `functone examples --help`, or `functone operations --help`."
         }
     };
     println!("{text}");
@@ -2562,6 +2563,7 @@ fn run() -> Result<(), String> {
         Some("stems") if args.get(1).is_some_and(|s| s == "analyze") => stems_analysis::run(&args),
         Some("stems") => stems::run(&args),
         Some("cache") => persistent_sequence_cache::run(&args),
+        Some("plugin") => plugin::run(&args),
         Some("presets") if args.get(1).is_some_and(|s| s == "preview") => {
             preset_preview::run(&args)
         }
