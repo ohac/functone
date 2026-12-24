@@ -1,6 +1,6 @@
 # Early CLI
 
-## Native WASM Plugin Source (MP13b)
+## Native WASM Plugin Source (MP13b / MP13c)
 
 Plugin execution is unavailable in the default CLI build. A Native build using
 `--features plugin-wasmtime` can inspect and smoke-test an explicitly named
@@ -42,8 +42,32 @@ It creates one Instance per Note, passes the resolved Note frequency and Note
 amplitude (after renderer scales) as Plugin velocity exactly once, and processes
 consecutive blocks of at most 4096 frames. The output must be mono; the normal
 Voice renderer may place it into a mono or stereo mix. Pitch/Formant Curves,
-Plugin parameters, Audio inputs and Effect Plugins are unsupported. Plugin
-output is classified Impure even if the Manifest says Pure, and its renderer
+Parameter automation, Audio inputs and Effect Plugins are unsupported. Static
+Manifest-defined Parameters are additional literal entries in the
+`plugin_source.parameters` object. Their IDs and value types must match the
+authorized Bundle Manifest. Values are validated during Preflight; Validate
+does not call Plugin DSP. Seed and Parameters are Node configuration, not
+Bundle identity, so one Bundle ID/Version/Hash may be used by Voice Graphs
+with different Seeds and static Parameter values.
+
+The `parameter-sine` Bundle demonstrates `i64`, `f64`, `bool`, and `string`
+Parameters. Inspect its schema and render the example:
+
+```sh
+functone plugin inspect plugins/parameter-sine/bundle --json
+functone project validate examples/early_cli/parameterized_plugin_source_project.json \
+  --plugin-bundle org.functone.parameter-sine=plugins/parameter-sine/bundle
+functone project render examples/early_cli/parameterized_plugin_source_project.json \
+  --plugin-bundle org.functone.parameter-sine=plugins/parameter-sine/bundle \
+  -o parameter-sine.wav
+```
+
+Rebuild this independent Plugin with
+`nix develop -c sh plugins/parameter-sine/build.sh`; normal Workspace Tests do
+not build it implicitly. The Rust SDK and author workflow are described in
+[`PLUGIN_AUTHORING_GUIDE.md`](PLUGIN_AUTHORING_GUIDE.md).
+
+Plugin output is classified Impure even if the Manifest says Pure, and its renderer
 skips the Persistent Sequence Cache. Exact Range uses the same full Note/DSP
 history; Preview follows the existing Preview effect-history boundary behavior.
 

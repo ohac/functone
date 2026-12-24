@@ -6,7 +6,7 @@
 |---|---|---|
 | MP13a — WASM Plugin ABI & Native Host | Specify ABI v1, validate explicit plugin bundles, and execute bounded Source smoke tests in an opt-in Native Wasmtime host | Complete |
 | MP13b — Project Integration | Connect explicitly authorized Source plugin bundles to Sequence Voice Graph rendering | Complete |
-| MP13c — Plugin SDK & Integration | Improve authoring SDK and complete integration review | Not started |
+| MP13c — Plugin SDK & Integration | Add portable author helpers, static Parameters and independent Plugin verification | Complete |
 
 ## MP14 — Cymbal Plugins
 
@@ -17,10 +17,11 @@
 | MP14c — Hi-Hat & Crash Plugins | Add standalone WASM hi-hat and crash sources | Not started |
 | MP14d — Presets, GM Compatibility and Integration | Review and integrate cymbal plugin workflows | Not started |
 
-MP13a and MP13b are complete. MP13c and MP14 remain not started. AI5d, M5.1,
-and H.3 retain their existing deferred or incomplete status. See
-[MP13b completion](MP13B_COMPLETION.md) for the supported Project workflow and
-limits.
+MP13a–MP13c and MP13 are complete. MP14 remains not started. AI5d, M5.1, and
+H.3 retain their existing deferred or incomplete status. See
+[MP13c completion](MP13C_COMPLETION.md) and the
+[Plugin Authoring Guide](PLUGIN_AUTHORING_GUIDE.md) for the supported
+authoring workflow and limits.
 
 ## MP12 — Guitar Effects
 

@@ -6,6 +6,7 @@ members = [
     "crates/functone-cli",
     "crates/functone-wasm",
     "crates/functone-plugin-api",
+    "crates/functone-plugin-sdk",
     "crates/functone-plugin-host",
     "crates/functone-seq",
     "crates/functone-math",

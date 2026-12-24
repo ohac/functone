@@ -1,0 +1,18 @@
+{
+  "manifest_version": 1,
+  "plugin_id": "org.functone.parameter-sine",
+  "plugin_version": "1.0.0",
+  "abi_version": 1,
+  "module": "parameter-sine.wasm",
+  "sha256": "0178923b8a7ad7291c01b759154d2b9eb102ee26133b59b140fd9a2a2895efba",
+  "kind": "source",
+  "reproducibility": "pure",
+  "audio": { "inputs": [], "outputs": [{ "id": "audio", "channels": [1] }] },
+  "parameters": [
+    { "id": "partial_count", "value_type": "i64", "required": true, "minimum": 1, "maximum": 2 },
+    { "id": "brightness", "value_type": "f64", "required": false, "minimum": 0.0, "maximum": 1.0, "default": 0.5 },
+    { "id": "include_second", "value_type": "bool", "required": false, "default": true },
+    { "id": "style", "value_type": "string", "required": false, "max_length": 16, "default": "bright" }
+  ],
+  "capabilities": ["source", "harmonic_synthesis"]
+}

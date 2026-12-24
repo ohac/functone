@@ -4160,6 +4160,7 @@ fn render_voice_graph(
                 } else {
                     #[cfg(feature = "plugin-wasmtime")]
                     {
+                        let plugin_parameters = crate::plugin::node_parameter_values(node)?;
                         let samples = crate::plugin::render_source(
                             plugin_authorization,
                             &plugin_id,
@@ -4175,6 +4176,7 @@ fn render_voice_graph(
                                 gate_frames,
                             },
                             frames,
+                            &plugin_parameters,
                         )?;
                         let audio = functone_core::AudioBuffer::from_channels(vec![
                             samples.into_iter().map(Sample::from_raw).collect(),

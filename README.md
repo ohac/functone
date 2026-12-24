@@ -98,8 +98,13 @@ Operation for Mono/Stereo input with Stereo output; inspect it with
 Native builds with the opt-in `plugin-wasmtime` feature can use explicitly
 authorized WASM Source bundles in Sequence Voice Graphs. The Project stores
 Plugin ID, version, and module hash; each render command must separately pass
-`--plugin-bundle ID=PATH`. See the [MP13b workflow](docs/EARLY_CLI.md#native-wasm-plugin-source-mp13b)
-and [completion record](docs/MP13B_COMPLETION.md).
+`--plugin-bundle ID=PATH`. Static Manifest Parameters and the portable Rust
+SDK are covered by the [Plugin Authoring Guide](docs/PLUGIN_AUTHORING_GUIDE.md)
+and [Early CLI workflow](docs/EARLY_CLI.md).
+See the [MP13c completion record](docs/MP13C_COMPLETION.md).
+The [`parameter-sine` example Project](examples/early_cli/parameterized_plugin_source_project.json)
+and [Plugin Authoring Guide](docs/PLUGIN_AUTHORING_GUIDE.md) demonstrate
+static `f64`, `i64`, `bool`, and `string` Plugin Parameters.
 The default Nix `functone` and `default` packages keep Plugin execution
 disabled. Build/use `functone-full` to enable the optional Wasmtime host:
 

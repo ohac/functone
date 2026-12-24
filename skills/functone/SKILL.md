@@ -310,10 +310,16 @@ The Native CLI can run a WASM Source in a Sequence Voice Graph only when built
 with `plugin-wasmtime` and when the caller explicitly authorizes the matching
 bundle with `--plugin-bundle ID=PATH`. Project JSON records Plugin ID, package
 Version, and module SHA-256, never a filesystem path or command. Validation
-checks the bundle and resource plan without running Plugin DSP. Plugin Sources
-are per-Note, mono, Impure, and excluded from the Persistent Sequence Renderer
-Cache. Pitch/Formant Curves, Plugin parameters, Effect Plugins, and external
-assets are unsupported. Review
+checks the bundle, static Parameter values, and resource plan without running
+Plugin DSP. Plugin Sources are per-Note, mono, Impure, and excluded from the
+Persistent Sequence Renderer Cache. Static Manifest-defined `f64`, `i64`,
+`bool`, and `string` Parameters can be supplied as literal bindings in the
+`plugin_source` node. Parameter automation, Pitch/Formant Curves, Effect
+Plugins, and external assets are unsupported. The Host sends the same resolved
+static values at Create and every Process call. Seed and Parameters are Node
+configuration, so a matching Bundle can be reused with another Seed or static
+Parameter set. Inspect schema and capabilities with `plugin inspect --json`.
+Review
 [`docs/PLUGIN_ABI_V1.md`](../../docs/PLUGIN_ABI_V1.md) and bundle contents
 before execution; Manifest declarations do not establish trust. The Nix
 `functone` and `default` packages keep this feature disabled. On verified
@@ -325,6 +331,11 @@ nix shell .#functone-full -c functone plugin inspect plugins/test-sine/bundle --
 ```
 
 Other flake package systems are not verified for the Wasmtime-enabled build.
+The [Plugin Authoring Guide](../../docs/PLUGIN_AUTHORING_GUIDE.md) describes
+the portable Rust SDK and independent `parameter-sine` example. Rebuild it
+explicitly with `nix develop -c sh plugins/parameter-sine/build.sh`; normal
+Workspace Tests do not build it. The SDK does not provide a Guest allocator or
+hide the ABI export boundary. Other languages may implement the ABI directly.
 
 ## Composition and measurement
 

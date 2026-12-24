@@ -1,0 +1,12 @@
+[package]
+name = "functone-plugin-sdk"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+functone-plugin-api = { path = "../functone-plugin-api" }
+
+[lints]
+workspace = true

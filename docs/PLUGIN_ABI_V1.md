@@ -40,9 +40,29 @@ header (12), Voice Context (48), Parameter Table pointer (4), Parameter Count
 pointer/length, type tag, value pointer/length, and a reserved `u32` which
 must be zero. Parameter type tags are defined by each Manifest schema; v1
 uses `1=f64` (8-byte LE IEEE bits), `2=i64` (8-byte LE), `3=bool` (one byte,
-only 0 or 1), and `4=string` (UTF-8 bytes). A Host that supplies parameters
-validates the table, string contents, and type/length agreement. The MP13a CLI
-currently has no parameter authoring surface.
+only 0 or 1), and `4=string` (UTF-8 bytes). The table and all referenced IDs
+and values remain allocated by the Host for the duration of the Create or
+Process call. The Host frees the table after the Guest export returns. Numeric
+values are naturally aligned to 8 bytes; IDs and strings are byte-aligned.
+IDs are unique in a table. A zero count requires a zero table pointer. Every
+span is checked against Guest linear memory and all table arithmetic is
+overflow-checked. Strings are UTF-8 and limited to 4096 bytes; a table has at
+most 64 entries. `f64` values must be finite and bool bytes must be 0 or 1.
+
+Manifest v1 Parameter entries can optionally declare `minimum`, `maximum`,
+`max_length`, and `default`. Numeric bounds are inclusive. Defaults are
+validated against the declared type and bounds. A required value without a
+default must be supplied by the Project; a non-required parameter without a
+value or default is omitted from the table. Existing Manifests using only
+`id`, `value_type`, and `required` remain valid. The Host checks Project
+literal values against the Manifest before audio execution.
+
+The Host resolves one static Parameter set per Voice Graph node. It sends the
+same resolved set during Create and every Process call. Parameter automation
+is not part of ABI v1. A Guest must not use block boundaries as automation
+events; results must be equivalent for any contiguous partition of the same
+voice-relative frame range. No Parameter table is retained after an export
+returns.
 
 `functone_process(ptr:u32, len:u32) -> status:u32` receives 100 bytes:
 header (12), handle (4), Voice Context (48), block start relative to voice
@@ -114,14 +134,18 @@ The process remains usable for subsequent independent Host invocations.
 Output is written only after validation and rendering complete, through the
 existing no-overwrite atomic output path. PCM24 uses the existing WAV encoder.
 
-The MP13b Native CLI can use a Source plugin in a Sequence Renderer Voice
+The MP13b/MP13c Native CLI can use a Source plugin in a Sequence Renderer Voice
 Graph when the caller explicitly supplies and authorizes the matching bundle.
-The Project records Plugin ID, package Version, and module SHA-256, but never a
-path or command. Plugin Instances are created per Note and processed in
+The Project records Plugin ID, package Version, module SHA-256, Node seed, and
+static Parameter literals, but never a path or command. Bundle identity is
+separate from Node configuration; one bundle may be used with different Seeds
+and static Parameter values in different Voice Graphs. Plugin Instances are created per Note and processed in
 continuous blocks of at most 4096 frames. Project integration remains opt-in
 through the Native `plugin-wasmtime` feature. Plugins are treated as Impure
 and excluded from the Persistent Sequence Renderer Cache. Plugin Effects,
-plugin parameters, random access, MIDI event streams, external assets, and
-realtime scheduling remain unsupported. SDK ergonomics, GUI/browser hosts,
-and full AudioGraph integration remain deferred. The bundled Sine example is
-a small ABI fixture, not a production instrument.
+Parameter automation, random access, MIDI event streams, external assets, and
+realtime scheduling remain unsupported. The portable `functone-plugin-sdk`
+crate supplies safe byte decoders, Q4.28 conversion, and a Source lifecycle
+trait; it does not own the Guest allocator or provide an export macro. The
+bundled parameterized harmonic Sine example is a small ABI fixture, not a
+production instrument.

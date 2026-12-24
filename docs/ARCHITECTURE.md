@@ -9,6 +9,13 @@ nor AudioGraph references the host. The CLI exposes `plugin inspect` and
 `plugin test` only when built with `plugin-wasmtime`; this boundary does not
 add Project JSON or Sequence Renderer plugin execution.
 
+MP13b/c add a bounded adapter in the CLI only: explicit Bundle authorization,
+Sequence Voice `plugin_source`, and Manifest-validated static Parameters. The
+portable SDK depends only on the ABI crate and portable Rust facilities; the
+Native Plugin Host owns Bundle I/O and Wasmtime. Neither is referenced by
+Core, DSP, Project, or AudioGraph. Plugin outputs stay Impure and do not use
+the Persistent Sequence Renderer Cache.
+
 ## Project data and serialization policy (M5.1)
 
 The project layer is a portable typed Project Data Model. Its sole

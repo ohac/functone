@@ -9,6 +9,9 @@ use std::{
 
 const PROJECT: &str = include_str!("../../../examples/early_cli/plugin_source_project.json");
 #[cfg(feature = "plugin-wasmtime")]
+const PARAMETER_PROJECT: &str =
+    include_str!("../../../examples/early_cli/parameterized_plugin_source_project.json");
+#[cfg(feature = "plugin-wasmtime")]
 const PLUGIN_ID: &str = "org.functone.test-sine";
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 
@@ -24,6 +27,11 @@ fn root() -> PathBuf {
 
 fn bundle() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../plugins/test-sine/bundle")
+}
+
+#[cfg(feature = "plugin-wasmtime")]
+fn parameter_bundle() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../plugins/parameter-sine/bundle")
 }
 
 fn run(args: &[String]) -> std::process::Output {
@@ -220,6 +228,226 @@ fn sequence_plugin_source_requires_authorization_and_supports_render_ranges_node
     ]);
     assert!(!bad_version.status.success());
     assert!(String::from_utf8_lossy(&bad_version.stderr).contains("identity mismatch"));
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[cfg(feature = "plugin-wasmtime")]
+#[test]
+fn parameterized_plugin_parameters_discovery_render_node_stem_and_exact_range() {
+    use functone_core::decode_wav;
+
+    const PARAMETER_ID: &str = "org.functone.parameter-sine";
+    let root = root();
+    let project = root.join("project.json");
+    fs::write(&project, PARAMETER_PROJECT).unwrap();
+    let bundle_arg = format!("{PARAMETER_ID}={}", parameter_bundle().display());
+
+    let inspect = run(&[
+        "plugin".into(),
+        "inspect".into(),
+        parameter_bundle().display().to_string(),
+        "--json".into(),
+    ]);
+    assert!(
+        inspect.status.success(),
+        "{}",
+        String::from_utf8_lossy(&inspect.stderr)
+    );
+    let inspected: serde_json::Value = serde_json::from_slice(&inspect.stdout).unwrap();
+    assert_eq!(inspected["host"]["static_parameters"], true);
+    assert_eq!(inspected["host"]["parameter_automation"], false);
+    assert_eq!(inspected["parameters"][0]["id"], "partial_count");
+    assert_eq!(inspected["parameters"][1]["default"], 0.5);
+    let discovered_types: Vec<_> = inspected["parameters"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|parameter| parameter["type"].as_str())
+        .collect();
+    assert_eq!(discovered_types, ["i64", "f64", "bool", "string"]);
+
+    let validate = run(&[
+        "project".into(),
+        "validate".into(),
+        project.display().to_string(),
+        "--plugin-bundle".into(),
+        bundle_arg.clone(),
+        "--json".into(),
+    ]);
+    assert!(
+        validate.status.success(),
+        "{}",
+        String::from_utf8_lossy(&validate.stderr)
+    );
+    assert!(String::from_utf8_lossy(&validate.stdout).contains("\"audio_rendered\":false"));
+
+    let mut multi: serde_json::Value = serde_json::from_str(PARAMETER_PROJECT).unwrap();
+    let mut alternate_voice_graph = multi["graphs"]["plugin_voice"].clone();
+    alternate_voice_graph["nodes"]["plugin"]["parameters"]["seed"]["value"] =
+        serde_json::json!("27");
+    alternate_voice_graph["nodes"]["plugin"]["parameters"]["partial_count"]["value"] =
+        serde_json::json!(1);
+    alternate_voice_graph["nodes"]["plugin"]["parameters"]["brightness"]["value"] =
+        serde_json::json!(0.25);
+    multi["graphs"]["plugin_voice_alt"] = alternate_voice_graph;
+    let mut alternate_renderer = multi["graphs"]["main"]["nodes"]["voice"].clone();
+    alternate_renderer["voice"]["graph"] = serde_json::json!("plugin_voice_alt");
+    multi["graphs"]["main"]["nodes"]["voice_alt"] = alternate_renderer;
+    multi["graphs"]["main"]["nodes"]["mix"] = serde_json::json!({
+        "kind": "primitive",
+        "op": "mix_matrix",
+        "parameters": {"matrix": {"kind": "literal", "value": [[0.5, 0.5]]}},
+        "inputs": {"audio": [
+            {"kind": "node_output", "node": "voice", "port": "audio"},
+            {"kind": "node_output", "node": "voice_alt", "port": "audio"}
+        ]}
+    });
+    multi["graphs"]["main"]["outputs"]["audio"]["source"]["node"] = serde_json::json!("mix");
+    let multi_project = root.join("multi-voice-graphs.json");
+    fs::write(&multi_project, serde_json::to_vec_pretty(&multi).unwrap()).unwrap();
+    let multi_validation = run(&[
+        "project".into(),
+        "validate".into(),
+        multi_project.display().to_string(),
+        "--plugin-bundle".into(),
+        bundle_arg.clone(),
+        "--json".into(),
+    ]);
+    assert!(
+        multi_validation.status.success(),
+        "{}",
+        String::from_utf8_lossy(&multi_validation.stderr)
+    );
+
+    let render = |project: &Path, output: &Path| {
+        run(&[
+            "project".into(),
+            "render".into(),
+            project.display().to_string(),
+            "--plugin-bundle".into(),
+            bundle_arg.clone(),
+            "-o".into(),
+            output.display().to_string(),
+        ])
+    };
+    let first = root.join("first.wav");
+    let repeat = root.join("repeat.wav");
+    let output = render(&project, &first);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let output = render(&project, &repeat);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let first_bytes = fs::read(&first).unwrap();
+    assert_eq!(first_bytes, fs::read(&repeat).unwrap());
+
+    let changed_project = root.join("changed.json");
+    fs::write(
+        &changed_project,
+        PARAMETER_PROJECT.replace("\"value\": 0.7", "\"value\": 0.0"),
+    )
+    .unwrap();
+    let changed = root.join("changed.wav");
+    let output = render(&changed_project, &changed);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let changed_bytes = fs::read(&changed).unwrap();
+    assert_ne!(first_bytes, changed_bytes);
+
+    let full = decode_wav(&first_bytes).unwrap().0;
+    let range = root.join("range.wav");
+    let ranged = run(&[
+        "project".into(),
+        "render".into(),
+        project.display().to_string(),
+        "--plugin-bundle".into(),
+        bundle_arg.clone(),
+        "--range".into(),
+        "12000f:40000f".into(),
+        "-o".into(),
+        range.display().to_string(),
+    ]);
+    assert!(
+        ranged.status.success(),
+        "{}",
+        String::from_utf8_lossy(&ranged.stderr)
+    );
+    let range_audio = decode_wav(&fs::read(range).unwrap()).unwrap().0;
+    for channel in 0..full.channel_count() {
+        assert_eq!(
+            range_audio.channel(channel).unwrap(),
+            &full.channel(channel).unwrap()[12_000..40_000]
+        );
+    }
+
+    let node = root.join("node.wav");
+    let node_output = run(&[
+        "project".into(),
+        "render".into(),
+        project.display().to_string(),
+        "--plugin-bundle".into(),
+        bundle_arg.clone(),
+        "--node".into(),
+        "voice".into(),
+        "--port".into(),
+        "audio".into(),
+        "-o".into(),
+        node.display().to_string(),
+    ]);
+    assert!(
+        node_output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&node_output.stderr)
+    );
+    assert_eq!(first_bytes, fs::read(node).unwrap());
+
+    let request = root.join("stems.json");
+    let stem_dir = root.join("stems");
+    fs::write(&request, r#"{"stem_request_version":1,"graph_id":"main","stems":[{"id":"voice","node_id":"voice","port_id":"audio"}]}"#).unwrap();
+    let stems = run(&[
+        "stems".into(),
+        "render".into(),
+        project.display().to_string(),
+        "--request".into(),
+        request.display().to_string(),
+        "--output-dir".into(),
+        stem_dir.display().to_string(),
+        "--plugin-bundle".into(),
+        bundle_arg,
+    ]);
+    assert!(
+        stems.status.success(),
+        "{}",
+        String::from_utf8_lossy(&stems.stderr)
+    );
+    assert_eq!(first_bytes, fs::read(stem_dir.join("voice.wav")).unwrap());
+
+    let invalid = root.join("invalid.json");
+    fs::write(
+        &invalid,
+        PARAMETER_PROJECT.replace("\"value\": 2", "\"value\": 4"),
+    )
+    .unwrap();
+    let invalid_output = run(&[
+        "project".into(),
+        "validate".into(),
+        invalid.display().to_string(),
+        "--plugin-bundle".into(),
+        format!("{PARAMETER_ID}={}", parameter_bundle().display()),
+    ]);
+    assert!(!invalid_output.status.success());
+    assert!(
+        String::from_utf8_lossy(&invalid_output.stderr).contains("Parameter validation failed")
+    );
     fs::remove_dir_all(root).unwrap();
 }
 

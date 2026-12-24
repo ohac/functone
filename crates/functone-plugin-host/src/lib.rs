@@ -2,8 +2,10 @@
 
 //! Native validation and execution adapter for explicitly selected plugin bundles.
 
-use functone_plugin_api::{ABI_VERSION_V1, MAX_CHANNELS};
-use serde::Deserialize;
+#[cfg(feature = "wasmtime")]
+use functone_plugin_api::ParameterValueTypeV1;
+use functone_plugin_api::{ABI_VERSION_V1, MAX_CHANNELS, parameter_value_type_tag};
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
     io::Read,
@@ -13,11 +15,13 @@ use std::{
 pub const MAX_MANIFEST_BYTES: usize = 64 * 1024;
 pub const MAX_MODULE_BYTES: usize = 32 * 1024 * 1024;
 pub const DEFAULT_FUEL_PER_CALL: u64 = 10_000_000;
+pub const MAX_PLUGIN_PARAMETERS: usize = 64;
+pub const MAX_PLUGIN_PARAMETER_STRING_BYTES: usize = 4096;
 #[cfg(feature = "wasmtime")]
 use functone_plugin_api::{MAX_PLUGIN_MEMORY_BYTES, ProcessRequestV1};
 pub use functone_plugin_api::{MAX_PROCESS_BLOCK_FRAMES, VoiceContextV1};
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct ManifestV1 {
     pub manifest_version: u32,
@@ -33,34 +37,52 @@ pub struct ManifestV1 {
     pub capabilities: Vec<String>,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, Eq, PartialEq)]
 #[serde(rename_all = "snake_case")]
 pub enum PluginKind {
     Source,
     Effect,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct AudioPorts {
     pub inputs: Vec<AudioPort>,
     pub outputs: Vec<AudioPort>,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct AudioPort {
     pub id: String,
     pub channels: Vec<u32>,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct ParameterSchema {
     pub id: String,
     pub value_type: String,
     pub required: bool,
+    #[serde(default)]
+    pub minimum: Option<serde_json::Number>,
+    #[serde(default)]
+    pub maximum: Option<serde_json::Number>,
+    #[serde(default)]
+    pub max_length: Option<usize>,
+    #[serde(default)]
+    pub default: Option<serde_json::Value>,
 }
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum PluginParameterValue {
+    F64(f64),
+    I64(i64),
+    Bool(bool),
+    String(String),
+}
+
+pub type PluginParameterSet = std::collections::BTreeMap<String, PluginParameterValue>;
 
 #[derive(Clone, Debug)]
 pub struct ValidatedBundle {
@@ -174,6 +196,11 @@ pub fn validate_bundle(path: impl AsRef<Path>) -> Result<ValidatedBundle, Plugin
         manifest.parameters.iter().map(|p| p.id.as_str()),
         "parameter",
     )?;
+    if manifest.parameters.len() > MAX_PLUGIN_PARAMETERS {
+        return Err(PluginError::Resource(
+            "Manifest declares more than 64 Parameters".into(),
+        ));
+    }
     for p in manifest
         .audio
         .inputs
@@ -188,7 +215,10 @@ pub fn validate_bundle(path: impl AsRef<Path>) -> Result<ValidatedBundle, Plugin
         }
     }
     for p in &manifest.parameters {
-        if !valid_id(&p.id) || !matches!(p.value_type.as_str(), "f64" | "i64" | "bool" | "string") {
+        if !valid_id(&p.id)
+            || parameter_value_type_tag(&p.value_type).is_none()
+            || validate_parameter_schema(p).is_err()
+        {
             return Err(PluginError::Manifest("invalid parameter schema".into()));
         }
     }
@@ -241,6 +271,241 @@ pub fn validate_bundle(path: impl AsRef<Path>) -> Result<ValidatedBundle, Plugin
     })
 }
 
+fn validate_parameter_schema(schema: &ParameterSchema) -> Result<(), String> {
+    if schema
+        .max_length
+        .is_some_and(|length| length > MAX_PLUGIN_PARAMETER_STRING_BYTES)
+    {
+        return Err("string max_length exceeds 4096 bytes".into());
+    }
+    match schema.value_type.as_str() {
+        "f64" => {
+            if schema.max_length.is_some() {
+                return Err("numeric parameter cannot declare max_length".into());
+            }
+            let minimum = schema
+                .minimum
+                .as_ref()
+                .map(|number| {
+                    number
+                        .as_f64()
+                        .filter(|value| value.is_finite())
+                        .ok_or_else(|| "minimum must be finite f64".to_owned())
+                })
+                .transpose()?;
+            let maximum = schema
+                .maximum
+                .as_ref()
+                .map(|number| {
+                    number
+                        .as_f64()
+                        .filter(|value| value.is_finite())
+                        .ok_or_else(|| "maximum must be finite f64".to_owned())
+                })
+                .transpose()?;
+            if minimum
+                .zip(maximum)
+                .is_some_and(|(minimum, maximum)| minimum > maximum)
+            {
+                return Err("minimum must not exceed maximum".into());
+            }
+            if schema.default.is_some() {
+                let value = json_parameter_value(schema, schema.default.as_ref().unwrap())?;
+                validate_parameter_value(schema, &value)?;
+            }
+        }
+        "i64" => {
+            if schema.max_length.is_some() {
+                return Err("numeric parameter cannot declare max_length".into());
+            }
+            if schema
+                .minimum
+                .as_ref()
+                .is_some_and(|value| value.as_i64().is_none())
+                || schema
+                    .maximum
+                    .as_ref()
+                    .is_some_and(|value| value.as_i64().is_none())
+            {
+                return Err("integer minimum and maximum must be i64".into());
+            }
+            if schema
+                .minimum
+                .as_ref()
+                .and_then(serde_json::Number::as_i64)
+                .zip(schema.maximum.as_ref().and_then(serde_json::Number::as_i64))
+                .is_some_and(|(minimum, maximum)| minimum > maximum)
+            {
+                return Err("minimum must not exceed maximum".into());
+            }
+            if schema.default.is_some() {
+                let value = json_parameter_value(schema, schema.default.as_ref().unwrap())?;
+                validate_parameter_value(schema, &value)?;
+            }
+        }
+        "bool" => {
+            if schema.minimum.is_some() || schema.maximum.is_some() || schema.max_length.is_some() {
+                return Err("bool parameter cannot declare numeric or string constraints".into());
+            }
+            if schema
+                .default
+                .as_ref()
+                .is_some_and(|value| !value.is_boolean())
+            {
+                return Err("bool default must be a boolean".into());
+            }
+        }
+        "string" => {
+            if schema.minimum.is_some() || schema.maximum.is_some() {
+                return Err("string parameter cannot declare numeric constraints".into());
+            }
+            if schema
+                .default
+                .as_ref()
+                .is_some_and(|value| !value.is_string())
+            {
+                return Err("string default must be a string".into());
+            }
+            if let Some(value) = schema.default.as_ref().and_then(serde_json::Value::as_str) {
+                validate_parameter_value(schema, &PluginParameterValue::String(value.to_owned()))?;
+            }
+        }
+        _ => return Err("unsupported parameter type".into()),
+    }
+    Ok(())
+}
+
+fn json_parameter_value(
+    schema: &ParameterSchema,
+    value: &serde_json::Value,
+) -> Result<PluginParameterValue, String> {
+    match schema.value_type.as_str() {
+        "f64" => value
+            .as_f64()
+            .filter(|number| number.is_finite())
+            .map(PluginParameterValue::F64)
+            .ok_or_else(|| format!("parameter `{}` default must be finite f64", schema.id)),
+        "i64" => value
+            .as_i64()
+            .map(PluginParameterValue::I64)
+            .ok_or_else(|| format!("parameter `{}` default must be i64", schema.id)),
+        "bool" => value
+            .as_bool()
+            .map(PluginParameterValue::Bool)
+            .ok_or_else(|| format!("parameter `{}` default must be bool", schema.id)),
+        "string" => value
+            .as_str()
+            .map(|text| PluginParameterValue::String(text.to_owned()))
+            .ok_or_else(|| format!("parameter `{}` default must be string", schema.id)),
+        _ => Err(format!("parameter `{}` has unsupported type", schema.id)),
+    }
+}
+
+fn validate_parameter_value(
+    schema: &ParameterSchema,
+    value: &PluginParameterValue,
+) -> Result<(), String> {
+    match (schema.value_type.as_str(), value) {
+        ("f64", PluginParameterValue::F64(value)) if value.is_finite() => {
+            if schema
+                .minimum
+                .as_ref()
+                .and_then(serde_json::Number::as_f64)
+                .is_some_and(|min| *value < min)
+                || schema
+                    .maximum
+                    .as_ref()
+                    .and_then(serde_json::Number::as_f64)
+                    .is_some_and(|max| *value > max)
+            {
+                return Err(format!(
+                    "parameter `{}` is outside its finite f64 range",
+                    schema.id
+                ));
+            }
+        }
+        ("i64", PluginParameterValue::I64(value)) => {
+            if schema
+                .minimum
+                .as_ref()
+                .and_then(serde_json::Number::as_i64)
+                .is_some_and(|min| *value < min)
+                || schema
+                    .maximum
+                    .as_ref()
+                    .and_then(serde_json::Number::as_i64)
+                    .is_some_and(|max| *value > max)
+            {
+                return Err(format!(
+                    "parameter `{}` is outside its i64 range",
+                    schema.id
+                ));
+            }
+        }
+        ("bool", PluginParameterValue::Bool(_)) => {}
+        ("string", PluginParameterValue::String(value)) => {
+            let maximum = schema
+                .max_length
+                .unwrap_or(MAX_PLUGIN_PARAMETER_STRING_BYTES);
+            if value.len() > maximum {
+                return Err(format!(
+                    "parameter `{}` exceeds its {maximum}-byte string limit",
+                    schema.id
+                ));
+            }
+        }
+        _ => {
+            return Err(format!(
+                "parameter `{}` has the wrong type or a non-finite value",
+                schema.id
+            ));
+        }
+    }
+    Ok(())
+}
+
+pub fn resolve_parameters(
+    manifest: &ManifestV1,
+    supplied: &PluginParameterSet,
+) -> Result<Vec<(String, PluginParameterValue)>, PluginError> {
+    if manifest.parameters.len() > MAX_PLUGIN_PARAMETERS {
+        return Err(PluginError::Resource(
+            "Manifest declares more than 64 parameters".into(),
+        ));
+    }
+    for id in supplied.keys() {
+        if !manifest.parameters.iter().any(|schema| schema.id == *id) {
+            return Err(PluginError::Manifest(format!(
+                "unknown Plugin Parameter `{id}`"
+            )));
+        }
+    }
+    let mut values = Vec::new();
+    values
+        .try_reserve_exact(manifest.parameters.len())
+        .map_err(|_| PluginError::Resource("cannot allocate Plugin Parameter values".into()))?;
+    for schema in &manifest.parameters {
+        let value = match supplied.get(&schema.id) {
+            Some(value) => value.clone(),
+            None => match &schema.default {
+                Some(default) => {
+                    json_parameter_value(schema, default).map_err(PluginError::Manifest)?
+                }
+                None if schema.required => {
+                    return Err(PluginError::Manifest(format!(
+                        "required Plugin Parameter `{}` is missing",
+                        schema.id
+                    )));
+                }
+                None => continue,
+            },
+        };
+        validate_parameter_value(schema, &value).map_err(PluginError::Manifest)?;
+        values.push((schema.id.clone(), value));
+    }
+    Ok(values)
+}
+
 fn read_bounded(path: &Path, limit: usize) -> Result<Vec<u8>, PluginError> {
     let file = std::fs::File::open(path)?;
     let mut bytes = Vec::new();
@@ -271,7 +536,7 @@ mod runtime {
     use super::*;
     use functone_plugin_api::{
         CreateRequestV1, DESTROY_REQUEST_V1_BYTES, DestroyRequestV1, PROCESS_REQUEST_V1_BYTES,
-        checked_memory_range,
+        ParameterEntryV1, checked_memory_range,
     };
     use std::sync::atomic::{AtomicBool, Ordering};
     use wasmtime::{
@@ -311,6 +576,7 @@ mod runtime {
         dealloc: wasmtime::TypedFunc<(i32, i32, i32), i32>,
         handle: u32,
         context: VoiceContextV1,
+        parameters: Vec<(String, PluginParameterValue)>,
         fuel_per_call: u64,
         poisoned: bool,
     }
@@ -327,6 +593,15 @@ mod runtime {
             context: VoiceContextV1,
             fuel_per_call: u64,
         ) -> Result<Self, PluginError> {
+            Self::new_with_parameters(bundle, context, fuel_per_call, &[])
+        }
+
+        pub fn new_with_parameters(
+            bundle: &ValidatedBundle,
+            context: VoiceContextV1,
+            fuel_per_call: u64,
+            parameters: &[(String, PluginParameterValue)],
+        ) -> Result<Self, PluginError> {
             let permit = InstancePermit::acquire()?;
             if bundle.manifest.kind != PluginKind::Source {
                 return Err(PluginError::Manifest(
@@ -342,6 +617,15 @@ mod runtime {
             if fuel_per_call == 0 {
                 return Err(PluginError::Resource("fuel must be positive".into()));
             }
+            let mut supplied = PluginParameterSet::new();
+            for (id, value) in parameters {
+                if supplied.insert(id.clone(), value.clone()).is_some() {
+                    return Err(PluginError::Manifest(format!(
+                        "duplicate Plugin Parameter `{id}`"
+                    )));
+                }
+            }
+            let parameters = resolve_parameters(&bundle.manifest, &supplied)?;
             if context.sample_rate == 0
                 || context.channel_count != 1
                 || !context.frequency_hz.is_finite()
@@ -409,10 +693,12 @@ mod runtime {
             let destroy = instance
                 .get_typed_func::<(i32, i32), i32>(&mut store, "functone_destroy")
                 .map_err(|e| PluginError::Module(e.to_string()))?;
+            let parameter_allocation =
+                allocate_parameter_table(&mut store, &memory, &alloc, &parameters, fuel_per_call)?;
             let req = CreateRequestV1 {
                 context,
-                parameter_ptr: 0,
-                parameter_count: 0,
+                parameter_ptr: parameter_allocation.as_ref().map_or(0, |value| value.ptr),
+                parameter_count: parameter_allocation.as_ref().map_or(0, |value| value.count),
             }
             .encode();
             let ptr = call_alloc(&mut store, &memory, &alloc, req.len(), 8, fuel_per_call)?;
@@ -422,10 +708,15 @@ mod runtime {
             store
                 .set_fuel(fuel_per_call)
                 .map_err(|e| PluginError::Runtime(e.to_string()))?;
-            let handle = create
+            let handle_result = create
                 .call(&mut store, (ptr as i32, req.len() as i32))
-                .map_err(|e| PluginError::Runtime(e.to_string()))? as u32;
-            free(&mut store, &dealloc, ptr, req.len(), 8, fuel_per_call)?;
+                .map_err(|e| PluginError::Runtime(e.to_string()));
+            let free_request = free(&mut store, &dealloc, ptr, req.len(), 8, fuel_per_call);
+            let free_parameters =
+                free_parameter_table(&mut store, &dealloc, parameter_allocation, fuel_per_call);
+            let handle = handle_result? as u32;
+            free_request?;
+            free_parameters?;
             if handle == 0 {
                 return Err(PluginError::Runtime(
                     "functone_create returned invalid handle".into(),
@@ -441,6 +732,7 @@ mod runtime {
                 dealloc,
                 handle,
                 context,
+                parameters,
                 fuel_per_call,
                 poisoned: false,
             })
@@ -465,6 +757,21 @@ mod runtime {
                 .ok()
                 .and_then(|n| n.checked_mul(4))
                 .ok_or_else(|| PluginError::Resource("output length overflow".into()))?;
+            let parameter_allocation = match allocate_parameter_table(
+                &mut self.store,
+                &self.memory,
+                &self.alloc,
+                &self.parameters,
+                self.fuel_per_call,
+            ) {
+                Ok(value) => value,
+                Err(error) => {
+                    if matches!(&error, PluginError::Runtime(_)) {
+                        self.poisoned = true;
+                    }
+                    return Err(error);
+                }
+            };
             let req_ptr = match call_alloc(
                 &mut self.store,
                 &self.memory,
@@ -475,6 +782,12 @@ mod runtime {
             ) {
                 Ok(ptr) => ptr,
                 Err(error) => {
+                    let _ = free_parameter_table(
+                        &mut self.store,
+                        &self.dealloc,
+                        parameter_allocation,
+                        self.fuel_per_call,
+                    );
                     if matches!(&error, PluginError::Runtime(_)) {
                         self.poisoned = true;
                     }
@@ -499,6 +812,12 @@ mod runtime {
                         8,
                         self.fuel_per_call,
                     );
+                    let _ = free_parameter_table(
+                        &mut self.store,
+                        &self.dealloc,
+                        parameter_allocation,
+                        self.fuel_per_call,
+                    );
                     if matches!(&e, PluginError::Runtime(_)) {
                         self.poisoned = true;
                     }
@@ -514,8 +833,8 @@ mod runtime {
                 input_len_bytes: 0,
                 output_ptr: ptr as u32,
                 output_len_bytes: len as u32,
-                parameter_ptr: 0,
-                parameter_count: 0,
+                parameter_ptr: parameter_allocation.as_ref().map_or(0, |value| value.ptr),
+                parameter_count: parameter_allocation.as_ref().map_or(0, |value| value.count),
             }
             .encode();
             let result = (|| {
@@ -567,9 +886,19 @@ mod runtime {
                 8,
                 self.fuel_per_call,
             );
-            if free_req.is_err() || free_out.is_err() {
+            let free_parameters = free_parameter_table(
+                &mut self.store,
+                &self.dealloc,
+                parameter_allocation,
+                self.fuel_per_call,
+            );
+            if free_out.is_err() || free_req.is_err() || free_parameters.is_err() {
                 self.poisoned = true;
-                return Err(free_req.err().or_else(|| free_out.err()).unwrap());
+                return Err(free_out
+                    .err()
+                    .or_else(|| free_req.err())
+                    .or_else(|| free_parameters.err())
+                    .unwrap());
             }
             result
         }
@@ -658,6 +987,181 @@ mod runtime {
         })?;
         Ok(ptr as usize)
     }
+
+    struct ParameterAllocation {
+        ptr: u32,
+        len: usize,
+        count: u32,
+    }
+
+    fn allocate_parameter_table(
+        store: &mut Store<State>,
+        memory: &Memory,
+        alloc: &wasmtime::TypedFunc<(i32, i32), i32>,
+        parameters: &[(String, PluginParameterValue)],
+        fuel: u64,
+    ) -> Result<Option<ParameterAllocation>, PluginError> {
+        if parameters.is_empty() {
+            return Ok(None);
+        }
+        if parameters.len() > MAX_PLUGIN_PARAMETERS {
+            return Err(PluginError::Resource(
+                "Plugin Parameter Table exceeds 64 entries".into(),
+            ));
+        }
+        let count = u32::try_from(parameters.len())
+            .map_err(|_| PluginError::Resource("Plugin Parameter count exceeds u32".into()))?;
+        let table_len = parameters
+            .len()
+            .checked_mul(functone_plugin_api::PARAMETER_ENTRY_V1_BYTES)
+            .ok_or_else(|| {
+                PluginError::Resource("Plugin Parameter Table length overflow".into())
+            })?;
+        let mut bytes = Vec::new();
+        bytes
+            .try_reserve_exact(table_len.saturating_add(parameters.len() * 80))
+            .map_err(|error| {
+                PluginError::Resource(format!("cannot allocate Plugin Parameter Table: {error}"))
+            })?;
+        bytes.resize(table_len, 0);
+        let mut entries = Vec::new();
+        entries
+            .try_reserve_exact(parameters.len())
+            .map_err(|error| {
+                PluginError::Resource(format!(
+                    "cannot allocate Plugin Parameter descriptors: {error}"
+                ))
+            })?;
+        for (id, value) in parameters {
+            if id.is_empty() || id.len() > 64 || id.len() > u32::MAX as usize {
+                return Err(PluginError::Manifest(
+                    "Plugin Parameter ID is outside the ABI limit".into(),
+                ));
+            }
+            let id_offset = append_aligned(&mut bytes, id.as_bytes(), 1)?;
+            let (tag, encoded, alignment) = match value {
+                PluginParameterValue::F64(value) if value.is_finite() => (
+                    ParameterValueTypeV1::F64 as u32,
+                    value.to_le_bytes().to_vec(),
+                    8,
+                ),
+                PluginParameterValue::I64(value) => (
+                    ParameterValueTypeV1::I64 as u32,
+                    value.to_le_bytes().to_vec(),
+                    8,
+                ),
+                PluginParameterValue::Bool(value) => {
+                    (ParameterValueTypeV1::Bool as u32, vec![u8::from(*value)], 1)
+                }
+                PluginParameterValue::String(value)
+                    if value.len() <= MAX_PLUGIN_PARAMETER_STRING_BYTES =>
+                {
+                    (
+                        ParameterValueTypeV1::Utf8 as u32,
+                        value.as_bytes().to_vec(),
+                        1,
+                    )
+                }
+                _ => {
+                    return Err(PluginError::Manifest(format!(
+                        "Plugin Parameter `{id}` has an invalid or oversized value"
+                    )));
+                }
+            };
+            let value_offset = append_aligned(&mut bytes, &encoded, alignment)?;
+            entries.push((id_offset, id.len(), tag, value_offset, encoded.len()));
+        }
+        let padded_len = bytes
+            .len()
+            .checked_add(7)
+            .map(|length| length & !7)
+            .ok_or_else(|| PluginError::Resource("Parameter Table padding overflow".into()))?;
+        bytes.resize(padded_len, 0);
+        let ptr = call_alloc(store, memory, alloc, bytes.len(), 8, fuel)?;
+        for (index, (id_offset, id_len, tag, value_offset, value_len)) in
+            entries.into_iter().enumerate()
+        {
+            let entry = ParameterEntryV1 {
+                id_ptr: checked_guest_offset(ptr, id_offset)?,
+                id_len: u32::try_from(id_len)
+                    .map_err(|_| PluginError::Resource("Parameter ID length exceeds u32".into()))?,
+                value_type: tag,
+                value_ptr: checked_guest_offset(ptr, value_offset)?,
+                value_len: u32::try_from(value_len).map_err(|_| {
+                    PluginError::Resource("Parameter value length exceeds u32".into())
+                })?,
+                reserved: 0,
+            }
+            .encode();
+            let start = index * functone_plugin_api::PARAMETER_ENTRY_V1_BYTES;
+            bytes[start..start + entry.len()].copy_from_slice(&entry);
+        }
+        memory.write(store, ptr as usize, &bytes).map_err(|error| {
+            PluginError::Runtime(format!("cannot write Plugin Parameter Table: {error}"))
+        })?;
+        Ok(Some(ParameterAllocation {
+            ptr: u32::try_from(ptr)
+                .map_err(|_| PluginError::Runtime("Parameter Table pointer exceeds u32".into()))?,
+            len: bytes.len(),
+            count,
+        }))
+    }
+
+    fn append_aligned(
+        bytes: &mut Vec<u8>,
+        value: &[u8],
+        alignment: usize,
+    ) -> Result<usize, PluginError> {
+        let aligned = bytes
+            .len()
+            .checked_add(alignment - 1)
+            .map(|length| length & !(alignment - 1))
+            .ok_or_else(|| {
+                PluginError::Resource("Plugin Parameter Table alignment overflow".into())
+            })?;
+        let end = aligned
+            .checked_add(value.len())
+            .ok_or_else(|| PluginError::Resource("Plugin Parameter Table size overflow".into()))?;
+        bytes
+            .try_reserve(end.saturating_sub(bytes.len()))
+            .map_err(|error| {
+                PluginError::Resource(format!("cannot grow Plugin Parameter Table: {error}"))
+            })?;
+        bytes.resize(aligned, 0);
+        let start = bytes.len();
+        bytes.extend_from_slice(value);
+        Ok(start)
+    }
+
+    fn checked_guest_offset(base: usize, offset: usize) -> Result<u32, PluginError> {
+        let base = u32::try_from(base).map_err(|_| {
+            PluginError::Resource("Plugin Parameter Table pointer exceeds u32".into())
+        })?;
+        let offset = u32::try_from(offset).map_err(|_| {
+            PluginError::Resource("Plugin Parameter Table offset exceeds u32".into())
+        })?;
+        base.checked_add(offset)
+            .ok_or_else(|| PluginError::Resource("Plugin Parameter Table pointer overflow".into()))
+    }
+
+    fn free_parameter_table(
+        store: &mut Store<State>,
+        dealloc: &wasmtime::TypedFunc<(i32, i32, i32), i32>,
+        allocation: Option<ParameterAllocation>,
+        fuel: u64,
+    ) -> Result<(), PluginError> {
+        if let Some(allocation) = allocation {
+            free(
+                store,
+                dealloc,
+                allocation.ptr as usize,
+                allocation.len,
+                8,
+                fuel,
+            )?;
+        }
+        Ok(())
+    }
     fn free(
         store: &mut Store<State>,
         dealloc: &wasmtime::TypedFunc<(i32, i32, i32), i32>,
@@ -720,6 +1224,11 @@ mod tests {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/test-sine/bundle");
         validate_bundle(path).expect("checked-in WASM fixture is valid")
     }
+    fn parameter_fixture() -> ValidatedBundle {
+        let path =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/parameter-sine/bundle");
+        validate_bundle(path).expect("checked-in parameterized WASM fixture is valid")
+    }
     fn context() -> VoiceContextV1 {
         VoiceContextV1 {
             sample_rate: 48_000,
@@ -747,6 +1256,59 @@ mod tests {
         many.destroy().unwrap();
         assert_eq!(expected, actual);
         assert!(expected.iter().any(|sample| *sample != 0));
+    }
+
+    #[test]
+    fn parameterized_wasm_source_receives_static_values_and_is_block_invariant() {
+        let _guard = TEST_INSTANCE_LOCK.lock().unwrap();
+        let bundle = parameter_fixture();
+        validate_module_structure(&bundle).unwrap();
+        let mut supplied = PluginParameterSet::new();
+        supplied.insert("partial_count".into(), PluginParameterValue::I64(2));
+        supplied.insert("brightness".into(), PluginParameterValue::F64(0.7));
+        let resolved = resolve_parameters(&bundle.manifest, &supplied).unwrap();
+        let mut one = PluginInstance::new_with_parameters(
+            &bundle,
+            context(),
+            DEFAULT_FUEL_PER_CALL,
+            &resolved,
+        )
+        .unwrap();
+        let expected = one.process_source_block(0, 4096).unwrap();
+        one.destroy().unwrap();
+
+        let mut many = PluginInstance::new_with_parameters(
+            &bundle,
+            context(),
+            DEFAULT_FUEL_PER_CALL,
+            &resolved,
+        )
+        .unwrap();
+        let mut actual = many.process_source_block(0, 1024).unwrap();
+        actual.extend(many.process_source_block(1024, 3072).unwrap());
+        many.destroy().unwrap();
+        assert_eq!(expected, actual);
+
+        let mut changed = PluginParameterSet::new();
+        changed.insert("partial_count".into(), PluginParameterValue::I64(1));
+        let changed = resolve_parameters(&bundle.manifest, &changed).unwrap();
+        let mut other = PluginInstance::new_with_parameters(
+            &bundle,
+            context(),
+            DEFAULT_FUEL_PER_CALL,
+            &changed,
+        )
+        .unwrap();
+        let other_audio = other.process_source_block(0, 4096).unwrap();
+        other.destroy().unwrap();
+        assert_ne!(expected, other_audio);
+
+        let mut invalid = PluginParameterSet::new();
+        invalid.insert("partial_count".into(), PluginParameterValue::I64(3));
+        assert!(resolve_parameters(&bundle.manifest, &invalid).is_err());
+        invalid.clear();
+        invalid.insert("missing".into(), PluginParameterValue::Bool(false));
+        assert!(resolve_parameters(&bundle.manifest, &invalid).is_err());
     }
 
     #[test]

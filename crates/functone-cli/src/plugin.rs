@@ -15,7 +15,6 @@ struct PluginSourceIdentity {
     sha256: String,
     sample_rate: u32,
     channel_count: u32,
-    seed: u64,
 }
 
 impl PluginAuthorization {}
@@ -32,6 +31,8 @@ pub(crate) fn authorize_project(
     )
     .map_err(|error| format!("cannot inspect Project for Plugin Sources: {error}"))?;
     let mut identities = Vec::new();
+    #[cfg(feature = "plugin-wasmtime")]
+    let mut parameter_sets = Vec::new();
     if summary.sequence_count > 0 || summary.sequence_renderer_count > 0 {
         let project = functone_project::reader::read_early_sequence_composition_project(
             input,
@@ -48,7 +49,10 @@ pub(crate) fn authorize_project(
             for node in voice_graph.nodes.values() {
                 if let functone_project::model::NodeDefinition::Primitive(node) = node {
                     if node.operation.as_str() == "plugin_source" {
-                        identities.push(read_plugin_source_identity(node)?);
+                        let identity = read_plugin_source_identity(node)?;
+                        #[cfg(feature = "plugin-wasmtime")]
+                        parameter_sets.push((identity.id.clone(), node_parameter_values(node)?));
+                        identities.push(identity);
                     }
                 }
             }
@@ -90,7 +94,6 @@ pub(crate) fn authorize_project(
         if let Some(previous) = required.insert(identity.id.clone(), identity.clone()) {
             if previous.version != identity.version
                 || !previous.sha256.eq_ignore_ascii_case(&identity.sha256)
-                || previous.seed != identity.seed
                 || previous.channel_count != identity.channel_count
             {
                 return Err(format!(
@@ -149,12 +152,6 @@ pub(crate) fn authorize_project(
                     bundle.module_sha256
                 ));
             }
-            if !bundle.manifest.parameters.is_empty() {
-                return Err(format!(
-                    "Plugin `{}` declares Parameters; Project Plugin Parameter authoring is not supported in MP13b",
-                    identity.id
-                ));
-            }
             if bundle.manifest.audio.outputs.len() != 1
                 || !bundle.manifest.audio.outputs[0].channels.contains(&1)
                 || !bundle.manifest.audio.inputs.is_empty()
@@ -165,6 +162,13 @@ pub(crate) fn authorize_project(
                 ));
             }
             bundles.insert(identity.id.clone(), Arc::new(bundle));
+        }
+        for (id, values) in parameter_sets {
+            let bundle = bundles
+                .get(&id)
+                .ok_or_else(|| format!("Plugin `{id}` bundle was not authorized"))?;
+            functone_plugin_host::resolve_parameters(&bundle.manifest, &values)
+                .map_err(|error| format!("Plugin `{id}` Parameter validation failed: {error}"))?;
         }
         Ok(PluginAuthorization { bundles })
     }
@@ -190,7 +194,7 @@ fn read_plugin_source_identity(
             _ => Err(format!("plugin_source requires literal u32 `{key}`")),
         }
     };
-    let seed = match node.parameters.get("seed") {
+    let _seed = match node.parameters.get("seed") {
         Some(StaticBinding::Literal(LiteralValue::Typed(TypedLiteral::U64(value)))) => *value,
         _ => return Err("plugin_source requires literal decimal-string u64 `seed`".into()),
     };
@@ -218,8 +222,51 @@ fn read_plugin_source_identity(
         sha256: string_literal("module_sha256")?,
         sample_rate: u32_literal("sample_rate")?,
         channel_count: u32_literal("channel_count")?,
-        seed,
     })
+}
+
+#[cfg(feature = "plugin-wasmtime")]
+pub(crate) fn node_parameter_values(
+    node: &functone_project::model::PrimitiveNodeDefinition,
+) -> Result<functone_plugin_host::PluginParameterSet, String> {
+    use functone_project::model::{LiteralValue, StaticBinding, TypedLiteral};
+    let mut values = functone_plugin_host::PluginParameterSet::new();
+    for (id, binding) in &node.parameters {
+        if matches!(
+            id.as_str(),
+            "plugin_id"
+                | "plugin_version"
+                | "module_sha256"
+                | "sample_rate"
+                | "channel_count"
+                | "seed"
+                | "frequency_hz"
+                | "velocity"
+                | "frames"
+        ) {
+            continue;
+        }
+        let StaticBinding::Literal(LiteralValue::Typed(value)) = binding else {
+            return Err(format!("Plugin Parameter `{id}` must be a static literal"));
+        };
+        let value = match value {
+            TypedLiteral::F64(value) => {
+                functone_plugin_host::PluginParameterValue::F64(value.get())
+            }
+            TypedLiteral::I64(value) => functone_plugin_host::PluginParameterValue::I64(*value),
+            TypedLiteral::Bool(value) => functone_plugin_host::PluginParameterValue::Bool(*value),
+            TypedLiteral::String(value) => {
+                functone_plugin_host::PluginParameterValue::String(value.clone())
+            }
+            _ => {
+                return Err(format!(
+                    "Plugin Parameter `{id}` has an unsupported literal type"
+                ));
+            }
+        };
+        values.insert(id.as_str().to_owned(), value);
+    }
+    Ok(values)
 }
 
 #[cfg(feature = "plugin-wasmtime")]
@@ -228,6 +275,7 @@ pub(crate) fn render_source(
     plugin_id: &str,
     context: functone_plugin_host::VoiceContextV1,
     frames: u64,
+    parameters: &functone_plugin_host::PluginParameterSet,
 ) -> Result<Vec<i32>, String> {
     use functone_plugin_host::{DEFAULT_FUEL_PER_CALL, PluginInstance};
     let bundle = authorization
@@ -237,8 +285,13 @@ pub(crate) fn render_source(
     if frames == 0 || frames > i64::MAX as u64 {
         return Err("Plugin Source frame count is outside the supported range".into());
     }
-    let mut instance = PluginInstance::new(bundle, context, DEFAULT_FUEL_PER_CALL)
-        .map_err(|error| format!("Plugin `{plugin_id}` create failed: {error}"))?;
+    let supplied: Vec<_> = parameters
+        .iter()
+        .map(|(id, value)| (id.clone(), value.clone()))
+        .collect();
+    let mut instance =
+        PluginInstance::new_with_parameters(bundle, context, DEFAULT_FUEL_PER_CALL, &supplied)
+            .map_err(|error| format!("Plugin `{plugin_id}` create failed: {error}"))?;
     let capacity =
         usize::try_from(frames).map_err(|_| "Plugin Source frame count exceeds usize")?;
     let mut samples = Vec::new();
@@ -308,18 +361,43 @@ fn run_enabled(args: &[String]) -> Result<(), String> {
             }
             let m = &bundle.manifest;
             if json {
-                println!(
-                    "{{\"plugin_id\":\"{}\",\"plugin_version\":\"{}\",\"abi_version\":{},\"kind\":\"{}\",\"module_sha256\":\"{}\",\"wasm_compatible\":true}}",
-                    escape(&m.plugin_id),
-                    escape(&m.plugin_version),
-                    m.abi_version,
-                    if m.kind == PluginKind::Source {
-                        "source"
-                    } else {
-                        "effect"
-                    },
-                    bundle.module_sha256
-                );
+                let parameters = m
+                    .parameters
+                    .iter()
+                    .map(|parameter| {
+                        serde_json::json!({
+                            "id": parameter.id,
+                            "type": parameter.value_type,
+                            "required": parameter.required,
+                            "minimum": parameter.minimum,
+                            "maximum": parameter.maximum,
+                            "max_length": parameter.max_length,
+                            "default": parameter.default,
+                        })
+                    })
+                    .collect::<Vec<_>>();
+                let report = serde_json::json!({
+                    "plugin_id": m.plugin_id,
+                    "plugin_version": m.plugin_version,
+                    "abi_version": m.abi_version,
+                    "kind": if m.kind == PluginKind::Source { "source" } else { "effect" },
+                    "module_sha256": bundle.module_sha256,
+                    "manifest_capabilities": m.capabilities,
+                    "audio": m.audio,
+                    "parameters": parameters,
+                    "wasm_compatible": true,
+                    "host": {
+                        "source_execution": m.kind == PluginKind::Source,
+                        "effect_execution": false,
+                        "static_parameters": true,
+                        "parameter_automation": false,
+                        "external_assets": false,
+                        "imports": false,
+                        "wasi": false,
+                        "reproducibility": "impure"
+                    }
+                });
+                println!("{}", report);
             } else {
                 println!(
                     "{} v{} (ABI {}, {:?})\nWASM module verified: {}",

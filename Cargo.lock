@@ -362,6 +362,7 @@ dependencies = [
  "functone-plugin-host",
  "functone-project",
  "functone-seq",
+ "serde_json",
  "sha2",
 ]
 
@@ -407,6 +408,13 @@ dependencies = [
  "sha2",
  "wasmtime",
  "wat",
+]
+
+[[package]]
+name = "functone-plugin-sdk"
+version = "0.1.0"
+dependencies = [
+ "functone-plugin-api",
 ]
 
 [[package]]

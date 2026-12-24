@@ -3395,6 +3395,36 @@ fn validate_voice_node_parameters(
     path: &str,
 ) -> Result<(), EarlyProjectReadError> {
     for (name, binding) in &node.parameters {
+        if node.operation.as_str() == "plugin_source"
+            && !matches!(
+                name.as_str(),
+                "plugin_id"
+                    | "plugin_version"
+                    | "module_sha256"
+                    | "sample_rate"
+                    | "channel_count"
+                    | "seed"
+                    | "frequency_hz"
+                    | "velocity"
+                    | "frames"
+            )
+        {
+            if matches!(
+                binding,
+                StaticBinding::Literal(LiteralValue::Typed(
+                    TypedLiteral::F64(_)
+                        | TypedLiteral::I64(_)
+                        | TypedLiteral::Bool(_)
+                        | TypedLiteral::String(_)
+                ))
+            ) {
+                continue;
+            }
+            return Err(EarlyProjectReadError::new(
+                &format!("{path}.parameters.{name}"),
+                "Plugin Parameter values must be static f64, i64, bool, or string literals",
+            ));
+        }
         let expected = match (node.operation.as_str(), name.as_str()) {
             ("sine", "frequency_hz" | "amplitude" | "phase_cycles")
             | ("gain", "gain" | "gain_db") => Some(ParameterType::F64),
@@ -4179,6 +4209,22 @@ fn read_early_parameter(
     parameter: &str,
     allow_parameter_bindings: bool,
 ) -> Result<StaticBinding, EarlyProjectReadError> {
+    if operation == "plugin_source"
+        && !matches!(
+            parameter,
+            "plugin_id"
+                | "plugin_version"
+                | "module_sha256"
+                | "sample_rate"
+                | "channel_count"
+                | "seed"
+                | "frequency_hz"
+                | "velocity"
+                | "frames"
+        )
+    {
+        return read_plugin_static_parameter(document, id, path);
+    }
     let allowed = match operation {
         "noise" => matches!(parameter, "seed" | "frames"),
         "sine" => matches!(
@@ -4613,6 +4659,48 @@ fn read_early_parameter(
             TypedLiteral::Array(matrix)
         }
         _ => TypedLiteral::F64(f64_number(document, value_id, &format!("{path}.value"))?),
+    };
+    Ok(StaticBinding::Literal(LiteralValue::Typed(value)))
+}
+
+fn read_plugin_static_parameter(
+    document: &JsonDocument<'_>,
+    id: JsonNodeId,
+    path: &str,
+) -> Result<StaticBinding, EarlyProjectReadError> {
+    fields(document, id, path, &["kind", "value"])?;
+    let kind = string(
+        document,
+        required(document, id, "kind", path)?,
+        &format!("{path}.kind"),
+    )?;
+    if kind != "literal" {
+        return Err(EarlyProjectReadError::new(
+            path,
+            "Plugin Parameter values must be static literals in MP13c",
+        ));
+    }
+    let value_id = required(document, id, "value", path)?;
+    let value = match &document
+        .node(value_id)
+        .ok_or_else(|| EarlyProjectReadError::new(path, "invalid JSON node"))?
+        .value
+    {
+        JsonValue::Bool(value) => TypedLiteral::Bool(*value),
+        JsonValue::String(value) => TypedLiteral::String(value.to_string()),
+        JsonValue::Number(value) => match value.as_str().parse::<i64>() {
+            Ok(value) => TypedLiteral::I64(value),
+            Err(_) => TypedLiteral::F64(f64_number(document, value_id, &format!("{path}.value"))?),
+        },
+        other => {
+            return Err(type_mismatch(
+                document,
+                value_id,
+                &format!("{path}.value"),
+                "finite number, i64, boolean, or string",
+                json_type(other),
+            ));
+        }
     };
     Ok(StaticBinding::Literal(LiteralValue::Typed(value)))
 }

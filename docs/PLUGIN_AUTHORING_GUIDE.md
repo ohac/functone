@@ -1,0 +1,121 @@
+# Source Plugin Authoring Guide
+
+This guide describes the current offline WASM Source Plugin path. A Plugin is
+an explicitly authorized `wasm32-unknown-unknown` bundle. It receives no WASI,
+filesystem, network, clock, or operating-system randomness imports. Plugin
+audio is treated as Impure and is not stored in the persistent Sequence
+Renderer Cache.
+
+## Start from the parameterized example
+
+`plugins/parameter-sine` is a standalone Cargo project. It is not a member of
+the root workspace and normal Workspace Tests do not cross-compile it. The
+Plugin uses the portable `functone-plugin-sdk` crate for ABI request decoding,
+the four static Parameter types, bounded planar Q4.28 output, and a Source
+Create / Process / Destroy trait. It currently uses Rust `std` for its Guest
+allocator and floating-point math; this does not grant host I/O, and the built
+module is checked to have no imports.
+
+Build the module and update the bundle's Module hash in its Manifest:
+
+```sh
+nix develop -c sh plugins/parameter-sine/build.sh
+functone plugin inspect plugins/parameter-sine/bundle --json
+```
+
+The script uses `CARGO_TARGET_DIR` from the environment or a path under `/tmp`,
+builds for `wasm32-unknown-unknown`, exports linear memory, copies the module
+into the bundle, and regenerates `plugin.json`. To build another independent
+Plugin, use the same pattern with your crate and keep its build output outside
+the Functone workspace's tracked source directories.
+
+## Manifest and Parameters
+
+Manifest v1 requires Plugin identity, ABI, module path and SHA-256, kind, audio
+ports, reproducibility declaration, Parameter schema, and capabilities. The
+Host validates the schema and actual Module bytes. Keep the manifest
+reproducibility field honest, but do not expect it to change the Host's
+classification: Project Source Plugins are Impure.
+
+Parameter IDs use lowercase ASCII IDs. Supported static types are `f64`,
+`i64`, `bool`, and UTF-8 `string`. `minimum` and `maximum` are inclusive
+numeric bounds; `max_length` is a byte limit for strings; `default` is a
+typed JSON literal. A required Parameter without a default must be present in
+the Project. The current Host limits a Manifest to 64 Parameters and a string
+to 4096 bytes. Project values must be additional `kind: literal` entries in
+the `plugin_source.parameters` object; Control or Note Field bindings are not
+accepted for Plugin Parameters.
+
+The Host resolves defaults and checks IDs, types, finite values, ranges, and
+string size before Plugin DSP starts. It sends the same static Parameter Table
+to Create and each Process call, then owns and releases the table after that
+export returns. The ABI table is a 24-byte little-endian descriptor per value.
+Numeric payloads are eight-byte aligned; all pointer/length spans are checked.
+Do not treat block boundaries as automation events. Output for the same
+voice-relative frames and configuration must not depend on how contiguous
+Process calls are partitioned.
+
+## Add a Project Source
+
+The example Project binds Plugin identity and standard Note context as shown
+below. Replace `module_sha256` with the exact digest shown by `plugin inspect`
+after building your module. Add your Manifest Parameter IDs as static typed
+literal bindings:
+
+```json
+"plugin_id": { "kind": "literal", "value": "org.functone.parameter-sine" },
+"plugin_version": { "kind": "literal", "value": "1.0.0" },
+"module_sha256": { "kind": "literal", "value": "<64 hex digits>" },
+"sample_rate": { "kind": "literal", "value": 48000 },
+"channel_count": { "kind": "literal", "value": 1 },
+"seed": { "kind": "literal", "value": "13" },
+"frequency_hz": { "kind": "note_field", "field": "frequency_hz" },
+"velocity": { "kind": "note_field", "field": "amplitude" },
+"frames": { "kind": "note_field", "field": "gate_frames" },
+"partial_count": { "kind": "literal", "value": 2 },
+"brightness": { "kind": "literal", "value": 0.7 },
+"include_second": { "kind": "literal", "value": true },
+"style": { "kind": "literal", "value": "warm" }
+```
+
+The Note amplitude is passed to the Plugin as velocity once; do not multiply
+it again in a wrapper unless that is deliberately part of your source's
+design. The `seed` is Node configuration and is passed in the ABI Voice
+Context. The same Plugin ID, Version, and module digest can be used in another
+Voice Graph with a different seed and static Parameter values.
+
+Validate and render with an explicit Bundle authorization. A Project does not
+contain a filesystem path or permission to execute a Plugin:
+
+```sh
+functone project validate examples/early_cli/parameterized_plugin_source_project.json \
+  --plugin-bundle org.functone.parameter-sine=plugins/parameter-sine/bundle
+functone project render examples/early_cli/parameterized_plugin_source_project.json \
+  --plugin-bundle org.functone.parameter-sine=plugins/parameter-sine/bundle \
+  -o parameter-sine.wav
+```
+
+Validation checks the Bundle and Resource plan without instantiating or
+processing Plugin DSP. Full Render, Node Output, Stem, and Exact Range require
+the same explicit authorization. Plugin Sources currently support mono output
+only, no Audio inputs, and no Pitch/Formant Curve, Parameter automation,
+external assets, MIDI event stream, or Plugin Effect. Preview Range behavior
+is not a supported Plugin persistence contract. Persistent renderer Cache
+reads and writes are skipped for Plugin-dependent renderers.
+
+## SDK boundary and future adapters
+
+`functone-plugin-sdk` is portable and does not depend on Wasmtime or host file
+I/O. It does not automatically export ABI symbols, provide a guest allocator,
+or hide the ABI's ownership rules; an author must connect the helper API to
+the required exports. The SDK forbids unsafe code. If a future SDK convenience
+needs direct access to guest linear memory, unsafe pointer access must remain
+in a narrowly scoped Guest-side adapter with documented ownership and bounds;
+it must not be introduced into Functone's Portable Core. Other languages can
+implement the documented byte ABI directly.
+
+Asset delivery would require a separate, bounded Host-mediated design. No
+file access is granted by this ABI. A future native CLAP/VST3 host would use a
+separate adapter rather than extending this WASM ABI with native pointers.
+Plugin Effects, automation, real-time scheduling, and arbitrary host services
+are outside this milestone.

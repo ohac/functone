@@ -18,6 +18,31 @@
   invocation, and Sequence integration are deferred to MP13b; the authoring
   SDK and wider integration review are MP13c.
 
+## MP13c — Portable SDK and static Plugin Parameters
+
+- Preserve ABI v1's fixed byte records and 24-byte Parameter descriptors.
+  Extend Manifest v1 compatibly with optional numeric bounds, string byte
+  limit, and typed default fields; old empty Parameter arrays remain valid.
+- Project Voice Graphs supply static literal values. The Host resolves
+  defaults, validates type/range/finite/string constraints, and owns the
+  descriptor and referenced bytes through one Create or Process call. The
+  exact resolved values are sent to Create and each Process call. Automation
+  remains unavailable, and output must be independent of contiguous block
+  partitioning.
+- Bundle identity is Plugin ID, package Version, ABI and Module digest.
+  Seed, static Parameters and channel setup are Node configuration, not Bundle
+  identity. A single invocation still authorizes one Module digest per Plugin
+  ID; no dynamic registry is introduced.
+- The portable SDK provides checked byte decoding, Q4.28 helpers and a Source
+  lifecycle trait. It does not own a Guest allocator, issue host services, or
+  provide an unsafe memory view. Independent languages may implement the ABI
+  directly. Any future unsafe Guest-memory adapter must remain outside
+  Portable Core and document bounds and ownership.
+- External Plugin Sources remain Impure and skip persistent renderer Cache.
+  No Project can grant execution permission; the Native CLI requires an
+  explicit Bundle mapping. Plugin Effects, automation, external assets, MIDI
+  events, GUI, and native CLAP/VST3 adapters remain deferred.
+
 ## AI6b.3a — Resource accounting interpretation (audit finding)
 
 - Treat current `intermediate_channel_frames` as a cumulative logical output

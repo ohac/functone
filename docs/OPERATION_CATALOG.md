@@ -1004,7 +1004,7 @@ The exact Project/runtime validation API, lowering entry points, Analysis
 Artifact payload mapping, Asset Resolver and catalog API remain unimplemented.
 This decision does not complete M5.1.
 
-## MP13b bounded plugin Source extension
+## MP13b / MP13c bounded Plugin Source extension
 
 MP13b adds the Early CLI `plugin_source` primitive in Sequence Renderer Voice
 Graphs only. It is not part of the original twenty-operation M5.1 catalog or a
@@ -1013,5 +1013,10 @@ version, module SHA-256, sample rate, channel count, seed, frequency, velocity,
 and frame count. Project authoring records identity and typed voice bindings;
 the invoking Native CLI separately authorizes the matching bundle with
 `--plugin-bundle ID=PATH`. The operation emits mono audio and is always treated
-as Impure. See [MP13b completion](MP13B_COMPLETION.md) for accepted bindings,
-resource limits, and unsupported combinations.
+as Impure. Manifest-defined `f64`, `i64`, `bool`, and `string` Parameters are
+accepted as additional static literal bindings; the Host resolves defaults
+and validates types/ranges before rendering. The same values are sent on
+Create and each Process call. Automation is unavailable. See the
+[Plugin Authoring Guide](PLUGIN_AUTHORING_GUIDE.md) for the author workflow
+and [MP13c completion](MP13C_COMPLETION.md) for limits and unsupported
+combinations.

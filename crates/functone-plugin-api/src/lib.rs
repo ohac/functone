@@ -220,6 +220,21 @@ impl ParameterEntryV1 {
         put_u32(&mut out[20..24], self.reserved);
         out
     }
+
+    /// Decode one fixed-width little-endian parameter descriptor.
+    pub fn decode(bytes: &[u8]) -> Result<Self, DecodeError> {
+        if bytes.len() != PARAMETER_ENTRY_V1_BYTES {
+            return Err(DecodeError::WrongSize);
+        }
+        Ok(Self {
+            id_ptr: get_u32(&bytes[0..4]),
+            id_len: get_u32(&bytes[4..8]),
+            value_type: get_u32(&bytes[8..12]),
+            value_ptr: get_u32(&bytes[12..16]),
+            value_len: get_u32(&bytes[16..20]),
+            reserved: get_u32(&bytes[20..24]),
+        })
+    }
 }
 
 fn write_header(out: &mut [u8], size: usize) {
