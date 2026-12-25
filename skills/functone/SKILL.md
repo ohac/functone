@@ -50,6 +50,30 @@ functone render functone.json --profile standard --stats --json -o functone.wav
 functone analyze functone.wav --window 1s --json
 ```
 
+For immediate local playback, `functone play` renders through the same Project
+Render path into a unique persistent playback-cache WAV, then launches the
+selected player directly (without a shell). Linux uses
+`$XDG_CACHE_HOME/functone/play/`, falling back to `~/.cache/functone/play/`;
+`--play-cache-dir DIR` selects another location. WAVs remain after the player
+exits, and each run gets a new file because a complete safe Render Identity is
+not currently available for reuse. `functone play --cache-info` reports
+recognized entries and bytes; `functone play --cache-clear` deletes only
+recognized entries and may interrupt a player that still has a file open. No
+automatic eviction runs. The default player is `pw-play` on Linux and `afplay`
+on macOS; `--player` overrides `FUNCTONE_PLAYER`, which overrides the OS
+default. The bare range form means seconds:
+
+```sh
+functone play song.json --range 10:20 --profile large
+functone play song.json --player pw-play --cache-dir .functone-cache
+```
+
+Use `--plugin-bundle ID=PATH` to explicitly authorize a referenced WASM Source
+for that command. `play` rejects `--json` and explicit output paths because it
+owns its cached WAV path. Nix packages expose the same executable under the
+short alias `ft`; Cargo Workspace builds produce `functone`, and a shell alias
+can provide `ft` outside Nix.
+
 Inspect validation diagnostics before changing musical content. For resource
 limit failures, inspect `functone limits --json` and the complete Preflight
 report. Choose a supported profile based on the measured Resource fields and
@@ -323,12 +347,20 @@ Review
 [`docs/PLUGIN_ABI_V1.md`](../../docs/PLUGIN_ABI_V1.md) and bundle contents
 before execution; Manifest declarations do not establish trust. The Nix
 `functone` and `default` packages keep this feature disabled. On verified
-NixOS x86_64-linux, build and use `functone-full` to enable it:
+NixOS x86_64-linux, the Nix standard `functone`/`default` package enables it;
+`functone-full` is an alias and `functone-tiny` disables it:
 
 ```sh
-nix build .#functone-full
-nix shell .#functone-full -c functone plugin inspect plugins/test-sine/bundle --json
+nix build .#functone
+nix shell .#functone -c functone plugin inspect plugins/test-sine/bundle --json
+nix build .#functone-tiny
+nix shell .#functone-tiny -c ft plugin inspect plugins/test-sine/bundle --json
 ```
+
+Both Nix variants provide `ft` as a symlink to the same package's `functone`
+binary. Cargo's default features remain Plugin-disabled; opt in with
+`--features plugin-wasmtime`. These package configurations have been tested on
+NixOS x86_64-linux only.
 
 Other flake package systems are not verified for the Wasmtime-enabled build.
 The [Plugin Authoring Guide](../../docs/PLUGIN_AUTHORING_GUIDE.md) describes

@@ -87,6 +87,8 @@ convert CC7/CC11 to Gate-relative Step Amplitude Curves. The guide documents the
 supported ranges and unsupported MIDI events.
 To export an Early CLI Project to Format 1 MIDI, see the
 [MIDI export guide](docs/MIDI_EXPORT.md).
+For local playback-cache handling and the `ft` alias, see the
+[CLI UX1 completion record](docs/CLI_PLAY_COMPLETION.md).
 Per-note Attack and Release overrides are supported when a Sequence Renderer
 has an explicit paired Voice Envelope; discover the runnable example with
 `functone examples show per-note-envelope` or read the
@@ -105,16 +107,21 @@ See the [MP13c completion record](docs/MP13C_COMPLETION.md).
 The [`parameter-sine` example Project](examples/early_cli/parameterized_plugin_source_project.json)
 and [Plugin Authoring Guide](docs/PLUGIN_AUTHORING_GUIDE.md) demonstrate
 static `f64`, `i64`, `bool`, and `string` Plugin Parameters.
-The default Nix `functone` and `default` packages keep Plugin execution
-disabled. Build/use `functone-full` to enable the optional Wasmtime host:
+The Nix `functone`, `default`, and `functone-full` names select the standard
+Plugin-enabled package. `functone-full` is retained as an alias of the same
+package, not a second build. Use `functone-tiny` for the Plugin-disabled
+configuration. Cargo's default features remain unchanged:
 
 ```sh
-nix build .#functone-full
-nix shell .#functone-full -c functone plugin inspect plugins/test-sine/bundle --json
+nix build .#functone
+nix shell .#functone -c functone plugin inspect plugins/test-sine/bundle --json
+nix build .#functone-tiny
+nix shell .#functone-tiny -c functone plugin inspect plugins/test-sine/bundle --json
 ```
 
-The full package is verified on NixOS x86_64-linux only; the other systems
-listed by the flake are not verified for the Wasmtime-enabled package.
+Both Nix package variants provide `ft` as a symlink to their `functone`
+binary. The Plugin-enabled standard package has been verified on NixOS
+x86_64-linux; other flake systems are not verified here.
 MP8c adds an optional deterministic eight-tap early-reflection blend to that
 Operation; see the [Early Reflections example](examples/early_cli/stereo_fdn_reverb_early_reflections_project.json)
 and [MP8c record](docs/MP8C_COMPLETION.md).
@@ -622,6 +629,42 @@ available:
 nix run . -- project render song.json --graph main --output audio -o mix.wav
 nix run . -- project validate song.json --graph main --output audio --json
 ```
+
+`functone play` renders through the same Project Render path to a unique WAV
+in a user playback cache, then runs the selected local player. WAVs stay in the
+cache after the player exits, including when an external player delegates
+playback to another process. The default is `$XDG_CACHE_HOME/functone/play/`
+on Linux, falling back to `~/.cache/functone/play/`; `--play-cache-dir DIR`
+selects another directory. The player is selected by `--player`, then
+`FUNCTONE_PLAYER`, then `pw-play` on Linux or `afplay` on macOS. Bare range
+endpoints in `play --range START:END` mean seconds; suffixed seconds/frames use
+the normal Render syntax. For example:
+
+```sh
+functone play song.json
+functone play song.json --range 10:20 --profile large
+functone play song.json --player pw-play --cache-dir .functone-cache
+FUNCTONE_PLAYER=audacious functone play song.json
+functone play song.json --plugin-bundle org.example.sine=plugins/sine/bundle
+functone play --cache-info
+functone play --cache-clear
+```
+
+Playback waits for the player to exit. The command does not use a shell to
+launch it. `--json` and explicit `-o` are unsupported because playback owns its
+cached output. Every render creates a new file; Play does not reuse WAVs because
+it does not yet establish a complete safe Render Identity. `--cache-info`
+reports retained entries and `--cache-clear` removes recognized entries only.
+Clearing may interrupt a Player that still has a WAV open. No automatic
+eviction is performed. Linux defaults to `pw-play`; install a compatible
+player or set `FUNCTONE_PLAYER=audacious` (or pass `--player audacious`) to use
+Audacious. The setting accepts an executable name/path only, without extra
+player flags. The Nix Plugin-enabled
+`functone`/`default`/`functone-full` package and Plugin-disabled
+`functone-tiny` package each install `ft` as a symlink to their same
+executable. Cargo builds provide `functone`; a shell alias such as
+`alias ft=functone` can be used when desired. `functone` remains the documented
+canonical command.
 
 `project info` without Graph/Output selectors reports whole-Project structure.
 Selected info and validate include a preflight render plan. Validation checks

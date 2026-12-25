@@ -1,8 +1,61 @@
 # Early CLI
 
+## Playback cache
+
+`functone play [FILE]` uses the same `project render` implementation, including
+Validation and Resource Preflight, but writes each run to a unique WAV in a
+user playback cache, then opens it with a local player. WAVs remain after the
+player exits, including when the player delegates playback. Linux defaults to
+`$XDG_CACHE_HOME/functone/play/`, or `~/.cache/functone/play/` when unset;
+macOS uses `~/Library/Caches/functone/play/`, and Windows uses
+`%LOCALAPPDATA%\\functone\\play`. `--play-cache-dir DIR` overrides the default.
+It defaults to
+`functone.json`, Graph `main`, Output `audio`, and the `standard` Resource
+Profile. `--graph`, `--output`, `--range`, `--preview`, `--profile`, `--limit`,
+`--cache-dir`, `--cache-max-bytes`, `--plugin-bundle`, `--format`, and `--stats`
+are passed through to Project Render. Node Output selection is also supported;
+the internally selected cache path satisfies Render's output-path
+requirement. `--json`, `-o`, and `--output-file` are rejected because Play owns
+the output file. Bare `--range` endpoints mean seconds, so `--range 10:20` is
+equivalent to `--range 10s:20s`; explicit `f` or `s` suffixes are also accepted.
+
+Player selection is `--player COMMAND`, then `FUNCTONE_PLAYER`, then `pw-play`
+on Linux or `afplay` on macOS. Functone invokes the command directly without a
+shell and passes the WAV path as its sole argument. Every render creates a new
+entry; WAV reuse is not enabled because a complete safe Render Identity
+covering Assets and Build Identity is not implemented. Failed Renders remove
+their unpublished entry. Successful Renders keep their WAV even if launching
+the Player fails. `--cache-info` reports recognized entry count and WAV bytes;
+`--cache-clear` removes recognized entries but may interrupt a Player that
+still has a WAV open. No automatic eviction is performed. Abrupt process
+termination may leave an incomplete session directory; cache clear removes
+only recognized entries with the expected marker and contents. Install
+`pw-play` (commonly provided by PipeWire tools) or select another compatible
+player explicitly.
+
+```sh
+functone play song.json
+functone play song.json --range 10:20 --profile large --player pw-play
+FUNCTONE_PLAYER=audacious functone play song.json
+functone play song.json --plugin-bundle org.example.sine=plugins/sine/bundle
+functone play --cache-info
+functone play --cache-clear --play-cache-dir ./play-cache
+```
+
+The Nix `functone`, `default`, and backward-compatible `functone-full` names
+select the same Plugin-enabled standard package. `functone-tiny` is the
+Plugin-disabled variant. Both configurations provide `ft` as a symlink to the
+same executable within their package. A normal Cargo Workspace build still produces the
+`functone` binary only; define a shell alias (`alias ft=functone`) if desired.
+`functone` remains the canonical name.
+
+To use a different installed player, set `FUNCTONE_PLAYER=audacious` or pass
+`--player audacious`. The value is a single executable name/path; extra player
+arguments are not accepted.
+
 ## Native WASM Plugin Source (MP13b / MP13c)
 
-Plugin execution is unavailable in the default CLI build. A Native build using
+Plugin execution is unavailable in the Cargo default-feature build. A Native build using
 `--features plugin-wasmtime` can inspect and smoke-test an explicitly named
 bundle, and a Project command must separately grant access with
 `--plugin-bundle PLUGIN_ID=PATH`:
@@ -17,17 +70,21 @@ functone project render examples/early_cli/plugin_source_project.json \
   --plugin-bundle org.functone.test-sine=plugins/test-sine/bundle -o plugin-source.wav
 ```
 
-The flake keeps `functone` and `default` Plugin-disabled. Use its opt-in full
-package when a prebuilt Feature-enabled CLI is useful:
+The Nix flake's standard `functone` and `default` packages enable
+`plugin-wasmtime`; `functone-full` aliases the same derivation. Use
+`functone-tiny` for a Plugin-disabled Nix build:
 
 ```sh
-nix build .#functone-full
-nix shell .#functone-full -c functone plugin inspect plugins/test-sine/bundle --json
+nix build .#functone
+nix shell .#functone -c functone plugin inspect plugins/test-sine/bundle --json
+nix build .#functone-tiny
+nix shell .#functone-tiny -c ft plugin inspect plugins/test-sine/bundle --json
 ```
 
-The package build and inspect smoke are verified on NixOS x86_64-linux. The
-flake also declares aarch64-linux and Darwin package systems, but the
-Wasmtime-enabled package on those platforms is unverified.
+Both package variants and their `ft` symlinks are verified on NixOS
+x86_64-linux. Other flake systems are declared but unverified here. Cargo's
+default feature remains Plugin-disabled; opt in with
+`cargo run -p functone-cli --features plugin-wasmtime -- plugin inspect ...`.
 
 Project JSON records the stable Plugin ID, package Version and exact Module
 SHA-256, but no path or execution command. The CLI must explicitly map each

@@ -29,6 +29,15 @@ into the bundle, and regenerates `plugin.json`. To build another independent
 Plugin, use the same pattern with your crate and keep its build output outside
 the Functone workspace's tracked source directories.
 
+For a ready-to-use Native Host, the Nix standard packages `functone`,
+`default`, and the backward-compatible `functone-full` alias have
+`plugin-wasmtime` enabled. Use `functone-tiny` for the Plugin-disabled Nix
+configuration. Both packages provide `ft` as a symlink to `functone`. Cargo's
+default features remain Plugin-disabled; enable the host explicitly with
+`cargo run -p functone-cli --features plugin-wasmtime -- plugin inspect ...`.
+The Nix package variants and both `ft` links are verified on NixOS
+x86_64-linux; other package platforms are not verified by that result.
+
 ## Manifest and Parameters
 
 Manifest v1 requires Plugin identity, ABI, module path and SHA-256, kind, audio

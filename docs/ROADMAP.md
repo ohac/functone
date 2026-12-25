@@ -1,5 +1,11 @@
 # Roadmap
 
+## Independent CLI UX
+
+| Item | Scope | Status |
+|---|---|---|
+| CLI UX1 — Persistent Playback WAV Cache and `ft` Command | Add Project playback via a local player, retained WAVs, and a Nix executable alias | Complete |
+
 ## MP13 — External Plugin Framework
 
 | Milestone | Scope | Status |
@@ -12,7 +18,7 @@
 
 | Milestone | Scope | Status |
 |---|---|---|
-| MP14a — Existing Cymbal Baseline | Measure current cymbal sources | Not started |
+| MP14a — Existing Cymbal Baseline | Measure current cymbal sources | Complete |
 | MP14b — Ride Cymbal Plugin | Add a standalone WASM ride source | Not started |
 | MP14c — Hi-Hat & Crash Plugins | Add standalone WASM hi-hat and crash sources | Not started |
 | MP14d — Presets, GM Compatibility and Integration | Review and integrate cymbal plugin workflows | Not started |
@@ -21,7 +27,8 @@ MP14a is Complete. MP14b, MP14c, MP14d, and MP14 overall remain incomplete;
 MP14b is not started. See the [MP14a baseline and design inputs](MP14A_COMPLETION.md)
 and its [reproducible measurement harness](../benchmarks/mp14a/README.md).
 
-MP13a–MP13c and MP13 are complete. MP14 remains not started. AI5d, M5.1, and
+MP13a–MP13c and MP13 are complete. MP14a is complete; MP14b–MP14d and MP14
+remain incomplete. AI5d, M5.1, and
 H.3 retain their existing deferred or incomplete status. See
 [MP13c completion](MP13C_COMPLETION.md) and the
 [Plugin Authoring Guide](PLUGIN_AUTHORING_GUIDE.md) for the supported

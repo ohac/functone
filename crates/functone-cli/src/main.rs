@@ -26,6 +26,7 @@ mod operation_descriptors;
 mod operations;
 mod output;
 mod persistent_sequence_cache;
+mod play;
 mod plugin;
 mod preset_catalog;
 mod preset_preview;
@@ -740,7 +741,7 @@ fn command_arguments(args: &[String], alias: bool) -> &[String] {
     if alias { &args[1..] } else { &args[2..] }
 }
 
-fn project_render_command(args: &[String], alias: bool) -> Result<(), String> {
+pub(crate) fn project_render_command(args: &[String], alias: bool) -> Result<(), String> {
     let rest = command_arguments(args, alias);
     if rest.iter().any(|a| a == "--help" || a == "-h") {
         print_help("project render");
@@ -2627,6 +2628,9 @@ fn print_help(command: &str) {
         "render" => {
             "Alias for `functone project render`. Defaults to ./functone.json, Graph main, Output audio, PCM24, and the input filename with .wav extension. Use --format pcm16|pcm24, --stats, --json, `--cache-dir DIR [--cache-max-bytes N]`, `--plugin-bundle ID=PATH`, or --range START:END [--preview]."
         }
+        "play" => {
+            "Render a Project to a unique WAV in the playback cache and open it with a player.\nUsage: functone play [FILE] [--player COMMAND] [--play-cache-dir DIR] [--range START:END] [Render options]\n       functone play --cache-info [--play-cache-dir DIR]\n       functone play --cache-clear [--play-cache-dir DIR]\nDefaults: FILE=./functone.json, Graph=main, Output=audio, Resource Profile=standard. Player selection is --player, then FUNCTONE_PLAYER, then pw-play on Linux or afplay on macOS. Successful WAVs are retained after the player exits; every render gets a new file. --cache-info reports retained entries and bytes; --cache-clear deletes only recognized playback entries and may interrupt a player that still has a file open. Rendering uses the same implementation and options as `project render`; --json and explicit WAV output options are not supported."
+        }
         "stems" => stems::usage(),
         "cache" => {
             "Manage the optional persistent Sequence Renderer cache.\nUsage: functone cache <info|prune|clear> --cache-dir DIR [--cache-max-bytes N] [--json]"
@@ -2641,7 +2645,7 @@ fn print_help(command: &str) {
             "Render a standalone Sine to PCM24 WAV.\nUsage: functone sine HZ AMPLITUDE FRAMES RATE OUTPUT"
         }
         _ => {
-            "Functone offline audio renderer\nUsage: functone <capabilities|schema|examples|init|render|stems|cache|plugin|validate|project|info|analyze|presets|operations|limits|sine> [OPTIONS]\n\nDefaults: Project ./functone.json; Graph main; Output audio; WAV output uses input filename with .wav extension; PCM24; info defaults to ./functone.wav. Resource Profile defaults to standard.\nQuick start: functone capabilities; functone examples show minimal; functone validate; functone render --stats; functone info --stats; functone analyze song.wav --window 1s --json.\nPersistent Sequence Renderer cache: add `--cache-dir DIR` to render, Node Output, or Stem Render; manage it with `functone cache info|prune|clear`.\nMIDI import: functone project import-midi song.mid --gm --sustain --pitch-bend --expression -o song.json. MIDI export: functone project export-midi song.json -o song.mid (strict by default; see the MIDI guide for explicit loss options).\nNative plugin smoke test (feature build): functone plugin inspect BUNDLE; functone plugin test BUNDLE --frames 48000 -o test.wav.\nTry `functone capabilities --help`, `functone schema --help`, `functone examples --help`, or `functone operations --help`."
+            "Functone offline audio renderer\nUsage: functone <capabilities|schema|examples|init|render|play|stems|cache|plugin|validate|project|info|analyze|presets|operations|limits|sine> [OPTIONS]\n\nDefaults: Project ./functone.json; Graph main; Output audio; WAV output uses input filename with .wav extension; PCM24; info defaults to ./functone.wav. Resource Profile defaults to standard.\nQuick start: functone capabilities; functone examples show minimal; functone validate; functone render --stats; functone play; functone info --stats; functone analyze song.wav --window 1s --json.\nPersistent Sequence Renderer cache: add `--cache-dir DIR` to render, Node Output, Stem Render, or play; manage it with `functone cache info|prune|clear`.\nMIDI import: functone project import-midi song.mid --gm --sustain --pitch-bend --expression -o song.json. MIDI export: functone project export-midi song.json -o song.mid (strict by default; see the MIDI guide for explicit loss options).\nNative plugin smoke test (feature build): functone plugin inspect BUNDLE; functone plugin test BUNDLE --frames 48000 -o test.wav.\nTry `functone capabilities --help`, `functone schema --help`, `functone examples --help`, or `functone operations --help`."
         }
     };
     println!("{text}");
@@ -2684,6 +2688,7 @@ fn run() -> Result<(), String> {
         Some("limits") => limits_command(&args),
         Some("project") => project_command(&args, None),
         Some("render") => project_command(&args, Some("render")),
+        Some("play") => play::run(&args),
         Some("validate") => project_command(&args, Some("validate")),
         Some(other) => Err(format!("unknown command `{other}`; run `functone --help`")),
     }

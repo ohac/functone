@@ -39,6 +39,9 @@
           inherit buildFeatures;
           cargoBuildFlags = [ "-p" "functone-cli" "--bin" "functone" ];
           cargoTestFlags = [ "-p" "functone-cli" ];
+          postInstall = ''
+            ln -s functone "$out/bin/ft"
+          '';
           meta = {
             description = "Offline audio rendering CLI";
             homepage = "https://github.com/ohac/functone";
@@ -47,13 +50,14 @@
           };
         };
       functonePackages = forSystems packageSystems (system:
-        functoneForSystem system [ ]);
-      functoneFullPackages = forSystems packageSystems (system:
         functoneForSystem system [ "plugin-wasmtime" ]);
+      functoneTinyPackages = forSystems packageSystems (system:
+        functoneForSystem system [ ]);
     in {
       packages = forSystems packageSystems (system: {
         functone = functonePackages.${system};
-        functone-full = functoneFullPackages.${system};
+        functone-full = functonePackages.${system};
+        functone-tiny = functoneTinyPackages.${system};
         default = functonePackages.${system};
       });
 
