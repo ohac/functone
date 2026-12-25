@@ -240,3 +240,20 @@ shared Stereo FDN room, see
 and the [MP10e completion record](MP10E_COMPLETION.md). This example preserves
 the four instrument renderers as separate nodes for Node Output and Stem
 inspection; its effect chain and mix settings are composition-specific.
+
+## Cymbal source baseline (MP14a)
+
+The current GM drum map provides Closed Hi-Hat (42), Open Hi-Hat (46), Ride
+Cymbal 1 / bow (51), Ride Bell (53), and Crash Cymbal 1 (49) as independent
+mono one-shot Sources. Hi-Hats combine seeded noise, filters, short modal
+partials, and envelopes; ride and crash use clustered `ModalPlate` modes with
+separate stick/noise layers. Ride Bell adds explicit cup partials to the ride
+foundation. These are deterministic synthesis definitions, not sound-set or
+physical-cymbal compatibility claims. Closed/open hats do not share choke
+state, and repeated hits use each preset's fixed implementation seed.
+
+The same-note Source metrics, exact finite PCM hashes, RMS windows, spectral
+windows, and reproduction commands are in the
+[MP14a record](MP14A_COMPLETION.md) and
+[benchmark guide](../benchmarks/mp14a/README.md). They are measurements of
+specific buffers, not a listening-based quality ranking.

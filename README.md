@@ -178,6 +178,12 @@ guide covers signal order, input-level measurement, Auto Wah/compressor
 interaction, Mono drive before optional Stereo effects, and the 128 MiB
 oversampling auxiliary-buffer planning limit. See
 [Instrument Effect Recipes](docs/INSTRUMENT_EFFECT_RECIPES.md).
+MP14a records the existing GM cymbal source construction and a deterministic
+48 kHz / 44.1 kHz / 96 kHz velocity sweep for Closed/Open Hi-Hat, Ride Bow,
+Ride Bell, and Crash. It also documents the current Source Plugin Gate/Release
+limit that bounds any future cymbal tail. See the
+[MP14a measurements and MP14b design input](docs/MP14A_COMPLETION.md) and
+[re-runnable baseline harness](benchmarks/mp14a/README.md).
 Gate-relative per-note Pitch Curves are available for Voice Graphs whose Sine,
 basic Oscillator, or HarmonicStack frequency follows the Note Field; run
 `functone examples show sine-pitch-curve` for bend/vibrato, Release, Instance,

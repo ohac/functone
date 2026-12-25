@@ -17,6 +17,10 @@
 | MP14c — Hi-Hat & Crash Plugins | Add standalone WASM hi-hat and crash sources | Not started |
 | MP14d — Presets, GM Compatibility and Integration | Review and integrate cymbal plugin workflows | Not started |
 
+MP14a is Complete. MP14b, MP14c, MP14d, and MP14 overall remain incomplete;
+MP14b is not started. See the [MP14a baseline and design inputs](MP14A_COMPLETION.md)
+and its [reproducible measurement harness](../benchmarks/mp14a/README.md).
+
 MP13a–MP13c and MP13 are complete. MP14 remains not started. AI5d, M5.1, and
 H.3 retain their existing deferred or incomplete status. See
 [MP13c completion](MP13C_COMPLETION.md) and the

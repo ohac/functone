@@ -1,0 +1,11 @@
+[package]
+name = "functone-mp14a-cymbal-baseline"
+version = "0.1.0"
+edition = "2024"
+
+[workspace]
+
+[dependencies]
+functone-core = { path = "../../crates/functone-core" }
+functone-dsp = { path = "../../crates/functone-dsp" }
+sha2 = "0.10"
