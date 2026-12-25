@@ -1,0 +1,17 @@
+[package]
+name = "functone-mp14b-benchmark"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[[bin]]
+name = "functone-mp14b-benchmark"
+path = "main.rs"
+
+[dependencies]
+functone-core = { path = "../../crates/functone-core" }
+functone-dsp = { path = "../../crates/functone-dsp" }
+functone-plugin-host = { path = "../../crates/functone-plugin-host", features = ["wasmtime"] }
+sha2 = "=0.10.9"

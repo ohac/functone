@@ -1,0 +1,7 @@
+sample_rates=44100,48000,96000
+velocities=0.20,0.55,0.90
+core_cases=9 plugin+9 existing_gm
+long_cases=2 plugin max_mode_count
+plugin_default_fuel_per_call=10000000
+partition_frames=16384
+peak_rss_kib=18936

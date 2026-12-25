@@ -1,0 +1,227 @@
+{
+  "format_version": 1,
+  "metadata": {
+    "name": "Standalone WASM Ride Cymbal Source",
+    "description": "Four seeded Ride strikes from a Source Plugin; the planned five-second Voice Release bounds each note tail."
+  },
+  "settings": {
+    "sample_rate": 48000
+  },
+  "tunings": {
+    "twelve_tet": {
+      "kind": "equal_divisions",
+      "name": "12-TET A440",
+      "reference_hz": 440.0,
+      "reference_degree": "69",
+      "period_ratio": {
+        "kind": "rational",
+        "value": "2/1"
+      },
+      "divisions": 12
+    }
+  },
+  "tempo_maps": {
+    "ride_tempo": {
+      "base_bpm": "60/1",
+      "changes": []
+    }
+  },
+  "sequences": {
+    "ride_hits": {
+      "length": "4/1",
+      "notes": [
+        {
+          "id": "ride_1",
+          "start": "0/1",
+          "duration": "1/4",
+          "gate": "1/4",
+          "pitch": {
+            "kind": "degree",
+            "value": "69"
+          },
+          "amplitude": 0.3
+        },
+        {
+          "id": "ride_2",
+          "start": "1/1",
+          "duration": "1/4",
+          "gate": "1/4",
+          "pitch": {
+            "kind": "degree",
+            "value": "72"
+          },
+          "amplitude": 0.55
+        },
+        {
+          "id": "ride_3",
+          "start": "2/1",
+          "duration": "1/4",
+          "gate": "1/4",
+          "pitch": {
+            "kind": "degree",
+            "value": "76"
+          },
+          "amplitude": 0.9
+        },
+        {
+          "id": "ride_4",
+          "start": "3/1",
+          "duration": "1/4",
+          "gate": "1/4",
+          "pitch": {
+            "kind": "degree",
+            "value": "79"
+          },
+          "amplitude": 0.55
+        }
+      ]
+    }
+  },
+  "graphs": {
+    "main": {
+      "parameters": {},
+      "inputs": {},
+      "nodes": {
+        "ride": {
+          "kind": "sequence_renderer",
+          "mode": "per_note",
+          "sequence": {
+            "kind": "literal",
+            "value": "ride_hits"
+          },
+          "tuning": {
+            "kind": "literal",
+            "value": "twelve_tet"
+          },
+          "tempo_map": {
+            "kind": "literal",
+            "value": "ride_tempo"
+          },
+          "output_channels": {
+            "kind": "literal",
+            "value": 1
+          },
+          "voice": {
+            "graph": "ride_voice",
+            "output": "audio",
+            "arguments": {
+              "envelope_attack_frames": {
+                "kind": "literal",
+                "value": "48"
+              },
+              "envelope_release_frames": {
+                "kind": "literal",
+                "value": "240000"
+              }
+            },
+            "inputs": {}
+          }
+        }
+      },
+      "outputs": {
+        "audio": {
+          "type": {
+            "kind": "audio"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "ride",
+            "port": "audio"
+          }
+        }
+      }
+    },
+    "ride_voice": {
+      "parameters": {
+        "envelope_attack_frames": {
+          "type": {
+            "kind": "frame_count"
+          }
+        },
+        "envelope_release_frames": {
+          "type": {
+            "kind": "frame_count"
+          }
+        }
+      },
+      "inputs": {},
+      "nodes": {
+        "ride_plugin": {
+          "kind": "primitive",
+          "op": "plugin_source",
+          "parameters": {
+            "plugin_id": {
+              "kind": "literal",
+              "value": "org.functone.ride-cymbal"
+            },
+            "plugin_version": {
+              "kind": "literal",
+              "value": "1.0.0"
+            },
+            "module_sha256": {
+              "kind": "literal",
+              "value": "67821e47b829b9e27c31b78f177b2d5caaf8464c0b21d4aa62828a8ad1eb5110"
+            },
+            "sample_rate": {
+              "kind": "literal",
+              "value": 48000
+            },
+            "channel_count": {
+              "kind": "literal",
+              "value": 1
+            },
+            "seed": {
+              "kind": "literal",
+              "value": "1402"
+            },
+            "frequency_hz": {
+              "kind": "note_field",
+              "field": "frequency_hz"
+            },
+            "velocity": {
+              "kind": "note_field",
+              "field": "amplitude"
+            },
+            "frames": {
+              "kind": "note_field",
+              "field": "gate_frames"
+            },
+            "brightness": {
+              "kind": "literal",
+              "value": 0.68
+            },
+            "decay_seconds": {
+              "kind": "literal",
+              "value": 5.0
+            },
+            "strike_position": {
+              "kind": "literal",
+              "value": 0.28
+            },
+            "bell_mix": {
+              "kind": "literal",
+              "value": 0.25
+            },
+            "mode_count": {
+              "kind": "literal",
+              "value": 36
+            }
+          },
+          "inputs": {}
+        }
+      },
+      "outputs": {
+        "audio": {
+          "type": {
+            "kind": "audio"
+          },
+          "source": {
+            "kind": "node_output",
+            "node": "ride_plugin",
+            "port": "audio"
+          }
+        }
+      }
+    }
+  }
+}

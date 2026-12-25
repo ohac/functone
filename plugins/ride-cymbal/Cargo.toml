@@ -1,0 +1,14 @@
+[package]
+name = "functone-ride-cymbal-plugin"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+functone-plugin-api = { path = "../../crates/functone-plugin-api" }
+functone-plugin-sdk = { path = "../../crates/functone-plugin-sdk" }

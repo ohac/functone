@@ -1,0 +1,19 @@
+{
+  "manifest_version": 1,
+  "plugin_id": "org.functone.ride-cymbal",
+  "plugin_version": "1.0.0",
+  "abi_version": 1,
+  "module": "ride-cymbal.wasm",
+  "sha256": "67821e47b829b9e27c31b78f177b2d5caaf8464c0b21d4aa62828a8ad1eb5110",
+  "kind": "source",
+  "reproducibility": "pure",
+  "audio": { "inputs": [], "outputs": [{ "id": "audio", "channels": [1] }] },
+  "parameters": [
+    { "id": "brightness", "value_type": "f64", "required": false, "minimum": 0.0, "maximum": 1.0, "default": 0.65 },
+    { "id": "decay_seconds", "value_type": "f64", "required": false, "minimum": 0.25, "maximum": 12.0, "default": 5.0 },
+    { "id": "strike_position", "value_type": "f64", "required": false, "minimum": 0.05, "maximum": 0.95, "default": 0.28 },
+    { "id": "bell_mix", "value_type": "f64", "required": false, "minimum": 0.0, "maximum": 1.0, "default": 0.25 },
+    { "id": "mode_count", "value_type": "i64", "required": false, "minimum": 24, "maximum": 48, "default": 36 }
+  ],
+  "capabilities": ["source", "inharmonic_modes", "seeded_noise_bands"]
+}

@@ -112,6 +112,19 @@ external assets, MIDI event stream, or Plugin Effect. Preview Range behavior
 is not a supported Plugin persistence contract. Persistent renderer Cache
 reads and writes are skipped for Plugin-dependent renderers.
 
+## Ride Source example
+
+`plugins/ride-cymbal` is a separate, runnable ABI v1 Source example with five
+static Parameters, seeded inharmonic modal recurrences, and two filtered Noise
+bands. Its independent build, Project integration, measurements, and bounded
+Gate/Release behavior are documented in [MP14b](MP14B_COMPLETION.md). It is a
+melodic-Note Source example only: current Plugin Source does not accept GM
+Percussion Notes and the example does not provide an automatic cymbal tail.
+Build it with `nix develop -c sh plugins/ride-cymbal/build.sh`, then use the
+generated bundle with `functone plugin inspect` and explicit `--plugin-bundle`
+authorization. The comparison and CLI smoke harness are under
+`benchmarks/mp14b/`.
+
 ## SDK boundary and future adapters
 
 `functone-plugin-sdk` is portable and does not depend on Wasmtime or host file

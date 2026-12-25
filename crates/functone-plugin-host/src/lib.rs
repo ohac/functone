@@ -15,6 +15,10 @@ use std::{
 pub const MAX_MANIFEST_BYTES: usize = 64 * 1024;
 pub const MAX_MODULE_BYTES: usize = 32 * 1024 * 1024;
 pub const DEFAULT_FUEL_PER_CALL: u64 = 10_000_000;
+// Keep each untrusted Guest call well below the public ABI's 4096-frame cap.
+// The ABI ceiling remains 4096; this is an internal fuel-safety dispatch size.
+#[cfg(feature = "wasmtime")]
+const HOST_PROCESS_BLOCK_FRAMES: u32 = 2048;
 pub const MAX_PLUGIN_PARAMETERS: usize = 64;
 pub const MAX_PLUGIN_PARAMETER_STRING_BYTES: usize = 4096;
 #[cfg(feature = "wasmtime")]
@@ -739,6 +743,40 @@ mod runtime {
         }
 
         pub fn process_source_block(
+            &mut self,
+            start_frame: u64,
+            frames: u32,
+        ) -> Result<Vec<i32>, PluginError> {
+            if self.poisoned {
+                return Err(PluginError::Runtime(
+                    "plugin instance is poisoned after a previous trap".into(),
+                ));
+            }
+            if frames == 0 || frames > MAX_PROCESS_BLOCK_FRAMES {
+                return Err(PluginError::Resource(
+                    "process block must be 1..=4096 frames".into(),
+                ));
+            }
+            if frames <= HOST_PROCESS_BLOCK_FRAMES {
+                return self.process_source_chunk(start_frame, frames);
+            }
+            let mut output = Vec::new();
+            output
+                .try_reserve_exact(frames as usize)
+                .map_err(|_| PluginError::Resource("cannot allocate Process output".into()))?;
+            let mut offset = 0_u32;
+            while offset < frames {
+                let count = (frames - offset).min(HOST_PROCESS_BLOCK_FRAMES);
+                let block_start = start_frame
+                    .checked_add(offset as u64)
+                    .ok_or_else(|| PluginError::Resource("Process frame offset overflow".into()))?;
+                output.extend(self.process_source_chunk(block_start, count)?);
+                offset += count;
+            }
+            Ok(output)
+        }
+
+        fn process_source_chunk(
             &mut self,
             start_frame: u64,
             frames: u32,

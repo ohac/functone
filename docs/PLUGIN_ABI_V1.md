@@ -128,6 +128,13 @@ Fuel; `--fuel` overrides it). This bounds executed Wasm instructions, not
 wall-clock time. Epoch interruption or OS process isolation is future work
 for a strict adversarial wall-clock deadline.
 
+An ABI request may still contain up to 4096 frames. The Host may subdivide a
+request internally into smaller, sequential ABI Process exports to keep a
+Guest's per-export Fuel cost bounded. MP14b currently uses a 2048-frame
+internal dispatch size; this does not change the ABI maximum, Guest continuity
+requirements, or Fuel budget. A Plugin must therefore be invariant to any
+contiguous block partition.
+
 Module compile, start, ABI, allocation, create, process, and destroy errors
 become Host errors. A process trap poisons that instance; it is never resumed.
 The process remains usable for subsequent independent Host invocations.
