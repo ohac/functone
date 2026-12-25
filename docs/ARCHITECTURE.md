@@ -9,12 +9,19 @@ nor AudioGraph references the host. The CLI exposes `plugin inspect` and
 `plugin test` only when built with `plugin-wasmtime`; this boundary does not
 add Project JSON or Sequence Renderer plugin execution.
 
-MP13b/c add a bounded adapter in the CLI only: explicit Bundle authorization,
-Sequence Voice `plugin_source`, and Manifest-validated static Parameters. The
+MP13b/c add a bounded adapter in the CLI only: explicit or installed Bundle
+authorization, Sequence Voice `plugin_source`, and Manifest-validated static Parameters. The
 portable SDK depends only on the ABI crate and portable Rust facilities; the
 Native Plugin Host owns Bundle I/O and Wasmtime. Neither is referenced by
 Core, DSP, Project, or AudioGraph. Plugin outputs stay Impure and do not use
 the Persistent Sequence Renderer Cache.
+
+PM1/PM2 add an offline local Bundle Manager in the Native CLI. Project
+resolution checks an explicitly supplied Bundle first and otherwise resolves
+the exact installed ID/version; both paths revalidate the Manifest and module
+digest. Explicit mismatch does not fall back. Project JSON remains declarative
+and cannot install or download Bundles. Bundle management does not require the
+Wasmtime execution feature.
 
 ## Project data and serialization policy (M5.1)
 

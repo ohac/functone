@@ -97,12 +97,14 @@ The Early CLI also exposes the shared-network `stereo_fdn_reverb` Graph
 Operation for Mono/Stereo input with Stereo output; inspect it with
 `functone operations info stereo_fdn_reverb --json` or use the
 [Stereo FDN example](examples/early_cli/stereo_fdn_reverb_project.json).
-Native builds with the opt-in `plugin-wasmtime` feature can use explicitly
-authorized WASM Source bundles in Sequence Voice Graphs. The Project stores
-Plugin ID, version, and module hash; each render command must separately pass
-`--plugin-bundle ID=PATH`. Static Manifest Parameters and the portable Rust
-SDK are covered by the [Plugin Authoring Guide](docs/PLUGIN_AUTHORING_GUIDE.md)
-and [Early CLI workflow](docs/EARLY_CLI.md).
+Native builds with the `plugin-wasmtime` feature can use WASM Source bundles
+in Sequence Voice Graphs. Install a local Bundle with
+`functone plugin install PATH`; the Project stores Plugin ID, version, and
+module hash, and each use verifies those values. An explicit
+`--plugin-bundle ID=PATH` takes precedence for development. Set
+`FUNCTONE_PLUGIN_DIR` to select a separate install directory. The
+[Plugin Authoring Guide](docs/PLUGIN_AUTHORING_GUIDE.md) and
+[Early CLI workflow](docs/EARLY_CLI.md) document management and execution.
 See the [MP13c completion record](docs/MP13C_COMPLETION.md).
 The [`parameter-sine` example Project](examples/early_cli/parameterized_plugin_source_project.json)
 and [Plugin Authoring Guide](docs/PLUGIN_AUTHORING_GUIDE.md) demonstrate
@@ -122,6 +124,11 @@ nix shell .#functone-tiny -c functone plugin inspect plugins/test-sine/bundle --
 Both Nix package variants provide `ft` as a symlink to their `functone`
 binary. The Plugin-enabled standard package has been verified on NixOS
 x86_64-linux; other flake systems are not verified here.
+Install, inspect, verify, locate, and remove local WASM bundles with
+`functone plugin install|list|info|verify|path|remove`; see the
+[Plugin Manager guide](docs/PLUGIN_MANAGER_COMPLETION.md). Installed bundles
+are resolved by Project ID/version/hash when `--plugin-bundle ID=PATH` is not
+provided. Set `FUNCTONE_PLUGIN_DIR` for an isolated or non-default store.
 MP8c adds an optional deterministic eight-tap early-reflection blend to that
 Operation; see the [Early Reflections example](examples/early_cli/stereo_fdn_reverb_early_reflections_project.json)
 and [MP8c record](docs/MP8C_COMPLETION.md).

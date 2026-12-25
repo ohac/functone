@@ -60,7 +60,7 @@ const FEATURES: &[(&str, &str)] = &[
     ),
     (
         "wasm_plugin_source",
-        "Opt-in Native Sequence Voice Graph Source execution from explicitly authorized WASM bundles; requires plugin-wasmtime, per-Note mono instances, Impure classification, and skips persistent renderer cache",
+        "Native Sequence Voice Graph Source execution from an explicit --plugin-bundle ID=PATH or a matching installed local Bundle; Bundle identity is reverified per use, requires plugin-wasmtime, uses per-Note mono instances, remains Impure, and skips persistent renderer cache; Plugin management works without plugin-wasmtime",
     ),
     (
         "formant_vowel_pitch_curve",

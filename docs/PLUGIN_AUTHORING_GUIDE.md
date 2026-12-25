@@ -93,16 +93,36 @@ design. The `seed` is Node configuration and is passed in the ABI Voice
 Context. The same Plugin ID, Version, and module digest can be used in another
 Voice Graph with a different seed and static Parameter values.
 
-Validate and render with an explicit Bundle authorization. A Project does not
-contain a filesystem path or permission to execute a Plugin:
+Install a Bundle for local Project use. A Project does not contain a filesystem
+path and opening it never downloads or installs a Plugin:
+
+```sh
+functone plugin install plugins/parameter-sine/bundle
+functone plugin list --json
+functone plugin info org.functone.parameter-sine --json
+functone plugin verify org.functone.parameter-sine
+functone plugin path org.functone.parameter-sine
+functone project validate examples/early_cli/parameterized_plugin_source_project.json
+functone project render examples/early_cli/parameterized_plugin_source_project.json -o parameter-sine.wav
+```
+
+Each installation is stored below `FUNCTONE_PLUGIN_DIR`, or the platform's
+user data directory. The Manager verifies the Bundle, stages only its Manifest
+and declared WASM module, then publishes the validated copy without replacing
+an existing ID/version. `plugin remove ID --version VERSION` removes one
+version. If multiple versions of an ID are installed, specify `--version` for
+`info`, `verify`, and `path`.
+
+For development, explicit authorization remains available and takes precedence:
 
 ```sh
 functone project validate examples/early_cli/parameterized_plugin_source_project.json \
   --plugin-bundle org.functone.parameter-sine=plugins/parameter-sine/bundle
-functone project render examples/early_cli/parameterized_plugin_source_project.json \
-  --plugin-bundle org.functone.parameter-sine=plugins/parameter-sine/bundle \
-  -o parameter-sine.wav
 ```
+
+An explicit Bundle must match the Project's ID, Version, and Module SHA-256. A
+mismatch is rejected without falling back to an installed Bundle. Installed
+Bundles are checked again whenever a Project command resolves them.
 
 Validation checks the Bundle and Resource plan without instantiating or
 processing Plugin DSP. Full Render, Node Output, Stem, and Exact Range require

@@ -55,20 +55,40 @@ arguments are not accepted.
 
 ## Native WASM Plugin Source (MP13b / MP13c)
 
-Plugin execution is unavailable in the Cargo default-feature build. A Native build using
-`--features plugin-wasmtime` can inspect and smoke-test an explicitly named
-bundle, and a Project command must separately grant access with
-`--plugin-bundle PLUGIN_ID=PATH`:
+Plugin execution is unavailable in the Cargo default-feature build. Bundle
+management is available in both the standard and `functone-tiny` builds; the
+Plugin-enabled Native build can also inspect, test, and execute Source Bundles.
+Install and inspect a Bundle:
 
 ```sh
 functone plugin inspect plugins/test-sine/bundle --json
+functone plugin install plugins/test-sine/bundle
+functone plugin list --json
+functone plugin info org.functone.test-sine --json
+functone plugin verify org.functone.test-sine
 functone plugin test plugins/test-sine/bundle --sample-rate 48000 \
   --frames 48000 --frequency 440 --velocity 1 --seed 1 -o test-sine.wav
-functone project validate examples/early_cli/plugin_source_project.json \
-  --plugin-bundle org.functone.test-sine=plugins/test-sine/bundle
-functone project render examples/early_cli/plugin_source_project.json \
-  --plugin-bundle org.functone.test-sine=plugins/test-sine/bundle -o plugin-source.wav
+functone project validate examples/early_cli/plugin_source_project.json
+functone project render examples/early_cli/plugin_source_project.json -o plugin-source.wav
 ```
+
+The install root is `$FUNCTONE_PLUGIN_DIR` when set; otherwise it is
+`$XDG_DATA_HOME/functone/plugins/` on Linux, falling back to
+`~/.local/share/functone/plugins/`. macOS and Windows use their user data
+locations. Install copies only the Manifest and declared module after checking
+the Manifest and module SHA-256, stages and verifies the copy, and publishes it
+by a same-filesystem rename. Existing ID/version installs are never
+overwritten. Use `plugin path ID [--version VERSION]` to locate a Bundle and
+`plugin remove ID --version VERSION` to remove one version. If an ID has more
+than one installed version, `info`, `verify`, and `path` require `--version`.
+
+For development, `--plugin-bundle ID=PATH` still selects an explicit Bundle
+first. It must match the Project identity; a mismatch is an error and does not
+fall back to the installed copy. Without that option, the matching installed
+ID/version is resolved and its Manifest and module hash are verified on every
+use. Opening a Project never installs or downloads anything. The tiny build
+supports management but rejects Plugin execution. `project validate` verifies
+the Bundle and Parameters without executing Guest DSP.
 
 The Nix flake's standard `functone` and `default` packages enable
 `plugin-wasmtime`; `functone-full` aliases the same derivation. Use
@@ -87,12 +107,14 @@ default feature remains Plugin-disabled; opt in with
 `cargo run -p functone-cli --features plugin-wasmtime -- plugin inspect ...`.
 
 Project JSON records the stable Plugin ID, package Version and exact Module
-SHA-256, but no path or execution command. The CLI must explicitly map each
-referenced Plugin ID to a Bundle. Validate checks the Bundle, Manifest, Module
-hash, ABI and render/resource plan, but does not instantiate or process Plugin
-DSP. Render, Node Output, Stem and Exact Range commands use the same explicit
-authorization. A Project that references a Plugin without the matching bundle,
-version, or Module hash is rejected before output publication.
+SHA-256, but no path or execution command. The CLI first uses an explicit
+`--plugin-bundle ID=PATH` when supplied, otherwise it resolves the matching
+installed ID/version. Both paths check the Bundle Manifest, Module hash and
+ABI. Validate also checks render/resource planning but does not instantiate or
+process Plugin DSP. Render, Node Output, Stem, Play, and Exact Range use the
+same resolution. An explicit identity mismatch never falls back to an
+installed copy. A Project referencing an absent, invalid, or mismatched Bundle
+is rejected before output publication.
 
 The `plugin_source` Primitive is limited to Sequence Renderer Voice Graphs.
 It creates one Instance per Note, passes the resolved Note frequency and Note

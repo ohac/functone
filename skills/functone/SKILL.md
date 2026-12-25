@@ -68,8 +68,9 @@ functone play song.json --range 10:20 --profile large
 functone play song.json --player pw-play --cache-dir .functone-cache
 ```
 
-Use `--plugin-bundle ID=PATH` to explicitly authorize a referenced WASM Source
-for that command. `play` rejects `--json` and explicit output paths because it
+Use `--plugin-bundle ID=PATH` to explicitly select a referenced WASM Source
+Bundle for that command. Otherwise the matching locally installed Bundle is
+resolved and verified. `play` rejects `--json` and explicit output paths because it
 owns its cached WAV path. Nix packages expose the same executable under the
 short alias `ft`; Cargo Workspace builds produce `functone`, and a shell alias
 can provide `ft` outside Nix.
@@ -330,11 +331,17 @@ Stereo at 4x and 41 s / 21 s at 8x, with Preflight deciding actual acceptance.
 
 ## External WASM plugins
 
-The Native CLI can run a WASM Source in a Sequence Voice Graph only when built
-with `plugin-wasmtime` and when the caller explicitly authorizes the matching
-bundle with `--plugin-bundle ID=PATH`. Project JSON records Plugin ID, package
-Version, and module SHA-256, never a filesystem path or command. Validation
-checks the bundle, static Parameter values, and resource plan without running
+Install local Bundles with `functone plugin install PATH`, then inspect the
+store with `plugin list`, `info`, `verify`, and `path`; remove one version with
+`plugin remove ID --version VERSION`. The default location is the platform
+user data directory; `FUNCTONE_PLUGIN_DIR` overrides it. `functone-tiny` keeps
+these management commands but does not execute Plugins. The Native CLI can run
+a WASM Source in a Sequence Voice Graph when built with `plugin-wasmtime`.
+Project JSON records Plugin ID, package Version, and module SHA-256, never a
+filesystem path or command. An explicit `--plugin-bundle ID=PATH` has priority
+for development; otherwise a matching installed Bundle is resolved and checked
+each time. An explicit mismatch is an error and never falls back. Validation
+checks the Bundle, static Parameter values, and resource plan without running
 Plugin DSP. Plugin Sources are per-Note, mono, Impure, and excluded from the
 Persistent Sequence Renderer Cache. Static Manifest-defined `f64`, `i64`,
 `bool`, and `string` Parameters can be supplied as literal bindings in the

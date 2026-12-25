@@ -110,14 +110,6 @@ pub(crate) fn authorize_project(
             ));
         }
     }
-    for identity in required.values() {
-        if !bundle_paths.contains_key(&identity.id) {
-            return Err(format!(
-                "Plugin `{}` requires an explicitly authorized bundle via --plugin-bundle {}=PATH",
-                identity.id, identity.id
-            ));
-        }
-    }
     if required.is_empty() {
         return Ok(PluginAuthorization::default());
     }
@@ -131,8 +123,13 @@ pub(crate) fn authorize_project(
     {
         let mut bundles = BTreeMap::new();
         for identity in required.values() {
-            let path = &bundle_paths[&identity.id];
-            let bundle = functone_plugin_host::validate_bundle(path).map_err(|error| {
+            let path = if let Some(path) = bundle_paths.get(&identity.id) {
+                path.clone()
+            } else {
+                let root = crate::plugin_manager::plugin_root()?;
+                crate::plugin_manager::resolve(&root, &identity.id, &identity.version)?
+            };
+            let bundle = functone_plugin_host::validate_bundle(&path).map_err(|error| {
                 format!("Plugin `{}` bundle validation failed: {error}", identity.id)
             })?;
             functone_plugin_host::validate_module_structure(&bundle).map_err(|error| {
@@ -144,7 +141,7 @@ pub(crate) fn authorize_project(
                 || !bundle.module_sha256.eq_ignore_ascii_case(&identity.sha256)
             {
                 return Err(format!(
-                    "Plugin bundle identity mismatch for `{}`: Project requires version {} and SHA-256 {}; supplied bundle is version {} and SHA-256 {}",
+                    "Plugin bundle identity mismatch for `{}`: Project requires version {} and SHA-256 {}; selected bundle is version {} and SHA-256 {}",
                     identity.id,
                     identity.version,
                     identity.sha256,
@@ -318,6 +315,14 @@ pub(crate) fn render_source(
 }
 
 pub fn run(args: &[String]) -> Result<(), String> {
+    if args.get(1).is_some_and(|command| {
+        matches!(
+            command.as_str(),
+            "install" | "list" | "info" | "verify" | "path" | "remove"
+        )
+    }) {
+        return crate::plugin_manager::run(args);
+    }
     #[cfg(feature = "plugin-wasmtime")]
     {
         run_enabled(args)
@@ -325,7 +330,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
     #[cfg(not(feature = "plugin-wasmtime"))]
     {
         let _ = args;
-        Err("plugin support is disabled; rebuild with --features plugin-wasmtime".into())
+        Err("plugin support is disabled; install/list/info/verify/path/remove remain available, while inspect/test require a build with --features plugin-wasmtime".into())
     }
 }
 

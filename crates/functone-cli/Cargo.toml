@@ -8,7 +8,7 @@ rust-version.workspace = true
 [features]
 default = []
 render-profiling = ["functone-dsp/render-profiling"]
-plugin-wasmtime = ["dep:functone-plugin-host", "functone-plugin-host/wasmtime"]
+plugin-wasmtime = ["functone-plugin-host/wasmtime"]
 
 [dependencies]
 functone-core = { path = "../functone-core" }
@@ -16,8 +16,9 @@ functone-dsp = { path = "../functone-dsp" }
 functone-project = { path = "../functone-project" }
 functone-seq = { path = "../functone-seq" }
 functone-analysis = { path = "../functone-analysis", default-features = false, features = ["time-domain", "spectral", "loudness"] }
-functone-plugin-host = { path = "../functone-plugin-host", optional = true }
+functone-plugin-host = { path = "../functone-plugin-host" }
 sha2.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 
 [build-dependencies]

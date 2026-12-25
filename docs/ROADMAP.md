@@ -6,6 +6,24 @@
 |---|---|---|
 | CLI UX1 — Persistent Playback WAV Cache and `ft` Command | Add Project playback via a local player, retained WAVs, and a Nix executable alias | Complete |
 
+## Plugin Manager
+
+| Milestone | Scope | Status |
+|---|---|---|
+| PM1 — Local Bundle Management | Install, list, inspect, verify, locate, and remove versioned local WASM Bundles | Complete |
+| PM2 — Installed Bundle Resolution | Resolve installed Source Bundles for Project validation and render workflows | Complete |
+| PM3 — Remote Install and Update | Network-backed installation and update workflow | Deferred |
+| PM4 — Plugin Registry | Public or organization Plugin discovery and registry integration | Deferred |
+
+PM1/PM2 do not access a network or execute plugins during Project validation.
+See [Plugin Manager completion](PLUGIN_MANAGER_COMPLETION.md).
+
+## EX1 — External Plugin Host Bridge
+
+| Milestone | Scope | Status |
+|---|---|---|
+| EX1 — External VST3/CLAP Host Bridge | Native external plugin format adapters, separate from the WASM ABI | Planned; not started |
+
 ## MP13 — External Plugin Framework
 
 | Milestone | Scope | Status |

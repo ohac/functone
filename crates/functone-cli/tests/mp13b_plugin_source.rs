@@ -61,7 +61,7 @@ fn sequence_plugin_source_requires_authorization_and_supports_render_ranges_node
     validate.extend(project_args(&project));
     let missing = run(&validate);
     assert!(!missing.status.success());
-    assert!(String::from_utf8_lossy(&missing.stderr).contains("explicitly authorized bundle"));
+    assert!(String::from_utf8_lossy(&missing.stderr).contains("is not installed"));
     validate.extend([
         "--plugin-bundle".into(),
         bundle_arg.clone(),

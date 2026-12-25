@@ -1,0 +1,805 @@
+use std::{
+    fs::{self, OpenOptions},
+    io::Write,
+    path::{Component, Path, PathBuf},
+    sync::atomic::{AtomicU64, Ordering},
+};
+
+static STAGE_ID: AtomicU64 = AtomicU64::new(0);
+
+pub(crate) fn plugin_root() -> Result<PathBuf, String> {
+    if let Some(path) = std::env::var_os("FUNCTONE_PLUGIN_DIR") {
+        if path.is_empty() {
+            return Err("FUNCTONE_PLUGIN_DIR is empty".into());
+        }
+        return Ok(PathBuf::from(path));
+    }
+    #[cfg(target_os = "linux")]
+    {
+        if let Some(path) = std::env::var_os("XDG_DATA_HOME") {
+            if path.is_empty() {
+                return Err("XDG_DATA_HOME is empty".into());
+            }
+            return Ok(PathBuf::from(path).join("functone/plugins"));
+        }
+        let home = std::env::var_os("HOME").ok_or("HOME is not set")?;
+        return Ok(PathBuf::from(home).join(".local/share/functone/plugins"));
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let home = std::env::var_os("HOME").ok_or("HOME is not set")?;
+        return Ok(PathBuf::from(home).join("Library/Application Support/functone/plugins"));
+    }
+    #[cfg(target_os = "windows")]
+    {
+        let data = std::env::var_os("APPDATA").ok_or("APPDATA is not set")?;
+        return Ok(PathBuf::from(data).join("functone/plugins"));
+    }
+    #[allow(unreachable_code)]
+    Err("no default Plugin data directory is defined for this platform".into())
+}
+
+fn validate_segment(value: &str, version: bool) -> Result<(), String> {
+    let valid = if version {
+        let mut parts = value.split('.');
+        (0..3).all(|_| {
+            parts.next().is_some_and(|part| {
+                !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit())
+            })
+        }) && parts.next().is_none()
+    } else {
+        !value.is_empty()
+            && value.len() <= 64
+            && value.bytes().enumerate().all(|(index, byte)| {
+                byte.is_ascii_lowercase()
+                    || byte.is_ascii_digit()
+                    || (index > 0 && matches!(byte, b'.' | b'_' | b'-'))
+            })
+    };
+    if valid {
+        Ok(())
+    } else {
+        Err(format!(
+            "invalid Plugin {} `{value}`",
+            if version { "version" } else { "ID" }
+        ))
+    }
+}
+
+fn installed_path(root: &Path, id: &str, version: &str) -> Result<PathBuf, String> {
+    validate_segment(id, false)?;
+    validate_segment(version, true)?;
+    Ok(root.join(id).join(version))
+}
+
+fn ensure_real_directory(path: &Path, create: bool) -> Result<(), String> {
+    let mut current = PathBuf::new();
+    for component in path.components() {
+        match component {
+            Component::Prefix(prefix) => current.push(prefix.as_os_str()),
+            Component::RootDir => current.push(component.as_os_str()),
+            Component::Normal(name) => {
+                current.push(name);
+                match fs::symlink_metadata(&current) {
+                    Ok(metadata) if metadata.file_type().is_symlink() => {
+                        return Err(format!(
+                            "Plugin directory path contains a symlink: {}",
+                            current.display()
+                        ));
+                    }
+                    Ok(metadata) if !metadata.is_dir() => {
+                        return Err(format!(
+                            "Plugin path component is not a directory: {}",
+                            current.display()
+                        ));
+                    }
+                    Ok(_) => {}
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound && create => {
+                        match fs::create_dir(&current) {
+                            Ok(()) => {}
+                            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+                                let metadata = fs::symlink_metadata(&current).map_err(|error| {
+                                    format!(
+                                        "cannot inspect Plugin directory {}: {error}",
+                                        current.display()
+                                    )
+                                })?;
+                                if !metadata.is_dir() || metadata.file_type().is_symlink() {
+                                    return Err(format!(
+                                        "Plugin directory path is not a real directory: {}",
+                                        current.display()
+                                    ));
+                                }
+                            }
+                            Err(error) => {
+                                return Err(format!(
+                                    "cannot create Plugin directory {}: {error}",
+                                    current.display()
+                                ));
+                            }
+                        }
+                    }
+                    Err(error) => {
+                        return Err(format!(
+                            "cannot access Plugin directory {}: {error}",
+                            current.display()
+                        ));
+                    }
+                }
+            }
+            Component::CurDir => {}
+            Component::ParentDir => return Err("Plugin directory must not contain `..`".into()),
+        }
+    }
+    Ok(())
+}
+
+fn stage_directory(parent: &Path) -> Result<PathBuf, String> {
+    for _ in 0..64 {
+        let serial = STAGE_ID.fetch_add(1, Ordering::Relaxed);
+        let path = parent.join(format!(".install-{}-{serial}", std::process::id()));
+        match fs::create_dir(&path) {
+            Ok(()) => return Ok(path),
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(format!("cannot create Plugin staging directory: {error}")),
+        }
+    }
+    Err("cannot allocate a unique Plugin staging directory".into())
+}
+
+struct StagingDirectory {
+    path: PathBuf,
+    published: bool,
+}
+impl Drop for StagingDirectory {
+    fn drop(&mut self) {
+        if !self.published {
+            let _ = fs::remove_dir_all(&self.path);
+        }
+    }
+}
+
+struct InstallLock(PathBuf);
+impl Drop for InstallLock {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.0);
+    }
+}
+
+pub(crate) fn install(source: &Path) -> Result<(), String> {
+    install_to(source, &plugin_root()?)
+}
+
+fn install_to(source: &Path, root: &Path) -> Result<(), String> {
+    let bundle = functone_plugin_host::validate_bundle(source)
+        .map_err(|error| format!("invalid source Plugin Bundle: {error}"))?;
+    ensure_real_directory(root, true)?;
+    let id_dir = root.join(&bundle.manifest.plugin_id);
+    ensure_real_directory(&id_dir, true)?;
+    let destination = installed_path(
+        root,
+        &bundle.manifest.plugin_id,
+        &bundle.manifest.plugin_version,
+    )?;
+    let lock_path = id_dir.join(format!(".install-{}.lock", bundle.manifest.plugin_version));
+    let mut lock = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&lock_path)
+        .map_err(|error| {
+            if error.kind() == std::io::ErrorKind::AlreadyExists {
+                format!(
+                    "Plugin {} v{} installation is already in progress; retry after it finishes",
+                    bundle.manifest.plugin_id, bundle.manifest.plugin_version
+                )
+            } else {
+                format!("cannot acquire Plugin install lock: {error}")
+            }
+        })?;
+    let _lock = InstallLock(lock_path);
+    writeln!(lock, "{}", std::process::id())
+        .map_err(|error| format!("cannot write Plugin install lock: {error}"))?;
+    lock.sync_all()
+        .map_err(|error| format!("cannot sync Plugin install lock: {error}"))?;
+    drop(lock);
+    match fs::symlink_metadata(&destination) {
+        Ok(_) => {
+            let existing =
+                functone_plugin_host::validate_bundle(&destination).map_err(|error| {
+                    format!(
+                        "Plugin {} v{} already exists but is invalid: {error}",
+                        bundle.manifest.plugin_id, bundle.manifest.plugin_version
+                    )
+                })?;
+            return Err(format!(
+                "Plugin {} v{} is already installed (SHA-256 {}); refusing overwrite",
+                bundle.manifest.plugin_id, bundle.manifest.plugin_version, existing.module_sha256
+            ));
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(format!("cannot inspect install destination: {error}")),
+    }
+    let staging = StagingDirectory {
+        path: stage_directory(&id_dir)?,
+        published: false,
+    };
+    let module_name = Path::new(&bundle.manifest.module);
+    let staged_module = staging.path.join(module_name);
+    if let Some(parent) = staged_module.parent() {
+        fs::create_dir_all(parent)
+            .map_err(|error| format!("cannot create staged module path: {error}"))?;
+    }
+    copy_new(
+        &bundle.root.join("plugin.json"),
+        &staging.path.join("plugin.json"),
+    )?;
+    copy_new(&bundle.root.join(module_name), &staged_module)?;
+    let checked = functone_plugin_host::validate_bundle(&staging.path)
+        .map_err(|error| format!("staged Plugin verification failed: {error}"))?;
+    if checked.manifest.plugin_id != bundle.manifest.plugin_id
+        || checked.manifest.plugin_version != bundle.manifest.plugin_version
+        || !checked
+            .module_sha256
+            .eq_ignore_ascii_case(&bundle.module_sha256)
+    {
+        return Err("staged Plugin identity changed during installation".into());
+    }
+    fs::rename(&staging.path, &destination).map_err(|error| {
+        if error.kind() == std::io::ErrorKind::AlreadyExists || destination.exists() {
+            format!(
+                "Plugin {} v{} was installed concurrently; refusing overwrite",
+                bundle.manifest.plugin_id, bundle.manifest.plugin_version
+            )
+        } else {
+            format!("cannot publish installed Plugin Bundle: {error}")
+        }
+    })?;
+    let mut staging = staging;
+    staging.published = true;
+    println!(
+        "Installed {} v{} at {}",
+        bundle.manifest.plugin_id,
+        bundle.manifest.plugin_version,
+        destination.display()
+    );
+    Ok(())
+}
+
+fn copy_new(source: &Path, destination: &Path) -> Result<(), String> {
+    let metadata = fs::symlink_metadata(source)
+        .map_err(|error| format!("cannot inspect Bundle file {}: {error}", source.display()))?;
+    if !metadata.is_file() || metadata.file_type().is_symlink() {
+        return Err(format!(
+            "Bundle file must be regular and not a symlink: {}",
+            source.display()
+        ));
+    }
+    let bytes = fs::read(source)
+        .map_err(|error| format!("cannot read Bundle file {}: {error}", source.display()))?;
+    let mut output = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(destination)
+        .map_err(|error| format!("cannot create staged Bundle file: {error}"))?;
+    output
+        .write_all(&bytes)
+        .map_err(|error| format!("cannot copy Bundle file: {error}"))?;
+    output
+        .sync_all()
+        .map_err(|error| format!("cannot sync staged Bundle file: {error}"))?;
+    Ok(())
+}
+
+pub(crate) fn resolve(root: &Path, id: &str, version: &str) -> Result<PathBuf, String> {
+    match fs::symlink_metadata(root) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Err(format!("Plugin {id} v{version} is not installed"));
+        }
+        Err(error) => return Err(format!("cannot inspect Plugin store: {error}")),
+        Ok(metadata) if !metadata.is_dir() || metadata.file_type().is_symlink() => {
+            return Err("Plugin store must be a real directory, not a symlink".into());
+        }
+        Ok(_) => {}
+    }
+    ensure_real_directory(root, false)?;
+    let path = installed_path(root, id, version)?;
+    let id_dir = path.parent().ok_or("invalid installed Plugin path")?;
+    match fs::symlink_metadata(id_dir) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Err(format!("Plugin `{id}` has no installed versions"));
+        }
+        Err(error) => return Err(format!("cannot inspect Plugin ID directory: {error}")),
+        Ok(metadata) if !metadata.is_dir() || metadata.file_type().is_symlink() => {
+            return Err(format!("Plugin ID path `{id}` is not a real directory"));
+        }
+        Ok(_) => {}
+    }
+    ensure_real_directory(id_dir, false)?;
+    match fs::symlink_metadata(&path) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Err(format!("Plugin {id} v{version} is not installed"));
+        }
+        Err(error) => {
+            return Err(format!(
+                "cannot inspect installed Plugin {id} v{version}: {error}"
+            ));
+        }
+        Ok(metadata) if !metadata.is_dir() || metadata.file_type().is_symlink() => {
+            return Err(format!(
+                "installed Plugin {id} v{version} path is not a real directory"
+            ));
+        }
+        Ok(_) => {}
+    }
+    let bundle = functone_plugin_host::validate_bundle(&path)
+        .map_err(|error| format!("installed Plugin {id} v{version} is invalid: {error}"))?;
+    if bundle.manifest.plugin_id != id || bundle.manifest.plugin_version != version {
+        return Err(format!(
+            "installed Plugin directory identity does not match its Manifest: {}",
+            path.display()
+        ));
+    }
+    Ok(path)
+}
+
+fn choose_version(root: &Path, id: &str, requested: Option<&str>) -> Result<String, String> {
+    validate_segment(id, false)?;
+    if !root.exists() {
+        return Err(format!("Plugin `{id}` is not installed"));
+    }
+    ensure_real_directory(root, false)?;
+    if let Some(version) = requested {
+        validate_segment(version, true)?;
+        return Ok(version.to_owned());
+    }
+    let id_dir = root.join(id);
+    let metadata = fs::symlink_metadata(&id_dir)
+        .map_err(|error| format!("Plugin `{id}` is not installed: {error}"))?;
+    if !metadata.is_dir() || metadata.file_type().is_symlink() {
+        return Err(format!(
+            "installed Plugin ID path is not a real directory: {}",
+            id_dir.display()
+        ));
+    }
+    let mut versions = Vec::new();
+    for entry in
+        fs::read_dir(&id_dir).map_err(|error| format!("cannot list Plugin versions: {error}"))?
+    {
+        let entry = entry.map_err(|error| format!("cannot read Plugin version entry: {error}"))?;
+        let metadata = entry
+            .file_type()
+            .map_err(|error| format!("cannot inspect Plugin version entry: {error}"))?;
+        if metadata.is_dir() && !metadata.is_symlink() {
+            let version = entry.file_name().to_string_lossy().into_owned();
+            if validate_segment(&version, true).is_ok() {
+                versions.push(version);
+            }
+        }
+    }
+    versions.sort();
+    match versions.as_slice() {
+        [] => Err(format!("Plugin `{id}` has no installed versions")),
+        [version] => Ok(version.clone()),
+        _ => Err(format!(
+            "Plugin `{id}` has multiple installed versions ({}); specify --version VERSION",
+            versions.join(", ")
+        )),
+    }
+}
+
+#[derive(serde::Serialize)]
+struct ListedPlugin {
+    id: String,
+    version: String,
+    module_sha256: Option<String>,
+    kind: Option<&'static str>,
+    status: String,
+    path: String,
+}
+
+pub(crate) fn run(args: &[String]) -> Result<(), String> {
+    if args.iter().any(|arg| arg == "--help" || arg == "-h") {
+        println!(
+            "Plugin commands\n  functone plugin install PATH\n  functone plugin list [--json]\n  functone plugin info ID [--version VERSION] [--json]\n  functone plugin verify ID [--version VERSION] [--json]\n  functone plugin path ID [--version VERSION]\n  functone plugin remove ID --version VERSION\n  functone plugin inspect BUNDLE [--json]\n  functone plugin test BUNDLE [OPTIONS]\nInstalled bundles are stored below FUNCTONE_PLUGIN_DIR, then XDG_DATA_HOME/functone/plugins on Linux or the platform user data directory. Project Source execution uses an explicit --plugin-bundle when supplied, otherwise an installed Bundle; an explicit identity mismatch is an error. Tiny builds support management but not execution."
+        );
+        return Ok(());
+    }
+    let root = plugin_root()?;
+    match args.get(1).map(String::as_str) {
+        Some("install") => {
+            if args.len() != 3 { return Err("usage: functone plugin install PATH".into()); }
+            install(Path::new(&args[2]))
+        }
+        Some("list") => list(&root, args),
+        Some("info") | Some("verify") | Some("path") => inspect_installed(&root, args),
+        Some("remove") => remove(&root, args),
+        _ => Err("usage: functone plugin <install PATH|list [--json]|info ID [--version VERSION] [--json]|verify ID [--version VERSION] [--json]|path ID [--version VERSION]|remove ID --version VERSION|inspect PATH|test PATH>".into()),
+    }
+}
+
+fn list(root: &Path, args: &[String]) -> Result<(), String> {
+    if args.len() > 3 || args.get(2).is_some_and(|arg| arg != "--json") {
+        return Err("usage: functone plugin list [--json]".into());
+    }
+    if root.exists() {
+        ensure_real_directory(root, false)?;
+    }
+    let mut entries = Vec::new();
+    match fs::read_dir(root) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(format!("cannot list Plugin directory: {error}")),
+        Ok(ids) => {
+            for id_entry in ids {
+                let id_entry =
+                    id_entry.map_err(|error| format!("cannot read Plugin ID entry: {error}"))?;
+                let id_meta = id_entry
+                    .file_type()
+                    .map_err(|error| format!("cannot inspect Plugin ID entry: {error}"))?;
+                if !id_meta.is_dir() || id_meta.is_symlink() {
+                    continue;
+                }
+                let id = id_entry.file_name().to_string_lossy().into_owned();
+                if validate_segment(&id, false).is_err() {
+                    continue;
+                }
+                for version_entry in fs::read_dir(id_entry.path())
+                    .map_err(|error| format!("cannot list versions for {id}: {error}"))?
+                {
+                    let version_entry = version_entry
+                        .map_err(|error| format!("cannot read Plugin version entry: {error}"))?;
+                    let metadata = version_entry
+                        .file_type()
+                        .map_err(|error| format!("cannot inspect Plugin version entry: {error}"))?;
+                    if !metadata.is_dir() || metadata.is_symlink() {
+                        continue;
+                    }
+                    let version = version_entry.file_name().to_string_lossy().into_owned();
+                    if validate_segment(&version, true).is_err() {
+                        continue;
+                    }
+                    let record = match functone_plugin_host::validate_bundle(version_entry.path()) {
+                        Ok(bundle)
+                            if bundle.manifest.plugin_id == id
+                                && bundle.manifest.plugin_version == version =>
+                        {
+                            ListedPlugin {
+                                id: id.clone(),
+                                version,
+                                module_sha256: Some(bundle.module_sha256),
+                                kind: Some(
+                                    if bundle.manifest.kind
+                                        == functone_plugin_host::PluginKind::Source
+                                    {
+                                        "source"
+                                    } else {
+                                        "effect"
+                                    },
+                                ),
+                                status: "valid".into(),
+                                path: version_entry.path().display().to_string(),
+                            }
+                        }
+                        Ok(_) => ListedPlugin {
+                            id: id.clone(),
+                            version,
+                            module_sha256: None,
+                            kind: None,
+                            status: "invalid: directory identity mismatch".into(),
+                            path: version_entry.path().display().to_string(),
+                        },
+                        Err(error) => ListedPlugin {
+                            id: id.clone(),
+                            version,
+                            module_sha256: None,
+                            kind: None,
+                            status: format!("invalid: {error}"),
+                            path: version_entry.path().display().to_string(),
+                        },
+                    };
+                    entries.push(record);
+                }
+            }
+        }
+    }
+    entries.sort_by(|a, b| (&a.id, &a.version).cmp(&(&b.id, &b.version)));
+    if args.get(2).is_some_and(|arg| arg == "--json") {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&entries).map_err(|error| error.to_string())?
+        );
+    } else if entries.is_empty() {
+        println!("No Plugins installed in {}", root.display());
+    } else {
+        for entry in entries {
+            println!(
+                "{} v{}  {}  {}",
+                entry.id, entry.version, entry.status, entry.path
+            );
+        }
+    }
+    Ok(())
+}
+
+fn inspect_installed(root: &Path, args: &[String]) -> Result<(), String> {
+    let command = args.get(1).map(String::as_str).unwrap_or("");
+    let id = args.get(2).ok_or_else(|| {
+        format!("usage: functone plugin {command} ID [--version VERSION] [--json]")
+    })?;
+    let (version, json) = parse_version_json(&args[3..])?;
+    if command == "path" && json {
+        return Err("plugin path does not support --json".into());
+    }
+    let version = choose_version(root, id, version.as_deref())?;
+    let path = resolve(root, id, &version)?;
+    if command == "path" {
+        println!("{}", path.display());
+        return Ok(());
+    }
+    let bundle = functone_plugin_host::validate_bundle(&path).map_err(|error| error.to_string())?;
+    if command == "verify" {
+        if json {
+            println!(
+                "{}",
+                serde_json::json!({"id": id,"version": version,"valid": true,"module_sha256": bundle.module_sha256,"path": path})
+            );
+        } else {
+            println!("Verified {} v{} ({})", id, version, bundle.module_sha256);
+        }
+    } else if command == "info" {
+        if json {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&bundle.manifest).map_err(|error| error.to_string())?
+            );
+        } else {
+            println!(
+                "{} v{}\nKind: {:?}\nABI: {}\nModule: {}\nSHA-256: {}\nPath: {}",
+                id,
+                version,
+                bundle.manifest.kind,
+                bundle.manifest.abi_version,
+                bundle.manifest.module,
+                bundle.module_sha256,
+                path.display()
+            );
+        }
+    } else {
+        return Err(format!("unknown installed Plugin command `{command}`"));
+    }
+    Ok(())
+}
+
+fn parse_version_json(args: &[String]) -> Result<(Option<String>, bool), String> {
+    let mut version = None;
+    let mut json = false;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--version" => {
+                if version.is_some() {
+                    return Err("--version was specified more than once".into());
+                }
+                version = Some(args.get(i + 1).ok_or("--version requires VERSION")?.clone());
+                i += 2;
+            }
+            "--json" => {
+                if json {
+                    return Err("--json was specified more than once".into());
+                }
+                json = true;
+                i += 1;
+            }
+            option => return Err(format!("unexpected plugin option `{option}`")),
+        }
+    }
+    Ok((version, json))
+}
+
+fn remove(root: &Path, args: &[String]) -> Result<(), String> {
+    let id = args
+        .get(2)
+        .ok_or("usage: functone plugin remove ID --version VERSION")?;
+    let (version, json) = parse_version_json(&args[3..])?;
+    if json {
+        return Err("plugin remove does not support --json".into());
+    }
+    let version = version.ok_or("plugin remove requires --version VERSION")?;
+    ensure_real_directory(root, false)?;
+    let path = installed_path(root, id, &version)?;
+    ensure_real_directory(path.parent().ok_or("invalid installed Plugin path")?, false)?;
+    let metadata = fs::symlink_metadata(&path)
+        .map_err(|error| format!("Plugin {id} v{version} is not installed: {error}"))?;
+    if !metadata.is_dir() || metadata.file_type().is_symlink() {
+        return Err("refusing to remove a non-directory or symlink Plugin path".into());
+    }
+    fs::remove_dir_all(&path)
+        .map_err(|error| format!("cannot remove Plugin {id} v{version}: {error}"))?;
+    println!("Removed {id} v{version}");
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static TEST_ID: AtomicU64 = AtomicU64::new(0);
+
+    struct TestDirectory(PathBuf);
+    impl TestDirectory {
+        fn new() -> Self {
+            let path = std::env::temp_dir().join(format!(
+                "functone-plugin-manager-{}-{}",
+                std::process::id(),
+                TEST_ID.fetch_add(1, Ordering::Relaxed)
+            ));
+            fs::create_dir(&path).unwrap();
+            Self(path)
+        }
+    }
+    impl Drop for TestDirectory {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn ride_bundle() -> PathBuf {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../plugins/ride-cymbal/bundle")
+    }
+
+    #[test]
+    fn installs_lists_verifies_paths_and_removes_versions() {
+        let temp = TestDirectory::new();
+        let root = temp.0.join("plugins");
+        install_to(&ride_bundle(), &root).unwrap();
+        let path = resolve(&root, "org.functone.ride-cymbal", "1.0.0").unwrap();
+        assert!(path.join("plugin.json").is_file());
+        assert!(path.join("ride-cymbal.wasm").is_file());
+        assert_eq!(fs::read_dir(&path).unwrap().count(), 2);
+        assert!(
+            install_to(&ride_bundle(), &root)
+                .unwrap_err()
+                .contains("refusing overwrite")
+        );
+        assert_eq!(
+            fs::read_dir(root.join("org.functone.ride-cymbal"))
+                .unwrap()
+                .count(),
+            1,
+            "the failed duplicate install must remove its lock file"
+        );
+        let installed = functone_plugin_host::validate_bundle(path).unwrap();
+        assert_eq!(installed.manifest.plugin_id, "org.functone.ride-cymbal");
+        remove(
+            &root,
+            &[
+                "plugin".into(),
+                "remove".into(),
+                "org.functone.ride-cymbal".into(),
+                "--version".into(),
+                "1.0.0".into(),
+            ],
+        )
+        .unwrap();
+        assert!(!root.join("org.functone.ride-cymbal/1.0.0").exists());
+    }
+
+    #[test]
+    fn concurrent_install_has_one_winner_and_no_staging_leftovers() {
+        let temp = TestDirectory::new();
+        let root = temp.0.join("plugins");
+        let source = ride_bundle();
+        let mut workers = Vec::new();
+        for _ in 0..2 {
+            let source = source.clone();
+            let root = root.clone();
+            workers.push(std::thread::spawn(move || {
+                install_to(&source, &root).is_ok()
+            }));
+        }
+        let wins = workers
+            .into_iter()
+            .map(|worker| worker.join().unwrap())
+            .filter(|won| *won)
+            .count();
+        assert_eq!(wins, 1);
+        let id_dir = root.join("org.functone.ride-cymbal");
+        assert_eq!(fs::read_dir(id_dir).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn rejects_symlinked_install_root_and_traversal_identity() {
+        let temp = TestDirectory::new();
+        let real = temp.0.join("real");
+        fs::create_dir(&real).unwrap();
+        #[cfg(unix)]
+        {
+            let link = temp.0.join("link");
+            std::os::unix::fs::symlink(&real, &link).unwrap();
+            assert!(install_to(&ride_bundle(), &link.join("plugins")).is_err());
+        }
+        assert!(installed_path(&real, "../escape", "1.0.0").is_err());
+        assert!(installed_path(&real, "org.example.test", "../escape").is_err());
+    }
+
+    #[test]
+    fn supports_multiple_versions_and_reports_ambiguity() {
+        let temp = TestDirectory::new();
+        let root = temp.0.join("plugins");
+        let source = ride_bundle();
+        install_to(&source, &root).unwrap();
+        let second = temp.0.join("ride-v2");
+        fs::create_dir(&second).unwrap();
+        let original_manifest = fs::read(source.join("plugin.json")).unwrap();
+        let manifest = String::from_utf8(original_manifest).unwrap().replace(
+            "\"plugin_version\": \"1.0.0\"",
+            "\"plugin_version\": \"1.1.0\"",
+        );
+        fs::write(second.join("plugin.json"), manifest).unwrap();
+        fs::copy(
+            source.join("ride-cymbal.wasm"),
+            second.join("ride-cymbal.wasm"),
+        )
+        .unwrap();
+        install_to(&second, &root).unwrap();
+        assert!(
+            choose_version(&root, "org.functone.ride-cymbal", None)
+                .unwrap_err()
+                .contains("multiple installed versions")
+        );
+        assert!(resolve(&root, "org.functone.ride-cymbal", "1.1.0").is_ok());
+    }
+
+    #[test]
+    fn installed_bundle_verification_detects_module_and_manifest_tampering() {
+        let temp = TestDirectory::new();
+        let root = temp.0.join("plugins");
+        install_to(&ride_bundle(), &root).unwrap();
+        let path = resolve(&root, "org.functone.ride-cymbal", "1.0.0").unwrap();
+        fs::write(path.join("ride-cymbal.wasm"), b"changed").unwrap();
+        assert!(resolve(&root, "org.functone.ride-cymbal", "1.0.0").is_err());
+        fs::copy(
+            ride_bundle().join("ride-cymbal.wasm"),
+            path.join("ride-cymbal.wasm"),
+        )
+        .unwrap();
+        let manifest = fs::read_to_string(path.join("plugin.json")).unwrap();
+        fs::write(path.join("plugin.json"), manifest.replace("1.0.0", "2.0.0")).unwrap();
+        assert!(resolve(&root, "org.functone.ride-cymbal", "1.0.0").is_err());
+    }
+
+    #[test]
+    fn install_rejects_incomplete_and_traversing_bundles_without_publishing() {
+        let temp = TestDirectory::new();
+        let root = temp.0.join("plugins");
+        let incomplete = temp.0.join("incomplete");
+        fs::create_dir(&incomplete).unwrap();
+        fs::write(incomplete.join("plugin.json"), "{}").unwrap();
+        assert!(install_to(&incomplete, &root).is_err());
+        assert!(!root.exists());
+
+        let traversal = temp.0.join("traversal");
+        fs::create_dir(&traversal).unwrap();
+        let manifest = fs::read_to_string(ride_bundle().join("plugin.json")).unwrap();
+        fs::write(
+            traversal.join("plugin.json"),
+            manifest.replace("ride-cymbal.wasm", "../ride-cymbal.wasm"),
+        )
+        .unwrap();
+        assert!(install_to(&traversal, &root).is_err());
+        assert!(!root.exists());
+    }
+
+    #[test]
+    fn failed_install_staging_guard_removes_partial_files() {
+        let temp = TestDirectory::new();
+        let stage = stage_directory(&temp.0).unwrap();
+        let guard = StagingDirectory {
+            path: stage.clone(),
+            published: false,
+        };
+        fs::write(stage.join("partial"), b"partial copy").unwrap();
+        drop(guard);
+        assert!(!stage.exists());
+    }
+}

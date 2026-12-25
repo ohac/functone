@@ -362,6 +362,7 @@ dependencies = [
  "functone-plugin-host",
  "functone-project",
  "functone-seq",
+ "serde",
  "serde_json",
  "sha2",
 ]

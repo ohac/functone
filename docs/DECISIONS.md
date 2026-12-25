@@ -39,9 +39,12 @@
   directly. Any future unsafe Guest-memory adapter must remain outside
   Portable Core and document bounds and ownership.
 - External Plugin Sources remain Impure and skip persistent renderer Cache.
-  No Project can grant execution permission; the Native CLI requires an
-  explicit Bundle mapping. Plugin Effects, automation, external assets, MIDI
-  events, GUI, and native CLAP/VST3 adapters remain deferred.
+  No Project can grant execution permission. The Native CLI accepts an
+  explicit Bundle mapping or resolves a locally installed Bundle that the user
+  explicitly installed; explicit mappings take priority and mismatches never
+  fall back. Manifest and module digest are revalidated for each Project use.
+  Plugin Effects, automation, external assets, MIDI events, GUI, and native
+  CLAP/VST3 adapters remain deferred.
 
 ## AI6b.3a — Resource accounting interpretation (audit finding)
 
