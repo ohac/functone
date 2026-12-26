@@ -53,12 +53,39 @@
         functoneForSystem system [ "plugin-wasmtime" ]);
       functoneTinyPackages = forSystems packageSystems (system:
         functoneForSystem system [ ]);
+      mkPluginRegistry = { pkgs, bundles }:
+        let
+          entryForBundle = bundle:
+            let
+              manifestPath = "${bundle}/plugin.json";
+              manifest = builtins.fromJSON (builtins.readFile manifestPath);
+            in {
+              id = manifest.plugin_id;
+              version = manifest.plugin_version;
+              bundle = "${bundle}";
+              module_sha256 = builtins.hashFile "sha256" "${bundle}/${manifest.module}";
+              manifest_sha256 = builtins.hashFile "sha256" manifestPath;
+            };
+        in pkgs.writeText "functone-plugin-registry-v1.json" (builtins.toJSON {
+          registry_version = 1;
+          plugins = map entryForBundle bundles;
+        });
+      pluginRegistryPackages = forSystems packageSystems (system:
+        mkPluginRegistry {
+          pkgs = pkgsForSystem.${system};
+          bundles = [
+            (self + "/plugins/test-sine/bundle")
+            (self + "/plugins/ride-cymbal/bundle")
+          ];
+        });
     in {
+      lib.mkPluginRegistry = mkPluginRegistry;
       packages = forSystems packageSystems (system: {
         functone = functonePackages.${system};
         functone-full = functonePackages.${system};
         functone-tiny = functoneTinyPackages.${system};
         default = functonePackages.${system};
+        plugin-registry = pluginRegistryPackages.${system};
       });
 
       apps = forSystems packageSystems (system: {
@@ -71,6 +98,7 @@
 
       checks = forSystems packageSystems (system: {
         functone = functonePackages.${system};
+        plugin-registry = pluginRegistryPackages.${system};
       });
 
       devShells = forSystems devShellSystems (system:

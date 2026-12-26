@@ -113,6 +113,10 @@ pub(crate) fn authorize_project(
     if required.is_empty() {
         return Ok(PluginAuthorization::default());
     }
+    // A configured Registry is authoritative configuration, not an optional
+    // lookup hint. Validate it even when the caller also supplied an explicit
+    // Bundle, so a malformed explicit setting is never silently ignored.
+    let _ = crate::plugin_registry::read()?;
     #[cfg(not(feature = "plugin-wasmtime"))]
     {
         Err(

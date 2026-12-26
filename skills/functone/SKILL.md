@@ -353,8 +353,8 @@ Parameter set. Inspect schema and capabilities with `plugin inspect --json`.
 Review
 [`docs/PLUGIN_ABI_V1.md`](../../docs/PLUGIN_ABI_V1.md) and bundle contents
 before execution; Manifest declarations do not establish trust. The Nix
-`functone` and `default` packages keep this feature disabled. On verified
-NixOS x86_64-linux, the Nix standard `functone`/`default` package enables it;
+`functone` and `default` packages enable this feature on verified NixOS
+x86_64-linux;
 `functone-full` is an alias and `functone-tiny` disables it:
 
 ```sh
@@ -375,6 +375,16 @@ the portable Rust SDK and independent `parameter-sine` example. Rebuild it
 explicitly with `nix develop -c sh plugins/parameter-sine/build.sh`; normal
 Workspace Tests do not build it. The SDK does not provide a Guest allocator or
 hide the ABI export boundary. Other languages may implement the ABI directly.
+
+For declarative Nix Store Bundles, set `FUNCTONE_PLUGIN_REGISTRY` to a Registry
+generated with the flake's `lib.mkPluginRegistry` helper. See
+[`nix/plugin-registry-example.nix`](../../nix/plugin-registry-example.nix) and
+the PM5 section of [`EARLY_CLI.md`](../../docs/EARLY_CLI.md). This path is
+read-only and hash-checked; it does not download or install Plugins. Keep the
+Registry derivation reachable from a Home Manager generation or another GC
+root. Matching local/declarative identities require equal Manifest and Module
+hashes; a mismatch is rejected. `plugin remove` cannot remove a Registry
+entry.
 
 ## Composition and measurement
 

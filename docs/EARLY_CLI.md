@@ -90,6 +90,39 @@ use. Opening a Project never installs or downloads anything. The tiny build
 supports management but rejects Plugin execution. `project validate` verifies
 the Bundle and Parameters without executing Guest DSP.
 
+### Declarative Nix Store Registry (PM5)
+
+Set `FUNCTONE_PLUGIN_REGISTRY` to a single read-only Registry v1 JSON file to
+resolve declaratively retained Bundles without copying them into the local
+Install Store. The flake provides `lib.mkPluginRegistry`; a complete Home
+Manager usage example is in [`nix/plugin-registry-example.nix`](../nix/plugin-registry-example.nix).
+For example, build and inspect the repository's test Registry with:
+
+```sh
+nix build .#plugin-registry
+FUNCTONE_PLUGIN_REGISTRY="$(readlink -f result)" \
+  functone plugin list --json
+```
+
+The helper embeds each Bundle's Store path and hashes the raw `plugin.json`
+and declared WASM module. At use time the Host verifies Bundle identity,
+Manifest, module and both hashes. The Store path must be a real non-symlink
+directory below `/nix/store`; the Registry file itself may resolve through a
+profile symlink. If the variable is unset, only the local Install Store is
+considered. An empty or malformed configured Registry is an error, not an
+ignored setting.
+
+Resolution is explicit `--plugin-bundle ID=PATH` first. Otherwise local and
+declarative candidates for the requested ID/version are compared. Matching
+Module and Manifest hashes make them one logical Plugin, and management
+commands prefer the declarative path. Either hash differing is a hard
+conflict. `plugin list` shows both origins; `path`, `info`, and `verify`
+select the declarative path when both match. `plugin remove` refuses an
+identity present in the Registry. No fetch, install, update, or Store write is
+performed. The Nix Registry text retains references to Bundle Store paths;
+keep the Registry derivation reachable from a Home Manager generation or
+another GC root. The helper does not itself create a GC root.
+
 The Nix flake's standard `functone` and `default` packages enable
 `plugin-wasmtime`; `functone-full` aliases the same derivation. Use
 `functone-tiny` for a Plugin-disabled Nix build:

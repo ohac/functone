@@ -14,9 +14,41 @@
 | PM2 — Installed Bundle Resolution | Resolve installed Source Bundles for Project validation and render workflows | Complete |
 | PM3 — Remote Install and Update | Network-backed installation and update workflow | Deferred |
 | PM4 — Plugin Registry | Public or organization Plugin discovery and registry integration | Deferred |
+| PM5 — Declarative Plugin Registry / Nix Store Integration | Resolve hash-checked read-only Bundle entries retained by Nix Store references | Complete |
 
 PM1/PM2 do not access a network or execute plugins during Project validation.
-See [Plugin Manager completion](PLUGIN_MANAGER_COMPLETION.md).
+PM5 adds a separately configured local Registry without changing Project JSON;
+it does not download or install Bundles. See [Plugin Manager completion](PLUGIN_MANAGER_COMPLETION.md).
+
+## SF — SoundFont Plugin Compiler
+
+Planned as an independent repository, tentatively `ohac/functone-sf2`. No SF
+milestone is implemented or complete.
+
+| Milestone | Scope | Status |
+|---|---|---|
+| SF1 — SF2 Analysis | Parse SF2 metadata, build a GM bitmap, and extract instrument definitions | Planned |
+| SF2 — One-shot WASM Plugin Generation | Generate a bounded standalone WASM Plugin for one selected sound | Planned |
+| SF3 — Nix Builder and Reproducible Builds | Package repeatable Plugin builds using Nix | Planned |
+| SF4 — Melodic Instruments | Add looped playback and velocity layers | Planned |
+| SF5 — Declarative Management and GM Integration | Integrate generated Bundles with declarative management and optional GM workflows | Planned |
+
+SF2 waveform data and sample-containing Plugin binaries must not be redistributed
+without licenses that explicitly permit that distribution. A derived Plugin
+containing copyrighted Samples is not made distributable merely by being WASM.
+
+## PHY — Physical Instrument Modeling Research
+
+| Milestone | Scope | Status |
+|---|---|---|
+| PHY1 — Independent Acoustic/Physical Research | Explore models and perform listening evaluation, without imposing Functone ABI constraints | Planned |
+| PHY2 — Rust/WASM Plugin Port | Port promising research results if PHY1 supports doing so | Planned; contingent on PHY1 |
+
+Numerical measurements and implementation properties are reported separately
+from listening-based sound-quality evaluation. MP14b remains Complete as a
+standalone Ride Plugin milestone; this is not a claim that cymbal sound quality
+is finalized. MP14c and MP14d are waiting for research inputs and remain
+incomplete.
 
 ## EX1 — External Plugin Host Bridge
 

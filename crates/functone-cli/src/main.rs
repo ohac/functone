@@ -29,6 +29,7 @@ mod persistent_sequence_cache;
 mod play;
 mod plugin;
 mod plugin_manager;
+mod plugin_registry;
 mod preset_catalog;
 mod preset_preview;
 mod profile;

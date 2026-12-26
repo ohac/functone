@@ -66,6 +66,11 @@ fn validate_segment(value: &str, version: bool) -> Result<(), String> {
     }
 }
 
+pub(super) fn validate_id_version(id: &str, version: &str) -> Result<(), String> {
+    validate_segment(id, false)?;
+    validate_segment(version, true)
+}
+
 fn installed_path(root: &Path, id: &str, version: &str) -> Result<PathBuf, String> {
     validate_segment(id, false)?;
     validate_segment(version, true)?;
@@ -173,6 +178,22 @@ pub(crate) fn install(source: &Path) -> Result<(), String> {
 fn install_to(source: &Path, root: &Path) -> Result<(), String> {
     let bundle = functone_plugin_host::validate_bundle(source)
         .map_err(|error| format!("invalid source Plugin Bundle: {error}"))?;
+    if let Some(declarative) =
+        registry_entry(&bundle.manifest.plugin_id, &bundle.manifest.plugin_version)?
+    {
+        if !bundle
+            .module_sha256
+            .eq_ignore_ascii_case(&declarative.module_sha256)
+            || !bundle
+                .manifest_sha256
+                .eq_ignore_ascii_case(&declarative.manifest_sha256)
+        {
+            return Err(format!(
+                "Plugin Store conflict for {} v{}: refusing to install a different local Module or Manifest than the declarative Registry",
+                bundle.manifest.plugin_id, bundle.manifest.plugin_version
+            ));
+        }
+    }
     ensure_real_directory(root, true)?;
     let id_dir = root.join(&bundle.manifest.plugin_id);
     ensure_real_directory(&id_dir, true)?;
@@ -291,10 +312,51 @@ fn copy_new(source: &Path, destination: &Path) -> Result<(), String> {
 }
 
 pub(crate) fn resolve(root: &Path, id: &str, version: &str) -> Result<PathBuf, String> {
-    match fs::symlink_metadata(root) {
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            return Err(format!("Plugin {id} v{version} is not installed"));
+    let local = resolve_local_optional(root, id, version)?;
+    let registry = registry_entry(id, version)?;
+    match (local, registry) {
+        (Some(local), Some(declarative)) => {
+            let local_bundle = functone_plugin_host::validate_bundle(&local)
+                .map_err(|error| format!("local Plugin {id} v{version} is invalid: {error}"))?;
+            compare_store_identity(
+                id,
+                version,
+                &local_bundle.module_sha256,
+                &local_bundle.manifest_sha256,
+                &declarative.module_sha256,
+                &declarative.manifest_sha256,
+            )?;
+            Ok(declarative.bundle_path)
         }
+        (Some(local), None) => Ok(local),
+        (None, Some(declarative)) => Ok(declarative.bundle_path),
+        (None, None) => Err(format!(
+            "Plugin {id} v{version} is not installed or registered"
+        )),
+    }
+}
+
+fn compare_store_identity(
+    id: &str,
+    version: &str,
+    local_module: &str,
+    local_manifest: &str,
+    declarative_module: &str,
+    declarative_manifest: &str,
+) -> Result<(), String> {
+    if !local_module.eq_ignore_ascii_case(declarative_module)
+        || !local_manifest.eq_ignore_ascii_case(declarative_manifest)
+    {
+        return Err(format!(
+            "Plugin Store conflict for {id} v{version}: local and declarative Module or Manifest hashes differ"
+        ));
+    }
+    Ok(())
+}
+
+fn resolve_local_optional(root: &Path, id: &str, version: &str) -> Result<Option<PathBuf>, String> {
+    match fs::symlink_metadata(root) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(format!("cannot inspect Plugin store: {error}")),
         Ok(metadata) if !metadata.is_dir() || metadata.file_type().is_symlink() => {
             return Err("Plugin store must be a real directory, not a symlink".into());
@@ -305,9 +367,7 @@ pub(crate) fn resolve(root: &Path, id: &str, version: &str) -> Result<PathBuf, S
     let path = installed_path(root, id, version)?;
     let id_dir = path.parent().ok_or("invalid installed Plugin path")?;
     match fs::symlink_metadata(id_dir) {
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            return Err(format!("Plugin `{id}` has no installed versions"));
-        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(format!("cannot inspect Plugin ID directory: {error}")),
         Ok(metadata) if !metadata.is_dir() || metadata.file_type().is_symlink() => {
             return Err(format!("Plugin ID path `{id}` is not a real directory"));
@@ -316,9 +376,7 @@ pub(crate) fn resolve(root: &Path, id: &str, version: &str) -> Result<PathBuf, S
     }
     ensure_real_directory(id_dir, false)?;
     match fs::symlink_metadata(&path) {
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            return Err(format!("Plugin {id} v{version} is not installed"));
-        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(error) => {
             return Err(format!(
                 "cannot inspect installed Plugin {id} v{version}: {error}"
@@ -339,50 +397,86 @@ pub(crate) fn resolve(root: &Path, id: &str, version: &str) -> Result<PathBuf, S
             path.display()
         ));
     }
-    Ok(path)
+    Ok(Some(path))
+}
+
+fn registry_entry(
+    id: &str,
+    version: &str,
+) -> Result<Option<crate::plugin_registry::CheckedEntry>, String> {
+    let Some(registry) = crate::plugin_registry::read()? else {
+        return Ok(None);
+    };
+    let Some(entry) = registry
+        .plugins
+        .iter()
+        .find(|entry| entry.id == id && entry.version == version)
+    else {
+        return Ok(None);
+    };
+    crate::plugin_registry::checked(entry).map(Some)
 }
 
 fn choose_version(root: &Path, id: &str, requested: Option<&str>) -> Result<String, String> {
     validate_segment(id, false)?;
-    if !root.exists() {
-        return Err(format!("Plugin `{id}` is not installed"));
-    }
-    ensure_real_directory(root, false)?;
     if let Some(version) = requested {
         validate_segment(version, true)?;
         return Ok(version.to_owned());
     }
-    let id_dir = root.join(id);
-    let metadata = fs::symlink_metadata(&id_dir)
-        .map_err(|error| format!("Plugin `{id}` is not installed: {error}"))?;
-    if !metadata.is_dir() || metadata.file_type().is_symlink() {
-        return Err(format!(
-            "installed Plugin ID path is not a real directory: {}",
-            id_dir.display()
-        ));
-    }
-    let mut versions = Vec::new();
-    for entry in
-        fs::read_dir(&id_dir).map_err(|error| format!("cannot list Plugin versions: {error}"))?
-    {
-        let entry = entry.map_err(|error| format!("cannot read Plugin version entry: {error}"))?;
-        let metadata = entry
-            .file_type()
-            .map_err(|error| format!("cannot inspect Plugin version entry: {error}"))?;
-        if metadata.is_dir() && !metadata.is_symlink() {
-            let version = entry.file_name().to_string_lossy().into_owned();
-            if validate_segment(&version, true).is_ok() {
-                versions.push(version);
+    let mut versions = std::collections::BTreeSet::new();
+    if root.exists() {
+        ensure_real_directory(root, false)?;
+        let id_dir = root.join(id);
+        match fs::symlink_metadata(&id_dir) {
+            Ok(metadata) if !metadata.is_dir() || metadata.file_type().is_symlink() => {
+                return Err(format!(
+                    "installed Plugin ID path is not a real directory: {}",
+                    id_dir.display()
+                ));
             }
+            Ok(_) => {
+                for entry in fs::read_dir(&id_dir)
+                    .map_err(|error| format!("cannot list Plugin versions: {error}"))?
+                {
+                    let entry = entry
+                        .map_err(|error| format!("cannot read Plugin version entry: {error}"))?;
+                    let metadata = entry
+                        .file_type()
+                        .map_err(|error| format!("cannot inspect Plugin version entry: {error}"))?;
+                    if metadata.is_dir() && !metadata.is_symlink() {
+                        let version = entry.file_name().to_string_lossy().into_owned();
+                        if validate_segment(&version, true).is_ok() {
+                            versions.insert(version);
+                        }
+                    }
+                }
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(format!("cannot inspect Plugin ID directory: {error}")),
         }
     }
-    versions.sort();
-    match versions.as_slice() {
-        [] => Err(format!("Plugin `{id}` has no installed versions")),
-        [version] => Ok(version.clone()),
+    if let Some(registry) = crate::plugin_registry::read()? {
+        versions.extend(
+            registry
+                .plugins
+                .into_iter()
+                .filter(|entry| entry.id == id)
+                .map(|entry| entry.version),
+        );
+    }
+    choose_from_versions(id, versions)
+}
+
+fn choose_from_versions(
+    id: &str,
+    versions: std::collections::BTreeSet<String>,
+) -> Result<String, String> {
+    match versions.len() {
+        0 => Err(format!("Plugin `{id}` is not installed or registered")),
+        1 => Ok(versions.into_iter().next().unwrap()),
         _ => Err(format!(
-            "Plugin `{id}` has multiple installed versions ({}); specify --version VERSION",
-            versions.join(", ")
+            "Plugin `{id}` has multiple available versions ({}); specify --version VERSION",
+            versions.into_iter().collect::<Vec<_>>().join(", ")
         )),
     }
 }
@@ -395,15 +489,20 @@ struct ListedPlugin {
     kind: Option<&'static str>,
     status: String,
     path: String,
+    origin: &'static str,
+    manifest_sha256: Option<String>,
 }
 
 pub(crate) fn run(args: &[String]) -> Result<(), String> {
     if args.iter().any(|arg| arg == "--help" || arg == "-h") {
         println!(
-            "Plugin commands\n  functone plugin install PATH\n  functone plugin list [--json]\n  functone plugin info ID [--version VERSION] [--json]\n  functone plugin verify ID [--version VERSION] [--json]\n  functone plugin path ID [--version VERSION]\n  functone plugin remove ID --version VERSION\n  functone plugin inspect BUNDLE [--json]\n  functone plugin test BUNDLE [OPTIONS]\nInstalled bundles are stored below FUNCTONE_PLUGIN_DIR, then XDG_DATA_HOME/functone/plugins on Linux or the platform user data directory. Project Source execution uses an explicit --plugin-bundle when supplied, otherwise an installed Bundle; an explicit identity mismatch is an error. Tiny builds support management but not execution."
+            "Plugin commands\n  functone plugin install PATH\n  functone plugin list [--json]\n  functone plugin info ID [--version VERSION] [--json]\n  functone plugin verify ID [--version VERSION] [--json]\n  functone plugin path ID [--version VERSION]\n  functone plugin remove ID --version VERSION\n  functone plugin inspect BUNDLE [--json]\n  functone plugin test BUNDLE [OPTIONS]\nInstalled bundles are stored below FUNCTONE_PLUGIN_DIR, then XDG_DATA_HOME/functone/plugins on Linux or the platform user data directory. Set FUNCTONE_PLUGIN_REGISTRY to one read-only Nix Store registry JSON; an unset variable preserves local-only resolution. Same-identity paths prefer the declarative bundle after both hashes match. Declarative bundles cannot be removed. Project Source execution uses an explicit --plugin-bundle first, otherwise matching local/declarative bundles; explicit identity mismatch and store conflicts are errors. Tiny builds support management but not execution."
         );
         return Ok(());
     }
+    // An explicitly configured Registry is authoritative input. Never ignore
+    // an empty, malformed, or unsupported Registry during manager operations.
+    let _ = crate::plugin_registry::read()?;
     let root = plugin_root()?;
     match args.get(1).map(String::as_str) {
         Some("install") => {
@@ -477,6 +576,8 @@ fn list(root: &Path, args: &[String]) -> Result<(), String> {
                                 ),
                                 status: "valid".into(),
                                 path: version_entry.path().display().to_string(),
+                                origin: "local",
+                                manifest_sha256: Some(bundle.manifest_sha256),
                             }
                         }
                         Ok(_) => ListedPlugin {
@@ -486,6 +587,8 @@ fn list(root: &Path, args: &[String]) -> Result<(), String> {
                             kind: None,
                             status: "invalid: directory identity mismatch".into(),
                             path: version_entry.path().display().to_string(),
+                            origin: "local",
+                            manifest_sha256: None,
                         },
                         Err(error) => ListedPlugin {
                             id: id.clone(),
@@ -494,10 +597,54 @@ fn list(root: &Path, args: &[String]) -> Result<(), String> {
                             kind: None,
                             status: format!("invalid: {error}"),
                             path: version_entry.path().display().to_string(),
+                            origin: "local",
+                            manifest_sha256: None,
                         },
                     };
                     entries.push(record);
                 }
+            }
+        }
+    }
+    if let Some(registry) = crate::plugin_registry::read()? {
+        for entry in &registry.plugins {
+            let record = match crate::plugin_registry::checked(entry) {
+                Ok(checked) => ListedPlugin {
+                    id: entry.id.clone(),
+                    version: entry.version.clone(),
+                    module_sha256: Some(checked.module_sha256),
+                    kind: Some(checked.kind),
+                    status: "valid".into(),
+                    path: checked.bundle_path.display().to_string(),
+                    origin: "declarative",
+                    manifest_sha256: Some(checked.manifest_sha256),
+                },
+                Err(error) => ListedPlugin {
+                    id: entry.id.clone(),
+                    version: entry.version.clone(),
+                    module_sha256: Some(entry.module_sha256.clone()),
+                    kind: None,
+                    status: format!("invalid: {error}"),
+                    path: entry.bundle.clone(),
+                    origin: "declarative",
+                    manifest_sha256: Some(entry.manifest_sha256.clone()),
+                },
+            };
+            entries.push(record);
+        }
+    }
+    for index in 0..entries.len() {
+        for other in index + 1..entries.len() {
+            let same_identity = entries[index].id == entries[other].id
+                && entries[index].version == entries[other].version;
+            let different_origins = entries[index].origin != entries[other].origin;
+            let hashes_differ = entries[index].module_sha256 != entries[other].module_sha256
+                || entries[index].manifest_sha256 != entries[other].manifest_sha256;
+            if same_identity && different_origins && hashes_differ {
+                entries[index].status =
+                    "conflict: local/declarative hashes differ; unusable".into();
+                entries[other].status =
+                    "conflict: local/declarative hashes differ; unusable".into();
             }
         }
     }
@@ -512,8 +659,8 @@ fn list(root: &Path, args: &[String]) -> Result<(), String> {
     } else {
         for entry in entries {
             println!(
-                "{} v{}  {}  {}",
-                entry.id, entry.version, entry.status, entry.path
+                "{} v{}  {}  [{}] {}",
+                entry.id, entry.version, entry.status, entry.origin, entry.path
             );
         }
     }
@@ -536,11 +683,22 @@ fn inspect_installed(root: &Path, args: &[String]) -> Result<(), String> {
         return Ok(());
     }
     let bundle = functone_plugin_host::validate_bundle(&path).map_err(|error| error.to_string())?;
+    let manifest_sha256 = bundle.manifest_sha256.clone();
+    let origin = if crate::plugin_registry::read()?.is_some_and(|registry| {
+        registry
+            .plugins
+            .iter()
+            .any(|entry| entry.id == id.as_str() && entry.version == version)
+    }) {
+        "declarative"
+    } else {
+        "local"
+    };
     if command == "verify" {
         if json {
             println!(
                 "{}",
-                serde_json::json!({"id": id,"version": version,"valid": true,"module_sha256": bundle.module_sha256,"path": path})
+                serde_json::json!({"id": id,"version": version,"valid": true,"module_sha256": bundle.module_sha256,"manifest_sha256": manifest_sha256,"origin": origin,"path": path})
             );
         } else {
             println!("Verified {} v{} ({})", id, version, bundle.module_sha256);
@@ -549,17 +707,26 @@ fn inspect_installed(root: &Path, args: &[String]) -> Result<(), String> {
         if json {
             println!(
                 "{}",
-                serde_json::to_string_pretty(&bundle.manifest).map_err(|error| error.to_string())?
+                serde_json::to_string_pretty(&plugin_info_json(
+                    &bundle.manifest,
+                    &bundle.module_sha256,
+                    &manifest_sha256,
+                    origin,
+                    &path
+                ))
+                .map_err(|error| error.to_string())?
             );
         } else {
             println!(
-                "{} v{}\nKind: {:?}\nABI: {}\nModule: {}\nSHA-256: {}\nPath: {}",
+                "{} v{}\nKind: {:?}\nABI: {}\nModule: {}\nSHA-256: {}\nManifest SHA-256: {}\nOrigin: {}\nPath: {}",
                 id,
                 version,
                 bundle.manifest.kind,
                 bundle.manifest.abi_version,
                 bundle.manifest.module,
                 bundle.module_sha256,
+                manifest_sha256,
+                origin,
                 path.display()
             );
         }
@@ -567,6 +734,23 @@ fn inspect_installed(root: &Path, args: &[String]) -> Result<(), String> {
         return Err(format!("unknown installed Plugin command `{command}`"));
     }
     Ok(())
+}
+
+fn plugin_info_json(
+    manifest: &functone_plugin_host::ManifestV1,
+    module_sha256: &str,
+    manifest_sha256: &str,
+    origin: &str,
+    path: &Path,
+) -> serde_json::Value {
+    let mut value = serde_json::to_value(manifest).unwrap_or(serde_json::Value::Null);
+    if let Some(object) = value.as_object_mut() {
+        object.insert("module_sha256".into(), module_sha256.into());
+        object.insert("manifest_sha256".into(), manifest_sha256.into());
+        object.insert("origin".into(), origin.into());
+        object.insert("bundle_path".into(), path.display().to_string().into());
+    }
+    value
 }
 
 fn parse_version_json(args: &[String]) -> Result<(Option<String>, bool), String> {
@@ -604,6 +788,7 @@ fn remove(root: &Path, args: &[String]) -> Result<(), String> {
         return Err("plugin remove does not support --json".into());
     }
     let version = version.ok_or("plugin remove requires --version VERSION")?;
+    ensure_removable(id, &version, crate::plugin_registry::read()?.as_ref())?;
     ensure_real_directory(root, false)?;
     let path = installed_path(root, id, &version)?;
     ensure_real_directory(path.parent().ok_or("invalid installed Plugin path")?, false)?;
@@ -615,6 +800,24 @@ fn remove(root: &Path, args: &[String]) -> Result<(), String> {
     fs::remove_dir_all(&path)
         .map_err(|error| format!("cannot remove Plugin {id} v{version}: {error}"))?;
     println!("Removed {id} v{version}");
+    Ok(())
+}
+
+fn ensure_removable(
+    id: &str,
+    version: &str,
+    registry: Option<&crate::plugin_registry::RegistryV1>,
+) -> Result<(), String> {
+    if registry.is_some_and(|registry| {
+        registry
+            .plugins
+            .iter()
+            .any(|entry| entry.id == id && entry.version == version)
+    }) {
+        return Err(format!(
+            "Plugin {id} v{version} is present in the read-only declarative Registry; remove it from the Nix configuration instead"
+        ));
+    }
     Ok(())
 }
 
@@ -645,6 +848,78 @@ mod tests {
 
     fn ride_bundle() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../plugins/ride-cymbal/bundle")
+    }
+
+    #[test]
+    fn local_and_declarative_identity_requires_both_hashes_to_match() {
+        let module = "a".repeat(64);
+        let manifest = "b".repeat(64);
+        assert!(
+            compare_store_identity(
+                "org.test.sine",
+                "1.0.0",
+                &module,
+                &manifest,
+                &module.to_ascii_uppercase(),
+                &manifest.to_ascii_uppercase()
+            )
+            .is_ok()
+        );
+        assert!(
+            compare_store_identity(
+                "org.test.sine",
+                "1.0.0",
+                &module,
+                &manifest,
+                &"c".repeat(64),
+                &manifest
+            )
+            .unwrap_err()
+            .contains("Store conflict")
+        );
+        assert!(
+            compare_store_identity(
+                "org.test.sine",
+                "1.0.0",
+                &module,
+                &manifest,
+                &module,
+                &"c".repeat(64)
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn registry_and_local_versions_share_ambiguity_rules() {
+        let versions = ["1.0.0".to_owned(), "2.0.0".to_owned()]
+            .into_iter()
+            .collect();
+        assert!(
+            choose_from_versions("org.test.sine", versions)
+                .unwrap_err()
+                .contains("multiple available versions")
+        );
+    }
+
+    #[test]
+    fn remove_protects_declarative_identity_even_when_local_copy_exists() {
+        let registry = crate::plugin_registry::RegistryV1 {
+            registry_version: 1,
+            plugins: vec![crate::plugin_registry::RegistryEntry {
+                id: "org.test.sine".into(),
+                version: "1.0.0".into(),
+                bundle: "/nix/store/test-sine".into(),
+                module_sha256: "a".repeat(64),
+                manifest_sha256: "b".repeat(64),
+            }],
+        };
+        assert!(
+            ensure_removable("org.test.sine", "1.0.0", Some(&registry))
+                .unwrap_err()
+                .contains("read-only declarative Registry")
+        );
+        assert!(ensure_removable("org.test.sine", "2.0.0", Some(&registry)).is_ok());
     }
 
     #[test]
@@ -745,7 +1020,7 @@ mod tests {
         assert!(
             choose_version(&root, "org.functone.ride-cymbal", None)
                 .unwrap_err()
-                .contains("multiple installed versions")
+                .contains("multiple available versions")
         );
         assert!(resolve(&root, "org.functone.ride-cymbal", "1.1.0").is_ok());
     }

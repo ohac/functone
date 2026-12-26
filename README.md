@@ -129,6 +129,13 @@ Install, inspect, verify, locate, and remove local WASM bundles with
 [Plugin Manager guide](docs/PLUGIN_MANAGER_COMPLETION.md). Installed bundles
 are resolved by Project ID/version/hash when `--plugin-bundle ID=PATH` is not
 provided. Set `FUNCTONE_PLUGIN_DIR` for an isolated or non-default store.
+For a declarative Nix setup, `FUNCTONE_PLUGIN_REGISTRY` can point to a strict,
+read-only JSON Registry whose Bundle paths are hash-checked under `/nix/store`.
+The flake exposes `lib.mkPluginRegistry`; see
+[`nix/plugin-registry-example.nix`](nix/plugin-registry-example.nix). A Home
+Manager generation that references the Registry retains both it and the
+referenced Bundles. Registry entries never trigger downloads or Store writes.
+See [PM5's Registry, conflict, and GC-root contract](docs/PLUGIN_MANAGER_COMPLETION.md#pm5--declarative-plugin-registry--nix-store-integration).
 MP8c adds an optional deterministic eight-tap early-reflection blend to that
 Operation; see the [Early Reflections example](examples/early_cli/stereo_fdn_reverb_early_reflections_project.json)
 and [MP8c record](docs/MP8C_COMPLETION.md).

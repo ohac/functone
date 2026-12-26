@@ -108,3 +108,138 @@ On NixOS x86_64-linux, verification completed with:
 The flake check reports only x86_64-linux as checked in this environment;
 `aarch64-linux`, `x86_64-darwin`, and `aarch64-darwin` were not evaluated or
 built.
+# PM5 — Declarative Plugin Registry / Nix Store Integration
+
+## Status and scope
+
+PM5 adds an opt-in, read-only declarative source of locally authorized WASM
+Bundles. It leaves PM1's mutable Install Store, Project JSON, the Plugin ABI,
+the Native Host limits, and MP14a/b unchanged. It performs no download,
+installation, update, Store write, or network access. `FUNCTONE_PLUGIN_REGISTRY`
+is unset by default, preserving PM1/PM2 local-only resolution.
+
+## Registry v1
+
+The environment variable names one JSON file. Its v1 shape is:
+
+```json
+{
+  "registry_version": 1,
+  "plugins": [
+    {
+      "id": "org.functone.ride-cymbal",
+      "version": "1.0.0",
+      "bundle": "/nix/store/<derivation>/bundle",
+      "module_sha256": "<64 lowercase or uppercase hexadecimal digits>",
+      "manifest_sha256": "<64 lowercase or uppercase hexadecimal digits>"
+    }
+  ]
+}
+```
+
+The parser rejects duplicate JSON fields, unknown fields, unsupported Registry
+versions, malformed IDs/versions/hashes, duplicate ID/version identities,
+more than 256 entries, paths longer than 4096 bytes, and files larger than
+1 MiB. An empty variable or invalid configured Registry fails closed. The
+Registry file may be reached through a profile symlink, but its resolved
+target must be a regular file.
+
+On Linux every Bundle path must be absolute and below `/nix/store`. The path
+and all its components must be real directories without symlinks. Host Bundle
+validation continues to reject symlinked Manifest/Module files, unsafe module
+paths, invalid ABI/Manifest data, bad Module hashes, and invalid WASM module
+structure before execution. The Host records the SHA-256 of the exact Manifest
+bytes it parsed; PM5 compares that value and the validated Module hash to the
+Registry on each lookup. Nix Store membership is not itself a trust decision.
+On non-Linux systems, a configured Nix Store Registry is explicitly rejected;
+an unset Registry retains the existing platform behavior.
+
+## Resolution and management
+
+Project resolution is shared by Validate, Render, Play, Node Output, Stem, and
+Exact Range:
+
+1. An explicit `--plugin-bundle ID=PATH` wins. It must match the Project's
+   Plugin ID, Version, and Module hash; failure never falls back.
+2. Otherwise Local and Declarative candidates for the exact ID/version are
+   checked. If both exist, both Module and raw Manifest hashes must match.
+   Any difference is a hard conflict. When equal, the Declarative path is
+   selected. A single available candidate is selected after verification.
+
+The Registry pins Manifest identity even though Project JSON continues to pin
+only Plugin ID, Version, and Module SHA-256. `plugin list` displays both origins
+when both are present and marks a hash conflict unusable. `path`, `info`, and
+`verify` prefer the Declarative path when matching copies coexist. `info`
+preserves all original top-level Manifest fields and adds `module_sha256`,
+`manifest_sha256`, `origin`, and `bundle_path`. Removing an identity present in
+the Registry is refused even if a matching Local copy also exists; edit the
+declarative Nix configuration instead. Installing a different Local Manifest
+or Module for an identity already declared is also refused.
+
+The Plugin remains Impure. Project Validate performs Bundle and Resource checks
+without Guest DSP execution. Plugin-dependent renderer output is not stored in
+the Persistent Sequence Renderer Cache. A tiny build can list/inspect/verify/
+locate/manage Registry and Local entries, but still rejects Plugin execution.
+
+## Nix generation and GC
+
+`flake.nix` exports `lib.mkPluginRegistry { pkgs, bundles }`. Each Bundle is
+represented by its Store path and the helper computes the raw Manifest and
+declared Module SHA-256 at evaluation. `packages.plugin-registry` is a small
+test/example Registry containing the checked-in Sine and Ride Bundles. A
+Home Manager example is in [`../nix/plugin-registry-example.nix`](../nix/plugin-registry-example.nix).
+
+The Registry text contains Store paths, so Nix's Store reference scan connects
+the Registry derivation to its Bundle paths. The helper does not create a GC
+root. An active Home Manager generation or other rooted derivation must retain
+the Registry; if it is unrooted, its Bundle references can be collected too.
+No `nix-store --gc` was run as part of this milestone.
+
+## Verification
+
+On NixOS x86_64-linux, the final checks passed:
+
+- `nix develop -c cargo fmt --all --check`.
+- `nix develop -c cargo test --workspace`.
+- `nix develop -c cargo test -p functone-cli --features plugin-wasmtime`.
+- `nix develop -c cargo test -p functone-plugin-host --features wasmtime`.
+- `nix develop -c cargo clippy --workspace --all-targets -- -D warnings`.
+- `nix develop -c cargo clippy -p functone-cli --all-targets --features plugin-wasmtime -- -D warnings`.
+- Native workspace Release and Plugin-enabled CLI Release builds.
+- Workspace check and Release builds for `wasm32-unknown-unknown` and
+  `wasm32-wasip1`; `wasmtime target/wasm32-wasip1/release/wasm-smoke.wasm`.
+- `nix flake check`; standard, tiny, and Registry Nix package builds.
+- Standard Nix package Registry list/verify/Project validation succeeded.
+  Tiny package Registry listing succeeded and its Project validation rejected
+  Plugin DSP execution as required.
+- Registry-backed Ride Project Render, Exact Range, Node Output, Stem, and
+  `play --player true` were exercised with the Native Plugin Host; playback
+  retained its published WAV.
+- The generated Registry Store path’s reference query included the source
+  derivation containing its Bundles.
+- AI5f canonical regression passed for all four canonical WAVs and five Stems,
+  matching the recorded SHA-256 values and byte sizes.
+- `git diff --check`.
+
+The first Nix package attempt failed because the untracked new Registry module
+was excluded from Nix’s Git source snapshot. The task files were explicitly
+staged and the package build and flake check were rerun successfully. The
+manual Store reference query confirms closure edges only; it does not simulate
+garbage collection or Home Manager generation activation. The flake check
+covered x86_64-linux only; aarch64-linux and Darwin systems were not evaluated
+or built.
+
+## Remaining constraints
+
+- Only one explicitly selected Registry JSON path is supported; no merge of
+  registries, automatic discovery, URL source, remote install/update, or
+  public Registry is provided.
+- Nix Store Bundle paths are currently supported only on Linux.
+- Project JSON does not include Manifest hash; the Registry is the additional
+  declaration pin for that identity.
+- Local and Declarative same-ID/version conflicts block implicit resolution;
+  there is no override flag beyond supplying an explicit matching Bundle.
+- No Home Manager module is included. The example provides the two attributes
+  needed to keep the Registry and its Bundle references reachable.
+- Plugin Effects, Persistent Plugin Cache, other Plugin formats, and changes
+  to the Plugin ABI remain out of scope.

@@ -92,6 +92,8 @@ pub type PluginParameterSet = std::collections::BTreeMap<String, PluginParameter
 pub struct ValidatedBundle {
     pub root: PathBuf,
     pub manifest: ManifestV1,
+    /// SHA-256 of the exact Manifest bytes parsed by `validate_bundle`.
+    pub manifest_sha256: String,
     pub module_bytes: Vec<u8>,
     pub module_sha256: String,
 }
@@ -156,6 +158,7 @@ pub fn validate_bundle(path: impl AsRef<Path>) -> Result<ValidatedBundle, Plugin
         return Err(PluginError::Resource("manifest exceeds 64 KiB".into()));
     }
     let bytes = read_bounded(&manifest_path, MAX_MANIFEST_BYTES)?;
+    let manifest_sha256 = format!("{:x}", Sha256::digest(&bytes));
     let manifest: ManifestV1 =
         serde_json::from_slice(&bytes).map_err(|e| PluginError::Manifest(e.to_string()))?;
     if manifest.manifest_version != 1 {
@@ -270,6 +273,7 @@ pub fn validate_bundle(path: impl AsRef<Path>) -> Result<ValidatedBundle, Plugin
     Ok(ValidatedBundle {
         root,
         manifest,
+        manifest_sha256,
         module_bytes,
         module_sha256,
     })

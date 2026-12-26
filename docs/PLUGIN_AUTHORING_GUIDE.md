@@ -113,6 +113,47 @@ an existing ID/version. `plugin remove ID --version VERSION` removes one
 version. If multiple versions of an ID are installed, specify `--version` for
 `info`, `verify`, and `path`.
 
+### Declarative Nix Store Registry
+
+NixOS users can expose Bundles already in `/nix/store` without copying them to
+the mutable local Install Store. Set `FUNCTONE_PLUGIN_REGISTRY` to one Registry
+JSON file. The flake helper builds Registry entries with both the raw
+`plugin.json` SHA-256 and the WASM Module SHA-256:
+
+```nix
+registry = functone.lib.mkPluginRegistry {
+  inherit pkgs;
+  bundles = [ "${functone}/plugins/ride-cymbal/bundle" ];
+};
+home.file.".config/functone/plugin-registry.json".source = registry;
+home.sessionVariables.FUNCTONE_PLUGIN_REGISTRY = "${registry}";
+```
+
+Use the complete example in `nix/plugin-registry-example.nix`. A Home Manager
+generation keeps the Registry derivation reachable; the Registry text refers
+to each Bundle derivation, so those paths stay in the same Store closure. The
+Registry does not itself create a GC root: an active Home Manager generation
+or another rooted derivation must retain it. If no root retains the Registry,
+its Bundle references can be collected too.
+
+The Registry is read-only and has `registry_version: 1` plus a `plugins` array
+of `{id, version, bundle, module_sha256, manifest_sha256}` entries. It is
+limited to 1 MiB, 256 entries, and 4096-byte paths. Entries must point to real,
+non-symlink directories below `/nix/store`. The Registry file itself may be a
+symlink (for example through a Home Manager profile), but must resolve to a
+regular bounded file. Every use verifies the Bundle Manifest, Module and both
+Registry hashes. An unset `FUNCTONE_PLUGIN_REGISTRY` preserves local-only
+behavior; setting it to an empty or invalid Registry fails closed.
+
+Project resolution checks explicit `--plugin-bundle ID=PATH` first. Without
+that option it compares matching local and declarative entries. When both are
+present, both the Module and raw Manifest hashes must match; otherwise the
+identity is a conflict and cannot be used. If equal, the declarative path is
+used. `list` shows both origins; `path`, `info`, and `verify` prefer the
+declarative entry. A Registry entry cannot be removed with `plugin remove`;
+change the Nix configuration instead. No Store writes, install, update,
+network access, or automatic discovery occurs.
+
 For development, explicit authorization remains available and takes precedence:
 
 ```sh
