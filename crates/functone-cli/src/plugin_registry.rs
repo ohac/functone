@@ -37,6 +37,7 @@ pub(crate) struct CheckedEntry {
     pub manifest_sha256: String,
     pub module_sha256: String,
     pub kind: &'static str,
+    pub manifest_version: u32,
 }
 
 pub(crate) fn configured_path() -> Result<Option<PathBuf>, String> {
@@ -219,23 +220,60 @@ fn validate_store_path_lexical(path: &Path) -> Result<(), String> {
 pub(crate) fn checked(entry: &RegistryEntry) -> Result<CheckedEntry, String> {
     let path = PathBuf::from(&entry.bundle);
     validate_store_path(&path)?;
+    if let Ok(bundle) = functone_plugin_host::validate_bundle_v2(&path) {
+        return checked_hashes(
+            entry,
+            &bundle.manifest.plugin_id,
+            &bundle.manifest.plugin_version,
+            &bundle.module_sha256,
+            &bundle.manifest_sha256,
+            if bundle.manifest.kind == functone_plugin_host::PluginKindV2::Instrument {
+                "instrument"
+            } else if bundle.manifest.kind == functone_plugin_host::PluginKindV2::Effect {
+                "effect"
+            } else {
+                "resonator"
+            },
+            2,
+        );
+    }
     let bundle = functone_plugin_host::validate_bundle(&path).map_err(|error| {
         format!(
-            "declarative Plugin {} v{} is invalid: {error}",
+            "declarative Plugin {} v{} is invalid as Manifest v1 or v2: {error}",
             entry.id, entry.version
         )
     })?;
-    let manifest_sha256 = bundle.manifest_sha256.clone();
-    if bundle.manifest.plugin_id != entry.id || bundle.manifest.plugin_version != entry.version {
+    checked_hashes(
+        entry,
+        &bundle.manifest.plugin_id,
+        &bundle.manifest.plugin_version,
+        &bundle.module_sha256,
+        &bundle.manifest_sha256,
+        if bundle.manifest.kind == functone_plugin_host::PluginKind::Source {
+            "source"
+        } else {
+            "effect"
+        },
+        1,
+    )
+}
+
+fn checked_hashes(
+    entry: &RegistryEntry,
+    id: &str,
+    version: &str,
+    module_sha256: &str,
+    manifest_sha256: &str,
+    kind: &'static str,
+    manifest_version: u32,
+) -> Result<CheckedEntry, String> {
+    if id != entry.id || version != entry.version {
         return Err(format!(
             "Registry identity mismatch for {} v{}: Bundle Manifest is {} v{}",
-            entry.id, entry.version, bundle.manifest.plugin_id, bundle.manifest.plugin_version
+            entry.id, entry.version, id, version
         ));
     }
-    if !bundle
-        .module_sha256
-        .eq_ignore_ascii_case(&entry.module_sha256)
-    {
+    if !module_sha256.eq_ignore_ascii_case(&entry.module_sha256) {
         return Err(format!(
             "Registry module SHA-256 mismatch for {} v{}",
             entry.id, entry.version
@@ -248,14 +286,11 @@ pub(crate) fn checked(entry: &RegistryEntry) -> Result<CheckedEntry, String> {
         ));
     }
     Ok(CheckedEntry {
-        bundle_path: path,
-        manifest_sha256,
-        module_sha256: bundle.module_sha256,
-        kind: if bundle.manifest.kind == functone_plugin_host::PluginKind::Source {
-            "source"
-        } else {
-            "effect"
-        },
+        bundle_path: PathBuf::from(&entry.bundle),
+        manifest_sha256: manifest_sha256.to_owned(),
+        module_sha256: module_sha256.to_owned(),
+        kind,
+        manifest_version,
     })
 }
 

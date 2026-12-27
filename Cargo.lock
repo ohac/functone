@@ -359,6 +359,7 @@ dependencies = [
  "functone-analysis",
  "functone-core",
  "functone-dsp",
+ "functone-plugin-api",
  "functone-plugin-host",
  "functone-project",
  "functone-seq",

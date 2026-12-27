@@ -1,5 +1,30 @@
 # Early CLI
 
+## Stateful ABI v2 Project subset
+
+Project Format v2 is a separate strict JSON path. It supports integer-frame
+Event Producers explicitly connected to persistent mono ABI v2 Instrument
+Nodes. It does not change Project v1 and cannot activate a v2 Plugin from a v1
+file. Full Render, Exact Range, Node Output and Stem Render all use the same
+stateful event scheduler. Exact Range reconstructs state from frame zero and
+then crops. See [PROJECT_FORMAT_V2.md](PROJECT_FORMAT_V2.md) for the schema,
+resource bounds and runnable sample.
+
+```sh
+functone project validate examples/cy7c2b/stateful_resonator_project_v2.json \
+  --plugin-bundle org.functone.cy7c1.resonator=/path/to/generated/bundle --json
+functone project render examples/cy7c2b/stateful_resonator_project_v2.json \
+  --plugin-bundle org.functone.cy7c1.resonator=/path/to/generated/bundle \
+  --range 2s:3s -o resonator-range.wav --json
+```
+
+Build the example Guest and use a generated Manifest hash with
+`scripts/test-cy7c2b-smoke.sh`. A Project v2 Instrument must be authorized by
+an explicit `--plugin-bundle ID=PATH` or a matching installed/PM5 registered
+Manifest v2 Bundle. Validation checks the Module structure and does not run
+Guest DSP. Effect, audio input, stereo execution, Preview Range, and automatic
+tail extension are unsupported.
+
 ## Playback cache
 
 `functone play [FILE]` uses the same `project render` implementation, including

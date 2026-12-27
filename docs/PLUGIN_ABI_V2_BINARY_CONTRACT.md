@@ -1,8 +1,9 @@
 # Functone Plugin ABI v2 — Binary Contract Proposal
 
 This document defines the ABI v2 byte-level contract. CY7c.2a adds a separate
-Production Host API for Manifest v2 Instrument execution; ordinary Project
-Render integration is not yet enabled. ABI v1 layouts and exports remain
+Production Host API for Manifest v2 Instrument execution. The restricted
+Project Format v2 event-timeline subset uses this Host through Full Render,
+Exact Range, Node Output, and Stem Render. ABI v1 layouts and exports remain
 exactly as documented in
 [`PLUGIN_ABI_V1.md`](PLUGIN_ABI_V1.md).
 

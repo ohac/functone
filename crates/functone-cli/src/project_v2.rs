@@ -1,0 +1,2156 @@
+//! Restricted Project Format v2 scheduler for persistent ABI v2 Instruments.
+//! This is a separate reader and renderer; the v1 parser/runtime are untouched.
+#![cfg_attr(
+    not(feature = "plugin-wasmtime"),
+    allow(dead_code, unused_assignments, unused_variables)
+)]
+
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs,
+    io::Read,
+    path::{Path, PathBuf},
+    time::Instant,
+};
+
+use functone_core::{PcmFormat, SampleRate};
+#[cfg(feature = "plugin-wasmtime")]
+use functone_core::{Sample, encode_wav};
+use serde::Deserialize;
+use sha2::{Digest, Sha256};
+
+const MAX_PROJECT_BYTES: u64 = 16 * 1024 * 1024;
+const MAX_VERSION_PROBE_BYTES: u64 = 64 * 1024 * 1024;
+const MAX_NODES: usize = 16;
+const MAX_EVENT_PRODUCERS: usize = 16;
+const MAX_PROJECT_EVENTS: usize = 100_000;
+const MAX_PROJECT_OUTPUTS: usize = 16;
+const MAX_PARAMETERS_PER_INSTRUMENT: usize = 64;
+const MAX_BLOCK: u64 = 4096;
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ProjectV2 {
+    format_version: u32,
+    settings: SettingsV2,
+    nodes: Vec<NodeV2>,
+    connections: Vec<ConnectionV2>,
+    outputs: Vec<OutputV2>,
+}
+
+#[derive(Deserialize)]
+struct VersionProbe {
+    format_version: u32,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SettingsV2 {
+    sample_rate: u32,
+    output_frames: u64,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+enum NodeV2 {
+    EventProducer {
+        id: String,
+        events: Vec<EventV2>,
+    },
+    PluginInstrument {
+        id: String,
+        plugin_id: String,
+        plugin_version: String,
+        module_sha256: String,
+        seed: u64,
+        #[serde(default)]
+        parameters: Vec<ParameterV2>,
+    },
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ParameterV2 {
+    id: String,
+    value: ParameterValueV2,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(untagged)]
+enum ParameterValueV2 {
+    Bool(bool),
+    Integer(i64),
+    Float(f64),
+    String(String),
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct EventV2 {
+    absolute_frame: u64,
+    sequence: u32,
+    event_type: String,
+    #[serde(default)]
+    note_id: u64,
+    #[serde(default)]
+    frequency_hz: Option<f64>,
+    #[serde(default)]
+    velocity: Option<f64>,
+    #[serde(default)]
+    intensity: Option<f64>,
+    #[serde(default)]
+    choke_class: Option<u32>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ConnectionV2 {
+    event_node: String,
+    event_port: String,
+    instrument_node: String,
+    instrument_port: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OutputV2 {
+    id: String,
+    nodes: Vec<String>,
+}
+
+#[derive(Clone, Debug)]
+struct ProducerV2 {
+    events: Vec<EventV2>,
+}
+
+#[derive(Clone, Debug)]
+struct InstrumentV2 {
+    id: String,
+    plugin_id: String,
+    plugin_version: String,
+    module_sha256: String,
+    seed: u64,
+    parameters: Vec<ParameterV2>,
+    producer: String,
+}
+
+#[derive(Debug)]
+struct ValidatedProjectV2 {
+    settings: SettingsV2,
+    producers: BTreeMap<String, ProducerV2>,
+    instruments: BTreeMap<String, InstrumentV2>,
+    outputs: BTreeMap<String, Vec<String>>,
+}
+
+#[derive(Clone)]
+struct OptionsV2 {
+    format: PcmFormat,
+    limits: crate::resource_limits::ResourceLimits,
+    range: Option<String>,
+    wav_path: Option<PathBuf>,
+    json: bool,
+    stats: bool,
+    graph: String,
+    output: String,
+    node: Option<String>,
+}
+
+#[derive(Default)]
+struct RenderStatsV2 {
+    events_processed: u64,
+    process_calls: u64,
+    instance_count: u64,
+    memory_reservation: u64,
+    fuel: Option<functone_plugin_host::PluginFuelUsage>,
+    instrument_fuel: BTreeMap<String, functone_plugin_host::PluginFuelUsage>,
+    module_cache_hit: u64,
+    module_cache_miss: u64,
+}
+
+pub(crate) fn is_v2_file(path: &Path) -> Result<bool, String> {
+    let metadata = fs::metadata(path)
+        .map_err(|error| format!("cannot inspect Project `{}`: {error}", path.display()))?;
+    if !metadata.is_file() {
+        return Err(format!(
+            "Project `{}` is not a regular file",
+            path.display()
+        ));
+    }
+    if metadata.len() > MAX_VERSION_PROBE_BYTES {
+        return Err("Project exceeds the shared 64 MiB JSON input limit".into());
+    }
+    let mut file = fs::File::open(path)
+        .map_err(|error| format!("cannot read Project `{}`: {error}", path.display()))?;
+    let mut bytes = Vec::new();
+    file.by_ref()
+        .take(MAX_VERSION_PROBE_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|error| format!("cannot read Project `{}`: {error}", path.display()))?;
+    if bytes.len() as u64 > MAX_VERSION_PROBE_BYTES {
+        return Err("Project exceeds the shared 64 MiB JSON input limit".into());
+    }
+    let probe: VersionProbe = match serde_json::from_slice(&bytes) {
+        Ok(value) => value,
+        Err(_) => return Ok(false),
+    };
+    Ok(probe.format_version != 1)
+}
+
+fn read_limited(path: &Path) -> Result<Vec<u8>, String> {
+    let mut file = fs::File::open(path)
+        .map_err(|error| format!("cannot read Project `{}`: {error}", path.display()))?;
+    let mut bytes = Vec::new();
+    file.by_ref()
+        .take(MAX_PROJECT_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|error| format!("cannot read Project `{}`: {error}", path.display()))?;
+    if bytes.len() as u64 > MAX_PROJECT_BYTES {
+        return Err(format!(
+            "Project exceeds the v2 {MAX_PROJECT_BYTES} byte input limit"
+        ));
+    }
+    Ok(bytes)
+}
+
+fn parse_project(bytes: &[u8]) -> Result<ValidatedProjectV2, String> {
+    if bytes.len() as u64 > MAX_PROJECT_BYTES {
+        return Err("Project exceeds the 16 MiB v2 input limit".into());
+    }
+    let project: ProjectV2 = serde_json::from_slice(bytes)
+        .map_err(|error| format!("Project v2 parser error: {error}"))?;
+    if project.format_version != 2 {
+        return Err(format!(
+            "unsupported Project format_version {}; expected 2",
+            project.format_version
+        ));
+    }
+    if !(8_000..=384_000).contains(&project.settings.sample_rate) {
+        return Err("$.settings.sample_rate must be in 8000..=384000".into());
+    }
+    if project.settings.output_frames == 0 {
+        return Err("$.settings.output_frames must be greater than zero".into());
+    }
+    let mut producers = BTreeMap::new();
+    let mut instruments = BTreeMap::new();
+    let mut all_node_ids = BTreeSet::new();
+    if project.nodes.len() > MAX_NODES {
+        return Err(format!("Project v2 has more than {MAX_NODES} Nodes"));
+    }
+    if project.connections.len() > MAX_NODES * MAX_NODES {
+        return Err("Project v2 exceeds the Connection count limit".into());
+    }
+    for node in project.nodes {
+        match node {
+            NodeV2::EventProducer { id, mut events } => {
+                validate_id(&id, "event producer")?;
+                if producers.len() >= MAX_EVENT_PRODUCERS {
+                    return Err(format!(
+                        "Project v2 exceeds {MAX_EVENT_PRODUCERS} Event Producers"
+                    ));
+                }
+                if !all_node_ids.insert(id.clone()) {
+                    return Err(format!("duplicate Project Node ID `{id}`"));
+                }
+                if events.len() > MAX_PROJECT_EVENTS {
+                    return Err(format!(
+                        "Event Producer `{id}` exceeds {MAX_PROJECT_EVENTS} Events"
+                    ));
+                }
+                if events.iter().any(|event| event.event_type.len() > 32) {
+                    return Err(format!(
+                        "Event Producer `{id}` contains an Event Type longer than 32 bytes"
+                    ));
+                }
+                events.sort_by_key(|event| (event.absolute_frame, event.sequence));
+                let mut previous = None;
+                let mut active_notes = BTreeSet::new();
+                for event in &events {
+                    if event.absolute_frame >= project.settings.output_frames {
+                        return Err(format!(
+                            "Event Producer `{id}` frame {} is outside output_frames {}",
+                            event.absolute_frame, project.settings.output_frames
+                        ));
+                    }
+                    let key = (event.absolute_frame, event.sequence);
+                    if previous.is_some_and(|value| value >= key) {
+                        return Err(format!(
+                            "Event Producer `{id}` has duplicate (frame, sequence) at frame {} sequence {}",
+                            event.absolute_frame, event.sequence
+                        ));
+                    }
+                    previous = Some(key);
+                    validate_event(event, &mut active_notes).map_err(|reason| {
+                        format!(
+                            "Event Producer `{id}` frame {} type `{}`: {reason}",
+                            event.absolute_frame, event.event_type
+                        )
+                    })?;
+                }
+                producers.insert(id, ProducerV2 { events });
+            }
+            NodeV2::PluginInstrument {
+                id,
+                plugin_id,
+                plugin_version,
+                module_sha256,
+                seed,
+                parameters,
+            } => {
+                validate_id(&id, "instrument")?;
+                validate_plugin_id(&plugin_id)?;
+                validate_version(&plugin_version)?;
+                if module_sha256.len() != 64
+                    || !module_sha256.bytes().all(|byte| byte.is_ascii_hexdigit())
+                {
+                    return Err(format!(
+                        "Instrument Node `{id}` has an invalid module_sha256"
+                    ));
+                }
+                if !all_node_ids.insert(id.clone()) {
+                    return Err(format!("duplicate Project Node ID `{id}`"));
+                }
+                if parameters.len() > MAX_PARAMETERS_PER_INSTRUMENT {
+                    return Err(format!(
+                        "Instrument Node `{id}` exceeds {MAX_PARAMETERS_PER_INSTRUMENT} static Parameters"
+                    ));
+                }
+                let mut parameter_ids = BTreeSet::new();
+                for parameter in &parameters {
+                    validate_id(&parameter.id, "parameter")?;
+                    if !parameter_ids.insert(parameter.id.clone()) {
+                        return Err(format!(
+                            "Instrument Node `{id}` has duplicate Parameter `{}`",
+                            parameter.id
+                        ));
+                    }
+                    match &parameter.value {
+                        ParameterValueV2::Float(value) if !value.is_finite() => {
+                            return Err(format!(
+                                "Instrument Node `{id}` Parameter `{}` is not finite",
+                                parameter.id
+                            ));
+                        }
+                        ParameterValueV2::String(value) if value.len() > 4096 => {
+                            return Err(format!(
+                                "Instrument Node `{id}` Parameter `{}` exceeds 4096 bytes",
+                                parameter.id
+                            ));
+                        }
+                        _ => {}
+                    }
+                }
+                instruments.insert(
+                    id.clone(),
+                    InstrumentV2 {
+                        id,
+                        plugin_id,
+                        plugin_version,
+                        module_sha256,
+                        seed,
+                        parameters,
+                        producer: String::new(),
+                    },
+                );
+            }
+        }
+    }
+    if instruments.is_empty() || instruments.len() > 16 {
+        return Err("Project v2 requires 1..=16 Plugin Instrument Nodes".into());
+    }
+    let project_event_count = producers
+        .values()
+        .try_fold(0usize, |total, producer| {
+            total.checked_add(producer.events.len())
+        })
+        .ok_or("Project v2 Event count overflow")?;
+    if project_event_count > MAX_PROJECT_EVENTS {
+        return Err(format!(
+            "Project v2 exceeds the {MAX_PROJECT_EVENTS} Event limit"
+        ));
+    }
+    let mut connected = BTreeSet::new();
+    for connection in project.connections {
+        if connection.event_port != "events" || connection.instrument_port != "events" {
+            return Err(format!(
+                "unsupported Event connection ports `{}` -> `{}`",
+                connection.event_port, connection.instrument_port
+            ));
+        }
+        if !producers.contains_key(&connection.event_node) {
+            return Err(format!(
+                "Event connection references missing or non-Producer Node `{}`",
+                connection.event_node
+            ));
+        }
+        let instrument = instruments
+            .get_mut(&connection.instrument_node)
+            .ok_or_else(|| {
+                format!(
+                    "Event connection references missing or non-Instrument Node `{}`",
+                    connection.instrument_node
+                )
+            })?;
+        if !connected.insert(connection.instrument_node.clone()) {
+            return Err(format!(
+                "Instrument Node `{}` has multiple Event Producer connections; v2 subset permits one",
+                connection.instrument_node
+            ));
+        }
+        instrument.producer = connection.event_node;
+    }
+    for instrument in instruments.values() {
+        if instrument.producer.is_empty() {
+            return Err(format!(
+                "Instrument Node `{}` has no explicit Event Producer connection",
+                instrument.id
+            ));
+        }
+    }
+    if project.outputs.is_empty() || project.outputs.len() > MAX_PROJECT_OUTPUTS {
+        return Err(format!(
+            "Project v2 requires 1..={MAX_PROJECT_OUTPUTS} Outputs"
+        ));
+    }
+    let mut outputs = BTreeMap::new();
+    for output in project.outputs {
+        validate_id(&output.id, "output")?;
+        if output.nodes.is_empty() {
+            return Err(format!("Output `{}` has no Nodes", output.id));
+        }
+        if output.nodes.len() > MAX_NODES {
+            return Err(format!(
+                "Output `{}` exceeds the Node count limit",
+                output.id
+            ));
+        }
+        let mut unique = BTreeSet::new();
+        for node in &output.nodes {
+            if !instruments.contains_key(node) {
+                return Err(format!(
+                    "Output `{}` references non-Instrument Node `{node}`",
+                    output.id
+                ));
+            }
+            if !unique.insert(node) {
+                return Err(format!(
+                    "Output `{}` references Node `{node}` more than once",
+                    output.id
+                ));
+            }
+        }
+        if outputs.insert(output.id.clone(), output.nodes).is_some() {
+            return Err(format!("duplicate Output ID `{}`", output.id));
+        }
+    }
+    Ok(ValidatedProjectV2 {
+        settings: project.settings,
+        producers,
+        instruments,
+        outputs,
+    })
+}
+
+fn validate_event(event: &EventV2, active: &mut BTreeSet<u64>) -> Result<(), String> {
+    let unused_payload = |allowed: &[&str]| {
+        ["frequency_hz", "velocity", "intensity", "choke_class"]
+            .into_iter()
+            .find(|field| {
+                let present = match *field {
+                    "frequency_hz" => event.frequency_hz.is_some(),
+                    "velocity" => event.velocity.is_some(),
+                    "intensity" => event.intensity.is_some(),
+                    "choke_class" => event.choke_class.is_some(),
+                    _ => false,
+                };
+                present && !allowed.contains(field)
+            })
+    };
+    match event.event_type.as_str() {
+        "note_on" => {
+            if event.note_id == 0 || !active.insert(event.note_id) {
+                return Err("Note On requires a new nonzero note_id".into());
+            }
+            if unused_payload(&["frequency_hz", "velocity"]).is_some() {
+                return Err("Note On has unrelated payload fields".into());
+            }
+            let frequency = event.frequency_hz.ok_or("Note On requires frequency_hz")?;
+            let velocity = event.velocity.ok_or("Note On requires velocity")?;
+            if !frequency.is_finite() || !(0.0..=192_000.0).contains(&frequency) || frequency == 0.0
+            {
+                return Err("frequency_hz must be finite and in (0, 192000]".into());
+            }
+            if !velocity.is_finite() || !(0.0..=1.0).contains(&velocity) {
+                return Err("velocity must be finite and in [0, 1]".into());
+            }
+        }
+        "note_off" => {
+            if event.note_id == 0 || !active.remove(&event.note_id) {
+                return Err("Note Off references an inactive note_id".into());
+            }
+            if unused_payload(&[]).is_some() {
+                return Err("Note Off has unexpected payload fields".into());
+            }
+        }
+        "strike" => {
+            let intensity = event.intensity.ok_or("Strike requires intensity")?;
+            if event.note_id != 0 || unused_payload(&["intensity"]).is_some() {
+                return Err("Strike has unsupported note ID or payload fields".into());
+            }
+            if !intensity.is_finite() || !(0.0..=1.0).contains(&intensity) {
+                return Err("Strike intensity must be finite and in [0, 1]".into());
+            }
+        }
+        "choke" => {
+            if event.note_id != 0 || unused_payload(&["choke_class"]).is_some() {
+                return Err("Choke has unsupported note ID or payload fields".into());
+            }
+            if event.choke_class.unwrap_or(0) != 0 {
+                return Err("only Choke class 0 is supported".into());
+            }
+        }
+        "all_notes_off" | "reset" => {
+            if event.note_id != 0 || unused_payload(&[]).is_some() {
+                return Err(format!(
+                    "{} has unexpected payload fields",
+                    event.event_type
+                ));
+            }
+            active.clear();
+        }
+        other => return Err(format!("unsupported Event Type `{other}`")),
+    }
+    Ok(())
+}
+
+fn validate_id(id: &str, label: &str) -> Result<(), String> {
+    if id.is_empty()
+        || id.len() > 64
+        || !id.is_ascii()
+        || !id.bytes().enumerate().all(|(index, byte)| {
+            byte.is_ascii_lowercase()
+                || byte.is_ascii_digit()
+                || (index > 0 && matches!(byte, b'_' | b'-' | b'.'))
+        })
+    {
+        return Err(format!("invalid {label} ID `{id}`"));
+    }
+    Ok(())
+}
+
+fn validate_plugin_id(id: &str) -> Result<(), String> {
+    if id.is_empty()
+        || id.len() > 128
+        || !id.is_ascii()
+        || !id.bytes().all(|byte| {
+            byte.is_ascii_lowercase() || byte.is_ascii_digit() || b"._-".contains(&byte)
+        })
+    {
+        return Err(format!("invalid Plugin ID `{id}`"));
+    }
+    Ok(())
+}
+
+fn validate_version(version: &str) -> Result<(), String> {
+    let parts: Vec<_> = version.split('.').collect();
+    if parts.len() != 3
+        || parts
+            .iter()
+            .any(|part| part.is_empty() || !part.bytes().all(|byte| byte.is_ascii_digit()))
+    {
+        return Err(format!("invalid Plugin version `{version}`"));
+    }
+    Ok(())
+}
+
+fn parse_options(
+    rest: &[String],
+) -> Result<
+    (
+        PathBuf,
+        OptionsV2,
+        BTreeMap<String, PathBuf>,
+        functone_plugin_host::InstrumentFuelPolicyV2,
+    ),
+    String,
+> {
+    let mut input = None;
+    let mut graph = "main".to_owned();
+    let mut output = "audio".to_owned();
+    let mut node = None;
+    let mut port = None;
+    let mut wav = None;
+    let mut format = PcmFormat::Pcm24;
+    let mut profile = crate::resource_limits::ResourceProfile::Standard;
+    let mut limits = crate::limits_for_profile(profile);
+    let mut range = None;
+    let mut json = false;
+    let mut stats = false;
+    let mut bundles: BTreeMap<String, PathBuf> = BTreeMap::new();
+    let mut fuel = functone_plugin_host::InstrumentFuelPolicyV2::default();
+    let mut i = 0;
+    while i < rest.len() {
+        let arg = rest[i].as_str();
+        if matches!(
+            arg,
+            "--graph"
+                | "--output"
+                | "--node"
+                | "--port"
+                | "-o"
+                | "--format"
+                | "--profile"
+                | "--range"
+                | "--limit"
+                | "--plugin-bundle"
+                | "--plugin-fuel-per-call"
+                | "--plugin-fuel-per-note"
+                | "--plugin-fuel-total"
+        ) {
+            let value = rest
+                .get(i + 1)
+                .ok_or_else(|| format!("{arg} requires a value"))?;
+            match arg {
+                "--graph" => graph = value.clone(),
+                "--output" => output = value.clone(),
+                "--node" => node = Some(value.clone()),
+                "--port" => port = Some(value.clone()),
+                "-o" => wav = Some(PathBuf::from(value)),
+                "--format" => {
+                    format = match value.as_str() {
+                        "pcm16" => PcmFormat::Pcm16,
+                        "pcm24" => PcmFormat::Pcm24,
+                        _ => return Err("--format must be pcm16 or pcm24".into()),
+                    }
+                }
+                "--profile" => {
+                    profile = crate::resource_limits::ResourceProfile::parse(value)?;
+                    limits = crate::limits_for_profile(profile);
+                }
+                "--range" => {
+                    if range.is_some() {
+                        return Err("--range may only be specified once".into());
+                    }
+                    range = Some(value.clone());
+                }
+                "--limit" => {
+                    let (key, raw) = value.split_once('=').ok_or("--limit expects KEY=VALUE")?;
+                    let number = raw
+                        .parse::<u64>()
+                        .map_err(|_| "--limit value must be a u64")?;
+                    limits.set_override(key, number)?;
+                }
+                "--plugin-bundle" => {
+                    let (id, path) = value
+                        .split_once('=')
+                        .ok_or("--plugin-bundle expects PLUGIN_ID=PATH")?;
+                    if id.is_empty()
+                        || path.is_empty()
+                        || bundles.insert(id.to_owned(), PathBuf::from(path)).is_some()
+                    {
+                        return Err("invalid or duplicate --plugin-bundle".into());
+                    }
+                }
+                "--plugin-fuel-per-call" => fuel.per_call = parse_fuel(value, arg)?,
+                "--plugin-fuel-per-note" => fuel.per_instrument = parse_fuel(value, arg)?,
+                "--plugin-fuel-total" => fuel.per_project = parse_fuel(value, arg)?,
+                _ => unreachable!(),
+            }
+            i += 2;
+        } else if arg == "--json" {
+            json = true;
+            i += 1;
+        } else if arg == "--stats" {
+            stats = true;
+            i += 1;
+        } else if arg == "--preview" {
+            return Err("Project v2 does not support Preview Range; use Exact Range".into());
+        } else if arg.starts_with('-') {
+            return Err(format!("unsupported Project v2 render option `{arg}`"));
+        } else {
+            if input.replace(PathBuf::from(arg)).is_some() {
+                return Err("project render accepts one Project path".into());
+            }
+            i += 1;
+        }
+    }
+    if node.is_some() != port.is_some() {
+        return Err("Node Output requires both --node and --port".into());
+    }
+    if port.as_deref().is_some_and(|value| value != "audio") {
+        return Err("Project v2 Plugin Instrument exposes port `audio` only".into());
+    }
+    fuel.validate().map_err(|error| error.to_string())?;
+    let input = input.unwrap_or_else(|| PathBuf::from(crate::DEFAULT_PROJECT));
+    Ok((
+        input,
+        OptionsV2 {
+            format,
+            limits,
+            range,
+            wav_path: wav,
+            json,
+            stats,
+            graph,
+            output,
+            node,
+        },
+        bundles,
+        fuel,
+    ))
+}
+
+fn parse_fuel(value: &str, option: &str) -> Result<u64, String> {
+    value
+        .parse::<u64>()
+        .map_err(|_| format!("{option} must be a positive integer"))
+}
+
+pub(crate) fn render_if_v2(rest: &[String]) -> Result<Option<()>, String> {
+    let path = discover_input(rest, crate::DEFAULT_PROJECT)?;
+    if !is_v2_file(&path)? {
+        return Ok(None);
+    }
+    match render_command(rest) {
+        Ok(()) => Ok(Some(())),
+        Err(error) if rest.iter().any(|arg| arg == "--json") => {
+            println!("{}", failure_report(&error));
+            Err("Project v2 render failed; see JSON report".into())
+        }
+        Err(error) => Err(error),
+    }
+}
+
+pub(crate) fn validate_if_v2(rest: &[String]) -> Result<Option<()>, String> {
+    let path = discover_input(rest, crate::DEFAULT_PROJECT)?;
+    if !is_v2_file(&path)? {
+        return Ok(None);
+    }
+    match validate_command(rest) {
+        Ok(()) => Ok(Some(())),
+        Err(error) if rest.iter().any(|arg| arg == "--json") => {
+            println!("{}", failure_report(&error));
+            Err("Project v2 validation failed; see JSON report".into())
+        }
+        Err(error) => Err(error),
+    }
+}
+
+fn failure_report(message: &str) -> String {
+    let lower = message.to_ascii_lowercase();
+    let code = if lower.contains("fuel") {
+        "fuel_exhaustion"
+    } else if lower.contains("memory") || lower.contains("resource limit") {
+        "resource_limit"
+    } else if lower.contains("bundle")
+        || lower.contains("sha-256")
+        || lower.contains("plugin store")
+    {
+        "bundle_authorization"
+    } else if lower.contains("capability") || lower.contains("unsupported abi") {
+        "unsupported_capability"
+    } else if lower.contains("trap") || lower.contains("guest") {
+        "guest_failure"
+    } else if lower.contains("connection") || lower.contains("node") || lower.contains("event") {
+        "graph_or_event_validation"
+    } else {
+        "project_validation"
+    };
+    format!(
+        "{{\"project_format_version\":2,\"status\":\"error\",\"code\":{},\"message\":{}}}",
+        q(code),
+        q(message)
+    )
+}
+
+fn discover_input(args: &[String], default: &str) -> Result<PathBuf, String> {
+    let value_options = [
+        "--graph",
+        "--output",
+        "--node",
+        "--port",
+        "-o",
+        "--format",
+        "--profile",
+        "--range",
+        "--limit",
+        "--plugin-bundle",
+        "--plugin-fuel-per-call",
+        "--plugin-fuel-per-note",
+        "--plugin-fuel-total",
+        "--cache-dir",
+        "--cache-max-bytes",
+        "--output-dir",
+    ];
+    let mut input = None;
+    let mut i = 0;
+    while i < args.len() {
+        if value_options.contains(&args[i].as_str()) {
+            i += 2;
+            continue;
+        }
+        if args[i].starts_with('-') {
+            i += 1;
+            continue;
+        }
+        if input.replace(PathBuf::from(&args[i])).is_some() {
+            return Err("project render accepts one Project path".into());
+        }
+        i += 1;
+    }
+    Ok(input.unwrap_or_else(|| PathBuf::from(default)))
+}
+
+fn render_command(rest: &[String]) -> Result<(), String> {
+    let started = Instant::now();
+    let (input, options, bundles, fuel) = parse_options(rest)?;
+    if options.graph != "main" {
+        return Err("Project v2 supports Graph `main` only".into());
+    }
+    let bytes = read_limited(&input)?;
+    let project = parse_project(&bytes)?;
+    let rate =
+        SampleRate::new(project.settings.sample_rate).ok_or("invalid Project sample rate")?;
+    let range = options
+        .range
+        .as_deref()
+        .map(|spec| crate::parse_frame_range(spec, rate.get()))
+        .transpose()?
+        .map(|range| (range.start, range.end));
+    if let Some((start, end)) = range {
+        if end > project.settings.output_frames || start >= end {
+            return Err("Exact Range is outside Project v2 output_frames".into());
+        }
+    }
+    let extent = range.map_or(project.settings.output_frames, |(_, end)| end);
+    if extent > options.limits.output_frames {
+        return Err(format!(
+            "Resource limit exceeded: Project v2 state reconstruction requires {extent} frames, limit {}",
+            options.limits.output_frames
+        ));
+    }
+    if extent > options.limits.output_frames {
+        return Err(format!(
+            "Resource limit exceeded: Project v2 state reconstruction requires {extent} frames, limit {}",
+            options.limits.output_frames
+        ));
+    }
+    let targets = if let Some(node) = options.node.as_ref() {
+        vec![node.clone()]
+    } else {
+        project
+            .outputs
+            .get(&options.output)
+            .cloned()
+            .ok_or_else(|| format!("Project v2 Output `{}` does not exist", options.output))?
+    };
+    if let Some(node) = options.node.as_ref() {
+        if !project.instruments.contains_key(node) {
+            return Err(format!("Node Output Instrument `{node}` does not exist"));
+        }
+    }
+    let channel_frames = extent
+        .checked_mul(targets.len() as u64)
+        .ok_or("Project v2 output resource count overflow")?;
+    if channel_frames > options.limits.intermediate_channel_frames {
+        return Err(
+            "Resource limit exceeded: Project v2 selected Node frames exceed the current profile"
+                .into(),
+        );
+    }
+    #[cfg(not(feature = "plugin-wasmtime"))]
+    {
+        let _ = (project, bundles, fuel, rate, started);
+        Err(
+            "Project Format v2 Plugin execution requires a Native build with `plugin-wasmtime`"
+                .into(),
+        )
+    }
+    #[cfg(feature = "plugin-wasmtime")]
+    {
+        let rendered = render_target(&project, &targets, rate, extent, range, &bundles, fuel)?;
+        let wav = encode_wav(&rendered.audio, rate, options.format)
+            .map_err(|error| format!("WAV encoding failed: {error:?}"))?;
+        let output_path = options
+            .node
+            .as_ref()
+            .map_or_else(|| input.with_extension("wav"), |_| PathBuf::from(""));
+        // `-o` is explicitly required for Node Output; normal render defaults to the input `.wav`.
+        let output_path = if options.node.is_some() {
+            options
+                .wav_path
+                .clone()
+                .ok_or("Node Output requires -o WAV")?
+        } else {
+            options.wav_path.clone().unwrap_or(output_path)
+        };
+        crate::output::write_atomic(&output_path, &wav)?;
+        let wav_hash = hex_sha256(&wav);
+        if options.json {
+            println!(
+                "{}",
+                success_report(
+                    &project,
+                    &rendered.stats,
+                    RenderReportV2 {
+                        path: &output_path,
+                        hash: &wav_hash,
+                        frames: rendered.audio.frame_count(),
+                        rate: rate.get(),
+                        elapsed_ms: started.elapsed().as_secs_f64() * 1000.0,
+                        fuel_policy: fuel,
+                    },
+                )
+            );
+        } else {
+            println!(
+                "Rendered Project v2 to {}: {} frames, mono PCM{}",
+                output_path.display(),
+                rendered.audio.frame_count(),
+                options.format.bits_per_sample()
+            );
+        }
+        if options.stats {
+            eprintln!(
+                "Project v2 render: {} frames, sha256={wav_hash}",
+                rendered.audio.frame_count()
+            );
+        }
+        Ok(())
+    }
+}
+
+struct RenderedV2 {
+    audio: functone_core::AudioBuffer,
+    stats: RenderStatsV2,
+}
+
+#[cfg(feature = "plugin-wasmtime")]
+fn render_target(
+    project: &ValidatedProjectV2,
+    targets: &[String],
+    rate: SampleRate,
+    extent: u64,
+    range: Option<(u64, u64)>,
+    explicit: &BTreeMap<String, PathBuf>,
+    fuel: functone_plugin_host::InstrumentFuelPolicyV2,
+) -> Result<RenderedV2, String> {
+    let ledger = functone_plugin_host::PluginFuelLedger::default();
+    let runtime = functone_plugin_host::PluginRuntime::new(ledger.clone())
+        .map_err(|e| format!("Wasmtime Engine setup failed: {e}"))?;
+    let mut selected = targets.to_vec();
+    selected.sort();
+    let mut prepared = Vec::new();
+    let mut memory_reservation = 0u64;
+    let mut scheduler_block = MAX_BLOCK as u32;
+    for id in &selected {
+        let node = project
+            .instruments
+            .get(id)
+            .ok_or_else(|| format!("missing Instrument Node `{id}`"))?;
+        let path = explicit.get(&node.plugin_id).map(PathBuf::as_path);
+        let bundle = crate::plugin_manager::resolve_v2(
+            &crate::plugin_manager::plugin_root()?,
+            &node.plugin_id,
+            &node.plugin_version,
+            &node.module_sha256,
+            path,
+        )?;
+        let values = parameter_values(&node.parameters)?;
+        validate_runtime_contract(&bundle.manifest, id)?;
+        runtime
+            .validate_module_structure_v2(&bundle)
+            .map_err(|error| format!("Module Structure Error at Node `{id}`: {error}"))?;
+        validate_parameters(&bundle.manifest.parameters, &values)
+            .map_err(|error| format!("Node `{id}` Parameters: {error}"))?;
+        for event in &project.producers[&node.producer].events {
+            let name = event.event_type.as_str();
+            if !bundle
+                .manifest
+                .events
+                .iter()
+                .any(|declared| declared == name)
+            {
+                return Err(format!(
+                    "Node `{id}` Event at frame {} type `{name}` is not declared by Plugin",
+                    event.absolute_frame
+                ));
+            }
+        }
+        memory_reservation = memory_reservation
+            .checked_add(bundle.manifest.resources.guest_memory_bytes as u64)
+            .ok_or("Guest memory reservation overflow")?;
+        scheduler_block = scheduler_block.min(bundle.manifest.resources.max_block_frames);
+        prepared.push((id.clone(), node.producer.clone(), node.seed, bundle, values));
+    }
+    if memory_reservation > 256 * 1024 * 1024 {
+        return Err(format!(
+            "Resource limit exceeded: selected Instrument Nodes reserve {memory_reservation} Guest Memory bytes; limit is 268435456"
+        ));
+    }
+    if scheduler_block == 0 {
+        return Err("Resource limit: Plugin Manifest has no usable Process block".into());
+    }
+    let estimated_calls = extent
+        .div_ceil(u64::from(scheduler_block))
+        .checked_mul(prepared.len() as u64)
+        .ok_or("Project v2 Process call count overflow")?;
+    if estimated_calls > 1_000_000 {
+        return Err(format!(
+            "Resource limit exceeded: Project v2 needs {estimated_calls} Process calls; limit is 1000000"
+        ));
+    }
+    for (node_id, producer_id, _, bundle, _) in &prepared {
+        let events = &project.producers[producer_id].events;
+        let mut current = 0u64;
+        while current < extent {
+            let end = current
+                .saturating_add(u64::from(scheduler_block))
+                .min(extent);
+            let first = events.partition_point(|event| event.absolute_frame < current);
+            let last = events.partition_point(|event| event.absolute_frame < end);
+            if last - first > bundle.manifest.resources.max_events_per_block as usize {
+                return Err(format!(
+                    "Resource limit exceeded: Node `{node_id}` has too many Events in block [{current},{end})"
+                ));
+            }
+            current = end;
+        }
+    }
+
+    // All selected Bundle identities, capabilities, static parameters, Module
+    // structure and aggregate resource costs are checked before the first Guest
+    // Create call.
+    let mut instances = Vec::new();
+    let mut stats = RenderStatsV2 {
+        memory_reservation,
+        ..RenderStatsV2::default()
+    };
+    for (id, producer_id, seed, bundle, values) in prepared {
+        let config = functone_plugin_host::InstrumentCreateConfigV2 {
+            sample_rate_hz: rate.get(),
+            maximum_block_frames: scheduler_block,
+            instance_seed: seed,
+            parameters: values,
+            assets: Vec::new(),
+        };
+        let fuel_before = ledger.snapshot();
+        let instance = runtime
+            .instantiate_instrument_v2(&bundle, config, fuel)
+            .map_err(|error| format!("Instrument Node `{id}` Create failed: {error}"))?;
+        let fuel_after = ledger.snapshot();
+        stats
+            .instrument_fuel
+            .insert(id.clone(), fuel_usage_delta(&fuel_before, &fuel_after));
+        instances.push((id, producer_id, bundle, instance));
+    }
+    let start_capture = range.map_or(0, |value| value.0);
+    let capture_frames = extent.saturating_sub(start_capture);
+    let mut output = Vec::new();
+    output
+        .try_reserve_exact(
+            usize::try_from(capture_frames)
+                .map_err(|_| "capture frame count does not fit host memory")?,
+        )
+        .map_err(|_| "cannot allocate Project v2 output")?;
+    let mut current = 0_u64;
+    while current < extent {
+        let block_frames = (extent - current).min(u64::from(scheduler_block)) as u32;
+        let block_end = current + u64::from(block_frames);
+        let mut mixed = vec![0_i64; block_frames as usize];
+        for (node_id, producer_id, bundle, instance) in &mut instances {
+            let events = project.producers[producer_id]
+                .events
+                .iter()
+                .filter(|event| event.absolute_frame >= current && event.absolute_frame < block_end)
+                .map(|event| event_to_abi(event, current))
+                .collect::<Result<Vec<_>, _>>()?;
+            if events.len() > bundle.manifest.resources.max_events_per_block as usize {
+                return Err(format!(
+                    "Resource limit exceeded: Node Event count in block [{current},{block_end}) exceeds Manifest limit"
+                ));
+            }
+            let fuel_before = ledger.snapshot();
+            let samples = instance.process(&events, block_frames).map_err(|error| {
+                format!("Plugin Node Process failed at frame {current}: {error}")
+            })?;
+            let fuel_after = ledger.snapshot();
+            accumulate_fuel_usage(
+                stats.instrument_fuel.entry(node_id.clone()).or_default(),
+                &fuel_before,
+                &fuel_after,
+            );
+            if samples.len() != block_frames as usize {
+                return Err(format!(
+                    "Invalid Guest Output at frame {current}: expected {block_frames} mono samples, got {}",
+                    samples.len()
+                ));
+            }
+            for (sum, sample) in mixed.iter_mut().zip(samples) {
+                *sum += i64::from(sample);
+            }
+            stats.events_processed += events.len() as u64;
+            stats.process_calls += 1;
+        }
+        let keep_start = start_capture.max(current);
+        let keep_end = extent.min(block_end);
+        for frame in keep_start..keep_end {
+            let sum = mixed[(frame - current) as usize];
+            output.push(sum.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32);
+        }
+        current = block_end;
+    }
+    stats.instance_count = instances.len() as u64;
+    for (node_id, _, _, instance) in &mut instances {
+        let fuel_before = ledger.snapshot();
+        instance
+            .destroy()
+            .map_err(|error| format!("Instrument Destroy failed: {error}"))?;
+        let fuel_after = ledger.snapshot();
+        accumulate_fuel_usage(
+            stats.instrument_fuel.entry(node_id.clone()).or_default(),
+            &fuel_before,
+            &fuel_after,
+        );
+    }
+    stats.fuel = Some(ledger.snapshot());
+    stats.module_cache_hit = stats
+        .fuel
+        .as_ref()
+        .map_or(0, |value| value.module_cache_hits);
+    stats.module_cache_miss = stats
+        .fuel
+        .as_ref()
+        .map_or(0, |value| value.module_cache_misses);
+    let audio = functone_core::AudioBuffer::from_channels(vec![
+        output.into_iter().map(Sample::from_raw).collect(),
+    ])
+    .map_err(|error| format!("cannot construct Project v2 output: {error:?}"))?;
+    Ok(RenderedV2 { audio, stats })
+}
+
+#[cfg(feature = "plugin-wasmtime")]
+fn parameter_values(
+    parameters: &[ParameterV2],
+) -> Result<functone_plugin_host::PluginParameterSet, String> {
+    let mut result = BTreeMap::new();
+    for parameter in parameters {
+        let value = match &parameter.value {
+            ParameterValueV2::Bool(value) => {
+                functone_plugin_host::PluginParameterValue::Bool(*value)
+            }
+            ParameterValueV2::Integer(value) => {
+                functone_plugin_host::PluginParameterValue::I64(*value)
+            }
+            ParameterValueV2::Float(value) => {
+                functone_plugin_host::PluginParameterValue::F64(*value)
+            }
+            ParameterValueV2::String(value) => {
+                functone_plugin_host::PluginParameterValue::String(value.clone())
+            }
+        };
+        if result.insert(parameter.id.clone(), value).is_some() {
+            return Err(format!("duplicate Parameter `{}`", parameter.id));
+        }
+    }
+    Ok(result)
+}
+
+fn event_to_abi(
+    event: &EventV2,
+    block_start: u64,
+) -> Result<functone_plugin_api::v2::Event, String> {
+    let sample_offset = u32::try_from(
+        event
+            .absolute_frame
+            .checked_sub(block_start)
+            .ok_or("Event precedes current Process block")?,
+    )
+    .map_err(|_| "Event offset overflow")?;
+    let (event_type, payload0, payload1) = match event.event_type.as_str() {
+        "note_on" => (
+            functone_plugin_api::v2::EventType::NoteOn,
+            event.frequency_hz.ok_or("missing frequency_hz")?.to_bits(),
+            event.velocity.ok_or("missing velocity")?.to_bits(),
+        ),
+        "note_off" => (functone_plugin_api::v2::EventType::NoteOff, 0, 0),
+        "strike" => (
+            functone_plugin_api::v2::EventType::Strike,
+            event.intensity.ok_or("missing intensity")?.to_bits(),
+            0,
+        ),
+        "choke" => (
+            functone_plugin_api::v2::EventType::Choke,
+            event.choke_class.unwrap_or(0) as u64,
+            0,
+        ),
+        "all_notes_off" => (functone_plugin_api::v2::EventType::AllNotesOff, 0, 0),
+        "reset" => (functone_plugin_api::v2::EventType::Reset, 0, 0),
+        other => return Err(format!("unsupported Event Type `{other}`")),
+    };
+    Ok(functone_plugin_api::v2::Event {
+        sample_offset,
+        event_type,
+        sequence: event.sequence,
+        note_id: event.note_id,
+        payload0,
+        payload1,
+        payload2: 0,
+    })
+}
+
+#[cfg(feature = "plugin-wasmtime")]
+fn validate_runtime_contract(
+    manifest: &functone_plugin_host::ManifestV2,
+    node: &str,
+) -> Result<(), String> {
+    if manifest.kind != functone_plugin_host::PluginKindV2::Instrument
+        || !manifest.audio.inputs.is_empty()
+        || manifest.audio.outputs.len() != 1
+        || manifest.audio.outputs[0].id != "audio"
+        || manifest.audio.outputs[0].channel_count != 1
+        || manifest.audio.outputs[0].channel_layout != "mono"
+        || manifest.audio.outputs[0].sample_format != "q4_28_planar_i32_le"
+    {
+        return Err(format!(
+            "Unsupported ABI / Capability at Node `{node}`: Project v2 requires an inputless mono Q4.28 Instrument"
+        ));
+    }
+    Ok(())
+}
+
+fn hex_sha256(bytes: &[u8]) -> String {
+    let digest = Sha256::digest(bytes);
+    let mut out = String::with_capacity(64);
+    for byte in digest {
+        use std::fmt::Write;
+        let _ = write!(out, "{byte:02x}");
+    }
+    out
+}
+
+struct RenderReportV2<'a> {
+    path: &'a Path,
+    hash: &'a str,
+    frames: usize,
+    rate: u32,
+    elapsed_ms: f64,
+    fuel_policy: functone_plugin_host::InstrumentFuelPolicyV2,
+}
+
+fn success_report(
+    project: &ValidatedProjectV2,
+    stats: &RenderStatsV2,
+    report: RenderReportV2<'_>,
+) -> String {
+    let RenderReportV2 {
+        path,
+        hash,
+        frames,
+        rate,
+        elapsed_ms,
+        fuel_policy,
+    } = report;
+    let plugins = project
+        .instruments
+        .values()
+        .map(|node| {
+            format!(
+                "{{\"node_id\":{},\"plugin_id\":{},\"plugin_version\":{},\"module_sha256\":{}}}",
+                q(&node.id),
+                q(&node.plugin_id),
+                q(&node.plugin_version),
+                q(&node.module_sha256)
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(",");
+    let instrument_fuel = stats
+        .instrument_fuel
+        .iter()
+        .map(|(node_id, usage)| {
+            format!(
+                "{{\"node_id\":{},\"total_consumed\":{},\"create_fuel\":{},\"process_fuel\":{},\"destroy_fuel\":{},\"guest_call_count\":{},\"process_call_count\":{}}}",
+                q(node_id),
+                usage.total_consumed,
+                usage.create_fuel,
+                usage.process_fuel,
+                usage.destroy_fuel,
+                usage.guest_call_count,
+                usage.process_call_count
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(",");
+    format!(
+        "{{\"project_format_version\":2,\"status\":\"success\",\"plugins\":[{plugins}],\"events_processed\":{},\"process_calls\":{},\"instance_count\":{},\"guest_memory_reservation_bytes\":{},\"module_cache_hits\":{},\"module_cache_misses\":{},\"fuel_policy\":{{\"per_call\":{},\"per_instrument\":{},\"per_project\":{}}},\"fuel\":{},\"instrument_fuel\":[{instrument_fuel}],\"render_frames\":{frames},\"sample_rate\":{rate},\"wav_path\":{},\"wav_sha256\":{},\"elapsed_ms\":{elapsed_ms:.3}}}",
+        stats.events_processed,
+        stats.process_calls,
+        stats.instance_count,
+        stats.memory_reservation,
+        stats.module_cache_hit,
+        stats.module_cache_miss,
+        fuel_policy.per_call,
+        fuel_policy.per_instrument,
+        fuel_policy.per_project,
+        fuel_json(stats.fuel.as_ref()),
+        q(&path.to_string_lossy()),
+        q(hash)
+    )
+}
+fn fuel_json(fuel: Option<&functone_plugin_host::PluginFuelUsage>) -> String {
+    match fuel {
+        Some(f) => format!(
+            "{{\"total_consumed\":{},\"create_fuel\":{},\"process_fuel\":{},\"destroy_fuel\":{},\"guest_call_count\":{},\"process_call_count\":{}}}",
+            f.total_consumed,
+            f.create_fuel,
+            f.process_fuel,
+            f.destroy_fuel,
+            f.guest_call_count,
+            f.process_call_count
+        ),
+        None => "null".into(),
+    }
+}
+
+#[cfg(feature = "plugin-wasmtime")]
+fn accumulate_fuel_usage(
+    total: &mut functone_plugin_host::PluginFuelUsage,
+    before: &functone_plugin_host::PluginFuelUsage,
+    after: &functone_plugin_host::PluginFuelUsage,
+) {
+    total.total_consumed = total
+        .total_consumed
+        .saturating_add(after.total_consumed.saturating_sub(before.total_consumed));
+    total.create_fuel = total
+        .create_fuel
+        .saturating_add(after.create_fuel.saturating_sub(before.create_fuel));
+    total.process_fuel = total
+        .process_fuel
+        .saturating_add(after.process_fuel.saturating_sub(before.process_fuel));
+    total.destroy_fuel = total
+        .destroy_fuel
+        .saturating_add(after.destroy_fuel.saturating_sub(before.destroy_fuel));
+    total.guest_call_count = total.guest_call_count.saturating_add(
+        after
+            .guest_call_count
+            .saturating_sub(before.guest_call_count),
+    );
+    total.process_call_count = total.process_call_count.saturating_add(
+        after
+            .process_call_count
+            .saturating_sub(before.process_call_count),
+    );
+    total.instance_count = total
+        .instance_count
+        .saturating_add(after.instance_count.saturating_sub(before.instance_count));
+    total.allocation_fuel = total
+        .allocation_fuel
+        .saturating_add(after.allocation_fuel.saturating_sub(before.allocation_fuel));
+    total.other_fuel = total
+        .other_fuel
+        .saturating_add(after.other_fuel.saturating_sub(before.other_fuel));
+    total.engine_creation_count = total.engine_creation_count.saturating_add(
+        after
+            .engine_creation_count
+            .saturating_sub(before.engine_creation_count),
+    );
+    total.module_compile_count = total.module_compile_count.saturating_add(
+        after
+            .module_compile_count
+            .saturating_sub(before.module_compile_count),
+    );
+    total.module_cache_hits = total.module_cache_hits.saturating_add(
+        after
+            .module_cache_hits
+            .saturating_sub(before.module_cache_hits),
+    );
+    total.module_cache_misses = total.module_cache_misses.saturating_add(
+        after
+            .module_cache_misses
+            .saturating_sub(before.module_cache_misses),
+    );
+}
+
+#[cfg(feature = "plugin-wasmtime")]
+fn fuel_usage_delta(
+    before: &functone_plugin_host::PluginFuelUsage,
+    after: &functone_plugin_host::PluginFuelUsage,
+) -> functone_plugin_host::PluginFuelUsage {
+    let mut delta = functone_plugin_host::PluginFuelUsage::default();
+    accumulate_fuel_usage(&mut delta, before, after);
+    delta
+}
+fn q(value: &str) -> String {
+    serde_json::to_string(value).unwrap_or_else(|_| "\"\"".into())
+}
+
+pub(crate) fn validate_command(rest: &[String]) -> Result<(), String> {
+    let (input, options, bundles, fuel) = parse_options(rest)?;
+    if options.graph != "main" {
+        return Err("Project v2 supports Graph `main` only".into());
+    }
+    let bytes = read_limited(&input)?;
+    let project = parse_project(&bytes)?;
+    if project.settings.output_frames > options.limits.output_frames {
+        return Err("Resource Limit: Project v2 output_frames exceeds the selected profile".into());
+    }
+    #[cfg(not(feature = "plugin-wasmtime"))]
+    {
+        let _ = (project, bundles, fuel);
+        Err(
+            "Project Format v2 Plugin validation requires a Native build with `plugin-wasmtime`"
+                .into(),
+        )
+    }
+    #[cfg(feature = "plugin-wasmtime")]
+    {
+        let runtime = functone_plugin_host::PluginRuntime::new(
+            functone_plugin_host::PluginFuelLedger::default(),
+        )
+        .map_err(|error| error.to_string())?;
+        let mut memory = 0u64;
+        let mut minimum_block = MAX_BLOCK as u32;
+        for node in project.instruments.values() {
+            let bundle = crate::plugin_manager::resolve_v2(
+                &crate::plugin_manager::plugin_root()?,
+                &node.plugin_id,
+                &node.plugin_version,
+                &node.module_sha256,
+                bundles.get(&node.plugin_id).map(PathBuf::as_path),
+            )?;
+            if bundle.manifest.kind != functone_plugin_host::PluginKindV2::Instrument
+                || !bundle.manifest.audio.inputs.is_empty()
+                || bundle.manifest.audio.outputs.len() != 1
+                || bundle.manifest.audio.outputs[0].id != "audio"
+                || bundle.manifest.audio.outputs[0].channel_count != 1
+                || bundle.manifest.audio.outputs[0].channel_layout != "mono"
+                || bundle.manifest.audio.outputs[0].sample_format != "q4_28_planar_i32_le"
+            {
+                return Err(format!(
+                    "Unsupported Capability at Node `{}`: requires inputless mono Q4.28 Instrument",
+                    node.id
+                ));
+            }
+            runtime
+                .validate_module_structure_v2(&bundle)
+                .map_err(|error| {
+                    format!("Module Structure Error at Node `{}`: {error}", node.id)
+                })?;
+            let values = parameter_values(&node.parameters)?;
+            validate_parameters(&bundle.manifest.parameters, &values)
+                .map_err(|error| format!("Node `{}` Parameters: {error}", node.id))?;
+            let producer = &project.producers[&node.producer];
+            for event in &producer.events {
+                if !bundle
+                    .manifest
+                    .events
+                    .iter()
+                    .any(|declared| declared == &event.event_type)
+                {
+                    return Err(format!(
+                        "Node `{}` Event at frame {} is not declared by Plugin",
+                        node.id, event.absolute_frame
+                    ));
+                }
+            }
+            let block = u64::from(bundle.manifest.resources.max_block_frames.min(4096));
+            if block == 0 {
+                return Err(format!(
+                    "Resource Limit: Node `{}` has a zero Process block limit",
+                    node.id
+                ));
+            }
+            for start in (0..project.settings.output_frames).step_by(block as usize) {
+                let end = start.saturating_add(block);
+                let first = producer
+                    .events
+                    .partition_point(|event| event.absolute_frame < start);
+                let last = producer
+                    .events
+                    .partition_point(|event| event.absolute_frame < end);
+                let events_in_block = last - first;
+                if events_in_block > bundle.manifest.resources.max_events_per_block as usize {
+                    return Err(format!(
+                        "Resource Limit: Node `{}` has {events_in_block} Events in block starting at frame {start}, above the Manifest limit",
+                        node.id
+                    ));
+                }
+            }
+            memory = memory
+                .checked_add(bundle.manifest.resources.guest_memory_bytes as u64)
+                .ok_or("Guest Memory reservation overflow")?;
+            minimum_block = minimum_block.min(bundle.manifest.resources.max_block_frames);
+        }
+        let calls = project
+            .settings
+            .output_frames
+            .div_ceil(u64::from(minimum_block))
+            .checked_mul(project.instruments.len() as u64)
+            .ok_or("Process call count overflow")?;
+        if memory > 256 * 1024 * 1024 || project.instruments.len() > 16 || calls > 1_000_000 {
+            return Err(
+                "Resource Limit: Project v2 Instrument memory/count/Process budget exceeded".into(),
+            );
+        }
+        let _ = fuel;
+        if options.json {
+            println!(
+                "{{\"project_format_version\":2,\"status\":\"success\",\"guest_dsp_executed\":false,\"instrument_count\":{},\"event_count\":{},\"guest_memory_reservation_bytes\":{},\"process_calls_estimate\":{calls}}}",
+                project.instruments.len(),
+                project
+                    .producers
+                    .values()
+                    .map(|item| item.events.len())
+                    .sum::<usize>(),
+                memory
+            );
+        } else {
+            println!("Project Format v2 is valid; no Guest DSP was executed.");
+        }
+        Ok(())
+    }
+}
+
+fn validate_parameters(
+    schemas: &[functone_plugin_host::ParameterSchema],
+    values: &functone_plugin_host::PluginParameterSet,
+) -> Result<(), String> {
+    for schema in schemas {
+        match values.get(&schema.id) {
+            None if schema.required && schema.default.is_none() => {
+                return Err(format!("missing required `{}`", schema.id));
+            }
+            None => {}
+            Some(value) => {
+                let ok = matches!(
+                    (schema.value_type.as_str(), value),
+                    ("f64", functone_plugin_host::PluginParameterValue::F64(_))
+                        | ("i64", functone_plugin_host::PluginParameterValue::I64(_))
+                        | ("bool", functone_plugin_host::PluginParameterValue::Bool(_))
+                        | (
+                            "string",
+                            functone_plugin_host::PluginParameterValue::String(_)
+                        )
+                );
+                if !ok {
+                    return Err(format!("type mismatch for `{}`", schema.id));
+                }
+                match value {
+                    functone_plugin_host::PluginParameterValue::F64(number)
+                        if !number.is_finite()
+                            || schema
+                                .minimum
+                                .as_ref()
+                                .and_then(serde_json::Number::as_f64)
+                                .is_some_and(|min| *number < min)
+                            || schema
+                                .maximum
+                                .as_ref()
+                                .and_then(serde_json::Number::as_f64)
+                                .is_some_and(|max| *number > max) =>
+                    {
+                        return Err(format!(
+                            "Parameter `{}` is nonfinite or outside its declared f64 range",
+                            schema.id
+                        ));
+                    }
+                    functone_plugin_host::PluginParameterValue::I64(number)
+                        if schema
+                            .minimum
+                            .as_ref()
+                            .and_then(serde_json::Number::as_i64)
+                            .is_some_and(|min| *number < min)
+                            || schema
+                                .maximum
+                                .as_ref()
+                                .and_then(serde_json::Number::as_i64)
+                                .is_some_and(|max| *number > max) =>
+                    {
+                        return Err(format!(
+                            "Parameter `{}` is outside its declared i64 range",
+                            schema.id
+                        ));
+                    }
+                    functone_plugin_host::PluginParameterValue::String(text)
+                        if schema.max_length.is_some_and(|limit| text.len() > limit) =>
+                    {
+                        return Err(format!(
+                            "Parameter `{}` exceeds its declared string length",
+                            schema.id
+                        ));
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    for id in values.keys() {
+        if !schemas.iter().any(|schema| &schema.id == id) {
+            return Err(format!("unknown `{id}`"));
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn render_stems_if_v2(args: &[String]) -> Result<Option<()>, String> {
+    if args.get(1).map(String::as_str) != Some("render") {
+        return Ok(None);
+    }
+    // Stem render requires FILE as its first operand. Do not parse the v1
+    // options here: their value operands (for example --request FILE) are
+    // owned by the v1 Stem parser and are not Project paths.
+    let Some(path) = args.get(2).filter(|value| !value.starts_with('-')) else {
+        return Ok(None);
+    };
+    let path = PathBuf::from(path);
+    if !is_v2_file(&path)? {
+        return Ok(None);
+    }
+    match render_stems_v2(args) {
+        Ok(()) => Ok(Some(())),
+        Err(error) if args.iter().any(|arg| arg == "--json") => {
+            println!("{}", failure_report(&error));
+            Err("Project v2 Stem render failed; see JSON report".into())
+        }
+        Err(error) => Err(error),
+    }
+}
+
+fn render_stems_v2(args: &[String]) -> Result<(), String> {
+    let project_path = args
+        .get(2)
+        .filter(|value| !value.starts_with('-'))
+        .map(PathBuf::from)
+        .ok_or("Project v2 Stem Render requires an input Project path")?;
+    let bytes = read_limited(&project_path)?;
+    let project = parse_project(&bytes)?;
+    let mut output_dir = None;
+    let mut format = PcmFormat::Pcm24;
+    let mut range = None;
+    let mut bundles: BTreeMap<String, PathBuf> = BTreeMap::new();
+    let mut fuel = functone_plugin_host::InstrumentFuelPolicyV2::default();
+    let mut limits = crate::limits_for_profile(crate::resource_limits::ResourceProfile::Standard);
+    let mut json = false;
+    let mut i = 2;
+    while i < args.len() {
+        let arg = args[i].as_str();
+        if matches!(
+            arg,
+            "--output-dir"
+                | "--format"
+                | "--range"
+                | "--plugin-bundle"
+                | "--plugin-fuel-per-call"
+                | "--plugin-fuel-per-note"
+                | "--plugin-fuel-total"
+                | "--profile"
+                | "--limit"
+        ) {
+            let value = args
+                .get(i + 1)
+                .ok_or_else(|| format!("{arg} requires a value"))?;
+            match arg {
+                "--output-dir" => output_dir = Some(PathBuf::from(value)),
+                "--format" => {
+                    format = match value.as_str() {
+                        "pcm16" => PcmFormat::Pcm16,
+                        "pcm24" => PcmFormat::Pcm24,
+                        _ => return Err("--format must be pcm16 or pcm24".into()),
+                    }
+                }
+                "--range" => range = Some(value.clone()),
+                "--plugin-bundle" => {
+                    let (id, path) = value
+                        .split_once('=')
+                        .ok_or("--plugin-bundle expects ID=PATH")?;
+                    if id.is_empty()
+                        || path.is_empty()
+                        || bundles.insert(id.into(), PathBuf::from(path)).is_some()
+                    {
+                        return Err("invalid or duplicate --plugin-bundle".into());
+                    }
+                }
+                "--plugin-fuel-per-call" => fuel.per_call = parse_fuel(value, arg)?,
+                "--plugin-fuel-per-note" => fuel.per_instrument = parse_fuel(value, arg)?,
+                "--plugin-fuel-total" => fuel.per_project = parse_fuel(value, arg)?,
+                "--profile" => {
+                    limits = crate::limits_for_profile(
+                        crate::resource_limits::ResourceProfile::parse(value)?,
+                    )
+                }
+                "--limit" => {
+                    let (key, raw) = value.split_once('=').ok_or("--limit expects KEY=VALUE")?;
+                    limits.set_override(
+                        key,
+                        raw.parse::<u64>()
+                            .map_err(|_| "--limit value must be a u64")?,
+                    )?;
+                }
+                _ => unreachable!(),
+            }
+            i += 2;
+        } else if arg == "--json" {
+            json = true;
+            i += 1;
+        } else if arg == "--stats" {
+            i += 1;
+        } else if arg.starts_with('-') {
+            return Err(format!("unsupported Project v2 Stem option `{arg}`"));
+        } else {
+            i += 1;
+        }
+    }
+    fuel.validate().map_err(|error| error.to_string())?;
+    let output_dir =
+        output_dir.ok_or("Project v2 Stem Render requires --output-dir NEW_DIRECTORY")?;
+    #[cfg(not(feature = "plugin-wasmtime"))]
+    {
+        let _ = (project, bundles, fuel, format, range);
+        Err("Project Format v2 Stem Render requires `plugin-wasmtime`".into())
+    }
+    #[cfg(feature = "plugin-wasmtime")]
+    {
+        let started = Instant::now();
+        let rate = SampleRate::new(project.settings.sample_rate).ok_or("invalid sample rate")?;
+        let range = range
+            .map(|spec| crate::parse_frame_range(&spec, rate.get()))
+            .transpose()?;
+        let range = range.map(|range| (range.start, range.end));
+        let extent = range.map_or(project.settings.output_frames, |(_, end)| end);
+        if extent > limits.output_frames {
+            return Err(format!(
+                "Resource limit: Project v2 Stem render requires {extent} frames, limit {}",
+                limits.output_frames
+            ));
+        }
+        let total_stem_frames = extent
+            .checked_mul(project.instruments.len() as u64)
+            .ok_or("Project v2 Stem channel frame count overflow")?;
+        if total_stem_frames > limits.intermediate_channel_frames {
+            return Err(
+                "Resource limit: Project v2 Stem channel frames exceed the selected profile".into(),
+            );
+        }
+        let estimated_stem_bytes = total_stem_frames
+            .checked_mul(u64::from(format.bits_per_sample() / 8))
+            .ok_or("Project v2 Stem output byte count overflow")?;
+        if estimated_stem_bytes > 256 * 1024 * 1024 {
+            return Err("Resource limit: Project v2 Stem WAV data exceeds 256 MiB".into());
+        }
+        let process_calls = extent.div_ceil(MAX_BLOCK) * project.instruments.len() as u64;
+        if process_calls > 1_000_000 {
+            return Err(format!(
+                "Resource limit: Project v2 Stem render requires {process_calls} Process calls; limit is 1000000"
+            ));
+        }
+        let parent = output_dir.parent().unwrap_or(Path::new("."));
+        fs::create_dir_all(parent)
+            .map_err(|error| format!("cannot create Stem parent: {error}"))?;
+        match fs::symlink_metadata(&output_dir) {
+            Ok(_) => {
+                return Err(format!(
+                    "Stem output directory `{}` already exists",
+                    output_dir.display()
+                ));
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(format!("cannot inspect Stem output path: {error}")),
+        }
+        let stage = parent.join(format!(
+            ".cy7c2b-stems-{}-{}",
+            std::process::id(),
+            started_id()
+        ));
+        fs::create_dir(&stage)
+            .map_err(|error| format!("cannot create Stem staging directory: {error}"))?;
+        let mut report = None;
+        let result: Result<(), String> = (|| {
+            let ledger = functone_plugin_host::PluginFuelLedger::default();
+            let runtime = functone_plugin_host::PluginRuntime::new(ledger.clone())
+                .map_err(|error| error.to_string())?;
+            let mut minimum_block = MAX_BLOCK as u32;
+            let mut preflight_memory = 0u64;
+            for node in project.instruments.values() {
+                let bundle = crate::plugin_manager::resolve_v2(
+                    &crate::plugin_manager::plugin_root()?,
+                    &node.plugin_id,
+                    &node.plugin_version,
+                    &node.module_sha256,
+                    bundles.get(&node.plugin_id).map(PathBuf::as_path),
+                )?;
+                validate_runtime_contract(&bundle.manifest, &node.id)?;
+                runtime
+                    .validate_module_structure_v2(&bundle)
+                    .map_err(|error| {
+                        format!("Module Structure Error at Node `{}`: {error}", node.id)
+                    })?;
+                let parameters = parameter_values(&node.parameters)?;
+                validate_parameters(&bundle.manifest.parameters, &parameters)
+                    .map_err(|error| format!("Node `{}` Parameters: {error}", node.id))?;
+                for event in &project.producers[&node.producer].events {
+                    if !bundle
+                        .manifest
+                        .events
+                        .iter()
+                        .any(|name| name == &event.event_type)
+                    {
+                        return Err(format!(
+                            "Node `{}` Event at frame {} is not declared by Plugin",
+                            node.id, event.absolute_frame
+                        ));
+                    }
+                }
+                minimum_block = minimum_block.min(bundle.manifest.resources.max_block_frames);
+                preflight_memory = preflight_memory
+                    .checked_add(u64::from(bundle.manifest.resources.guest_memory_bytes))
+                    .ok_or("Guest Memory reservation overflow")?;
+            }
+            let aggregate_calls = extent
+                .div_ceil(u64::from(minimum_block))
+                .checked_mul(project.instruments.len() as u64)
+                .ok_or("Project v2 Stem Process call count overflow")?;
+            if preflight_memory > 256 * 1024 * 1024 || aggregate_calls > 1_000_000 {
+                return Err("Resource limit: Project v2 Stem aggregate Memory or Process call budget exceeded".into());
+            }
+            let mut records = Vec::new();
+            let mut instrument_fuel_records = Vec::new();
+            let mut total_events = 0usize;
+            let mut memory_reservation = 0u64;
+            for node in project.instruments.values() {
+                let rendered = render_one_v2(
+                    RenderContextV2 {
+                        runtime: &runtime,
+                        ledger: &ledger,
+                        project: &project,
+                        explicit: &bundles,
+                        fuel,
+                    },
+                    node,
+                    rate,
+                    extent,
+                    range,
+                )?;
+                let wav = encode_wav(&rendered.audio, rate, format)
+                    .map_err(|error| format!("WAV encode: {error:?}"))?;
+                let file = format!("{}.wav", node.id);
+                fs::write(stage.join(&file), &wav)
+                    .map_err(|error| format!("cannot write staged Stem: {error}"))?;
+                total_events = total_events
+                    .checked_add(project.producers[&node.producer].events.len())
+                    .ok_or("Project Event count overflow")?;
+                memory_reservation = memory_reservation
+                    .checked_add(rendered.stats.memory_reservation)
+                    .ok_or("Guest Memory reservation overflow")?;
+                if let Some(usage) = rendered.stats.instrument_fuel.get(&node.id) {
+                    instrument_fuel_records.push(format!(
+                        "{{\"node_id\":{},\"total_consumed\":{},\"create_fuel\":{},\"process_fuel\":{},\"destroy_fuel\":{}}}",
+                        q(&node.id),
+                        usage.total_consumed,
+                        usage.create_fuel,
+                        usage.process_fuel,
+                        usage.destroy_fuel
+                    ));
+                }
+                records.push(format!("{{\"id\":{},\"node_id\":{},\"file\":{},\"sha256\":{},\"frames\":{},\"channels\":1}}",q(&node.id),q(&node.id),q(&file),q(&hex_sha256(&wav)),rendered.audio.frame_count()));
+            }
+            let manifest = format!(
+                "{{\"stem_manifest_version\":2,\"project_format_version\":2,\"sample_rate\":{},\"stems\":[{}]}}",
+                rate.get(),
+                records.join(",")
+            );
+            fs::write(stage.join("manifest.json"), manifest)
+                .map_err(|error| format!("cannot write Stem Manifest: {error}"))?;
+            let fuel_usage = ledger.snapshot();
+            fs::rename(&stage, &output_dir)
+                .map_err(|error| format!("cannot publish Stem directory: {error}"))?;
+            report = Some(format!(
+                "{{\"project_format_version\":2,\"status\":\"success\",\"events_processed\":{total_events},\"process_calls\":{},\"instance_count\":{},\"guest_memory_reservation_bytes\":{memory_reservation},\"fuel_policy\":{{\"per_call\":{},\"per_instrument\":{},\"per_project\":{}}},\"fuel_total_consumed\":{},\"instrument_fuel\":[{}],\"module_cache_hits\":{},\"module_cache_misses\":{},\"render_frames_per_stem\":{},\"sample_rate\":{},\"elapsed_ms\":{:.3},\"stems\":[{}]}}",
+                fuel_usage.process_call_count,
+                project.instruments.len(),
+                fuel.per_call,
+                fuel.per_instrument,
+                fuel.per_project,
+                fuel_usage.total_consumed,
+                instrument_fuel_records.join(","),
+                fuel_usage.module_cache_hits,
+                fuel_usage.module_cache_misses,
+                extent.saturating_sub(range.map_or(0, |value| value.0)),
+                rate.get(),
+                started.elapsed().as_secs_f64() * 1000.0,
+                records.join(",")
+            ));
+            Ok(())
+        })();
+        if result.is_err() {
+            let _ = fs::remove_dir_all(&stage);
+        }
+        result?;
+        if json {
+            println!("{}", report.unwrap_or_else(|| "{}".into()));
+        } else {
+            println!("Rendered Project v2 Stems to {}", output_dir.display());
+        }
+        Ok(())
+    }
+}
+
+#[cfg(feature = "plugin-wasmtime")]
+struct RenderContextV2<'a> {
+    runtime: &'a functone_plugin_host::PluginRuntime,
+    ledger: &'a functone_plugin_host::PluginFuelLedger,
+    project: &'a ValidatedProjectV2,
+    explicit: &'a BTreeMap<String, PathBuf>,
+    fuel: functone_plugin_host::InstrumentFuelPolicyV2,
+}
+
+#[cfg(feature = "plugin-wasmtime")]
+fn render_one_v2(
+    context: RenderContextV2<'_>,
+    node: &InstrumentV2,
+    rate: SampleRate,
+    extent: u64,
+    range: Option<(u64, u64)>,
+) -> Result<RenderedV2, String> {
+    let RenderContextV2 {
+        runtime,
+        ledger,
+        project,
+        explicit,
+        fuel,
+    } = context;
+    let bundle = crate::plugin_manager::resolve_v2(
+        &crate::plugin_manager::plugin_root()?,
+        &node.plugin_id,
+        &node.plugin_version,
+        &node.module_sha256,
+        explicit.get(&node.plugin_id).map(PathBuf::as_path),
+    )?;
+    validate_runtime_contract(&bundle.manifest, &node.id)?;
+    runtime
+        .validate_module_structure_v2(&bundle)
+        .map_err(|error| format!("Module Structure Error at Node `{}`: {error}", node.id))?;
+    let parameters = parameter_values(&node.parameters)?;
+    validate_parameters(&bundle.manifest.parameters, &parameters)
+        .map_err(|error| format!("Node `{}` Parameters: {error}", node.id))?;
+    let producer = &project.producers[&node.producer];
+    for event in &producer.events {
+        if !bundle
+            .manifest
+            .events
+            .iter()
+            .any(|declared| declared == &event.event_type)
+        {
+            return Err(format!(
+                "Node `{}` Event at frame {} type `{}` is not declared by Plugin",
+                node.id, event.absolute_frame, event.event_type
+            ));
+        }
+    }
+    let block_limit = bundle
+        .manifest
+        .resources
+        .max_block_frames
+        .min(MAX_BLOCK as u32);
+    if block_limit == 0 {
+        return Err(format!("Node `{}` has no usable Process block", node.id));
+    }
+    let calls = extent.div_ceil(u64::from(block_limit));
+    if calls > 1_000_000 {
+        return Err(format!(
+            "Node `{}` exceeds the Project Process call limit",
+            node.id
+        ));
+    }
+    let config = functone_plugin_host::InstrumentCreateConfigV2 {
+        sample_rate_hz: rate.get(),
+        maximum_block_frames: block_limit,
+        instance_seed: node.seed,
+        parameters,
+        assets: Vec::new(),
+    };
+    let fuel_before = ledger.snapshot();
+    let mut instance = runtime
+        .instantiate_instrument_v2(&bundle, config, fuel)
+        .map_err(|error| error.to_string())?;
+    let fuel_after = ledger.snapshot();
+    let mut instrument_fuel = fuel_usage_delta(&fuel_before, &fuel_after);
+    let mut output = Vec::new();
+    let start = range.map_or(0, |range| range.0);
+    let mut current = 0u64;
+    while current < extent {
+        let frames = (extent - current).min(u64::from(block_limit)) as u32;
+        let end = current + u64::from(frames);
+        let events = producer
+            .events
+            .iter()
+            .filter(|event| event.absolute_frame >= current && event.absolute_frame < end)
+            .map(|event| event_to_abi(event, current))
+            .collect::<Result<Vec<_>, _>>()?;
+        if events.len() > bundle.manifest.resources.max_events_per_block as usize {
+            return Err(format!(
+                "Resource limit: Node `{}` has too many Events in block [{current},{end})",
+                node.id
+            ));
+        }
+        let fuel_before = ledger.snapshot();
+        let samples = instance.process(&events, frames).map_err(|error| {
+            format!(
+                "Node `{}` Process failed at frame {current}: {error}",
+                node.id
+            )
+        })?;
+        let fuel_after = ledger.snapshot();
+        accumulate_fuel_usage(&mut instrument_fuel, &fuel_before, &fuel_after);
+        for frame in current.max(start)..end {
+            output.push(samples[(frame - current) as usize]);
+        }
+        current = end;
+    }
+    let fuel_before = ledger.snapshot();
+    instance
+        .destroy()
+        .map_err(|error| format!("Node `{}` Destroy failed: {error}", node.id))?;
+    let fuel_after = ledger.snapshot();
+    accumulate_fuel_usage(&mut instrument_fuel, &fuel_before, &fuel_after);
+    let audio = functone_core::AudioBuffer::from_channels(vec![
+        output.into_iter().map(Sample::from_raw).collect(),
+    ])
+    .map_err(|error| format!("Audio Buffer: {error:?}"))?;
+    let stats = RenderStatsV2 {
+        events_processed: producer.events.len() as u64,
+        process_calls: calls,
+        instance_count: 1,
+        memory_reservation: u64::from(bundle.manifest.resources.guest_memory_bytes),
+        instrument_fuel: BTreeMap::from([(node.id.clone(), instrument_fuel)]),
+        ..RenderStatsV2::default()
+    };
+    Ok(RenderedV2 { audio, stats })
+}
+
+fn started_id() -> u64 {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    NEXT.fetch_add(1, Ordering::Relaxed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    const PROJECT: &str = r#"{"format_version":2,"settings":{"sample_rate":48000,"output_frames":10000},"nodes":[{"type":"event_producer","id":"events","events":[{"absolute_frame":5,"sequence":1,"event_type":"strike","intensity":0.7},{"absolute_frame":0,"sequence":0,"event_type":"note_on","note_id":1,"frequency_hz":440,"velocity":0.8},{"absolute_frame":100,"sequence":2,"event_type":"note_off","note_id":1}]},{"type":"plugin_instrument","id":"ride","plugin_id":"org.example.ride","plugin_version":"1.0.0","module_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","seed":5}],"connections":[{"event_node":"events","event_port":"events","instrument_node":"ride","instrument_port":"events"}],"outputs":[{"id":"audio","nodes":["ride"]}]}"#;
+    #[test]
+    fn strict_v2_reader_orders_events_and_rejects_bad_graph_and_duplicates() {
+        let project = parse_project(PROJECT.as_bytes()).unwrap();
+        assert_eq!(project.producers["events"].events[0].absolute_frame, 0);
+        assert!(
+            parse_project(
+                PROJECT
+                    .replace(
+                        "\"instrument_port\":\"events\"",
+                        "\"instrument_port\":\"audio\""
+                    )
+                    .as_bytes()
+            )
+            .is_err()
+        );
+        assert!(
+            parse_project(
+                PROJECT
+                    .replace(
+                        "\"format_version\":2",
+                        "\"format_version\":2,\"format_version\":2"
+                    )
+                    .as_bytes()
+            )
+            .is_err()
+        );
+    }
+    #[test]
+    fn preflight_rejects_note_lifecycle_and_event_payload_errors() {
+        let text = PROJECT.replace(
+            "\"event_type\":\"note_off\",\"note_id\":1",
+            "\"event_type\":\"note_off\",\"note_id\":2",
+        );
+        assert!(
+            parse_project(text.as_bytes())
+                .unwrap_err()
+                .contains("inactive note_id")
+        );
+    }
+
+    #[test]
+    fn unsupported_versions_unknown_fields_and_empty_extents_are_rejected() {
+        assert!(
+            parse_project(
+                PROJECT
+                    .replace("\"format_version\":2", "\"format_version\":3")
+                    .as_bytes()
+            )
+            .unwrap_err()
+            .contains("expected 2")
+        );
+        assert!(
+            parse_project(
+                PROJECT
+                    .replace(
+                        "\"sample_rate\":48000",
+                        "\"sample_rate\":48000,\"unknown\":true"
+                    )
+                    .as_bytes()
+            )
+            .is_err()
+        );
+        assert!(
+            parse_project(
+                PROJECT
+                    .replace("\"output_frames\":10000", "\"output_frames\":0")
+                    .as_bytes()
+            )
+            .unwrap_err()
+            .contains("greater than zero")
+        );
+    }
+
+    #[test]
+    fn same_frame_events_are_ordered_by_sequence_and_boundary_offset_is_zero() {
+        let text = PROJECT.replace(
+            "{\"absolute_frame\":5,\"sequence\":1,\"event_type\":\"strike\",\"intensity\":0.7}",
+            "{\"absolute_frame\":5,\"sequence\":1,\"event_type\":\"strike\",\"intensity\":0.7},{\"absolute_frame\":5,\"sequence\":0,\"event_type\":\"strike\",\"intensity\":0.2}",
+        );
+        let project = parse_project(text.as_bytes()).unwrap();
+        let events = &project.producers["events"].events;
+        let same_frame: Vec<_> = events
+            .iter()
+            .filter(|event| event.absolute_frame == 5)
+            .collect();
+        assert_eq!(
+            same_frame
+                .iter()
+                .map(|event| event.sequence)
+                .collect::<Vec<_>>(),
+            [0, 1]
+        );
+        let boundary = event_to_abi(same_frame[0], 5).unwrap();
+        assert_eq!(boundary.sample_offset, 0);
+        assert!(
+            parse_project(
+                text.replace(
+                    "\"sequence\":0,\"event_type\":\"strike\"",
+                    "\"sequence\":1,\"event_type\":\"strike\""
+                )
+                .as_bytes()
+            )
+            .unwrap_err()
+            .contains("duplicate (frame, sequence)")
+        );
+    }
+
+    #[test]
+    fn every_instrument_requires_one_explicit_event_connection() {
+        let text = PROJECT.replace("\"connections\":[{\"event_node\":\"events\",\"event_port\":\"events\",\"instrument_node\":\"ride\",\"instrument_port\":\"events\"}]", "\"connections\":[]");
+        assert!(
+            parse_project(text.as_bytes())
+                .unwrap_err()
+                .contains("no explicit Event Producer connection")
+        );
+    }
+}

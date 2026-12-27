@@ -130,6 +130,9 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
     if args.get(1).map(String::as_str) != Some("render") {
         return Err("usage: functone stems <render|analyze> ...".into());
     }
+    if crate::project_v2::render_stems_if_v2(args)?.is_some() {
+        return Ok(());
+    }
     let options = match parse_options(args) {
         Ok(options) => options,
         Err(error) => {

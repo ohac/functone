@@ -36,9 +36,12 @@ The ABI v2 records and direct Wasmtime PoC are described in
 [PLUGIN_ABI_V2_DESIGN.md](PLUGIN_ABI_V2_DESIGN.md),
 [PLUGIN_ABI_V2_BINARY_CONTRACT.md](PLUGIN_ABI_V2_BINARY_CONTRACT.md),
 [PLUGIN_ABI_V2_TEST_PLAN.md](PLUGIN_ABI_V2_TEST_PLAN.md), and
-[CY7c.1 completion](CY7C1_COMPLETION.md). CY7c.1 is limited to the Portable
-API/SDK and independent PoC. Production Host and Project integration remain
-unstarted and are reserved for CY7c.2.
+[CY7c.1 completion](CY7C1_COMPLETION.md). CY7c.1 established the Portable
+API/SDK and independent PoC. CY7c.2a integrated the Manifest v2 Instrument
+runtime; CY7c.2b connects its restricted event timeline to Project v2 render
+targets. The Project v2 schema and supported limits are recorded in
+[PROJECT_FORMAT_V2.md](PROJECT_FORMAT_V2.md) and
+[CY7C2B_COMPLETION.md](CY7C2B_COMPLETION.md).
 
 ### CY7c implementation stages
 
@@ -46,7 +49,7 @@ unstarted and are reserved for CY7c.2.
 |---|---|---|
 | CY7c.1 — Portable ABI, SDK, and Synthetic Instrument | Implement the v2 byte contract and prove repeated Strike state plus block-partition invariance in a real WASM Guest | Complete |
 | CY7c.2a — Production Host ABI v2 Runtime | Validate Manifest v2 and run persistent, bounded Instrument Instances through the Production Wasmtime Host; isolate v1 and verify real Guest/WASM | Complete |
-| CY7c.2b — Project and Sequence Integration | Add explicit Project authorization and connect persistent Instrument events to render, Node/Stem, and Exact Range routes | Planned; not started |
+| CY7c.2b — Project Format v2 / Stateful Instrument Integration | Add a strict event-timeline subset, Bundle authorization, and Full/Exact/Node/Stem rendering for ABI v2 Instruments | Complete |
 | CY7c.3 — Cymbalium Ride and Crash Adapter | Validate repeated Ride/Crash strikes against existing Cymbalium DSP through the v2 Host | Planned; not started |
 | CY7c.4 — Hi-Hat Pedal, Chick, Choke, and Sizzle | Add continuous pedal/event behavior and verify persistent Hi-Hat/Sizzle state | Planned; not started |
 | CY7c.5 — Audio Input, Stereo, Latency/Tail, and Shared Assets | Add bounded extension capabilities only after the source/event runtime is stable | Planned; not started |

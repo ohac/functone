@@ -12,6 +12,20 @@ render outputs, and preserve source state in Git. It has no realtime device
 I/O; recording is a separate tool.
 
 See [architecture](docs/ARCHITECTURE.md), [decisions](docs/DECISIONS.md), [reproducibility](docs/REPRODUCIBILITY.md), [open questions](docs/OPEN_QUESTIONS.md), and [roadmap](docs/ROADMAP.md).
+
+Project Format v2 adds a restricted persistent Instrument Event timeline for
+ABI v2 WASM Plugins. It is separate from the existing v1 format and currently
+supports inputless Mono Q4.28 Instruments, Full/Exact Range/Node/Stem rendering,
+and explicit or installed/PM5 Bundle authorization. See the
+[Project Format v2 guide](docs/PROJECT_FORMAT_V2.md) and its
+[CY7c.2b completion record](docs/CY7C2B_COMPLETION.md). The synthetic
+resonator smoke test builds its Guest into a temporary directory and uses an
+isolated Plugin Store:
+
+```sh
+nix develop -c sh scripts/test-cy7c2b-smoke.sh
+```
+
 For AI-assisted composition, start with the [AI Quickstart](docs/AI_QUICKSTART.md), then use the [AI Authoring Guide](docs/AI_AUTHORING_GUIDE.md) and [AI workflow](docs/AI_WORKFLOW.md).
 The generic [Functone Agent Skill](skills/functone/SKILL.md) packages these discovery, authoring, validation, and delivery practices for compatible agent tooling.
 The [`ipa-vocalise-formant-arrangement` example](examples/authoring/ipa_vocalise_formant_arrangement.json) combines static IPA vowels, generated formant transitions, accompaniment, and a padded Stereo FDN tail.

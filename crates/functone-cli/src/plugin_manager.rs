@@ -172,7 +172,105 @@ impl Drop for InstallLock {
 }
 
 pub(crate) fn install(source: &Path) -> Result<(), String> {
-    install_to(source, &plugin_root()?)
+    match functone_plugin_host::validate_bundle(source) {
+        Ok(_) => install_to(source, &plugin_root()?),
+        Err(v1_error) => match functone_plugin_host::validate_bundle_v2(source) {
+            Ok(_) => install_v2_to(source, &plugin_root()?),
+            Err(_) => Err(format!("invalid source Plugin Bundle: {v1_error}")),
+        },
+    }
+}
+
+fn install_v2_to(source: &Path, root: &Path) -> Result<(), String> {
+    let bundle = functone_plugin_host::validate_bundle_v2(source)
+        .map_err(|error| format!("invalid source Plugin Bundle: {error}"))?;
+    if let Some(declarative) =
+        registry_entry(&bundle.manifest.plugin_id, &bundle.manifest.plugin_version)?
+    {
+        if declarative.manifest_version != 2
+            || !bundle
+                .module_sha256
+                .eq_ignore_ascii_case(&declarative.module_sha256)
+            || !bundle
+                .manifest_sha256
+                .eq_ignore_ascii_case(&declarative.manifest_sha256)
+        {
+            return Err(format!(
+                "Plugin Store conflict for {} v{}: refusing to install a different local Module or Manifest than the declarative Registry",
+                bundle.manifest.plugin_id, bundle.manifest.plugin_version
+            ));
+        }
+    }
+    ensure_real_directory(root, true)?;
+    let id_dir = root.join(&bundle.manifest.plugin_id);
+    ensure_real_directory(&id_dir, true)?;
+    let destination = installed_path(
+        root,
+        &bundle.manifest.plugin_id,
+        &bundle.manifest.plugin_version,
+    )?;
+    let lock_path = id_dir.join(format!(".install-{}.lock", bundle.manifest.plugin_version));
+    let lock = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&lock_path)
+        .map_err(|error| {
+            if error.kind() == std::io::ErrorKind::AlreadyExists {
+                format!(
+                    "Plugin {} v{} installation is already in progress; retry after it finishes",
+                    bundle.manifest.plugin_id, bundle.manifest.plugin_version
+                )
+            } else {
+                format!("cannot acquire Plugin install lock: {error}")
+            }
+        })?;
+    let _lock = InstallLock(lock_path);
+    drop(lock);
+    match fs::symlink_metadata(&destination) {
+        Ok(_) => {
+            return Err(format!(
+                "Plugin {} v{} already exists; refusing overwrite",
+                bundle.manifest.plugin_id, bundle.manifest.plugin_version
+            ));
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(format!("cannot inspect install destination: {error}")),
+    }
+    let staging = StagingDirectory {
+        path: stage_directory(&id_dir)?,
+        published: false,
+    };
+    let module_name = Path::new(&bundle.manifest.module);
+    let staged_module = staging.path.join(module_name);
+    if let Some(parent) = staged_module.parent() {
+        fs::create_dir_all(parent)
+            .map_err(|error| format!("cannot create staged module path: {error}"))?;
+    }
+    copy_new(
+        &bundle.root.join("plugin.json"),
+        &staging.path.join("plugin.json"),
+    )?;
+    copy_new(&bundle.root.join(module_name), &staged_module)?;
+    let checked = functone_plugin_host::validate_bundle_v2(&staging.path)
+        .map_err(|error| format!("staged Plugin verification failed: {error}"))?;
+    if checked.manifest.plugin_id != bundle.manifest.plugin_id
+        || checked.manifest.plugin_version != bundle.manifest.plugin_version
+        || checked.module_sha256 != bundle.module_sha256
+        || checked.manifest_sha256 != bundle.manifest_sha256
+    {
+        return Err("staged Plugin identity changed during installation".into());
+    }
+    fs::rename(&staging.path, &destination)
+        .map_err(|error| format!("cannot publish installed Plugin Bundle: {error}"))?;
+    let mut staging = staging;
+    staging.published = true;
+    println!(
+        "Installed {} v{} at {}",
+        bundle.manifest.plugin_id,
+        bundle.manifest.plugin_version,
+        destination.display()
+    );
+    Ok(())
 }
 
 fn install_to(source: &Path, root: &Path) -> Result<(), String> {
@@ -316,6 +414,12 @@ pub(crate) fn resolve(root: &Path, id: &str, version: &str) -> Result<PathBuf, S
     let registry = registry_entry(id, version)?;
     match (local, registry) {
         (Some(local), Some(declarative)) => {
+            if declarative.manifest_version != 1 {
+                return Err(format!(
+                    "Plugin Store identity {id} v{version} is Manifest v{}; ABI v1 resolution requires Manifest v1",
+                    declarative.manifest_version
+                ));
+            }
             let local_bundle = functone_plugin_host::validate_bundle(&local)
                 .map_err(|error| format!("local Plugin {id} v{version} is invalid: {error}"))?;
             compare_store_identity(
@@ -329,10 +433,119 @@ pub(crate) fn resolve(root: &Path, id: &str, version: &str) -> Result<PathBuf, S
             Ok(declarative.bundle_path)
         }
         (Some(local), None) => Ok(local),
-        (None, Some(declarative)) => Ok(declarative.bundle_path),
+        (None, Some(declarative)) if declarative.manifest_version == 1 => {
+            Ok(declarative.bundle_path)
+        }
+        (None, Some(declarative)) => Err(format!(
+            "Plugin Store identity {id} v{version} is Manifest v{}; ABI v1 resolution requires Manifest v1",
+            declarative.manifest_version
+        )),
         (None, None) => Err(format!(
             "Plugin {id} v{version} is not installed or registered"
         )),
+    }
+}
+
+/// Resolve and revalidate an ABI v2 bundle. An explicit path has strict
+/// precedence: an identity mismatch never falls back to the installed Store.
+#[cfg(feature = "plugin-wasmtime")]
+pub(crate) fn resolve_v2(
+    root: &Path,
+    id: &str,
+    version: &str,
+    module_sha256: &str,
+    explicit: Option<&Path>,
+) -> Result<functone_plugin_host::ValidatedBundleV2, String> {
+    validate_segment(id, false)?;
+    validate_segment(version, true)?;
+    let validate = |path: &Path| -> Result<functone_plugin_host::ValidatedBundleV2, String> {
+        let bundle = functone_plugin_host::validate_bundle_v2(path)
+            .map_err(|error| format!("invalid ABI v2 Plugin Bundle {}: {error}", path.display()))?;
+        if bundle.manifest.plugin_id != id || bundle.manifest.plugin_version != version {
+            return Err(format!(
+                "ABI v2 Bundle identity mismatch: Project requires {id} v{version}, found {} v{}",
+                bundle.manifest.plugin_id, bundle.manifest.plugin_version
+            ));
+        }
+        if !bundle.module_sha256.eq_ignore_ascii_case(module_sha256) {
+            return Err(format!(
+                "ABI v2 Module SHA-256 mismatch for {id} v{version}: Project requires {module_sha256}, Bundle is {}",
+                bundle.module_sha256
+            ));
+        }
+        Ok(bundle)
+    };
+    if let Some(path) = explicit {
+        return validate(path);
+    }
+
+    let local_path = resolve_local_path(root, id, version)?;
+    let declarative = registry_entry(id, version)?;
+    if let Some(entry) = declarative.as_ref() {
+        if entry.manifest_version != 2 {
+            return Err(format!(
+                "Plugin Registry identity {id} v{version} uses Manifest v{}; ABI v2 resolution requires Manifest v2",
+                entry.manifest_version
+            ));
+        }
+    }
+    match (local_path, declarative) {
+        (Some(local_path), Some(entry)) => {
+            let local = validate(&local_path)?;
+            if !local
+                .module_sha256
+                .eq_ignore_ascii_case(&entry.module_sha256)
+                || !local
+                    .manifest_sha256
+                    .eq_ignore_ascii_case(&entry.manifest_sha256)
+            {
+                return Err(format!(
+                    "Plugin Store conflict for {id} v{version}: local and declarative Module or Manifest hashes differ"
+                ));
+            }
+            validate(&entry.bundle_path)
+        }
+        (Some(path), None) => validate(&path),
+        (None, Some(entry)) => validate(&entry.bundle_path),
+        (None, None) => Err(format!(
+            "ABI v2 Plugin {id} v{version} is not installed or registered"
+        )),
+    }
+}
+
+#[cfg(feature = "plugin-wasmtime")]
+fn resolve_local_path(root: &Path, id: &str, version: &str) -> Result<Option<PathBuf>, String> {
+    match fs::symlink_metadata(root) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(format!("cannot inspect Plugin Store: {error}")),
+        Ok(metadata) if !metadata.is_dir() || metadata.file_type().is_symlink() => {
+            return Err("Plugin Store must be a real directory, not a symlink".into());
+        }
+        Ok(_) => {}
+    }
+    ensure_real_directory(root, false)?;
+    let path = installed_path(root, id, version)?;
+    let id_dir = path.parent().ok_or("invalid installed Plugin path")?;
+    match fs::symlink_metadata(id_dir) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(format!("cannot inspect Plugin ID directory: {error}")),
+        Ok(metadata) if !metadata.is_dir() || metadata.file_type().is_symlink() => {
+            return Err(format!(
+                "installed Plugin ID path `{id}` is not a real directory"
+            ));
+        }
+        Ok(_) => {}
+    }
+    ensure_real_directory(id_dir, false)?;
+    match fs::symlink_metadata(&path) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(format!(
+            "cannot inspect installed Plugin {id} v{version}: {error}"
+        )),
+        Ok(metadata) if !metadata.is_dir() || metadata.file_type().is_symlink() => Err(format!(
+            "installed Plugin {id} v{version} path is not a real directory"
+        )),
+        Ok(_) => Ok(Some(path)),
     }
 }
 

@@ -17,6 +17,7 @@ functone-project = { path = "../functone-project" }
 functone-seq = { path = "../functone-seq" }
 functone-analysis = { path = "../functone-analysis", default-features = false, features = ["time-domain", "spectral", "loudness"] }
 functone-plugin-host = { path = "../functone-plugin-host" }
+functone-plugin-api = { path = "../functone-plugin-api" }
 sha2.workspace = true
 serde.workspace = true
 serde_json.workspace = true
