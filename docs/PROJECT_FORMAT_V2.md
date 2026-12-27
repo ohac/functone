@@ -7,13 +7,26 @@ node kinds, and unsupported ports fail validation.
 
 ## Supported graph
 
-The current subset has an integer-frame `event_producer` and an
-`plugin_instrument`. An explicit `events` connection joins one Producer to one
-Instrument. A Producer may feed multiple Instruments; each Instrument gets an
-independent persistent ABI v2 Instance. An Instrument accepts exactly one
-Producer for now. Audio outputs can select and sum Instrument nodes. No graph
-cycles can be formed by this subset because it has no audio-output-to-input
-edges. Other node/operation types and port names are rejected.
+The current subset has an integer-frame `event_producer`, a
+`plugin_instrument`, and a mono `plugin_audio` Node. An explicit `events`
+connection joins one Producer to one Instrument. A Producer may feed multiple
+Instruments; each Instrument gets an independent persistent ABI v2 Instance.
+An Instrument accepts exactly one Producer for now.
+
+Audio processing is connected separately with `audio_connections`. An
+Instrument exposes the `audio` port; an Effect or Resonator exposes `output`.
+Each `plugin_audio` Node requires exactly one `input` connection. Inputs may
+come from an Instrument or another `plugin_audio` Node. Fan-out is allowed;
+audio fan-in and implicit summing before a Plugin are not. Selected Project
+Outputs can still sum multiple final Nodes. Audio edges must form a DAG and
+the scheduler evaluates each required upstream Node once per render target.
+Cycle, missing-node, wrong-port, and multiple-input cases are rejected.
+`plugin_audio` currently accepts no Project Event Producer; the Host's audio
+input API receives an empty Event batch in this subset.
+
+Only ABI v2 Effect and Resonator Bundles with one mono Q4.28 `input` and one
+mono Q4.28 `output` are executable here. Instrument Bundles remain inputless.
+External audio, Stereo ports, and other v2 capabilities are rejected.
 
 The event order key is `(absolute_frame, sequence)`. Duplicate keys are
 rejected. Events are sorted before validation and then delivered at their
@@ -114,6 +127,36 @@ The essential schema is:
 }
 ```
 
+An audio-processing Node is explicit and refers to a verified Effect or
+Resonator Bundle by identity. For example, connect `resonator` to `effect` and
+select the latter as the output:
+
+```json
+{
+  "type": "plugin_audio",
+  "id": "effect",
+  "plugin_id": "org.example.mono-effect",
+  "plugin_version": "1.0.0",
+  "module_sha256": "<64 lowercase hex digits>",
+  "seed": 12,
+  "parameters": []
+}
+```
+
+At Project top level, add:
+
+```json
+"audio_connections": [
+  {"source_node":"resonator", "source_port":"audio",
+   "target_node":"effect", "target_port":"input"}
+]
+```
+
+Node Output uses `--node effect --port output`. `--node resonator --port
+audio` continues to address the source. Both are scheduled with fresh state
+for each render target, and an Exact Range reconstructs every required Node
+from frame zero through the requested end before cropping.
+
 ## Authorization and commands
 
 Project JSON contains Plugin ID, Version, and Module SHA-256, never an
@@ -158,6 +201,7 @@ Process, and Destroy consumption; top-level Fuel is the Project total.
 - Fuel uses the finite ABI v2 per-call, per-Instrument, and per-Project policy.
 - Runtime is inputless, mono Q4.28 Instrument only.
 
-Preview Range, audio-input/effect/resonator execution, stereo output, automatic
-tail extension, multiple Producers merged into one Instrument, and Event
-Automation are not supported. No ABI v1 Project can implicitly activate ABI v2.
+Preview Range, external audio input, Stereo output, automatic tail extension,
+multiple Producers merged into one Instrument, Event Automation, and Event
+Producer connections to `plugin_audio` Nodes are not supported. No ABI v1
+Project can implicitly activate ABI v2.

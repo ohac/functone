@@ -35,6 +35,8 @@ struct ProjectV2 {
     settings: SettingsV2,
     nodes: Vec<NodeV2>,
     connections: Vec<ConnectionV2>,
+    #[serde(default)]
+    audio_connections: Vec<AudioConnectionV2>,
     outputs: Vec<OutputV2>,
 }
 
@@ -58,6 +60,15 @@ enum NodeV2 {
         events: Vec<EventV2>,
     },
     PluginInstrument {
+        id: String,
+        plugin_id: String,
+        plugin_version: String,
+        module_sha256: String,
+        seed: u64,
+        #[serde(default)]
+        parameters: Vec<ParameterV2>,
+    },
+    PluginAudio {
         id: String,
         plugin_id: String,
         plugin_version: String,
@@ -124,6 +135,15 @@ struct ConnectionV2 {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
+struct AudioConnectionV2 {
+    source_node: String,
+    source_port: String,
+    target_node: String,
+    target_port: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct OutputV2 {
     id: String,
     nodes: Vec<String>,
@@ -145,11 +165,24 @@ struct InstrumentV2 {
     producer: String,
 }
 
+#[derive(Clone, Debug)]
+struct AudioPluginV2 {
+    id: String,
+    plugin_id: String,
+    plugin_version: String,
+    module_sha256: String,
+    seed: u64,
+    parameters: Vec<ParameterV2>,
+    input: String,
+}
+
 #[derive(Debug)]
 struct ValidatedProjectV2 {
     settings: SettingsV2,
     producers: BTreeMap<String, ProducerV2>,
     instruments: BTreeMap<String, InstrumentV2>,
+    audio_plugins: BTreeMap<String, AudioPluginV2>,
+    audio_order: Vec<String>,
     outputs: BTreeMap<String, Vec<String>>,
 }
 
@@ -164,6 +197,7 @@ struct OptionsV2 {
     graph: String,
     output: String,
     node: Option<String>,
+    port: Option<String>,
 }
 
 #[derive(Default)]
@@ -243,6 +277,7 @@ fn parse_project(bytes: &[u8]) -> Result<ValidatedProjectV2, String> {
     }
     let mut producers = BTreeMap::new();
     let mut instruments = BTreeMap::new();
+    let mut audio_plugins = BTreeMap::new();
     let mut all_node_ids = BTreeSet::new();
     if project.nodes.len() > MAX_NODES {
         return Err(format!("Project v2 has more than {MAX_NODES} Nodes"));
@@ -363,10 +398,42 @@ fn parse_project(bytes: &[u8]) -> Result<ValidatedProjectV2, String> {
                     },
                 );
             }
+            NodeV2::PluginAudio {
+                id,
+                plugin_id,
+                plugin_version,
+                module_sha256,
+                seed,
+                parameters,
+            } => {
+                validate_id(&id, "audio Plugin")?;
+                validate_plugin_id(&plugin_id)?;
+                validate_version(&plugin_version)?;
+                validate_module_hash(&id, &module_sha256)?;
+                if !all_node_ids.insert(id.clone()) {
+                    return Err(format!("duplicate Project Node ID `{id}`"));
+                }
+                validate_static_parameters(&id, &parameters)?;
+                audio_plugins.insert(
+                    id.clone(),
+                    AudioPluginV2 {
+                        id,
+                        plugin_id,
+                        plugin_version,
+                        module_sha256,
+                        seed,
+                        parameters,
+                        input: String::new(),
+                    },
+                );
+            }
         }
     }
-    if instruments.is_empty() || instruments.len() > 16 {
-        return Err("Project v2 requires 1..=16 Plugin Instrument Nodes".into());
+    if instruments.is_empty() || instruments.len() + audio_plugins.len() > 16 {
+        return Err(
+            "Project v2 requires at least one source Instrument and at most 16 audio Plugin Nodes"
+                .into(),
+        );
     }
     let project_event_count = producers
         .values()
@@ -417,6 +484,88 @@ fn parse_project(bytes: &[u8]) -> Result<ValidatedProjectV2, String> {
             ));
         }
     }
+    if project.audio_connections.len() > MAX_NODES * MAX_NODES {
+        return Err("Project v2 exceeds the Audio Connection count limit".into());
+    }
+    let mut audio_children: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    let mut audio_indegree: BTreeMap<String, usize> =
+        audio_plugins.keys().map(|id| (id.clone(), 0)).collect();
+    for connection in project.audio_connections {
+        if connection.source_node == connection.target_node {
+            return Err(format!(
+                "Audio connection at Node `{}` forms a self-cycle",
+                connection.source_node
+            ));
+        }
+        if !instruments.contains_key(&connection.source_node)
+            && !audio_plugins.contains_key(&connection.source_node)
+        {
+            return Err(format!(
+                "Audio connection references missing or non-audio Node `{}`",
+                connection.source_node
+            ));
+        }
+        let source_port = if instruments.contains_key(&connection.source_node) {
+            "audio"
+        } else {
+            "output"
+        };
+        if connection.source_port != source_port || connection.target_port != "input" {
+            return Err(format!(
+                "unsupported Audio connection ports `{}` -> `{}`; expected `{source_port}` -> `input`",
+                connection.source_port, connection.target_port
+            ));
+        }
+        let target = audio_plugins
+            .get_mut(&connection.target_node)
+            .ok_or_else(|| {
+                format!(
+                    "Audio connection target `{}` must be a plugin_audio Node",
+                    connection.target_node
+                )
+            })?;
+        if !target.input.is_empty() {
+            return Err(format!(
+                "Audio Plugin Node `{}` has multiple input connections; one input is supported",
+                target.id
+            ));
+        }
+        target.input = connection.source_node.clone();
+        *audio_indegree
+            .get_mut(&connection.target_node)
+            .ok_or_else(|| format!("invalid audio target `{}`", connection.target_node))? += 1;
+        audio_children
+            .entry(connection.source_node)
+            .or_default()
+            .insert(connection.target_node);
+    }
+    for node in audio_plugins.values() {
+        if node.input.is_empty() {
+            return Err(format!(
+                "Audio Plugin Node `{}` has no explicit Audio input connection",
+                node.id
+            ));
+        }
+    }
+    let mut ready: BTreeSet<String> = instruments.keys().cloned().collect();
+    let mut audio_order = Vec::with_capacity(instruments.len() + audio_plugins.len());
+    while let Some(id) = ready.pop_first() {
+        audio_order.push(id.clone());
+        if let Some(children) = audio_children.get(&id) {
+            for child in children {
+                let degree = audio_indegree
+                    .get_mut(child)
+                    .ok_or_else(|| format!("invalid Audio connection target `{child}`"))?;
+                *degree -= 1;
+                if *degree == 0 {
+                    ready.insert(child.clone());
+                }
+            }
+        }
+    }
+    if audio_order.len() != instruments.len() + audio_plugins.len() {
+        return Err("Audio connections contain a cycle".into());
+    }
     if project.outputs.is_empty() || project.outputs.len() > MAX_PROJECT_OUTPUTS {
         return Err(format!(
             "Project v2 requires 1..={MAX_PROJECT_OUTPUTS} Outputs"
@@ -436,9 +585,9 @@ fn parse_project(bytes: &[u8]) -> Result<ValidatedProjectV2, String> {
         }
         let mut unique = BTreeSet::new();
         for node in &output.nodes {
-            if !instruments.contains_key(node) {
+            if !instruments.contains_key(node) && !audio_plugins.contains_key(node) {
                 return Err(format!(
-                    "Output `{}` references non-Instrument Node `{node}`",
+                    "Output `{}` references non-audio Node `{node}`",
                     output.id
                 ));
             }
@@ -457,6 +606,8 @@ fn parse_project(bytes: &[u8]) -> Result<ValidatedProjectV2, String> {
         settings: project.settings,
         producers,
         instruments,
+        audio_plugins,
+        audio_order,
         outputs,
     })
 }
@@ -579,6 +730,47 @@ fn validate_plugin_id(id: &str) -> Result<(), String> {
         })
     {
         return Err(format!("invalid Plugin ID `{id}`"));
+    }
+    Ok(())
+}
+
+fn validate_module_hash(node: &str, hash: &str) -> Result<(), String> {
+    if hash.len() != 64 || !hash.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err(format!("Plugin Node `{node}` has an invalid module_sha256"));
+    }
+    Ok(())
+}
+
+fn validate_static_parameters(id: &str, parameters: &[ParameterV2]) -> Result<(), String> {
+    if parameters.len() > MAX_PARAMETERS_PER_INSTRUMENT {
+        return Err(format!(
+            "Plugin Node `{id}` exceeds {MAX_PARAMETERS_PER_INSTRUMENT} static Parameters"
+        ));
+    }
+    let mut parameter_ids = BTreeSet::new();
+    for parameter in parameters {
+        validate_id(&parameter.id, "parameter")?;
+        if !parameter_ids.insert(parameter.id.clone()) {
+            return Err(format!(
+                "Plugin Node `{id}` has duplicate Parameter `{}`",
+                parameter.id
+            ));
+        }
+        match &parameter.value {
+            ParameterValueV2::Float(value) if !value.is_finite() => {
+                return Err(format!(
+                    "Plugin Node `{id}` Parameter `{}` is not finite",
+                    parameter.id
+                ));
+            }
+            ParameterValueV2::String(value) if value.len() > 4096 => {
+                return Err(format!(
+                    "Plugin Node `{id}` Parameter `{}` exceeds 4096 bytes",
+                    parameter.id
+                ));
+            }
+            _ => {}
+        }
     }
     Ok(())
 }
@@ -709,9 +901,6 @@ fn parse_options(
     if node.is_some() != port.is_some() {
         return Err("Node Output requires both --node and --port".into());
     }
-    if port.as_deref().is_some_and(|value| value != "audio") {
-        return Err("Project v2 Plugin Instrument exposes port `audio` only".into());
-    }
     fuel.validate().map_err(|error| error.to_string())?;
     let input = input.unwrap_or_else(|| PathBuf::from(crate::DEFAULT_PROJECT));
     Ok((
@@ -726,6 +915,7 @@ fn parse_options(
             graph,
             output,
             node,
+            port,
         },
         bundles,
         fuel,
@@ -877,8 +1067,18 @@ fn render_command(rest: &[String]) -> Result<(), String> {
             .ok_or_else(|| format!("Project v2 Output `{}` does not exist", options.output))?
     };
     if let Some(node) = options.node.as_ref() {
-        if !project.instruments.contains_key(node) {
-            return Err(format!("Node Output Instrument `{node}` does not exist"));
+        if !project.instruments.contains_key(node) && !project.audio_plugins.contains_key(node) {
+            return Err(format!("Node Output audio Node `{node}` does not exist"));
+        }
+        let expected_port = if project.instruments.contains_key(node) {
+            "audio"
+        } else {
+            "output"
+        };
+        if options.port.as_deref() != Some(expected_port) {
+            return Err(format!(
+                "Node Output for `{node}` requires port `{expected_port}`"
+            ));
         }
     }
     let channel_frames = extent
@@ -970,54 +1170,167 @@ fn render_target(
     let ledger = functone_plugin_host::PluginFuelLedger::default();
     let runtime = functone_plugin_host::PluginRuntime::new(ledger.clone())
         .map_err(|e| format!("Wasmtime Engine setup failed: {e}"))?;
-    let mut selected = targets.to_vec();
-    selected.sort();
-    let mut prepared = Vec::new();
+    render_graph_target(
+        project,
+        targets,
+        RenderGraphContext {
+            rate,
+            extent,
+            range,
+            explicit,
+            fuel,
+            runtime: &runtime,
+            ledger: &ledger,
+        },
+    )
+}
+
+#[cfg(feature = "plugin-wasmtime")]
+struct RenderGraphContext<'a> {
+    rate: SampleRate,
+    extent: u64,
+    range: Option<(u64, u64)>,
+    explicit: &'a BTreeMap<String, PathBuf>,
+    fuel: functone_plugin_host::InstrumentFuelPolicyV2,
+    runtime: &'a functone_plugin_host::PluginRuntime,
+    ledger: &'a functone_plugin_host::PluginFuelLedger,
+}
+
+#[cfg(feature = "plugin-wasmtime")]
+fn render_graph_target(
+    project: &ValidatedProjectV2,
+    targets: &[String],
+    context: RenderGraphContext<'_>,
+) -> Result<RenderedV2, String> {
+    use functone_plugin_host::{InstrumentInstanceV2, ValidatedBundleV2};
+
+    let RenderGraphContext {
+        rate,
+        extent,
+        range,
+        explicit,
+        fuel,
+        runtime,
+        ledger,
+    } = context;
+
+    fn add_ancestors(
+        project: &ValidatedProjectV2,
+        node: &str,
+        needed: &mut BTreeSet<String>,
+    ) -> Result<(), String> {
+        if !project.instruments.contains_key(node) && !project.audio_plugins.contains_key(node) {
+            return Err(format!("missing audio Node `{node}`"));
+        }
+        if !needed.insert(node.to_owned()) {
+            return Ok(());
+        }
+        if let Some(plugin) = project.audio_plugins.get(node) {
+            add_ancestors(project, &plugin.input, needed)?;
+        }
+        Ok(())
+    }
+
+    struct PreparedNode {
+        id: String,
+        producer: Option<String>,
+        input: Option<String>,
+        bundle: ValidatedBundleV2,
+        instance: InstrumentInstanceV2,
+    }
+
+    let render_start_fuel = ledger.snapshot();
+    let mut needed = BTreeSet::new();
+    for target in targets {
+        add_ancestors(project, target, &mut needed)?;
+    }
+    let ordered: Vec<String> = project
+        .audio_order
+        .iter()
+        .filter(|id| needed.contains(*id))
+        .cloned()
+        .collect();
+    let mut specs = Vec::with_capacity(ordered.len());
     let mut memory_reservation = 0u64;
     let mut scheduler_block = MAX_BLOCK as u32;
-    for id in &selected {
-        let node = project
-            .instruments
-            .get(id)
-            .ok_or_else(|| format!("missing Instrument Node `{id}`"))?;
-        let path = explicit.get(&node.plugin_id).map(PathBuf::as_path);
+    for id in &ordered {
+        let (plugin_id, plugin_version, module_sha256, seed, parameters, producer, input) =
+            if let Some(node) = project.instruments.get(id) {
+                (
+                    &node.plugin_id,
+                    &node.plugin_version,
+                    &node.module_sha256,
+                    node.seed,
+                    &node.parameters,
+                    Some(node.producer.as_str()),
+                    None,
+                )
+            } else {
+                let node = project
+                    .audio_plugins
+                    .get(id)
+                    .ok_or_else(|| format!("missing Plugin Node `{id}`"))?;
+                (
+                    &node.plugin_id,
+                    &node.plugin_version,
+                    &node.module_sha256,
+                    node.seed,
+                    &node.parameters,
+                    None,
+                    Some(node.input.as_str()),
+                )
+            };
+        let path = explicit.get(plugin_id).map(PathBuf::as_path);
         let bundle = crate::plugin_manager::resolve_v2(
             &crate::plugin_manager::plugin_root()?,
-            &node.plugin_id,
-            &node.plugin_version,
-            &node.module_sha256,
+            plugin_id,
+            plugin_version,
+            module_sha256,
             path,
         )?;
-        let values = parameter_values(&node.parameters)?;
-        validate_runtime_contract(&bundle.manifest, id)?;
+        let values = parameter_values(parameters)?;
+        if producer.is_some() {
+            validate_runtime_contract(&bundle.manifest, id)?;
+        } else {
+            validate_audio_runtime_contract(&bundle.manifest, id)?;
+        }
         runtime
             .validate_module_structure_v2(&bundle)
             .map_err(|error| format!("Module Structure Error at Node `{id}`: {error}"))?;
         validate_parameters(&bundle.manifest.parameters, &values)
             .map_err(|error| format!("Node `{id}` Parameters: {error}"))?;
-        for event in &project.producers[&node.producer].events {
-            let name = event.event_type.as_str();
-            if !bundle
-                .manifest
-                .events
-                .iter()
-                .any(|declared| declared == name)
-            {
-                return Err(format!(
-                    "Node `{id}` Event at frame {} type `{name}` is not declared by Plugin",
-                    event.absolute_frame
-                ));
+        if let Some(producer_id) = producer {
+            for event in &project.producers[producer_id].events {
+                let name = event.event_type.as_str();
+                if !bundle
+                    .manifest
+                    .events
+                    .iter()
+                    .any(|declared| declared == name)
+                {
+                    return Err(format!(
+                        "Node `{id}` Event at frame {} type `{name}` is not declared by Plugin",
+                        event.absolute_frame
+                    ));
+                }
             }
         }
         memory_reservation = memory_reservation
             .checked_add(bundle.manifest.resources.guest_memory_bytes as u64)
             .ok_or("Guest memory reservation overflow")?;
         scheduler_block = scheduler_block.min(bundle.manifest.resources.max_block_frames);
-        prepared.push((id.clone(), node.producer.clone(), node.seed, bundle, values));
+        specs.push((
+            id.clone(),
+            producer.map(str::to_owned),
+            input.map(str::to_owned),
+            seed,
+            bundle,
+            values,
+        ));
     }
     if memory_reservation > 256 * 1024 * 1024 {
         return Err(format!(
-            "Resource limit exceeded: selected Instrument Nodes reserve {memory_reservation} Guest Memory bytes; limit is 268435456"
+            "Resource limit exceeded: selected Plugin Nodes reserve {memory_reservation} Guest Memory bytes; limit is 268435456"
         ));
     }
     if scheduler_block == 0 {
@@ -1025,14 +1338,17 @@ fn render_target(
     }
     let estimated_calls = extent
         .div_ceil(u64::from(scheduler_block))
-        .checked_mul(prepared.len() as u64)
+        .checked_mul(specs.len() as u64)
         .ok_or("Project v2 Process call count overflow")?;
     if estimated_calls > 1_000_000 {
         return Err(format!(
             "Resource limit exceeded: Project v2 needs {estimated_calls} Process calls; limit is 1000000"
         ));
     }
-    for (node_id, producer_id, _, bundle, _) in &prepared {
+    for (node_id, producer_id, _, _, bundle, _) in &specs {
+        let Some(producer_id) = producer_id else {
+            continue;
+        };
         let events = &project.producers[producer_id].events;
         let mut current = 0u64;
         while current < extent {
@@ -1053,12 +1369,12 @@ fn render_target(
     // All selected Bundle identities, capabilities, static parameters, Module
     // structure and aggregate resource costs are checked before the first Guest
     // Create call.
-    let mut instances = Vec::new();
     let mut stats = RenderStatsV2 {
         memory_reservation,
         ..RenderStatsV2::default()
     };
-    for (id, producer_id, seed, bundle, values) in prepared {
+    let mut prepared = Vec::with_capacity(specs.len());
+    for (id, producer_id, input, seed, bundle, values) in specs {
         let config = functone_plugin_host::InstrumentCreateConfigV2 {
             sample_rate_hz: rate.get(),
             maximum_block_frames: scheduler_block,
@@ -1067,14 +1383,24 @@ fn render_target(
             assets: Vec::new(),
         };
         let fuel_before = ledger.snapshot();
-        let instance = runtime
-            .instantiate_instrument_v2(&bundle, config, fuel)
-            .map_err(|error| format!("Instrument Node `{id}` Create failed: {error}"))?;
+        let create_result = if producer_id.is_some() {
+            runtime.instantiate_instrument_v2(&bundle, config, fuel)
+        } else {
+            runtime.instantiate_audio_v2(&bundle, config, fuel)
+        };
+        let instance =
+            create_result.map_err(|error| format!("Plugin Node `{id}` Create failed: {error}"))?;
         let fuel_after = ledger.snapshot();
         stats
             .instrument_fuel
             .insert(id.clone(), fuel_usage_delta(&fuel_before, &fuel_after));
-        instances.push((id, producer_id, bundle, instance));
+        prepared.push(PreparedNode {
+            id,
+            producer: producer_id,
+            input,
+            bundle,
+            instance,
+        });
     }
     let start_capture = range.map_or(0, |value| value.0);
     let capture_frames = extent.saturating_sub(start_capture);
@@ -1089,26 +1415,51 @@ fn render_target(
     while current < extent {
         let block_frames = (extent - current).min(u64::from(scheduler_block)) as u32;
         let block_end = current + u64::from(block_frames);
-        let mut mixed = vec![0_i64; block_frames as usize];
-        for (node_id, producer_id, bundle, instance) in &mut instances {
-            let events = project.producers[producer_id]
-                .events
-                .iter()
-                .filter(|event| event.absolute_frame >= current && event.absolute_frame < block_end)
-                .map(|event| event_to_abi(event, current))
-                .collect::<Result<Vec<_>, _>>()?;
-            if events.len() > bundle.manifest.resources.max_events_per_block as usize {
+        let mut block_outputs: BTreeMap<String, Vec<i32>> = BTreeMap::new();
+        for node in &mut prepared {
+            let events = if let Some(producer_id) = &node.producer {
+                project.producers[producer_id]
+                    .events
+                    .iter()
+                    .filter(|event| {
+                        event.absolute_frame >= current && event.absolute_frame < block_end
+                    })
+                    .map(|event| event_to_abi(event, current))
+                    .collect::<Result<Vec<_>, _>>()?
+            } else {
+                Vec::new()
+            };
+            if events.len() > node.bundle.manifest.resources.max_events_per_block as usize {
                 return Err(format!(
-                    "Resource limit exceeded: Node Event count in block [{current},{block_end}) exceeds Manifest limit"
+                    "Resource limit exceeded: Node `{}` Event count in block [{current},{block_end}) exceeds Manifest limit",
+                    node.id
                 ));
             }
+            let input = node
+                .input
+                .as_ref()
+                .map(|source| {
+                    block_outputs.get(source).map(Vec::as_slice).ok_or_else(|| {
+                        format!(
+                            "Audio graph scheduler has no block output from `{source}` for `{}`",
+                            node.id
+                        )
+                    })
+                })
+                .transpose()?;
             let fuel_before = ledger.snapshot();
-            let samples = instance.process(&events, block_frames).map_err(|error| {
-                format!("Plugin Node Process failed at frame {current}: {error}")
-            })?;
+            let samples = node
+                .instance
+                .process_with_input(input, &events, block_frames)
+                .map_err(|error| {
+                    format!(
+                        "Plugin Node `{}` Process failed at frame {current}: {error}",
+                        node.id
+                    )
+                })?;
             let fuel_after = ledger.snapshot();
             accumulate_fuel_usage(
-                stats.instrument_fuel.entry(node_id.clone()).or_default(),
+                stats.instrument_fuel.entry(node.id.clone()).or_default(),
                 &fuel_before,
                 &fuel_after,
             );
@@ -1118,11 +1469,18 @@ fn render_target(
                     samples.len()
                 ));
             }
-            for (sum, sample) in mixed.iter_mut().zip(samples) {
-                *sum += i64::from(sample);
-            }
+            block_outputs.insert(node.id.clone(), samples);
             stats.events_processed += events.len() as u64;
             stats.process_calls += 1;
+        }
+        let mut mixed = vec![0_i64; block_frames as usize];
+        for target in targets {
+            let samples = block_outputs
+                .get(target)
+                .ok_or_else(|| format!("audio target `{target}` was not scheduled"))?;
+            for (sum, sample) in mixed.iter_mut().zip(samples) {
+                *sum += i64::from(*sample);
+            }
         }
         let keep_start = start_capture.max(current);
         let keep_end = extent.min(block_end);
@@ -1132,20 +1490,20 @@ fn render_target(
         }
         current = block_end;
     }
-    stats.instance_count = instances.len() as u64;
-    for (node_id, _, _, instance) in &mut instances {
+    stats.instance_count = prepared.len() as u64;
+    for node in &mut prepared {
         let fuel_before = ledger.snapshot();
-        instance
+        node.instance
             .destroy()
-            .map_err(|error| format!("Instrument Destroy failed: {error}"))?;
+            .map_err(|error| format!("Plugin Node `{}` Destroy failed: {error}", node.id))?;
         let fuel_after = ledger.snapshot();
         accumulate_fuel_usage(
-            stats.instrument_fuel.entry(node_id.clone()).or_default(),
+            stats.instrument_fuel.entry(node.id.clone()).or_default(),
             &fuel_before,
             &fuel_after,
         );
     }
-    stats.fuel = Some(ledger.snapshot());
+    stats.fuel = Some(fuel_usage_delta(&render_start_fuel, &ledger.snapshot()));
     stats.module_cache_hit = stats
         .fuel
         .as_ref()
@@ -1256,6 +1614,36 @@ fn validate_runtime_contract(
     Ok(())
 }
 
+#[cfg(feature = "plugin-wasmtime")]
+fn validate_audio_runtime_contract(
+    manifest: &functone_plugin_host::ManifestV2,
+    node: &str,
+) -> Result<(), String> {
+    if !matches!(
+        manifest.kind,
+        functone_plugin_host::PluginKindV2::Effect | functone_plugin_host::PluginKindV2::Resonator
+    ) || manifest.audio.inputs.len() != 1
+        || manifest.audio.outputs.len() != 1
+        || manifest.audio.inputs[0].id != "input"
+        || manifest.audio.outputs[0].id != "output"
+        || manifest
+            .audio
+            .inputs
+            .iter()
+            .chain(manifest.audio.outputs.iter())
+            .any(|port| {
+                port.channel_count != 1
+                    || port.channel_layout != "mono"
+                    || port.sample_format != "q4_28_planar_i32_le"
+            })
+    {
+        return Err(format!(
+            "Unsupported ABI / Capability at Node `{node}`: Project v2 Audio Plugin requires one Mono Q4.28 `input` and one `output` port"
+        ));
+    }
+    Ok(())
+}
+
 fn hex_sha256(bytes: &[u8]) -> String {
     let digest = Sha256::digest(bytes);
     let mut out = String::with_capacity(64);
@@ -1288,20 +1676,29 @@ fn success_report(
         elapsed_ms,
         fuel_policy,
     } = report;
-    let plugins = project
+    let mut plugins: Vec<String> = project
         .instruments
         .values()
         .map(|node| {
             format!(
-                "{{\"node_id\":{},\"plugin_id\":{},\"plugin_version\":{},\"module_sha256\":{}}}",
+                "{{\"node_id\":{},\"kind\":\"instrument\",\"plugin_id\":{},\"plugin_version\":{},\"module_sha256\":{}}}",
                 q(&node.id),
                 q(&node.plugin_id),
                 q(&node.plugin_version),
                 q(&node.module_sha256)
             )
         })
-        .collect::<Vec<_>>()
-        .join(",");
+        .collect();
+    plugins.extend(project.audio_plugins.values().map(|node| {
+        format!(
+            "{{\"node_id\":{},\"kind\":\"audio_plugin\",\"plugin_id\":{},\"plugin_version\":{},\"module_sha256\":{}}}",
+            q(&node.id),
+            q(&node.plugin_id),
+            q(&node.plugin_version),
+            q(&node.module_sha256)
+        )
+    }));
+    let plugins = plugins.join(",");
     let instrument_fuel = stats
         .instrument_fuel
         .iter()
@@ -1519,13 +1916,38 @@ pub(crate) fn validate_command(rest: &[String]) -> Result<(), String> {
                 .ok_or("Guest Memory reservation overflow")?;
             minimum_block = minimum_block.min(bundle.manifest.resources.max_block_frames);
         }
+        for node in project.audio_plugins.values() {
+            let bundle = crate::plugin_manager::resolve_v2(
+                &crate::plugin_manager::plugin_root()?,
+                &node.plugin_id,
+                &node.plugin_version,
+                &node.module_sha256,
+                bundles.get(&node.plugin_id).map(PathBuf::as_path),
+            )?;
+            validate_audio_runtime_contract(&bundle.manifest, &node.id)?;
+            runtime
+                .validate_module_structure_v2(&bundle)
+                .map_err(|error| {
+                    format!("Module Structure Error at Node `{}`: {error}", node.id)
+                })?;
+            let values = parameter_values(&node.parameters)?;
+            validate_parameters(&bundle.manifest.parameters, &values)
+                .map_err(|error| format!("Node `{}` Parameters: {error}", node.id))?;
+            memory = memory
+                .checked_add(bundle.manifest.resources.guest_memory_bytes as u64)
+                .ok_or("Guest Memory reservation overflow")?;
+            minimum_block = minimum_block.min(bundle.manifest.resources.max_block_frames);
+        }
         let calls = project
             .settings
             .output_frames
             .div_ceil(u64::from(minimum_block))
-            .checked_mul(project.instruments.len() as u64)
+            .checked_mul((project.instruments.len() + project.audio_plugins.len()) as u64)
             .ok_or("Process call count overflow")?;
-        if memory > 256 * 1024 * 1024 || project.instruments.len() > 16 || calls > 1_000_000 {
+        if memory > 256 * 1024 * 1024
+            || project.instruments.len() + project.audio_plugins.len() > 16
+            || calls > 1_000_000
+        {
             return Err(
                 "Resource Limit: Project v2 Instrument memory/count/Process budget exceeded".into(),
             );
@@ -1533,8 +1955,9 @@ pub(crate) fn validate_command(rest: &[String]) -> Result<(), String> {
         let _ = fuel;
         if options.json {
             println!(
-                "{{\"project_format_version\":2,\"status\":\"success\",\"guest_dsp_executed\":false,\"instrument_count\":{},\"event_count\":{},\"guest_memory_reservation_bytes\":{},\"process_calls_estimate\":{calls}}}",
+                "{{\"project_format_version\":2,\"status\":\"success\",\"guest_dsp_executed\":false,\"instrument_count\":{},\"audio_plugin_count\":{},\"event_count\":{},\"guest_memory_reservation_bytes\":{},\"process_calls_estimate\":{calls}}}",
                 project.instruments.len(),
+                project.audio_plugins.len(),
                 project
                     .producers
                     .values()
@@ -1762,7 +2185,7 @@ fn render_stems_v2(args: &[String]) -> Result<(), String> {
             ));
         }
         let total_stem_frames = extent
-            .checked_mul(project.instruments.len() as u64)
+            .checked_mul(project.audio_order.len() as u64)
             .ok_or("Project v2 Stem channel frame count overflow")?;
         if total_stem_frames > limits.intermediate_channel_frames {
             return Err(
@@ -1775,7 +2198,11 @@ fn render_stems_v2(args: &[String]) -> Result<(), String> {
         if estimated_stem_bytes > 256 * 1024 * 1024 {
             return Err("Resource limit: Project v2 Stem WAV data exceeds 256 MiB".into());
         }
-        let process_calls = extent.div_ceil(MAX_BLOCK) * project.instruments.len() as u64;
+        let process_calls = extent
+            .div_ceil(MAX_BLOCK)
+            .checked_mul(project.audio_order.len() as u64)
+            .and_then(|calls| calls.checked_mul(project.audio_order.len() as u64))
+            .ok_or("Project v2 Stem Process call count overflow")?;
         if process_calls > 1_000_000 {
             return Err(format!(
                 "Resource limit: Project v2 Stem render requires {process_calls} Process calls; limit is 1000000"
@@ -1843,53 +2270,81 @@ fn render_stems_v2(args: &[String]) -> Result<(), String> {
                     .checked_add(u64::from(bundle.manifest.resources.guest_memory_bytes))
                     .ok_or("Guest Memory reservation overflow")?;
             }
+            for node in project.audio_plugins.values() {
+                let bundle = crate::plugin_manager::resolve_v2(
+                    &crate::plugin_manager::plugin_root()?,
+                    &node.plugin_id,
+                    &node.plugin_version,
+                    &node.module_sha256,
+                    bundles.get(&node.plugin_id).map(PathBuf::as_path),
+                )?;
+                validate_audio_runtime_contract(&bundle.manifest, &node.id)?;
+                runtime
+                    .validate_module_structure_v2(&bundle)
+                    .map_err(|error| {
+                        format!("Module Structure Error at Node `{}`: {error}", node.id)
+                    })?;
+                let parameters = parameter_values(&node.parameters)?;
+                validate_parameters(&bundle.manifest.parameters, &parameters)
+                    .map_err(|error| format!("Node `{}` Parameters: {error}", node.id))?;
+                minimum_block = minimum_block.min(bundle.manifest.resources.max_block_frames);
+                preflight_memory = preflight_memory
+                    .checked_add(u64::from(bundle.manifest.resources.guest_memory_bytes))
+                    .ok_or("Guest Memory reservation overflow")?;
+            }
             let aggregate_calls = extent
                 .div_ceil(u64::from(minimum_block))
-                .checked_mul(project.instruments.len() as u64)
+                .checked_mul(project.audio_order.len() as u64)
+                .and_then(|calls| calls.checked_mul(project.audio_order.len() as u64))
                 .ok_or("Project v2 Stem Process call count overflow")?;
             if preflight_memory > 256 * 1024 * 1024 || aggregate_calls > 1_000_000 {
                 return Err("Resource limit: Project v2 Stem aggregate Memory or Process call budget exceeded".into());
             }
             let mut records = Vec::new();
             let mut instrument_fuel_records = Vec::new();
-            let mut total_events = 0usize;
+            let mut total_events = 0u64;
+            let mut total_instances = 0u64;
             let mut memory_reservation = 0u64;
-            for node in project.instruments.values() {
-                let rendered = render_one_v2(
-                    RenderContextV2 {
-                        runtime: &runtime,
-                        ledger: &ledger,
-                        project: &project,
+            for node_id in &project.audio_order {
+                let rendered = render_graph_target(
+                    &project,
+                    std::slice::from_ref(node_id),
+                    RenderGraphContext {
+                        rate,
+                        extent,
+                        range,
                         explicit: &bundles,
                         fuel,
+                        runtime: &runtime,
+                        ledger: &ledger,
                     },
-                    node,
-                    rate,
-                    extent,
-                    range,
                 )?;
                 let wav = encode_wav(&rendered.audio, rate, format)
                     .map_err(|error| format!("WAV encode: {error:?}"))?;
-                let file = format!("{}.wav", node.id);
+                let file = format!("{node_id}.wav");
                 fs::write(stage.join(&file), &wav)
                     .map_err(|error| format!("cannot write staged Stem: {error}"))?;
                 total_events = total_events
-                    .checked_add(project.producers[&node.producer].events.len())
+                    .checked_add(rendered.stats.events_processed)
                     .ok_or("Project Event count overflow")?;
                 memory_reservation = memory_reservation
                     .checked_add(rendered.stats.memory_reservation)
                     .ok_or("Guest Memory reservation overflow")?;
-                if let Some(usage) = rendered.stats.instrument_fuel.get(&node.id) {
+                total_instances = total_instances
+                    .checked_add(rendered.stats.instance_count)
+                    .ok_or("Project Instance count overflow")?;
+                for (fuel_node_id, usage) in &rendered.stats.instrument_fuel {
                     instrument_fuel_records.push(format!(
-                        "{{\"node_id\":{},\"total_consumed\":{},\"create_fuel\":{},\"process_fuel\":{},\"destroy_fuel\":{}}}",
-                        q(&node.id),
+                        "{{\"stem_node_id\":{},\"node_id\":{},\"total_consumed\":{},\"create_fuel\":{},\"process_fuel\":{},\"destroy_fuel\":{}}}",
+                        q(node_id),
+                        q(fuel_node_id),
                         usage.total_consumed,
                         usage.create_fuel,
                         usage.process_fuel,
                         usage.destroy_fuel
                     ));
                 }
-                records.push(format!("{{\"id\":{},\"node_id\":{},\"file\":{},\"sha256\":{},\"frames\":{},\"channels\":1}}",q(&node.id),q(&node.id),q(&file),q(&hex_sha256(&wav)),rendered.audio.frame_count()));
+                records.push(format!("{{\"id\":{},\"node_id\":{},\"file\":{},\"sha256\":{},\"frames\":{},\"channels\":1}}",q(node_id),q(node_id),q(&file),q(&hex_sha256(&wav)),rendered.audio.frame_count()));
             }
             let manifest = format!(
                 "{{\"stem_manifest_version\":2,\"project_format_version\":2,\"sample_rate\":{},\"stems\":[{}]}}",
@@ -1904,7 +2359,7 @@ fn render_stems_v2(args: &[String]) -> Result<(), String> {
             report = Some(format!(
                 "{{\"project_format_version\":2,\"status\":\"success\",\"events_processed\":{total_events},\"process_calls\":{},\"instance_count\":{},\"guest_memory_reservation_bytes\":{memory_reservation},\"fuel_policy\":{{\"per_call\":{},\"per_instrument\":{},\"per_project\":{}}},\"fuel_total_consumed\":{},\"instrument_fuel\":[{}],\"module_cache_hits\":{},\"module_cache_misses\":{},\"render_frames_per_stem\":{},\"sample_rate\":{},\"elapsed_ms\":{:.3},\"stems\":[{}]}}",
                 fuel_usage.process_call_count,
-                project.instruments.len(),
+                total_instances,
                 fuel.per_call,
                 fuel.per_instrument,
                 fuel.per_project,
@@ -1932,139 +2387,6 @@ fn render_stems_v2(args: &[String]) -> Result<(), String> {
     }
 }
 
-#[cfg(feature = "plugin-wasmtime")]
-struct RenderContextV2<'a> {
-    runtime: &'a functone_plugin_host::PluginRuntime,
-    ledger: &'a functone_plugin_host::PluginFuelLedger,
-    project: &'a ValidatedProjectV2,
-    explicit: &'a BTreeMap<String, PathBuf>,
-    fuel: functone_plugin_host::InstrumentFuelPolicyV2,
-}
-
-#[cfg(feature = "plugin-wasmtime")]
-fn render_one_v2(
-    context: RenderContextV2<'_>,
-    node: &InstrumentV2,
-    rate: SampleRate,
-    extent: u64,
-    range: Option<(u64, u64)>,
-) -> Result<RenderedV2, String> {
-    let RenderContextV2 {
-        runtime,
-        ledger,
-        project,
-        explicit,
-        fuel,
-    } = context;
-    let bundle = crate::plugin_manager::resolve_v2(
-        &crate::plugin_manager::plugin_root()?,
-        &node.plugin_id,
-        &node.plugin_version,
-        &node.module_sha256,
-        explicit.get(&node.plugin_id).map(PathBuf::as_path),
-    )?;
-    validate_runtime_contract(&bundle.manifest, &node.id)?;
-    runtime
-        .validate_module_structure_v2(&bundle)
-        .map_err(|error| format!("Module Structure Error at Node `{}`: {error}", node.id))?;
-    let parameters = parameter_values(&node.parameters)?;
-    validate_parameters(&bundle.manifest.parameters, &parameters)
-        .map_err(|error| format!("Node `{}` Parameters: {error}", node.id))?;
-    let producer = &project.producers[&node.producer];
-    for event in &producer.events {
-        if !bundle
-            .manifest
-            .events
-            .iter()
-            .any(|declared| declared == &event.event_type)
-        {
-            return Err(format!(
-                "Node `{}` Event at frame {} type `{}` is not declared by Plugin",
-                node.id, event.absolute_frame, event.event_type
-            ));
-        }
-    }
-    let block_limit = bundle
-        .manifest
-        .resources
-        .max_block_frames
-        .min(MAX_BLOCK as u32);
-    if block_limit == 0 {
-        return Err(format!("Node `{}` has no usable Process block", node.id));
-    }
-    let calls = extent.div_ceil(u64::from(block_limit));
-    if calls > 1_000_000 {
-        return Err(format!(
-            "Node `{}` exceeds the Project Process call limit",
-            node.id
-        ));
-    }
-    let config = functone_plugin_host::InstrumentCreateConfigV2 {
-        sample_rate_hz: rate.get(),
-        maximum_block_frames: block_limit,
-        instance_seed: node.seed,
-        parameters,
-        assets: Vec::new(),
-    };
-    let fuel_before = ledger.snapshot();
-    let mut instance = runtime
-        .instantiate_instrument_v2(&bundle, config, fuel)
-        .map_err(|error| error.to_string())?;
-    let fuel_after = ledger.snapshot();
-    let mut instrument_fuel = fuel_usage_delta(&fuel_before, &fuel_after);
-    let mut output = Vec::new();
-    let start = range.map_or(0, |range| range.0);
-    let mut current = 0u64;
-    while current < extent {
-        let frames = (extent - current).min(u64::from(block_limit)) as u32;
-        let end = current + u64::from(frames);
-        let events = producer
-            .events
-            .iter()
-            .filter(|event| event.absolute_frame >= current && event.absolute_frame < end)
-            .map(|event| event_to_abi(event, current))
-            .collect::<Result<Vec<_>, _>>()?;
-        if events.len() > bundle.manifest.resources.max_events_per_block as usize {
-            return Err(format!(
-                "Resource limit: Node `{}` has too many Events in block [{current},{end})",
-                node.id
-            ));
-        }
-        let fuel_before = ledger.snapshot();
-        let samples = instance.process(&events, frames).map_err(|error| {
-            format!(
-                "Node `{}` Process failed at frame {current}: {error}",
-                node.id
-            )
-        })?;
-        let fuel_after = ledger.snapshot();
-        accumulate_fuel_usage(&mut instrument_fuel, &fuel_before, &fuel_after);
-        for frame in current.max(start)..end {
-            output.push(samples[(frame - current) as usize]);
-        }
-        current = end;
-    }
-    let fuel_before = ledger.snapshot();
-    instance
-        .destroy()
-        .map_err(|error| format!("Node `{}` Destroy failed: {error}", node.id))?;
-    let fuel_after = ledger.snapshot();
-    accumulate_fuel_usage(&mut instrument_fuel, &fuel_before, &fuel_after);
-    let audio = functone_core::AudioBuffer::from_channels(vec![
-        output.into_iter().map(Sample::from_raw).collect(),
-    ])
-    .map_err(|error| format!("Audio Buffer: {error:?}"))?;
-    let stats = RenderStatsV2 {
-        events_processed: producer.events.len() as u64,
-        process_calls: calls,
-        instance_count: 1,
-        memory_reservation: u64::from(bundle.manifest.resources.guest_memory_bytes),
-        instrument_fuel: BTreeMap::from([(node.id.clone(), instrument_fuel)]),
-        ..RenderStatsV2::default()
-    };
-    Ok(RenderedV2 { audio, stats })
-}
-
 fn started_id() -> u64 {
     use std::sync::atomic::{AtomicU64, Ordering};
     static NEXT: AtomicU64 = AtomicU64::new(0);
@@ -2075,6 +2397,30 @@ fn started_id() -> u64 {
 mod tests {
     use super::*;
     const PROJECT: &str = r#"{"format_version":2,"settings":{"sample_rate":48000,"output_frames":10000},"nodes":[{"type":"event_producer","id":"events","events":[{"absolute_frame":5,"sequence":1,"event_type":"strike","intensity":0.7},{"absolute_frame":0,"sequence":0,"event_type":"note_on","note_id":1,"frequency_hz":440,"velocity":0.8},{"absolute_frame":100,"sequence":2,"event_type":"note_off","note_id":1}]},{"type":"plugin_instrument","id":"ride","plugin_id":"org.example.ride","plugin_version":"1.0.0","module_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","seed":5}],"connections":[{"event_node":"events","event_port":"events","instrument_node":"ride","instrument_port":"events"}],"outputs":[{"id":"audio","nodes":["ride"]}]}"#;
+
+    fn audio_graph_project() -> serde_json::Value {
+        let mut project: serde_json::Value = serde_json::from_str(PROJECT).unwrap();
+        project["nodes"]
+            .as_array_mut()
+            .unwrap()
+            .push(serde_json::json!({
+                "type": "plugin_audio",
+                "id": "feedback",
+                "plugin_id": "org.example.feedback",
+                "plugin_version": "1.0.0",
+                "module_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "seed": 6,
+                "parameters": []
+            }));
+        project["audio_connections"] = serde_json::json!([{
+            "source_node": "ride",
+            "source_port": "audio",
+            "target_node": "feedback",
+            "target_port": "input"
+        }]);
+        project["outputs"][0]["nodes"] = serde_json::json!(["feedback"]);
+        project
+    }
     #[test]
     fn strict_v2_reader_orders_events_and_rejects_bad_graph_and_duplicates() {
         let project = parse_project(PROJECT.as_bytes()).unwrap();
@@ -2100,6 +2446,83 @@ mod tests {
                     .as_bytes()
             )
             .is_err()
+        );
+    }
+
+    #[test]
+    fn audio_graph_requires_explicit_mono_input_edges_and_has_deterministic_order() {
+        let mut value = audio_graph_project();
+        let project = parse_project(&serde_json::to_vec(&value).unwrap()).unwrap();
+        assert_eq!(project.audio_order, ["ride", "feedback"]);
+        assert_eq!(project.audio_plugins["feedback"].input, "ride");
+
+        value["audio_connections"] = serde_json::json!([]);
+        assert!(
+            parse_project(&serde_json::to_vec(&value).unwrap())
+                .unwrap_err()
+                .contains("no explicit Audio input connection")
+        );
+
+        let mut value = audio_graph_project();
+        value["audio_connections"][0]["source_port"] = serde_json::json!("input");
+        assert!(
+            parse_project(&serde_json::to_vec(&value).unwrap())
+                .unwrap_err()
+                .contains("unsupported Audio connection ports")
+        );
+    }
+
+    #[test]
+    fn audio_graph_rejects_multiple_inputs_and_cycles() {
+        let mut value = audio_graph_project();
+        value["nodes"]
+            .as_array_mut()
+            .unwrap()
+            .push(serde_json::json!({
+                "type": "plugin_audio",
+                "id": "second",
+                "plugin_id": "org.example.feedback",
+                "plugin_version": "1.0.0",
+                "module_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                "seed": 7,
+                "parameters": []
+            }));
+        value["audio_connections"]
+            .as_array_mut()
+            .unwrap()
+            .push(serde_json::json!({
+                "source_node": "ride",
+                "source_port": "audio",
+                "target_node": "feedback",
+                "target_port": "input"
+            }));
+        assert!(
+            parse_project(&serde_json::to_vec(&value).unwrap())
+                .unwrap_err()
+                .contains("multiple input connections")
+        );
+
+        let mut cycle = audio_graph_project();
+        cycle["nodes"]
+            .as_array_mut()
+            .unwrap()
+            .push(serde_json::json!({
+                "type": "plugin_audio",
+                "id": "second",
+                "plugin_id": "org.example.feedback",
+                "plugin_version": "1.0.0",
+                "module_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                "seed": 7,
+                "parameters": []
+            }));
+        cycle["audio_connections"] = serde_json::json!([
+            {"source_node":"second","source_port":"output","target_node":"feedback","target_port":"input"},
+            {"source_node":"feedback","source_port":"output","target_node":"second","target_port":"input"}
+        ]);
+        assert!(
+            parse_project(&serde_json::to_vec(&cycle).unwrap())
+                .unwrap_err()
+                .contains("contain a cycle")
         );
     }
     #[test]
@@ -2318,18 +2741,18 @@ mod tests {
             assert_eq!(exact.audio.channel(0).unwrap(), &expected[777..7001]);
             let ledger = functone_plugin_host::PluginFuelLedger::default();
             let runtime = functone_plugin_host::PluginRuntime::new(ledger.clone()).unwrap();
-            let stem = render_one_v2(
-                RenderContextV2 {
-                    runtime: &runtime,
-                    ledger: &ledger,
-                    project: &project,
+            let stem = render_graph_target(
+                &project,
+                &["probe".to_owned()],
+                RenderGraphContext {
+                    rate,
+                    extent: length,
+                    range: None,
                     explicit: &explicit,
                     fuel: Default::default(),
+                    runtime: &runtime,
+                    ledger: &ledger,
                 },
-                &project.instruments["probe"],
-                rate,
-                length,
-                None,
             )
             .unwrap();
             assert_eq!(stem.audio.channel(0).unwrap(), expected);

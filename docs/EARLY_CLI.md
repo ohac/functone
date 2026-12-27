@@ -4,11 +4,13 @@
 
 Project Format v2 is a separate strict JSON path. It supports integer-frame
 Event Producers explicitly connected to persistent mono ABI v2 Instrument
-Nodes. It does not change Project v1 and cannot activate a v2 Plugin from a v1
-file. Full Render, Exact Range, Node Output and Stem Render all use the same
-stateful event scheduler. Exact Range reconstructs state from frame zero and
-then crops. See [PROJECT_FORMAT_V2.md](PROJECT_FORMAT_V2.md) for the schema,
-resource bounds and runnable sample.
+Nodes, plus mono `plugin_audio` Effect / Resonator Nodes connected by explicit
+`audio_connections`. It does not change Project v1 and cannot activate a v2
+Plugin from a v1 file. Full Render, Exact Range, Node Output and Stem Render
+use the same deterministic graph scheduler. Exact Range reconstructs upstream
+state from frame zero and then crops. See
+[PROJECT_FORMAT_V2.md](PROJECT_FORMAT_V2.md) for the schema, resource bounds
+and runnable sample.
 
 ```sh
 functone project validate examples/cy7c2b/stateful_resonator_project_v2.json \
@@ -21,9 +23,13 @@ functone project render examples/cy7c2b/stateful_resonator_project_v2.json \
 Build the example Guest and use a generated Manifest hash with
 `scripts/test-cy7c2b-smoke.sh`. A Project v2 Instrument must be authorized by
 an explicit `--plugin-bundle ID=PATH` or a matching installed/PM5 registered
-Manifest v2 Bundle. Validation checks the Module structure and does not run
-Guest DSP. Effect, audio input, stereo execution, Preview Range, and automatic
-tail extension are unsupported.
+Manifest v2 Bundle. Validation checks Module structure and does not run Guest
+DSP. A mono Effect / Resonator Bundle can be connected using one explicit
+`audio_connections` edge and rendered with the same commands. Use
+`--node effect-id --port output` for Node Output; Instrument Node Output still
+uses `--port audio`. Audio fan-in, Event Producer connections to audio Nodes,
+external audio sources, stereo execution, Preview Range, and automatic tail
+extension are unsupported.
 
 ## Playback cache
 

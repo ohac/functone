@@ -78,6 +78,96 @@ env FUNCTONE_PLUGIN_DIR="$store" "$binary" stems render "$work/project.json" \
   --plugin-bundle "org.functone.cy7c1.resonator=$bundle" --output-dir "$work/stems" --json
 cmp "$work/full.wav" "$work/stems/resonator.wav"
 
+# CY7c5b connects an Instrument output to the tracked synthetic mono Effect.
+# The Effect Bundle is explicit and its Manifest/Module identity is verified by
+# the same Production Host path used for ordinary Project v2 rendering.
+audio_bundle="$repo_root/plugins/cy7c5a-audio-probe/bundle"
+audio_id=org.functone.cy7c5a.audio-probe
+python3 - "$work/project.json" "$work/audio-project.json" <<'PY'
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as f:
+    project = json.load(f)
+project["nodes"].append({
+    "type": "plugin_audio",
+    "id": "feedback",
+    "plugin_id": "org.functone.cy7c5a.audio-probe",
+    "plugin_version": "0.1.0",
+    "module_sha256": "9a27894ef6f7a83c43bfc54d92b3b724ea463a2fd5b6f98eda721bc4adc0fc1b",
+    "seed": 17,
+    "parameters": [],
+})
+project["nodes"].append({
+    "type": "plugin_audio",
+    "id": "feedback-2",
+    "plugin_id": "org.functone.cy7c5a.audio-probe",
+    "plugin_version": "0.1.0",
+    "module_sha256": "9a27894ef6f7a83c43bfc54d92b3b724ea463a2fd5b6f98eda721bc4adc0fc1b",
+    "seed": 18,
+    "parameters": [],
+})
+project["audio_connections"] = [{
+    "source_node": "resonator",
+    "source_port": "audio",
+    "target_node": "feedback",
+    "target_port": "input",
+}, {
+    "source_node": "feedback",
+    "source_port": "output",
+    "target_node": "feedback-2",
+    "target_port": "input",
+}]
+project["outputs"][0]["nodes"] = ["feedback-2"]
+with open(sys.argv[2], "w", encoding="utf-8") as f:
+    json.dump(project, f, separators=(",", ":"))
+PY
+env FUNCTONE_PLUGIN_DIR="$store" "$binary" project validate "$work/audio-project.json" \
+  --plugin-bundle "org.functone.cy7c1.resonator=$bundle" \
+  --plugin-bundle "$audio_id=$audio_bundle" --json
+env FUNCTONE_PLUGIN_DIR="$store" "$binary" project render "$work/audio-project.json" \
+  --plugin-bundle "org.functone.cy7c1.resonator=$bundle" \
+  --plugin-bundle "$audio_id=$audio_bundle" -o "$work/audio-full.wav" --json
+env FUNCTONE_PLUGIN_DIR="$store" "$binary" project render "$work/audio-project.json" \
+  --plugin-bundle "org.functone.cy7c1.resonator=$bundle" \
+  --plugin-bundle "$audio_id=$audio_bundle" -o "$work/audio-repeat.wav" --json
+cmp "$work/audio-full.wav" "$work/audio-repeat.wav"
+env FUNCTONE_PLUGIN_DIR="$store" "$binary" project render "$work/audio-project.json" \
+  --plugin-bundle "org.functone.cy7c1.resonator=$bundle" \
+  --plugin-bundle "$audio_id=$audio_bundle" --range 5000f:85000f -o "$work/audio-range.wav"
+env FUNCTONE_PLUGIN_DIR="$store" "$binary" project render "$work/audio-project.json" \
+  --plugin-bundle "org.functone.cy7c1.resonator=$bundle" \
+  --plugin-bundle "$audio_id=$audio_bundle" --node feedback-2 --port output -o "$work/audio-node.wav"
+cmp "$work/audio-full.wav" "$work/audio-node.wav"
+env FUNCTONE_PLUGIN_DIR="$store" "$binary" stems render "$work/audio-project.json" \
+  --plugin-bundle "org.functone.cy7c1.resonator=$bundle" \
+  --plugin-bundle "$audio_id=$audio_bundle" --output-dir "$work/audio-stems" --json
+cmp "$work/audio-full.wav" "$work/audio-stems/feedback-2.wav"
+printf 'keep-audio-output' > "$work/audio-protected.wav"
+if env FUNCTONE_PLUGIN_DIR="$store" "$binary" project render "$work/audio-project.json" \
+  --plugin-bundle "org.functone.cy7c1.resonator=$bundle" \
+  --plugin-bundle "$audio_id=$audio_bundle" --plugin-fuel-per-call 1 \
+  -o "$work/audio-protected.wav"; then
+  echo "unexpectedly rendered an Audio Plugin with exhausted Fuel" >&2
+  exit 1
+fi
+test "$(cat "$work/audio-protected.wav")" = "keep-audio-output"
+python3 - "$work/audio-full.wav" "$work/audio-range.wav" "$work/full.wav" "$work/audio-stems/resonator.wav" <<'PY'
+import sys
+import wave
+
+with wave.open(sys.argv[1], "rb") as full, wave.open(sys.argv[2], "rb") as exact:
+    full_bytes = full.readframes(full.getnframes())
+    exact_bytes = exact.readframes(exact.getnframes())
+    width = full.getsampwidth()
+    assert exact_bytes == full_bytes[5000 * width:85000 * width]
+with wave.open(sys.argv[3], "rb") as source, wave.open(sys.argv[4], "rb") as stem:
+    assert source.readframes(source.getnframes()) == stem.readframes(stem.getnframes())
+with wave.open(sys.argv[1], "rb") as effected, wave.open(sys.argv[3], "rb") as source:
+    assert effected.readframes(effected.getnframes()) != source.readframes(source.getnframes())
+print("Audio Effect Full/repeat, Exact Range, Node Output, and upstream Stem checks passed")
+PY
+
 env FUNCTONE_PLUGIN_DIR="$store" "$binary" plugin install "$bundle"
 env FUNCTONE_PLUGIN_DIR="$store" "$binary" project render "$work/project.json" \
   -o "$work/installed.wav" --json

@@ -15,12 +15,13 @@ See [architecture](docs/ARCHITECTURE.md), [decisions](docs/DECISIONS.md), [repro
 
 Project Format v2 adds a restricted persistent Instrument Event timeline for
 ABI v2 WASM Plugins. It is separate from the existing v1 format and currently
-supports inputless Mono Q4.28 Instruments, Full/Exact Range/Node/Stem rendering,
-and explicit or installed/PM5 Bundle authorization. See the
+supports inputless Mono Q4.28 Instruments and explicit mono Effect/Resonator
+audio edges, with Full/Exact Range/Node/Stem rendering and explicit or
+installed/PM5 Bundle authorization. See the
 [Project Format v2 guide](docs/PROJECT_FORMAT_V2.md) and its
-[CY7c.2b completion record](docs/CY7C2B_COMPLETION.md). The synthetic
+[CY7c.5b completion record](docs/CY7C5B_COMPLETION.md). The synthetic
 resonator smoke test builds its Guest into a temporary directory and uses an
-isolated Plugin Store:
+isolated Plugin Store; it also runs the tracked mono Audio Probe Effect:
 
 ```sh
 nix develop -c sh scripts/test-cy7c2b-smoke.sh
