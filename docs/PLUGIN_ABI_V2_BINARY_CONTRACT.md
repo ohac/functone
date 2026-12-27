@@ -193,8 +193,11 @@ Instance and the output file is not published.
 | 20 | 4 | `flags`, zero | `flags`, zero |
 
 Reset preserves static parameters/assets and returns every mutable state and
-PRNG stream to post-Create state. It does not replenish Host Fuel, frame,
-event, or Project budgets. Destroy invalidates the handle exactly once.
+PRNG stream to post-Create state **and resets the Instrument clock to frame 0**.
+By contrast, a Reset event clears mutable DSP/PRNG state at its event offset
+but preserves the monotonically advancing Instrument frame clock. It does not
+replenish Host Fuel, frame, event, or Project budgets. Destroy invalidates the
+handle exactly once.
 
 ## Optional Query Request / Result
 

@@ -8,6 +8,297 @@
 
 extern crate alloc;
 
+/// Safe helpers for the fixed-record persistent Instrument ABI v2. The guest
+/// export adapter remains responsible for turning raw linear-memory pointers
+/// into checked slices; this module only handles owned byte slices.
+pub mod v2 {
+    use alloc::{collections::BTreeSet, string::String, vec::Vec};
+    use functone_plugin_api::v2::{
+        self, AssetDescriptor, BufferDescriptor, CreateRequest, Event, HandleRequest,
+        ProcessRequest, QueryRequest, QueryResult,
+    };
+
+    #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+    pub enum Error {
+        InvalidRecord,
+        InvalidEvents,
+        InvalidBuffer,
+        ResourceLimit,
+    }
+    #[derive(Clone, Debug, Eq, PartialEq)]
+    pub struct AssetView {
+        pub id: String,
+        pub sha256: [u8; 32],
+        pub data: core::ops::Range<usize>,
+    }
+    #[derive(Clone, Debug, PartialEq)]
+    pub struct ProcessView {
+        pub request: ProcessRequest,
+        pub events: Vec<Event>,
+        pub inputs: Vec<BufferDescriptor>,
+        pub outputs: Vec<BufferDescriptor>,
+    }
+
+    pub fn decode_create_request<'a>(
+        memory: &'a [u8],
+        bytes: &[u8],
+    ) -> Result<(CreateRequest, Vec<super::Parameter<'a>>, Vec<AssetView>), Error> {
+        let request = CreateRequest::decode(bytes).map_err(|_| Error::InvalidRecord)?;
+        let parameters =
+            super::decode_parameters(memory, request.parameter_table_ptr, request.parameter_count)
+                .map_err(|_| Error::InvalidRecord)?;
+        let table_bytes = request
+            .asset_count
+            .checked_mul(v2::ASSET_BYTES as u32)
+            .ok_or(Error::ResourceLimit)?;
+        let table_range = if request.asset_count == 0 {
+            0..0
+        } else {
+            v2::checked_memory_range(request.asset_table_ptr, table_bytes, memory.len() as u64)
+                .ok_or(Error::InvalidRecord)?
+        };
+        let mut assets = Vec::new();
+        assets
+            .try_reserve_exact(request.asset_count as usize)
+            .map_err(|_| Error::ResourceLimit)?;
+        let mut ids = BTreeSet::new();
+        let mut total = 0u32;
+        for record in memory[table_range].chunks_exact(v2::ASSET_BYTES) {
+            let d = AssetDescriptor::decode(record).map_err(|_| Error::InvalidRecord)?;
+            let (id, sha256, data) = validate_asset(memory, record)?;
+            if !ids.insert(id.clone()) {
+                return Err(Error::InvalidRecord);
+            }
+            total = total
+                .checked_add(d.data_len)
+                .filter(|n| *n <= v2::MAX_ASSET_BYTES)
+                .ok_or(Error::ResourceLimit)?;
+            assets.push(AssetView { id, sha256, data });
+        }
+        Ok((request, parameters, assets))
+    }
+
+    pub fn decode_reset(bytes: &[u8]) -> Result<HandleRequest, Error> {
+        HandleRequest::decode(bytes, false).map_err(|_| Error::InvalidRecord)
+    }
+    pub fn decode_process(
+        memory: &[u8],
+        request_ptr: u32,
+        bytes: &[u8],
+    ) -> Result<ProcessView, Error> {
+        let request = ProcessRequest::decode(bytes).map_err(|_| Error::InvalidRecord)?;
+        let request_range = v2::checked_memory_range(
+            request_ptr,
+            bytes.len().try_into().map_err(|_| Error::ResourceLimit)?,
+            memory.len() as u64,
+        )
+        .ok_or(Error::InvalidRecord)?;
+        let event_bytes = request
+            .event_count
+            .checked_mul(v2::EVENT_BYTES as u32)
+            .ok_or(Error::ResourceLimit)?;
+        let events = if request.event_count == 0 {
+            Vec::new()
+        } else {
+            let range =
+                v2::checked_memory_range(request.event_table_ptr, event_bytes, memory.len() as u64)
+                    .ok_or(Error::InvalidEvents)?;
+            decode_event_batch(&memory[range], request.event_count, request.frame_count)?
+        };
+        let inputs = decode_buffer_table(
+            memory,
+            request.input_buffer_table_ptr,
+            request.input_port_count,
+            request.frame_count,
+        )?;
+        let outputs = decode_buffer_table(
+            memory,
+            request.output_buffer_table_ptr,
+            request.output_port_count,
+            request.frame_count,
+        )?;
+        let input_table_len = request
+            .input_port_count
+            .checked_mul(v2::BUFFER_BYTES as u32)
+            .ok_or(Error::ResourceLimit)?;
+        let output_table_len = request
+            .output_port_count
+            .checked_mul(v2::BUFFER_BYTES as u32)
+            .ok_or(Error::ResourceLimit)?;
+        let mut spans = Vec::new();
+        spans
+            .try_reserve_exact(3 + inputs.len() + outputs.len())
+            .map_err(|_| Error::ResourceLimit)?;
+        spans.push(request_range);
+        if request.event_count > 0 {
+            spans.push(
+                v2::checked_memory_range(request.event_table_ptr, event_bytes, memory.len() as u64)
+                    .ok_or(Error::InvalidEvents)?,
+            )
+        }
+        if request.input_port_count > 0 {
+            spans.push(
+                v2::checked_memory_range(
+                    request.input_buffer_table_ptr,
+                    input_table_len,
+                    memory.len() as u64,
+                )
+                .ok_or(Error::InvalidBuffer)?,
+            )
+        }
+        spans.push(
+            v2::checked_memory_range(
+                request.output_buffer_table_ptr,
+                output_table_len,
+                memory.len() as u64,
+            )
+            .ok_or(Error::InvalidBuffer)?,
+        );
+        for descriptor in inputs.iter().chain(outputs.iter()) {
+            spans.push(
+                descriptor
+                    .validate_frames(request.frame_count, memory.len() as u64)
+                    .map_err(|_| Error::InvalidBuffer)?,
+            )
+        }
+        for i in 0..spans.len() {
+            for j in (i + 1)..spans.len() {
+                if spans[i].start < spans[j].end && spans[j].start < spans[i].end {
+                    return Err(Error::InvalidBuffer);
+                }
+            }
+        }
+        Ok(ProcessView {
+            request,
+            events,
+            inputs,
+            outputs,
+        })
+    }
+    fn decode_buffer_table(
+        memory: &[u8],
+        ptr: u32,
+        count: u32,
+        frames: u32,
+    ) -> Result<Vec<BufferDescriptor>, Error> {
+        if count > v2::MAX_PORTS || ((count == 0) != (ptr == 0)) {
+            return Err(Error::InvalidBuffer);
+        }
+        let len = count
+            .checked_mul(v2::BUFFER_BYTES as u32)
+            .ok_or(Error::ResourceLimit)?;
+        let range = if count == 0 {
+            0..0
+        } else {
+            v2::checked_memory_range(ptr, len, memory.len() as u64).ok_or(Error::InvalidBuffer)?
+        };
+        let mut result = Vec::new();
+        result
+            .try_reserve_exact(count as usize)
+            .map_err(|_| Error::ResourceLimit)?;
+        let mut ordinals = BTreeSet::new();
+        for record in memory[range].chunks_exact(v2::BUFFER_BYTES) {
+            let d = BufferDescriptor::decode(record).map_err(|_| Error::InvalidBuffer)?;
+            d.validate_frames(frames, memory.len() as u64)
+                .map_err(|_| Error::InvalidBuffer)?;
+            if !ordinals.insert(d.port_ordinal) {
+                return Err(Error::InvalidBuffer);
+            }
+            result.push(d)
+        }
+        Ok(result)
+    }
+    pub fn decode_destroy(bytes: &[u8]) -> Result<HandleRequest, Error> {
+        HandleRequest::decode(bytes, true).map_err(|_| Error::InvalidRecord)
+    }
+    pub fn decode_query(bytes: &[u8]) -> Result<QueryRequest, Error> {
+        QueryRequest::decode(bytes).map_err(|_| Error::InvalidRecord)
+    }
+    pub fn encode_query_result(result: QueryResult) -> [u8; v2::QUERY_RESULT_BYTES] {
+        result.encode()
+    }
+    pub fn decode_event_batch(bytes: &[u8], count: u32, frames: u32) -> Result<Vec<Event>, Error> {
+        if count > v2::MAX_EVENTS
+            || bytes.len()
+                != (count as usize)
+                    .checked_mul(v2::EVENT_BYTES)
+                    .ok_or(Error::ResourceLimit)?
+        {
+            return Err(Error::ResourceLimit);
+        }
+        let mut events = Vec::new();
+        events
+            .try_reserve_exact(count as usize)
+            .map_err(|_| Error::ResourceLimit)?;
+        for record in bytes.chunks_exact(v2::EVENT_BYTES) {
+            events.push(Event::decode(record).map_err(|_| Error::InvalidEvents)?);
+        }
+        v2::validate_event_batch(&events, frames).map_err(|_| Error::InvalidEvents)?;
+        Ok(events)
+    }
+    pub fn decode_buffer(
+        bytes: &[u8],
+        frames: u32,
+        memory_bytes: u64,
+    ) -> Result<(BufferDescriptor, core::ops::Range<usize>), Error> {
+        let d = BufferDescriptor::decode(bytes).map_err(|_| Error::InvalidBuffer)?;
+        let span = d
+            .validate_frames(frames, memory_bytes)
+            .map_err(|_| Error::InvalidBuffer)?;
+        Ok((d, span))
+    }
+    pub fn validate_asset(
+        memory: &[u8],
+        bytes: &[u8],
+    ) -> Result<(alloc::string::String, [u8; 32], core::ops::Range<usize>), Error> {
+        let d = AssetDescriptor::decode(bytes).map_err(|_| Error::InvalidRecord)?;
+        let id_range =
+            v2::checked_memory_range(d.asset_id_ptr, d.asset_id_len, memory.len() as u64)
+                .ok_or(Error::InvalidRecord)?;
+        let id = core::str::from_utf8(&memory[id_range]).map_err(|_| Error::InvalidRecord)?;
+        if !valid_asset_id(id) {
+            return Err(Error::InvalidRecord);
+        }
+        let hash_range = v2::checked_memory_range(d.sha256_ptr, d.sha256_len, memory.len() as u64)
+            .ok_or(Error::InvalidRecord)?;
+        let hash: [u8; 32] = memory[hash_range]
+            .try_into()
+            .map_err(|_| Error::InvalidRecord)?;
+        let data_range = v2::checked_memory_range(d.data_ptr, d.data_len, memory.len() as u64)
+            .ok_or(Error::InvalidRecord)?;
+        Ok((id.into(), hash, data_range))
+    }
+    fn valid_asset_id(s: &str) -> bool {
+        !s.is_empty()
+            && s.len() <= 64
+            && s.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+    }
+    pub fn read_q4_28_le(bytes: &[u8]) -> Result<Vec<i32>, Error> {
+        if bytes.len() % 4 != 0 {
+            return Err(Error::InvalidBuffer);
+        }
+        let mut out = Vec::new();
+        out.try_reserve_exact(bytes.len() / 4)
+            .map_err(|_| Error::ResourceLimit)?;
+        for chunk in bytes.chunks_exact(4) {
+            out.push(i32::from_le_bytes(
+                chunk.try_into().map_err(|_| Error::InvalidBuffer)?,
+            ));
+        }
+        Ok(out)
+    }
+    pub fn write_q4_28_le(samples: &[i32], out: &mut [u8]) -> Result<(), Error> {
+        if out.len() != samples.len().checked_mul(4).ok_or(Error::ResourceLimit)? {
+            return Err(Error::InvalidBuffer);
+        }
+        for (sample, chunk) in samples.iter().zip(out.chunks_exact_mut(4)) {
+            chunk.copy_from_slice(&sample.to_le_bytes())
+        }
+        Ok(())
+    }
+}
+
 use alloc::{borrow::ToOwned, collections::BTreeSet, vec::Vec};
 use functone_plugin_api::{
     CreateRequestV1, DestroyRequestV1, MAX_PROCESS_BLOCK_FRAMES, ParameterEntryV1,
@@ -523,6 +814,96 @@ mod tests {
         assert_eq!(
             decode_destroy_request(&bytes[..8]),
             Err(SdkError::InvalidRequest)
+        );
+    }
+
+    #[test]
+    fn v2_event_batch_and_planar_q4_28_helpers_validate_boundaries() {
+        use functone_plugin_api::v2::{BufferDescriptor, Event, EventType};
+        let event = Event {
+            sample_offset: 0,
+            event_type: EventType::Strike,
+            sequence: 3,
+            note_id: 9,
+            payload0: 0.75_f64.to_bits(),
+            payload1: 0,
+            payload2: 0,
+        };
+        let bytes = event.encode();
+        assert_eq!(v2::decode_event_batch(&bytes, 1, 64).unwrap(), vec![event]);
+        assert_eq!(
+            v2::decode_event_batch(&bytes, 1, 0),
+            Err(v2::Error::InvalidEvents)
+        );
+        let descriptor = BufferDescriptor {
+            port_ordinal: 0,
+            channel_count: 1,
+            channel_layout: 1,
+            sample_format: 1,
+            data_ptr: 32,
+            data_len_bytes: 8,
+        };
+        let (decoded, range) = v2::decode_buffer(&descriptor.encode(), 2, 64).unwrap();
+        assert_eq!(decoded, descriptor);
+        assert_eq!(range, 32..40);
+        assert_eq!(
+            v2::decode_buffer(&descriptor.encode(), 3, 64),
+            Err(v2::Error::InvalidBuffer)
+        );
+        let mut raw = [0; 8];
+        v2::write_q4_28_le(&[i32::MIN, i32::MAX], &mut raw).unwrap();
+        assert_eq!(v2::read_q4_28_le(&raw).unwrap(), [i32::MIN, i32::MAX]);
+    }
+
+    #[test]
+    fn v2_process_decoder_checks_memory_spans_and_aliases() {
+        use functone_plugin_api::v2::{BufferDescriptor, ProcessRequest};
+        let mut memory = vec![0_u8; 256];
+        let request = ProcessRequest {
+            instrument_handle: 1,
+            block_start_frame: 0,
+            frame_count: 2,
+            event_table_ptr: 0,
+            event_count: 0,
+            input_buffer_table_ptr: 0,
+            input_port_count: 0,
+            output_buffer_table_ptr: 80,
+            output_port_count: 1,
+        };
+        memory[16..16 + functone_plugin_api::v2::PROCESS_BYTES].copy_from_slice(&request.encode());
+        let descriptor = BufferDescriptor {
+            port_ordinal: 0,
+            channel_count: 1,
+            channel_layout: 1,
+            sample_format: 1,
+            data_ptr: 128,
+            data_len_bytes: 8,
+        };
+        memory[80..80 + functone_plugin_api::v2::BUFFER_BYTES]
+            .copy_from_slice(&descriptor.encode());
+        assert_eq!(
+            v2::decode_process(
+                &memory,
+                16,
+                &memory[16..16 + functone_plugin_api::v2::PROCESS_BYTES]
+            )
+            .unwrap()
+            .outputs,
+            [descriptor]
+        );
+        let alias = BufferDescriptor {
+            data_ptr: 16,
+            data_len_bytes: 8,
+            ..descriptor
+        };
+        memory[80..80 + functone_plugin_api::v2::BUFFER_BYTES].copy_from_slice(&alias.encode());
+        assert_eq!(
+            v2::decode_process(
+                &memory,
+                16,
+                &memory[16..16 + functone_plugin_api::v2::PROCESS_BYTES]
+            ),
+            Err(v2::Error::InvalidBuffer)
         );
     }
 }

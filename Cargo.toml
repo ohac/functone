@@ -12,6 +12,7 @@ members = [
     "crates/functone-math",
     "crates/functone-project",
     "tools/model-layout-measure",
+    "tools/cy7c1-poc",
     "crates/functone-analysis",
 ]
 default-members = [

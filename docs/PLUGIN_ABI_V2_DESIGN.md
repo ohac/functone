@@ -125,9 +125,11 @@ Lifecycle:
 3. Host sends monotonically contiguous `process` blocks. Each block contains
    zero or more events and zero or more declared audio input ports. The Guest
    retains state across calls.
-4. `reset` returns the same Instance to its post-create temporal state: clear
-   voices/resonances/pedals and reset deterministic PRNG streams to their
-   create seed. It preserves static parameters and immutable assets. Reset
+4. The Reset export returns the same Instance to post-create time and state:
+   it clears voices/resonances/pedals, resets PRNG streams to their create
+   seed, and sets the next Process frame to 0. A Reset event performs the same
+   DSP/PRNG reset at its sample offset but preserves the current Instrument
+   frame clock. Both preserve static parameters and immutable assets. Reset
    itself consumes Fuel and cannot replenish cumulative budgets.
 5. `instrument_destroy` is called once on a healthy Instance. After any Trap,
    Fuel exhaustion, invalid output, or failed status, the Instance is poisoned
@@ -172,6 +174,13 @@ event schedule. Note IDs are stable `u64` values unique within an Instance for
 the lifetime of a render; wrap is an error. Repeated strikes may use one
 existing Note ID or independent IDs according to the event source, but that
 choice is explicit in the Project mapping.
+
+Manifest v2 declares the accepted event capabilities. Note On may itself
+excite a source, or may only register a Note ID for later Note Off; Strike is
+an independent excitation capability. An Instrument declaring both does not
+receive an implicit duplicate excitation: only the authored event kind is
+delivered. The CY7c.1 synthetic resonator declares Strike as its excitation
+event and uses Note On only to register the Note ID.
 
 For any partition of the same contiguous timeline, the Host must preserve the
 same absolute event frame, sequence, and ordering. Guest state must not reset

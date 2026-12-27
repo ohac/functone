@@ -375,6 +375,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "functone-cy7c1-poc"
+version = "0.1.0"
+dependencies = [
+ "functone-plugin-api",
+ "sha2",
+ "wasmtime",
+ "wat",
+]
+
+[[package]]
 name = "functone-dsp"
 version = "0.1.0"
 dependencies = [

@@ -1,0 +1,15 @@
+[package]
+name = "functone-cy7c1-poc"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+functone-plugin-api = { path = "../../crates/functone-plugin-api" }
+wasmtime.workspace = true
+sha2.workspace = true
+wat = "=1.226.0"
+
+[lints]
+workspace = true

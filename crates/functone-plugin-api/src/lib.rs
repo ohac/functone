@@ -7,6 +7,10 @@
 use core::fmt;
 use core::ops::Range;
 
+/// Portable, fixed-width byte contract for the persistent Instrument ABI.
+/// This is additive; the v1 types above retain their original layouts.
+pub mod v2;
+
 pub const ABI_VERSION_V1: u32 = 1;
 pub const REQUEST_VERSION_V1: u32 = 1;
 pub const CREATE_REQUEST_V1_BYTES: usize = 68;
