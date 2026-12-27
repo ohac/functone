@@ -8,6 +8,8 @@ pub(crate) struct PluginAuthorization {
     bundles: BTreeMap<String, Arc<functone_plugin_host::ValidatedBundle>>,
     #[cfg(feature = "plugin-wasmtime")]
     fuel_policy: functone_plugin_host::PluginFuelPolicy,
+    #[cfg(feature = "plugin-wasmtime")]
+    runtime: Option<functone_plugin_host::PluginRuntime>,
     fuel_ledger: functone_plugin_host::PluginFuelLedger,
 }
 
@@ -159,6 +161,9 @@ pub(crate) fn authorize_project_with_policy(
     }
     #[cfg(feature = "plugin-wasmtime")]
     {
+        let fuel_ledger = functone_plugin_host::PluginFuelLedger::default();
+        let runtime = functone_plugin_host::PluginRuntime::new(fuel_ledger.clone())
+            .map_err(|error| format!("cannot initialize Plugin Runtime: {error}"))?;
         let mut bundles = BTreeMap::new();
         for identity in required.values() {
             let path = if let Some(path) = bundle_paths.get(&identity.id) {
@@ -170,9 +175,11 @@ pub(crate) fn authorize_project_with_policy(
             let bundle = functone_plugin_host::validate_bundle(&path).map_err(|error| {
                 format!("Plugin `{}` bundle validation failed: {error}", identity.id)
             })?;
-            functone_plugin_host::validate_module_structure(&bundle).map_err(|error| {
-                format!("Plugin `{}` module validation failed: {error}", identity.id)
-            })?;
+            runtime
+                .validate_module_structure(&bundle)
+                .map_err(|error| {
+                    format!("Plugin `{}` module validation failed: {error}", identity.id)
+                })?;
             if bundle.manifest.kind != functone_plugin_host::PluginKind::Source
                 || bundle.manifest.plugin_id != identity.id
                 || bundle.manifest.plugin_version != identity.version
@@ -209,7 +216,8 @@ pub(crate) fn authorize_project_with_policy(
             bundles,
             #[cfg(feature = "plugin-wasmtime")]
             fuel_policy,
-            fuel_ledger: functone_plugin_host::PluginFuelLedger::default(),
+            runtime: Some(runtime),
+            fuel_ledger,
         })
     }
 }
@@ -317,7 +325,6 @@ pub(crate) fn render_source(
     frames: u64,
     parameters: &functone_plugin_host::PluginParameterSet,
 ) -> Result<Vec<i32>, String> {
-    use functone_plugin_host::PluginInstance;
     let bundle = authorization
         .bundles
         .get(plugin_id)
@@ -329,14 +336,13 @@ pub(crate) fn render_source(
         .iter()
         .map(|(id, value)| (id.clone(), value.clone()))
         .collect();
-    let mut instance = PluginInstance::new_with_policy_and_parameters(
-        bundle,
-        context,
-        authorization.fuel_policy,
-        authorization.fuel_ledger.clone(),
-        &supplied,
-    )
-    .map_err(|error| format!("Plugin `{plugin_id}` create failed: {error}"))?;
+    let runtime = authorization
+        .runtime
+        .as_ref()
+        .ok_or_else(|| "Plugin Runtime was not initialized".to_owned())?;
+    let mut instance = runtime
+        .instantiate(bundle, context, authorization.fuel_policy, &supplied)
+        .map_err(|error| format!("Plugin `{plugin_id}` create failed: {error}"))?;
     let capacity =
         usize::try_from(frames).map_err(|_| "Plugin Source frame count exceeds usize")?;
     let mut samples = Vec::new();
@@ -553,7 +559,7 @@ fn run_enabled(args: &[String]) -> Result<(), String> {
             crate::output::write_atomic_new(&output, &wav)?;
             if json {
                 println!(
-                    "{{\"plugin_id\":\"{}\",\"sample_rate\":{},\"frames\":{},\"channels\":1,\"wav_bytes\":{},\"sha256\":\"{}\",\"output\":\"{}\",\"fuel_policy\":{{\"per_call\":{},\"per_note\":{},\"per_project\":{}}},\"fuel_usage\":{{\"total_consumed\":{},\"create\":{},\"process\":{},\"destroy\":{},\"allocation\":{},\"other\":{},\"calls\":{},\"process_calls\":{},\"instances\":{},\"engine_creation_nanoseconds\":{},\"module_compile_nanoseconds\":{},\"instance_initialization_nanoseconds\":{}}}}}",
+                    "{{\"plugin_id\":\"{}\",\"sample_rate\":{},\"frames\":{},\"channels\":1,\"wav_bytes\":{},\"sha256\":\"{}\",\"output\":\"{}\",\"fuel_policy\":{{\"per_call\":{},\"per_note\":{},\"per_project\":{}}},\"fuel_usage\":{{\"total_consumed\":{},\"create\":{},\"process\":{},\"destroy\":{},\"allocation\":{},\"other\":{},\"calls\":{},\"process_calls\":{},\"instances\":{},\"engine_creation_nanoseconds\":{},\"module_compile_nanoseconds\":{},\"instance_initialization_nanoseconds\":{},\"engine_creation_count\":{},\"module_compile_count\":{},\"module_cache_hits\":{},\"module_cache_misses\":{},\"module_cache_evictions\":{},\"module_cache_entries\":{},\"module_cache_bytes\":{}}}}}",
                     escape(&bundle.manifest.plugin_id),
                     rate,
                     frames,
@@ -574,7 +580,14 @@ fn run_enabled(args: &[String]) -> Result<(), String> {
                     usage.instance_count,
                     usage.engine_creation_nanoseconds,
                     usage.module_compile_nanoseconds,
-                    usage.instance_initialization_nanoseconds
+                    usage.instance_initialization_nanoseconds,
+                    usage.engine_creation_count,
+                    usage.module_compile_count,
+                    usage.module_cache_hits,
+                    usage.module_cache_misses,
+                    usage.module_cache_evictions,
+                    usage.module_cache_entries,
+                    usage.module_cache_bytes
                 );
             } else {
                 println!(

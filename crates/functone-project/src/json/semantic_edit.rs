@@ -214,6 +214,13 @@ pub fn parse_early_stem_manifest(
             "engine_creation_nanoseconds",
             "module_compile_nanoseconds",
             "instance_initialization_nanoseconds",
+            "engine_creation_count",
+            "module_compile_count",
+            "module_cache_hits",
+            "module_cache_misses",
+            "module_cache_evictions",
+            "module_cache_entries",
+            "module_cache_bytes",
         ];
         let members = match &document
             .node(plugin_fuel)
@@ -229,9 +236,20 @@ pub fn parse_early_stem_manifest(
             }
         }
         for key in allowed {
-            let value = field(&document, plugin_fuel, key)
-                .ok_or_else(|| format!("plugin_fuel is missing `{key}`"))?;
-            unsigned(&document, value, &format!("plugin_fuel.{key}"))?;
+            if let Some(value) = field(&document, plugin_fuel, key) {
+                unsigned(&document, value, &format!("plugin_fuel.{key}"))?;
+            } else if !matches!(
+                key,
+                "engine_creation_count"
+                    | "module_compile_count"
+                    | "module_cache_hits"
+                    | "module_cache_misses"
+                    | "module_cache_evictions"
+                    | "module_cache_entries"
+                    | "module_cache_bytes"
+            ) {
+                return Err(format!("plugin_fuel is missing `{key}`"));
+            }
         }
     }
     for key in ["diagnostics", "constraints"] {

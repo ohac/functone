@@ -25,6 +25,7 @@ it does not download or install Bundles. See [Plugin Manager completion](PLUGIN_
 | Task | Scope | Status |
 |---|---|---|
 | Configurable Fuel and Diagnostics | Keep the ABI v1 Host default, allow finite explicit per-call/Note/Project budgets, and report measured Plugin execution cost consistently across render paths | Complete |
+| Render-local Wasmtime Runtime and Module Cache | Reuse the Engine and bounded compiled Modules within one render while preserving per-Note Stores and DSP state; preserve the first Guest trap | Complete |
 | Persistent Plugin Runtime and Asset Lifecycle | Separately design persistent instances, Audio Input, continuous controls, and Host-mediated shared Assets without granting plugins ambient I/O | Deferred; not started |
 
 This Host-side policy does not change Project Format or raise defaults. It

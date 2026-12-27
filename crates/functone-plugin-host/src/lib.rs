@@ -22,6 +22,10 @@ pub const DEFAULT_FUEL_PER_NOTE: u64 = 1_000_000_000_000;
 pub const DEFAULT_FUEL_PER_PROJECT: u64 = 10_000_000_000_000;
 pub const MAX_FUEL_PER_NOTE: u64 = 10_000_000_000_000;
 pub const MAX_FUEL_PER_PROJECT: u64 = 100_000_000_000_000;
+/// Maximum number of compiled Plugin Modules retained by one render-local runtime.
+pub const MAX_COMPILED_MODULE_CACHE_ENTRIES: usize = 4;
+/// Maximum aggregate original WASM byte weight retained by one runtime.
+pub const MAX_COMPILED_MODULE_CACHE_BYTES: usize = 64 * 1024 * 1024;
 // Keep each untrusted Guest call well below the public ABI's 4096-frame cap.
 // The ABI ceiling remains 4096; this is an internal fuel-safety dispatch size.
 #[cfg(feature = "wasmtime")]
@@ -167,6 +171,13 @@ pub struct PluginFuelUsage {
     pub engine_creation_nanoseconds: u64,
     pub module_compile_nanoseconds: u64,
     pub instance_initialization_nanoseconds: u64,
+    pub engine_creation_count: u64,
+    pub module_compile_count: u64,
+    pub module_cache_hits: u64,
+    pub module_cache_misses: u64,
+    pub module_cache_evictions: u64,
+    pub module_cache_entries: u64,
+    pub module_cache_bytes: u64,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -237,6 +248,42 @@ impl PluginFuelLedger {
         *counter = counter
             .checked_add(nanoseconds)
             .ok_or_else(|| PluginError::Resource("Plugin timing counter overflow".into()))?;
+        Ok(())
+    }
+
+    #[cfg(feature = "wasmtime")]
+    fn record_module_cache(
+        &self,
+        event: &str,
+        entries: usize,
+        bytes: usize,
+    ) -> Result<(), PluginError> {
+        let mut usage = self
+            .inner
+            .lock()
+            .map_err(|_| PluginError::Runtime("Plugin Fuel ledger was poisoned".into()))?;
+        match event {
+            "hit" => usage.module_cache_hits = usage.module_cache_hits.saturating_add(1),
+            "miss" => usage.module_cache_misses = usage.module_cache_misses.saturating_add(1),
+            "compile" => usage.module_compile_count = usage.module_compile_count.saturating_add(1),
+            "eviction" => {
+                usage.module_cache_evictions = usage.module_cache_evictions.saturating_add(1)
+            }
+            "state" => {}
+            _ => return Err(PluginError::Runtime("invalid Module Cache event".into())),
+        }
+        usage.module_cache_entries = entries as u64;
+        usage.module_cache_bytes = bytes as u64;
+        Ok(())
+    }
+
+    #[cfg(feature = "wasmtime")]
+    fn record_engine_creation(&self) -> Result<(), PluginError> {
+        let mut usage = self
+            .inner
+            .lock()
+            .map_err(|_| PluginError::Runtime("Plugin Fuel ledger was poisoned".into()))?;
+        usage.engine_creation_count = usage.engine_creation_count.saturating_add(1);
         Ok(())
     }
 
@@ -723,8 +770,11 @@ mod runtime {
         CreateRequestV1, DESTROY_REQUEST_V1_BYTES, DestroyRequestV1, PROCESS_REQUEST_V1_BYTES,
         ParameterEntryV1, checked_memory_range,
     };
-    use std::sync::atomic::{AtomicBool, Ordering};
     use std::time::Instant;
+    use std::{
+        collections::{BTreeMap, VecDeque},
+        sync::atomic::{AtomicBool, Ordering},
+    };
     use wasmtime::{
         Config, Engine, Linker, Memory, Module, Store, StoreLimits, StoreLimitsBuilder,
     };
@@ -806,6 +856,176 @@ mod runtime {
     struct State {
         limits: StoreLimits,
         fuel: FuelState,
+    }
+
+    #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+    struct ModuleCacheKey {
+        module_sha256: String,
+        manifest_sha256: String,
+        abi_version: u32,
+        engine_fingerprint: String,
+    }
+
+    struct CachedModule {
+        module: std::sync::Arc<Module>,
+        wasm_bytes: usize,
+    }
+
+    #[derive(Default)]
+    struct CompiledModuleCache {
+        entries: BTreeMap<ModuleCacheKey, CachedModule>,
+        insertion_order: VecDeque<ModuleCacheKey>,
+        wasm_bytes: usize,
+    }
+
+    struct RuntimeInner {
+        engine: Engine,
+        engine_fingerprint: String,
+        cache: std::sync::Mutex<CompiledModuleCache>,
+        ledger: PluginFuelLedger,
+    }
+
+    /// Render-local Wasmtime Engine and bounded compiled-Module cache.
+    ///
+    /// Every PluginInstance still receives a separate Store, Instance, Memory,
+    /// allocator state and DSP state. Only immutable compiled code is shared.
+    #[derive(Clone)]
+    pub struct PluginRuntime {
+        inner: std::sync::Arc<RuntimeInner>,
+    }
+
+    impl PluginRuntime {
+        pub fn new(ledger: PluginFuelLedger) -> Result<Self, PluginError> {
+            let started = Instant::now();
+            let engine = configured_engine()?;
+            ledger.record_engine_creation()?;
+            ledger.record_timing(
+                "engine",
+                started.elapsed().as_nanos().min(u64::MAX as u128) as u64,
+            )?;
+            // Fuel is enabled in the Engine. The numeric Fuel budget is Store-
+            // local and therefore cannot leak between cached Modules or Notes.
+            let engine_fingerprint = format!(
+                "functone-host-{};wasmtime-31.0.0;abi-{};consume-fuel=true;simd=wasmtime-default;target={}-{};imports=none;memory-limit={}",
+                env!("CARGO_PKG_VERSION"),
+                ABI_VERSION_V1,
+                std::env::consts::OS,
+                std::env::consts::ARCH,
+                MAX_PLUGIN_MEMORY_BYTES,
+            );
+            Ok(Self {
+                inner: std::sync::Arc::new(RuntimeInner {
+                    engine,
+                    engine_fingerprint,
+                    cache: std::sync::Mutex::new(CompiledModuleCache::default()),
+                    ledger,
+                }),
+            })
+        }
+
+        fn module(&self, bundle: &ValidatedBundle) -> Result<std::sync::Arc<Module>, PluginError> {
+            let actual_hash = format!("{:x}", Sha256::digest(&bundle.module_bytes));
+            if !actual_hash.eq_ignore_ascii_case(&bundle.module_sha256)
+                || !actual_hash.eq_ignore_ascii_case(&bundle.manifest.sha256)
+            {
+                return Err(PluginError::Module(
+                    "verified Module hash changed before runtime use".into(),
+                ));
+            }
+            if bundle.manifest.abi_version != ABI_VERSION_V1 {
+                return Err(PluginError::Module("guest ABI version mismatch".into()));
+            }
+            let key = ModuleCacheKey {
+                module_sha256: actual_hash,
+                manifest_sha256: bundle.manifest_sha256.to_ascii_lowercase(),
+                abi_version: bundle.manifest.abi_version,
+                engine_fingerprint: self.inner.engine_fingerprint.clone(),
+            };
+            let mut cache = self
+                .inner
+                .cache
+                .lock()
+                .map_err(|_| PluginError::Runtime("Plugin Module Cache was poisoned".into()))?;
+            if let Some(entry) = cache.entries.get(&key) {
+                self.inner.ledger.record_module_cache(
+                    "hit",
+                    cache.entries.len(),
+                    cache.wasm_bytes,
+                )?;
+                return Ok(entry.module.clone());
+            }
+            self.inner
+                .ledger
+                .record_module_cache("miss", cache.entries.len(), cache.wasm_bytes)?;
+            self.inner.ledger.record_module_cache(
+                "compile",
+                cache.entries.len(),
+                cache.wasm_bytes,
+            )?;
+            let started = Instant::now();
+            let module = Module::new(&self.inner.engine, &bundle.module_bytes)
+                .map_err(|error| PluginError::Module(error.to_string()))?;
+            self.inner.ledger.record_timing(
+                "module",
+                started.elapsed().as_nanos().min(u64::MAX as u128) as u64,
+            )?;
+            if module.imports().next().is_some() {
+                return Err(PluginError::Module("plugin imports are forbidden".into()));
+            }
+            check_wasm_exports(&module)?;
+            let module = std::sync::Arc::new(module);
+            let wasm_bytes = bundle.module_bytes.len();
+            while !cache.entries.is_empty()
+                && (cache.entries.len() >= MAX_COMPILED_MODULE_CACHE_ENTRIES
+                    || cache.wasm_bytes.saturating_add(wasm_bytes)
+                        > MAX_COMPILED_MODULE_CACHE_BYTES)
+            {
+                if let Some(oldest) = cache.insertion_order.pop_front() {
+                    if let Some(removed) = cache.entries.remove(&oldest) {
+                        cache.wasm_bytes = cache.wasm_bytes.saturating_sub(removed.wasm_bytes);
+                    }
+                    self.inner.ledger.record_module_cache(
+                        "eviction",
+                        cache.entries.len(),
+                        cache.wasm_bytes,
+                    )?;
+                }
+            }
+            if wasm_bytes <= MAX_COMPILED_MODULE_CACHE_BYTES {
+                cache.wasm_bytes = cache.wasm_bytes.saturating_add(wasm_bytes);
+                cache.insertion_order.push_back(key.clone());
+                cache.entries.insert(
+                    key,
+                    CachedModule {
+                        module: module.clone(),
+                        wasm_bytes,
+                    },
+                );
+            }
+            self.inner.ledger.record_module_cache(
+                "state",
+                cache.entries.len(),
+                cache.wasm_bytes,
+            )?;
+            Ok(module)
+        }
+
+        pub fn validate_module_structure(
+            &self,
+            bundle: &ValidatedBundle,
+        ) -> Result<(), PluginError> {
+            self.module(bundle).map(|_| ())
+        }
+
+        pub fn instantiate(
+            &self,
+            bundle: &ValidatedBundle,
+            context: VoiceContextV1,
+            policy: PluginFuelPolicy,
+            parameters: &[(String, PluginParameterValue)],
+        ) -> Result<PluginInstance, PluginError> {
+            PluginInstance::new_with_runtime(self, bundle, context, policy, parameters)
+        }
     }
 
     fn call_guest<T>(
@@ -897,6 +1117,17 @@ mod runtime {
             ledger: PluginFuelLedger,
             parameters: &[(String, PluginParameterValue)],
         ) -> Result<Self, PluginError> {
+            let runtime = PluginRuntime::new(ledger)?;
+            runtime.instantiate(bundle, context, policy, parameters)
+        }
+
+        fn new_with_runtime(
+            runtime: &PluginRuntime,
+            bundle: &ValidatedBundle,
+            context: VoiceContextV1,
+            policy: PluginFuelPolicy,
+            parameters: &[(String, PluginParameterValue)],
+        ) -> Result<Self, PluginError> {
             let permit = InstancePermit::acquire()?;
             if bundle.manifest.kind != PluginKind::Source {
                 return Err(PluginError::Manifest(
@@ -928,26 +1159,11 @@ mod runtime {
             {
                 return Err(PluginError::Resource("invalid source voice context".into()));
             }
-            let engine_started = Instant::now();
-            let engine = configured_engine()?;
-            ledger.record_timing(
-                "engine",
-                engine_started.elapsed().as_nanos().min(u64::MAX as u128) as u64,
-            )?;
-            let module_started = Instant::now();
-            let module = Module::new(&engine, &bundle.module_bytes)
-                .map_err(|e| PluginError::Module(e.to_string()))?;
-            ledger.record_timing(
-                "module",
-                module_started.elapsed().as_nanos().min(u64::MAX as u128) as u64,
-            )?;
-            if module.imports().next().is_some() {
-                return Err(PluginError::Module("plugin imports are forbidden".into()));
-            }
-            check_wasm_exports(&module)?;
+            let module = runtime.module(bundle)?;
+            let engine = &runtime.inner.engine;
             let instance_started = Instant::now();
             let mut store = Store::new(
-                &engine,
+                engine,
                 State {
                     limits: StoreLimitsBuilder::new()
                         .memory_size(MAX_PLUGIN_MEMORY_BYTES)
@@ -958,7 +1174,7 @@ mod runtime {
                         .build(),
                     fuel: FuelState {
                         policy,
-                        ledger: ledger.clone(),
+                        ledger: runtime.inner.ledger.clone(),
                         note_consumed: 0,
                         plugin_id: bundle.manifest.plugin_id.clone(),
                         plugin_version: bundle.manifest.plugin_version.clone(),
@@ -968,7 +1184,7 @@ mod runtime {
                 },
             );
             store.limiter(|s| &mut s.limits);
-            let linker = Linker::new(&engine);
+            let linker = Linker::new(engine);
             let instance = call_guest(&mut store, "instantiate", None, |store| {
                 linker.instantiate(store, &module)
             })?;
@@ -1013,18 +1229,19 @@ mod runtime {
             let handle_result = call_guest(&mut store, "create", None, |store| {
                 create.call(store, (ptr as i32, req.len() as i32))
             });
-            let free_request = free(&mut store, &dealloc, ptr, req.len(), 8);
-            let free_parameters = free_parameter_table(&mut store, &dealloc, parameter_allocation);
+            // A trapped Guest call invalidates this Store. Calling dealloc after
+            // that trap can execute corrupted Guest state and mask the original
+            // Create failure with a second, misleading Dealloc trap.
             let handle = handle_result? as u32;
-            free_request?;
-            free_parameters?;
+            free(&mut store, &dealloc, ptr, req.len(), 8)?;
+            free_parameter_table(&mut store, &dealloc, parameter_allocation)?;
             if handle == 0 {
                 return Err(PluginError::Runtime(
                     "functone_create returned invalid handle".into(),
                 ));
             }
-            ledger.record_instance()?;
-            ledger.record_timing(
+            runtime.inner.ledger.record_instance()?;
+            runtime.inner.ledger.record_timing(
                 "instance",
                 instance_started.elapsed().as_nanos().min(u64::MAX as u128) as u64,
             )?;
@@ -1040,7 +1257,7 @@ mod runtime {
                 context,
                 parameters,
                 fuel_policy: policy,
-                fuel_ledger: ledger,
+                fuel_ledger: runtime.inner.ledger.clone(),
                 poisoned: false,
             })
         }
@@ -1114,9 +1331,7 @@ mod runtime {
             ) {
                 Ok(value) => value,
                 Err(error) => {
-                    if matches!(&error, PluginError::Runtime(_)) {
-                        self.poisoned = true;
-                    }
+                    self.poisoned = true;
                     return Err(error);
                 }
             };
@@ -1129,29 +1344,14 @@ mod runtime {
             ) {
                 Ok(ptr) => ptr,
                 Err(error) => {
-                    let _ =
-                        free_parameter_table(&mut self.store, &self.dealloc, parameter_allocation);
-                    if matches!(&error, PluginError::Runtime(_)) {
-                        self.poisoned = true;
-                    }
+                    self.poisoned = true;
                     return Err(error);
                 }
             };
             let ptr = match call_alloc(&mut self.store, &self.memory, &self.alloc, len, 4) {
                 Ok(p) => p,
                 Err(e) => {
-                    let _ = free(
-                        &mut self.store,
-                        &self.dealloc,
-                        req_ptr,
-                        PROCESS_REQUEST_V1_BYTES,
-                        8,
-                    );
-                    let _ =
-                        free_parameter_table(&mut self.store, &self.dealloc, parameter_allocation);
-                    if matches!(&e, PluginError::Runtime(_)) {
-                        self.poisoned = true;
-                    }
+                    self.poisoned = true;
                     return Err(e);
                 }
             };
@@ -1197,23 +1397,31 @@ mod runtime {
                     .map(|b| i32::from_le_bytes([b[0], b[1], b[2], b[3]]))
                     .collect())
             })();
-            let free_out = free(&mut self.store, &self.dealloc, ptr, len, 4);
-            let free_req = free(
+            // The Store and its Guest heap are discarded with this Instance.
+            // Do not enter Guest dealloc after Process has trapped or returned
+            // an invalid result; preserve the first failure as the diagnostic.
+            if self.poisoned {
+                return result;
+            }
+            if let Err(error) = free(&mut self.store, &self.dealloc, ptr, len, 4) {
+                self.poisoned = true;
+                return Err(error);
+            }
+            if let Err(error) = free(
                 &mut self.store,
                 &self.dealloc,
                 req_ptr,
                 PROCESS_REQUEST_V1_BYTES,
                 8,
-            );
-            let free_parameters =
-                free_parameter_table(&mut self.store, &self.dealloc, parameter_allocation);
-            if free_out.is_err() || free_req.is_err() || free_parameters.is_err() {
+            ) {
                 self.poisoned = true;
-                return Err(free_out
-                    .err()
-                    .or_else(|| free_req.err())
-                    .or_else(|| free_parameters.err())
-                    .unwrap());
+                return Err(error);
+            }
+            if let Err(error) =
+                free_parameter_table(&mut self.store, &self.dealloc, parameter_allocation)
+            {
+                self.poisoned = true;
+                return Err(error);
             }
             result
         }
@@ -1472,25 +1680,16 @@ mod runtime {
     }
 
     pub use PluginInstance as PublicPluginInstance;
+    pub use PluginRuntime as PublicPluginRuntime;
 }
 
 #[cfg(feature = "wasmtime")]
-pub use runtime::PublicPluginInstance as PluginInstance;
+pub use runtime::{PublicPluginInstance as PluginInstance, PublicPluginRuntime as PluginRuntime};
 
 pub fn validate_module_structure(_bundle: &ValidatedBundle) -> Result<(), PluginError> {
     #[cfg(feature = "wasmtime")]
     {
-        use wasmtime::{Config, Engine, Module};
-        let mut config = Config::new();
-        config.consume_fuel(true);
-        let engine = Engine::new(&config).map_err(|e| PluginError::Runtime(e.to_string()))?;
-        let module = Module::new(&engine, &_bundle.module_bytes)
-            .map_err(|e| PluginError::Module(e.to_string()))?;
-        if module.imports().next().is_some() {
-            return Err(PluginError::Module("plugin imports are forbidden".into()));
-        }
-        check_wasm_exports(&module)?;
-        Ok(())
+        PluginRuntime::new(PluginFuelLedger::default())?.validate_module_structure(_bundle)
     }
     #[cfg(not(feature = "wasmtime"))]
     {
@@ -1544,6 +1743,85 @@ mod tests {
         many.destroy().unwrap();
         assert_eq!(expected, actual);
         assert!(expected.iter().any(|sample| *sample != 0));
+    }
+
+    #[test]
+    fn render_runtime_reuses_module_but_keeps_parameter_and_voice_state_isolated() {
+        let _guard = TEST_INSTANCE_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let bundle = parameter_fixture();
+        let ledger = PluginFuelLedger::default();
+        let runtime = PluginRuntime::new(ledger.clone()).unwrap();
+        let mut first_parameters = PluginParameterSet::new();
+        first_parameters.insert("partial_count".into(), PluginParameterValue::I64(2));
+        first_parameters.insert("brightness".into(), PluginParameterValue::F64(0.7));
+        let first_parameters = resolve_parameters(&bundle.manifest, &first_parameters).unwrap();
+        let first = {
+            let mut instance = runtime
+                .instantiate(
+                    &bundle,
+                    context(),
+                    PluginFuelPolicy::default(),
+                    &first_parameters,
+                )
+                .unwrap();
+            let audio = instance.process_source_block(0, 4096).unwrap();
+            instance.destroy().unwrap();
+            audio
+        };
+        let mut changed_parameters = PluginParameterSet::new();
+        changed_parameters.insert("partial_count".into(), PluginParameterValue::I64(1));
+        let changed_parameters = resolve_parameters(&bundle.manifest, &changed_parameters).unwrap();
+        let changed = {
+            let mut instance = runtime
+                .instantiate(
+                    &bundle,
+                    context(),
+                    PluginFuelPolicy::default(),
+                    &changed_parameters,
+                )
+                .unwrap();
+            let audio = instance.process_source_block(0, 4096).unwrap();
+            instance.destroy().unwrap();
+            audio
+        };
+        let repeated = {
+            let mut instance = runtime
+                .instantiate(
+                    &bundle,
+                    context(),
+                    PluginFuelPolicy::default(),
+                    &first_parameters,
+                )
+                .unwrap();
+            let audio = instance.process_source_block(0, 4096).unwrap();
+            instance.destroy().unwrap();
+            audio
+        };
+        let uncached = {
+            let mut instance = PluginInstance::new_with_parameters(
+                &bundle,
+                context(),
+                DEFAULT_FUEL_PER_CALL,
+                &first_parameters,
+            )
+            .unwrap();
+            let audio = instance.process_source_block(0, 4096).unwrap();
+            instance.destroy().unwrap();
+            audio
+        };
+        assert_ne!(first, changed);
+        assert_eq!(first, repeated);
+        assert_eq!(first, uncached);
+        let usage = ledger.snapshot();
+        assert_eq!(usage.engine_creation_count, 1);
+        assert_eq!(usage.module_compile_count, 1);
+        assert_eq!(usage.module_cache_misses, 1);
+        assert_eq!(usage.module_cache_hits, 2);
+        assert_eq!(usage.module_cache_entries, 1);
+        assert_eq!(usage.module_cache_bytes, bundle.module_bytes.len() as u64);
+        assert_eq!(usage.instance_count, 3);
     }
 
     #[test]
@@ -1754,7 +2032,19 @@ mod tests {
           (func (export "functone_destroy") (param i32 i32) (result i32) i32.const 0))"#).unwrap();
         let root = temporary_bundle(&wasm, "fuel");
         let bundle = validate_bundle(&root).unwrap();
-        let mut bad = PluginInstance::new(&bundle, context(), 1000).unwrap();
+        let ledger = PluginFuelLedger::default();
+        let runtime = PluginRuntime::new(ledger).unwrap();
+        let mut bad = runtime
+            .instantiate(
+                &bundle,
+                context(),
+                PluginFuelPolicy {
+                    per_call: 1000,
+                    ..PluginFuelPolicy::default()
+                },
+                &[],
+            )
+            .unwrap();
         let error = bad.process_source_block(0, 16).unwrap_err();
         assert_eq!(
             error.fuel_diagnostic().map(|value| value.stage.as_str()),
@@ -1769,7 +2059,9 @@ mod tests {
         );
         drop(bad);
         let good = fixture();
-        let mut independent = PluginInstance::new(&good, context(), DEFAULT_FUEL_PER_CALL).unwrap();
+        let mut independent = runtime
+            .instantiate(&good, context(), PluginFuelPolicy::default(), &[])
+            .unwrap();
         assert!(
             independent
                 .process_source_block(0, 16)
@@ -1778,6 +2070,74 @@ mod tests {
                 .any(|v| *v != 0)
         );
         independent.destroy().unwrap();
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn render_module_cache_has_finite_entry_and_wasm_byte_limits() {
+        let _guard = TEST_INSTANCE_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let wasm = wat::parse_str(
+            r#"(module
+              (memory (export "memory") 1)
+              (func (export "functone_abi_version") (result i32) i32.const 1)
+              (func (export "functone_alloc") (param i32 i32) (result i32) i32.const 1024)
+              (func (export "functone_dealloc") (param i32 i32 i32) (result i32) i32.const 0)
+              (func (export "functone_create") (param i32 i32) (result i32) i32.const 1)
+              (func (export "functone_process") (param i32 i32) (result i32) i32.const 0)
+              (func (export "functone_destroy") (param i32 i32) (result i32) i32.const 0))"#,
+        )
+        .unwrap();
+        let ledger = PluginFuelLedger::default();
+        let runtime = PluginRuntime::new(ledger.clone()).unwrap();
+        let mut roots = Vec::new();
+        for index in 0..=MAX_COMPILED_MODULE_CACHE_ENTRIES {
+            let root = temporary_bundle(&wasm, &format!("cache-{index}"));
+            let bundle = validate_bundle(&root).unwrap();
+            runtime.validate_module_structure(&bundle).unwrap();
+            roots.push(root);
+        }
+        let usage = ledger.snapshot();
+        assert_eq!(usage.module_compile_count, 5);
+        assert_eq!(usage.module_cache_misses, 5);
+        assert_eq!(usage.module_cache_evictions, 1);
+        assert_eq!(
+            usage.module_cache_entries,
+            MAX_COMPILED_MODULE_CACHE_ENTRIES as u64
+        );
+        assert!(usage.module_cache_bytes <= MAX_COMPILED_MODULE_CACHE_BYTES as u64);
+        for root in roots {
+            let _ = std::fs::remove_dir_all(root);
+        }
+    }
+
+    #[test]
+    fn process_failure_is_not_masked_by_a_later_dealloc_trap() {
+        let _guard = TEST_INSTANCE_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let wasm = wat::parse_str(
+            r#"(module
+              (memory (export "memory") 1)
+              (func (export "functone_abi_version") (result i32) i32.const 1)
+              (func (export "functone_alloc") (param i32 i32) (result i32) i32.const 1024)
+              (func (export "functone_dealloc") (param i32 i32 i32) (result i32)
+                local.get 1 i32.const 64 i32.eq if unreachable end
+                i32.const 0)
+              (func (export "functone_create") (param i32 i32) (result i32) i32.const 1)
+              (func (export "functone_process") (param i32 i32) (result i32) i32.const 17)
+              (func (export "functone_destroy") (param i32 i32) (result i32) i32.const 0))"#,
+        )
+        .unwrap();
+        let root = temporary_bundle(&wasm, "deallocmask");
+        let bundle = validate_bundle(&root).unwrap();
+        let mut instance = PluginInstance::new(&bundle, context(), DEFAULT_FUEL_PER_CALL).unwrap();
+        let error = instance.process_source_block(0, 16).unwrap_err();
+        assert!(
+            error.to_string().contains("plugin process status 17"),
+            "{error}"
+        );
         let _ = std::fs::remove_dir_all(root);
     }
 

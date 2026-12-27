@@ -112,6 +112,12 @@ heavier Plugin explicitly within Host safety ceilings, use
 Fuel is an instruction budget, not a wall-clock timeout. See the
 [Plugin Resource Policy report](docs/PLUGIN_RESOURCE_POLICY_COMPLETION.md)
 for SF2/Cymbalium measurements and the exact option limits.
+Project Plugin renders reuse one Wasmtime Engine and a bounded compiled-Module
+cache for the lifetime of that render. Each Note still gets an isolated Store,
+Memory and DSP Instance. JSON render reports include Engine/Module Cache hit,
+miss, eviction, size and initialization measurements. A trapped Guest is not
+called again for cleanup; the first failing stage is retained in its diagnostic.
+See the [Plugin Runtime Optimization report](docs/PLUGIN_RUNTIME_OPTIMIZATION_COMPLETION.md).
 See the [MP13c completion record](docs/MP13C_COMPLETION.md).
 The [`parameter-sine` example Project](examples/early_cli/parameterized_plugin_source_project.json)
 and [Plugin Authoring Guide](docs/PLUGIN_AUTHORING_GUIDE.md) demonstrate

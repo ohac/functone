@@ -239,6 +239,40 @@ fn sequence_plugin_source_requires_authorization_and_supports_render_ranges_node
 
 #[cfg(feature = "plugin-wasmtime")]
 #[test]
+fn project_render_reports_one_engine_and_compiled_module_for_multiple_notes() {
+    let root = root();
+    let project = root.join("project.json");
+    let output = root.join("render.wav");
+    fs::write(&project, PROJECT).unwrap();
+    let result = run(&[
+        "project".into(),
+        "render".into(),
+        project.display().to_string(),
+        "--plugin-bundle".into(),
+        format!("{PLUGIN_ID}={}", bundle().display()),
+        "--json".into(),
+        "-o".into(),
+        output.display().to_string(),
+    ]);
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let report: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+    let usage = &report["plugin_fuel"];
+    assert_eq!(usage["engine_creation_count"], 1);
+    assert_eq!(usage["module_compile_count"], 1);
+    assert_eq!(usage["module_cache_misses"], 1);
+    assert_eq!(usage["module_cache_hits"], 4);
+    assert_eq!(usage["module_cache_entries"], 1);
+    assert_eq!(usage["instance_count"], 4);
+    assert!(usage["module_cache_bytes"].as_u64().unwrap() > 0);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[cfg(feature = "plugin-wasmtime")]
+#[test]
 fn parameterized_plugin_parameters_discovery_render_node_stem_and_exact_range() {
     use functone_core::decode_wav;
 
