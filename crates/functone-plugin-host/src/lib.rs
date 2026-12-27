@@ -15,6 +15,13 @@ use std::{
 pub const MAX_MANIFEST_BYTES: usize = 64 * 1024;
 pub const MAX_MODULE_BYTES: usize = 32 * 1024 * 1024;
 pub const DEFAULT_FUEL_PER_CALL: u64 = 10_000_000;
+/// Hard safety ceiling for one Guest export call. Projects can opt into this
+/// range explicitly; a Plugin cannot raise its own policy.
+pub const MAX_FUEL_PER_CALL: u64 = 1_000_000_000;
+pub const DEFAULT_FUEL_PER_NOTE: u64 = 1_000_000_000_000;
+pub const DEFAULT_FUEL_PER_PROJECT: u64 = 10_000_000_000_000;
+pub const MAX_FUEL_PER_NOTE: u64 = 10_000_000_000_000;
+pub const MAX_FUEL_PER_PROJECT: u64 = 100_000_000_000_000;
 // Keep each untrusted Guest call well below the public ABI's 4096-frame cap.
 // The ABI ceiling remains 4096; this is an internal fuel-safety dispatch size.
 #[cfg(feature = "wasmtime")]
@@ -105,11 +112,181 @@ pub enum PluginError {
     Module(String),
     Runtime(String),
     Resource(String),
+    FuelExhausted(Box<PluginFuelDiagnostic>),
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct PluginFuelPolicy {
+    pub per_call: u64,
+    pub per_note: u64,
+    pub per_project: u64,
+}
+
+impl PluginFuelPolicy {
+    pub fn validate(self) -> Result<Self, PluginError> {
+        if self.per_call == 0 || self.per_call > MAX_FUEL_PER_CALL {
+            return Err(PluginError::Resource(format!(
+                "plugin fuel per call must be in 1..={MAX_FUEL_PER_CALL}"
+            )));
+        }
+        if self.per_note == 0 || self.per_note > MAX_FUEL_PER_NOTE {
+            return Err(PluginError::Resource(format!(
+                "plugin fuel per Note must be in 1..={MAX_FUEL_PER_NOTE}"
+            )));
+        }
+        if self.per_project == 0 || self.per_project > MAX_FUEL_PER_PROJECT {
+            return Err(PluginError::Resource(format!(
+                "plugin fuel per Project render must be in 1..={MAX_FUEL_PER_PROJECT}"
+            )));
+        }
+        Ok(self)
+    }
+}
+
+impl Default for PluginFuelPolicy {
+    fn default() -> Self {
+        Self {
+            per_call: DEFAULT_FUEL_PER_CALL,
+            per_note: DEFAULT_FUEL_PER_NOTE,
+            per_project: DEFAULT_FUEL_PER_PROJECT,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct PluginFuelUsage {
+    pub total_consumed: u64,
+    pub guest_call_count: u64,
+    pub process_call_count: u64,
+    pub instance_count: u64,
+    pub create_fuel: u64,
+    pub process_fuel: u64,
+    pub destroy_fuel: u64,
+    pub allocation_fuel: u64,
+    pub other_fuel: u64,
+    pub engine_creation_nanoseconds: u64,
+    pub module_compile_nanoseconds: u64,
+    pub instance_initialization_nanoseconds: u64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct PluginFuelDiagnostic {
+    pub code: &'static str,
+    pub plugin_id: String,
+    pub plugin_version: String,
+    pub stage: String,
+    pub configured_fuel_per_call: u64,
+    pub available_fuel_for_call: u64,
+    pub consumed_fuel: u64,
+    pub note_fuel_consumed: u64,
+    pub note_fuel_limit: u64,
+    pub project_fuel_consumed: u64,
+    pub project_fuel_limit: u64,
+    pub frame_count: Option<u32>,
+    pub voice_start_frame: u64,
+    pub frequency_hz: f64,
+    pub remediation: String,
+}
+
+impl PluginError {
+    pub fn fuel_diagnostic(&self) -> Option<&PluginFuelDiagnostic> {
+        match self {
+            Self::FuelExhausted(diagnostic) => Some(diagnostic.as_ref()),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Default)]
+pub struct PluginFuelLedger {
+    inner: std::sync::Arc<std::sync::Mutex<PluginFuelUsage>>,
+}
+
+impl PluginFuelLedger {
+    pub fn snapshot(&self) -> PluginFuelUsage {
+        self.inner
+            .lock()
+            .map(|usage| usage.clone())
+            .unwrap_or_default()
+    }
+
+    #[cfg(feature = "wasmtime")]
+    fn record_instance(&self) -> Result<(), PluginError> {
+        let mut usage = self
+            .inner
+            .lock()
+            .map_err(|_| PluginError::Runtime("Plugin Fuel ledger was poisoned".into()))?;
+        usage.instance_count = usage
+            .instance_count
+            .checked_add(1)
+            .ok_or_else(|| PluginError::Resource("Plugin instance counter overflow".into()))?;
+        Ok(())
+    }
+
+    #[cfg(feature = "wasmtime")]
+    fn record_timing(&self, stage: &str, nanoseconds: u64) -> Result<(), PluginError> {
+        let mut usage = self
+            .inner
+            .lock()
+            .map_err(|_| PluginError::Runtime("Plugin Fuel ledger was poisoned".into()))?;
+        let counter = match stage {
+            "engine" => &mut usage.engine_creation_nanoseconds,
+            "module" => &mut usage.module_compile_nanoseconds,
+            _ => &mut usage.instance_initialization_nanoseconds,
+        };
+        *counter = counter
+            .checked_add(nanoseconds)
+            .ok_or_else(|| PluginError::Resource("Plugin timing counter overflow".into()))?;
+        Ok(())
+    }
+
+    #[cfg(feature = "wasmtime")]
+    fn record(&self, stage: &str, fuel: u64) -> Result<u64, PluginError> {
+        let mut usage = self
+            .inner
+            .lock()
+            .map_err(|_| PluginError::Runtime("Plugin Fuel ledger was poisoned".into()))?;
+        usage.total_consumed = usage
+            .total_consumed
+            .checked_add(fuel)
+            .ok_or_else(|| PluginError::Resource("Project Fuel counter overflow".into()))?;
+        usage.guest_call_count = usage
+            .guest_call_count
+            .checked_add(1)
+            .ok_or_else(|| PluginError::Resource("Project Guest call counter overflow".into()))?;
+        if stage == "process" {
+            usage.process_call_count =
+                usage.process_call_count.checked_add(1).ok_or_else(|| {
+                    PluginError::Resource("Project Process call counter overflow".into())
+                })?;
+        }
+        let bucket = match stage {
+            "create" => &mut usage.create_fuel,
+            "process" => &mut usage.process_fuel,
+            "destroy" => &mut usage.destroy_fuel,
+            "alloc" | "dealloc" => &mut usage.allocation_fuel,
+            _ => &mut usage.other_fuel,
+        };
+        *bucket = bucket
+            .checked_add(fuel)
+            .ok_or_else(|| PluginError::Resource("Plugin Fuel stage counter overflow".into()))?;
+        Ok(usage.total_consumed)
+    }
 }
 
 impl std::fmt::Display for PluginError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{self:?}")
+        match self {
+            Self::FuelExhausted(diagnostic) => write!(
+                f,
+                "plugin fuel exhausted during {} for {} v{};PLUGIN_FUEL_DIAGNOSTIC={}",
+                diagnostic.stage,
+                diagnostic.plugin_id,
+                diagnostic.plugin_version,
+                serde_json::to_string(diagnostic).unwrap_or_else(|_| "{}".into())
+            ),
+            _ => write!(f, "{self:?}"),
+        }
     }
 }
 impl std::error::Error for PluginError {}
@@ -547,6 +724,7 @@ mod runtime {
         ParameterEntryV1, checked_memory_range,
     };
     use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::Instant;
     use wasmtime::{
         Config, Engine, Linker, Memory, Module, Store, StoreLimits, StoreLimitsBuilder,
     };
@@ -571,8 +749,97 @@ mod runtime {
         }
     }
 
+    struct FuelState {
+        policy: PluginFuelPolicy,
+        ledger: PluginFuelLedger,
+        note_consumed: u64,
+        plugin_id: String,
+        plugin_version: String,
+        voice_start_frame: u64,
+        frequency_hz: f64,
+    }
+
+    impl FuelState {
+        fn available(&self) -> u64 {
+            let project = self.ledger.snapshot().total_consumed;
+            self.policy
+                .per_call
+                .min(self.policy.per_note.saturating_sub(self.note_consumed))
+                .min(self.policy.per_project.saturating_sub(project))
+        }
+
+        fn record(&mut self, stage: &str, fuel: u64) -> Result<u64, PluginError> {
+            self.note_consumed = self
+                .note_consumed
+                .checked_add(fuel)
+                .ok_or_else(|| PluginError::Resource("Note Fuel counter overflow".into()))?;
+            self.ledger.record(stage, fuel)
+        }
+
+        fn diagnostic(
+            &self,
+            stage: &str,
+            available_fuel_for_call: u64,
+            consumed_fuel: u64,
+            frame_count: Option<u32>,
+        ) -> PluginFuelDiagnostic {
+            PluginFuelDiagnostic {
+                code: "plugin_fuel_exhausted",
+                plugin_id: self.plugin_id.clone(),
+                plugin_version: self.plugin_version.clone(),
+                stage: stage.to_owned(),
+                configured_fuel_per_call: self.policy.per_call,
+                available_fuel_for_call,
+                consumed_fuel,
+                note_fuel_consumed: self.note_consumed,
+                note_fuel_limit: self.policy.per_note,
+                project_fuel_consumed: self.ledger.snapshot().total_consumed,
+                project_fuel_limit: self.policy.per_project,
+                frame_count,
+                voice_start_frame: self.voice_start_frame,
+                frequency_hz: self.frequency_hz,
+                remediation: "raise --plugin-fuel-per-call and, if needed, --plugin-fuel-per-note or --plugin-fuel-total within their documented safety ceilings".into(),
+            }
+        }
+    }
+
     struct State {
         limits: StoreLimits,
+        fuel: FuelState,
+    }
+
+    fn call_guest<T>(
+        store: &mut Store<State>,
+        stage: &str,
+        frames: Option<u32>,
+        call: impl FnOnce(&mut Store<State>) -> wasmtime::Result<T>,
+    ) -> Result<T, PluginError> {
+        let available = store.data().fuel.available();
+        if available == 0 {
+            let diagnostic = store.data().fuel.diagnostic(stage, 0, 0, frames);
+            return Err(PluginError::FuelExhausted(Box::new(diagnostic)));
+        }
+        store
+            .set_fuel(available)
+            .map_err(|error| PluginError::Runtime(error.to_string()))?;
+        let result = call(store);
+        let remaining = store.get_fuel().unwrap_or(0);
+        let consumed = available.saturating_sub(remaining);
+        store.data_mut().fuel.record(stage, consumed)?;
+        match result {
+            Ok(value) => Ok(value),
+            Err(error)
+                if error.downcast_ref::<wasmtime::Trap>() == Some(&wasmtime::Trap::OutOfFuel)
+                    || error.to_string().to_ascii_lowercase().contains("fuel") =>
+            {
+                let diagnostic = store
+                    .data()
+                    .fuel
+                    .diagnostic(stage, available, consumed, frames);
+                Err(PluginError::FuelExhausted(Box::new(diagnostic)))
+            }
+            Err(error) => Err(PluginError::Runtime(error.to_string())),
+        }
     }
     pub struct PluginInstance {
         _permit: InstancePermit,
@@ -585,7 +852,8 @@ mod runtime {
         handle: u32,
         context: VoiceContextV1,
         parameters: Vec<(String, PluginParameterValue)>,
-        fuel_per_call: u64,
+        fuel_policy: PluginFuelPolicy,
+        fuel_ledger: PluginFuelLedger,
         poisoned: bool,
     }
 
@@ -610,6 +878,25 @@ mod runtime {
             fuel_per_call: u64,
             parameters: &[(String, PluginParameterValue)],
         ) -> Result<Self, PluginError> {
+            Self::new_with_policy_and_parameters(
+                bundle,
+                context,
+                PluginFuelPolicy {
+                    per_call: fuel_per_call,
+                    ..PluginFuelPolicy::default()
+                },
+                PluginFuelLedger::default(),
+                parameters,
+            )
+        }
+
+        pub fn new_with_policy_and_parameters(
+            bundle: &ValidatedBundle,
+            context: VoiceContextV1,
+            policy: PluginFuelPolicy,
+            ledger: PluginFuelLedger,
+            parameters: &[(String, PluginParameterValue)],
+        ) -> Result<Self, PluginError> {
             let permit = InstancePermit::acquire()?;
             if bundle.manifest.kind != PluginKind::Source {
                 return Err(PluginError::Manifest(
@@ -622,9 +909,7 @@ mod runtime {
                         .into(),
                 ));
             }
-            if fuel_per_call == 0 {
-                return Err(PluginError::Resource("fuel must be positive".into()));
-            }
+            let policy = policy.validate()?;
             let mut supplied = PluginParameterSet::new();
             for (id, value) in parameters {
                 if supplied.insert(id.clone(), value.clone()).is_some() {
@@ -643,13 +928,24 @@ mod runtime {
             {
                 return Err(PluginError::Resource("invalid source voice context".into()));
             }
+            let engine_started = Instant::now();
             let engine = configured_engine()?;
+            ledger.record_timing(
+                "engine",
+                engine_started.elapsed().as_nanos().min(u64::MAX as u128) as u64,
+            )?;
+            let module_started = Instant::now();
             let module = Module::new(&engine, &bundle.module_bytes)
                 .map_err(|e| PluginError::Module(e.to_string()))?;
+            ledger.record_timing(
+                "module",
+                module_started.elapsed().as_nanos().min(u64::MAX as u128) as u64,
+            )?;
             if module.imports().next().is_some() {
                 return Err(PluginError::Module("plugin imports are forbidden".into()));
             }
             check_wasm_exports(&module)?;
+            let instance_started = Instant::now();
             let mut store = Store::new(
                 &engine,
                 State {
@@ -660,28 +956,29 @@ mod runtime {
                         .tables(1)
                         .table_elements(10_000)
                         .build(),
+                    fuel: FuelState {
+                        policy,
+                        ledger: ledger.clone(),
+                        note_consumed: 0,
+                        plugin_id: bundle.manifest.plugin_id.clone(),
+                        plugin_version: bundle.manifest.plugin_version.clone(),
+                        voice_start_frame: context.voice_start_frame,
+                        frequency_hz: context.frequency_hz,
+                    },
                 },
             );
             store.limiter(|s| &mut s.limits);
-            store
-                .set_fuel(fuel_per_call)
-                .map_err(|e| PluginError::Runtime(e.to_string()))?;
             let linker = Linker::new(&engine);
-            let instance = linker
-                .instantiate(&mut store, &module)
-                .map_err(|e| PluginError::Runtime(e.to_string()))?;
+            let instance = call_guest(&mut store, "instantiate", None, |store| {
+                linker.instantiate(store, &module)
+            })?;
             let memory = instance
                 .get_memory(&mut store, "memory")
                 .ok_or_else(|| PluginError::Module("memory export has wrong type".into()))?;
             let abi = instance
                 .get_typed_func::<(), i32>(&mut store, "functone_abi_version")
                 .map_err(|e| PluginError::Module(e.to_string()))?;
-            store
-                .set_fuel(fuel_per_call)
-                .map_err(|e| PluginError::Runtime(e.to_string()))?;
-            if abi
-                .call(&mut store, ())
-                .map_err(|e| PluginError::Runtime(e.to_string()))? as u32
+            if call_guest(&mut store, "abi_version", None, |store| abi.call(store, ()))? as u32
                 != ABI_VERSION_V1
             {
                 return Err(PluginError::Module("guest ABI version mismatch".into()));
@@ -702,26 +999,22 @@ mod runtime {
                 .get_typed_func::<(i32, i32), i32>(&mut store, "functone_destroy")
                 .map_err(|e| PluginError::Module(e.to_string()))?;
             let parameter_allocation =
-                allocate_parameter_table(&mut store, &memory, &alloc, &parameters, fuel_per_call)?;
+                allocate_parameter_table(&mut store, &memory, &alloc, &parameters)?;
             let req = CreateRequestV1 {
                 context,
                 parameter_ptr: parameter_allocation.as_ref().map_or(0, |value| value.ptr),
                 parameter_count: parameter_allocation.as_ref().map_or(0, |value| value.count),
             }
             .encode();
-            let ptr = call_alloc(&mut store, &memory, &alloc, req.len(), 8, fuel_per_call)?;
+            let ptr = call_alloc(&mut store, &memory, &alloc, req.len(), 8)?;
             memory
                 .write(&mut store, ptr, &req)
                 .map_err(|e| PluginError::Runtime(e.to_string()))?;
-            store
-                .set_fuel(fuel_per_call)
-                .map_err(|e| PluginError::Runtime(e.to_string()))?;
-            let handle_result = create
-                .call(&mut store, (ptr as i32, req.len() as i32))
-                .map_err(|e| PluginError::Runtime(e.to_string()));
-            let free_request = free(&mut store, &dealloc, ptr, req.len(), 8, fuel_per_call);
-            let free_parameters =
-                free_parameter_table(&mut store, &dealloc, parameter_allocation, fuel_per_call);
+            let handle_result = call_guest(&mut store, "create", None, |store| {
+                create.call(store, (ptr as i32, req.len() as i32))
+            });
+            let free_request = free(&mut store, &dealloc, ptr, req.len(), 8);
+            let free_parameters = free_parameter_table(&mut store, &dealloc, parameter_allocation);
             let handle = handle_result? as u32;
             free_request?;
             free_parameters?;
@@ -730,6 +1023,11 @@ mod runtime {
                     "functone_create returned invalid handle".into(),
                 ));
             }
+            ledger.record_instance()?;
+            ledger.record_timing(
+                "instance",
+                instance_started.elapsed().as_nanos().min(u64::MAX as u128) as u64,
+            )?;
             Ok(Self {
                 _permit: permit,
                 store,
@@ -741,7 +1039,8 @@ mod runtime {
                 handle,
                 context,
                 parameters,
-                fuel_per_call,
+                fuel_policy: policy,
+                fuel_ledger: ledger,
                 poisoned: false,
             })
         }
@@ -780,6 +1079,14 @@ mod runtime {
             Ok(output)
         }
 
+        pub fn fuel_usage(&self) -> PluginFuelUsage {
+            self.fuel_ledger.snapshot()
+        }
+
+        pub fn fuel_policy(&self) -> PluginFuelPolicy {
+            self.fuel_policy
+        }
+
         fn process_source_chunk(
             &mut self,
             start_frame: u64,
@@ -804,7 +1111,6 @@ mod runtime {
                 &self.memory,
                 &self.alloc,
                 &self.parameters,
-                self.fuel_per_call,
             ) {
                 Ok(value) => value,
                 Err(error) => {
@@ -820,30 +1126,18 @@ mod runtime {
                 &self.alloc,
                 PROCESS_REQUEST_V1_BYTES,
                 8,
-                self.fuel_per_call,
             ) {
                 Ok(ptr) => ptr,
                 Err(error) => {
-                    let _ = free_parameter_table(
-                        &mut self.store,
-                        &self.dealloc,
-                        parameter_allocation,
-                        self.fuel_per_call,
-                    );
+                    let _ =
+                        free_parameter_table(&mut self.store, &self.dealloc, parameter_allocation);
                     if matches!(&error, PluginError::Runtime(_)) {
                         self.poisoned = true;
                     }
                     return Err(error);
                 }
             };
-            let ptr = match call_alloc(
-                &mut self.store,
-                &self.memory,
-                &self.alloc,
-                len,
-                4,
-                self.fuel_per_call,
-            ) {
+            let ptr = match call_alloc(&mut self.store, &self.memory, &self.alloc, len, 4) {
                 Ok(p) => p,
                 Err(e) => {
                     let _ = free(
@@ -852,14 +1146,9 @@ mod runtime {
                         req_ptr,
                         PROCESS_REQUEST_V1_BYTES,
                         8,
-                        self.fuel_per_call,
                     );
-                    let _ = free_parameter_table(
-                        &mut self.store,
-                        &self.dealloc,
-                        parameter_allocation,
-                        self.fuel_per_call,
-                    );
+                    let _ =
+                        free_parameter_table(&mut self.store, &self.dealloc, parameter_allocation);
                     if matches!(&e, PluginError::Runtime(_)) {
                         self.poisoned = true;
                     }
@@ -886,16 +1175,12 @@ mod runtime {
                         self.poisoned = true;
                         PluginError::Runtime(e.to_string())
                     })?;
-                self.store
-                    .set_fuel(self.fuel_per_call)
-                    .map_err(|e| PluginError::Runtime(e.to_string()))?;
-                let status = self
-                    .process
-                    .call(&mut self.store, (req_ptr as i32, req.len() as i32))
-                    .map_err(|e| {
-                        self.poisoned = true;
-                        PluginError::Runtime(e.to_string())
-                    })?;
+                let status = call_guest(&mut self.store, "process", Some(frames), |store| {
+                    self.process.call(store, (req_ptr as i32, req.len() as i32))
+                })
+                .inspect_err(|_| {
+                    self.poisoned = true;
+                })?;
                 if status != 0 {
                     self.poisoned = true;
                     return Err(PluginError::Runtime(format!(
@@ -912,28 +1197,16 @@ mod runtime {
                     .map(|b| i32::from_le_bytes([b[0], b[1], b[2], b[3]]))
                     .collect())
             })();
-            let free_out = free(
-                &mut self.store,
-                &self.dealloc,
-                ptr,
-                len,
-                4,
-                self.fuel_per_call,
-            );
+            let free_out = free(&mut self.store, &self.dealloc, ptr, len, 4);
             let free_req = free(
                 &mut self.store,
                 &self.dealloc,
                 req_ptr,
                 PROCESS_REQUEST_V1_BYTES,
                 8,
-                self.fuel_per_call,
             );
-            let free_parameters = free_parameter_table(
-                &mut self.store,
-                &self.dealloc,
-                parameter_allocation,
-                self.fuel_per_call,
-            );
+            let free_parameters =
+                free_parameter_table(&mut self.store, &self.dealloc, parameter_allocation);
             if free_out.is_err() || free_req.is_err() || free_parameters.is_err() {
                 self.poisoned = true;
                 return Err(free_out
@@ -961,26 +1234,14 @@ mod runtime {
                 &self.alloc,
                 DESTROY_REQUEST_V1_BYTES,
                 8,
-                self.fuel_per_call,
             )?;
             self.memory
                 .write(&mut self.store, ptr, &req)
                 .map_err(|e| PluginError::Runtime(e.to_string()))?;
-            self.store
-                .set_fuel(self.fuel_per_call)
-                .map_err(|e| PluginError::Runtime(e.to_string()))?;
-            let status = self
-                .destroy
-                .call(&mut self.store, (ptr as i32, req.len() as i32))
-                .map_err(|e| PluginError::Runtime(e.to_string()))?;
-            free(
-                &mut self.store,
-                &self.dealloc,
-                ptr,
-                req.len(),
-                8,
-                self.fuel_per_call,
-            )?;
+            let status = call_guest(&mut self.store, "destroy", None, |store| {
+                self.destroy.call(store, (ptr as i32, req.len() as i32))
+            })?;
+            free(&mut self.store, &self.dealloc, ptr, req.len(), 8)?;
             if status == 0 {
                 Ok(())
             } else {
@@ -997,16 +1258,12 @@ mod runtime {
         alloc: &wasmtime::TypedFunc<(i32, i32), i32>,
         size: usize,
         align: usize,
-        fuel: u64,
     ) -> Result<usize, PluginError> {
         let size = i32::try_from(size)
             .map_err(|_| PluginError::Resource("allocation too large".into()))?;
-        store
-            .set_fuel(fuel)
-            .map_err(|e| PluginError::Runtime(e.to_string()))?;
-        let ptr = alloc
-            .call(&mut *store, (size, align as i32))
-            .map_err(|e| PluginError::Runtime(e.to_string()))?;
+        let ptr = call_guest(store, "alloc", None, |store| {
+            alloc.call(store, (size, align as i32))
+        })?;
         let ptr = u32::try_from(ptr)
             .map_err(|_| PluginError::Runtime("guest allocation failed".into()))?;
         if ptr == 0 {
@@ -1041,7 +1298,6 @@ mod runtime {
         memory: &Memory,
         alloc: &wasmtime::TypedFunc<(i32, i32), i32>,
         parameters: &[(String, PluginParameterValue)],
-        fuel: u64,
     ) -> Result<Option<ParameterAllocation>, PluginError> {
         if parameters.is_empty() {
             return Ok(None);
@@ -1119,7 +1375,7 @@ mod runtime {
             .map(|length| length & !7)
             .ok_or_else(|| PluginError::Resource("Parameter Table padding overflow".into()))?;
         bytes.resize(padded_len, 0);
-        let ptr = call_alloc(store, memory, alloc, bytes.len(), 8, fuel)?;
+        let ptr = call_alloc(store, memory, alloc, bytes.len(), 8)?;
         for (index, (id_offset, id_len, tag, value_offset, value_len)) in
             entries.into_iter().enumerate()
         {
@@ -1190,17 +1446,9 @@ mod runtime {
         store: &mut Store<State>,
         dealloc: &wasmtime::TypedFunc<(i32, i32, i32), i32>,
         allocation: Option<ParameterAllocation>,
-        fuel: u64,
     ) -> Result<(), PluginError> {
         if let Some(allocation) = allocation {
-            free(
-                store,
-                dealloc,
-                allocation.ptr as usize,
-                allocation.len,
-                8,
-                fuel,
-            )?;
+            free(store, dealloc, allocation.ptr as usize, allocation.len, 8)?;
         }
         Ok(())
     }
@@ -1210,14 +1458,10 @@ mod runtime {
         ptr: usize,
         size: usize,
         align: usize,
-        fuel: u64,
     ) -> Result<(), PluginError> {
-        store
-            .set_fuel(fuel)
-            .map_err(|e| PluginError::Runtime(e.to_string()))?;
-        let status = dealloc
-            .call(store, (ptr as i32, size as i32, align as i32))
-            .map_err(|e| PluginError::Runtime(e.to_string()))?;
+        let status = call_guest(store, "dealloc", None, |store| {
+            dealloc.call(store, (ptr as i32, size as i32, align as i32))
+        })?;
         if status == 0 {
             Ok(())
         } else {
@@ -1285,7 +1529,9 @@ mod tests {
 
     #[test]
     fn real_wasm_source_is_deterministic_across_block_partitions() {
-        let _guard = TEST_INSTANCE_LOCK.lock().unwrap();
+        let _guard = TEST_INSTANCE_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let bundle = fixture();
         let mut one = PluginInstance::new(&bundle, context(), DEFAULT_FUEL_PER_CALL).unwrap();
         assert!(PluginInstance::new(&bundle, context(), DEFAULT_FUEL_PER_CALL).is_err());
@@ -1302,7 +1548,9 @@ mod tests {
 
     #[test]
     fn parameterized_wasm_source_receives_static_values_and_is_block_invariant() {
-        let _guard = TEST_INSTANCE_LOCK.lock().unwrap();
+        let _guard = TEST_INSTANCE_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let bundle = parameter_fixture();
         validate_module_structure(&bundle).unwrap();
         let mut supplied = PluginParameterSet::new();
@@ -1451,7 +1699,9 @@ mod tests {
 
     #[test]
     fn abi_version_and_bad_guest_allocation_are_rejected() {
-        let _guard = TEST_INSTANCE_LOCK.lock().unwrap();
+        let _guard = TEST_INSTANCE_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let version = wat::parse_str(
             r#"(module (memory (export "memory") 1)
           (func (export "functone_abi_version") (result i32) i32.const 2)
@@ -1491,7 +1741,9 @@ mod tests {
 
     #[test]
     fn fuel_trap_poisons_only_the_plugin_instance() {
-        let _guard = TEST_INSTANCE_LOCK.lock().unwrap();
+        let _guard = TEST_INSTANCE_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let wasm = wat::parse_str(r#"(module
           (memory (export "memory") 1)
           (func (export "functone_abi_version") (result i32) i32.const 1)
@@ -1503,7 +1755,12 @@ mod tests {
         let root = temporary_bundle(&wasm, "fuel");
         let bundle = validate_bundle(&root).unwrap();
         let mut bad = PluginInstance::new(&bundle, context(), 1000).unwrap();
-        assert!(bad.process_source_block(0, 16).is_err());
+        let error = bad.process_source_block(0, 16).unwrap_err();
+        assert_eq!(
+            error.fuel_diagnostic().map(|value| value.stage.as_str()),
+            Some("process"),
+            "{error:?}"
+        );
         assert!(
             bad.process_source_block(16, 16)
                 .unwrap_err()
@@ -1525,8 +1782,93 @@ mod tests {
     }
 
     #[test]
+    fn fuel_policy_is_bounded_and_reports_actual_export_usage() {
+        let _guard = TEST_INSTANCE_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        assert_eq!(PluginFuelPolicy::default().per_call, DEFAULT_FUEL_PER_CALL);
+        assert!(
+            PluginFuelPolicy {
+                per_call: 0,
+                ..PluginFuelPolicy::default()
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            PluginFuelPolicy {
+                per_call: MAX_FUEL_PER_CALL + 1,
+                ..PluginFuelPolicy::default()
+            }
+            .validate()
+            .is_err()
+        );
+        let bundle = fixture();
+        let ledger = PluginFuelLedger::default();
+        let mut instance = PluginInstance::new_with_policy_and_parameters(
+            &bundle,
+            context(),
+            PluginFuelPolicy::default(),
+            ledger.clone(),
+            &[],
+        )
+        .unwrap();
+        instance.process_source_block(0, 128).unwrap();
+        instance.destroy().unwrap();
+        let usage = ledger.snapshot();
+        assert_eq!(usage.instance_count, 1);
+        assert_eq!(usage.process_call_count, 1);
+        assert!(usage.create_fuel > 0);
+        assert!(usage.process_fuel > 0);
+        assert!(usage.destroy_fuel > 0);
+        assert!(usage.allocation_fuel > 0);
+        assert_eq!(
+            usage.total_consumed,
+            usage.create_fuel
+                + usage.process_fuel
+                + usage.destroy_fuel
+                + usage.allocation_fuel
+                + usage.other_fuel
+        );
+        assert!(usage.module_compile_nanoseconds > 0);
+        assert!(usage.instance_initialization_nanoseconds > 0);
+    }
+
+    #[test]
+    fn project_fuel_budget_is_cumulative_across_plugin_instances() {
+        let _guard = TEST_INSTANCE_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let bundle = fixture();
+        let ledger = PluginFuelLedger::default();
+        let policy = PluginFuelPolicy {
+            per_project: 1,
+            ..PluginFuelPolicy::default()
+        };
+        let error = match PluginInstance::new_with_policy_and_parameters(
+            &bundle,
+            context(),
+            policy,
+            ledger.clone(),
+            &[],
+        ) {
+            Ok(_) => panic!("one Fuel cannot cover the first Guest allocation"),
+            Err(error) => error,
+        };
+        let diagnostic = error
+            .fuel_diagnostic()
+            .expect("Fuel exhaustion is classified");
+        assert_eq!(diagnostic.project_fuel_limit, 1);
+        assert_eq!(diagnostic.stage, "abi_version");
+        assert!(diagnostic.consumed_fuel <= 1);
+        assert!(ledger.snapshot().total_consumed <= 1);
+    }
+
+    #[test]
     fn memory_limit_rejects_oversized_guest_memory() {
-        let _guard = TEST_INSTANCE_LOCK.lock().unwrap();
+        let _guard = TEST_INSTANCE_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let wasm = wat::parse_str(
             r#"(module (memory (export "memory") 1025)
           (func (export "functone_abi_version") (result i32) i32.const 1)

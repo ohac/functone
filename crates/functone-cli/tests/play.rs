@@ -271,6 +271,7 @@ fn play_forwards_explicit_plugin_authorization_and_rejects_missing_bundle() {
         .arg(&player)
         .arg("--play-cache-dir")
         .arg(&cache)
+        .env("FUNCTONE_PLUGIN_DIR", root.join("empty-plugin-store"))
         .env("MOCK_LOG", &log)
         .output()
         .unwrap();
@@ -286,6 +287,7 @@ fn play_forwards_explicit_plugin_authorization_and_rejects_missing_bundle() {
         .arg(&player)
         .arg("--play-cache-dir")
         .arg(&cache)
+        .env("FUNCTONE_PLUGIN_DIR", root.join("empty-plugin-store"))
         .env("MOCK_LOG", &log)
         .output()
         .unwrap();

@@ -37,6 +37,10 @@ fn parameter_bundle() -> PathBuf {
 fn run(args: &[String]) -> std::process::Output {
     Command::new(env!("CARGO_BIN_EXE_functone"))
         .args(args)
+        .env(
+            "FUNCTONE_PLUGIN_DIR",
+            std::env::temp_dir().join(format!("functone-mp13b-empty-store-{}", std::process::id())),
+        )
         .output()
         .unwrap()
 }
@@ -183,6 +187,8 @@ fn sequence_plugin_source_requires_authorization_and_supports_render_ranges_node
         stem_dir.display().to_string(),
         "--plugin-bundle".into(),
         bundle_arg,
+        "--plugin-fuel-per-call".into(),
+        "100000000".into(),
     ]);
     assert!(
         stems.status.success(),
@@ -430,6 +436,14 @@ fn parameterized_plugin_parameters_discovery_render_node_stem_and_exact_range() 
         String::from_utf8_lossy(&stems.stderr)
     );
     assert_eq!(first_bytes, fs::read(stem_dir.join("voice.wav")).unwrap());
+    let stem_manifest: serde_json::Value =
+        serde_json::from_slice(&fs::read(stem_dir.join("manifest.json")).unwrap()).unwrap();
+    assert!(
+        stem_manifest["plugin_fuel"]["total_consumed"]
+            .as_u64()
+            .unwrap()
+            > 0
+    );
 
     let invalid = root.join("invalid.json");
     fs::write(
@@ -449,6 +463,57 @@ fn parameterized_plugin_parameters_discovery_render_node_stem_and_exact_range() 
         String::from_utf8_lossy(&invalid_output.stderr).contains("Parameter validation failed")
     );
     fs::remove_dir_all(root).unwrap();
+}
+
+#[cfg(feature = "plugin-wasmtime")]
+#[test]
+fn project_fuel_override_is_reported_and_failure_preserves_existing_output() {
+    let root = root();
+    let project = root.join("project.json");
+    let output = root.join("existing.wav");
+    fs::write(&project, PROJECT).unwrap();
+    fs::write(&output, b"keep existing bytes").unwrap();
+    let bundle_arg = format!("{PLUGIN_ID}={}", bundle().display());
+
+    let failed = run(&[
+        "project".into(),
+        "render".into(),
+        project.display().to_string(),
+        "--plugin-bundle".into(),
+        bundle_arg.clone(),
+        "--plugin-fuel-total".into(),
+        "1".into(),
+        "--json".into(),
+        "-o".into(),
+        output.display().to_string(),
+    ]);
+    assert!(!failed.status.success());
+    let failure: serde_json::Value = serde_json::from_slice(&failed.stdout).unwrap();
+    assert_eq!(failure["diagnostics"][0]["code"], "plugin_fuel_exhausted");
+    assert_eq!(failure["diagnostics"][0]["details"]["stage"], "abi_version");
+    assert_eq!(fs::read(&output).unwrap(), b"keep existing bytes");
+
+    let rendered = run(&[
+        "project".into(),
+        "render".into(),
+        project.display().to_string(),
+        "--plugin-bundle".into(),
+        bundle_arg,
+        "--plugin-fuel-per-call".into(),
+        "100000000".into(),
+        "--json".into(),
+        "-o".into(),
+        output.display().to_string(),
+    ]);
+    assert!(
+        rendered.status.success(),
+        "{}",
+        String::from_utf8_lossy(&rendered.stderr)
+    );
+    let report: serde_json::Value = serde_json::from_slice(&rendered.stdout).unwrap();
+    assert!(report["plugin_fuel"]["total_consumed"].as_u64().unwrap() > 0);
+    assert!(report["plugin_fuel"]["create_fuel"].as_u64().unwrap() > 0);
+    assert!(report["plugin_fuel"]["process_fuel"].as_u64().unwrap() > 0);
 }
 
 #[cfg(not(feature = "plugin-wasmtime"))]

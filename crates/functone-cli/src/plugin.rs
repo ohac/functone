@@ -6,6 +6,9 @@ use std::{collections::BTreeMap, path::PathBuf};
 pub(crate) struct PluginAuthorization {
     #[cfg(feature = "plugin-wasmtime")]
     bundles: BTreeMap<String, Arc<functone_plugin_host::ValidatedBundle>>,
+    #[cfg(feature = "plugin-wasmtime")]
+    fuel_policy: functone_plugin_host::PluginFuelPolicy,
+    fuel_ledger: functone_plugin_host::PluginFuelLedger,
 }
 
 #[derive(Clone)]
@@ -17,7 +20,15 @@ struct PluginSourceIdentity {
     channel_count: u32,
 }
 
-impl PluginAuthorization {}
+impl PluginAuthorization {
+    pub(crate) fn fuel_ledger(&self) -> functone_plugin_host::PluginFuelLedger {
+        self.fuel_ledger.clone()
+    }
+
+    pub(crate) fn fuel_usage(&self) -> functone_plugin_host::PluginFuelUsage {
+        self.fuel_ledger.snapshot()
+    }
+}
 
 pub(crate) fn authorize_project(
     input: &[u8],
@@ -25,6 +36,25 @@ pub(crate) fn authorize_project(
     output_id: &str,
     bundle_paths: &BTreeMap<String, PathBuf>,
 ) -> Result<PluginAuthorization, String> {
+    authorize_project_with_policy(
+        input,
+        graph_id,
+        output_id,
+        bundle_paths,
+        functone_plugin_host::PluginFuelPolicy::default(),
+    )
+}
+
+pub(crate) fn authorize_project_with_policy(
+    input: &[u8],
+    graph_id: &str,
+    output_id: &str,
+    bundle_paths: &BTreeMap<String, PathBuf>,
+    fuel_policy: functone_plugin_host::PluginFuelPolicy,
+) -> Result<PluginAuthorization, String> {
+    let fuel_policy = fuel_policy.validate().map_err(|error| error.to_string())?;
+    #[cfg(not(feature = "plugin-wasmtime"))]
+    let _ = fuel_policy;
     let summary = functone_project::reader::inspect_early_project(
         input,
         functone_project::JsonLimits::default(),
@@ -111,7 +141,11 @@ pub(crate) fn authorize_project(
         }
     }
     if required.is_empty() {
-        return Ok(PluginAuthorization::default());
+        return Ok(PluginAuthorization {
+            #[cfg(feature = "plugin-wasmtime")]
+            fuel_policy,
+            ..PluginAuthorization::default()
+        });
     }
     // A configured Registry is authoritative configuration, not an optional
     // lookup hint. Validate it even when the caller also supplied an explicit
@@ -171,7 +205,12 @@ pub(crate) fn authorize_project(
             functone_plugin_host::resolve_parameters(&bundle.manifest, &values)
                 .map_err(|error| format!("Plugin `{id}` Parameter validation failed: {error}"))?;
         }
-        Ok(PluginAuthorization { bundles })
+        Ok(PluginAuthorization {
+            bundles,
+            #[cfg(feature = "plugin-wasmtime")]
+            fuel_policy,
+            fuel_ledger: functone_plugin_host::PluginFuelLedger::default(),
+        })
     }
 }
 
@@ -278,7 +317,7 @@ pub(crate) fn render_source(
     frames: u64,
     parameters: &functone_plugin_host::PluginParameterSet,
 ) -> Result<Vec<i32>, String> {
-    use functone_plugin_host::{DEFAULT_FUEL_PER_CALL, PluginInstance};
+    use functone_plugin_host::PluginInstance;
     let bundle = authorization
         .bundles
         .get(plugin_id)
@@ -290,9 +329,14 @@ pub(crate) fn render_source(
         .iter()
         .map(|(id, value)| (id.clone(), value.clone()))
         .collect();
-    let mut instance =
-        PluginInstance::new_with_parameters(bundle, context, DEFAULT_FUEL_PER_CALL, &supplied)
-            .map_err(|error| format!("Plugin `{plugin_id}` create failed: {error}"))?;
+    let mut instance = PluginInstance::new_with_policy_and_parameters(
+        bundle,
+        context,
+        authorization.fuel_policy,
+        authorization.fuel_ledger.clone(),
+        &supplied,
+    )
+    .map_err(|error| format!("Plugin `{plugin_id}` create failed: {error}"))?;
     let capacity =
         usize::try_from(frames).map_err(|_| "Plugin Source frame count exceeds usize")?;
     let mut samples = Vec::new();
@@ -353,7 +397,7 @@ fn run_enabled(args: &[String]) -> Result<(), String> {
     };
     if args.iter().any(|a| a == "--help" || a == "-h") {
         println!(
-            "Native WASM plugin commands\n  functone plugin inspect BUNDLE [--json]\n  functone plugin test BUNDLE --sample-rate HZ --frames N --frequency HZ --velocity 0..1 --seed N -o OUTPUT.wav [--fuel N] [--json]\nBundles are explicit directories containing plugin.json and the declared module."
+            "Native WASM plugin commands\n  functone plugin inspect BUNDLE [--json]\n  functone plugin test BUNDLE --sample-rate HZ --frames N --frequency HZ --velocity 0..1 --seed N -o OUTPUT.wav [--fuel N] [--json]\n`plugin test --fuel` sets the per-call Guest Fuel budget (default 10000000, finite range 1..=1000000000). Fuel is an instruction budget, not a timeout. Bundles are explicit directories containing plugin.json and the declared module."
         );
         return Ok(());
     }
@@ -469,8 +513,21 @@ fn run_enabled(args: &[String]) -> Result<(), String> {
                 velocity,
                 gate_frames: frames as u64,
             };
-            let mut instance =
-                PluginInstance::new(&bundle, context, fuel).map_err(|e| e.to_string())?;
+            let fuel_policy = functone_plugin_host::PluginFuelPolicy {
+                per_call: fuel,
+                ..functone_plugin_host::PluginFuelPolicy::default()
+            }
+            .validate()
+            .map_err(|error| error.to_string())?;
+            let ledger = functone_plugin_host::PluginFuelLedger::default();
+            let mut instance = PluginInstance::new_with_policy_and_parameters(
+                &bundle,
+                context,
+                fuel_policy,
+                ledger.clone(),
+                &[],
+            )
+            .map_err(|e| e.to_string())?;
             let mut samples = Vec::with_capacity(frames as usize);
             let mut start = 0_u64;
             while start < frames as u64 {
@@ -487,6 +544,7 @@ fn run_enabled(args: &[String]) -> Result<(), String> {
                 start += count as u64;
             }
             instance.destroy().map_err(|e| e.to_string())?;
+            let usage = ledger.snapshot();
             let buffer = AudioBuffer::from_channels(vec![samples])
                 .map_err(|e| format!("invalid plugin audio: {e:?}"))?;
             let wav = encode_wav(&buffer, sample_rate, PcmFormat::Pcm24)
@@ -495,13 +553,28 @@ fn run_enabled(args: &[String]) -> Result<(), String> {
             crate::output::write_atomic_new(&output, &wav)?;
             if json {
                 println!(
-                    "{{\"plugin_id\":\"{}\",\"sample_rate\":{},\"frames\":{},\"channels\":1,\"wav_bytes\":{},\"sha256\":\"{}\",\"output\":\"{}\"}}",
+                    "{{\"plugin_id\":\"{}\",\"sample_rate\":{},\"frames\":{},\"channels\":1,\"wav_bytes\":{},\"sha256\":\"{}\",\"output\":\"{}\",\"fuel_policy\":{{\"per_call\":{},\"per_note\":{},\"per_project\":{}}},\"fuel_usage\":{{\"total_consumed\":{},\"create\":{},\"process\":{},\"destroy\":{},\"allocation\":{},\"other\":{},\"calls\":{},\"process_calls\":{},\"instances\":{},\"engine_creation_nanoseconds\":{},\"module_compile_nanoseconds\":{},\"instance_initialization_nanoseconds\":{}}}}}",
                     escape(&bundle.manifest.plugin_id),
                     rate,
                     frames,
                     wav.len(),
                     hash,
-                    escape(&output.display().to_string())
+                    escape(&output.display().to_string()),
+                    fuel_policy.per_call,
+                    fuel_policy.per_note,
+                    fuel_policy.per_project,
+                    usage.total_consumed,
+                    usage.create_fuel,
+                    usage.process_fuel,
+                    usage.destroy_fuel,
+                    usage.allocation_fuel,
+                    usage.other_fuel,
+                    usage.guest_call_count,
+                    usage.process_call_count,
+                    usage.instance_count,
+                    usage.engine_creation_nanoseconds,
+                    usage.module_compile_nanoseconds,
+                    usage.instance_initialization_nanoseconds
                 );
             } else {
                 println!(

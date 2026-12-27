@@ -130,6 +130,7 @@ pub fn parse_early_stem_manifest(
             "range",
             "stems",
             "resource_usage",
+            "plugin_fuel",
             "evaluation",
             "reconstruction",
             "diagnostics",
@@ -197,6 +198,41 @@ pub fn parse_early_stem_manifest(
         let value =
             field(&document, root, key).ok_or_else(|| format!("Stem Manifest is missing {key}"))?;
         expect_object(&document, value, key)?;
+    }
+    if let Some(plugin_fuel) = field(&document, root, "plugin_fuel") {
+        expect_object(&document, plugin_fuel, "plugin_fuel")?;
+        let allowed = [
+            "total_consumed",
+            "guest_call_count",
+            "process_call_count",
+            "instance_count",
+            "create_fuel",
+            "process_fuel",
+            "destroy_fuel",
+            "allocation_fuel",
+            "other_fuel",
+            "engine_creation_nanoseconds",
+            "module_compile_nanoseconds",
+            "instance_initialization_nanoseconds",
+        ];
+        let members = match &document
+            .node(plugin_fuel)
+            .ok_or("invalid plugin_fuel object")?
+            .value
+        {
+            JsonValue::Object(members) => members,
+            _ => unreachable!("expect_object checked plugin_fuel"),
+        };
+        for member in members {
+            if !allowed.contains(&member.key.as_ref()) {
+                return Err(format!("unknown plugin_fuel field `{}`", member.key));
+            }
+        }
+        for key in allowed {
+            let value = field(&document, plugin_fuel, key)
+                .ok_or_else(|| format!("plugin_fuel is missing `{key}`"))?;
+            unsigned(&document, value, &format!("plugin_fuel.{key}"))?;
+        }
     }
     for key in ["diagnostics", "constraints"] {
         let value =

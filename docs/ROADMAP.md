@@ -20,6 +20,19 @@ PM1/PM2 do not access a network or execute plugins during Project validation.
 PM5 adds a separately configured local Registry without changing Project JSON;
 it does not download or install Bundles. See [Plugin Manager completion](PLUGIN_MANAGER_COMPLETION.md).
 
+## Plugin Resource Policy
+
+| Task | Scope | Status |
+|---|---|---|
+| Configurable Fuel and Diagnostics | Keep the ABI v1 Host default, allow finite explicit per-call/Note/Project budgets, and report measured Plugin execution cost consistently across render paths | Complete |
+| Persistent Plugin Runtime and Asset Lifecycle | Separately design persistent instances, Audio Input, continuous controls, and Host-mediated shared Assets without granting plugins ambient I/O | Deferred; not started |
+
+This Host-side policy does not change Project Format or raise defaults. It
+records measured SF2 and Cymbalium limitations, including remaining Plugin
+runtime traps, in the [completion report](PLUGIN_RESOURCE_POLICY_COMPLETION.md).
+The persistent runtime/asset work is a separate deferred design task and is
+not part of this Fuel policy.
+
 ## SF — SoundFont Plugin Compiler
 
 Planned as an independent repository, tentatively `ohac/functone-sf2`. No SF

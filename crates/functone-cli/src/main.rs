@@ -132,6 +132,7 @@ type ParsedProjectOptions = (
     Option<PathBuf>,
     Option<u64>,
     std::collections::BTreeMap<String, PathBuf>,
+    functone_plugin_host::PluginFuelPolicy,
 );
 
 fn limits_for_profile(profile: ResourceProfile) -> ResourceLimits {
@@ -768,6 +769,7 @@ pub(crate) fn project_render_command(args: &[String], alias: bool) -> Result<(),
         cache_dir,
         cache_max_bytes,
         plugin_bundles,
+        plugin_fuel_policy,
     ) = parse_project_options(rest)?;
     if node.is_some() || port.is_some() {
         return project_node_render_human(
@@ -785,6 +787,7 @@ pub(crate) fn project_render_command(args: &[String], alias: bool) -> Result<(),
             cache_dir,
             cache_max_bytes,
             plugin_bundles,
+            plugin_fuel_policy,
         );
     }
     if preview && range_spec.is_none() {
@@ -816,8 +819,13 @@ pub(crate) fn project_render_command(args: &[String], alias: bool) -> Result<(),
             ));
         }
     };
-    let plugin_authorization =
-        plugin::authorize_project(&bytes, &graph, &output_id, &plugin_bundles)?;
+    let plugin_authorization = plugin::authorize_project_with_policy(
+        &bytes,
+        &graph,
+        &output_id,
+        &plugin_bundles,
+        plugin_fuel_policy,
+    )?;
     let range = range_spec
         .as_deref()
         .map(|value| parse_frame_range(value, plan.sample_rate))
@@ -928,7 +936,13 @@ fn render_failure_json(message: &str, context: RenderFailureContext<'_>) {
         source,
         diagnostic,
     } = context;
-    let diagnostic = if let Some((resource, used, limit, unit)) = resource_failure_values(message) {
+    let diagnostic = if let Some(details) = plugin_fuel_diagnostic_json(message) {
+        format!(
+            "{{\"code\":\"plugin_fuel_exhausted\",\"severity\":\"error\",\"stage\":\"render\",\"message\":{},\"pointer\":null,\"source_span\":null,\"details\":{},\"blocked_operations\":[\"render\"]}}",
+            json_string(message),
+            details
+        )
+    } else if let Some((resource, used, limit, unit)) = resource_failure_values(message) {
         format!(
             "{{\"code\":\"resource_limit_exceeded\",\"severity\":\"error\",\"stage\":\"preflight\",\"message\":{},\"pointer\":null,\"source_span\":null,\"details\":{{\"resource\":{},\"used\":{},\"limit\":{},\"remaining\":{},\"excess\":{},\"usage_ratio\":{},\"unit\":{},\"basis\":\"estimated\"}},\"blocked_operations\":[\"render\"]}}",
             json_string(message),
@@ -975,6 +989,14 @@ fn render_failure_json(message: &str, context: RenderFailureContext<'_>) {
     );
 }
 
+fn plugin_fuel_diagnostic_json(message: &str) -> Option<String> {
+    let marker = "PLUGIN_FUEL_DIAGNOSTIC=";
+    let start = message.find(marker)? + marker.len();
+    let value = message[start..].trim();
+    let parsed: serde_json::Value = serde_json::from_str(value).ok()?;
+    (parsed.get("code")?.as_str()? == "plugin_fuel_exhausted").then(|| parsed.to_string())
+}
+
 #[allow(clippy::too_many_arguments)]
 fn project_node_render_human(
     input: PathBuf,
@@ -991,6 +1013,7 @@ fn project_node_render_human(
     cache_dir: Option<PathBuf>,
     cache_max_bytes: Option<u64>,
     plugin_bundles: std::collections::BTreeMap<String, PathBuf>,
+    plugin_fuel_policy: functone_plugin_host::PluginFuelPolicy,
 ) -> Result<(), String> {
     let wav = wav.ok_or("Node Output rendering requires an explicit -o WAV path")?;
     let node = node.ok_or("Node Output selection requires --node ID")?;
@@ -1028,8 +1051,13 @@ fn project_node_render_human(
     } else {
         project_render::validate_node_output_project(&bytes, &graph, &node, &port, &limits)?;
     }
-    let plugin_authorization =
-        plugin::authorize_project(&bytes, &graph, &output_id, &plugin_bundles)?;
+    let plugin_authorization = plugin::authorize_project_with_policy(
+        &bytes,
+        &graph,
+        &output_id,
+        &plugin_bundles,
+        plugin_fuel_policy,
+    )?;
     let (rendered, _) = project_render::render_node_output(
         &bytes,
         input.to_string_lossy().as_ref(),
@@ -1082,6 +1110,7 @@ fn project_node_render_json(
     cache_dir: Option<PathBuf>,
     cache_max_bytes: Option<u64>,
     plugin_bundles: std::collections::BTreeMap<String, PathBuf>,
+    plugin_fuel_policy: functone_plugin_host::PluginFuelPolicy,
     started: Instant,
 ) -> Result<(), String> {
     let node = node.unwrap_or_default();
@@ -1159,11 +1188,17 @@ fn project_node_render_json(
     {
         return fail(&error, Some(&bytes));
     }
-    let plugin_authorization =
-        match plugin::authorize_project(&bytes, &graph, &output_id, &plugin_bundles) {
-            Ok(authorization) => authorization,
-            Err(error) => return fail(&error, Some(&bytes)),
-        };
+    let plugin_authorization = match plugin::authorize_project_with_policy(
+        &bytes,
+        &graph,
+        &output_id,
+        &plugin_bundles,
+        plugin_fuel_policy,
+    ) {
+        Ok(authorization) => authorization,
+        Err(error) => return fail(&error, Some(&bytes)),
+    };
+    let plugin_fuel_ledger = plugin_authorization.fuel_ledger();
     let (rendered, node_summary) = match project_render::render_node_output(
         &bytes,
         input.to_string_lossy().as_ref(),
@@ -1212,6 +1247,7 @@ fn project_node_render_json(
         |resolved| format!("{{\"requested\":{},\"start_frame\":{},\"end_frame\":{},\"frames\":{},\"full_render_then_crop\":true}}", range_spec.as_deref().map_or_else(|| "null".to_owned(), json_string), resolved.start, resolved.end, resolved.end-resolved.start),
     );
     let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
+    let plugin_fuel = plugin_fuel_usage_json(&plugin_fuel_ledger.snapshot());
     let operation_json = node_summary
         .operation_id
         .as_deref()
@@ -1229,7 +1265,7 @@ fn project_node_render_json(
         node_summary.pcm_out_of_range_count
     );
     println!(
-        "{{\"render_report_version\":1,\"status\":\"success\",\"input\":{{\"project\":{}}},\"selection\":{{\"kind\":\"node_output\",\"graph_id\":{},\"node_id\":{},\"port_id\":{},\"resource_profile\":{}}},\"node_output\":{},\"output\":{{\"path\":{},\"sample_rate\":{},\"channels\":{},\"frames\":{},\"duration_seconds\":{:.8},\"encoding\":{},\"sha256\":{}}},\"mode\":{},\"range\":{},\"resource_usage\":{},\"timing\":{{\"elapsed_ms\":{:.3},\"scope\":\"CLI render command; includes Project read, Preflight, render, WAV write, SHA-256 and optional statistics; excludes process and Nix launcher startup\"}},\"statistics\":{},\"constraints\":[\"Node Output is the original DAG signal with its required upstream dependencies; this is not Solo Render or Source Separation\",\"Node Output time origin is frame zero; downstream effects are excluded\"],\"diagnostics\":[]}}",
+        "{{\"render_report_version\":1,\"status\":\"success\",\"input\":{{\"project\":{}}},\"selection\":{{\"kind\":\"node_output\",\"graph_id\":{},\"node_id\":{},\"port_id\":{},\"resource_profile\":{}}},\"node_output\":{},\"output\":{{\"path\":{},\"sample_rate\":{},\"channels\":{},\"frames\":{},\"duration_seconds\":{:.8},\"encoding\":{},\"sha256\":{}}},\"mode\":{},\"range\":{},\"resource_usage\":{},\"plugin_fuel\":{},\"timing\":{{\"elapsed_ms\":{:.3},\"scope\":\"CLI render command; includes Project read, Preflight, render, WAV write, SHA-256 and optional statistics; excludes process and Nix launcher startup\"}},\"statistics\":{},\"constraints\":[\"Node Output is the original DAG signal with its required upstream dependencies; this is not Solo Render or Source Separation\",\"Node Output time origin is frame zero; downstream effects are excluded\"],\"diagnostics\":[]}}",
         json_string(&input.to_string_lossy()),
         json_string(&graph),
         json_string(&node),
@@ -1246,6 +1282,7 @@ fn project_node_render_json(
         json_string(mode),
         range_json,
         node_summary.resource_usage_json,
+        plugin_fuel,
         elapsed_ms,
         stats_json.unwrap_or_else(|| "null".into())
     );
@@ -1263,12 +1300,20 @@ fn node_render_failure(
     started: Instant,
     source: Option<&[u8]>,
 ) -> Result<(), String> {
-    let failure = ValidationFailure::generic(message.to_owned());
-    let diagnostic = h1_diagnostic_json(
-        &failure.diagnostic,
-        message,
-        source.and_then(|bytes| std::str::from_utf8(bytes).ok()),
-    );
+    let diagnostic = if let Some(details) = plugin_fuel_diagnostic_json(message) {
+        format!(
+            "{{\"code\":\"plugin_fuel_exhausted\",\"severity\":\"error\",\"stage\":\"node_render\",\"message\":{},\"pointer\":null,\"source_span\":null,\"details\":{},\"blocked_operations\":[\"render\"]}}",
+            json_string(message),
+            details
+        )
+    } else {
+        let failure = ValidationFailure::generic(message.to_owned());
+        h1_diagnostic_json(
+            &failure.diagnostic,
+            message,
+            source.and_then(|bytes| std::str::from_utf8(bytes).ok()),
+        )
+    };
     let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
     println!(
         "{{\"render_report_version\":1,\"status\":\"failed\",\"input\":{{\"project\":{}}},\"selection\":{{\"kind\":\"node_output\",\"graph_id\":{},\"node_id\":{},\"port_id\":{},\"resource_profile\":{}}},\"node_output\":null,\"output\":null,\"mode\":null,\"range\":null,\"resource_usage\":{},\"timing\":{{\"elapsed_ms\":{elapsed_ms:.3}}},\"statistics\":null,\"diagnostics\":[{}]}}",
@@ -1301,6 +1346,7 @@ fn project_render_json_command(rest: &[String]) -> Result<(), String> {
         cache_dir,
         cache_max_bytes,
         plugin_bundles,
+        plugin_fuel_policy,
     ) = match parse_project_options(rest) {
         Ok(options) => options,
         Err(error) => {
@@ -1336,6 +1382,7 @@ fn project_render_json_command(rest: &[String]) -> Result<(), String> {
             cache_dir,
             cache_max_bytes,
             plugin_bundles,
+            plugin_fuel_policy,
             started,
         );
     }
@@ -1400,11 +1447,17 @@ fn project_render_json_command(rest: &[String]) -> Result<(), String> {
             return Err(message);
         }
     };
-    let plugin_authorization =
-        match plugin::authorize_project(&bytes, &graph, &output_id, &plugin_bundles) {
-            Ok(authorization) => authorization,
-            Err(error) => return fail(&error, Some(&bytes)),
-        };
+    let plugin_authorization = match plugin::authorize_project_with_policy(
+        &bytes,
+        &graph,
+        &output_id,
+        &plugin_bundles,
+        plugin_fuel_policy,
+    ) {
+        Ok(authorization) => authorization,
+        Err(error) => return fail(&error, Some(&bytes)),
+    };
+    let plugin_fuel_ledger = plugin_authorization.fuel_ledger();
     let range = match range_spec
         .as_deref()
         .map(|value| parse_frame_range(value, plan.sample_rate))
@@ -1495,9 +1548,10 @@ fn project_render_json_command(rest: &[String]) -> Result<(), String> {
     } else {
         "[]"
     };
+    let plugin_fuel = plugin_fuel_usage_json(&plugin_fuel_ledger.snapshot());
     let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
     println!(
-        "{{\"render_report_version\":1,\"status\":\"success\",\"input\":{{\"project\":{}}},\"selection\":{{\"graph\":{},\"output\":{},\"resource_profile\":{}}},\"output\":{{\"path\":{},\"sample_rate\":{},\"channels\":{},\"frames\":{},\"duration_seconds\":{},\"encoding\":{},\"sha256\":{}}},\"mode\":{},\"range\":{},\"timing\":{{\"elapsed_ms\":{elapsed_ms:.3},\"scope\":\"CLI render command; includes Project read, Preflight, render, WAV write, SHA-256 and optional statistics; excludes process and Nix launcher startup\"}},\"statistics\":{},\"constraints\":{},\"diagnostics\":[]}}",
+        "{{\"render_report_version\":1,\"status\":\"success\",\"input\":{{\"project\":{}}},\"selection\":{{\"graph\":{},\"output\":{},\"resource_profile\":{}}},\"output\":{{\"path\":{},\"sample_rate\":{},\"channels\":{},\"frames\":{},\"duration_seconds\":{},\"encoding\":{},\"sha256\":{}}},\"mode\":{},\"range\":{},\"plugin_fuel\":{},\"timing\":{{\"elapsed_ms\":{elapsed_ms:.3},\"scope\":\"CLI render command; includes Project read, Preflight, render, WAV write, SHA-256 and optional statistics; excludes process and Nix launcher startup\"}},\"statistics\":{},\"constraints\":{},\"diagnostics\":[]}}",
         json_string(&input.to_string_lossy()),
         json_string(&graph),
         json_string(&output_id),
@@ -1511,10 +1565,29 @@ fn project_render_json_command(rest: &[String]) -> Result<(), String> {
         json_string(&file_hash),
         json_string(mode),
         range_json,
+        plugin_fuel,
         stats_json.unwrap_or_else(|| "null".into()),
         constraints
     );
     Ok(())
+}
+
+fn plugin_fuel_usage_json(usage: &functone_plugin_host::PluginFuelUsage) -> String {
+    format!(
+        "{{\"total_consumed\":{},\"guest_call_count\":{},\"process_call_count\":{},\"instance_count\":{},\"create_fuel\":{},\"process_fuel\":{},\"destroy_fuel\":{},\"allocation_fuel\":{},\"other_fuel\":{},\"engine_creation_nanoseconds\":{},\"module_compile_nanoseconds\":{},\"instance_initialization_nanoseconds\":{}}}",
+        usage.total_consumed,
+        usage.guest_call_count,
+        usage.process_call_count,
+        usage.instance_count,
+        usage.create_fuel,
+        usage.process_fuel,
+        usage.destroy_fuel,
+        usage.allocation_fuel,
+        usage.other_fuel,
+        usage.engine_creation_nanoseconds,
+        usage.module_compile_nanoseconds,
+        usage.instance_initialization_nanoseconds
+    )
 }
 
 fn project_info_command(args: &[String], alias: bool) -> Result<(), String> {
@@ -1710,6 +1783,8 @@ fn parse_project_options(rest: &[String]) -> Result<ParsedProjectOptions, String
     let mut cache_dir = None;
     let mut cache_max_bytes = None;
     let mut plugin_bundles = std::collections::BTreeMap::new();
+    let mut plugin_fuel_policy = functone_plugin_host::PluginFuelPolicy::default();
+    let mut seen_plugin_fuel = std::collections::BTreeSet::new();
     let mut wav = None;
     let mut format = PcmFormat::Pcm24;
     let mut stats = false;
@@ -1722,8 +1797,20 @@ fn parse_project_options(rest: &[String]) -> Result<ParsedProjectOptions, String
     let mut i = 0;
     while i < rest.len() {
         match rest[i].as_str() {
-            "--graph" | "--output" | "--node" | "--port" | "-o" | "--output-file" | "--format"
-            | "--range" | "--cache-dir" | "--cache-max-bytes" | "--plugin-bundle" => {
+            "--graph"
+            | "--output"
+            | "--node"
+            | "--port"
+            | "-o"
+            | "--output-file"
+            | "--format"
+            | "--range"
+            | "--cache-dir"
+            | "--cache-max-bytes"
+            | "--plugin-bundle"
+            | "--plugin-fuel-per-call"
+            | "--plugin-fuel-per-note"
+            | "--plugin-fuel-total" => {
                 let key = rest[i].as_str();
                 let value = rest
                     .get(i + 1)
@@ -1767,6 +1854,19 @@ fn parse_project_options(rest: &[String]) -> Result<ParsedProjectOptions, String
                             return Err(format!(
                                 "--plugin-bundle for `{id}` was specified more than once"
                             ));
+                        }
+                    }
+                    "--plugin-fuel-per-call" | "--plugin-fuel-per-note" | "--plugin-fuel-total" => {
+                        if !seen_plugin_fuel.insert(key.to_owned()) {
+                            return Err(format!("{key} may only be specified once"));
+                        }
+                        let fuel = value
+                            .parse::<u64>()
+                            .map_err(|_| format!("{key} must be a positive u64 integer"))?;
+                        match key {
+                            "--plugin-fuel-per-call" => plugin_fuel_policy.per_call = fuel,
+                            "--plugin-fuel-per-note" => plugin_fuel_policy.per_note = fuel,
+                            _ => plugin_fuel_policy.per_project = fuel,
                         }
                     }
                     "-o" | "--output-file" => wav = Some(PathBuf::from(value)),
@@ -1833,6 +1933,9 @@ fn parse_project_options(rest: &[String]) -> Result<ParsedProjectOptions, String
     for (key, value) in overrides {
         limits.set_override(&key, value)?;
     }
+    plugin_fuel_policy
+        .validate()
+        .map_err(|error| error.to_string())?;
     if node_id.is_some() != port_id.is_some() {
         return Err("Node Output selection requires both --node ID and --port ID".into());
     }
@@ -1864,6 +1967,7 @@ fn parse_project_options(rest: &[String]) -> Result<ParsedProjectOptions, String
         cache_dir,
         cache_max_bytes,
         plugin_bundles,
+        plugin_fuel_policy,
     ))
 }
 
@@ -2593,7 +2697,7 @@ fn print_help(command: &str) {
             "Project commands\nUsage: functone project <render|info|validate|inspect|references|timeline|edit|import-midi|export-midi> [FILE] [OPTIONS]\nDefaults: FILE=./functone.json, Graph=main, Output=audio. `info` reports counts and optional render preflight; `inspect` reads authored definitions without Preflight; `timeline` expands bounded Note occurrences without DSP and reports effective `attack_frames`, `release_frames`, resolved `pitch_curve`, `formant_curve`, and `amplitude_curve` points including their interpolation; `edit` applies versioned semantic Edit Requests to a new output Project, including `set_note_attack_frames` and `set_note_release_frames`; `import-midi` converts SMF Format 0/1 into a validated Project v1 (optional `--pitch-bend` imports a fixed ±2-semitone range on GM Program 39; optional `--expression` imports CC7/CC11 as Step Amplitude Curves); `export-midi` writes a Format 1 SMF without rendering audio.\nExamples: functone project info --json; functone project inspect song.json --sequence melody --json; functone project references song.json --sequence melody --json; functone project timeline song.json --range 8s:12s --json; functone project edit song.json --edits changes.json --dry-run --json; functone project import-midi song.mid --gm --sustain --pitch-bend --expression -o song.json; functone project export-midi song.json -o song.mid"
         }
         "project render" => {
-            "Render a selected Project Graph Output or top-level Audio Node Output to WAV.\nUsage: functone project render [FILE] [--graph ID] [--output ID | --node ID --port ID] [-o WAV] [--format pcm16|pcm24] [--stats] [--json] [--range START:END] [--preview] [--cache-dir DIR] [--cache-max-bytes N] [--plugin-bundle ID=PATH]... [--profile standard|large|native_authoring|native_longform] [--limit KEY=VALUE]...\nDefaults: FILE=./functone.json, Graph=main, Output=audio, WAV=FILE with .wav extension (functone.wav when FILE is omitted), format=pcm24, Resource Profile=standard. `--cache-dir` explicitly enables the bounded Native persistent Q4.28 Sequence Renderer cache; its directory limit defaults to 1 GiB, and `--cache-max-bytes` accepts at most 64 GiB. Validation and Resource Preflight always run. Cache statistics are reported separately on stderr. Cache is shared by full, Exact Range, Node Output, and Stem renders; Preview Range does not use persistent cache. `--plugin-bundle ID=PATH` selects a referenced WASM Plugin Source Bundle explicitly; otherwise a matching installed Bundle is used. Explicit identity mismatch never falls back. Plugin execution requires a Native binary built with `plugin-wasmtime`. Node Output requires --graph, both --node and --port, an explicit -o WAV path, and supports Audio Port `audio` only; it preserves the DAG's required upstream dependencies and is not Solo Render. --json emits a versioned Render Summary; --stats includes quantized WAV statistics. Range endpoints use exact decimal seconds (`45s:60s`) or frames (`2160000f:2880000f`); the interval is half-open and endpoints round ties-to-even. --range performs the full DSP render and encodes only the selected Q4.28 frame range. --preview skips non-overlapping Notes and crops Samples, but resets composition Effect history at the range boundary.\nExample: functone render song.json --plugin-bundle org.example.sine=plugins/sine/bundle --stats --json"
+            "Render a selected Project Graph Output or top-level Audio Node Output to WAV.\nUsage: functone project render [FILE] [--graph ID] [--output ID | --node ID --port ID] [-o WAV] [--format pcm16|pcm24] [--stats] [--json] [--range START:END] [--preview] [--cache-dir DIR] [--cache-max-bytes N] [--plugin-bundle ID=PATH]... [--plugin-fuel-per-call N] [--plugin-fuel-per-note N] [--plugin-fuel-total N] [--profile standard|large|native_authoring|native_longform] [--limit KEY=VALUE]...\nDefaults: FILE=./functone.json, Graph=main, Output=audio, WAV=FILE with .wav extension (functone.wav when FILE is omitted), format=pcm24, Resource Profile=standard. Plugin Fuel defaults to 10,000,000 per Guest call, with finite Note and Project totals. Explicit options are bounded by Host safety ceilings and apply to Full, Exact Range, Node Output, and Stem Render. Fuel is a deterministic instruction budget, not a wall-clock timeout. `--cache-dir` explicitly enables the bounded Native persistent Q4.28 Sequence Renderer cache; its directory limit defaults to 1 GiB, and `--cache-max-bytes` accepts at most 64 GiB. Validation and Resource Preflight always run. Cache statistics are reported separately on stderr. Cache is shared by full, Exact Range, Node Output, and Stem renders; Preview Range does not use persistent cache. `--plugin-bundle ID=PATH` selects a referenced WASM Plugin Source Bundle explicitly; otherwise a matching installed Bundle is used. Explicit identity mismatch never falls back. Plugin execution requires a Native binary built with `plugin-wasmtime`. Node Output requires --graph, both --node and --port, an explicit -o WAV path, and supports Audio Port `audio` only; it preserves the DAG's required upstream dependencies and is not Solo Render. --json emits a versioned Render Summary; --stats includes quantized WAV statistics. Range endpoints use exact decimal seconds (`45s:60s`) or frames (`2160000f:2880000f`); the interval is half-open and endpoints round ties-to-even. --range performs the full DSP render and encodes only the selected Q4.28 frame range. --preview skips non-overlapping Notes and crops Samples, but resets composition Effect history at the range boundary.\nExample: functone render song.json --plugin-bundle org.example.sine=plugins/sine/bundle --plugin-fuel-per-call 100000000 --stats --json"
         }
         "project info" => {
             "Inspect Project structure and, when selected, its preflight render plan.\nUsage: functone project info [FILE] [--graph ID] [--output ID] [--profile standard|large|native_authoring|native_longform] [--limit KEY=VALUE]... [--json]\nDefault FILE=./functone.json and Resource Profile=standard. Without Graph/Output selection, reports whole-project structure. `--json` emits machine-readable JSON."
@@ -2708,5 +2812,53 @@ fn main() {
     }
     if result.is_err() {
         process::exit(2);
+    }
+}
+
+#[cfg(test)]
+mod plugin_fuel_option_tests {
+    use super::parse_project_options;
+
+    fn parse(arguments: &[&str]) -> Result<super::ParsedProjectOptions, String> {
+        let values = arguments
+            .iter()
+            .map(|value| (*value).to_owned())
+            .collect::<Vec<_>>();
+        parse_project_options(&values)
+    }
+
+    #[test]
+    fn project_render_plugin_fuel_policy_defaults_and_overrides() {
+        let defaults = parse(&[]).expect("defaults parse");
+        assert_eq!(defaults.15.per_call, 10_000_000);
+
+        let configured = parse(&[
+            "--plugin-fuel-per-call",
+            "100000000",
+            "--plugin-fuel-per-note",
+            "200000000",
+            "--plugin-fuel-total",
+            "300000000",
+        ])
+        .expect("configured policy parses");
+        assert_eq!(configured.15.per_call, 100_000_000);
+        assert_eq!(configured.15.per_note, 200_000_000);
+        assert_eq!(configured.15.per_project, 300_000_000);
+    }
+
+    #[test]
+    fn project_render_plugin_fuel_rejects_duplicate_and_malformed_options() {
+        assert!(
+            parse(&["--plugin-fuel-per-call", "1", "--plugin-fuel-per-call", "2"])
+                .err()
+                .expect("duplicate is rejected")
+                .contains("may only be specified once")
+        );
+        assert!(
+            parse(&["--plugin-fuel-total", "nope"])
+                .err()
+                .expect("malformed Fuel is rejected")
+                .contains("positive u64")
+        );
     }
 }

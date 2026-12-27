@@ -72,6 +72,40 @@ functone project validate examples/early_cli/plugin_source_project.json
 functone project render examples/early_cli/plugin_source_project.json -o plugin-source.wav
 ```
 
+### Plugin Fuel policy
+
+Project execution keeps the historical 10,000,000 instruction Fuel limit for
+each Guest export call. A Project render can opt into larger, still bounded
+Host budgets:
+
+```sh
+functone project render song.json --plugin-fuel-per-call 100000000
+functone project render song.json --plugin-fuel-per-call 100000000 \
+  --plugin-fuel-per-note 2000000000 --plugin-fuel-total 10000000000
+functone stems render song.json --request stems.json --output-dir stems-out \
+  --plugin-fuel-per-call 100000000
+```
+
+The options apply to full render, Exact Range, Node Output, and Stem Render.
+Defaults are 10,000,000 per Guest call, 1,000,000,000,000 per Plugin Note,
+and 10,000,000,000,000 per Project render. Host ceilings are respectively
+1,000,000,000, 10,000,000,000,000, and 100,000,000,000,000. Zero, duplicate,
+and over-ceiling values are rejected. Note and Project totals are cumulative
+across create/process/destroy and allocation exports. The Project budget is
+shared by Plugin Notes in that render. `project validate` still does not run
+Guest DSP.
+
+`--json` render summaries include aggregate Fuel by stage, call counts, and
+Module/Engine/Instance initialization timings. Fuel exhaustion produces a
+`plugin_fuel_exhausted` diagnostic with Plugin ID/version, export stage,
+available and consumed Fuel, Note/Project totals, Process frame count, voice
+start frame, and frequency. ABI v1 does not carry a stable Project Note ID, so
+the diagnostic identifies a Note by its Voice Context instead. Fuel limits
+bound deterministic Wasmtime instructions; they do not impose a wall-clock
+deadline or bound host-side module compilation time. See the
+[Plugin Resource Policy completion record](PLUGIN_RESOURCE_POLICY_COMPLETION.md)
+for measured SF2 and Cymbalium examples.
+
 The install root is `$FUNCTONE_PLUGIN_DIR` when set; otherwise it is
 `$XDG_DATA_HOME/functone/plugins/` on Linux, falling back to
 `~/.local/share/functone/plugins/`. macOS and Windows use their user data

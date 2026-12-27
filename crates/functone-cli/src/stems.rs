@@ -26,6 +26,7 @@ struct StemOptions {
     cache_dir: Option<PathBuf>,
     cache_max_bytes: Option<u64>,
     plugin_bundles: std::collections::BTreeMap<String, PathBuf>,
+    plugin_fuel_policy: functone_plugin_host::PluginFuelPolicy,
     profile: crate::resource_limits::ResourceProfile,
     format: PcmFormat,
     range: Option<String>,
@@ -162,6 +163,7 @@ fn parse_options(args: &[String]) -> Result<StemOptions, String> {
     let mut cache_dir = None;
     let mut cache_max_bytes = None;
     let mut plugin_bundles = std::collections::BTreeMap::new();
+    let mut plugin_fuel_policy = functone_plugin_host::PluginFuelPolicy::default();
     let mut profile = crate::resource_limits::ResourceProfile::Standard;
     let mut format = PcmFormat::Pcm24;
     let mut range = None;
@@ -185,6 +187,9 @@ fn parse_options(args: &[String]) -> Result<StemOptions, String> {
                 | "--cache-max-bytes"
                 | "--analysis-domain"
                 | "--plugin-bundle"
+                | "--plugin-fuel-per-call"
+                | "--plugin-fuel-per-note"
+                | "--plugin-fuel-total"
         ) {
             if arg != "--plugin-bundle" && !seen.insert(arg) {
                 return Err(format!("{arg} may only be specified once"));
@@ -234,6 +239,16 @@ fn parse_options(args: &[String]) -> Result<StemOptions, String> {
                         return Err(format!(
                             "--plugin-bundle for `{id}` was specified more than once"
                         ));
+                    }
+                }
+                "--plugin-fuel-per-call" | "--plugin-fuel-per-note" | "--plugin-fuel-total" => {
+                    let fuel = value
+                        .parse::<u64>()
+                        .map_err(|_| format!("{arg} must be a positive u64 integer"))?;
+                    match arg {
+                        "--plugin-fuel-per-call" => plugin_fuel_policy.per_call = fuel,
+                        "--plugin-fuel-per-note" => plugin_fuel_policy.per_note = fuel,
+                        _ => plugin_fuel_policy.per_project = fuel,
                     }
                 }
                 _ => unreachable!(),
@@ -299,6 +314,9 @@ fn parse_options(args: &[String]) -> Result<StemOptions, String> {
     if cache_max_bytes.is_some() && cache_dir.is_none() {
         return Err("--cache-max-bytes requires --cache-dir".into());
     }
+    plugin_fuel_policy
+        .validate()
+        .map_err(|error| error.to_string())?;
     Ok(StemOptions {
         project: project.ok_or("stems render requires an input Project path")?,
         request: request.ok_or("stems render requires --request REQUEST.json")?,
@@ -306,6 +324,7 @@ fn parse_options(args: &[String]) -> Result<StemOptions, String> {
         cache_dir,
         cache_max_bytes,
         plugin_bundles,
+        plugin_fuel_policy,
         profile,
         format,
         range,
@@ -377,11 +396,12 @@ fn render(options: StemOptions) -> Result<(), (String, bool, Option<PathBuf>, Op
         Ok(summary) => summary,
         Err(error) => return fail(format!("cannot inspect Project: {error}")),
     };
-    let plugin_authorization = match crate::plugin::authorize_project(
+    let plugin_authorization = match crate::plugin::authorize_project_with_policy(
         &project_bytes,
         &request.graph_id,
         "audio",
         &options.plugin_bundles,
+        options.plugin_fuel_policy,
     ) {
         Ok(authorization) => authorization,
         Err(error) => return fail(error),
@@ -614,6 +634,7 @@ fn render(options: StemOptions) -> Result<(), (String, bool, Option<PathBuf>, Op
         return fail("multi-output render did not produce every requested artifact".into());
     }
     let resources = crate::resource_usage_summary_json(&plan, &limits);
+    let plugin_fuel = plugin_fuel_usage_json(&plugin_authorization.fuel_usage());
     let manifest = manifest_json(ManifestInput {
         project_hash: &project_hash,
         request_hash: &request_hash,
@@ -623,6 +644,7 @@ fn render(options: StemOptions) -> Result<(), (String, bool, Option<PathBuf>, Op
         records: &records,
         resources: &resources,
         cache: cache_stats,
+        plugin_fuel: &plugin_fuel,
     });
     let manifest_hash = sha256(manifest.as_bytes());
     if let Err(error) =
@@ -855,6 +877,7 @@ struct ManifestInput<'a> {
     records: &'a [StemRecord],
     resources: &'a str,
     cache: functone_dsp::CacheStats,
+    plugin_fuel: &'a str,
 }
 
 fn manifest_json(input: ManifestInput<'_>) -> String {
@@ -867,6 +890,7 @@ fn manifest_json(input: ManifestInput<'_>) -> String {
         records,
         resources,
         cache,
+        plugin_fuel,
     } = input;
     let stems = records.iter().map(|record| {
         format!(
@@ -880,7 +904,7 @@ fn manifest_json(input: ManifestInput<'_>) -> String {
         )
     }).collect::<Vec<_>>().join(",");
     format!(
-        "{{\"stem_manifest_version\":1,\"project_sha256\":{},\"request_sha256\":{},\"graph_id\":{},\"render_mode\":{},\"resource_profile\":{},\"pcm_encoding\":{},\"range\":{},\"stems\":[{}],\"resource_usage\":{},\"evaluation\":{{\"graph_lowerings\":1,\"cache_hits\":{},\"cache_misses\":{},\"cache_renders\":{}}},\"reconstruction\":{{\"status\":\"not_guaranteed\",\"reason\":\"arbitrary_node_taps\"}},\"diagnostics\":[],\"constraints\":[\"node_tap is not Solo Render or Mix Contribution\",\"Project hash does not identify external Asset contents\",\"WAV outputs may not be additively reconstructible\"]}}",
+        "{{\"stem_manifest_version\":1,\"project_sha256\":{},\"request_sha256\":{},\"graph_id\":{},\"render_mode\":{},\"resource_profile\":{},\"pcm_encoding\":{},\"range\":{},\"stems\":[{}],\"resource_usage\":{},\"plugin_fuel\":{},\"evaluation\":{{\"graph_lowerings\":1,\"cache_hits\":{},\"cache_misses\":{},\"cache_renders\":{}}},\"reconstruction\":{{\"status\":\"not_guaranteed\",\"reason\":\"arbitrary_node_taps\"}},\"diagnostics\":[],\"constraints\":[\"node_tap is not Solo Render or Mix Contribution\",\"Project hash does not identify external Asset contents\",\"WAV outputs may not be additively reconstructible\"]}}",
         q(project_hash),
         q(request_hash),
         q(graph_id),
@@ -903,9 +927,28 @@ fn manifest_json(input: ManifestInput<'_>) -> String {
         ),
         stems,
         resources,
+        plugin_fuel,
         cache.hits,
         cache.misses,
         cache.renders
+    )
+}
+
+fn plugin_fuel_usage_json(usage: &functone_plugin_host::PluginFuelUsage) -> String {
+    format!(
+        "{{\"total_consumed\":{},\"guest_call_count\":{},\"process_call_count\":{},\"instance_count\":{},\"create_fuel\":{},\"process_fuel\":{},\"destroy_fuel\":{},\"allocation_fuel\":{},\"other_fuel\":{},\"engine_creation_nanoseconds\":{},\"module_compile_nanoseconds\":{},\"instance_initialization_nanoseconds\":{}}}",
+        usage.total_consumed,
+        usage.guest_call_count,
+        usage.process_call_count,
+        usage.instance_count,
+        usage.create_fuel,
+        usage.process_fuel,
+        usage.destroy_fuel,
+        usage.allocation_fuel,
+        usage.other_fuel,
+        usage.engine_creation_nanoseconds,
+        usage.module_compile_nanoseconds,
+        usage.instance_initialization_nanoseconds
     )
 }
 
@@ -937,7 +980,9 @@ fn success_report(
 }
 
 fn failure_report(project: Option<&Path>, output: Option<&Path>, message: &str) -> String {
-    let (code, fields) = if let Some(detail) = message.strip_prefix("Resource limit exceeded: ") {
+    let (code, fields) = if let Some(details) = plugin_fuel_diagnostic_json(message) {
+        ("plugin_fuel_exhausted", format!(",\"details\":{details}"))
+    } else if let Some(detail) = message.strip_prefix("Resource limit exceeded: ") {
         let resource = detail
             .split_whitespace()
             .next()
@@ -1001,6 +1046,13 @@ fn failure_report(project: Option<&Path>, output: Option<&Path>, message: &str) 
     )
 }
 
+fn plugin_fuel_diagnostic_json(message: &str) -> Option<String> {
+    let marker = "PLUGIN_FUEL_DIAGNOSTIC=";
+    let start = message.find(marker)? + marker.len();
+    let value: serde_json::Value = serde_json::from_str(message[start..].trim()).ok()?;
+    (value.get("code")?.as_str()? == "plugin_fuel_exhausted").then(|| value.to_string())
+}
+
 fn q(value: &str) -> String {
     crate::main_json_string(value)
 }
@@ -1052,5 +1104,5 @@ fn decorate_render_analysis(
 }
 
 pub(crate) fn usage() -> &'static str {
-    "Render and analyze several top-level Audio Node Taps with shared Project preparation and Runtime Cache.\nUsage: functone stems render FILE --request REQUEST.json --output-dir NEW_DIRECTORY [--range START:END] [--format pcm16|pcm24] [--profile standard|large|native_authoring|native_longform] [--cache-dir DIR] [--cache-max-bytes N] [--plugin-bundle ID=PATH]... [--stats] [--analyze [--analysis-domain wav|internal|both] [analysis options]] [--json]\nFull render is default. --range is a common exact half-open frame range: full DSP history is rendered and only the selected Q4.28 range is encoded. Preview is unsupported. --cache-dir reuses eligible Sequence Renderer Q4.28 outputs shared with full and Node Output renders; --cache-max-bytes defaults to 1 GiB. --plugin-bundle explicitly authorizes referenced Plugin Sources and requires a Native build with plugin-wasmtime. Outputs are node_tap observations, not Solo Render or Mix Contribution. --analyze is opt-in; wav is the default domain. Internal Loudness/True Peak currently return an explicit unsupported error. The directory is new-only; manifests are completion markers."
+    "Render and analyze several top-level Audio Node Taps with shared Project preparation and Runtime Cache.\nUsage: functone stems render FILE --request REQUEST.json --output-dir NEW_DIRECTORY [--range START:END] [--format pcm16|pcm24] [--profile standard|large|native_authoring|native_longform] [--cache-dir DIR] [--cache-max-bytes N] [--plugin-bundle ID=PATH]... [--plugin-fuel-per-call N] [--plugin-fuel-per-note N] [--plugin-fuel-total N] [--stats] [--analyze [--analysis-domain wav|internal|both] [analysis options]] [--json]\nFull render is default. --range is a common exact half-open frame range: full DSP history is rendered and only the selected Q4.28 range is encoded. Preview is unsupported. Plugin Fuel defaults to 10,000,000 per Guest call, with finite Note and Project totals; explicit options have finite Host ceilings. Fuel is not a wall-clock timeout. --cache-dir reuses eligible Sequence Renderer Q4.28 outputs shared with full and Node Output renders; --cache-max-bytes defaults to 1 GiB. --plugin-bundle explicitly authorizes referenced Plugin Sources and requires a Native build with plugin-wasmtime. Outputs are node_tap observations, not Solo Render or Mix Contribution. --analyze is opt-in; wav is the default domain. Internal Loudness/True Peak currently return an explicit unsupported error. The directory is new-only; manifests are completion markers."
 }

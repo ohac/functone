@@ -105,6 +105,13 @@ module hash, and each use verifies those values. An explicit
 `FUNCTONE_PLUGIN_DIR` to select a separate install directory. The
 [Plugin Authoring Guide](docs/PLUGIN_AUTHORING_GUIDE.md) and
 [Early CLI workflow](docs/EARLY_CLI.md) document management and execution.
+Project Plugin render keeps the 10,000,000 Fuel-per-call default. To render a
+heavier Plugin explicitly within Host safety ceilings, use
+`--plugin-fuel-per-call N` (and optionally `--plugin-fuel-per-note N` or
+`--plugin-fuel-total N`) with Project Render, Node Output, or Stem Render.
+Fuel is an instruction budget, not a wall-clock timeout. See the
+[Plugin Resource Policy report](docs/PLUGIN_RESOURCE_POLICY_COMPLETION.md)
+for SF2/Cymbalium measurements and the exact option limits.
 See the [MP13c completion record](docs/MP13C_COMPLETION.md).
 The [`parameter-sine` example Project](examples/early_cli/parameterized_plugin_source_project.json)
 and [Plugin Authoring Guide](docs/PLUGIN_AUTHORING_GUIDE.md) demonstrate
