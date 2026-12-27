@@ -1,8 +1,9 @@
 # Functone Plugin ABI v2 — Binary Contract Proposal
 
-This document defines a concrete byte-level proposal for CY7c. The current
-Host implements ABI v1 only; nothing here is accepted by the current parser.
-ABI v1 layouts and exports remain exactly as documented in
+This document defines the ABI v2 byte-level contract. CY7c.2a adds a separate
+Production Host API for Manifest v2 Instrument execution; ordinary Project
+Render integration is not yet enabled. ABI v1 layouts and exports remain
+exactly as documented in
 [`PLUGIN_ABI_V1.md`](PLUGIN_ABI_V1.md).
 
 ## Scalar, pointer, and record rules

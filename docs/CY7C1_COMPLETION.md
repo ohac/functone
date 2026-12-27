@@ -66,8 +66,8 @@ The test command is:
 ```sh
 nix develop -c cargo build --manifest-path plugins/cy7c1-resonator/Cargo.toml \
   --locked --target wasm32-unknown-unknown --release
-nix develop -c cargo run -p functone-cy7c1-poc -- \
-  plugins/cy7c1-resonator/target/wasm32-unknown-unknown/release/functone_cy7c1_resonator.wasm
+nix develop -c cargo run -p functone-cy7c1-poc --features native-harness -- \
+  target/cy7c1-resonator/wasm32-unknown-unknown/release/functone_cy7c1_resonator.wasm
 ```
 
 The Harness exercises single and repeated strikes, same-frame ordered strikes,

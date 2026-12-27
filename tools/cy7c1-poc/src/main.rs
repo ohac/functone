@@ -4,6 +4,7 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
     time::Instant,
 };
+mod production_host;
 use wasmtime::{Config, Engine, Instance, Module, Store, StoreLimits, StoreLimitsBuilder};
 
 const CALL_FUEL: u64 = 10_000_000;
@@ -457,14 +458,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         a, after_trap,
         "trap probe affected a later independent Instrument"
     );
+    let host_result = production_host::verify(&bytes)?;
     println!(
-        "CY7c.1 PoC OK: module={} bytes compile={:?} frames={} sha256={} partitions=1,64,512,2048,4096 independent_stores=2 persistent_strikes=verified max_call_fuel={} project_fuel={}",
+        "CY7c.1 PoC OK: module={} bytes compile={:?} frames={} sha256={} partitions=1,64,512,2048,4096 independent_stores=2 persistent_strikes=verified max_call_fuel={} project_fuel={} production_host={}",
         bytes.len(),
         compile,
         a.len(),
         checksum,
         MAX_CALL.load(Ordering::Relaxed),
-        TOTAL_FUEL.load(Ordering::Relaxed)
+        TOTAL_FUEL.load(Ordering::Relaxed),
+        host_result
     );
     Ok(())
 }

@@ -11,6 +11,7 @@ wasmtime = ["dep:wasmtime"]
 
 [dependencies]
 functone-plugin-api = { path = "../functone-plugin-api" }
+functone-plugin-sdk = { path = "../functone-plugin-sdk" }
 functone-core = { path = "../functone-core" }
 sha2.workspace = true
 serde.workspace = true

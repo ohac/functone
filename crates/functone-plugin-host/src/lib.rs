@@ -14,6 +14,12 @@ use std::{
 
 pub const MAX_MANIFEST_BYTES: usize = 64 * 1024;
 pub const MAX_MODULE_BYTES: usize = 32 * 1024 * 1024;
+pub const MAX_V2_ACTIVE_INSTRUMENTS: usize = 16;
+pub const MAX_V2_INSTANCE_MEMORY_BYTES: u32 = 64 * 1024 * 1024;
+pub const MAX_V2_AGGREGATE_MEMORY_BYTES: u32 = 256 * 1024 * 1024;
+pub const MAX_V2_PROJECT_EVENTS: u64 = 1_000_000;
+pub const MAX_V2_PROJECT_PROCESS_CALLS: u64 = 1_000_000;
+pub const MAX_V2_ASSET_COUNT: usize = 64;
 pub const DEFAULT_FUEL_PER_CALL: u64 = 10_000_000;
 /// Hard safety ceiling for one Guest export call. Projects can opt into this
 /// range explicitly; a Plugin cannot raise its own policy.
@@ -50,6 +56,68 @@ pub struct ManifestV1 {
     pub audio: AudioPorts,
     pub parameters: Vec<ParameterSchema>,
     pub capabilities: Vec<String>,
+}
+
+/// Strict Manifest v2. This schema is intentionally separate from Manifest v1:
+/// the same JSON cannot select a different guest ABI implicitly.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct ManifestV2 {
+    pub manifest_version: u32,
+    pub plugin_id: String,
+    pub plugin_version: String,
+    pub abi_version: u32,
+    pub module: String,
+    pub sha256: String,
+    pub kind: PluginKindV2,
+    pub events: Vec<String>,
+    pub audio: AudioPortsV2,
+    pub parameters: Vec<ParameterSchema>,
+    pub queries: Vec<String>,
+    pub resources: ResourceRequirementsV2,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, Eq, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub enum PluginKindV2 {
+    Instrument,
+    Effect,
+    Resonator,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct AudioPortsV2 {
+    pub inputs: Vec<AudioPortV2>,
+    pub outputs: Vec<AudioPortV2>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct AudioPortV2 {
+    pub id: String,
+    pub channel_count: u32,
+    pub channel_layout: String,
+    pub sample_format: String,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct ResourceRequirementsV2 {
+    /// Guest linear-memory ceiling reserved for one Instrument Store.
+    pub guest_memory_bytes: u32,
+    pub max_block_frames: u32,
+    pub max_events_per_block: u32,
+    pub max_assets_bytes: u32,
+}
+
+#[derive(Clone, Debug)]
+pub struct ValidatedBundleV2 {
+    pub root: PathBuf,
+    pub manifest: ManifestV2,
+    pub manifest_sha256: String,
+    pub module_bytes: Vec<u8>,
+    pub module_sha256: String,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, Eq, PartialEq)]
@@ -124,6 +192,61 @@ pub struct PluginFuelPolicy {
     pub per_call: u64,
     pub per_note: u64,
     pub per_project: u64,
+}
+
+/// ABI v2 budgets are scoped to an Instrument rather than a Note. The same
+/// finite Host ceilings used by v1 remain in force.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct InstrumentFuelPolicyV2 {
+    pub per_call: u64,
+    pub per_instrument: u64,
+    pub per_project: u64,
+}
+
+impl Default for InstrumentFuelPolicyV2 {
+    fn default() -> Self {
+        Self {
+            per_call: DEFAULT_FUEL_PER_CALL,
+            per_instrument: DEFAULT_FUEL_PER_NOTE,
+            per_project: DEFAULT_FUEL_PER_PROJECT,
+        }
+    }
+}
+
+impl InstrumentFuelPolicyV2 {
+    pub fn validate(self) -> Result<Self, PluginError> {
+        PluginFuelPolicy {
+            per_call: self.per_call,
+            per_note: self.per_instrument,
+            per_project: self.per_project,
+        }
+        .validate()?;
+        Ok(self)
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct InstrumentCreateConfigV2 {
+    pub sample_rate_hz: u32,
+    pub maximum_block_frames: u32,
+    pub instance_seed: u64,
+    pub parameters: PluginParameterSet,
+    pub assets: Vec<InstrumentAssetV2>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct InstrumentAssetV2 {
+    pub id: String,
+    pub kind: u32,
+    pub bytes: Vec<u8>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, Eq, PartialEq)]
+pub struct InstrumentProjectUsageV2 {
+    pub active_instances: u32,
+    pub reserved_guest_memory_bytes: u32,
+    pub process_calls: u64,
+    pub event_count: u64,
 }
 
 impl PluginFuelPolicy {
@@ -495,6 +618,178 @@ pub fn validate_bundle(path: impl AsRef<Path>) -> Result<ValidatedBundle, Plugin
         return Err(PluginError::Manifest("module SHA-256 mismatch".into()));
     }
     Ok(ValidatedBundle {
+        root,
+        manifest,
+        manifest_sha256,
+        module_bytes,
+        module_sha256,
+    })
+}
+
+/// Reads and validates a strict ABI v2 bundle without instantiating or running
+/// its Guest. This is separate from `validate_bundle`, which remains Manifest
+/// v1-only for compatibility.
+pub fn validate_bundle_v2(path: impl AsRef<Path>) -> Result<ValidatedBundleV2, PluginError> {
+    let supplied_root = path.as_ref();
+    let root_meta = std::fs::symlink_metadata(supplied_root)?;
+    if !root_meta.is_dir() || root_meta.file_type().is_symlink() {
+        return Err(PluginError::Manifest(
+            "v2 bundle path must be a directory, not a symlink".into(),
+        ));
+    }
+    let root = supplied_root.canonicalize()?;
+    let manifest_path = root.join("plugin.json");
+    let manifest_meta = std::fs::symlink_metadata(&manifest_path)?;
+    if !manifest_meta.is_file() || manifest_meta.file_type().is_symlink() {
+        return Err(PluginError::Manifest(
+            "v2 plugin.json must be a regular file".into(),
+        ));
+    }
+    if manifest_meta.len() > MAX_MANIFEST_BYTES as u64 {
+        return Err(PluginError::Resource("v2 manifest exceeds 64 KiB".into()));
+    }
+    let bytes = read_bounded(&manifest_path, MAX_MANIFEST_BYTES)?;
+    let manifest_sha256 = format!("{:x}", Sha256::digest(&bytes));
+    let manifest: ManifestV2 =
+        serde_json::from_slice(&bytes).map_err(|error| PluginError::Manifest(error.to_string()))?;
+    if manifest.manifest_version != 2 {
+        return Err(PluginError::Manifest(
+            "unsupported manifest_version for ABI v2 bundle".into(),
+        ));
+    }
+    if manifest.abi_version != functone_plugin_api::v2::ABI_VERSION {
+        return Err(PluginError::Manifest(
+            "unsupported abi_version for Manifest v2".into(),
+        ));
+    }
+    if !valid_id(&manifest.plugin_id) || !valid_version(&manifest.plugin_version) {
+        return Err(PluginError::Manifest(
+            "invalid v2 plugin id or version".into(),
+        ));
+    }
+    if manifest.module.is_empty() {
+        return Err(PluginError::Manifest("v2 module path is empty".into()));
+    }
+    let rel = Path::new(&manifest.module);
+    if rel
+        .components()
+        .any(|component| !matches!(component, Component::Normal(_)))
+    {
+        return Err(PluginError::Manifest(
+            "v2 module must be a safe bundle-relative path".into(),
+        ));
+    }
+    if manifest.sha256.len() != 64 || !manifest.sha256.bytes().all(|byte| byte.is_ascii_hexdigit())
+    {
+        return Err(PluginError::Manifest(
+            "v2 module sha256 must be 64 hex digits".into(),
+        ));
+    }
+    if manifest.parameters.len() > MAX_PLUGIN_PARAMETERS {
+        return Err(PluginError::Resource(
+            "v2 Manifest declares more than 64 Parameters".into(),
+        ));
+    }
+    check_unique_ids(
+        manifest
+            .audio
+            .inputs
+            .iter()
+            .map(|port| port.id.as_str())
+            .chain(manifest.audio.outputs.iter().map(|port| port.id.as_str())),
+        "v2 port",
+    )?;
+    check_unique_ids(
+        manifest
+            .parameters
+            .iter()
+            .map(|parameter| parameter.id.as_str()),
+        "v2 parameter",
+    )?;
+    check_unique_ids(manifest.events.iter().map(String::as_str), "v2 event")?;
+    check_unique_ids(manifest.queries.iter().map(String::as_str), "v2 query")?;
+    const EVENT_NAMES: &[&str] = &[
+        "note_on",
+        "note_off",
+        "strike",
+        "choke",
+        "pedal",
+        "control_change",
+        "parameter_change",
+        "all_notes_off",
+        "reset",
+    ];
+    const QUERY_NAMES: &[&str] = &["state_query", "latency_query", "tail_query"];
+    if manifest
+        .events
+        .iter()
+        .any(|event| !EVENT_NAMES.contains(&event.as_str()))
+        || manifest
+            .queries
+            .iter()
+            .any(|query| !QUERY_NAMES.contains(&query.as_str()))
+    {
+        return Err(PluginError::Manifest(
+            "v2 Manifest declares an unknown event or query capability".into(),
+        ));
+    }
+    for port in manifest.audio.inputs.iter().chain(&manifest.audio.outputs) {
+        if !valid_id(&port.id)
+            || !matches!(
+                (port.channel_count, port.channel_layout.as_str()),
+                (1, "mono") | (2, "stereo_lr")
+            )
+            || port.sample_format != "q4_28_planar_i32_le"
+        {
+            return Err(PluginError::Manifest("invalid v2 audio port schema".into()));
+        }
+    }
+    for parameter in &manifest.parameters {
+        if !valid_id(&parameter.id)
+            || parameter_value_type_tag(&parameter.value_type).is_none()
+            || validate_parameter_schema(parameter).is_err()
+        {
+            return Err(PluginError::Manifest("invalid v2 parameter schema".into()));
+        }
+    }
+    let resource = manifest.resources;
+    if resource.guest_memory_bytes == 0
+        || resource.guest_memory_bytes > MAX_V2_INSTANCE_MEMORY_BYTES
+        || resource.max_block_frames == 0
+        || resource.max_block_frames > functone_plugin_api::v2::MAX_FRAMES
+        || resource.max_events_per_block == 0
+        || resource.max_events_per_block > functone_plugin_api::v2::MAX_EVENTS
+        || resource.max_assets_bytes > functone_plugin_api::v2::MAX_ASSET_BYTES
+    {
+        return Err(PluginError::Resource(
+            "v2 Manifest resource requirements exceed Host limits".into(),
+        ));
+    }
+    let module_path = root.join(rel);
+    let module_meta = std::fs::symlink_metadata(&module_path)?;
+    if !module_meta.is_file() || module_meta.file_type().is_symlink() {
+        return Err(PluginError::Manifest(
+            "v2 module must be a regular bundle file, not a symlink".into(),
+        ));
+    }
+    let resolved = module_path.canonicalize()?;
+    if !resolved.starts_with(&root) {
+        return Err(PluginError::Manifest(
+            "v2 module resolves outside bundle root".into(),
+        ));
+    }
+    let metadata = std::fs::metadata(&resolved)?;
+    if !metadata.is_file() || metadata.len() > MAX_MODULE_BYTES as u64 {
+        return Err(PluginError::Resource(
+            "v2 module must be a regular file no larger than 32 MiB".into(),
+        ));
+    }
+    let module_bytes = read_bounded(&resolved, MAX_MODULE_BYTES)?;
+    let module_sha256 = format!("{:x}", Sha256::digest(&module_bytes));
+    if !module_sha256.eq_ignore_ascii_case(&manifest.sha256) {
+        return Err(PluginError::Manifest("v2 module SHA-256 mismatch".into()));
+    }
+    Ok(ValidatedBundleV2 {
         root,
         manifest,
         manifest_sha256,
@@ -883,6 +1178,7 @@ mod runtime {
         engine_fingerprint: String,
         cache: std::sync::Mutex<CompiledModuleCache>,
         ledger: PluginFuelLedger,
+        v2_resources: std::sync::Mutex<InstrumentProjectUsageV2>,
     }
 
     /// Render-local Wasmtime Engine and bounded compiled-Module cache.
@@ -906,9 +1202,8 @@ mod runtime {
             // Fuel is enabled in the Engine. The numeric Fuel budget is Store-
             // local and therefore cannot leak between cached Modules or Notes.
             let engine_fingerprint = format!(
-                "functone-host-{};wasmtime-31.0.0;abi-{};consume-fuel=true;simd=wasmtime-default;target={}-{};imports=none;memory-limit={}",
+                "functone-host-{};wasmtime-31.0.0;consume-fuel=true;simd=wasmtime-default;target={}-{};imports=none;memory-limit={}",
                 env!("CARGO_PKG_VERSION"),
-                ABI_VERSION_V1,
                 std::env::consts::OS,
                 std::env::consts::ARCH,
                 MAX_PLUGIN_MEMORY_BYTES,
@@ -919,26 +1214,64 @@ mod runtime {
                     engine_fingerprint,
                     cache: std::sync::Mutex::new(CompiledModuleCache::default()),
                     ledger,
+                    v2_resources: std::sync::Mutex::new(InstrumentProjectUsageV2::default()),
                 }),
             })
         }
 
         fn module(&self, bundle: &ValidatedBundle) -> Result<std::sync::Arc<Module>, PluginError> {
-            let actual_hash = format!("{:x}", Sha256::digest(&bundle.module_bytes));
-            if !actual_hash.eq_ignore_ascii_case(&bundle.module_sha256)
-                || !actual_hash.eq_ignore_ascii_case(&bundle.manifest.sha256)
+            if bundle.manifest.abi_version != ABI_VERSION_V1 {
+                return Err(PluginError::Module("guest ABI version mismatch".into()));
+            }
+            self.module_for(
+                &bundle.module_bytes,
+                &bundle.module_sha256,
+                &bundle.manifest.sha256,
+                bundle.manifest_sha256.as_str(),
+                bundle.manifest.abi_version,
+            )
+        }
+
+        fn module_v2(
+            &self,
+            bundle: &ValidatedBundleV2,
+        ) -> Result<std::sync::Arc<Module>, PluginError> {
+            if bundle.manifest.abi_version != functone_plugin_api::v2::ABI_VERSION
+                || bundle.manifest.manifest_version != 2
+            {
+                return Err(PluginError::Module(
+                    "guest ABI/Manifest v2 version mismatch".into(),
+                ));
+            }
+            self.module_for(
+                &bundle.module_bytes,
+                &bundle.module_sha256,
+                &bundle.manifest.sha256,
+                bundle.manifest_sha256.as_str(),
+                bundle.manifest.abi_version,
+            )
+        }
+
+        fn module_for(
+            &self,
+            module_bytes: &[u8],
+            module_sha256: &str,
+            manifest_module_sha256: &str,
+            manifest_sha256: &str,
+            abi_version: u32,
+        ) -> Result<std::sync::Arc<Module>, PluginError> {
+            let actual_hash = format!("{:x}", Sha256::digest(module_bytes));
+            if !actual_hash.eq_ignore_ascii_case(module_sha256)
+                || !actual_hash.eq_ignore_ascii_case(manifest_module_sha256)
             {
                 return Err(PluginError::Module(
                     "verified Module hash changed before runtime use".into(),
                 ));
             }
-            if bundle.manifest.abi_version != ABI_VERSION_V1 {
-                return Err(PluginError::Module("guest ABI version mismatch".into()));
-            }
             let key = ModuleCacheKey {
                 module_sha256: actual_hash,
-                manifest_sha256: bundle.manifest_sha256.to_ascii_lowercase(),
-                abi_version: bundle.manifest.abi_version,
+                manifest_sha256: manifest_sha256.to_ascii_lowercase(),
+                abi_version,
                 engine_fingerprint: self.inner.engine_fingerprint.clone(),
             };
             let mut cache = self
@@ -963,7 +1296,7 @@ mod runtime {
                 cache.wasm_bytes,
             )?;
             let started = Instant::now();
-            let module = Module::new(&self.inner.engine, &bundle.module_bytes)
+            let module = Module::new(&self.inner.engine, module_bytes)
                 .map_err(|error| PluginError::Module(error.to_string()))?;
             self.inner.ledger.record_timing(
                 "module",
@@ -972,9 +1305,15 @@ mod runtime {
             if module.imports().next().is_some() {
                 return Err(PluginError::Module("plugin imports are forbidden".into()));
             }
-            check_wasm_exports(&module)?;
+            if abi_version == ABI_VERSION_V1 {
+                check_wasm_exports(&module)?;
+            } else if abi_version == functone_plugin_api::v2::ABI_VERSION {
+                check_wasm_exports_v2(&module)?;
+            } else {
+                return Err(PluginError::Module("unsupported guest ABI version".into()));
+            }
             let module = std::sync::Arc::new(module);
-            let wasm_bytes = bundle.module_bytes.len();
+            let wasm_bytes = module_bytes.len();
             while !cache.entries.is_empty()
                 && (cache.entries.len() >= MAX_COMPILED_MODULE_CACHE_ENTRIES
                     || cache.wasm_bytes.saturating_add(wasm_bytes)
@@ -1015,6 +1354,30 @@ mod runtime {
             bundle: &ValidatedBundle,
         ) -> Result<(), PluginError> {
             self.module(bundle).map(|_| ())
+        }
+
+        pub fn validate_module_structure_v2(
+            &self,
+            bundle: &ValidatedBundleV2,
+        ) -> Result<(), PluginError> {
+            self.module_v2(bundle).map(|_| ())
+        }
+
+        pub fn instrument_usage_v2(&self) -> InstrumentProjectUsageV2 {
+            self.inner
+                .v2_resources
+                .lock()
+                .map(|usage| usage.clone())
+                .unwrap_or_default()
+        }
+
+        pub fn instantiate_instrument_v2(
+            &self,
+            bundle: &ValidatedBundleV2,
+            config: InstrumentCreateConfigV2,
+            policy: InstrumentFuelPolicyV2,
+        ) -> Result<InstrumentInstanceV2, PluginError> {
+            InstrumentInstanceV2::new(self, bundle, config, policy)
         }
 
         pub fn instantiate(
@@ -1460,6 +1823,883 @@ mod runtime {
         }
     }
 
+    struct InstrumentPermitV2 {
+        inner: std::sync::Arc<RuntimeInner>,
+        reserved_memory_bytes: u32,
+    }
+
+    impl InstrumentPermitV2 {
+        fn acquire(
+            inner: std::sync::Arc<RuntimeInner>,
+            reserved_memory_bytes: u32,
+        ) -> Result<Self, PluginError> {
+            let mut usage = inner
+                .v2_resources
+                .lock()
+                .map_err(|_| PluginError::Runtime("v2 Resource ledger was poisoned".into()))?;
+            let next_active = usage
+                .active_instances
+                .checked_add(1)
+                .ok_or_else(|| PluginError::Resource("v2 active Instance count overflow".into()))?;
+            let next_memory = usage
+                .reserved_guest_memory_bytes
+                .checked_add(reserved_memory_bytes)
+                .ok_or_else(|| PluginError::Resource("v2 Memory reservation overflow".into()))?;
+            if next_active as usize > MAX_V2_ACTIVE_INSTRUMENTS {
+                return Err(PluginError::Resource(format!(
+                    "ABI v2 supports at most {MAX_V2_ACTIVE_INSTRUMENTS} active Instruments"
+                )));
+            }
+            if next_memory > MAX_V2_AGGREGATE_MEMORY_BYTES {
+                return Err(PluginError::Resource(format!(
+                    "ABI v2 aggregate Guest Memory reservation exceeds {MAX_V2_AGGREGATE_MEMORY_BYTES} bytes"
+                )));
+            }
+            usage.active_instances = next_active;
+            usage.reserved_guest_memory_bytes = next_memory;
+            drop(usage);
+            Ok(Self {
+                inner,
+                reserved_memory_bytes,
+            })
+        }
+    }
+
+    impl Drop for InstrumentPermitV2 {
+        fn drop(&mut self) {
+            if let Ok(mut usage) = self.inner.v2_resources.lock() {
+                usage.active_instances = usage.active_instances.saturating_sub(1);
+                usage.reserved_guest_memory_bytes = usage
+                    .reserved_guest_memory_bytes
+                    .saturating_sub(self.reserved_memory_bytes);
+            }
+        }
+    }
+
+    /// A persistent ABI v2 Instrument. Every value owns its own Store, Guest
+    /// Memory and DSP state; only its compiled Module is shared by the Runtime.
+    pub struct InstrumentInstanceV2 {
+        _permit: InstrumentPermitV2,
+        store: Store<State>,
+        memory: Memory,
+        alloc: wasmtime::TypedFunc<(i32, i32), i32>,
+        dealloc: wasmtime::TypedFunc<(i32, i32, i32), i32>,
+        process: wasmtime::TypedFunc<(i32, i32), i32>,
+        reset_export: wasmtime::TypedFunc<(i32, i32), i32>,
+        destroy_export: wasmtime::TypedFunc<(i32, i32), i32>,
+        query_export: Option<wasmtime::TypedFunc<(i32, i32), i32>>,
+        handle: u32,
+        frame_clock: u64,
+        manifest: ManifestV2,
+        parameters: Vec<(String, PluginParameterValue)>,
+        active_notes: std::collections::BTreeSet<u64>,
+        fuel_policy: InstrumentFuelPolicyV2,
+        poisoned: bool,
+        destroyed: bool,
+    }
+
+    impl PluginRuntime {
+        fn reserve_v2(&self, memory_bytes: u32) -> Result<InstrumentPermitV2, PluginError> {
+            InstrumentPermitV2::acquire(self.inner.clone(), memory_bytes)
+        }
+    }
+
+    impl InstrumentInstanceV2 {
+        fn new(
+            runtime: &PluginRuntime,
+            bundle: &ValidatedBundleV2,
+            config: InstrumentCreateConfigV2,
+            policy: InstrumentFuelPolicyV2,
+        ) -> Result<Self, PluginError> {
+            if bundle.manifest.kind != PluginKindV2::Instrument {
+                return Err(PluginError::Module(
+                    "ABI v2 Production Host currently executes Instrument kind only; Effect/Resonator are unsupported".into(),
+                ));
+            }
+            if !bundle.manifest.audio.inputs.is_empty() {
+                return Err(PluginError::Module(
+                    "ABI v2 Instrument with Audio Input is not implemented".into(),
+                ));
+            }
+            if bundle.manifest.audio.outputs.len() != 1
+                || bundle.manifest.audio.outputs[0].channel_count != 1
+            {
+                return Err(PluginError::Module(
+                    "ABI v2 runtime currently supports one Mono Q4.28 output port".into(),
+                ));
+            }
+            policy.validate()?;
+            if !(8_000..=384_000).contains(&config.sample_rate_hz)
+                || config.maximum_block_frames == 0
+                || config.maximum_block_frames > bundle.manifest.resources.max_block_frames
+            {
+                return Err(PluginError::Resource(
+                    "invalid v2 Create configuration".into(),
+                ));
+            }
+            let compatibility_manifest = ManifestV1 {
+                manifest_version: 1,
+                plugin_id: bundle.manifest.plugin_id.clone(),
+                plugin_version: bundle.manifest.plugin_version.clone(),
+                abi_version: ABI_VERSION_V1,
+                module: bundle.manifest.module.clone(),
+                sha256: bundle.manifest.sha256.clone(),
+                kind: PluginKind::Source,
+                reproducibility: "impure".into(),
+                audio: AudioPorts {
+                    inputs: Vec::new(),
+                    outputs: bundle
+                        .manifest
+                        .audio
+                        .outputs
+                        .iter()
+                        .map(|port| AudioPort {
+                            id: port.id.clone(),
+                            channels: vec![port.channel_count],
+                        })
+                        .collect(),
+                },
+                parameters: bundle.manifest.parameters.clone(),
+                capabilities: Vec::new(),
+            };
+            let parameters = resolve_parameters(&compatibility_manifest, &config.parameters)?;
+            let module = runtime.module_v2(bundle)?;
+            let permit = runtime.reserve_v2(bundle.manifest.resources.guest_memory_bytes)?;
+            let instance_started = Instant::now();
+            let plugin_policy = PluginFuelPolicy {
+                per_call: policy.per_call,
+                per_note: policy.per_instrument,
+                per_project: policy.per_project,
+            };
+            let mut store = Store::new(
+                &runtime.inner.engine,
+                State {
+                    limits: StoreLimitsBuilder::new()
+                        .memory_size(bundle.manifest.resources.guest_memory_bytes as usize)
+                        .memories(1)
+                        .instances(1)
+                        .tables(1)
+                        .table_elements(10_000)
+                        .build(),
+                    fuel: FuelState {
+                        policy: plugin_policy,
+                        ledger: runtime.inner.ledger.clone(),
+                        note_consumed: 0,
+                        plugin_id: bundle.manifest.plugin_id.clone(),
+                        plugin_version: bundle.manifest.plugin_version.clone(),
+                        voice_start_frame: 0,
+                        frequency_hz: 0.0,
+                    },
+                },
+            );
+            store.limiter(|state| &mut state.limits);
+            let linker = Linker::new(&runtime.inner.engine);
+            let instance = call_guest(&mut store, "instantiate", None, |store| {
+                linker.instantiate(store, &module)
+            })?;
+            let memory = instance
+                .get_memory(&mut store, "memory")
+                .ok_or_else(|| PluginError::Module("missing v2 Guest Memory".into()))?;
+            check_v2_memory(
+                &memory,
+                &store,
+                bundle.manifest.resources.guest_memory_bytes,
+            )?;
+            let abi = instance
+                .get_typed_func::<(), i32>(&mut store, "functone_abi_version")
+                .map_err(|error| PluginError::Module(error.to_string()))?;
+            let abi_version =
+                call_guest(&mut store, "abi_version", None, |store| abi.call(store, ()))? as u32;
+            if abi_version != functone_plugin_api::v2::ABI_VERSION {
+                return Err(PluginError::Module(format!(
+                    "ABI v2 module reports ABI version {abi_version}"
+                )));
+            }
+            let alloc = instance
+                .get_typed_func::<(i32, i32), i32>(&mut store, "functone_alloc")
+                .map_err(|error| PluginError::Module(error.to_string()))?;
+            let dealloc = instance
+                .get_typed_func::<(i32, i32, i32), i32>(&mut store, "functone_dealloc")
+                .map_err(|error| PluginError::Module(error.to_string()))?;
+            let create = instance
+                .get_typed_func::<(i32, i32), i32>(&mut store, "functone_v2_instrument_create")
+                .map_err(|error| PluginError::Module(error.to_string()))?;
+            let process = instance
+                .get_typed_func::<(i32, i32), i32>(&mut store, "functone_v2_process")
+                .map_err(|error| PluginError::Module(error.to_string()))?;
+            let reset_export = instance
+                .get_typed_func::<(i32, i32), i32>(&mut store, "functone_v2_reset")
+                .map_err(|error| PluginError::Module(error.to_string()))?;
+            let destroy_export = instance
+                .get_typed_func::<(i32, i32), i32>(&mut store, "functone_v2_instrument_destroy")
+                .map_err(|error| PluginError::Module(error.to_string()))?;
+            let query_export = if bundle.manifest.queries.is_empty() {
+                None
+            } else {
+                Some(
+                    instance
+                        .get_typed_func::<(i32, i32), i32>(&mut store, "functone_v2_query")
+                        .map_err(|error| {
+                            PluginError::Module(format!(
+                                "Manifest declares query capability but export is unavailable: {error}"
+                            ))
+                        })?,
+                )
+            };
+            let mut parameter_allocation =
+                allocate_parameter_table(&mut store, &memory, &alloc, &parameters)?;
+            let mut asset_allocation = allocate_asset_table(
+                &mut store,
+                &memory,
+                &alloc,
+                &config.assets,
+                bundle.manifest.resources.max_assets_bytes,
+            )?;
+            let request = functone_plugin_api::v2::CreateRequest {
+                sample_rate_hz: config.sample_rate_hz,
+                maximum_block_frames: config.maximum_block_frames,
+                channel_count: 1,
+                channel_layout: 1,
+                instance_seed: config.instance_seed,
+                parameter_table_ptr: parameter_allocation.as_ref().map_or(0, |value| value.ptr),
+                parameter_count: parameter_allocation.as_ref().map_or(0, |value| value.count),
+                asset_table_ptr: asset_allocation.as_ref().map_or(0, |value| value.ptr),
+                asset_count: asset_allocation.as_ref().map_or(0, |value| value.count),
+            }
+            .encode();
+            let request_ptr = call_alloc(&mut store, &memory, &alloc, request.len(), 8)?;
+            let mut create_spans = vec![(request_ptr, request.len())];
+            if let Some(parameters) = parameter_allocation.as_ref() {
+                create_spans.push((parameters.ptr as usize, parameters.len));
+            }
+            if let Some(assets) = asset_allocation.as_ref() {
+                create_spans.push((assets.ptr as usize, assets.len));
+            }
+            ensure_disjoint_guest_spans(&create_spans)?;
+            memory
+                .write(&mut store, request_ptr, &request)
+                .map_err(|error| PluginError::Runtime(error.to_string()))?;
+            let handle = call_guest(&mut store, "create", None, |store| {
+                create.call(store, (request_ptr as i32, request.len() as i32))
+            })? as u32;
+            free(&mut store, &dealloc, request_ptr, request.len(), 8)?;
+            free_parameter_table(&mut store, &dealloc, parameter_allocation.take())?;
+            free_asset_table(&mut store, &dealloc, asset_allocation.take())?;
+            check_v2_memory(
+                &memory,
+                &store,
+                bundle.manifest.resources.guest_memory_bytes,
+            )?;
+            if handle == 0 {
+                return Err(PluginError::Runtime(
+                    "ABI v2 instrument_create returned handle 0".into(),
+                ));
+            }
+            runtime.inner.ledger.record_instance()?;
+            runtime.inner.ledger.record_timing(
+                "instance",
+                instance_started.elapsed().as_nanos().min(u64::MAX as u128) as u64,
+            )?;
+            Ok(Self {
+                _permit: permit,
+                store,
+                memory,
+                alloc,
+                dealloc,
+                process,
+                reset_export,
+                destroy_export,
+                query_export,
+                handle,
+                frame_clock: 0,
+                manifest: bundle.manifest.clone(),
+                parameters,
+                active_notes: std::collections::BTreeSet::new(),
+                fuel_policy: policy,
+                poisoned: false,
+                destroyed: false,
+            })
+        }
+
+        pub fn process(
+            &mut self,
+            events: &[functone_plugin_api::v2::Event],
+            frames: u32,
+        ) -> Result<Vec<i32>, PluginError> {
+            if self.poisoned || self.destroyed {
+                return Err(PluginError::Runtime(
+                    "v2 Instrument is poisoned or destroyed".into(),
+                ));
+            }
+            if frames == 0 || frames > self.manifest.resources.max_block_frames {
+                return Err(PluginError::Resource(
+                    "v2 Process frame count exceeds Manifest limit".into(),
+                ));
+            }
+            if events.len() > self.manifest.resources.max_events_per_block as usize
+                || events.len() > functone_plugin_api::v2::MAX_EVENTS as usize
+            {
+                return Err(PluginError::Resource(
+                    "v2 Event count exceeds Manifest/Host limit".into(),
+                ));
+            }
+            let next_clock = self
+                .frame_clock
+                .checked_add(frames as u64)
+                .ok_or_else(|| PluginError::Resource("v2 Process frame clock overflow".into()))?;
+            let mut event_bytes = Vec::new();
+            event_bytes
+                .try_reserve_exact(
+                    events
+                        .len()
+                        .saturating_mul(functone_plugin_api::v2::EVENT_BYTES),
+                )
+                .map_err(|error| {
+                    PluginError::Resource(format!("cannot allocate v2 Events: {error}"))
+                })?;
+            for event in events {
+                event_bytes.extend_from_slice(&event.encode());
+            }
+            let decoded = functone_plugin_sdk::v2::decode_event_batch(
+                &event_bytes,
+                u32::try_from(events.len())
+                    .map_err(|_| PluginError::Resource("v2 event count exceeds u32".into()))?,
+                frames,
+            )
+            .map_err(|error| PluginError::Runtime(format!("invalid v2 Event batch: {error:?}")))?;
+            if decoded.len() > self.manifest.resources.max_events_per_block as usize {
+                return Err(PluginError::Resource(
+                    "v2 Event count exceeds Manifest limit".into(),
+                ));
+            }
+            let mut next_notes = self.active_notes.clone();
+            let mut next_parameters = self.parameters.clone();
+            for event in &decoded {
+                let name = v2_event_name(event.event_type);
+                if !self.manifest.events.iter().any(|declared| declared == name) {
+                    return Err(PluginError::Runtime(format!(
+                        "v2 Plugin did not declare Event `{name}`"
+                    )));
+                }
+                match event.event_type {
+                    functone_plugin_api::v2::EventType::NoteOn => {
+                        if event.note_id == 0 || !next_notes.insert(event.note_id) {
+                            return Err(PluginError::Runtime(
+                                "duplicate or invalid v2 Note ID".into(),
+                            ));
+                        }
+                    }
+                    functone_plugin_api::v2::EventType::NoteOff => {
+                        if !next_notes.remove(&event.note_id) {
+                            return Err(PluginError::Runtime(
+                                "v2 Note Off references an inactive Note ID".into(),
+                            ));
+                        }
+                    }
+                    functone_plugin_api::v2::EventType::AllNotesOff
+                    | functone_plugin_api::v2::EventType::Reset => next_notes.clear(),
+                    functone_plugin_api::v2::EventType::Strike => {
+                        if event.payload1 != 0 || event.payload2 != 0 {
+                            return Err(PluginError::Runtime(
+                                "unsupported v2 Strike articulation".into(),
+                            ));
+                        }
+                    }
+                    functone_plugin_api::v2::EventType::Choke => {
+                        if event.payload0 != 0 {
+                            return Err(PluginError::Runtime(
+                                "unsupported v2 Choke class; Host currently accepts class 0 only"
+                                    .into(),
+                            ));
+                        }
+                    }
+                    functone_plugin_api::v2::EventType::ControlChange => {
+                        return Err(PluginError::Runtime(
+                            "Control Change has no schema in Manifest v2 request version 1".into(),
+                        ));
+                    }
+                    functone_plugin_api::v2::EventType::ParameterChange => {
+                        validate_parameter_change(
+                            &self.manifest.parameters,
+                            &mut next_parameters,
+                            *event,
+                        )?;
+                    }
+                    _ => {}
+                }
+            }
+            self.charge_project_block(decoded.len() as u64)?;
+            self.poisoned = true;
+            let output = (|| {
+                let output_len = (frames as usize)
+                    .checked_mul(4)
+                    .ok_or_else(|| PluginError::Resource("v2 output length overflow".into()))?;
+                let output_ptr =
+                    call_alloc(&mut self.store, &self.memory, &self.alloc, output_len, 4)?;
+                let descriptor_ptr = call_alloc(
+                    &mut self.store,
+                    &self.memory,
+                    &self.alloc,
+                    functone_plugin_api::v2::BUFFER_BYTES,
+                    8,
+                )?;
+                let event_ptr = if event_bytes.is_empty() {
+                    0
+                } else {
+                    call_alloc(
+                        &mut self.store,
+                        &self.memory,
+                        &self.alloc,
+                        event_bytes.len(),
+                        8,
+                    )?
+                };
+                let request_ptr = call_alloc(
+                    &mut self.store,
+                    &self.memory,
+                    &self.alloc,
+                    functone_plugin_api::v2::PROCESS_BYTES,
+                    8,
+                )?;
+                let mut spans = vec![
+                    (output_ptr, output_len),
+                    (descriptor_ptr, functone_plugin_api::v2::BUFFER_BYTES),
+                    (request_ptr, functone_plugin_api::v2::PROCESS_BYTES),
+                ];
+                if event_ptr != 0 {
+                    spans.push((event_ptr, event_bytes.len()));
+                }
+                ensure_disjoint_guest_spans(&spans)?;
+                let zeroes = vec![0_u8; output_len];
+                self.memory
+                    .write(&mut self.store, output_ptr, &zeroes)
+                    .map_err(|error| PluginError::Runtime(error.to_string()))?;
+                if event_ptr != 0 {
+                    self.memory
+                        .write(&mut self.store, event_ptr, &event_bytes)
+                        .map_err(|error| PluginError::Runtime(error.to_string()))?;
+                }
+                let descriptor = functone_plugin_api::v2::BufferDescriptor {
+                    port_ordinal: 0,
+                    channel_count: 1,
+                    channel_layout: 1,
+                    sample_format: 1,
+                    data_ptr: u32::try_from(output_ptr).map_err(|_| {
+                        PluginError::Resource("v2 output pointer exceeds u32".into())
+                    })?,
+                    data_len_bytes: u32::try_from(output_len).map_err(|_| {
+                        PluginError::Resource("v2 output length exceeds u32".into())
+                    })?,
+                }
+                .encode();
+                self.memory
+                    .write(&mut self.store, descriptor_ptr, &descriptor)
+                    .map_err(|error| PluginError::Runtime(error.to_string()))?;
+                let request = functone_plugin_api::v2::ProcessRequest {
+                    instrument_handle: self.handle,
+                    block_start_frame: self.frame_clock,
+                    frame_count: frames,
+                    event_table_ptr: event_ptr as u32,
+                    event_count: decoded.len() as u32,
+                    input_buffer_table_ptr: 0,
+                    input_port_count: 0,
+                    output_buffer_table_ptr: descriptor_ptr as u32,
+                    output_port_count: 1,
+                }
+                .encode();
+                self.memory
+                    .write(&mut self.store, request_ptr, &request)
+                    .map_err(|error| PluginError::Runtime(error.to_string()))?;
+                let status = call_guest(&mut self.store, "process", Some(frames), |store| {
+                    self.process
+                        .call(store, (request_ptr as i32, request.len() as i32))
+                })? as u32;
+                check_v2_status(status, "process")?;
+                check_v2_memory(
+                    &self.memory,
+                    &self.store,
+                    self.manifest.resources.guest_memory_bytes,
+                )?;
+                let mut descriptor_bytes = [0; functone_plugin_api::v2::BUFFER_BYTES];
+                self.memory
+                    .read(&self.store, descriptor_ptr, &mut descriptor_bytes)
+                    .map_err(|error| PluginError::Runtime(error.to_string()))?;
+                let returned = functone_plugin_api::v2::BufferDescriptor::decode(&descriptor_bytes)
+                    .map_err(|error| {
+                        PluginError::Runtime(format!("invalid v2 output descriptor: {error:?}"))
+                    })?;
+                let output_range = returned
+                    .validate_frames(frames, self.memory.data_size(&self.store) as u64)
+                    .map_err(|error| {
+                        PluginError::Runtime(format!("invalid v2 output span: {error:?}"))
+                    })?;
+                if returned.port_ordinal != 0
+                    || returned.channel_count != 1
+                    || returned.channel_layout != 1
+                    || returned.sample_format != 1
+                    || returned.data_ptr as usize != output_ptr
+                    || returned.data_len_bytes as usize != output_len
+                {
+                    return Err(PluginError::Runtime(
+                        "v2 Guest changed the declared output Buffer".into(),
+                    ));
+                }
+                let bytes = self
+                    .memory
+                    .data(&self.store)
+                    .get(output_range)
+                    .ok_or_else(|| {
+                        PluginError::Runtime("v2 output changed outside Guest Memory".into())
+                    })?;
+                let samples = functone_plugin_sdk::v2::read_q4_28_le(bytes).map_err(|error| {
+                    PluginError::Runtime(format!("invalid v2 output PCM: {error:?}"))
+                })?;
+                free(
+                    &mut self.store,
+                    &self.dealloc,
+                    request_ptr,
+                    functone_plugin_api::v2::PROCESS_BYTES,
+                    8,
+                )?;
+                if event_ptr != 0 {
+                    free(
+                        &mut self.store,
+                        &self.dealloc,
+                        event_ptr,
+                        event_bytes.len(),
+                        8,
+                    )?;
+                }
+                free(
+                    &mut self.store,
+                    &self.dealloc,
+                    descriptor_ptr,
+                    functone_plugin_api::v2::BUFFER_BYTES,
+                    8,
+                )?;
+                free(&mut self.store, &self.dealloc, output_ptr, output_len, 4)?;
+                Ok(samples)
+            })();
+            match output {
+                Ok(samples) => {
+                    self.active_notes = next_notes;
+                    self.parameters = next_parameters;
+                    self.frame_clock = next_clock;
+                    self.poisoned = false;
+                    Ok(samples)
+                }
+                Err(error) => Err(error),
+            }
+        }
+
+        fn charge_project_block(&self, event_count: u64) -> Result<(), PluginError> {
+            let mut usage = self
+                ._permit
+                .inner
+                .v2_resources
+                .lock()
+                .map_err(|_| PluginError::Runtime("v2 Resource ledger was poisoned".into()))?;
+            let calls = usage
+                .process_calls
+                .checked_add(1)
+                .ok_or_else(|| PluginError::Resource("v2 Process call counter overflow".into()))?;
+            let events = usage
+                .event_count
+                .checked_add(event_count)
+                .ok_or_else(|| PluginError::Resource("v2 Event count overflow".into()))?;
+            if calls > MAX_V2_PROJECT_PROCESS_CALLS || events > MAX_V2_PROJECT_EVENTS {
+                return Err(PluginError::Resource(
+                    "v2 Project Process/Event budget exceeded".into(),
+                ));
+            }
+            usage.process_calls = calls;
+            usage.event_count = events;
+            Ok(())
+        }
+
+        pub fn reset(&mut self) -> Result<(), PluginError> {
+            if self.poisoned || self.destroyed {
+                return Err(PluginError::Runtime(
+                    "v2 Instrument is poisoned or destroyed".into(),
+                ));
+            }
+            self.poisoned = true;
+            let result = (|| {
+                let request = functone_plugin_api::v2::HandleRequest {
+                    instrument_handle: self.handle,
+                    flags: 0,
+                }
+                .encode(false);
+                let ptr = call_alloc(&mut self.store, &self.memory, &self.alloc, request.len(), 8)?;
+                self.memory
+                    .write(&mut self.store, ptr, &request)
+                    .map_err(|error| PluginError::Runtime(error.to_string()))?;
+                let status = call_guest(&mut self.store, "reset", None, |store| {
+                    self.reset_export
+                        .call(store, (ptr as i32, request.len() as i32))
+                })? as u32;
+                check_v2_status(status, "reset")?;
+                free(&mut self.store, &self.dealloc, ptr, request.len(), 8)?;
+                Ok(())
+            })();
+            if result.is_ok() {
+                self.frame_clock = 0;
+                self.active_notes.clear();
+                self.poisoned = false;
+            }
+            result
+        }
+
+        pub fn query(
+            &mut self,
+            query_kind: u32,
+        ) -> Result<functone_plugin_api::v2::QueryResult, PluginError> {
+            if self.poisoned || self.destroyed {
+                return Err(PluginError::Runtime(
+                    "v2 Instrument is poisoned or destroyed".into(),
+                ));
+            }
+            let capability = match query_kind {
+                1 => "state_query",
+                2 => "latency_query",
+                3 => "tail_query",
+                _ => return Err(PluginError::Runtime("unsupported v2 query kind".into())),
+            };
+            if !self
+                .manifest
+                .queries
+                .iter()
+                .any(|query| query == capability)
+            {
+                return Err(PluginError::Runtime(
+                    "v2 query is not declared by Manifest".into(),
+                ));
+            }
+            let query = self
+                .query_export
+                .as_ref()
+                .ok_or_else(|| PluginError::Module("v2 query export unavailable".into()))?;
+            let capability = match query_kind {
+                1 => "state_query",
+                2 => "latency_query",
+                3 => "tail_query",
+                _ => return Err(PluginError::Runtime("invalid v2 query kind".into())),
+            };
+            if !self
+                .manifest
+                .queries
+                .iter()
+                .any(|declared| declared == capability)
+            {
+                return Err(PluginError::Runtime(format!(
+                    "v2 Plugin did not declare query capability `{capability}`"
+                )));
+            }
+            self.poisoned = true;
+            let result = (|| {
+                let result_ptr = call_alloc(
+                    &mut self.store,
+                    &self.memory,
+                    &self.alloc,
+                    functone_plugin_api::v2::QUERY_RESULT_BYTES,
+                    8,
+                )?;
+                let request = functone_plugin_api::v2::QueryRequest {
+                    handle: self.handle,
+                    query_kind,
+                    result_ptr: result_ptr as u32,
+                    result_capacity: functone_plugin_api::v2::QUERY_RESULT_BYTES as u32,
+                }
+                .encode();
+                let request_ptr =
+                    call_alloc(&mut self.store, &self.memory, &self.alloc, request.len(), 8)?;
+                ensure_disjoint_guest_spans(&[
+                    (result_ptr, functone_plugin_api::v2::QUERY_RESULT_BYTES),
+                    (request_ptr, request.len()),
+                ])?;
+                self.memory
+                    .write(
+                        &mut self.store,
+                        result_ptr,
+                        &[0; functone_plugin_api::v2::QUERY_RESULT_BYTES],
+                    )
+                    .map_err(|error| PluginError::Runtime(error.to_string()))?;
+                self.memory
+                    .write(&mut self.store, request_ptr, &request)
+                    .map_err(|error| PluginError::Runtime(error.to_string()))?;
+                let status = call_guest(&mut self.store, "query", None, |store| {
+                    query.call(store, (request_ptr as i32, request.len() as i32))
+                })? as u32;
+                check_v2_status(status, "query")?;
+                check_v2_memory(
+                    &self.memory,
+                    &self.store,
+                    self.manifest.resources.guest_memory_bytes,
+                )?;
+                let mut bytes = [0; functone_plugin_api::v2::QUERY_RESULT_BYTES];
+                self.memory
+                    .read(&self.store, result_ptr, &mut bytes)
+                    .map_err(|error| PluginError::Runtime(error.to_string()))?;
+                let decoded =
+                    functone_plugin_api::v2::QueryResult::decode(&bytes).map_err(|error| {
+                        PluginError::Runtime(format!("invalid v2 Query Result: {error:?}"))
+                    })?;
+                if decoded.query_kind != query_kind {
+                    return Err(PluginError::Runtime("v2 Query Result kind mismatch".into()));
+                }
+                free(
+                    &mut self.store,
+                    &self.dealloc,
+                    request_ptr,
+                    request.len(),
+                    8,
+                )?;
+                free(
+                    &mut self.store,
+                    &self.dealloc,
+                    result_ptr,
+                    functone_plugin_api::v2::QUERY_RESULT_BYTES,
+                    8,
+                )?;
+                Ok(decoded)
+            })();
+            if result.is_ok() {
+                self.poisoned = false;
+            }
+            result
+        }
+
+        pub fn frame_clock(&self) -> u64 {
+            self.frame_clock
+        }
+        pub fn is_poisoned(&self) -> bool {
+            self.poisoned
+        }
+        pub fn fuel_usage(&self) -> PluginFuelUsage {
+            self.store.data().fuel.ledger.snapshot()
+        }
+        pub fn fuel_policy(&self) -> InstrumentFuelPolicyV2 {
+            self.fuel_policy
+        }
+        pub fn resource_usage(&self) -> InstrumentProjectUsageV2 {
+            self._permit
+                .inner
+                .v2_resources
+                .lock()
+                .map(|usage| usage.clone())
+                .unwrap_or_default()
+        }
+
+        pub fn destroy(&mut self) -> Result<(), PluginError> {
+            if self.destroyed {
+                return Err(PluginError::Runtime(
+                    "v2 Instrument already destroyed".into(),
+                ));
+            }
+            if self.poisoned {
+                self.destroyed = true;
+                return Err(PluginError::Runtime(
+                    "v2 Instrument is poisoned; Guest destroy was skipped".into(),
+                ));
+            }
+            self.poisoned = true;
+            let result = (|| {
+                let request = functone_plugin_api::v2::HandleRequest {
+                    instrument_handle: self.handle,
+                    flags: 0,
+                }
+                .encode(true);
+                let ptr = call_alloc(&mut self.store, &self.memory, &self.alloc, request.len(), 8)?;
+                self.memory
+                    .write(&mut self.store, ptr, &request)
+                    .map_err(|error| PluginError::Runtime(error.to_string()))?;
+                let status = call_guest(&mut self.store, "destroy", None, |store| {
+                    self.destroy_export
+                        .call(store, (ptr as i32, request.len() as i32))
+                })? as u32;
+                check_v2_status(status, "destroy")?;
+                free(&mut self.store, &self.dealloc, ptr, request.len(), 8)?;
+                Ok(())
+            })();
+            self.destroyed = true;
+            result
+        }
+    }
+
+    fn check_v2_memory(
+        memory: &Memory,
+        store: &Store<State>,
+        declared_limit: u32,
+    ) -> Result<(), PluginError> {
+        if memory.data_size(store) > declared_limit as usize {
+            return Err(PluginError::Resource(
+                "v2 Guest Memory exceeded its Manifest reservation".into(),
+            ));
+        }
+        Ok(())
+    }
+
+    fn check_v2_status(status: u32, stage: &str) -> Result<(), PluginError> {
+        if status == functone_plugin_api::v2::Status::Ok as u32 {
+            return Ok(());
+        }
+        Err(PluginError::Runtime(format!(
+            "ABI v2 {stage} returned status {status}"
+        )))
+    }
+
+    fn v2_event_name(event: functone_plugin_api::v2::EventType) -> &'static str {
+        use functone_plugin_api::v2::EventType::*;
+        match event {
+            NoteOn => "note_on",
+            NoteOff => "note_off",
+            Strike => "strike",
+            Choke => "choke",
+            Pedal => "pedal",
+            ControlChange => "control_change",
+            ParameterChange => "parameter_change",
+            AllNotesOff => "all_notes_off",
+            Reset => "reset",
+        }
+    }
+
+    fn validate_parameter_change(
+        schemas: &[ParameterSchema],
+        current: &mut Vec<(String, PluginParameterValue)>,
+        event: functone_plugin_api::v2::Event,
+    ) -> Result<(), PluginError> {
+        let ordinal = event.payload0 as u32 as usize;
+        let tag = (event.payload0 >> 32) as u32;
+        let schema = schemas
+            .get(ordinal)
+            .ok_or_else(|| PluginError::Runtime("v2 Parameter Change ordinal is invalid".into()))?;
+        if parameter_value_type_tag(&schema.value_type).map(|value_type| value_type as u32)
+            != Some(tag)
+        {
+            return Err(PluginError::Runtime(
+                "v2 Parameter Change type does not match Manifest".into(),
+            ));
+        }
+        let value = match schema.value_type.as_str() {
+            "f64" => PluginParameterValue::F64(f64::from_bits(event.payload1)),
+            "i64" => PluginParameterValue::I64(event.payload1 as i64),
+            "bool" if event.payload1 <= 1 => PluginParameterValue::Bool(event.payload1 == 1),
+            "string" => {
+                return Err(PluginError::Runtime(
+                    "string Parameter Change is unsupported in ABI v2".into(),
+                ));
+            }
+            _ => return Err(PluginError::Runtime("invalid v2 Parameter type".into())),
+        };
+        validate_parameter_value(schema, &value).map_err(PluginError::Manifest)?;
+        if let Some((_, old)) = current.iter_mut().find(|(id, _)| id == &schema.id) {
+            *old = value;
+        } else {
+            current.push((schema.id.clone(), value));
+        }
+        Ok(())
+    }
+
     fn call_alloc(
         store: &mut Store<State>,
         memory: &Memory,
@@ -1499,6 +2739,116 @@ mod runtime {
         ptr: u32,
         len: usize,
         count: u32,
+    }
+
+    struct AssetAllocation {
+        ptr: u32,
+        len: usize,
+        count: u32,
+    }
+
+    fn allocate_asset_table(
+        store: &mut Store<State>,
+        memory: &Memory,
+        alloc: &wasmtime::TypedFunc<(i32, i32), i32>,
+        assets: &[InstrumentAssetV2],
+        manifest_max_bytes: u32,
+    ) -> Result<Option<AssetAllocation>, PluginError> {
+        if assets.is_empty() {
+            return Ok(None);
+        }
+        if assets.len() > MAX_V2_ASSET_COUNT {
+            return Err(PluginError::Resource(format!(
+                "v2 Asset count exceeds {MAX_V2_ASSET_COUNT}"
+            )));
+        }
+        let mut ids = std::collections::BTreeSet::new();
+        let mut total = 0_u32;
+        for asset in assets {
+            if asset.id.is_empty()
+                || asset.id.len() > 64
+                || !asset
+                    .id
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte))
+                || !ids.insert(asset.id.as_str())
+            {
+                return Err(PluginError::Manifest(
+                    "v2 Asset IDs must be unique 1..=64 byte ASCII identifiers".into(),
+                ));
+            }
+            let len = u32::try_from(asset.bytes.len())
+                .map_err(|_| PluginError::Resource("v2 Asset exceeds u32 bytes".into()))?;
+            total = total
+                .checked_add(len)
+                .filter(|bytes| {
+                    *bytes <= manifest_max_bytes
+                        && *bytes <= functone_plugin_api::v2::MAX_ASSET_BYTES
+                })
+                .ok_or_else(|| {
+                    PluginError::Resource("v2 Asset bytes exceed Manifest/Host limit".into())
+                })?;
+        }
+        let table_len = assets
+            .len()
+            .checked_mul(functone_plugin_api::v2::ASSET_BYTES)
+            .ok_or_else(|| PluginError::Resource("v2 Asset table size overflow".into()))?;
+        let mut bytes = Vec::new();
+        bytes.try_reserve_exact(table_len).map_err(|error| {
+            PluginError::Resource(format!("cannot allocate v2 Asset table: {error}"))
+        })?;
+        bytes.resize(table_len, 0);
+        let mut entries = Vec::new();
+        entries.try_reserve_exact(assets.len()).map_err(|error| {
+            PluginError::Resource(format!("cannot allocate v2 Asset descriptors: {error}"))
+        })?;
+        for asset in assets {
+            let id_offset = append_aligned(&mut bytes, asset.id.as_bytes(), 1)?;
+            let digest = Sha256::digest(&asset.bytes);
+            let hash_offset = append_aligned(&mut bytes, &digest, 1)?;
+            let data_offset = if asset.bytes.is_empty() {
+                None
+            } else {
+                Some(append_aligned(&mut bytes, &asset.bytes, 1)?)
+            };
+            entries.push((id_offset, asset.id.len(), hash_offset, data_offset, asset));
+        }
+        let padded_len = bytes
+            .len()
+            .checked_add(7)
+            .map(|length| length & !7)
+            .ok_or_else(|| PluginError::Resource("v2 Asset table padding overflow".into()))?;
+        bytes.resize(padded_len, 0);
+        let ptr = call_alloc(store, memory, alloc, bytes.len(), 8)?;
+        for (index, (id_offset, id_len, hash_offset, data_offset, asset)) in
+            entries.into_iter().enumerate()
+        {
+            let descriptor = functone_plugin_api::v2::AssetDescriptor {
+                asset_id_ptr: checked_guest_offset(ptr, id_offset)?,
+                asset_id_len: u32::try_from(id_len)
+                    .map_err(|_| PluginError::Resource("v2 Asset ID too long".into()))?,
+                sha256_ptr: checked_guest_offset(ptr, hash_offset)?,
+                sha256_len: 32,
+                data_ptr: data_offset.map_or(Ok(0), |offset| checked_guest_offset(ptr, offset))?,
+                data_len: u32::try_from(asset.bytes.len())
+                    .map_err(|_| PluginError::Resource("v2 Asset too large".into()))?,
+                asset_kind: asset.kind,
+                flags: 0,
+            }
+            .encode();
+            let start = index * functone_plugin_api::v2::ASSET_BYTES;
+            bytes[start..start + descriptor.len()].copy_from_slice(&descriptor);
+        }
+        memory.write(store, ptr, &bytes).map_err(|error| {
+            PluginError::Runtime(format!("cannot write v2 Asset table: {error}"))
+        })?;
+        Ok(Some(AssetAllocation {
+            ptr: u32::try_from(ptr)
+                .map_err(|_| PluginError::Runtime("v2 Asset table pointer exceeds u32".into()))?,
+            len: bytes.len(),
+            count: u32::try_from(assets.len())
+                .map_err(|_| PluginError::Resource("v2 Asset count exceeds u32".into()))?,
+        }))
     }
 
     fn allocate_parameter_table(
@@ -1660,6 +3010,44 @@ mod runtime {
         }
         Ok(())
     }
+
+    fn free_asset_table(
+        store: &mut Store<State>,
+        dealloc: &wasmtime::TypedFunc<(i32, i32, i32), i32>,
+        allocation: Option<AssetAllocation>,
+    ) -> Result<(), PluginError> {
+        if let Some(allocation) = allocation {
+            free(store, dealloc, allocation.ptr as usize, allocation.len, 8)?;
+        }
+        Ok(())
+    }
+
+    fn ensure_disjoint_guest_spans(spans: &[(usize, usize)]) -> Result<(), PluginError> {
+        let mut ranges = Vec::new();
+        ranges.try_reserve_exact(spans.len()).map_err(|error| {
+            PluginError::Resource(format!("cannot validate Guest allocation spans: {error}"))
+        })?;
+        for (start, len) in spans {
+            let end = start
+                .checked_add(*len)
+                .ok_or_else(|| PluginError::Runtime("Guest allocation span overflow".into()))?;
+            if *start == 0 || *len == 0 {
+                return Err(PluginError::Runtime(
+                    "Guest returned an empty allocation span".into(),
+                ));
+            }
+            if ranges
+                .iter()
+                .any(|(old_start, old_end)| *start < *old_end && end > *old_start)
+            {
+                return Err(PluginError::Runtime(
+                    "Guest allocations overlap Host request, Event, or audio buffers".into(),
+                ));
+            }
+            ranges.push((*start, end));
+        }
+        Ok(())
+    }
     fn free(
         store: &mut Store<State>,
         dealloc: &wasmtime::TypedFunc<(i32, i32, i32), i32>,
@@ -1684,7 +3072,10 @@ mod runtime {
 }
 
 #[cfg(feature = "wasmtime")]
-pub use runtime::{PublicPluginInstance as PluginInstance, PublicPluginRuntime as PluginRuntime};
+pub use runtime::{
+    InstrumentInstanceV2, PublicPluginInstance as PluginInstance,
+    PublicPluginRuntime as PluginRuntime,
+};
 
 pub fn validate_module_structure(_bundle: &ValidatedBundle) -> Result<(), PluginError> {
     #[cfg(feature = "wasmtime")]
@@ -1938,6 +3329,438 @@ mod tests {
         );
         std::fs::write(root.join("plugin.json"), manifest).unwrap();
         root
+    }
+
+    fn temporary_v2_bundle(wasm: &[u8], id: &str, memory_bytes: u32) -> PathBuf {
+        static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let serial = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let root = std::env::temp_dir().join(format!(
+            "functone-cy7c2a-{id}-{}-{serial}",
+            std::process::id()
+        ));
+        std::fs::create_dir(&root).unwrap();
+        std::fs::write(root.join("plugin.wasm"), wasm).unwrap();
+        let hash = format!("{:x}", Sha256::digest(wasm));
+        let manifest = format!(
+            r#"{{"manifest_version":2,"plugin_id":"org.functone.test.{id}","plugin_version":"1.0.0","abi_version":2,"module":"plugin.wasm","sha256":"{hash}","kind":"instrument","events":["note_on","note_off","strike","choke","reset","all_notes_off"],"audio":{{"inputs":[],"outputs":[{{"id":"audio","channel_count":1,"channel_layout":"mono","sample_format":"q4_28_planar_i32_le"}}]}},"parameters":[],"queries":[],"resources":{{"guest_memory_bytes":{memory_bytes},"max_block_frames":4096,"max_events_per_block":1024,"max_assets_bytes":0}}}}"#
+        );
+        std::fs::write(root.join("plugin.json"), manifest).unwrap();
+        root
+    }
+
+    fn v2_test_guest(process_body: &str, memory_pages: u32) -> Vec<u8> {
+        wat::parse_str(format!(
+            r#"(module
+              (memory (export "memory") {memory_pages})
+              (global $heap (mut i32) (i32.const 1024))
+              (func (export "functone_abi_version") (result i32) i32.const 2)
+              (func (export "functone_alloc") (param $size i32) (param $align i32) (result i32) (local $ptr i32)
+                global.get $heap local.get $align i32.const 1 i32.sub i32.add
+                local.get $align i32.const 1 i32.sub i32.const -1 i32.xor i32.and
+                local.tee $ptr local.get $size i32.add global.set $heap local.get $ptr)
+              (func (export "functone_dealloc") (param i32 i32 i32) (result i32) i32.const 0)
+              (func (export "functone_v2_instrument_create") (param i32 i32) (result i32) i32.const 123)
+              (func (export "functone_v2_process") (param i32 i32) (result i32) {process_body})
+              (func (export "functone_v2_reset") (param i32 i32) (result i32) i32.const 0)
+              (func (export "functone_v2_instrument_destroy") (param i32 i32) (result i32) i32.const 0))"#
+        ))
+        .unwrap()
+    }
+
+    fn v2_create_config() -> InstrumentCreateConfigV2 {
+        InstrumentCreateConfigV2 {
+            sample_rate_hz: 48_000,
+            maximum_block_frames: 4096,
+            instance_seed: 77,
+            parameters: PluginParameterSet::new(),
+            assets: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn v2_manifest_validation_is_separate_strict_and_hash_checked() {
+        let wasm = v2_test_guest("i32.const 0", 1);
+        let root = temporary_v2_bundle(&wasm, "strict", 64 * 1024);
+        let bundle = validate_bundle_v2(&root).unwrap();
+        assert_eq!(bundle.manifest.manifest_version, 2);
+        assert_eq!(bundle.manifest.abi_version, 2);
+        assert!(
+            validate_bundle(&root).is_err(),
+            "v1 parser accepted v2 Manifest"
+        );
+        let manifest_path = root.join("plugin.json");
+        let original = std::fs::read_to_string(&manifest_path).unwrap();
+        std::fs::write(
+            &manifest_path,
+            original.replace("\"abi_version\":2", "\"abi_version\":1"),
+        )
+        .unwrap();
+        assert!(validate_bundle_v2(&root).is_err());
+        std::fs::write(
+            &manifest_path,
+            original.replace("\"events\":[", "\"events\":[\"note_on\", "),
+        )
+        .unwrap();
+        assert!(
+            validate_bundle_v2(&root).is_err(),
+            "duplicate Event was accepted"
+        );
+        let runtime = PluginRuntime::new(PluginFuelLedger::default()).unwrap();
+        let effect_manifest = original.replace("\"kind\":\"instrument\"", "\"kind\":\"effect\"");
+        std::fs::write(&manifest_path, effect_manifest).unwrap();
+        let effect = validate_bundle_v2(&root).unwrap();
+        assert!(
+            runtime
+                .instantiate_instrument_v2(
+                    &effect,
+                    v2_create_config(),
+                    InstrumentFuelPolicyV2::default()
+                )
+                .is_err()
+        );
+        let audio_input_manifest = original.replace(
+            "\"inputs\":[]",
+            "\"inputs\":[{\"id\":\"input\",\"channel_count\":1,\"channel_layout\":\"mono\",\"sample_format\":\"q4_28_planar_i32_le\"}]",
+        );
+        std::fs::write(&manifest_path, audio_input_manifest).unwrap();
+        let input_bundle = validate_bundle_v2(&root).unwrap();
+        assert!(
+            runtime
+                .instantiate_instrument_v2(
+                    &input_bundle,
+                    v2_create_config(),
+                    InstrumentFuelPolicyV2::default()
+                )
+                .is_err()
+        );
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn v2_host_persists_instances_reuses_module_and_accounts_reserved_memory() {
+        let wasm = v2_test_guest("i32.const 0", 1);
+        let root = temporary_v2_bundle(&wasm, "multi", 16 * 1024 * 1024);
+        let bundle = validate_bundle_v2(&root).unwrap();
+        let ledger = PluginFuelLedger::default();
+        let runtime = PluginRuntime::new(ledger.clone()).unwrap();
+        runtime.validate_module_structure_v2(&bundle).unwrap();
+        let mut a = runtime
+            .instantiate_instrument_v2(
+                &bundle,
+                v2_create_config(),
+                InstrumentFuelPolicyV2::default(),
+            )
+            .unwrap();
+        let mut b = runtime
+            .instantiate_instrument_v2(
+                &bundle,
+                v2_create_config(),
+                InstrumentFuelPolicyV2::default(),
+            )
+            .unwrap();
+        assert_eq!(runtime.instrument_usage_v2().active_instances, 2);
+        assert_eq!(
+            runtime.instrument_usage_v2().reserved_guest_memory_bytes,
+            32 * 1024 * 1024
+        );
+        let hit = ledger.snapshot();
+        assert_eq!(hit.module_compile_count, 1);
+        assert!(hit.module_cache_hits >= 1);
+        let strike = functone_plugin_api::v2::Event {
+            sample_offset: 0,
+            event_type: functone_plugin_api::v2::EventType::Strike,
+            sequence: 0,
+            note_id: 1,
+            payload0: 0.8_f64.to_bits(),
+            payload1: 0,
+            payload2: 0,
+        };
+        a.process(&[strike], 64).unwrap();
+        assert_eq!(a.frame_clock(), 64);
+        assert_eq!(b.frame_clock(), 0);
+        a.reset().unwrap();
+        assert_eq!(a.frame_clock(), 0);
+        a.destroy().unwrap();
+        b.destroy().unwrap();
+        drop((a, b));
+        assert_eq!(runtime.instrument_usage_v2().active_instances, 0);
+        assert_eq!(runtime.instrument_usage_v2().reserved_guest_memory_bytes, 0);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn v2_host_rejects_memory_overcommit_and_poisoned_guest_does_not_block_other_instances() {
+        let too_large_memory = v2_test_guest("i32.const 0", 2);
+        let root = temporary_v2_bundle(&too_large_memory, "memory", 64 * 1024);
+        let bundle = validate_bundle_v2(&root).unwrap();
+        let runtime = PluginRuntime::new(PluginFuelLedger::default()).unwrap();
+        assert!(
+            runtime
+                .instantiate_instrument_v2(
+                    &bundle,
+                    v2_create_config(),
+                    InstrumentFuelPolicyV2::default()
+                )
+                .is_err()
+        );
+        let _ = std::fs::remove_dir_all(root);
+
+        let trapping = v2_test_guest("unreachable", 1);
+        let trap_root = temporary_v2_bundle(&trapping, "trap", 64 * 1024);
+        let trapped_bundle = validate_bundle_v2(&trap_root).unwrap();
+        let good = v2_test_guest("i32.const 0", 1);
+        let good_root = temporary_v2_bundle(&good, "good", 64 * 1024);
+        let good_bundle = validate_bundle_v2(&good_root).unwrap();
+        let runtime = PluginRuntime::new(PluginFuelLedger::default()).unwrap();
+        let mut bad = runtime
+            .instantiate_instrument_v2(
+                &trapped_bundle,
+                v2_create_config(),
+                InstrumentFuelPolicyV2::default(),
+            )
+            .unwrap();
+        assert!(bad.process(&[], 16).is_err());
+        assert!(bad.is_poisoned());
+        let mut independent = runtime
+            .instantiate_instrument_v2(
+                &good_bundle,
+                v2_create_config(),
+                InstrumentFuelPolicyV2::default(),
+            )
+            .unwrap();
+        assert_eq!(independent.process(&[], 16).unwrap(), vec![0; 16]);
+        independent.destroy().unwrap();
+        drop(bad);
+        let _ = std::fs::remove_dir_all(trap_root);
+        let _ = std::fs::remove_dir_all(good_root);
+
+        let bad_status_wasm = v2_test_guest("i32.const 99", 1);
+        let bad_status_root = temporary_v2_bundle(&bad_status_wasm, "bad-status", 64 * 1024);
+        let bad_status_bundle = validate_bundle_v2(&bad_status_root).unwrap();
+        let mut bad_status = runtime
+            .instantiate_instrument_v2(
+                &bad_status_bundle,
+                v2_create_config(),
+                InstrumentFuelPolicyV2::default(),
+            )
+            .unwrap();
+        assert!(bad_status.process(&[], 16).is_err());
+        assert!(bad_status.is_poisoned());
+        drop(bad_status);
+        let _ = std::fs::remove_dir_all(bad_status_root);
+    }
+
+    #[test]
+    fn v2_fuel_exhaustion_poisoning_and_independent_instance_survival() {
+        let burn = v2_test_guest("(loop br 0) i32.const 0", 1);
+        let burn_root = temporary_v2_bundle(&burn, "fuel-burn", 64 * 1024);
+        let burn_bundle = validate_bundle_v2(&burn_root).unwrap();
+        let good = v2_test_guest("i32.const 0", 1);
+        let good_root = temporary_v2_bundle(&good, "after-fuel", 64 * 1024);
+        let good_bundle = validate_bundle_v2(&good_root).unwrap();
+        let runtime = PluginRuntime::new(PluginFuelLedger::default()).unwrap();
+        let policy = InstrumentFuelPolicyV2 {
+            per_call: 50_000,
+            per_instrument: 10_000_000,
+            per_project: 20_000_000,
+        };
+        let mut burning = runtime
+            .instantiate_instrument_v2(&burn_bundle, v2_create_config(), policy)
+            .unwrap();
+        let error = burning.process(&[], 16).unwrap_err();
+        assert!(
+            error.fuel_diagnostic().is_some(),
+            "Fuel failure lost classification: {error}"
+        );
+        assert_eq!(error.fuel_diagnostic().unwrap().stage, "process");
+        assert!(burning.is_poisoned());
+        assert!(
+            burning.process(&[], 16).is_err(),
+            "poisoned Guest was reused"
+        );
+        let mut independent = runtime
+            .instantiate_instrument_v2(
+                &good_bundle,
+                v2_create_config(),
+                InstrumentFuelPolicyV2::default(),
+            )
+            .unwrap();
+        assert_eq!(independent.process(&[], 16).unwrap(), vec![0; 16]);
+        independent.destroy().unwrap();
+        drop(burning);
+        let _ = std::fs::remove_dir_all(burn_root);
+        let _ = std::fs::remove_dir_all(good_root);
+    }
+
+    #[test]
+    fn v2_invalid_output_pointer_poisons_instance_and_event_validation_precedes_guest() {
+        let overwrite_descriptor = v2_test_guest(
+            "local.get 0 i32.load offset=48 i32.const -1 i32.store offset=16 i32.const 0",
+            1,
+        );
+        let output_root = temporary_v2_bundle(&overwrite_descriptor, "bad-output", 64 * 1024);
+        let bundle = validate_bundle_v2(&output_root).unwrap();
+        let runtime = PluginRuntime::new(PluginFuelLedger::default()).unwrap();
+        let mut bad = runtime
+            .instantiate_instrument_v2(
+                &bundle,
+                v2_create_config(),
+                InstrumentFuelPolicyV2::default(),
+            )
+            .unwrap();
+        let error = bad.process(&[], 16).unwrap_err();
+        assert!(
+            error.to_string().contains("output descriptor"),
+            "unexpected v2 invalid-output error: {error}"
+        );
+        assert!(bad.is_poisoned());
+        drop(bad);
+        let _ = std::fs::remove_dir_all(output_root);
+
+        let wasm = v2_test_guest("i32.const 0", 1);
+        let root = temporary_v2_bundle(&wasm, "bad-event", 64 * 1024);
+        let bundle = validate_bundle_v2(&root).unwrap();
+        let mut instance = runtime
+            .instantiate_instrument_v2(
+                &bundle,
+                v2_create_config(),
+                InstrumentFuelPolicyV2::default(),
+            )
+            .unwrap();
+        let invalid = functone_plugin_api::v2::Event {
+            sample_offset: 16,
+            event_type: functone_plugin_api::v2::EventType::Strike,
+            sequence: 0,
+            note_id: 1,
+            payload0: 0.5_f64.to_bits(),
+            payload1: 0,
+            payload2: 0,
+        };
+        assert!(instance.process(&[invalid], 16).is_err());
+        assert!(
+            !instance.is_poisoned(),
+            "pre-call Event rejection poisoned Guest"
+        );
+        let unsupported_choke = functone_plugin_api::v2::Event {
+            sample_offset: 0,
+            event_type: functone_plugin_api::v2::EventType::Choke,
+            sequence: 0,
+            note_id: 0,
+            payload0: 1,
+            payload1: 0,
+            payload2: 0,
+        };
+        assert!(instance.process(&[unsupported_choke], 16).is_err());
+        assert!(!instance.is_poisoned());
+        instance.process(&[], 16).unwrap();
+        instance.destroy().unwrap();
+        let _ = std::fs::remove_dir_all(root);
+
+        let overlapping = wat::parse_str(
+            r#"(module
+                (memory (export "memory") 1)
+                (func (export "functone_abi_version") (result i32) i32.const 2)
+                (func (export "functone_alloc") (param i32 i32) (result i32) i32.const 1024)
+                (func (export "functone_dealloc") (param i32 i32 i32) (result i32) i32.const 0)
+                (func (export "functone_v2_instrument_create") (param i32 i32) (result i32) i32.const 123)
+                (func (export "functone_v2_process") (param i32 i32) (result i32) i32.const 0)
+                (func (export "functone_v2_reset") (param i32 i32) (result i32) i32.const 0)
+                (func (export "functone_v2_instrument_destroy") (param i32 i32) (result i32) i32.const 0))"#,
+        )
+        .unwrap();
+        let overlap_root = temporary_v2_bundle(&overlapping, "overlap", 64 * 1024);
+        let overlap_bundle = validate_bundle_v2(&overlap_root).unwrap();
+        let mut overlap_instance = runtime
+            .instantiate_instrument_v2(
+                &overlap_bundle,
+                v2_create_config(),
+                InstrumentFuelPolicyV2::default(),
+            )
+            .unwrap();
+        let error = overlap_instance.process(&[], 16).unwrap_err();
+        assert!(error.to_string().contains("overlap"));
+        assert!(overlap_instance.is_poisoned());
+        drop(overlap_instance);
+        let _ = std::fs::remove_dir_all(overlap_root);
+    }
+
+    #[test]
+    fn v2_active_instance_and_aggregate_memory_reservations_are_bounded() {
+        let wasm = v2_test_guest("i32.const 0", 1);
+        let reservation = MAX_V2_AGGREGATE_MEMORY_BYTES / MAX_V2_ACTIVE_INSTRUMENTS as u32;
+        let root = temporary_v2_bundle(&wasm, "active-cap", reservation);
+        let bundle = validate_bundle_v2(&root).unwrap();
+        let runtime = PluginRuntime::new(PluginFuelLedger::default()).unwrap();
+        let mut active = Vec::new();
+        for _ in 0..MAX_V2_ACTIVE_INSTRUMENTS {
+            active.push(
+                runtime
+                    .instantiate_instrument_v2(
+                        &bundle,
+                        v2_create_config(),
+                        InstrumentFuelPolicyV2::default(),
+                    )
+                    .unwrap(),
+            );
+        }
+        assert_eq!(active.len(), MAX_V2_ACTIVE_INSTRUMENTS);
+        assert_eq!(
+            runtime.instrument_usage_v2().reserved_guest_memory_bytes,
+            MAX_V2_AGGREGATE_MEMORY_BYTES
+        );
+        assert!(
+            runtime
+                .instantiate_instrument_v2(
+                    &bundle,
+                    v2_create_config(),
+                    InstrumentFuelPolicyV2::default()
+                )
+                .is_err()
+        );
+        assert_eq!(
+            runtime.instrument_usage_v2().active_instances as usize,
+            MAX_V2_ACTIVE_INSTRUMENTS
+        );
+        drop(active);
+        assert_eq!(runtime.instrument_usage_v2().reserved_guest_memory_bytes, 0);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn v2_create_assets_are_bounded_hashed_and_validated_before_guest_call() {
+        let wasm = v2_test_guest("i32.const 0", 1);
+        let root = temporary_v2_bundle(&wasm, "assets", 64 * 1024);
+        let manifest_path = root.join("plugin.json");
+        let manifest = std::fs::read_to_string(&manifest_path).unwrap();
+        std::fs::write(
+            &manifest_path,
+            manifest.replace("\"max_assets_bytes\":0", "\"max_assets_bytes\":1024"),
+        )
+        .unwrap();
+        let bundle = validate_bundle_v2(&root).unwrap();
+        let runtime = PluginRuntime::new(PluginFuelLedger::default()).unwrap();
+        let mut config = v2_create_config();
+        config.assets.push(InstrumentAssetV2 {
+            id: "mode-bank".into(),
+            kind: 1,
+            bytes: vec![1, 2, 3, 4],
+        });
+        let mut instance = runtime
+            .instantiate_instrument_v2(&bundle, config.clone(), InstrumentFuelPolicyV2::default())
+            .unwrap();
+        assert_eq!(instance.process(&[], 16).unwrap(), vec![0; 16]);
+        instance.destroy().unwrap();
+        config.assets.push(InstrumentAssetV2 {
+            id: "mode-bank".into(),
+            kind: 1,
+            bytes: Vec::new(),
+        });
+        assert!(
+            runtime
+                .instantiate_instrument_v2(&bundle, config, InstrumentFuelPolicyV2::default())
+                .is_err()
+        );
+        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]
@@ -2279,6 +4102,57 @@ fn check_wasm_exports(module: &wasmtime::Module) -> Result<(), PluginError> {
             return Err(PluginError::Module(format!(
                 "wrong function signature for {name}"
             )));
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "wasmtime")]
+fn check_wasm_exports_v2(module: &wasmtime::Module) -> Result<(), PluginError> {
+    use wasmtime::{ExternType, ValType};
+    if !matches!(module.get_export("memory"), Some(ExternType::Memory(ref ty)) if !ty.is_64() && !ty.is_shared())
+    {
+        return Err(PluginError::Module(
+            "missing or invalid v2 memory export".into(),
+        ));
+    }
+    for (name, params, results) in [
+        ("functone_abi_version", 0, 1),
+        ("functone_alloc", 2, 1),
+        ("functone_dealloc", 3, 1),
+        ("functone_v2_instrument_create", 2, 1),
+        ("functone_v2_process", 2, 1),
+        ("functone_v2_reset", 2, 1),
+        ("functone_v2_instrument_destroy", 2, 1),
+    ] {
+        let ty = match module.get_export(name) {
+            Some(ExternType::Func(ty)) => ty,
+            _ => {
+                return Err(PluginError::Module(format!(
+                    "missing or invalid v2 function export {name}"
+                )));
+            }
+        };
+        if ty.params().count() != params
+            || ty.results().count() != results
+            || ty.params().any(|value| !matches!(value, ValType::I32))
+            || ty.results().any(|value| !matches!(value, ValType::I32))
+        {
+            return Err(PluginError::Module(format!(
+                "wrong v2 function signature for {name}"
+            )));
+        }
+    }
+    if module.get_export("functone_v2_query").is_some() {
+        let Some(ExternType::Func(ty)) = module.get_export("functone_v2_query") else {
+            return Err(PluginError::Module("invalid v2 query export".into()));
+        };
+        if ty.params().count() != 2
+            || ty.results().count() != 1
+            || ty.params().any(|value| !matches!(value, ValType::I32))
+            || ty.results().any(|value| !matches!(value, ValType::I32))
+        {
+            return Err(PluginError::Module("wrong v2 query signature".into()));
         }
     }
     Ok(())

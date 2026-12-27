@@ -379,6 +379,7 @@ name = "functone-cy7c1-poc"
 version = "0.1.0"
 dependencies = [
  "functone-plugin-api",
+ "functone-plugin-host",
  "sha2",
  "wasmtime",
  "wat",
@@ -414,6 +415,7 @@ version = "0.1.0"
 dependencies = [
  "functone-core",
  "functone-plugin-api",
+ "functone-plugin-sdk",
  "serde",
  "serde_json",
  "sha2",
