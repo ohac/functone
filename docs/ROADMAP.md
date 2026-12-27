@@ -26,13 +26,27 @@ it does not download or install Bundles. See [Plugin Manager completion](PLUGIN_
 |---|---|---|
 | Configurable Fuel and Diagnostics | Keep the ABI v1 Host default, allow finite explicit per-call/Note/Project budgets, and report measured Plugin execution cost consistently across render paths | Complete |
 | Render-local Wasmtime Runtime and Module Cache | Reuse the Engine and bounded compiled Modules within one render while preserving per-Note Stores and DSP state; preserve the first Guest trap | Complete |
-| Persistent Plugin Runtime and Asset Lifecycle | Separately design persistent instances, Audio Input, continuous controls, and Host-mediated shared Assets without granting plugins ambient I/O | Deferred; not started |
+| CY7b.2 — Persistent Instrument Plugin ABI Design | Specify a separate ABI v2 with persistent Instrument state, sample-accurate events, explicit ports, bounded resources, and v1 compatibility | Design complete; implementation not started |
+| CY7c — Persistent Instrument Plugin Runtime | Implement the separately versioned ABI and integrate stateful Instrument Nodes without changing ABI v1 | Planned; not started |
 
 This Host-side policy does not change Project Format or raise defaults. It
 records measured SF2 and Cymbalium limitations, including remaining Plugin
 runtime traps, in the [completion report](PLUGIN_RESOURCE_POLICY_COMPLETION.md).
-The persistent runtime/asset work is a separate deferred design task and is
-not part of this Fuel policy.
+The ABI v2 proposal and byte layouts are specified in
+[PLUGIN_ABI_V2_DESIGN.md](PLUGIN_ABI_V2_DESIGN.md),
+[PLUGIN_ABI_V2_BINARY_CONTRACT.md](PLUGIN_ABI_V2_BINARY_CONTRACT.md), and the
+[CY7c test plan](PLUGIN_ABI_V2_TEST_PLAN.md). CY7b.2 changes no Production
+code; persistent Instrument Host implementation remains not started.
+
+### CY7c implementation stages
+
+| Milestone | Scope | Status |
+|---|---|---|
+| CY7c.1 — Portable ABI, SDK, and Synthetic Instrument | Implement the v2 byte contract and prove repeated Strike state plus block-partition invariance in a real WASM Guest | Planned; not started |
+| CY7c.2 — Persistent Functone Host | Add bounded Instrument Instances, event scheduling, Project integration, Exact Range replay, Node/Stem handling, and trap/Fuel/Memory isolation | Planned; not started |
+| CY7c.3 — Cymbalium Ride and Crash Adapter | Validate repeated Ride/Crash strikes against existing Cymbalium DSP through the v2 Host | Planned; not started |
+| CY7c.4 — Hi-Hat Pedal, Chick, Choke, and Sizzle | Add continuous pedal/event behavior and verify persistent Hi-Hat/Sizzle state | Planned; not started |
+| CY7c.5 — Audio Input, Stereo, Latency/Tail, and Shared Assets | Add bounded extension capabilities only after the source/event runtime is stable | Planned; not started |
 
 ## SF — SoundFont Plugin Compiler
 
