@@ -1,0 +1,29 @@
+{
+  "format_version": 2,
+  "settings": { "sample_rate": 48000, "output_frames": 8193 },
+  "nodes": [
+    {
+      "type": "event_producer", "id": "controls",
+      "events": [
+        { "absolute_frame": 0, "sequence": 0, "event_type": "pedal", "position": 0.25 },
+        { "absolute_frame": 64, "sequence": 0, "event_type": "pedal", "position": 1.0, "ramp_frames": 4096 },
+        { "absolute_frame": 2048, "sequence": 0, "event_type": "pedal", "position": 0.0, "ramp_frames": 1024 },
+        { "absolute_frame": 4096, "sequence": 2, "event_type": "pedal", "position": 0.75 },
+        { "absolute_frame": 4096, "sequence": 1, "event_type": "strike", "intensity": 1.0 },
+        { "absolute_frame": 4096, "sequence": 0, "event_type": "pedal", "position": 0.5, "ramp_frames": 0 },
+        { "absolute_frame": 4097, "sequence": 0, "event_type": "pedal", "position": 0.125, "ramp_frames": 3000 },
+        { "absolute_frame": 6144, "sequence": 0, "event_type": "reset" },
+        { "absolute_frame": 6200, "sequence": 0, "event_type": "pedal", "position": 1.0, "ramp_frames": 5000 }
+      ]
+    },
+    {
+      "type": "plugin_instrument", "id": "probe",
+      "plugin_id": "org.functone.pedal-probe", "plugin_version": "0.1.0",
+      "module_sha256": "@MODULE_SHA256@", "seed": 77
+    }
+  ],
+  "connections": [
+    { "event_node": "controls", "event_port": "events", "instrument_node": "probe", "instrument_port": "events" }
+  ],
+  "outputs": [{ "id": "audio", "nodes": ["probe"] }]
+}

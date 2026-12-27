@@ -21,12 +21,57 @@ block-relative sample offsets. At a block boundary, an event is delivered at
 offset zero of the next block. The current render block is at most 4096 frames
 and is further reduced to the smallest selected Manifest block limit.
 
-Supported events are `note_on`, `note_off`, `strike`, `choke`, `all_notes_off`,
+Supported events are `note_on`, `note_off`, `strike`, `choke`, `pedal`, `all_notes_off`,
 and `reset`. `note_on` registers a nonzero Note ID; `strike` excites the
 instrument. `note_off` removes a registered Note ID but does not ask the
 Instrument to discard its tail. `choke` currently supports class zero. Reset
 clears Guest DSP state while preserving the continuous Process clock. Events
 must be within `output_frames` and declared in the Plugin Manifest.
+
+## Pedal events (CY7c.4a)
+
+An Event Producer can send the following event to an Instrument whose
+Manifest v2 `events` array includes `"pedal"`.
+
+```json
+{
+  "absolute_frame": 12000,
+  "sequence": 3,
+  "event_type": "pedal",
+  "position": 0.75,
+  "ramp_frames": 2400
+}
+```
+
+- `position` is a required finite JSON number in [0, 1]. The Instrument
+  defines the physical meaning of each endpoint. `note_id` is absent or
+  zero. Other event payloads are invalid.
+- `ramp_frames` is an optional unsigned JSON integer. Omission means zero.
+  Null, fractional values and strings are invalid. The maximum is
+  `u64::MAX - absolute_frame`. The event itself must occur before
+  `output_frames`. A later ramp endpoint does not extend the render or
+  shorten the specified interpolation time.
+- A zero duration sets the position immediately, before the sample at frame
+  F. For N > 0, let A be the current interpolated position at F and B the
+  target. At absolute frame F+k the value is A + (B-A) × k/N for 0 ≤ k ≤ N.
+  It reaches B at F+N and holds. An intervening Pedal starts from the value
+  at its own frame, cancelling the unfinished ramp. The example reaches
+  0.75 at frame 14400 if uninterrupted.
+- Same-frame events run in increasing sequence order, with no interpolation
+  time between events. A Strike observes preceding steps. A Reset cancels
+  the ramp and restores the Instrument's Create-time position while the
+  Process clock continues. The Reset export also resets the clock to zero.
+- The Host sends one existing 48-byte ABI v2 event (type 5, note ID zero,
+  payloads `position.to_bits()`, `ramp_frames`, zero). The block containing
+  F receives offset F minus block start. At a boundary this is zero.
+  The Guest carries the ramp across calls. No intermediate events are
+  generated. Exact Range replays the original timeline from frame zero.
+  Existing per-block and Project event limits count each event once.
+  Validation checks the capability without running Guest DSP.
+
+Run `nix develop -c python3 scripts/test-cy7c4a.py` to build the
+[probe project](../examples/cy7c4a/pedal.json) and verify the raw PCM,
+WAVs and rejection paths. See [CY7c.4a results](CY7C4A_COMPLETION.md).
 
 ## Example
 

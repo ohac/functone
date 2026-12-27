@@ -50,8 +50,9 @@ targets. The Project v2 schema and supported limits are recorded in
 | CY7c.1 — Portable ABI, SDK, and Synthetic Instrument | Implement the v2 byte contract and prove repeated Strike state plus block-partition invariance in a real WASM Guest | Complete |
 | CY7c.2a — Production Host ABI v2 Runtime | Validate Manifest v2 and run persistent, bounded Instrument Instances through the Production Wasmtime Host; isolate v1 and verify real Guest/WASM | Complete |
 | CY7c.2b — Project Format v2 / Stateful Instrument Integration | Add a strict event-timeline subset, Bundle authorization, and Full/Exact/Node/Stem rendering for ABI v2 Instruments | Complete |
-| CY7c.3 — Cymbalium Ride and Crash Adapter | Validate repeated Ride/Crash strikes against existing Cymbalium DSP through the v2 Host | Planned; not started |
-| CY7c.4 — Hi-Hat Pedal, Chick, Choke, and Sizzle | Add continuous pedal/event behavior and verify persistent Hi-Hat/Sizzle state | Planned; not started |
+| CY7c.3 — Cymbalium stateful adapter | Plate 128 and Natural Ride 512 in the external Cymbalium repository | Complete (Cymbalium afe93b3) |
+| CY7c.4a — Project v2 Pedal | Validate and deliver step and ramp events to persistent Instruments | [Complete](CY7C4A_COMPLETION.md) |
+| CY7c.4b — Hi-Hat Pedal, Chick, Choke, and Sizzle | Integrate the physical Hi-Hat Guest and verify persistent state | Planned |
 | CY7c.5 — Audio Input, Stereo, Latency/Tail, and Shared Assets | Add bounded extension capabilities only after the source/event runtime is stable | Planned; not started |
 
 ## SF — SoundFont Plugin Compiler

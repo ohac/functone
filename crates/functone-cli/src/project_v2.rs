@@ -100,6 +100,17 @@ struct EventV2 {
     intensity: Option<f64>,
     #[serde(default)]
     choke_class: Option<u32>,
+    #[serde(default, deserialize_with = "present_value")]
+    position: Option<f64>,
+    #[serde(default, deserialize_with = "present_value")]
+    ramp_frames: Option<u64>,
+}
+
+// Missing fields use the default. An explicit JSON null is not a number.
+fn present_value<'de, T: Deserialize<'de>, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<T>, D::Error> {
+    T::deserialize(deserializer).map(Some)
 }
 
 #[derive(Debug, Deserialize)]
@@ -452,18 +463,27 @@ fn parse_project(bytes: &[u8]) -> Result<ValidatedProjectV2, String> {
 
 fn validate_event(event: &EventV2, active: &mut BTreeSet<u64>) -> Result<(), String> {
     let unused_payload = |allowed: &[&str]| {
-        ["frequency_hz", "velocity", "intensity", "choke_class"]
-            .into_iter()
-            .find(|field| {
-                let present = match *field {
-                    "frequency_hz" => event.frequency_hz.is_some(),
-                    "velocity" => event.velocity.is_some(),
-                    "intensity" => event.intensity.is_some(),
-                    "choke_class" => event.choke_class.is_some(),
-                    _ => false,
-                };
-                present && !allowed.contains(field)
-            })
+        [
+            "frequency_hz",
+            "velocity",
+            "intensity",
+            "choke_class",
+            "position",
+            "ramp_frames",
+        ]
+        .into_iter()
+        .find(|field| {
+            let present = match *field {
+                "frequency_hz" => event.frequency_hz.is_some(),
+                "velocity" => event.velocity.is_some(),
+                "intensity" => event.intensity.is_some(),
+                "choke_class" => event.choke_class.is_some(),
+                "position" => event.position.is_some(),
+                "ramp_frames" => event.ramp_frames.is_some(),
+                _ => false,
+            };
+            present && !allowed.contains(field)
+        })
     };
     match event.event_type.as_str() {
         "note_on" => {
@@ -499,6 +519,19 @@ fn validate_event(event: &EventV2, active: &mut BTreeSet<u64>) -> Result<(), Str
             if !intensity.is_finite() || !(0.0..=1.0).contains(&intensity) {
                 return Err("Strike intensity must be finite and in [0, 1]".into());
             }
+        }
+        "pedal" => {
+            if event.note_id != 0 || unused_payload(&["position", "ramp_frames"]).is_some() {
+                return Err("Pedal has unsupported note ID or payload fields".into());
+            }
+            let position = event.position.ok_or("Pedal requires position")?;
+            if !position.is_finite() || !(0.0..=1.0).contains(&position) {
+                return Err("Pedal position must be finite and in [0, 1]".into());
+            }
+            event
+                .absolute_frame
+                .checked_add(event.ramp_frames.unwrap_or(0))
+                .ok_or("Pedal ramp end frame overflow")?;
         }
         "choke" => {
             if event.note_id != 0 || unused_payload(&["choke_class"]).is_some() {
@@ -1177,6 +1210,11 @@ fn event_to_abi(
             functone_plugin_api::v2::EventType::Strike,
             event.intensity.ok_or("missing intensity")?.to_bits(),
             0,
+        ),
+        "pedal" => (
+            functone_plugin_api::v2::EventType::Pedal,
+            event.position.ok_or("missing position")?.to_bits(),
+            event.ramp_frames.unwrap_or(0),
         ),
         "choke" => (
             functone_plugin_api::v2::EventType::Choke,
@@ -2152,5 +2190,149 @@ mod tests {
                 .unwrap_err()
                 .contains("no explicit Event Producer connection")
         );
+    }
+    fn pedal_project(fields: &str) -> String {
+        PROJECT.replace(
+            r#""event_type":"strike","intensity":0.7"#,
+            &format!(r#""event_type":"pedal",{fields}"#),
+        )
+    }
+
+    #[test]
+    fn pedal_wire_payload_and_frame_limits() {
+        for (fields, frames) in [
+            (r#""position":0.75"#, 0),
+            (r#""position":0.75,"ramp_frames":2400"#, 2400),
+            (
+                r#""position":0.75,"ramp_frames":18446744073709551610"#,
+                u64::MAX - 5,
+            ),
+        ] {
+            let p = parse_project(pedal_project(fields).as_bytes()).unwrap();
+            let e = event_to_abi(&p.producers["events"].events[1], 5).unwrap();
+            assert_eq!(e.event_type, functone_plugin_api::v2::EventType::Pedal);
+            assert_eq!((e.sample_offset, e.sequence, e.note_id), (0, 1, 0));
+            assert_eq!(
+                (e.payload0, e.payload1, e.payload2),
+                (0.75_f64.to_bits(), frames, 0)
+            );
+            assert_eq!(e.encode().len(), 48);
+        }
+    }
+
+    #[test]
+    fn pedal_validation_is_strict() {
+        for fields in [
+            r#""position":-0.1"#,
+            r#""position":1.1"#,
+            r#""position":1e400"#,
+            r#""position":NaN"#,
+            r#""position":Infinity"#,
+            r#""position":null"#,
+            r#""ramp_frames":1"#,
+            r#""position":0,"ramp_frames":null"#,
+            r#""position":0,"ramp_frames":-1"#,
+            r#""position":0,"ramp_frames":1.5"#,
+            r#""position":0,"ramp_frames":"1""#,
+            r#""position":0,"ramp_frames":18446744073709551616"#,
+            r#""position":0,"ramp_frames":18446744073709551611"#,
+            r#""position":0,"note_id":1"#,
+            r#""position":0,"intensity":1"#,
+            r#""position":0,"position":1"#,
+        ] {
+            assert!(
+                parse_project(pedal_project(fields).as_bytes()).is_err(),
+                "{fields}"
+            );
+        }
+        for extra in [r#""position":0"#, r#""ramp_frames":0"#] {
+            let p = PROJECT.replace(r#""intensity":0.7"#, &format!(r#""intensity":0.7,{extra}"#));
+            assert!(parse_project(p.as_bytes()).is_err());
+        }
+    }
+    // Run by scripts/test-cy7c4a.py with a freshly built, hash-bound Guest.
+    #[cfg(feature = "plugin-wasmtime")]
+    #[test]
+    #[ignore = "requires the pedal-probe WASM Bundle"]
+    fn pedal_production_q4_28() {
+        let root = PathBuf::from(std::env::var_os("PEDAL_FIXTURE").unwrap());
+        let project = parse_project(&fs::read(root.join("project.json")).unwrap()).unwrap();
+        let rate = SampleRate::new(project.settings.sample_rate).unwrap();
+        let length = project.settings.output_frames;
+        let targets = &project.outputs["audio"];
+        let expected: Vec<_> = (0..length)
+            .map(|frame| {
+                let t = frame as f64;
+                // Closed form of the fixture, including the interrupted ramp and
+                // the Strike that observes 0.5 between two steps at frame 4096.
+                let value = match frame {
+                    0..64 => 0.25,
+                    64..2048 => 0.25 + 0.75 * (t - 64.) / 4096.,
+                    2048..3072 => (0.25 + 0.75 * 1984. / 4096.) * (3072. - t) / 1024.,
+                    3072..4096 | 6144..6200 => 0.,
+                    4096 => 1.25,
+                    4097..6144 => 1.25 - 0.625 * (t - 4097.) / 3000.,
+                    _ => (t - 6200.) / 5000.,
+                };
+                Sample::from_raw(functone_plugin_api::v2::quantize_q4_28(value * 0.25).unwrap())
+            })
+            .collect();
+        let mut hash = Sha256::new();
+        for sample in &expected {
+            hash.update(sample.raw().to_le_bytes());
+        }
+        println!("Q4.28 LE SHA-256 {:x}", hash.finalize());
+        for block in [1, 64, 512, 2048, 4096] {
+            let explicit = BTreeMap::from([(
+                "org.functone.pedal-probe".into(),
+                root.join(block.to_string()),
+            )]);
+            let full = render_target(
+                &project,
+                targets,
+                rate,
+                length,
+                None,
+                &explicit,
+                Default::default(),
+            )
+            .unwrap();
+            assert_eq!(full.stats.events_processed, 9);
+            assert_eq!(full.stats.process_calls, length.div_ceil(block));
+            assert_eq!(full.audio.channel(0).unwrap(), expected);
+            println!(
+                "block {block}, fuel {}",
+                full.stats.fuel.unwrap().total_consumed
+            );
+            let range = Some((777, 7001));
+            let exact = render_target(
+                &project,
+                targets,
+                rate,
+                7001,
+                range,
+                &explicit,
+                Default::default(),
+            )
+            .unwrap();
+            assert_eq!(exact.audio.channel(0).unwrap(), &expected[777..7001]);
+            let ledger = functone_plugin_host::PluginFuelLedger::default();
+            let runtime = functone_plugin_host::PluginRuntime::new(ledger.clone()).unwrap();
+            let stem = render_one_v2(
+                RenderContextV2 {
+                    runtime: &runtime,
+                    ledger: &ledger,
+                    project: &project,
+                    explicit: &explicit,
+                    fuel: Default::default(),
+                },
+                &project.instruments["probe"],
+                rate,
+                length,
+                None,
+            )
+            .unwrap();
+            assert_eq!(stem.audio.channel(0).unwrap(), expected);
+        }
     }
 }

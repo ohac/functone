@@ -5,6 +5,9 @@
 use core::mem::MaybeUninit;
 use functone_plugin_api::v2 as api;
 
+#[cfg(feature = "pedal-probe")]
+mod pedal;
+
 const ARENA_BYTES: usize = 1 << 20;
 const MAX_ALLOCS: usize = 256;
 #[repr(align(16))]
@@ -30,6 +33,8 @@ struct Instrument {
     initial_seed: u64,
     modes: [Mode; 4],
     notes: [u64; 16],
+    #[cfg(feature = "pedal-probe")]
+    pedal: pedal::Pedal,
 }
 
 #[no_mangle]
@@ -151,6 +156,8 @@ pub extern "C" fn functone_v2_instrument_create(ptr: u32, len: u32) -> u32 {
                 initial_seed: req.instance_seed,
                 modes,
                 notes: [0; 16],
+                #[cfg(feature = "pedal-probe")]
+                pedal: pedal::Pedal::default(),
             });
         ACTIVE = true;
         0x43593731
@@ -280,14 +287,21 @@ pub extern "C" fn functone_v2_process(ptr: u32, len: u32) -> u32 {
                 }
                 event_index += 1
             }
-            let mut value = 0.0;
-            let modal_energy = s.modes.iter().map(|m| m.amplitude).sum::<f64>();
-            for m in &mut s.modes {
-                value += m.amplitude * fast_sin(m.phase);
-                m.phase = (m.phase + m.step + 0.20 * m.amplitude * (modal_energy - m.amplitude))
-                    % core::f64::consts::TAU;
-                m.amplitude *= m.decay;
-            }
+            #[cfg(feature = "pedal-probe")]
+            let value = s.pedal.sample();
+            #[cfg(not(feature = "pedal-probe"))]
+            let value = {
+                let mut value = 0.0;
+                let modal_energy = s.modes.iter().map(|m| m.amplitude).sum::<f64>();
+                for m in &mut s.modes {
+                    value += m.amplitude * fast_sin(m.phase);
+                    m.phase =
+                        (m.phase + m.step + 0.20 * m.amplitude * (modal_energy - m.amplitude))
+                            % core::f64::consts::TAU;
+                    m.amplitude *= m.decay;
+                }
+                value
+            };
             let q = api::quantize_q4_28(value).unwrap_or(0);
             let i = frame as usize * 4;
             output[i..i + 4].copy_from_slice(&q.to_le_bytes());
@@ -365,6 +379,11 @@ fn apply_event(s: &mut Instrument, e: api::Event) -> Result<(), api::Status> {
                 return Err(api::Status::InvalidRequest);
             }
         }
+        #[cfg(feature = "pedal-probe")]
+        api::EventType::Pedal => s.pedal.set(f64::from_bits(e.payload0), e.payload1),
+        #[cfg(feature = "pedal-probe")]
+        api::EventType::Strike => s.pedal.strike(f64::from_bits(e.payload0)),
+        #[cfg(not(feature = "pedal-probe"))]
         api::EventType::Strike => {
             let intensity = f64::from_bits(e.payload0);
             for (i, m) in s.modes.iter_mut().enumerate() {
@@ -391,12 +410,17 @@ fn reset_state(s: &mut Instrument, reset_clock: bool) {
         m.phase = 0.0;
         m.amplitude = 0.0
     }
+    #[cfg(feature = "pedal-probe")]
+    {
+        s.pedal = pedal::Pedal::default();
+    }
     s.notes = [0; 16];
     s.seed = s.initial_seed;
     if reset_clock {
         s.clock = 0
     }
 }
+#[cfg(not(feature = "pedal-probe"))]
 fn fast_sin(mut x: f64) -> f64 {
     if x > core::f64::consts::PI {
         x -= core::f64::consts::TAU

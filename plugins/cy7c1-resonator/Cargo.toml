@@ -11,3 +11,6 @@ crate-type = ["cdylib"]
 
 [dependencies]
 functone-plugin-api = { path = "../../crates/functone-plugin-api" }
+
+[features]
+pedal-probe = []

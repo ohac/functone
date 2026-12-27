@@ -26,6 +26,10 @@ isolated Plugin Store:
 nix develop -c sh scripts/test-cy7c2b-smoke.sh
 ```
 
+Project v2 supports [Pedal steps and linear ramps](docs/PROJECT_FORMAT_V2.md#pedal-events-cy7c4a)
+for Instruments declaring `pedal`. Run the production Host probe with
+`nix develop -c python3 scripts/test-cy7c4a.py`.
+
 For AI-assisted composition, start with the [AI Quickstart](docs/AI_QUICKSTART.md), then use the [AI Authoring Guide](docs/AI_AUTHORING_GUIDE.md) and [AI workflow](docs/AI_WORKFLOW.md).
 The generic [Functone Agent Skill](skills/functone/SKILL.md) packages these discovery, authoring, validation, and delivery practices for compatible agent tooling.
 The [`ipa-vocalise-formant-arrangement` example](examples/authoring/ipa_vocalise_formant_arrangement.json) combines static IPA vowels, generated formant transitions, accompaniment, and a padded Stereo FDN tail.
