@@ -36,13 +36,19 @@ the 64 KiB Manifest / 32 MiB Module limits. Unknown fields fail closed.
 }
 ```
 
-`kind` accepts `instrument`, `effect`, or `resonator` in the schema. CY7c.2a
-executes only an Instrument with no Audio Input and one Mono Q4.28 output.
-Effect / Resonator kinds and Audio Input are validated as schema but rejected
-at runtime as unsupported. Stereo port schema is accepted for discovery and
-future compatibility; the runtime does not execute it. `events` and `queries`
-are capability declarations. A Guest export is not considered usable unless
-the Manifest declaration and required typed export both validate.
+`kind` accepts `instrument`, `effect`, or `resonator` in the schema. The
+Production Host executes Instruments with no Audio Input and one Mono Q4.28
+output, plus Effects and Resonators with exactly one Mono Q4.28 input and one
+Mono Q4.28 output. Input and output use distinct planar i32 spans. Host input
+is copied without PCM conversion, and input/output frame counts must match.
+Stereo, multiple audio ports, sidechain and in-place processing remain
+unsupported and are rejected by the runtime. `events` and `queries` are
+capability declarations. A Guest export is not considered usable unless the
+Manifest declaration and required typed export both validate.
+
+For the first Audio Input Host integration and its bounded synthetic Guest,
+see [CY7c.5a](CY7C5A_COMPLETION.md). Project v2 audio graph routing is not
+part of this Manifest/Host capability milestone.
 
 Static parameters are passed only during Create and are encoded with the
 existing typed parameter-table contract. `InstrumentAssetV2` values are

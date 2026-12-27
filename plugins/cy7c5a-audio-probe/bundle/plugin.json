@@ -1,0 +1,38 @@
+{
+  "manifest_version": 2,
+  "plugin_id": "org.functone.cy7c5a.audio-probe",
+  "plugin_version": "0.1.0",
+  "abi_version": 2,
+  "module": "module.wasm",
+  "sha256": "9a27894ef6f7a83c43bfc54d92b3b724ea463a2fd5b6f98eda721bc4adc0fc1b",
+  "kind": "effect",
+  "events": [
+    "reset"
+  ],
+  "audio": {
+    "inputs": [
+      {
+        "id": "input",
+        "channel_count": 1,
+        "channel_layout": "mono",
+        "sample_format": "q4_28_planar_i32_le"
+      }
+    ],
+    "outputs": [
+      {
+        "id": "output",
+        "channel_count": 1,
+        "channel_layout": "mono",
+        "sample_format": "q4_28_planar_i32_le"
+      }
+    ]
+  },
+  "parameters": [],
+  "queries": [],
+  "resources": {
+    "guest_memory_bytes": 2097152,
+    "max_block_frames": 4096,
+    "max_events_per_block": 1024,
+    "max_assets_bytes": 0
+  }
+}

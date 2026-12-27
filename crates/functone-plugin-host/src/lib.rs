@@ -1380,6 +1380,19 @@ mod runtime {
             InstrumentInstanceV2::new(self, bundle, config, policy)
         }
 
+        /// Instantiates an ABI v2 Effect or Resonator with one Mono Q4.28 input
+        /// and one Mono Q4.28 output. The same Engine, Module cache, Store
+        /// limits, Fuel ledger, and aggregate Instance accounting are used as
+        /// for Instruments.
+        pub fn instantiate_audio_v2(
+            &self,
+            bundle: &ValidatedBundleV2,
+            config: InstrumentCreateConfigV2,
+            policy: InstrumentFuelPolicyV2,
+        ) -> Result<InstrumentInstanceV2, PluginError> {
+            InstrumentInstanceV2::new_audio(self, bundle, config, policy)
+        }
+
         pub fn instantiate(
             &self,
             bundle: &ValidatedBundle,
@@ -1896,6 +1909,7 @@ mod runtime {
         fuel_policy: InstrumentFuelPolicyV2,
         poisoned: bool,
         destroyed: bool,
+        has_audio_input: bool,
     }
 
     impl PluginRuntime {
@@ -1928,6 +1942,37 @@ mod runtime {
                     "ABI v2 runtime currently supports one Mono Q4.28 output port".into(),
                 ));
             }
+            Self::new_inner(runtime, bundle, config, policy, false)
+        }
+
+        fn new_audio(
+            runtime: &PluginRuntime,
+            bundle: &ValidatedBundleV2,
+            config: InstrumentCreateConfigV2,
+            policy: InstrumentFuelPolicyV2,
+        ) -> Result<Self, PluginError> {
+            if !matches!(
+                bundle.manifest.kind,
+                PluginKindV2::Effect | PluginKindV2::Resonator
+            ) || bundle.manifest.audio.inputs.len() != 1
+                || bundle.manifest.audio.outputs.len() != 1
+                || bundle.manifest.audio.inputs[0].channel_count != 1
+                || bundle.manifest.audio.outputs[0].channel_count != 1
+            {
+                return Err(PluginError::Module(
+                    "ABI v2 audio runtime supports Effect/Resonator with exactly one Mono input and output".into(),
+                ));
+            }
+            Self::new_inner(runtime, bundle, config, policy, true)
+        }
+
+        fn new_inner(
+            runtime: &PluginRuntime,
+            bundle: &ValidatedBundleV2,
+            config: InstrumentCreateConfigV2,
+            policy: InstrumentFuelPolicyV2,
+            has_audio_input: bool,
+        ) -> Result<Self, PluginError> {
             policy.validate()?;
             if !(8_000..=384_000).contains(&config.sample_rate_hz)
                 || config.maximum_block_frames == 0
@@ -2118,11 +2163,24 @@ mod runtime {
                 fuel_policy: policy,
                 poisoned: false,
                 destroyed: false,
+                has_audio_input,
             })
         }
 
         pub fn process(
             &mut self,
+            events: &[functone_plugin_api::v2::Event],
+            frames: u32,
+        ) -> Result<Vec<i32>, PluginError> {
+            self.process_with_input(None, events, frames)
+        }
+
+        /// Processes one block. Audio samples are copied as little-endian
+        /// planar Q4.28 i32 into an isolated Guest allocation. The caller's
+        /// slice is never exposed to Guest memory and cannot be modified.
+        pub fn process_with_input(
+            &mut self,
+            input: Option<&[i32]>,
             events: &[functone_plugin_api::v2::Event],
             frames: u32,
         ) -> Result<Vec<i32>, PluginError> {
@@ -2135,6 +2193,23 @@ mod runtime {
                 return Err(PluginError::Resource(
                     "v2 Process frame count exceeds Manifest limit".into(),
                 ));
+            }
+            match (self.has_audio_input, input) {
+                (true, Some(samples)) if samples.len() == frames as usize => {}
+                (true, Some(_)) => {
+                    return Err(PluginError::Runtime(
+                        "v2 Audio Input frame count mismatch".into(),
+                    ));
+                }
+                (true, None) => {
+                    return Err(PluginError::Runtime("v2 Audio Input is required".into()));
+                }
+                (false, None) => {}
+                (false, Some(_)) => {
+                    return Err(PluginError::Runtime(
+                        "v2 Instrument does not accept Audio Input".into(),
+                    ));
+                }
             }
             if events.len() > self.manifest.resources.max_events_per_block as usize
                 || events.len() > functone_plugin_api::v2::MAX_EVENTS as usize
@@ -2234,6 +2309,12 @@ mod runtime {
                 let output_len = (frames as usize)
                     .checked_mul(4)
                     .ok_or_else(|| PluginError::Resource("v2 output length overflow".into()))?;
+                let input_len = if self.has_audio_input { output_len } else { 0 };
+                let input_ptr = if self.has_audio_input {
+                    call_alloc(&mut self.store, &self.memory, &self.alloc, input_len, 4)?
+                } else {
+                    0
+                };
                 let output_ptr =
                     call_alloc(&mut self.store, &self.memory, &self.alloc, output_len, 4)?;
                 let descriptor_ptr = call_alloc(
@@ -2243,6 +2324,17 @@ mod runtime {
                     functone_plugin_api::v2::BUFFER_BYTES,
                     8,
                 )?;
+                let input_descriptor_ptr = if self.has_audio_input {
+                    call_alloc(
+                        &mut self.store,
+                        &self.memory,
+                        &self.alloc,
+                        functone_plugin_api::v2::BUFFER_BYTES,
+                        8,
+                    )?
+                } else {
+                    0
+                };
                 let event_ptr = if event_bytes.is_empty() {
                     0
                 } else {
@@ -2266,11 +2358,27 @@ mod runtime {
                     (descriptor_ptr, functone_plugin_api::v2::BUFFER_BYTES),
                     (request_ptr, functone_plugin_api::v2::PROCESS_BYTES),
                 ];
+                if input_ptr != 0 {
+                    spans.push((input_ptr, input_len));
+                    spans.push((input_descriptor_ptr, functone_plugin_api::v2::BUFFER_BYTES));
+                }
                 if event_ptr != 0 {
                     spans.push((event_ptr, event_bytes.len()));
                 }
                 ensure_disjoint_guest_spans(&spans)?;
                 let zeroes = vec![0_u8; output_len];
+                if let Some(samples) = input {
+                    let mut input_bytes = Vec::new();
+                    input_bytes.try_reserve_exact(input_len).map_err(|error| {
+                        PluginError::Resource(format!("cannot allocate Host Audio Input: {error}"))
+                    })?;
+                    for sample in samples {
+                        input_bytes.extend_from_slice(&sample.to_le_bytes());
+                    }
+                    self.memory
+                        .write(&mut self.store, input_ptr, &input_bytes)
+                        .map_err(|error| PluginError::Runtime(error.to_string()))?;
+                }
                 self.memory
                     .write(&mut self.store, output_ptr, &zeroes)
                     .map_err(|error| PluginError::Runtime(error.to_string()))?;
@@ -2292,6 +2400,26 @@ mod runtime {
                     })?,
                 }
                 .encode();
+                let input_descriptor = functone_plugin_api::v2::BufferDescriptor {
+                    port_ordinal: 0,
+                    channel_count: 1,
+                    channel_layout: 1,
+                    sample_format: 1,
+                    data_ptr: u32::try_from(input_ptr).map_err(|_| {
+                        PluginError::Resource("v2 input pointer exceeds u32".into())
+                    })?,
+                    data_len_bytes: u32::try_from(input_len)
+                        .map_err(|_| PluginError::Resource("v2 input length exceeds u32".into()))?,
+                }
+                .encode();
+                let input_descriptor_ptr = if self.has_audio_input {
+                    self.memory
+                        .write(&mut self.store, input_descriptor_ptr, &input_descriptor)
+                        .map_err(|error| PluginError::Runtime(error.to_string()))?;
+                    input_descriptor_ptr
+                } else {
+                    0
+                };
                 self.memory
                     .write(&mut self.store, descriptor_ptr, &descriptor)
                     .map_err(|error| PluginError::Runtime(error.to_string()))?;
@@ -2301,8 +2429,8 @@ mod runtime {
                     frame_count: frames,
                     event_table_ptr: event_ptr as u32,
                     event_count: decoded.len() as u32,
-                    input_buffer_table_ptr: 0,
-                    input_port_count: 0,
+                    input_buffer_table_ptr: input_descriptor_ptr as u32,
+                    input_port_count: u32::from(self.has_audio_input),
                     output_buffer_table_ptr: descriptor_ptr as u32,
                     output_port_count: 1,
                 }
@@ -2320,6 +2448,33 @@ mod runtime {
                     &self.store,
                     self.manifest.resources.guest_memory_bytes,
                 )?;
+                if self.has_audio_input {
+                    let mut returned_input_bytes = [0; functone_plugin_api::v2::BUFFER_BYTES];
+                    self.memory
+                        .read(&self.store, input_descriptor_ptr, &mut returned_input_bytes)
+                        .map_err(|error| PluginError::Runtime(error.to_string()))?;
+                    let returned_input =
+                        functone_plugin_api::v2::BufferDescriptor::decode(&returned_input_bytes)
+                            .map_err(|error| {
+                                PluginError::Runtime(format!(
+                                    "invalid v2 input descriptor: {error:?}"
+                                ))
+                            })?;
+                    if returned_input
+                        != (functone_plugin_api::v2::BufferDescriptor {
+                            port_ordinal: 0,
+                            channel_count: 1,
+                            channel_layout: 1,
+                            sample_format: 1,
+                            data_ptr: input_ptr as u32,
+                            data_len_bytes: input_len as u32,
+                        })
+                    {
+                        return Err(PluginError::Runtime(
+                            "v2 Guest changed the declared input Buffer".into(),
+                        ));
+                    }
+                }
                 let mut descriptor_bytes = [0; functone_plugin_api::v2::BUFFER_BYTES];
                 self.memory
                     .read(&self.store, descriptor_ptr, &mut descriptor_bytes)
@@ -2361,6 +2516,16 @@ mod runtime {
                     functone_plugin_api::v2::PROCESS_BYTES,
                     8,
                 )?;
+                if self.has_audio_input {
+                    free(
+                        &mut self.store,
+                        &self.dealloc,
+                        input_descriptor_ptr,
+                        functone_plugin_api::v2::BUFFER_BYTES,
+                        8,
+                    )?;
+                    free(&mut self.store, &self.dealloc, input_ptr, input_len, 4)?;
+                }
                 if event_ptr != 0 {
                     free(
                         &mut self.store,
@@ -3375,6 +3540,381 @@ mod tests {
             parameters: PluginParameterSet::new(),
             assets: Vec::new(),
         }
+    }
+
+    fn temporary_v2_audio_bundle(wasm: &[u8], id: &str, kind: &str) -> PathBuf {
+        static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let serial = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let root = std::env::temp_dir().join(format!(
+            "functone-cy7c5a-{id}-{}-{serial}",
+            std::process::id()
+        ));
+        std::fs::create_dir(&root).unwrap();
+        std::fs::write(root.join("plugin.wasm"), wasm).unwrap();
+        let hash = format!("{:x}", Sha256::digest(wasm));
+        let manifest = format!(
+            r#"{{"manifest_version":2,"plugin_id":"org.functone.test.{id}","plugin_version":"1.0.0","abi_version":2,"module":"plugin.wasm","sha256":"{hash}","kind":"{kind}","events":["reset"],"audio":{{"inputs":[{{"id":"in","channel_count":1,"channel_layout":"mono","sample_format":"q4_28_planar_i32_le"}}],"outputs":[{{"id":"out","channel_count":1,"channel_layout":"mono","sample_format":"q4_28_planar_i32_le"}}]}},"parameters":[],"queries":[],"resources":{{"guest_memory_bytes":4194304,"max_block_frames":4096,"max_events_per_block":1024,"max_assets_bytes":0}}}}"#
+        );
+        std::fs::write(root.join("plugin.json"), manifest).unwrap();
+        root
+    }
+
+    fn v2_feedback_audio_guest(tamper_input_descriptor: bool) -> Vec<u8> {
+        let wat = r#"(module
+              (memory (export "memory") 64)
+              (global $heap (mut i32) (i32.const 1024))
+              (global $clock (mut i64) (i64.const 0))
+              (global $delay (mut i32) (i32.const 0))
+              (func (export "functone_abi_version") (result i32) i32.const 2)
+              (func (export "functone_alloc") (param $size i32) (param $align i32) (result i32) (local $ptr i32)
+                global.get $heap local.get $align i32.const 1 i32.sub i32.add
+                local.get $align i32.const 1 i32.sub i32.const -1 i32.xor i32.and
+                local.tee $ptr local.get $size i32.add global.set $heap local.get $ptr)
+              (func (export "functone_dealloc") (param i32 i32 i32) (result i32) i32.const 0)
+              (func (export "functone_v2_instrument_create") (param i32 i32) (result i32)
+                i32.const 0 global.set $delay i64.const 0 global.set $clock i32.const 71)
+              (func (export "functone_v2_process") (param $req i32) (param i32) (result i32)
+                (local $count i32) (local $input i32) (local $output i32) (local $index i32) (local $x i32)
+                (local $event_ptr i32) (local $event_count i32) (local $event_i i32)
+                local.get $req i32.load offset=20 i64.extend_i32_u global.get $clock i64.ne
+                if i32.const 3 return end
+                local.get $req i32.load offset=28 local.set $count
+                local.get $req i32.load offset=32 local.set $event_ptr
+                local.get $req i32.load offset=36 local.set $event_count
+                local.get $req i32.load offset=40 i32.load offset=16 local.set $input
+                local.get $req i32.load offset=48 i32.load offset=16 local.set $output
+                i32.const 0 local.set $index
+                block $done loop $samples
+                  local.get $index local.get $count i32.ge_u br_if $done
+                  i32.const 0 local.set $event_i
+                  block $events_done loop $events
+                    local.get $event_i local.get $event_count i32.ge_u br_if $events_done
+                    local.get $event_ptr local.get $event_i i32.const 48 i32.mul i32.add
+                    local.tee $x i32.load
+                    local.get $index i32.eq
+                    if
+                      local.get $x i32.load16_u offset=4 i32.const 9 i32.eq
+                      if i32.const 0 global.set $delay end
+                    end
+                    local.get $event_i i32.const 1 i32.add local.set $event_i br $events
+                  end end
+                  local.get $input local.get $index i32.const 4 i32.mul i32.add i32.load local.set $x
+                  local.get $output local.get $index i32.const 4 i32.mul i32.add
+                    local.get $x global.get $delay i32.const 2 i32.div_s i32.add i32.store
+                  local.get $output local.get $index i32.const 4 i32.mul i32.add i32.load global.set $delay
+                  local.get $index i32.const 1 i32.add local.set $index br $samples
+                end end
+                global.get $clock local.get $count i64.extend_i32_u i64.add global.set $clock
+                __TAMPER__
+                i32.const 0)
+              (func (export "functone_v2_reset") (param i32 i32) (result i32)
+                i32.const 0 global.set $delay i64.const 0 global.set $clock i32.const 0)
+              (func (export "functone_v2_instrument_destroy") (param i32 i32) (result i32) i32.const 0))"#;
+        let tamper = if tamper_input_descriptor {
+            "local.get $req i32.load offset=40 i32.const 2 i32.store"
+        } else {
+            ""
+        };
+        let wat = wat.replace("__TAMPER__", tamper);
+        let wasm = wat::parse_str(wat).unwrap();
+        #[cfg(feature = "wasmtime")]
+        wasmtime::Module::new(&wasmtime::Engine::default(), &wasm).unwrap();
+        wasm
+    }
+
+    fn feedback_reference(
+        input: &[i32],
+        state: &mut functone_plugin_sdk::v2::FeedbackDelay,
+    ) -> Vec<i32> {
+        input.iter().map(|sample| state.process(*sample)).collect()
+    }
+
+    #[test]
+    fn cy7c5a_mono_audio_input_is_stateful_exact_and_partition_invariant() {
+        let wasm = v2_feedback_audio_guest(false);
+        let root = temporary_v2_audio_bundle(&wasm, "effect", "effect");
+        let effect = validate_bundle_v2(&root).unwrap();
+        let ledger = PluginFuelLedger::default();
+        let runtime = PluginRuntime::new(ledger.clone()).unwrap();
+        let invalid_ports_root = temporary_v2_audio_bundle(&wasm, "extra-input", "effect");
+        let invalid_manifest_path = invalid_ports_root.join("plugin.json");
+        let mut invalid_manifest: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&invalid_manifest_path).unwrap()).unwrap();
+        let input_port = invalid_manifest["audio"]["inputs"][0].clone();
+        let mut second_input = input_port;
+        second_input["id"] = serde_json::Value::String("side".into());
+        invalid_manifest["audio"]["inputs"]
+            .as_array_mut()
+            .unwrap()
+            .push(second_input);
+        std::fs::write(
+            &invalid_manifest_path,
+            serde_json::to_vec(&invalid_manifest).unwrap(),
+        )
+        .unwrap();
+        let invalid_ports = validate_bundle_v2(&invalid_ports_root).unwrap();
+        assert!(
+            runtime
+                .instantiate_audio_v2(
+                    &invalid_ports,
+                    v2_create_config(),
+                    InstrumentFuelPolicyV2::default()
+                )
+                .is_err()
+        );
+        let _ = std::fs::remove_dir_all(invalid_ports_root);
+        let mut plugin = runtime
+            .instantiate_audio_v2(
+                &effect,
+                v2_create_config(),
+                InstrumentFuelPolicyV2::default(),
+            )
+            .unwrap();
+        assert!(plugin.process(&[], 8).is_err());
+        assert!(plugin.process_with_input(Some(&[0; 7]), &[], 8).is_err());
+        let mut input = vec![0; 4096];
+        input[0] = 1 << 28;
+        let input_before = input.clone();
+        let mut reference = functone_plugin_sdk::v2::FeedbackDelay::default();
+        let expected = feedback_reference(&input, &mut reference);
+        let actual = plugin.process_with_input(Some(&input), &[], 4096).unwrap();
+        assert_eq!(actual, expected);
+        let raw_pcm = actual
+            .iter()
+            .flat_map(|sample| sample.to_le_bytes())
+            .collect::<Vec<_>>();
+        assert_eq!(
+            format!("{:x}", Sha256::digest(&raw_pcm)),
+            "088f5aef63228a3f8749ad46b40c16182f6ce1a44c9bc08603072db847cf9680"
+        );
+        assert_eq!(input, input_before);
+        assert!(actual[1] != 0, "feedback tail vanished with silent input");
+        plugin.reset().unwrap();
+        assert_eq!(plugin.frame_clock(), 0);
+        let mut reset_reference = functone_plugin_sdk::v2::FeedbackDelay::default();
+        assert_eq!(
+            plugin
+                .process_with_input(Some(&input[..64]), &[], 64)
+                .unwrap(),
+            feedback_reference(&input[..64], &mut reset_reference)
+        );
+        plugin.destroy().unwrap();
+        drop(plugin);
+
+        let mut event_instance = runtime
+            .instantiate_audio_v2(
+                &effect,
+                v2_create_config(),
+                InstrumentFuelPolicyV2::default(),
+            )
+            .unwrap();
+        let mut event_state = functone_plugin_sdk::v2::FeedbackDelay::default();
+        let first_input = [1 << 28; 8];
+        assert_eq!(
+            event_instance
+                .process_with_input(Some(&first_input), &[], 8)
+                .unwrap(),
+            feedback_reference(&first_input, &mut event_state)
+        );
+        let reset_event = functone_plugin_api::v2::Event {
+            sample_offset: 4,
+            event_type: functone_plugin_api::v2::EventType::Reset,
+            sequence: 0,
+            note_id: 0,
+            payload0: 0,
+            payload1: 0,
+            payload2: 0,
+        };
+        let silent = [0; 8];
+        let mut expected_after_event = Vec::new();
+        for (index, sample) in silent.iter().enumerate() {
+            if index == 4 {
+                event_state.reset();
+            }
+            expected_after_event.push(event_state.process(*sample));
+        }
+        assert_eq!(
+            event_instance
+                .process_with_input(Some(&silent), &[reset_event], 8)
+                .unwrap(),
+            expected_after_event
+        );
+        assert_eq!(event_instance.frame_clock(), 16, "Reset Event keeps clock");
+        event_instance.destroy().unwrap();
+        drop(event_instance);
+
+        let resonator_root = temporary_v2_audio_bundle(&wasm, "resonator", "resonator");
+        let resonator = validate_bundle_v2(&resonator_root).unwrap();
+        let mut resonator_instance = runtime
+            .instantiate_audio_v2(
+                &resonator,
+                v2_create_config(),
+                InstrumentFuelPolicyV2::default(),
+            )
+            .unwrap();
+        let expected_resonator = feedback_reference(
+            &input[..64],
+            &mut functone_plugin_sdk::v2::FeedbackDelay::default(),
+        );
+        assert_eq!(
+            resonator_instance
+                .process_with_input(Some(&input[..64]), &[], 64)
+                .unwrap(),
+            expected_resonator
+        );
+        resonator_instance.destroy().unwrap();
+        drop(resonator_instance);
+        let _ = std::fs::remove_dir_all(resonator_root);
+
+        for block_size in [1_u32, 64, 512, 2048, 4096] {
+            let mut partitioned = runtime
+                .instantiate_audio_v2(
+                    &effect,
+                    v2_create_config(),
+                    InstrumentFuelPolicyV2::default(),
+                )
+                .unwrap();
+            let mut state = functone_plugin_sdk::v2::FeedbackDelay::default();
+            let mut offset = 0;
+            let mut output = Vec::new();
+            while offset < input.len() {
+                let end = (offset + block_size as usize).min(input.len());
+                output.extend(
+                    partitioned
+                        .process_with_input(Some(&input[offset..end]), &[], (end - offset) as u32)
+                        .unwrap(),
+                );
+                let _reference_partition = feedback_reference(&input[offset..end], &mut state);
+                offset = end;
+            }
+            assert_eq!(output, expected, "block size {block_size}");
+            partitioned.destroy().unwrap();
+            drop(partitioned);
+        }
+        assert!(ledger.snapshot().process_fuel > 0);
+        assert_eq!(runtime.instrument_usage_v2().active_instances, 0);
+
+        let bad_wasm = v2_feedback_audio_guest(true);
+        let bad_root = temporary_v2_audio_bundle(&bad_wasm, "bad-input-desc", "effect");
+        let bad_bundle = validate_bundle_v2(&bad_root).unwrap();
+        let mut poisoned = runtime
+            .instantiate_audio_v2(
+                &bad_bundle,
+                v2_create_config(),
+                InstrumentFuelPolicyV2::default(),
+            )
+            .unwrap();
+        assert!(
+            poisoned
+                .process_with_input(Some(&input[..64]), &[], 64)
+                .is_err()
+        );
+        assert!(poisoned.reset().is_err());
+        drop(poisoned);
+        let mut survivor = runtime
+            .instantiate_audio_v2(
+                &effect,
+                v2_create_config(),
+                InstrumentFuelPolicyV2::default(),
+            )
+            .unwrap();
+        assert_eq!(
+            survivor
+                .process_with_input(Some(&input[..64]), &[], 64)
+                .unwrap(),
+            feedback_reference(
+                &input[..64],
+                &mut functone_plugin_sdk::v2::FeedbackDelay::default()
+            )
+        );
+        survivor.destroy().unwrap();
+        drop(survivor);
+        assert_eq!(runtime.instrument_usage_v2().active_instances, 0);
+        let _ = std::fs::remove_dir_all(bad_root);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn cy7c5a_standalone_sdk_guest_bundle_runs_as_effect_and_resonator() {
+        let bundle_path =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/cy7c5a-audio-probe/bundle");
+        let effect = validate_bundle_v2(&bundle_path).unwrap();
+        let ledger = PluginFuelLedger::default();
+        let runtime = PluginRuntime::new(ledger.clone()).unwrap();
+        runtime.validate_module_structure_v2(&effect).unwrap();
+        let mut instance = runtime
+            .instantiate_audio_v2(
+                &effect,
+                v2_create_config(),
+                InstrumentFuelPolicyV2::default(),
+            )
+            .unwrap();
+        let mut input = vec![0; 1024];
+        input[0] = 1 << 28;
+        let mut reference = functone_plugin_sdk::v2::FeedbackDelay::default();
+        let expected = feedback_reference(&input, &mut reference);
+        let first = instance
+            .process_with_input(Some(&input[..64]), &[], 64)
+            .unwrap();
+        let second = instance
+            .process_with_input(Some(&input[64..]), &[], 960)
+            .unwrap();
+        assert_eq!(
+            first.into_iter().chain(second).collect::<Vec<_>>(),
+            expected
+        );
+        let reset_event = functone_plugin_api::v2::Event {
+            sample_offset: 0,
+            event_type: functone_plugin_api::v2::EventType::Reset,
+            sequence: 0,
+            note_id: 0,
+            payload0: 0,
+            payload1: 0,
+            payload2: 0,
+        };
+        assert_eq!(
+            instance
+                .process_with_input(Some(&[0; 64]), &[reset_event], 64)
+                .unwrap(),
+            vec![0; 64]
+        );
+        assert_eq!(instance.frame_clock(), 1088, "Reset Event preserves clock");
+        instance.destroy().unwrap();
+        drop(instance);
+
+        let resonator_root =
+            temporary_v2_audio_bundle(&effect.module_bytes, "standalone-resonator", "resonator");
+        let resonator = validate_bundle_v2(&resonator_root).unwrap();
+        let mut instance = runtime
+            .instantiate_audio_v2(
+                &resonator,
+                v2_create_config(),
+                InstrumentFuelPolicyV2::default(),
+            )
+            .unwrap();
+        assert_eq!(
+            instance
+                .process_with_input(Some(&input), &[], 1024)
+                .unwrap(),
+            expected
+        );
+        instance.destroy().unwrap();
+        drop(instance);
+        let usage = ledger.snapshot();
+        eprintln!(
+            "cy7c5a guest module_bytes={} compile_ns={} module_compiles={} create_fuel={} process_fuel={} destroy_fuel={} cache_hits={} reserved_guest_memory_bytes={}",
+            effect.module_bytes.len(),
+            usage.module_compile_nanoseconds,
+            usage.module_compile_count,
+            usage.create_fuel,
+            usage.process_fuel,
+            usage.destroy_fuel,
+            usage.module_cache_hits,
+            runtime.instrument_usage_v2().reserved_guest_memory_bytes,
+        );
+        assert!(usage.process_fuel > 0);
+        assert!(usage.module_cache_hits > 0);
+        let _ = std::fs::remove_dir_all(resonator_root);
     }
 
     #[test]

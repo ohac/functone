@@ -25,6 +25,26 @@ pub mod v2 {
         InvalidBuffer,
         ResourceLimit,
     }
+
+    /// One-sample deterministic Q4.28 feedback delay used by ABI v2 examples
+    /// and reference tests. Feedback division truncates toward zero; summation
+    /// saturates to the i32 range, and the delay stores the saturated output.
+    #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+    pub struct FeedbackDelay {
+        previous_output: i32,
+    }
+
+    impl FeedbackDelay {
+        pub fn process(&mut self, input: i32) -> i32 {
+            let output = input.saturating_add(self.previous_output / 2);
+            self.previous_output = output;
+            output
+        }
+
+        pub fn reset(&mut self) {
+            self.previous_output = 0;
+        }
+    }
     #[derive(Clone, Debug, Eq, PartialEq)]
     pub struct AssetView {
         pub id: String,
@@ -853,6 +873,18 @@ mod tests {
         let mut raw = [0; 8];
         v2::write_q4_28_le(&[i32::MIN, i32::MAX], &mut raw).unwrap();
         assert_eq!(v2::read_q4_28_le(&raw).unwrap(), [i32::MIN, i32::MAX]);
+    }
+
+    #[test]
+    fn v2_feedback_delay_uses_truncation_saturation_and_reset_contract() {
+        let mut delay = v2::FeedbackDelay::default();
+        assert_eq!(delay.process(i32::MAX), i32::MAX);
+        assert_eq!(delay.process(i32::MAX), i32::MAX);
+        delay.reset();
+        assert_eq!(delay, v2::FeedbackDelay::default());
+        assert_eq!(delay.process(3), 3);
+        assert_eq!(delay.process(0), 1);
+        assert_eq!(delay.process(-1), -1);
     }
 
     #[test]

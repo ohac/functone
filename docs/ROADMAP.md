@@ -52,8 +52,14 @@ targets. The Project v2 schema and supported limits are recorded in
 | CY7c.2b — Project Format v2 / Stateful Instrument Integration | Add a strict event-timeline subset, Bundle authorization, and Full/Exact/Node/Stem rendering for ABI v2 Instruments | Complete |
 | CY7c.3 — Cymbalium stateful adapter | Plate 128 and Natural Ride 512 in the external Cymbalium repository | Complete (Cymbalium afe93b3) |
 | CY7c.4a — Project v2 Pedal | Validate and deliver step and ramp events to persistent Instruments | [Complete](CY7C4A_COMPLETION.md) |
-| CY7c.4b — Hi-Hat Pedal, Chick, Choke, and Sizzle | Integrate the physical Hi-Hat Guest and verify persistent state | Planned |
-| CY7c.5 — Audio Input, Stereo, Latency/Tail, and Shared Assets | Add bounded extension capabilities only after the source/event runtime is stable | Planned; not started |
+| CY7c.4b — Hi-Hat Pedal, Chick, Choke, and Sizzle | Integrate the physical Hi-Hat Guest and verify persistent state | Complete (Cymbalium cbca5bf) |
+| CY7c.5a — ABI v2 Audio Input Host Integration | Run bounded Mono Q4.28 Effect and Resonator Guests through the Production Wasmtime Host | [Complete](CY7C5A_COMPLETION.md) |
+| CY7c.5b — Project v2 Audio Graph Integration | Connect Project v2 audio graph inputs to persistent Effect / Resonator instances | Planned; not started |
+| CY7c.5c — Cymbalium External Excitation | Connect external audio excitation to Cymbalium stateful instruments | Planned; not started |
+
+CY7c.5 is in progress. CY7c.5a adds only the Host API and synthetic test
+Guest. Project graph routing, stereo, latency/tail negotiation, shared assets
+and Cymbalium excitation remain outside the completed 5a scope.
 
 ## SF — SoundFont Plugin Compiler
 
