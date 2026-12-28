@@ -226,7 +226,14 @@ Node identities, Event/Process/Instance counts, Guest Memory reservation,
 Module Cache hits/misses, Fuel limits and usage, per-Instrument Fuel deltas,
 render extent, WAV SHA-256, and elapsed time. Fuel is Wasmtime instruction
 fuel, not a wall-clock measurement. Per-Instrument entries separate Create,
-Process, and Destroy consumption; top-level Fuel is the Project total.
+Process, Reset Export, Destroy, Allocation/Deallocation, and Other Guest
+consumption. A Reset Event is charged to Process because it is handled inside
+that call. `total_consumed` equals the sum of those six categories; top-level
+Fuel is the Project ledger total. Fuel exhaustion adds a structured
+`fuel_diagnostic` object with Plugin/Node, lifecycle stage, limiting budget,
+configured/available call budget, and cumulative Instance/Project values.
+When Process fails it includes the block start frame and block size, never a
+guessed sample offset inside the trapped block. Existing summary fields remain.
 
 ## Bounds and unsupported features
 

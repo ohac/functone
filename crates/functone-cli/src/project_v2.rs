@@ -986,8 +986,13 @@ pub(crate) fn validate_if_v2(rest: &[String]) -> Result<Option<()>, String> {
 }
 
 fn failure_report(message: &str) -> String {
-    let lower = message.to_ascii_lowercase();
-    let code = if lower.contains("fuel") {
+    let (plain_message, fuel_diagnostic) = message
+        .split_once(";PLUGIN_FUEL_DIAGNOSTIC=")
+        .map_or((message, None), |(plain, json)| (plain, Some(json)));
+    let lower = plain_message.to_ascii_lowercase();
+    let code = if fuel_diagnostic.is_some() {
+        "plugin_fuel_exhausted"
+    } else if lower.contains("fuel") {
         "fuel_exhaustion"
     } else if lower.contains("memory") || lower.contains("resource limit") {
         "resource_limit"
@@ -1005,10 +1010,14 @@ fn failure_report(message: &str) -> String {
     } else {
         "project_validation"
     };
+    let diagnostic = fuel_diagnostic
+        .filter(|json| serde_json::from_str::<serde_json::Value>(json).is_ok())
+        .map_or_else(String::new, |json| format!(",\"fuel_diagnostic\":{json}"));
     format!(
-        "{{\"project_format_version\":2,\"status\":\"error\",\"code\":{},\"message\":{}}}",
+        "{{\"project_format_version\":2,\"status\":\"error\",\"code\":{},\"message\":{}{}}}",
         q(code),
-        q(message)
+        q(plain_message),
+        diagnostic
     )
 }
 
@@ -1479,12 +1488,16 @@ fn render_graph_target(
         };
         let fuel_before = ledger.snapshot();
         let create_result = if producer_id.is_some() {
-            runtime.instantiate_instrument_v2(&bundle, config, fuel)
+            runtime.instantiate_instrument_v2_with_budget_key(&bundle, config, fuel, &id)
         } else {
-            runtime.instantiate_audio_v2(&bundle, config, fuel)
+            runtime.instantiate_audio_v2_with_budget_key(&bundle, config, fuel, &id)
         };
-        let instance =
-            create_result.map_err(|error| format!("Plugin Node `{id}` Create failed: {error}"))?;
+        let instance = create_result.map_err(|error| {
+            format!(
+                "Plugin Node `{id}` Create failed: {}",
+                plugin_error_for_node(error, &id)
+            )
+        })?;
         let fuel_after = ledger.snapshot();
         stats
             .instrument_fuel
@@ -1548,8 +1561,9 @@ fn render_graph_target(
                 .process_with_input(input, &events, block_frames)
                 .map_err(|error| {
                     format!(
-                        "Plugin Node `{}` Process failed at frame {current}: {error}",
-                        node.id
+                        "Plugin Node `{}` Process failed at frame {current}: {}",
+                        node.id,
+                        plugin_error_for_node(error, &node.id)
                     )
                 })?;
             let fuel_after = ledger.snapshot();
@@ -1588,9 +1602,13 @@ fn render_graph_target(
     stats.instance_count = prepared.len() as u64;
     for node in &mut prepared {
         let fuel_before = ledger.snapshot();
-        node.instance
-            .destroy()
-            .map_err(|error| format!("Plugin Node `{}` Destroy failed: {error}", node.id))?;
+        node.instance.destroy().map_err(|error| {
+            format!(
+                "Plugin Node `{}` Destroy failed: {}",
+                node.id,
+                plugin_error_for_node(error, &node.id)
+            )
+        })?;
         let fuel_after = ledger.snapshot();
         accumulate_fuel_usage(
             stats.instrument_fuel.entry(node.id.clone()).or_default(),
@@ -1612,6 +1630,17 @@ fn render_graph_target(
     ])
     .map_err(|error| format!("cannot construct Project v2 output: {error:?}"))?;
     Ok(RenderedV2 { audio, stats })
+}
+
+#[cfg(feature = "plugin-wasmtime")]
+fn plugin_error_for_node(error: functone_plugin_host::PluginError, node_id: &str) -> String {
+    match error {
+        functone_plugin_host::PluginError::FuelExhausted(mut diagnostic) => {
+            diagnostic.node_id = Some(node_id.to_owned());
+            functone_plugin_host::PluginError::FuelExhausted(diagnostic).to_string()
+        }
+        other => other.to_string(),
+    }
 }
 
 #[cfg(feature = "plugin-wasmtime")]
@@ -1805,12 +1834,15 @@ fn success_report(
         .iter()
         .map(|(node_id, usage)| {
             format!(
-                "{{\"node_id\":{},\"total_consumed\":{},\"create_fuel\":{},\"process_fuel\":{},\"destroy_fuel\":{},\"guest_call_count\":{},\"process_call_count\":{}}}",
+                "{{\"node_id\":{},\"total_consumed\":{},\"create_fuel\":{},\"process_fuel\":{},\"reset_fuel\":{},\"destroy_fuel\":{},\"allocation_fuel\":{},\"other_fuel\":{},\"guest_call_count\":{},\"process_call_count\":{}}}",
                 q(node_id),
                 usage.total_consumed,
                 usage.create_fuel,
                 usage.process_fuel,
+                usage.reset_fuel,
                 usage.destroy_fuel,
+                usage.allocation_fuel,
+                usage.other_fuel,
                 usage.guest_call_count,
                 usage.process_call_count
             )
@@ -1839,11 +1871,14 @@ fn success_report(
 fn fuel_json(fuel: Option<&functone_plugin_host::PluginFuelUsage>) -> String {
     match fuel {
         Some(f) => format!(
-            "{{\"total_consumed\":{},\"create_fuel\":{},\"process_fuel\":{},\"destroy_fuel\":{},\"guest_call_count\":{},\"process_call_count\":{}}}",
+            "{{\"total_consumed\":{},\"create_fuel\":{},\"process_fuel\":{},\"reset_fuel\":{},\"destroy_fuel\":{},\"allocation_fuel\":{},\"other_fuel\":{},\"guest_call_count\":{},\"process_call_count\":{}}}",
             f.total_consumed,
             f.create_fuel,
             f.process_fuel,
+            f.reset_fuel,
             f.destroy_fuel,
+            f.allocation_fuel,
+            f.other_fuel,
             f.guest_call_count,
             f.process_call_count
         ),
@@ -1866,6 +1901,9 @@ fn accumulate_fuel_usage(
     total.process_fuel = total
         .process_fuel
         .saturating_add(after.process_fuel.saturating_sub(before.process_fuel));
+    total.reset_fuel = total
+        .reset_fuel
+        .saturating_add(after.reset_fuel.saturating_sub(before.reset_fuel));
     total.destroy_fuel = total
         .destroy_fuel
         .saturating_add(after.destroy_fuel.saturating_sub(before.destroy_fuel));
@@ -2510,13 +2548,16 @@ fn render_stems_v2(args: &[String]) -> Result<(), String> {
                     .ok_or("Project Instance count overflow")?;
                 for (fuel_node_id, usage) in &rendered.stats.instrument_fuel {
                     instrument_fuel_records.push(format!(
-                        "{{\"stem_node_id\":{},\"node_id\":{},\"total_consumed\":{},\"create_fuel\":{},\"process_fuel\":{},\"destroy_fuel\":{}}}",
+                        "{{\"stem_node_id\":{},\"node_id\":{},\"total_consumed\":{},\"create_fuel\":{},\"process_fuel\":{},\"reset_fuel\":{},\"destroy_fuel\":{},\"allocation_fuel\":{},\"other_fuel\":{}}}",
                         q(node_id),
                         q(fuel_node_id),
                         usage.total_consumed,
                         usage.create_fuel,
                         usage.process_fuel,
-                        usage.destroy_fuel
+                        usage.reset_fuel,
+                        usage.destroy_fuel,
+                        usage.allocation_fuel,
+                        usage.other_fuel
                     ));
                 }
                 records.push(format!("{{\"id\":{},\"node_id\":{},\"file\":{},\"sha256\":{},\"frames\":{},\"channels\":1}}",q(node_id),q(node_id),q(&file),q(&hex_sha256(&wav)),rendered.audio.frame_count()));
@@ -2782,6 +2823,22 @@ mod tests {
             .err()
             .unwrap()
             .contains("only be specified once")
+        );
+    }
+
+    #[test]
+    fn fuel_failure_report_keeps_structured_v2_diagnostic() {
+        let message = "plugin fuel exhausted during process for org.test.instrument v1.0;PLUGIN_FUEL_DIAGNOSTIC={\"code\":\"plugin_fuel_exhausted\",\"node_id\":\"voice-1\",\"budget_kind\":\"per_call\",\"process_block_start_frame\":512,\"frame_count\":256}";
+        let report: serde_json::Value = serde_json::from_str(&failure_report(message)).unwrap();
+        assert_eq!(report["code"], "plugin_fuel_exhausted");
+        assert_eq!(report["fuel_diagnostic"]["node_id"], "voice-1");
+        assert_eq!(report["fuel_diagnostic"]["process_block_start_frame"], 512);
+        assert_eq!(report["fuel_diagnostic"]["frame_count"], 256);
+        assert!(
+            !report["message"]
+                .as_str()
+                .unwrap()
+                .contains("PLUGIN_FUEL_DIAGNOSTIC")
         );
     }
 

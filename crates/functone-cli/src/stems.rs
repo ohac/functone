@@ -939,13 +939,14 @@ fn manifest_json(input: ManifestInput<'_>) -> String {
 
 fn plugin_fuel_usage_json(usage: &functone_plugin_host::PluginFuelUsage) -> String {
     format!(
-        "{{\"total_consumed\":{},\"guest_call_count\":{},\"process_call_count\":{},\"instance_count\":{},\"create_fuel\":{},\"process_fuel\":{},\"destroy_fuel\":{},\"allocation_fuel\":{},\"other_fuel\":{},\"engine_creation_nanoseconds\":{},\"module_compile_nanoseconds\":{},\"instance_initialization_nanoseconds\":{},\"engine_creation_count\":{},\"module_compile_count\":{},\"module_cache_hits\":{},\"module_cache_misses\":{},\"module_cache_evictions\":{},\"module_cache_entries\":{},\"module_cache_bytes\":{}}}",
+        "{{\"total_consumed\":{},\"guest_call_count\":{},\"process_call_count\":{},\"instance_count\":{},\"create_fuel\":{},\"process_fuel\":{},\"reset_fuel\":{},\"destroy_fuel\":{},\"allocation_fuel\":{},\"other_fuel\":{},\"engine_creation_nanoseconds\":{},\"module_compile_nanoseconds\":{},\"instance_initialization_nanoseconds\":{},\"engine_creation_count\":{},\"module_compile_count\":{},\"module_cache_hits\":{},\"module_cache_misses\":{},\"module_cache_evictions\":{},\"module_cache_entries\":{},\"module_cache_bytes\":{}}}",
         usage.total_consumed,
         usage.guest_call_count,
         usage.process_call_count,
         usage.instance_count,
         usage.create_fuel,
         usage.process_fuel,
+        usage.reset_fuel,
         usage.destroy_fuel,
         usage.allocation_fuel,
         usage.other_fuel,

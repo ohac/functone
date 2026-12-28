@@ -198,3 +198,38 @@ Long-running or strongly sample-heavy Sources may need higher explicit
 per-call budgets and can accumulate substantial Module compile time. A
 persistent/running Plugin ABI and shared runtime Assets remain separate future
 design work and are not part of this policy change.
+
+## CY7c.6a.2 ABI v2 lifecycle accounting addendum
+
+ABI v2 now partitions actual Wasmtime call deltas into Create, Process, Reset
+Export, Destroy, Allocation/Deallocation, and Other. Instantiate/start,
+ABI/version checks, and Query are Other. A Reset Event remains part of Process.
+Fuel from a call that traps is recorded before the failure is returned; a
+poisoned Store is not called again for cleanup. Module compilation and
+host-only checks are not Guest Fuel. The successful lifecycle invariant is
+`total_consumed = create + process + reset + destroy + allocation + other`.
+
+The existing finite budgets are unchanged. For ABI v2 each Guest Call is
+limited to the minimum of the configured per-call budget and the remaining
+per-Instrument and per-Project budgets. Project Node ID is the stable
+per-Instrument key, preventing a destroy/recreate cycle from replenishing
+budget. Project Fuel spans all Instances in one render operation. Reset and
+Destroy consume the same counters as every other Guest call. ABI v1 keeps its
+Note-lifetime `per-note` meaning.
+
+Fuel exhaustion JSON includes a parsed `fuel_diagnostic` with code
+`plugin_fuel_exhausted`, Plugin and Node identity, lifecycle stage, limiting
+budget kind, configured/effective call allowance, Instance and Project usage,
+and failing Guest call location. A failed Process includes its absolute block
+start and frame count, not an inferred sample inside the block. If exhaustion
+occurs before Process, those block fields are omitted. The Project v2 renderer
+does not call Guest DSP during Validate/Preflight and preserves existing output
+files on a failed render.
+
+The synthetic Block × Fuel matrix, exact PCM hashes, elapsed observations, and
+limitations are in [CY7c.6a.2 completion](CY7C6A2_COMPLETION.md). It covers a
+tracked stateful Resonator plus Effect graphs, silence, repeated/dense Strike
+events, and a 960,000-frame render. It is not a high-polyphony benchmark. The
+1B per-call hard ceiling and 10M default remain; 2B/5B candidates were not
+run because they exceed today's hard ceiling. Per-call distribution/maxima
+and committed Guest Memory diagnostics remain CY7c.6a.3 work.

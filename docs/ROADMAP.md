@@ -57,7 +57,9 @@ targets. The Project v2 schema and supported limits are recorded in
 | CY7c.5b — Project v2 Audio Graph Integration | Connect Project v2 audio graph inputs to persistent Effect / Resonator instances | [Complete](CY7C5B_COMPLETION.md) |
 | CY7c.5c — Cymbalium External Excitation | Connect external audio excitation to Cymbalium stateful instruments | [Complete](CY7C5_COMPLETION.md) — Cymbalium final integration at `d8712407ff1f96345bf650be36dee89e1c2b2f60` |
 | CY7c.6a.1 — Stateful Process Block Control | Add finite Project v2 Host block-size selection, Manifest clamping, render-path propagation, and Process-count diagnostics | [Complete](CY7C6A1_COMPLETION.md) |
-| CY7c.6a — Stateful Runtime Controls and Diagnostics | Complete lifecycle Fuel diagnostics, block/Fuel policy measurements, exhaustion position, memory diagnostics, and elapsed-time reporting | In progress; 6a.2/6a.3 remain |
+| CY7c.6a.2 — Stateful Fuel Budget and Lifecycle Accounting | Partition lifecycle Fuel, retain cumulative ledgers, and report exhausted budget and Project block | [Complete](CY7C6A2_COMPLETION.md) |
+| CY7c.6a.3 — Stateful Fuel Distribution and Memory Diagnostics | Measure per-call distributions and committed Guest Memory; refine diagnostics without changing audio | Planned; not started |
+| CY7c.6a — Stateful Runtime Controls and Diagnostics | Complete lifecycle Fuel diagnostics, block/Fuel policy measurements, exhaustion position, memory diagnostics, and elapsed-time reporting | In progress; 6a.3 remains |
 | CY7c.6b — ABI v2 Plugin CLI Support | Extend inspect, test, and installed verify/info flows to Manifest v2 without changing v1 behavior | Planned; not started |
 | CY7c.6c — Project v2 Stereo Stateful Output | Negotiate Mono/Stereo ABI v2 outputs and integrate planar Q4.28 Stereo through mix, Node Output, Stem, and Exact Range | Planned; not started |
 
@@ -87,36 +89,30 @@ block size is clamped by every selected Manifest in the target dependency
 closure and the ABI 4096-frame limit. Create Config and Process calls use the
 same effective value. JSON reports the explicit request (or null), effective
 size, Manifest clamp, and actual Process call count. Validate performs the same
-block/resource preflight without Guest DSP. Only 6a.1 is complete; no default
-or Fuel limit changed.
+block/resource preflight without Guest DSP. CY7c.6a.1 and 6a.2 are complete;
+no default or Fuel limit changed.
 
-CY7c.6a.2 should measure 256, 512, 1024, 2048, and 4096 frames in combination
-with candidate Process Fuel defaults, rather than evaluating either setting
-alone. Keep 4096 frames and the existing 10M per-call default until
-measurements across representative Guests justify a change; 1024 frames is a
-candidate, not an adopted default. A requested size is a Host ceiling and is
-clamped when larger than a selected Manifest's cap. It must preserve event
-offsets, continuous frame clock, state, reset behavior, and PCM.
+CY7c.6a.2 records lifecycle Fuel categories, non-replenishing Instrument and
+Project ledgers, budget-kind diagnostics, and a five-size synthetic Block ×
+Fuel matrix. These tracked synthetic resonator/effect workloads are not a
+general polyphony benchmark. See [CY7c.6a.2 completion](CY7C6A2_COMPLETION.md).
+Defaults and hard ceilings remain unchanged. CY7c.6a overall remains In
+progress because 6a.3 has not started. The 1024-frame size remains a measured
+candidate, not an adopted default.
 
 Fuel controls already exist on Project Render and Stem Render for v1 and v2:
 `--plugin-fuel-per-call`, `--plugin-fuel-per-note`, and
 `--plugin-fuel-total`. For v2, the `per-note` option maps to the cumulative
 per-Instrument budget. The default per-call budget is 10,000,000 and the
 current hard per-call ceiling is 1,000,000,000; default per-Instrument and
-Project budgets are finite and separate. CY7c.6a should benchmark the reported
-1B case and candidate 2B/5B ceilings with synthetic public fixtures and any
-separately authorized private workload, while distinguishing per-call from
-cumulative exhaustion. Do not raise defaults or the hard ceiling based only
-on the piano report. Fuel stays finite and is not a wall-clock timeout.
-Measure Create, Process, Reset, and Destroy Fuel separately, and verify that
-per-call, cumulative per-Instrument, and whole-Project budgets compose without
-Reset replenishing either cumulative budget. Compare silence, ordinary
-playback, high polyphony, and long-duration playback; record how reducing the
-block size increases Process-call count and Host overhead. Diagnostics should
-include total Fuel, per-Process Fuel and maximum, block size, exhaustion frame
-or failing block where available, and the configured limits, without changing
-audio. Memory should continue to distinguish Manifest reservation from
-committed linear-memory use; elapsed execution time is observational only.
+Project budgets are finite and separate. CY7c.6a.2 distinguished per-call,
+per-Instrument, and Project exhaustion and measured the 10M default on public
+synthetic instrument/effect graphs. It did not evaluate 2B/5B per-call budgets:
+those exceed today's hard ceiling and require a separate safety review. The
+instrument fixture has persistent resonance but no polyphony, so event-dense
+tests are not evidence for high-polyphony costs. Fuel stays finite and is not
+a wall-clock timeout. Per-Process maximum distribution and committed Guest
+linear-memory diagnostics remain for 6a.3; elapsed time stays observational.
 
 ABI v2's fixed records and Manifest schema can describe one or two channels,
 but the current Production Host execution and Project v2 path are Mono-only.
@@ -135,11 +131,10 @@ the existing v1 Source test contract. No piano source, Manifest, Bundle, or
 WASM is to be copied into this repository; public tests use the tracked
 synthetic stateful Instrument.
 
-Recommended order is CY7c.5b (Mono Project audio graph), CY7c.5c (Cymbalium
-excitation), CY7c.6a (block/Fuel controls and diagnostics), CY7c.6b (v2 CLI
-tooling), then CY7c.6c (Stereo Project integration). The controls milestone
-can proceed before the graph milestones if a measured Plugin workload requires
-it, but it should not create a second Host or weaken existing resource limits.
+CY7c.5b and 5c are complete. CY7c.6a.1/6a.2 are complete, while 6a.3,
+CY7c.6b (v2 CLI tooling), and CY7c.6c (Stereo Project integration) remain
+unstarted. These tasks reuse the existing Host and must not weaken existing
+resource limits.
 The external Piano report remains private and is not a completion gate; any
 reproduction must use an explicitly supplied bundle outside the tracked tree.
 

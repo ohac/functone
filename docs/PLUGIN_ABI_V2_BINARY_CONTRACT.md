@@ -252,3 +252,28 @@ Create and every event/process call are bounded; Destroy is also Fuel-limited.
 The Host can serialize all live Instrument calls initially. This avoids
 reentrancy and concurrent Guest memory access while permitting many
 state-isolated instances. No wall-clock deadline is implied by Fuel.
+
+### Lifecycle accounting addition (CY7c.6a.2)
+
+Host Fuel usage partitions calls into Create, Process, Reset Export, Destroy,
+Allocation/Deallocation, and Other. Reset Event has no independent Export and
+is included in Process. Instantiate/start and ABI/version checks are metered
+Guest work categorized as Other; Wasmtime Module compilation and host-only
+validation are not Guest Fuel. After each call, including a trap, the Host
+records the Wasmtime consumed delta once before propagating its status. A
+poisoned Instance is never called for cleanup.
+
+For each call, effective Fuel is the minimum of configured per-call budget,
+remaining cumulative Instrument budget, and remaining cumulative Project
+budget. The stable v2 budget key is the Project Instrument Node ID so
+recreation cannot replenish its budget; distinct Nodes have independent
+Instrument counters. The Project ledger is shared by all Plugin Instances in
+the same render operation. Equal limiting budgets are diagnosed in the order
+per-call, per-Instrument, then per-Project. Reset does not replenish any
+counter. ABI v1 retains its Note-lifetime interpretation of `per-note`.
+
+On a v2 Process Fuel exhaustion, diagnostics report the Process block's start
+frame and count when known. A Guest trap does not identify the exact sample
+within that block, so no intra-block position is inferred. These additions
+change Host reporting only; ABI v2 binary records and Manifest schema do not
+change.

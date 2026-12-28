@@ -32,6 +32,8 @@ pub const MAX_FUEL_PER_PROJECT: u64 = 100_000_000_000_000;
 pub const MAX_COMPILED_MODULE_CACHE_ENTRIES: usize = 4;
 /// Maximum aggregate original WASM byte weight retained by one runtime.
 pub const MAX_COMPILED_MODULE_CACHE_BYTES: usize = 64 * 1024 * 1024;
+#[cfg(feature = "wasmtime")]
+const MAX_V2_FUEL_BUDGET_KEYS: usize = 1024;
 // Keep each untrusted Guest call well below the public ABI's 4096-frame cap.
 // The ABI ceiling remains 4096; this is an internal fuel-safety dispatch size.
 #[cfg(feature = "wasmtime")]
@@ -270,6 +272,34 @@ impl PluginFuelPolicy {
     }
 }
 
+#[cfg(feature = "wasmtime")]
+fn record_fuel_usage(
+    usage: &mut PluginFuelUsage,
+    stage: &str,
+    fuel: u64,
+) -> Result<(), PluginError> {
+    let add = |counter: &mut u64, amount, name: &str| -> Result<(), PluginError> {
+        *counter = counter
+            .checked_add(amount)
+            .ok_or_else(|| PluginError::Resource(format!("{name} Fuel counter overflow")))?;
+        Ok(())
+    };
+    add(&mut usage.total_consumed, fuel, "Guest total")?;
+    add(&mut usage.guest_call_count, 1, "Guest call")?;
+    if stage == "process" {
+        add(&mut usage.process_call_count, 1, "Process call")?;
+    }
+    let counter = match stage {
+        "create" => (&mut usage.create_fuel, "Create"),
+        "process" => (&mut usage.process_fuel, "Process"),
+        "reset" => (&mut usage.reset_fuel, "Reset"),
+        "destroy" => (&mut usage.destroy_fuel, "Destroy"),
+        "alloc" | "dealloc" => (&mut usage.allocation_fuel, "Allocation"),
+        _ => (&mut usage.other_fuel, "Other"),
+    };
+    add(counter.0, fuel, counter.1)
+}
+
 impl Default for PluginFuelPolicy {
     fn default() -> Self {
         Self {
@@ -288,6 +318,9 @@ pub struct PluginFuelUsage {
     pub instance_count: u64,
     pub create_fuel: u64,
     pub process_fuel: u64,
+    /// Fuel used by the ABI v2 Reset export. Reset Events remain Process Fuel.
+    #[serde(default)]
+    pub reset_fuel: u64,
     pub destroy_fuel: u64,
     pub allocation_fuel: u64,
     pub other_fuel: u64,
@@ -320,6 +353,20 @@ pub struct PluginFuelDiagnostic {
     pub voice_start_frame: u64,
     pub frequency_hz: f64,
     pub remediation: String,
+    /// ABI v2 additions. Omitted from ABI v1 diagnostics to retain their shape.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub budget_kind: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instance_fuel_consumed: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instance_fuel_limit: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub node_id: Option<String>,
+    /// Start frame of the failed Process block, never an inferred sample offset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub process_block_start_frame: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guest_call_location: Option<String>,
 }
 
 impl PluginError {
@@ -333,24 +380,56 @@ impl PluginError {
 
 #[derive(Clone, Default)]
 pub struct PluginFuelLedger {
-    inner: std::sync::Arc<std::sync::Mutex<PluginFuelUsage>>,
+    inner: std::sync::Arc<std::sync::Mutex<PluginFuelLedgerState>>,
+}
+
+#[derive(Default)]
+struct PluginFuelLedgerState {
+    usage: PluginFuelUsage,
+    #[cfg(feature = "wasmtime")]
+    v2_instrument_fuel: std::collections::BTreeMap<String, u64>,
+    #[cfg(feature = "wasmtime")]
+    next_unkeyed_v2_instance: u64,
 }
 
 impl PluginFuelLedger {
     pub fn snapshot(&self) -> PluginFuelUsage {
         self.inner
             .lock()
-            .map(|usage| usage.clone())
+            .map(|state| state.usage.clone())
             .unwrap_or_default()
     }
 
     #[cfg(feature = "wasmtime")]
-    fn record_instance(&self) -> Result<(), PluginError> {
-        let mut usage = self
+    fn v2_instrument_fuel(&self, key: &str) -> Result<u64, PluginError> {
+        let state = self
             .inner
             .lock()
             .map_err(|_| PluginError::Runtime("Plugin Fuel ledger was poisoned".into()))?;
-        usage.instance_count = usage
+        Ok(state.v2_instrument_fuel.get(key).copied().unwrap_or(0))
+    }
+
+    #[cfg(feature = "wasmtime")]
+    fn next_v2_instrument_key(&self) -> Result<String, PluginError> {
+        let mut state = self
+            .inner
+            .lock()
+            .map_err(|_| PluginError::Runtime("Plugin Fuel ledger was poisoned".into()))?;
+        let serial = state.next_unkeyed_v2_instance;
+        state.next_unkeyed_v2_instance = serial
+            .checked_add(1)
+            .ok_or_else(|| PluginError::Resource("v2 Instrument key counter overflow".into()))?;
+        Ok(format!("__v2_instance_{serial}"))
+    }
+
+    #[cfg(feature = "wasmtime")]
+    fn record_instance(&self) -> Result<(), PluginError> {
+        let mut state = self
+            .inner
+            .lock()
+            .map_err(|_| PluginError::Runtime("Plugin Fuel ledger was poisoned".into()))?;
+        state.usage.instance_count = state
+            .usage
             .instance_count
             .checked_add(1)
             .ok_or_else(|| PluginError::Resource("Plugin instance counter overflow".into()))?;
@@ -359,14 +438,14 @@ impl PluginFuelLedger {
 
     #[cfg(feature = "wasmtime")]
     fn record_timing(&self, stage: &str, nanoseconds: u64) -> Result<(), PluginError> {
-        let mut usage = self
+        let mut state = self
             .inner
             .lock()
             .map_err(|_| PluginError::Runtime("Plugin Fuel ledger was poisoned".into()))?;
         let counter = match stage {
-            "engine" => &mut usage.engine_creation_nanoseconds,
-            "module" => &mut usage.module_compile_nanoseconds,
-            _ => &mut usage.instance_initialization_nanoseconds,
+            "engine" => &mut state.usage.engine_creation_nanoseconds,
+            "module" => &mut state.usage.module_compile_nanoseconds,
+            _ => &mut state.usage.instance_initialization_nanoseconds,
         };
         *counter = counter
             .checked_add(nanoseconds)
@@ -381,66 +460,123 @@ impl PluginFuelLedger {
         entries: usize,
         bytes: usize,
     ) -> Result<(), PluginError> {
-        let mut usage = self
+        let mut state = self
             .inner
             .lock()
             .map_err(|_| PluginError::Runtime("Plugin Fuel ledger was poisoned".into()))?;
         match event {
-            "hit" => usage.module_cache_hits = usage.module_cache_hits.saturating_add(1),
-            "miss" => usage.module_cache_misses = usage.module_cache_misses.saturating_add(1),
-            "compile" => usage.module_compile_count = usage.module_compile_count.saturating_add(1),
+            "hit" => {
+                state.usage.module_cache_hits = state.usage.module_cache_hits.saturating_add(1)
+            }
+            "miss" => {
+                state.usage.module_cache_misses = state.usage.module_cache_misses.saturating_add(1)
+            }
+            "compile" => {
+                state.usage.module_compile_count =
+                    state.usage.module_compile_count.saturating_add(1)
+            }
             "eviction" => {
-                usage.module_cache_evictions = usage.module_cache_evictions.saturating_add(1)
+                state.usage.module_cache_evictions =
+                    state.usage.module_cache_evictions.saturating_add(1)
             }
             "state" => {}
             _ => return Err(PluginError::Runtime("invalid Module Cache event".into())),
         }
-        usage.module_cache_entries = entries as u64;
-        usage.module_cache_bytes = bytes as u64;
+        state.usage.module_cache_entries = entries as u64;
+        state.usage.module_cache_bytes = bytes as u64;
         Ok(())
     }
 
     #[cfg(feature = "wasmtime")]
     fn record_engine_creation(&self) -> Result<(), PluginError> {
-        let mut usage = self
+        let mut state = self
             .inner
             .lock()
             .map_err(|_| PluginError::Runtime("Plugin Fuel ledger was poisoned".into()))?;
-        usage.engine_creation_count = usage.engine_creation_count.saturating_add(1);
+        state.usage.engine_creation_count = state.usage.engine_creation_count.saturating_add(1);
         Ok(())
     }
 
     #[cfg(feature = "wasmtime")]
-    fn record(&self, stage: &str, fuel: u64) -> Result<u64, PluginError> {
-        let mut usage = self
+    fn record(
+        &self,
+        stage: &str,
+        fuel: u64,
+        v2_instrument_key: Option<&str>,
+    ) -> Result<u64, PluginError> {
+        let mut state = self
             .inner
             .lock()
             .map_err(|_| PluginError::Runtime("Plugin Fuel ledger was poisoned".into()))?;
-        usage.total_consumed = usage
+        if v2_instrument_key.is_some_and(|key| {
+            !state.v2_instrument_fuel.contains_key(key)
+                && state.v2_instrument_fuel.len() >= MAX_V2_FUEL_BUDGET_KEYS
+        }) {
+            return Err(PluginError::Resource(format!(
+                "v2 Instrument Fuel key limit {MAX_V2_FUEL_BUDGET_KEYS} exceeded"
+            )));
+        }
+        let total_consumed = state
+            .usage
             .total_consumed
             .checked_add(fuel)
             .ok_or_else(|| PluginError::Resource("Project Fuel counter overflow".into()))?;
-        usage.guest_call_count = usage
-            .guest_call_count
-            .checked_add(1)
-            .ok_or_else(|| PluginError::Resource("Project Guest call counter overflow".into()))?;
-        if stage == "process" {
-            usage.process_call_count =
-                usage.process_call_count.checked_add(1).ok_or_else(|| {
+        let guest_call_count =
+            state.usage.guest_call_count.checked_add(1).ok_or_else(|| {
+                PluginError::Resource("Project Guest call counter overflow".into())
+            })?;
+        let process_call_count = if stage == "process" {
+            state
+                .usage
+                .process_call_count
+                .checked_add(1)
+                .ok_or_else(|| {
                     PluginError::Resource("Project Process call counter overflow".into())
-                })?;
-        }
-        let bucket = match stage {
-            "create" => &mut usage.create_fuel,
-            "process" => &mut usage.process_fuel,
-            "destroy" => &mut usage.destroy_fuel,
-            "alloc" | "dealloc" => &mut usage.allocation_fuel,
-            _ => &mut usage.other_fuel,
+                })?
+        } else {
+            state.usage.process_call_count
         };
-        *bucket = bucket
+        let (old_stage_fuel, stage_name) = match stage {
+            "create" => (state.usage.create_fuel, "Create"),
+            "process" => (state.usage.process_fuel, "Process"),
+            "reset" => (state.usage.reset_fuel, "Reset"),
+            "destroy" => (state.usage.destroy_fuel, "Destroy"),
+            "alloc" | "dealloc" => (state.usage.allocation_fuel, "Allocation"),
+            _ => (state.usage.other_fuel, "Other"),
+        };
+        let stage_fuel = old_stage_fuel
             .checked_add(fuel)
-            .ok_or_else(|| PluginError::Resource("Plugin Fuel stage counter overflow".into()))?;
-        Ok(usage.total_consumed)
+            .ok_or_else(|| PluginError::Resource(format!("{stage_name} Fuel counter overflow")))?;
+        let instrument_total = if let Some(key) = v2_instrument_key {
+            Some(
+                state
+                    .v2_instrument_fuel
+                    .get(key)
+                    .copied()
+                    .unwrap_or(0)
+                    .checked_add(fuel)
+                    .ok_or_else(|| {
+                        PluginError::Resource("v2 Instrument Fuel counter overflow".into())
+                    })?,
+            )
+        } else {
+            None
+        };
+        state.usage.total_consumed = total_consumed;
+        state.usage.guest_call_count = guest_call_count;
+        state.usage.process_call_count = process_call_count;
+        match stage {
+            "create" => state.usage.create_fuel = stage_fuel,
+            "process" => state.usage.process_fuel = stage_fuel,
+            "reset" => state.usage.reset_fuel = stage_fuel,
+            "destroy" => state.usage.destroy_fuel = stage_fuel,
+            "alloc" | "dealloc" => state.usage.allocation_fuel = stage_fuel,
+            _ => state.usage.other_fuel = stage_fuel,
+        }
+        if let (Some(key), Some(value)) = (v2_instrument_key, instrument_total) {
+            state.v2_instrument_fuel.insert(key.to_owned(), value);
+        }
+        Ok(total_consumed)
     }
 }
 
@@ -1098,6 +1234,10 @@ mod runtime {
         policy: PluginFuelPolicy,
         ledger: PluginFuelLedger,
         note_consumed: u64,
+        local_usage: PluginFuelUsage,
+        v2_instrument_key: Option<String>,
+        process_block_start_frame: Option<u64>,
+        process_block_frame_count: Option<u32>,
         plugin_id: String,
         plugin_version: String,
         voice_start_frame: u64,
@@ -1118,7 +1258,11 @@ mod runtime {
                 .note_consumed
                 .checked_add(fuel)
                 .ok_or_else(|| PluginError::Resource("Note Fuel counter overflow".into()))?;
-            self.ledger.record(stage, fuel)
+            let total = self
+                .ledger
+                .record(stage, fuel, self.v2_instrument_key.as_deref())?;
+            record_fuel_usage(&mut self.local_usage, stage, fuel)?;
+            Ok(total)
         }
 
         fn diagnostic(
@@ -1127,6 +1271,7 @@ mod runtime {
             available_fuel_for_call: u64,
             consumed_fuel: u64,
             frame_count: Option<u32>,
+            budget_kind: &str,
         ) -> PluginFuelDiagnostic {
             PluginFuelDiagnostic {
                 code: "plugin_fuel_exhausted",
@@ -1140,10 +1285,40 @@ mod runtime {
                 note_fuel_limit: self.policy.per_note,
                 project_fuel_consumed: self.ledger.snapshot().total_consumed,
                 project_fuel_limit: self.policy.per_project,
-                frame_count,
+                frame_count: frame_count.or(self.process_block_frame_count),
                 voice_start_frame: self.voice_start_frame,
                 frequency_hz: self.frequency_hz,
                 remediation: "raise --plugin-fuel-per-call and, if needed, --plugin-fuel-per-note or --plugin-fuel-total within their documented safety ceilings".into(),
+                budget_kind: self
+                    .v2_instrument_key
+                    .as_ref()
+                    .map(|_| budget_kind.to_owned()),
+                instance_fuel_consumed: self.v2_instrument_key.as_ref().map(|_| self.note_consumed),
+                instance_fuel_limit: self.v2_instrument_key.as_ref().map(|_| self.policy.per_note),
+                node_id: None,
+                process_block_start_frame: self.process_block_start_frame,
+                guest_call_location: self
+                    .v2_instrument_key
+                    .as_ref()
+                    .map(|_| stage.to_owned()),
+            }
+        }
+
+        fn limiting_budget_kind(&self) -> &'static str {
+            let project_remaining = self
+                .policy
+                .per_project
+                .saturating_sub(self.ledger.snapshot().total_consumed);
+            let instance_remaining = self.policy.per_note.saturating_sub(self.note_consumed);
+            // Stable tie order: per-call, then per-Instrument, then Project.
+            if self.policy.per_call <= instance_remaining
+                && self.policy.per_call <= project_remaining
+            {
+                "per_call"
+            } else if instance_remaining <= project_remaining {
+                "per_instrument"
+            } else {
+                "per_project"
             }
         }
     }
@@ -1377,7 +1552,19 @@ mod runtime {
             config: InstrumentCreateConfigV2,
             policy: InstrumentFuelPolicyV2,
         ) -> Result<InstrumentInstanceV2, PluginError> {
-            InstrumentInstanceV2::new(self, bundle, config, policy)
+            InstrumentInstanceV2::new(self, bundle, config, policy, None)
+        }
+
+        /// Instantiate with a stable Host-side Fuel identity. Project v2 uses
+        /// the Node ID so a destroy/re-create cannot replenish its budget.
+        pub fn instantiate_instrument_v2_with_budget_key(
+            &self,
+            bundle: &ValidatedBundleV2,
+            config: InstrumentCreateConfigV2,
+            policy: InstrumentFuelPolicyV2,
+            budget_key: &str,
+        ) -> Result<InstrumentInstanceV2, PluginError> {
+            InstrumentInstanceV2::new(self, bundle, config, policy, Some(budget_key))
         }
 
         /// Instantiates an ABI v2 Effect or Resonator with one Mono Q4.28 input
@@ -1390,7 +1577,18 @@ mod runtime {
             config: InstrumentCreateConfigV2,
             policy: InstrumentFuelPolicyV2,
         ) -> Result<InstrumentInstanceV2, PluginError> {
-            InstrumentInstanceV2::new_audio(self, bundle, config, policy)
+            InstrumentInstanceV2::new_audio(self, bundle, config, policy, None)
+        }
+
+        /// Audio counterpart to `instantiate_instrument_v2_with_budget_key`.
+        pub fn instantiate_audio_v2_with_budget_key(
+            &self,
+            bundle: &ValidatedBundleV2,
+            config: InstrumentCreateConfigV2,
+            policy: InstrumentFuelPolicyV2,
+            budget_key: &str,
+        ) -> Result<InstrumentInstanceV2, PluginError> {
+            InstrumentInstanceV2::new_audio(self, bundle, config, policy, Some(budget_key))
         }
 
         pub fn instantiate(
@@ -1412,9 +1610,15 @@ mod runtime {
     ) -> Result<T, PluginError> {
         let available = store.data().fuel.available();
         if available == 0 {
-            let diagnostic = store.data().fuel.diagnostic(stage, 0, 0, frames);
+            let fuel = &store.data().fuel;
+            let budget_kind = fuel.limiting_budget_kind();
+            let diagnostic = fuel.diagnostic(stage, 0, 0, frames, budget_kind);
             return Err(PluginError::FuelExhausted(Box::new(diagnostic)));
         }
+        let budget_kind = {
+            let fuel = &store.data().fuel;
+            fuel.limiting_budget_kind()
+        };
         store
             .set_fuel(available)
             .map_err(|error| PluginError::Runtime(error.to_string()))?;
@@ -1428,10 +1632,11 @@ mod runtime {
                 if error.downcast_ref::<wasmtime::Trap>() == Some(&wasmtime::Trap::OutOfFuel)
                     || error.to_string().to_ascii_lowercase().contains("fuel") =>
             {
-                let diagnostic = store
-                    .data()
-                    .fuel
-                    .diagnostic(stage, available, consumed, frames);
+                let diagnostic =
+                    store
+                        .data()
+                        .fuel
+                        .diagnostic(stage, available, consumed, frames, budget_kind);
                 Err(PluginError::FuelExhausted(Box::new(diagnostic)))
             }
             Err(error) => Err(PluginError::Runtime(error.to_string())),
@@ -1552,6 +1757,10 @@ mod runtime {
                         policy,
                         ledger: runtime.inner.ledger.clone(),
                         note_consumed: 0,
+                        local_usage: PluginFuelUsage::default(),
+                        v2_instrument_key: None,
+                        process_block_start_frame: None,
+                        process_block_frame_count: None,
                         plugin_id: bundle.manifest.plugin_id.clone(),
                         plugin_version: bundle.manifest.plugin_version.clone(),
                         voice_start_frame: context.voice_start_frame,
@@ -1924,6 +2133,7 @@ mod runtime {
             bundle: &ValidatedBundleV2,
             config: InstrumentCreateConfigV2,
             policy: InstrumentFuelPolicyV2,
+            budget_key: Option<&str>,
         ) -> Result<Self, PluginError> {
             if bundle.manifest.kind != PluginKindV2::Instrument {
                 return Err(PluginError::Module(
@@ -1942,7 +2152,7 @@ mod runtime {
                     "ABI v2 runtime currently supports one Mono Q4.28 output port".into(),
                 ));
             }
-            Self::new_inner(runtime, bundle, config, policy, false)
+            Self::new_inner(runtime, bundle, config, policy, false, budget_key)
         }
 
         fn new_audio(
@@ -1950,6 +2160,7 @@ mod runtime {
             bundle: &ValidatedBundleV2,
             config: InstrumentCreateConfigV2,
             policy: InstrumentFuelPolicyV2,
+            budget_key: Option<&str>,
         ) -> Result<Self, PluginError> {
             if !matches!(
                 bundle.manifest.kind,
@@ -1963,7 +2174,7 @@ mod runtime {
                     "ABI v2 audio runtime supports Effect/Resonator with exactly one Mono input and output".into(),
                 ));
             }
-            Self::new_inner(runtime, bundle, config, policy, true)
+            Self::new_inner(runtime, bundle, config, policy, true, budget_key)
         }
 
         fn new_inner(
@@ -1972,6 +2183,7 @@ mod runtime {
             config: InstrumentCreateConfigV2,
             policy: InstrumentFuelPolicyV2,
             has_audio_input: bool,
+            budget_key: Option<&str>,
         ) -> Result<Self, PluginError> {
             policy.validate()?;
             if !(8_000..=384_000).contains(&config.sample_rate_hz)
@@ -2010,6 +2222,26 @@ mod runtime {
             let parameters = resolve_parameters(&compatibility_manifest, &config.parameters)?;
             let module = runtime.module_v2(bundle)?;
             let permit = runtime.reserve_v2(bundle.manifest.resources.guest_memory_bytes)?;
+            let instrument_key = match budget_key {
+                Some(key)
+                    if !key.is_empty()
+                        && key.len() <= 128
+                        && key
+                            .bytes()
+                            .all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte)) =>
+                {
+                    key.to_owned()
+                }
+                Some(_) => {
+                    return Err(PluginError::Resource(
+                        "v2 Instrument Fuel budget key must be 1..=128 byte ASCII identifier"
+                            .into(),
+                    ));
+                }
+                None => runtime.inner.ledger.next_v2_instrument_key()?,
+            };
+            let previous_instrument_fuel =
+                runtime.inner.ledger.v2_instrument_fuel(&instrument_key)?;
             let instance_started = Instant::now();
             let plugin_policy = PluginFuelPolicy {
                 per_call: policy.per_call,
@@ -2029,7 +2261,11 @@ mod runtime {
                     fuel: FuelState {
                         policy: plugin_policy,
                         ledger: runtime.inner.ledger.clone(),
-                        note_consumed: 0,
+                        note_consumed: previous_instrument_fuel,
+                        local_usage: PluginFuelUsage::default(),
+                        v2_instrument_key: Some(instrument_key.clone()),
+                        process_block_start_frame: None,
+                        process_block_frame_count: None,
                         plugin_id: bundle.manifest.plugin_id.clone(),
                         plugin_version: bundle.manifest.plugin_version.clone(),
                         voice_start_frame: 0,
@@ -2305,6 +2541,8 @@ mod runtime {
             }
             self.charge_project_block(decoded.len() as u64)?;
             self.poisoned = true;
+            self.store.data_mut().fuel.process_block_start_frame = Some(self.frame_clock);
+            self.store.data_mut().fuel.process_block_frame_count = Some(frames);
             let output = (|| {
                 let output_len = (frames as usize)
                     .checked_mul(4)
@@ -2550,6 +2788,8 @@ mod runtime {
                     self.active_notes = next_notes;
                     self.parameters = next_parameters;
                     self.frame_clock = next_clock;
+                    self.store.data_mut().fuel.process_block_start_frame = None;
+                    self.store.data_mut().fuel.process_block_frame_count = None;
                     self.poisoned = false;
                     Ok(samples)
                 }
@@ -2741,7 +2981,7 @@ mod runtime {
             self.poisoned
         }
         pub fn fuel_usage(&self) -> PluginFuelUsage {
-            self.store.data().fuel.ledger.snapshot()
+            self.store.data().fuel.local_usage.clone()
         }
         pub fn fuel_policy(&self) -> InstrumentFuelPolicyV2 {
             self.fuel_policy
@@ -3514,20 +3754,37 @@ mod tests {
     }
 
     fn v2_test_guest(process_body: &str, memory_pages: u32) -> Vec<u8> {
+        v2_test_guest_with_lifecycle(
+            "i32.const 123",
+            process_body,
+            "i32.const 0",
+            "i32.const 0",
+            memory_pages,
+        )
+    }
+
+    fn v2_test_guest_with_lifecycle(
+        create_body: &str,
+        process_body: &str,
+        reset_body: &str,
+        destroy_body: &str,
+        memory_pages: u32,
+    ) -> Vec<u8> {
         wat::parse_str(format!(
             r#"(module
               (memory (export "memory") {memory_pages})
               (global $heap (mut i32) (i32.const 1024))
+              (global $process_count (mut i32) (i32.const 0))
               (func (export "functone_abi_version") (result i32) i32.const 2)
               (func (export "functone_alloc") (param $size i32) (param $align i32) (result i32) (local $ptr i32)
                 global.get $heap local.get $align i32.const 1 i32.sub i32.add
                 local.get $align i32.const 1 i32.sub i32.const -1 i32.xor i32.and
                 local.tee $ptr local.get $size i32.add global.set $heap local.get $ptr)
               (func (export "functone_dealloc") (param i32 i32 i32) (result i32) i32.const 0)
-              (func (export "functone_v2_instrument_create") (param i32 i32) (result i32) i32.const 123)
+              (func (export "functone_v2_instrument_create") (param i32 i32) (result i32) {create_body})
               (func (export "functone_v2_process") (param i32 i32) (result i32) {process_body})
-              (func (export "functone_v2_reset") (param i32 i32) (result i32) i32.const 0)
-              (func (export "functone_v2_instrument_destroy") (param i32 i32) (result i32) i32.const 0))"#
+              (func (export "functone_v2_reset") (param i32 i32) (result i32) {reset_body})
+              (func (export "functone_v2_instrument_destroy") (param i32 i32) (result i32) {destroy_body}))"#
         ))
         .unwrap()
     }
@@ -4092,7 +4349,10 @@ mod tests {
 
     #[test]
     fn v2_fuel_exhaustion_poisoning_and_independent_instance_survival() {
-        let burn = v2_test_guest("(loop br 0) i32.const 0", 1);
+        let burn = v2_test_guest(
+            "global.get $process_count i32.const 1 i32.add global.set $process_count global.get $process_count i32.const 1 i32.gt_s if (loop br 0) end i32.const 0",
+            1,
+        );
         let burn_root = temporary_v2_bundle(&burn, "fuel-burn", 64 * 1024);
         let burn_bundle = validate_bundle_v2(&burn_root).unwrap();
         let good = v2_test_guest("i32.const 0", 1);
@@ -4107,12 +4367,19 @@ mod tests {
         let mut burning = runtime
             .instantiate_instrument_v2(&burn_bundle, v2_create_config(), policy)
             .unwrap();
-        let error = burning.process(&[], 16).unwrap_err();
+        assert_eq!(burning.process(&[], 16).unwrap(), vec![0; 16]);
+        let error = burning.process(&[], 32).unwrap_err();
         assert!(
             error.fuel_diagnostic().is_some(),
             "Fuel failure lost classification: {error}"
         );
         assert_eq!(error.fuel_diagnostic().unwrap().stage, "process");
+        let diagnostic = error.fuel_diagnostic().unwrap();
+        assert_eq!(diagnostic.budget_kind.as_deref(), Some("per_call"));
+        assert_eq!(diagnostic.process_block_start_frame, Some(16));
+        assert_eq!(diagnostic.frame_count, Some(32));
+        assert_eq!(diagnostic.guest_call_location.as_deref(), Some("process"));
+        assert_eq!(diagnostic.instance_fuel_limit, Some(policy.per_instrument));
         assert!(burning.is_poisoned());
         assert!(
             burning.process(&[], 16).is_err(),
@@ -4130,6 +4397,233 @@ mod tests {
         drop(burning);
         let _ = std::fs::remove_dir_all(burn_root);
         let _ = std::fs::remove_dir_all(good_root);
+    }
+
+    #[test]
+    fn v2_lifecycle_fuel_is_partitioned_and_reset_event_is_process_fuel() {
+        let wasm = v2_test_guest("i32.const 0", 1);
+        let root = temporary_v2_bundle(&wasm, "lifecycle-accounting", 64 * 1024);
+        let bundle = validate_bundle_v2(&root).unwrap();
+        let ledger = PluginFuelLedger::default();
+        let runtime = PluginRuntime::new(ledger.clone()).unwrap();
+        let mut instance = runtime
+            .instantiate_instrument_v2(
+                &bundle,
+                v2_create_config(),
+                InstrumentFuelPolicyV2::default(),
+            )
+            .unwrap();
+        let reset_event = functone_plugin_api::v2::Event {
+            sample_offset: 0,
+            event_type: functone_plugin_api::v2::EventType::Reset,
+            sequence: 0,
+            note_id: 0,
+            payload0: 0,
+            payload1: 0,
+            payload2: 0,
+        };
+        instance.process(&[reset_event], 16).unwrap();
+        instance.reset().unwrap();
+        instance.destroy().unwrap();
+
+        let usage = instance.fuel_usage();
+        assert!(usage.create_fuel > 0);
+        assert!(usage.process_fuel > 0);
+        assert!(usage.reset_fuel > 0);
+        assert!(usage.destroy_fuel > 0);
+        assert!(usage.allocation_fuel > 0);
+        assert!(usage.other_fuel > 0, "Module start/version calls are Other");
+        assert_eq!(
+            usage.total_consumed,
+            usage.create_fuel
+                + usage.process_fuel
+                + usage.reset_fuel
+                + usage.destroy_fuel
+                + usage.allocation_fuel
+                + usage.other_fuel
+        );
+        assert_eq!(ledger.snapshot().total_consumed, usage.total_consumed);
+        assert_eq!(ledger.snapshot().reset_fuel, usage.reset_fuel);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn v2_lifecycle_exhaustion_is_classified_and_trap_consumption_is_counted() {
+        let policy = InstrumentFuelPolicyV2 {
+            per_call: 20_000,
+            per_instrument: 1_000_000,
+            per_project: 2_000_000,
+        };
+
+        let create_wasm = v2_test_guest_with_lifecycle(
+            "(loop br 0) i32.const 123",
+            "i32.const 0",
+            "i32.const 0",
+            "i32.const 0",
+            1,
+        );
+        let create_root = temporary_v2_bundle(&create_wasm, "create-fuel-exhaustion", 64 * 1024);
+        let create_bundle = validate_bundle_v2(&create_root).unwrap();
+        let create_ledger = PluginFuelLedger::default();
+        let create_runtime = PluginRuntime::new(create_ledger.clone()).unwrap();
+        let create_error = match create_runtime.instantiate_instrument_v2(
+            &create_bundle,
+            v2_create_config(),
+            policy,
+        ) {
+            Err(error) => error,
+            Ok(_) => panic!("infinite Create must exhaust Fuel"),
+        };
+        let create_diagnostic = create_error.fuel_diagnostic().unwrap();
+        assert_eq!(create_diagnostic.stage, "create");
+        assert_eq!(create_diagnostic.budget_kind.as_deref(), Some("per_call"));
+        assert_eq!(create_ledger.snapshot().create_fuel, 20_000);
+        assert_eq!(
+            create_ledger.snapshot().total_consumed,
+            create_ledger.snapshot().create_fuel
+                + create_ledger.snapshot().process_fuel
+                + create_ledger.snapshot().reset_fuel
+                + create_ledger.snapshot().destroy_fuel
+                + create_ledger.snapshot().allocation_fuel
+                + create_ledger.snapshot().other_fuel
+        );
+
+        let reset_wasm = v2_test_guest_with_lifecycle(
+            "i32.const 123",
+            "i32.const 0",
+            "(loop br 0) i32.const 0",
+            "i32.const 0",
+            1,
+        );
+        let reset_root = temporary_v2_bundle(&reset_wasm, "reset-fuel-exhaustion", 64 * 1024);
+        let reset_bundle = validate_bundle_v2(&reset_root).unwrap();
+        let reset_ledger = PluginFuelLedger::default();
+        let reset_runtime = PluginRuntime::new(reset_ledger.clone()).unwrap();
+        let mut reset_instance = reset_runtime
+            .instantiate_instrument_v2(&reset_bundle, v2_create_config(), policy)
+            .unwrap();
+        let reset_error = reset_instance.reset().unwrap_err();
+        let reset_diagnostic = reset_error.fuel_diagnostic().unwrap();
+        assert_eq!(reset_diagnostic.stage, "reset");
+        assert_eq!(reset_diagnostic.budget_kind.as_deref(), Some("per_call"));
+        assert!(reset_instance.is_poisoned());
+        assert_eq!(reset_ledger.snapshot().reset_fuel, policy.per_call);
+        assert_eq!(reset_ledger.snapshot().destroy_fuel, 0);
+
+        let destroy_wasm = v2_test_guest_with_lifecycle(
+            "i32.const 123",
+            "i32.const 0",
+            "i32.const 0",
+            "(loop br 0) i32.const 0",
+            1,
+        );
+        let destroy_root = temporary_v2_bundle(&destroy_wasm, "destroy-fuel-exhaustion", 64 * 1024);
+        let destroy_bundle = validate_bundle_v2(&destroy_root).unwrap();
+        let destroy_ledger = PluginFuelLedger::default();
+        let destroy_runtime = PluginRuntime::new(destroy_ledger.clone()).unwrap();
+        let mut destroy_instance = destroy_runtime
+            .instantiate_instrument_v2(&destroy_bundle, v2_create_config(), policy)
+            .unwrap();
+        let destroy_error = destroy_instance.destroy().unwrap_err();
+        let destroy_diagnostic = destroy_error.fuel_diagnostic().unwrap();
+        assert_eq!(destroy_diagnostic.stage, "destroy");
+        assert_eq!(destroy_diagnostic.budget_kind.as_deref(), Some("per_call"));
+        assert_eq!(destroy_ledger.snapshot().destroy_fuel, policy.per_call);
+
+        let _ = std::fs::remove_dir_all(create_root);
+        let _ = std::fs::remove_dir_all(reset_root);
+        let _ = std::fs::remove_dir_all(destroy_root);
+    }
+
+    #[test]
+    fn v2_recreate_does_not_refill_instrument_or_project_budget() {
+        let wasm = v2_test_guest("i32.const 0", 1);
+        let root = temporary_v2_bundle(&wasm, "recreate-budget", 64 * 1024);
+        let bundle = validate_bundle_v2(&root).unwrap();
+
+        let instrument_ledger = PluginFuelLedger::default();
+        let instrument_runtime = PluginRuntime::new(instrument_ledger.clone()).unwrap();
+        let config = v2_create_config();
+        let mut first = instrument_runtime
+            .instantiate_instrument_v2_with_budget_key(
+                &bundle,
+                config.clone(),
+                InstrumentFuelPolicyV2::default(),
+                "same-node",
+            )
+            .unwrap();
+        first.process(&[], 16).unwrap();
+        first.destroy().unwrap();
+        let instrument_limit = instrument_ledger.snapshot().total_consumed;
+        let instrument_policy = InstrumentFuelPolicyV2 {
+            per_call: 1_000_000,
+            per_instrument: instrument_limit,
+            per_project: 10_000_000,
+        };
+        let recreated = match instrument_runtime.instantiate_instrument_v2_with_budget_key(
+            &bundle,
+            config.clone(),
+            instrument_policy,
+            "same-node",
+        ) {
+            Err(error) => error,
+            Ok(_) => panic!("re-created Node must not replenish Instrument Fuel"),
+        };
+        let diagnostic = recreated.fuel_diagnostic().unwrap();
+        assert_eq!(diagnostic.budget_kind.as_deref(), Some("per_instrument"));
+        assert_eq!(diagnostic.instance_fuel_consumed, Some(instrument_limit));
+
+        let project_ledger = PluginFuelLedger::default();
+        let project_runtime = PluginRuntime::new(project_ledger.clone()).unwrap();
+        let mut first = project_runtime
+            .instantiate_instrument_v2_with_budget_key(
+                &bundle,
+                config.clone(),
+                InstrumentFuelPolicyV2::default(),
+                "project-node",
+            )
+            .unwrap();
+        first.process(&[], 16).unwrap();
+        first.destroy().unwrap();
+        let project_limit = project_ledger.snapshot().total_consumed;
+        let project_policy = InstrumentFuelPolicyV2 {
+            per_call: 1_000_000,
+            per_instrument: 10_000_000,
+            per_project: project_limit,
+        };
+        let recreated = match project_runtime.instantiate_instrument_v2_with_budget_key(
+            &bundle,
+            config,
+            project_policy,
+            "project-node",
+        ) {
+            Err(error) => error,
+            Ok(_) => panic!("re-created Node must not replenish Project Fuel"),
+        };
+        let diagnostic = recreated.fuel_diagnostic().unwrap();
+        assert_eq!(diagnostic.budget_kind.as_deref(), Some("per_project"));
+        assert_eq!(diagnostic.project_fuel_consumed, project_limit);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn v2_fuel_budget_key_limit_rejects_without_partial_accounting() {
+        let ledger = PluginFuelLedger::default();
+        for index in 0..MAX_V2_FUEL_BUDGET_KEYS {
+            ledger
+                .record("create", 1, Some(&format!("node-{index}")))
+                .unwrap();
+        }
+        let before = ledger.snapshot();
+        let error = ledger
+            .record("process", 17, Some("overflow-node"))
+            .unwrap_err();
+        assert!(error.to_string().contains("Fuel key limit"));
+        let after = ledger.snapshot();
+        assert_eq!(after.total_consumed, before.total_consumed);
+        assert_eq!(after.guest_call_count, before.guest_call_count);
+        assert_eq!(after.process_call_count, before.process_call_count);
+        assert_eq!(after.process_fuel, before.process_fuel);
     }
 
     #[test]

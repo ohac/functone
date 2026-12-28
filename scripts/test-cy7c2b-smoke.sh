@@ -184,12 +184,26 @@ if env FUNCTONE_PLUGIN_DIR="$store" "$binary" project render "$work/bad-hash.jso
   exit 1
 fi
 test "$(cat "$work/protected.wav")" = "keep-this-output"
-if env FUNCTONE_PLUGIN_DIR="$store" "$binary" project render "$work/project.json" \
+for budget_option in --plugin-fuel-per-note --plugin-fuel-total; do
+  printf 'keep-this-output' > "$work/protected.wav"
+  if budget_report=$(env FUNCTONE_PLUGIN_DIR="$store" "$binary" project render "$work/project.json" \
+    --plugin-bundle "org.functone.cy7c1.resonator=$bundle" "$budget_option" 1 \
+    -o "$work/protected.wav" --json); then
+    echo "unexpectedly rendered with exhausted cumulative Fuel budget $budget_option" >&2
+    exit 1
+  fi
+  expected_kind=per_instrument
+  if [[ "$budget_option" == --plugin-fuel-total ]]; then expected_kind=per_project; fi
+  printf '%s\n' "$budget_report" | python3 -c 'import json,sys; r=json.load(sys.stdin); d=r["fuel_diagnostic"]; assert r["code"] == "plugin_fuel_exhausted", r; assert d["budget_kind"] == sys.argv[1], d; assert d["node_id"] == "resonator", d' "$expected_kind"
+  test "$(cat "$work/protected.wav")" = "keep-this-output"
+done
+if fuel_report=$(env FUNCTONE_PLUGIN_DIR="$store" "$binary" project render "$work/project.json" \
   --plugin-bundle "org.functone.cy7c1.resonator=$bundle" \
-  --plugin-fuel-per-call 1 -o "$work/protected.wav"; then
+  --plugin-fuel-per-call 1 -o "$work/protected.wav" --json); then
   echo "unexpectedly rendered with an exhausted Fuel budget" >&2
   exit 1
 fi
+printf '%s\n' "$fuel_report" | python3 -c 'import json,sys; r=json.load(sys.stdin); d=r["fuel_diagnostic"]; assert r["code"] == "plugin_fuel_exhausted", r; assert d["plugin_id"] == "org.functone.cy7c1.resonator", d; assert d["node_id"] == "resonator", d; assert d["stage"] == "abi_version", d; assert d["budget_kind"] == "per_call", d; assert d["configured_fuel_per_call"] == 1, d; assert "process_block_start_frame" not in d, d'
 test "$(cat "$work/protected.wav")" = "keep-this-output"
 
 # A second Instrument Node with a distinct empty Event Producer remains silent.
@@ -274,6 +288,64 @@ for block in 256 512 1024 2048 4096; do
     -o "$work/fanout-block-$block.wav" --json)
   printf '%s\n' "$report" | python3 -c 'import json,sys; r=json.load(sys.stdin); b=int(sys.argv[1]); assert r["requested_plugin_block_frames"] == b, r; assert r["effective_plugin_block_frames"] == b, r; assert r["manifest_limited_plugin_block_frames"] is False, r; assert r["process_calls"] == (r["render_frames"] + b - 1) // b * 3, r' "$block"
   cmp "$work/fanout.wav" "$work/fanout-block-$block.wav"
+done
+
+# Record an actual Fuel/host-time matrix for tracked synthetic workloads. The
+# Instrument is a single stateful resonator, so dense strikes exercise event
+# and state cost but are not mislabeled as polyphony.
+python3 - "$work/fanout-project.json" "$work/fuel-workloads" <<'PY'
+import copy
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as f:
+    base = json.load(f)
+out = sys.argv[2]
+silence = copy.deepcopy(base)
+for node in silence["nodes"]:
+    if node["type"] == "event_producer":
+        node["events"] = []
+with open(f"{out}-silence.json", "w", encoding="utf-8") as f:
+    json.dump(silence, f, separators=(",", ":"))
+
+dense = copy.deepcopy(base)
+producer = next(n for n in dense["nodes"] if n["id"] == "strikes")
+producer["events"] = [
+    {"absolute_frame": frame, "sequence": frame // 256,
+     "event_type": "strike", "intensity": 0.35 + (frame // 256 % 4) * 0.1}
+    for frame in range(0, 96_000, 256)
+]
+with open(f"{out}-dense.json", "w", encoding="utf-8") as f:
+    json.dump(dense, f, separators=(",", ":"))
+
+long = copy.deepcopy(base)
+long["settings"]["output_frames"] = 960_000
+producer = next(n for n in long["nodes"] if n["id"] == "strikes")
+producer["events"] = [
+    {"absolute_frame": frame, "sequence": index,
+     "event_type": "strike", "intensity": 0.6}
+    for index, frame in enumerate(range(0, 960_000, 48_000))
+]
+with open(f"{out}-long.json", "w", encoding="utf-8") as f:
+    json.dump(long, f, separators=(",", ":"))
+PY
+for workload in silence repeated-strike dense-event effect-chain long-duration; do
+  case "$workload" in
+    silence) workload_project="$work/fuel-workloads-silence.json" ;;
+    repeated-strike) workload_project="$work/fanout-project.json" ;;
+    dense-event) workload_project="$work/fuel-workloads-dense.json" ;;
+    effect-chain) workload_project="$work/audio-project.json" ;;
+    long-duration) workload_project="$work/fuel-workloads-long.json" ;;
+  esac
+  for block in 256 512 1024 2048 4096; do
+    report=$(env FUNCTONE_PLUGIN_DIR="$store" "$binary" project render \
+      "$workload_project" \
+      --plugin-bundle "org.functone.cy7c1.resonator=$bundle" \
+      --plugin-bundle "$audio_id=$audio_bundle" --plugin-block-frames "$block" \
+      -o "$work/fuel-$workload-$block.wav" --json)
+    sha=$(sha256sum "$work/fuel-$workload-$block.wav" | cut -d ' ' -f 1)
+    printf '%s\n' "$report" | python3 -c 'import json,sys; r=json.load(sys.stdin); f=r["fuel"]; print(json.dumps({"workload":sys.argv[1],"block_frames":r["effective_plugin_block_frames"],"render_frames":r["render_frames"],"process_calls":r["process_calls"],"total_fuel":f["total_consumed"],"create_fuel":f["create_fuel"],"process_fuel":f["process_fuel"],"reset_export_fuel":f["reset_fuel"],"destroy_fuel":f["destroy_fuel"],"allocation_fuel":f["allocation_fuel"],"other_fuel":f["other_fuel"],"fuel_per_frame":f["total_consumed"]/r["render_frames"],"elapsed_ms":r["elapsed_ms"],"wav_sha256":sys.argv[2]},sort_keys=True))' "$workload" "$sha"
+  done
 done
 stem_report=$(env FUNCTONE_PLUGIN_DIR="$store" "$binary" stems render \
   "$work/fanout-project.json" --plugin-bundle "org.functone.cy7c1.resonator=$bundle" \

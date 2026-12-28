@@ -208,6 +208,7 @@ pub fn parse_early_stem_manifest(
             "instance_count",
             "create_fuel",
             "process_fuel",
+            "reset_fuel",
             "destroy_fuel",
             "allocation_fuel",
             "other_fuel",
@@ -240,7 +241,8 @@ pub fn parse_early_stem_manifest(
                 unsigned(&document, value, &format!("plugin_fuel.{key}"))?;
             } else if !matches!(
                 key,
-                "engine_creation_count"
+                "reset_fuel"
+                    | "engine_creation_count"
                     | "module_compile_count"
                     | "module_cache_hits"
                     | "module_cache_misses"

@@ -559,7 +559,7 @@ fn run_enabled(args: &[String]) -> Result<(), String> {
             crate::output::write_atomic_new(&output, &wav)?;
             if json {
                 println!(
-                    "{{\"plugin_id\":\"{}\",\"sample_rate\":{},\"frames\":{},\"channels\":1,\"wav_bytes\":{},\"sha256\":\"{}\",\"output\":\"{}\",\"fuel_policy\":{{\"per_call\":{},\"per_note\":{},\"per_project\":{}}},\"fuel_usage\":{{\"total_consumed\":{},\"create\":{},\"process\":{},\"destroy\":{},\"allocation\":{},\"other\":{},\"calls\":{},\"process_calls\":{},\"instances\":{},\"engine_creation_nanoseconds\":{},\"module_compile_nanoseconds\":{},\"instance_initialization_nanoseconds\":{},\"engine_creation_count\":{},\"module_compile_count\":{},\"module_cache_hits\":{},\"module_cache_misses\":{},\"module_cache_evictions\":{},\"module_cache_entries\":{},\"module_cache_bytes\":{}}}}}",
+                    "{{\"plugin_id\":\"{}\",\"sample_rate\":{},\"frames\":{},\"channels\":1,\"wav_bytes\":{},\"sha256\":\"{}\",\"output\":\"{}\",\"fuel_policy\":{{\"per_call\":{},\"per_note\":{},\"per_project\":{}}},\"fuel_usage\":{{\"total_consumed\":{},\"create\":{},\"process\":{},\"reset\":{},\"destroy\":{},\"allocation\":{},\"other\":{},\"calls\":{},\"process_calls\":{},\"instances\":{},\"engine_creation_nanoseconds\":{},\"module_compile_nanoseconds\":{},\"instance_initialization_nanoseconds\":{},\"engine_creation_count\":{},\"module_compile_count\":{},\"module_cache_hits\":{},\"module_cache_misses\":{},\"module_cache_evictions\":{},\"module_cache_entries\":{},\"module_cache_bytes\":{}}}}}",
                     escape(&bundle.manifest.plugin_id),
                     rate,
                     frames,
@@ -572,6 +572,7 @@ fn run_enabled(args: &[String]) -> Result<(), String> {
                     usage.total_consumed,
                     usage.create_fuel,
                     usage.process_fuel,
+                    usage.reset_fuel,
                     usage.destroy_fuel,
                     usage.allocation_fuel,
                     usage.other_fuel,
