@@ -9,7 +9,7 @@ import wave
 
 ROOT = Path(__file__).resolve().parents[1]
 PLUGIN = "org.functone.pedal-probe"
-BLOCKS = (1, 64, 512, 2048, 4096)
+BLOCKS = (256, 512, 1024, 2048, 4096)
 
 
 def build(work):
@@ -48,9 +48,12 @@ def check(work):
     binary = Path(os.environ.get("CARGO_TARGET_DIR", "target")) / "debug/functone"
     project = work / "project.json"
 
-    def run(*args, block=4096, reject=False):
-        result = subprocess.run([binary, *args, "--plugin-bundle", f"{PLUGIN}={work / str(block)}",
-                                 "--json"], text=True, capture_output=True)
+    def run(*args, block=4096, request=None, reject=False):
+        command = [binary, *args, "--plugin-bundle", f"{PLUGIN}={work / str(block)}"]
+        if request is not None:
+            command.extend(["--plugin-block-frames", str(request)])
+        command.append("--json")
+        result = subprocess.run(command, text=True, capture_output=True)
         assert (result.returncode != 0) == reject, (args, result.stdout, result.stderr)
         if not reject:
             return json.loads(result.stdout)
@@ -61,14 +64,26 @@ def check(work):
     baseline = run(*render, "-o", full)
     print(baseline)
     assert baseline["events_processed"] == 9 and baseline["render_frames"] == 8193
+    assert baseline["requested_plugin_block_frames"] is None
+    assert baseline["effective_plugin_block_frames"] == 4096
+    assert baseline["manifest_limited_plugin_block_frames"] is False
+    assert baseline["process_calls"] == 3
     for block in BLOCKS:
         other = work / f"{block}.wav"
-        report = run(*render, "-o", other, block=block)
+        report = run(*render, "-o", other, block=4096, request=block)
         assert other.read_bytes() == full.read_bytes()
+        assert report["requested_plugin_block_frames"] == block
+        assert report["effective_plugin_block_frames"] == block
+        assert report["manifest_limited_plugin_block_frames"] is False
+        assert report["process_calls"] == (8193 + block - 1) // block
         print(block, report["process_calls"], report["fuel"]["total_consumed"])
+    clamped = run(*render, "-o", work / "clamped.wav", block=512, request=4096)
+    assert clamped["effective_plugin_block_frames"] == 512
+    assert clamped["manifest_limited_plugin_block_frames"] is True
+    assert (work / "clamped.wav").read_bytes() == full.read_bytes()
     node = work / "node.wav"
     run(*render, "--node", "probe", "--port", "audio", "-o", node)
-    run("stems", "render", project, "--output-dir", work / "stems")
+    run("stems", "render", project, "--output-dir", work / "stems", request=1024)
     assert node.read_bytes() == full.read_bytes() == (work / "stems/probe.wav").read_bytes()
     exact = work / "range.wav"
     run(*render, "--range", "777f:7001f", "-o", exact)
@@ -76,6 +91,12 @@ def check(work):
         source.setpos(777)
         assert cropped.getnframes() == 6224
         assert source.readframes(6224) == cropped.readframes(6224)
+
+    for bad in ("0", "255", "257", "-1", "4096x", "4294967296"):
+        result = subprocess.run([binary, *render, "--plugin-block-frames", bad,
+                                 "--plugin-bundle", f"{PLUGIN}={work / '4096'}"],
+                                text=True, capture_output=True)
+        assert result.returncode != 0, bad
 
     def invalid(data):
         bad = work / "bad.json"

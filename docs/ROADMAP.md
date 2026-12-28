@@ -56,7 +56,8 @@ targets. The Project v2 schema and supported limits are recorded in
 | CY7c.5a — ABI v2 Audio Input Host Integration | Run bounded Mono Q4.28 Effect and Resonator Guests through the Production Wasmtime Host | [Complete](CY7C5A_COMPLETION.md) |
 | CY7c.5b — Project v2 Audio Graph Integration | Connect Project v2 audio graph inputs to persistent Effect / Resonator instances | [Complete](CY7C5B_COMPLETION.md) |
 | CY7c.5c — Cymbalium External Excitation | Connect external audio excitation to Cymbalium stateful instruments | [Complete](CY7C5_COMPLETION.md) — Cymbalium final integration at `d8712407ff1f96345bf650be36dee89e1c2b2f60` |
-| CY7c.6a — Stateful Runtime Controls and Diagnostics | Configure bounded Process block size and Fuel policy; report per-call cost, exhaustion position, memory reservation, and elapsed time consistently | Planned; not started |
+| CY7c.6a.1 — Stateful Process Block Control | Add finite Project v2 Host block-size selection, Manifest clamping, render-path propagation, and Process-count diagnostics | [Complete](CY7C6A1_COMPLETION.md) |
+| CY7c.6a — Stateful Runtime Controls and Diagnostics | Complete lifecycle Fuel diagnostics, block/Fuel policy measurements, exhaustion position, memory diagnostics, and elapsed-time reporting | In progress; 6a.2/6a.3 remain |
 | CY7c.6b — ABI v2 Plugin CLI Support | Extend inspect, test, and installed verify/info flows to Manifest v2 without changing v1 behavior | Planned; not started |
 | CY7c.6c — Project v2 Stereo Stateful Output | Negotiate Mono/Stereo ABI v2 outputs and integrate planar Q4.28 Stereo through mix, Node Output, Stem, and Exact Range | Planned; not started |
 
@@ -80,18 +81,22 @@ The report lists 4096 frames per block and a 1,000,000,000 per-call ceiling;
 its estimated 180,500–244,000 Fuel/frame is workload-specific and must not be
 treated as a general bound or as a measured per-call maximum.
 
-Current ABI v2 Project Render has no CLI Process-block override. It dispatches
-at the smallest selected Manifest `max_block_frames` (capped by the ABI's
-4096-frame limit). The Host API accepts smaller contiguous calls, and tests
-already establish block-partition PCM invariance for the synthetic Instrument.
-CY7c.6a should measure 256, 512, 1024, 2048, and 4096 frames in combination
+CY7c.6a.1 adds `--plugin-block-frames` to Project v2 Full, Node, Exact Range,
+and Stem render. It accepts 256, 512, 1024, 2048, or 4096 frames; the common
+block size is clamped by every selected Manifest in the target dependency
+closure and the ABI 4096-frame limit. Create Config and Process calls use the
+same effective value. JSON reports the explicit request (or null), effective
+size, Manifest clamp, and actual Process call count. Validate performs the same
+block/resource preflight without Guest DSP. Only 6a.1 is complete; no default
+or Fuel limit changed.
+
+CY7c.6a.2 should measure 256, 512, 1024, 2048, and 4096 frames in combination
 with candidate Process Fuel defaults, rather than evaluating either setting
 alone. Keep 4096 frames and the existing 10M per-call default until
 measurements across representative Guests justify a change; 1024 frames is a
-candidate, not an adopted default. A requested block size must be positive,
-one of the documented bounded choices, no greater than the Manifest limit or
-4096, and must preserve event offsets, continuous frame clock, state, reset
-behavior, and PCM.
+candidate, not an adopted default. A requested size is a Host ceiling and is
+clamped when larger than a selected Manifest's cap. It must preserve event
+offsets, continuous frame clock, state, reset behavior, and PCM.
 
 Fuel controls already exist on Project Render and Stem Render for v1 and v2:
 `--plugin-fuel-per-call`, `--plugin-fuel-per-note`, and

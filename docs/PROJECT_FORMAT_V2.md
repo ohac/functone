@@ -34,7 +34,21 @@ The event order key is `(absolute_frame, sequence)`. Duplicate keys are
 rejected. Events are sorted before validation and then delivered at their
 block-relative sample offsets. At a block boundary, an event is delivered at
 offset zero of the next block. The current render block is at most 4096 frames
-and is further reduced to the smallest selected Manifest block limit.
+and is further reduced to the smallest selected Manifest block limit. CY7c.6a.1
+adds the optional Native Host CLI setting `--plugin-block-frames N` for Project
+v2 render, Node Output, Exact Range, and v2 Stem Render. `N` must be one of
+256, 512, 1024, 2048, or 4096. The common effective block size is
+`min(requested_host_or_4096, every selected Manifest max_block_frames, 4096)`.
+An explicit request above a Manifest limit is safely clamped. The Create
+request's `maximum_block_frames` and every Process call use this same effective
+size. With no option, the Host ceiling remains 4096 and the prior Manifest
+minimum is unchanged. The option is v2-only; v1 commands reject it as unknown.
+Project Validate applies the same preflight calculation without executing Guest
+DSP. Event offsets, continuous frame clocks, Reset behavior, and persistent
+Instance state do not depend on block size. JSON render summaries include
+`requested_plugin_block_frames` (`null` when omitted),
+`effective_plugin_block_frames`,
+`manifest_limited_plugin_block_frames`, and the existing actual `process_calls`.
 Before Guest Create, the selected Resource Profile checks the render target's
 retained capture buffer plus one current block for each scheduled Node and a
 temporary output-mix block against `intermediate_channel_frames`. A source in

@@ -23,8 +23,9 @@ sed "s/@MODULE_SHA256@/$module_hash/g" \
 
 binary="$repo_root/target/debug/functone"
 store="$work/plugin-store"
-env FUNCTONE_PLUGIN_DIR="$store" "$binary" project validate "$work/project.json" \
-  --plugin-bundle "org.functone.cy7c1.resonator=$bundle" --json
+validation_report=$(env FUNCTONE_PLUGIN_DIR="$store" "$binary" project validate "$work/project.json" \
+  --plugin-bundle "org.functone.cy7c1.resonator=$bundle" --plugin-block-frames 1024 --json)
+printf '%s\n' "$validation_report" | python3 -c 'import json,sys; r=json.load(sys.stdin); assert r["guest_dsp_executed"] is False; assert r["requested_plugin_block_frames"] == 1024; assert r["effective_plugin_block_frames"] == 1024; assert r["process_calls_estimate"] == 188'
 
 env FUNCTONE_PLUGIN_DIR="$store" "$binary" project render "$work/project.json" \
   --plugin-bundle "org.functone.cy7c1.resonator=$bundle" -o "$work/full.wav" --json
@@ -34,7 +35,7 @@ cmp "$work/full.wav" "$work/repeat.wav"
 small_block_bundle="$work/small-block-bundle"
 mkdir "$small_block_bundle"
 cp "$bundle/module.wasm" "$small_block_bundle/module.wasm"
-sed 's/"max_block_frames":4096/"max_block_frames":512/' \
+sed 's/"max_block_frames": *4096/"max_block_frames": 512/' \
   "$bundle/plugin.json" > "$small_block_bundle/plugin.json"
 env FUNCTONE_PLUGIN_DIR="$store" "$binary" project render "$work/project.json" \
   --plugin-bundle "org.functone.cy7c1.resonator=$small_block_bundle" \
@@ -211,12 +212,13 @@ PY
 # Fan-out sends one source block to two independent Effect Instances. The
 # selected Output explicitly sums both final Nodes; the shared Instrument must
 # still be scheduled once per block rather than once per outgoing edge.
-python3 - "$work/project.json" "$work/fanout-project.json" <<'PY'
+python3 - "$work/audio-project.json" "$work/fanout-project.json" <<'PY'
 import json
 import sys
 
 with open(sys.argv[1], encoding="utf-8") as f:
     project = json.load(f)
+project["nodes"] = [node for node in project["nodes"] if node.get("id") != "feedback-2"]
 project["nodes"].append({
     "type": "plugin_audio",
     "id": "feedback-side",
@@ -264,16 +266,39 @@ env FUNCTONE_PLUGIN_DIR="$store" "$binary" stems render \
   --plugin-bundle "$audio_id=$audio_bundle" --output-dir "$work/fanout-stems" >/dev/null
 cmp "$work/fanout-feedback-node.wav" "$work/fanout-stems/feedback.wav"
 cmp "$work/fanout-side-node.wav" "$work/fanout-stems/feedback-side.wav"
+for block in 256 512 1024 2048 4096; do
+  report=$(env FUNCTONE_PLUGIN_DIR="$store" "$binary" project render \
+    "$work/fanout-project.json" \
+    --plugin-bundle "org.functone.cy7c1.resonator=$bundle" \
+    --plugin-bundle "$audio_id=$audio_bundle" --plugin-block-frames "$block" \
+    -o "$work/fanout-block-$block.wav" --json)
+  printf '%s\n' "$report" | python3 -c 'import json,sys; r=json.load(sys.stdin); b=int(sys.argv[1]); assert r["requested_plugin_block_frames"] == b, r; assert r["effective_plugin_block_frames"] == b, r; assert r["manifest_limited_plugin_block_frames"] is False, r; assert r["process_calls"] == (r["render_frames"] + b - 1) // b * 3, r' "$block"
+  cmp "$work/fanout.wav" "$work/fanout-block-$block.wav"
+done
+stem_report=$(env FUNCTONE_PLUGIN_DIR="$store" "$binary" stems render \
+  "$work/fanout-project.json" --plugin-bundle "org.functone.cy7c1.resonator=$bundle" \
+  --plugin-bundle "$audio_id=$audio_bundle" --plugin-block-frames 1024 \
+  --output-dir "$work/fanout-block-stems" --json)
+printf '%s\n' "$stem_report" | python3 -c 'import json,sys; r=json.load(sys.stdin); assert r["requested_plugin_block_frames"] == 1024, r; assert r["effective_plugin_block_frames"] == 1024, r; assert r["process_calls"] > 0, r'
+cmp "$work/fanout-feedback-node.wav" "$work/fanout-block-stems/feedback.wav"
+cmp "$work/fanout-side-node.wav" "$work/fanout-block-stems/feedback-side.wav"
 small_audio_bundle="$work/small-audio-bundle"
 mkdir "$small_audio_bundle"
 cp "$audio_bundle/module.wasm" "$small_audio_bundle/module.wasm"
-sed 's/"max_block_frames":4096/"max_block_frames":512/' \
+sed 's/"max_block_frames": *4096/"max_block_frames": 512/' \
   "$audio_bundle/plugin.json" > "$small_audio_bundle/plugin.json"
 env FUNCTONE_PLUGIN_DIR="$store" "$binary" project render \
   "$work/fanout-project.json" \
   --plugin-bundle "org.functone.cy7c1.resonator=$bundle" \
   --plugin-bundle "$audio_id=$small_audio_bundle" -o "$work/fanout-small-block.wav"
 cmp "$work/fanout.wav" "$work/fanout-small-block.wav"
+clamp_report=$(env FUNCTONE_PLUGIN_DIR="$store" "$binary" project render \
+  "$work/fanout-project.json" \
+  --plugin-bundle "org.functone.cy7c1.resonator=$bundle" \
+  --plugin-bundle "$audio_id=$small_audio_bundle" --plugin-block-frames 4096 \
+  -o "$work/fanout-clamped.wav" --json)
+printf '%s\n' "$clamp_report" | python3 -c 'import json,sys; r=json.load(sys.stdin); assert r["requested_plugin_block_frames"] == 4096, r; assert r["effective_plugin_block_frames"] == 512, r; assert r["manifest_limited_plugin_block_frames"] is True, r; assert r["process_calls"] == (r["render_frames"] + 511) // 512 * 3, r'
+cmp "$work/fanout.wav" "$work/fanout-clamped.wav"
 python3 - "$work/fanout.wav" "$work/fanout-range.wav" <<'PY'
 import sys
 import wave

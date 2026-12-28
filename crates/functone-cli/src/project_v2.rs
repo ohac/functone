@@ -198,6 +198,7 @@ struct OptionsV2 {
     output: String,
     node: Option<String>,
     port: Option<String>,
+    plugin_block_frames: Option<u32>,
 }
 
 #[derive(Default)]
@@ -210,6 +211,9 @@ struct RenderStatsV2 {
     instrument_fuel: BTreeMap<String, functone_plugin_host::PluginFuelUsage>,
     module_cache_hit: u64,
     module_cache_miss: u64,
+    requested_block_frames: Option<u32>,
+    effective_block_frames: u32,
+    manifest_limited_block_frames: bool,
 }
 
 pub(crate) fn is_v2_file(path: &Path) -> Result<bool, String> {
@@ -810,6 +814,7 @@ fn parse_options(
     let mut range = None;
     let mut json = false;
     let mut stats = false;
+    let mut plugin_block_frames = None;
     let mut bundles: BTreeMap<String, PathBuf> = BTreeMap::new();
     let mut fuel = functone_plugin_host::InstrumentFuelPolicyV2::default();
     let mut i = 0;
@@ -830,6 +835,7 @@ fn parse_options(
                 | "--plugin-fuel-per-call"
                 | "--plugin-fuel-per-note"
                 | "--plugin-fuel-total"
+                | "--plugin-block-frames"
         ) {
             let value = rest
                 .get(i + 1)
@@ -878,6 +884,12 @@ fn parse_options(
                 "--plugin-fuel-per-call" => fuel.per_call = parse_fuel(value, arg)?,
                 "--plugin-fuel-per-note" => fuel.per_instrument = parse_fuel(value, arg)?,
                 "--plugin-fuel-total" => fuel.per_project = parse_fuel(value, arg)?,
+                "--plugin-block-frames" => {
+                    if plugin_block_frames.is_some() {
+                        return Err("--plugin-block-frames may only be specified once".into());
+                    }
+                    plugin_block_frames = Some(parse_plugin_block_frames(value)?);
+                }
                 _ => unreachable!(),
             }
             i += 2;
@@ -916,10 +928,25 @@ fn parse_options(
             output,
             node,
             port,
+            plugin_block_frames,
         },
         bundles,
         fuel,
     ))
+}
+
+fn parse_plugin_block_frames(value: &str) -> Result<u32, String> {
+    if value.is_empty() || !value.bytes().all(|byte| byte.is_ascii_digit()) {
+        return Err("--plugin-block-frames must be one of 256, 512, 1024, 2048, or 4096".into());
+    }
+    let frames = value.parse::<u32>().map_err(|_| {
+        "--plugin-block-frames must be one of 256, 512, 1024, 2048, or 4096".to_owned()
+    })?;
+    if matches!(frames, 256 | 512 | 1024 | 2048 | 4096) {
+        Ok(frames)
+    } else {
+        Err("--plugin-block-frames must be one of 256, 512, 1024, 2048, or 4096".into())
+    }
 }
 
 fn parse_fuel(value: &str, option: &str) -> Result<u64, String> {
@@ -1000,6 +1027,7 @@ fn discover_input(args: &[String], default: &str) -> Result<PathBuf, String> {
         "--plugin-fuel-per-call",
         "--plugin-fuel-per-note",
         "--plugin-fuel-total",
+        "--plugin-block-frames",
         "--cache-dir",
         "--cache-max-bytes",
         "--output-dir",
@@ -1104,6 +1132,7 @@ fn render_command(rest: &[String]) -> Result<(), String> {
                 explicit: &bundles,
                 fuel,
                 intermediate_channel_frame_limit: options.limits.intermediate_channel_frames,
+                requested_block_frames: options.plugin_block_frames,
             },
         )?;
         let wav = encode_wav(&rendered.audio, rate, options.format)
@@ -1136,6 +1165,9 @@ fn render_command(rest: &[String]) -> Result<(), String> {
                         rate: rate.get(),
                         elapsed_ms: started.elapsed().as_secs_f64() * 1000.0,
                         fuel_policy: fuel,
+                        requested_block_frames: rendered.stats.requested_block_frames,
+                        effective_block_frames: rendered.stats.effective_block_frames,
+                        manifest_limited_block_frames: rendered.stats.manifest_limited_block_frames,
                     },
                 )
             );
@@ -1216,6 +1248,7 @@ struct RenderTargetConfigV2<'a> {
     explicit: &'a BTreeMap<String, PathBuf>,
     fuel: functone_plugin_host::InstrumentFuelPolicyV2,
     intermediate_channel_frame_limit: u64,
+    requested_block_frames: Option<u32>,
 }
 
 #[cfg(feature = "plugin-wasmtime")]
@@ -1231,6 +1264,7 @@ fn render_target(
         explicit,
         fuel,
         intermediate_channel_frame_limit,
+        requested_block_frames,
     } = config;
     let ledger = functone_plugin_host::PluginFuelLedger::default();
     let runtime = functone_plugin_host::PluginRuntime::new(ledger.clone())
@@ -1245,6 +1279,7 @@ fn render_target(
             explicit,
             fuel,
             intermediate_channel_frame_limit,
+            requested_block_frames,
             runtime: &runtime,
             ledger: &ledger,
         },
@@ -1259,6 +1294,7 @@ struct RenderGraphContext<'a> {
     explicit: &'a BTreeMap<String, PathBuf>,
     fuel: functone_plugin_host::InstrumentFuelPolicyV2,
     intermediate_channel_frame_limit: u64,
+    requested_block_frames: Option<u32>,
     runtime: &'a functone_plugin_host::PluginRuntime,
     ledger: &'a functone_plugin_host::PluginFuelLedger,
 }
@@ -1278,6 +1314,7 @@ fn render_graph_target(
         explicit,
         fuel,
         intermediate_channel_frame_limit,
+        requested_block_frames,
         runtime,
         ledger,
     } = context;
@@ -1294,7 +1331,8 @@ fn render_graph_target(
     let ordered = audio_dependency_order(project, targets)?;
     let mut specs = Vec::with_capacity(ordered.len());
     let mut memory_reservation = 0u64;
-    let mut scheduler_block = MAX_BLOCK as u32;
+    let requested_ceiling = requested_block_frames.unwrap_or(MAX_BLOCK as u32);
+    let mut scheduler_block = requested_ceiling.min(MAX_BLOCK as u32);
     for id in &ordered {
         let (plugin_id, plugin_version, module_sha256, seed, parameters, producer, input) =
             if let Some(node) = project.instruments.get(id) {
@@ -1378,6 +1416,7 @@ fn render_graph_target(
     if scheduler_block == 0 {
         return Err("Resource limit: Plugin Manifest has no usable Process block".into());
     }
+    let manifest_limited_block_frames = scheduler_block < requested_ceiling;
     // Account for the retained render output, each scheduled Node's block
     // output, and the temporary Output mix buffer before allocating any Guest
     // Instance. The mix buffer uses i64, so counting it as one frame per
@@ -1419,12 +1458,14 @@ fn render_graph_target(
             current = end;
         }
     }
-
     // All selected Bundle identities, capabilities, static parameters, Module
     // structure and aggregate resource costs are checked before the first Guest
     // Create call.
     let mut stats = RenderStatsV2 {
         memory_reservation,
+        requested_block_frames,
+        effective_block_frames: scheduler_block,
+        manifest_limited_block_frames,
         ..RenderStatsV2::default()
     };
     let mut prepared = Vec::with_capacity(specs.len());
@@ -1715,6 +1756,9 @@ struct RenderReportV2<'a> {
     rate: u32,
     elapsed_ms: f64,
     fuel_policy: functone_plugin_host::InstrumentFuelPolicyV2,
+    requested_block_frames: Option<u32>,
+    effective_block_frames: u32,
+    manifest_limited_block_frames: bool,
 }
 
 fn success_report(
@@ -1729,6 +1773,9 @@ fn success_report(
         rate,
         elapsed_ms,
         fuel_policy,
+        requested_block_frames,
+        effective_block_frames,
+        manifest_limited_block_frames,
     } = report;
     let mut plugins: Vec<String> = project
         .instruments
@@ -1771,13 +1818,16 @@ fn success_report(
         .collect::<Vec<_>>()
         .join(",");
     format!(
-        "{{\"project_format_version\":2,\"status\":\"success\",\"plugins\":[{plugins}],\"events_processed\":{},\"process_calls\":{},\"instance_count\":{},\"guest_memory_reservation_bytes\":{},\"module_cache_hits\":{},\"module_cache_misses\":{},\"fuel_policy\":{{\"per_call\":{},\"per_instrument\":{},\"per_project\":{}}},\"fuel\":{},\"instrument_fuel\":[{instrument_fuel}],\"render_frames\":{frames},\"sample_rate\":{rate},\"wav_path\":{},\"wav_sha256\":{},\"elapsed_ms\":{elapsed_ms:.3}}}",
+        "{{\"project_format_version\":2,\"status\":\"success\",\"plugins\":[{plugins}],\"events_processed\":{},\"process_calls\":{},\"instance_count\":{},\"guest_memory_reservation_bytes\":{},\"module_cache_hits\":{},\"module_cache_misses\":{},\"requested_plugin_block_frames\":{},\"effective_plugin_block_frames\":{},\"manifest_limited_plugin_block_frames\":{},\"fuel_policy\":{{\"per_call\":{},\"per_instrument\":{},\"per_project\":{}}},\"fuel\":{},\"instrument_fuel\":[{instrument_fuel}],\"render_frames\":{frames},\"sample_rate\":{rate},\"wav_path\":{},\"wav_sha256\":{},\"elapsed_ms\":{elapsed_ms:.3}}}",
         stats.events_processed,
         stats.process_calls,
         stats.instance_count,
         stats.memory_reservation,
         stats.module_cache_hit,
         stats.module_cache_miss,
+        requested_block_frames.map_or_else(|| "null".to_owned(), |value| value.to_string()),
+        effective_block_frames,
+        manifest_limited_block_frames,
         fuel_policy.per_call,
         fuel_policy.per_instrument,
         fuel_policy.per_project,
@@ -2033,6 +2083,9 @@ pub(crate) fn validate_command(rest: &[String]) -> Result<(), String> {
         }
         let selected_extent =
             validation_range.map_or(project.settings.output_frames, |range| range.end);
+        let requested_ceiling = options.plugin_block_frames.unwrap_or(MAX_BLOCK as u32);
+        minimum_block = minimum_block.min(requested_ceiling);
+        let manifest_limited = minimum_block < requested_ceiling;
         let selected_capture =
             selected_extent.saturating_sub(validation_range.map_or(0, |range| range.start));
         let host_audio_frames =
@@ -2060,7 +2113,7 @@ pub(crate) fn validate_command(rest: &[String]) -> Result<(), String> {
         let _ = fuel;
         if options.json {
             println!(
-                "{{\"project_format_version\":2,\"status\":\"success\",\"guest_dsp_executed\":false,\"instrument_count\":{},\"audio_plugin_count\":{},\"event_count\":{},\"guest_memory_reservation_bytes\":{},\"process_calls_estimate\":{calls}}}",
+                "{{\"project_format_version\":2,\"status\":\"success\",\"guest_dsp_executed\":false,\"instrument_count\":{},\"audio_plugin_count\":{},\"event_count\":{},\"guest_memory_reservation_bytes\":{},\"process_calls_estimate\":{calls},\"requested_plugin_block_frames\":{},\"effective_plugin_block_frames\":{},\"manifest_limited_plugin_block_frames\":{manifest_limited}}}",
                 project.instruments.len(),
                 project.audio_plugins.len(),
                 project
@@ -2068,7 +2121,11 @@ pub(crate) fn validate_command(rest: &[String]) -> Result<(), String> {
                     .values()
                     .map(|item| item.events.len())
                     .sum::<usize>(),
-                memory
+                memory,
+                options
+                    .plugin_block_frames
+                    .map_or_else(|| "null".to_owned(), |value| value.to_string()),
+                minimum_block
             );
         } else {
             println!("Project Format v2 is valid; no Guest DSP was executed.");
@@ -2197,6 +2254,7 @@ fn render_stems_v2(args: &[String]) -> Result<(), String> {
     let mut fuel = functone_plugin_host::InstrumentFuelPolicyV2::default();
     let mut limits = crate::limits_for_profile(crate::resource_limits::ResourceProfile::Standard);
     let mut json = false;
+    let mut plugin_block_frames = None;
     let mut i = 2;
     while i < args.len() {
         let arg = args[i].as_str();
@@ -2209,6 +2267,7 @@ fn render_stems_v2(args: &[String]) -> Result<(), String> {
                 | "--plugin-fuel-per-call"
                 | "--plugin-fuel-per-note"
                 | "--plugin-fuel-total"
+                | "--plugin-block-frames"
                 | "--profile"
                 | "--limit"
         ) {
@@ -2239,6 +2298,12 @@ fn render_stems_v2(args: &[String]) -> Result<(), String> {
                 "--plugin-fuel-per-call" => fuel.per_call = parse_fuel(value, arg)?,
                 "--plugin-fuel-per-note" => fuel.per_instrument = parse_fuel(value, arg)?,
                 "--plugin-fuel-total" => fuel.per_project = parse_fuel(value, arg)?,
+                "--plugin-block-frames" => {
+                    if plugin_block_frames.is_some() {
+                        return Err("--plugin-block-frames may only be specified once".into());
+                    }
+                    plugin_block_frames = Some(parse_plugin_block_frames(value)?);
+                }
                 "--profile" => {
                     limits = crate::limits_for_profile(
                         crate::resource_limits::ResourceProfile::parse(value)?,
@@ -2303,8 +2368,9 @@ fn render_stems_v2(args: &[String]) -> Result<(), String> {
         if estimated_stem_bytes > 256 * 1024 * 1024 {
             return Err("Resource limit: Project v2 Stem WAV data exceeds 256 MiB".into());
         }
+        let requested_ceiling = plugin_block_frames.unwrap_or(MAX_BLOCK as u32);
         let process_calls = extent
-            .div_ceil(MAX_BLOCK)
+            .div_ceil(u64::from(requested_ceiling))
             .checked_mul(project.audio_order.len() as u64)
             .and_then(|calls| calls.checked_mul(project.audio_order.len() as u64))
             .ok_or("Project v2 Stem Process call count overflow")?;
@@ -2397,6 +2463,8 @@ fn render_stems_v2(args: &[String]) -> Result<(), String> {
                     .checked_add(u64::from(bundle.manifest.resources.guest_memory_bytes))
                     .ok_or("Guest Memory reservation overflow")?;
             }
+            minimum_block = minimum_block.min(requested_ceiling);
+            let manifest_limited = minimum_block < requested_ceiling;
             let aggregate_calls = extent
                 .div_ceil(u64::from(minimum_block))
                 .checked_mul(project.audio_order.len() as u64)
@@ -2421,6 +2489,7 @@ fn render_stems_v2(args: &[String]) -> Result<(), String> {
                         explicit: &bundles,
                         fuel,
                         intermediate_channel_frame_limit: limits.intermediate_channel_frames,
+                        requested_block_frames: Some(requested_ceiling),
                         runtime: &runtime,
                         ledger: &ledger,
                     },
@@ -2463,9 +2532,11 @@ fn render_stems_v2(args: &[String]) -> Result<(), String> {
             fs::rename(&stage, &output_dir)
                 .map_err(|error| format!("cannot publish Stem directory: {error}"))?;
             report = Some(format!(
-                "{{\"project_format_version\":2,\"status\":\"success\",\"events_processed\":{total_events},\"process_calls\":{},\"instance_count\":{},\"guest_memory_reservation_bytes\":{memory_reservation},\"fuel_policy\":{{\"per_call\":{},\"per_instrument\":{},\"per_project\":{}}},\"fuel_total_consumed\":{},\"instrument_fuel\":[{}],\"module_cache_hits\":{},\"module_cache_misses\":{},\"render_frames_per_stem\":{},\"sample_rate\":{},\"elapsed_ms\":{:.3},\"stems\":[{}]}}",
+                "{{\"project_format_version\":2,\"status\":\"success\",\"events_processed\":{total_events},\"process_calls\":{},\"instance_count\":{},\"guest_memory_reservation_bytes\":{memory_reservation},\"requested_plugin_block_frames\":{},\"effective_plugin_block_frames\":{},\"manifest_limited_plugin_block_frames\":{manifest_limited},\"fuel_policy\":{{\"per_call\":{},\"per_instrument\":{},\"per_project\":{}}},\"fuel_total_consumed\":{},\"instrument_fuel\":[{}],\"module_cache_hits\":{},\"module_cache_misses\":{},\"render_frames_per_stem\":{},\"sample_rate\":{},\"elapsed_ms\":{:.3},\"stems\":[{}]}}",
                 fuel_usage.process_call_count,
                 total_instances,
+                plugin_block_frames.map_or_else(|| "null".to_owned(), |value| value.to_string()),
+                minimum_block,
                 fuel.per_call,
                 fuel.per_instrument,
                 fuel.per_project,
@@ -2678,6 +2749,43 @@ mod tests {
     }
 
     #[test]
+    fn plugin_block_frame_option_is_finite_and_unambiguous() {
+        for valid in ["256", "512", "1024", "2048", "4096"] {
+            assert_eq!(parse_plugin_block_frames(valid).unwrap().to_string(), valid);
+        }
+        for invalid in [
+            "0",
+            "1",
+            "255",
+            "257",
+            "8192",
+            "-1",
+            "+256",
+            "256x",
+            "4294967296",
+        ] {
+            assert!(parse_plugin_block_frames(invalid).is_err(), "{invalid}");
+        }
+        assert!(
+            parse_options(&["--plugin-block-frames".into()])
+                .err()
+                .unwrap()
+                .contains("requires a value")
+        );
+        assert!(
+            parse_options(&[
+                "--plugin-block-frames".into(),
+                "256".into(),
+                "--plugin-block-frames".into(),
+                "512".into(),
+            ])
+            .err()
+            .unwrap()
+            .contains("only be specified once")
+        );
+    }
+
+    #[test]
     fn audio_graph_buffer_budget_counts_capture_nodes_and_output_mix() {
         assert_eq!(
             project_v2_audio_buffer_frames(10_000, 512, 3).unwrap(),
@@ -2821,7 +2929,7 @@ mod tests {
             hash.update(sample.raw().to_le_bytes());
         }
         println!("Q4.28 LE SHA-256 {:x}", hash.finalize());
-        for block in [1, 64, 512, 2048, 4096] {
+        for block in [256, 512, 1024, 2048, 4096] {
             let explicit = BTreeMap::from([(
                 "org.functone.pedal-probe".into(),
                 root.join(block.to_string()),
@@ -2836,11 +2944,12 @@ mod tests {
                     explicit: &explicit,
                     fuel: Default::default(),
                     intermediate_channel_frame_limit: u64::MAX,
+                    requested_block_frames: Some(block),
                 },
             )
             .unwrap();
             assert_eq!(full.stats.events_processed, 9);
-            assert_eq!(full.stats.process_calls, length.div_ceil(block));
+            assert_eq!(full.stats.process_calls, length.div_ceil(u64::from(block)));
             assert_eq!(full.audio.channel(0).unwrap(), expected);
             println!(
                 "block {block}, fuel {}",
@@ -2857,6 +2966,7 @@ mod tests {
                     explicit: &explicit,
                     fuel: Default::default(),
                     intermediate_channel_frame_limit: u64::MAX,
+                    requested_block_frames: Some(block),
                 },
             )
             .unwrap();
@@ -2873,6 +2983,7 @@ mod tests {
                     explicit: &explicit,
                     fuel: Default::default(),
                     intermediate_channel_frame_limit: u64::MAX,
+                    requested_block_frames: Some(block),
                     runtime: &runtime,
                     ledger: &ledger,
                 },
