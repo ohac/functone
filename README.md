@@ -17,7 +17,10 @@ Project Format v2 adds a restricted persistent Instrument Event timeline for
 ABI v2 WASM Plugins. It is separate from the existing v1 format and currently
 supports inputless Mono Q4.28 Instruments and explicit mono Effect/Resonator
 audio edges, with Full/Exact Range/Node/Stem rendering and explicit or
-installed/PM5 Bundle authorization. See the
+installed/PM5 Bundle authorization. Sources may fan out, while Plugin inputs
+remain single-source; `outputs[].nodes` selects and mixes final render roots.
+Audio buffers stay mono Q4.28 through the graph and are checked against the
+selected Resource Profile before Guest creation. See the
 [Project Format v2 guide](docs/PROJECT_FORMAT_V2.md) and its
 [CY7c.5b completion record](docs/CY7C5B_COMPLETION.md). The synthetic
 resonator smoke test builds its Guest into a temporary directory and uses an

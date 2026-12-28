@@ -1051,12 +1051,6 @@ fn render_command(rest: &[String]) -> Result<(), String> {
             options.limits.output_frames
         ));
     }
-    if extent > options.limits.output_frames {
-        return Err(format!(
-            "Resource limit exceeded: Project v2 state reconstruction requires {extent} frames, limit {}",
-            options.limits.output_frames
-        ));
-    }
     let targets = if let Some(node) = options.node.as_ref() {
         vec![node.clone()]
     } else {
@@ -1100,7 +1094,18 @@ fn render_command(rest: &[String]) -> Result<(), String> {
     }
     #[cfg(feature = "plugin-wasmtime")]
     {
-        let rendered = render_target(&project, &targets, rate, extent, range, &bundles, fuel)?;
+        let rendered = render_target(
+            &project,
+            &targets,
+            RenderTargetConfigV2 {
+                rate,
+                extent,
+                range,
+                explicit: &bundles,
+                fuel,
+                intermediate_channel_frame_limit: options.limits.intermediate_channel_frames,
+            },
+        )?;
         let wav = encode_wav(&rendered.audio, rate, options.format)
             .map_err(|error| format!("WAV encoding failed: {error:?}"))?;
         let output_path = options
@@ -1157,16 +1162,76 @@ struct RenderedV2 {
     stats: RenderStatsV2,
 }
 
+fn project_v2_audio_buffer_frames(
+    capture_frames: u64,
+    block_frames: u32,
+    scheduled_nodes: usize,
+) -> Result<u64, String> {
+    let block_buffers = u64::from(block_frames)
+        .checked_mul(scheduled_nodes.saturating_add(1) as u64)
+        .ok_or("Project v2 block buffer resource count overflow")?;
+    capture_frames
+        .checked_add(block_buffers)
+        .ok_or_else(|| "Project v2 host audio buffer resource count overflow".into())
+}
+
+fn audio_dependency_order(
+    project: &ValidatedProjectV2,
+    targets: &[String],
+) -> Result<Vec<String>, String> {
+    fn add_ancestors(
+        project: &ValidatedProjectV2,
+        node: &str,
+        needed: &mut BTreeSet<String>,
+    ) -> Result<(), String> {
+        if !project.instruments.contains_key(node) && !project.audio_plugins.contains_key(node) {
+            return Err(format!("missing audio Node `{node}`"));
+        }
+        if !needed.insert(node.to_owned()) {
+            return Ok(());
+        }
+        if let Some(plugin) = project.audio_plugins.get(node) {
+            add_ancestors(project, &plugin.input, needed)?;
+        }
+        Ok(())
+    }
+
+    let mut needed = BTreeSet::new();
+    for target in targets {
+        add_ancestors(project, target, &mut needed)?;
+    }
+    Ok(project
+        .audio_order
+        .iter()
+        .filter(|id| needed.contains(*id))
+        .cloned()
+        .collect())
+}
+
+#[cfg(feature = "plugin-wasmtime")]
+struct RenderTargetConfigV2<'a> {
+    rate: SampleRate,
+    extent: u64,
+    range: Option<(u64, u64)>,
+    explicit: &'a BTreeMap<String, PathBuf>,
+    fuel: functone_plugin_host::InstrumentFuelPolicyV2,
+    intermediate_channel_frame_limit: u64,
+}
+
 #[cfg(feature = "plugin-wasmtime")]
 fn render_target(
     project: &ValidatedProjectV2,
     targets: &[String],
-    rate: SampleRate,
-    extent: u64,
-    range: Option<(u64, u64)>,
-    explicit: &BTreeMap<String, PathBuf>,
-    fuel: functone_plugin_host::InstrumentFuelPolicyV2,
+    config: RenderTargetConfigV2<'_>,
 ) -> Result<RenderedV2, String> {
+    let RenderTargetConfigV2 {
+        rate,
+        extent,
+        range,
+        explicit,
+        fuel,
+        intermediate_channel_frame_limit,
+    } = config;
     let ledger = functone_plugin_host::PluginFuelLedger::default();
     let runtime = functone_plugin_host::PluginRuntime::new(ledger.clone())
         .map_err(|e| format!("Wasmtime Engine setup failed: {e}"))?;
@@ -1179,6 +1244,7 @@ fn render_target(
             range,
             explicit,
             fuel,
+            intermediate_channel_frame_limit,
             runtime: &runtime,
             ledger: &ledger,
         },
@@ -1192,6 +1258,7 @@ struct RenderGraphContext<'a> {
     range: Option<(u64, u64)>,
     explicit: &'a BTreeMap<String, PathBuf>,
     fuel: functone_plugin_host::InstrumentFuelPolicyV2,
+    intermediate_channel_frame_limit: u64,
     runtime: &'a functone_plugin_host::PluginRuntime,
     ledger: &'a functone_plugin_host::PluginFuelLedger,
 }
@@ -1210,26 +1277,10 @@ fn render_graph_target(
         range,
         explicit,
         fuel,
+        intermediate_channel_frame_limit,
         runtime,
         ledger,
     } = context;
-
-    fn add_ancestors(
-        project: &ValidatedProjectV2,
-        node: &str,
-        needed: &mut BTreeSet<String>,
-    ) -> Result<(), String> {
-        if !project.instruments.contains_key(node) && !project.audio_plugins.contains_key(node) {
-            return Err(format!("missing audio Node `{node}`"));
-        }
-        if !needed.insert(node.to_owned()) {
-            return Ok(());
-        }
-        if let Some(plugin) = project.audio_plugins.get(node) {
-            add_ancestors(project, &plugin.input, needed)?;
-        }
-        Ok(())
-    }
 
     struct PreparedNode {
         id: String,
@@ -1240,16 +1291,7 @@ fn render_graph_target(
     }
 
     let render_start_fuel = ledger.snapshot();
-    let mut needed = BTreeSet::new();
-    for target in targets {
-        add_ancestors(project, target, &mut needed)?;
-    }
-    let ordered: Vec<String> = project
-        .audio_order
-        .iter()
-        .filter(|id| needed.contains(*id))
-        .cloned()
-        .collect();
+    let ordered = audio_dependency_order(project, targets)?;
     let mut specs = Vec::with_capacity(ordered.len());
     let mut memory_reservation = 0u64;
     let mut scheduler_block = MAX_BLOCK as u32;
@@ -1335,6 +1377,18 @@ fn render_graph_target(
     }
     if scheduler_block == 0 {
         return Err("Resource limit: Plugin Manifest has no usable Process block".into());
+    }
+    // Account for the retained render output, each scheduled Node's block
+    // output, and the temporary Output mix buffer before allocating any Guest
+    // Instance. The mix buffer uses i64, so counting it as one frame per
+    // sample is conservative with respect to the profile's frame budget.
+    let capture_frames = extent.saturating_sub(range.map_or(0, |value| value.0));
+    let host_audio_frames =
+        project_v2_audio_buffer_frames(capture_frames, scheduler_block, ordered.len())?;
+    if host_audio_frames > intermediate_channel_frame_limit {
+        return Err(format!(
+            "Resource limit exceeded: Project v2 Host audio buffers require {host_audio_frames} channel-frames (limit {intermediate_channel_frame_limit})"
+        ));
     }
     let estimated_calls = extent
         .div_ceil(u64::from(scheduler_block))
@@ -1829,9 +1883,48 @@ pub(crate) fn validate_command(rest: &[String]) -> Result<(), String> {
     if project.settings.output_frames > options.limits.output_frames {
         return Err("Resource Limit: Project v2 output_frames exceeds the selected profile".into());
     }
+    let validation_range = options
+        .range
+        .as_deref()
+        .map(|spec| crate::parse_frame_range(spec, project.settings.sample_rate))
+        .transpose()?;
+    if validation_range
+        .is_some_and(|range| range.end > project.settings.output_frames || range.start >= range.end)
+    {
+        return Err("Exact Range is outside Project v2 output_frames".into());
+    }
+    let targets = if let Some(node) = options.node.as_ref() {
+        let expected_port = if project.instruments.contains_key(node) {
+            "audio"
+        } else if project.audio_plugins.contains_key(node) {
+            "output"
+        } else {
+            return Err(format!("Node Output audio Node `{node}` does not exist"));
+        };
+        if options.port.as_deref() != Some(expected_port) {
+            return Err(format!(
+                "Node Output for `{node}` requires port `{expected_port}`"
+            ));
+        }
+        vec![node.clone()]
+    } else {
+        project
+            .outputs
+            .get(&options.output)
+            .cloned()
+            .ok_or_else(|| format!("Project v2 Output `{}` does not exist", options.output))?
+    };
+    let selected_order = audio_dependency_order(&project, &targets)?;
     #[cfg(not(feature = "plugin-wasmtime"))]
     {
-        let _ = (project, bundles, fuel);
+        let _ = (
+            project,
+            bundles,
+            fuel,
+            validation_range,
+            targets,
+            selected_order,
+        );
         Err(
             "Project Format v2 Plugin validation requires a Native build with `plugin-wasmtime`"
                 .into(),
@@ -1937,6 +2030,18 @@ pub(crate) fn validate_command(rest: &[String]) -> Result<(), String> {
                 .checked_add(bundle.manifest.resources.guest_memory_bytes as u64)
                 .ok_or("Guest Memory reservation overflow")?;
             minimum_block = minimum_block.min(bundle.manifest.resources.max_block_frames);
+        }
+        let selected_extent =
+            validation_range.map_or(project.settings.output_frames, |range| range.end);
+        let selected_capture =
+            selected_extent.saturating_sub(validation_range.map_or(0, |range| range.start));
+        let host_audio_frames =
+            project_v2_audio_buffer_frames(selected_capture, minimum_block, selected_order.len())?;
+        if host_audio_frames > options.limits.intermediate_channel_frames {
+            return Err(format!(
+                "Resource Limit: Project v2 Host audio buffers require {host_audio_frames} channel-frames, above profile limit {}",
+                options.limits.intermediate_channel_frames
+            ));
         }
         let calls = project
             .settings
@@ -2315,6 +2420,7 @@ fn render_stems_v2(args: &[String]) -> Result<(), String> {
                         range,
                         explicit: &bundles,
                         fuel,
+                        intermediate_channel_frame_limit: limits.intermediate_channel_frames,
                         runtime: &runtime,
                         ledger: &ledger,
                     },
@@ -2572,6 +2678,16 @@ mod tests {
     }
 
     #[test]
+    fn audio_graph_buffer_budget_counts_capture_nodes_and_output_mix() {
+        assert_eq!(
+            project_v2_audio_buffer_frames(10_000, 512, 3).unwrap(),
+            12_048
+        );
+        assert!(project_v2_audio_buffer_frames(u64::MAX, 1, 1).is_err());
+        assert!(project_v2_audio_buffer_frames(0, u32::MAX, usize::MAX).is_err());
+    }
+
+    #[test]
     fn same_frame_events_are_ordered_by_sequence_and_boundary_offset_is_zero() {
         let text = PROJECT.replace(
             "{\"absolute_frame\":5,\"sequence\":1,\"event_type\":\"strike\",\"intensity\":0.7}",
@@ -2713,11 +2829,14 @@ mod tests {
             let full = render_target(
                 &project,
                 targets,
-                rate,
-                length,
-                None,
-                &explicit,
-                Default::default(),
+                RenderTargetConfigV2 {
+                    rate,
+                    extent: length,
+                    range: None,
+                    explicit: &explicit,
+                    fuel: Default::default(),
+                    intermediate_channel_frame_limit: u64::MAX,
+                },
             )
             .unwrap();
             assert_eq!(full.stats.events_processed, 9);
@@ -2731,11 +2850,14 @@ mod tests {
             let exact = render_target(
                 &project,
                 targets,
-                rate,
-                7001,
-                range,
-                &explicit,
-                Default::default(),
+                RenderTargetConfigV2 {
+                    rate,
+                    extent: 7001,
+                    range,
+                    explicit: &explicit,
+                    fuel: Default::default(),
+                    intermediate_channel_frame_limit: u64::MAX,
+                },
             )
             .unwrap();
             assert_eq!(exact.audio.channel(0).unwrap(), &expected[777..7001]);
@@ -2750,6 +2872,7 @@ mod tests {
                     range: None,
                     explicit: &explicit,
                     fuel: Default::default(),
+                    intermediate_channel_frame_limit: u64::MAX,
                     runtime: &runtime,
                     ledger: &ledger,
                 },

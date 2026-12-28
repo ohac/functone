@@ -208,6 +208,100 @@ with wave.open(sys.argv[3], "rb") as quiet:
 print("Full/repeat, full/node, full/stem, installed, Exact Range, and independent-state checks passed")
 PY
 
+# Fan-out sends one source block to two independent Effect Instances. The
+# selected Output explicitly sums both final Nodes; the shared Instrument must
+# still be scheduled once per block rather than once per outgoing edge.
+python3 - "$work/project.json" "$work/fanout-project.json" <<'PY'
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as f:
+    project = json.load(f)
+project["nodes"].append({
+    "type": "plugin_audio",
+    "id": "feedback-side",
+    "plugin_id": "org.functone.cy7c5a.audio-probe",
+    "plugin_version": "0.1.0",
+    "module_sha256": "9a27894ef6f7a83c43bfc54d92b3b724ea463a2fd5b6f98eda721bc4adc0fc1b",
+    "seed": 19,
+    "parameters": [],
+})
+project["audio_connections"] = [
+    {"source_node": "resonator", "source_port": "audio",
+     "target_node": "feedback", "target_port": "input"},
+    {"source_node": "resonator", "source_port": "audio",
+     "target_node": "feedback-side", "target_port": "input"},
+]
+project["outputs"][0]["nodes"] = ["feedback", "feedback-side"]
+with open(sys.argv[2], "w", encoding="utf-8") as f:
+    json.dump(project, f, separators=(",", ":"))
+PY
+fanout_report=$(env FUNCTONE_PLUGIN_DIR="$store" "$binary" project render \
+  "$work/fanout-project.json" \
+  --plugin-bundle "org.functone.cy7c1.resonator=$bundle" \
+  --plugin-bundle "$audio_id=$audio_bundle" -o "$work/fanout.wav" --json)
+printf '%s\n' "$fanout_report" | python3 -c 'import json,sys; r=json.load(sys.stdin); assert r["process_calls"] == 72, r; assert r["instance_count"] == 3, r'
+env FUNCTONE_PLUGIN_DIR="$store" "$binary" project render \
+  "$work/fanout-project.json" \
+  --plugin-bundle "org.functone.cy7c1.resonator=$bundle" \
+  --plugin-bundle "$audio_id=$audio_bundle" -o "$work/fanout-repeat.wav" --json >/dev/null
+cmp "$work/fanout.wav" "$work/fanout-repeat.wav"
+env FUNCTONE_PLUGIN_DIR="$store" "$binary" project render \
+  "$work/fanout-project.json" \
+  --plugin-bundle "org.functone.cy7c1.resonator=$bundle" \
+  --plugin-bundle "$audio_id=$audio_bundle" --range 5000f:85000f \
+  -o "$work/fanout-range.wav"
+env FUNCTONE_PLUGIN_DIR="$store" "$binary" project render \
+  "$work/fanout-project.json" --plugin-bundle "org.functone.cy7c1.resonator=$bundle" \
+  --plugin-bundle "$audio_id=$audio_bundle" --node feedback --port output \
+  -o "$work/fanout-feedback-node.wav"
+env FUNCTONE_PLUGIN_DIR="$store" "$binary" project render \
+  "$work/fanout-project.json" --plugin-bundle "org.functone.cy7c1.resonator=$bundle" \
+  --plugin-bundle "$audio_id=$audio_bundle" --node feedback-side --port output \
+  -o "$work/fanout-side-node.wav"
+env FUNCTONE_PLUGIN_DIR="$store" "$binary" stems render \
+  "$work/fanout-project.json" --plugin-bundle "org.functone.cy7c1.resonator=$bundle" \
+  --plugin-bundle "$audio_id=$audio_bundle" --output-dir "$work/fanout-stems" >/dev/null
+cmp "$work/fanout-feedback-node.wav" "$work/fanout-stems/feedback.wav"
+cmp "$work/fanout-side-node.wav" "$work/fanout-stems/feedback-side.wav"
+small_audio_bundle="$work/small-audio-bundle"
+mkdir "$small_audio_bundle"
+cp "$audio_bundle/module.wasm" "$small_audio_bundle/module.wasm"
+sed 's/"max_block_frames":4096/"max_block_frames":512/' \
+  "$audio_bundle/plugin.json" > "$small_audio_bundle/plugin.json"
+env FUNCTONE_PLUGIN_DIR="$store" "$binary" project render \
+  "$work/fanout-project.json" \
+  --plugin-bundle "org.functone.cy7c1.resonator=$bundle" \
+  --plugin-bundle "$audio_id=$small_audio_bundle" -o "$work/fanout-small-block.wav"
+cmp "$work/fanout.wav" "$work/fanout-small-block.wav"
+python3 - "$work/fanout.wav" "$work/fanout-range.wav" <<'PY'
+import sys
+import wave
+with wave.open(sys.argv[1], "rb") as full, wave.open(sys.argv[2], "rb") as exact:
+    full_bytes = full.readframes(full.getnframes())
+    exact_bytes = exact.readframes(exact.getnframes())
+    width = full.getsampwidth()
+    assert exact_bytes == full_bytes[5000 * width:85000 * width]
+PY
+printf 'keep-profile-output' > "$work/profile-protected.wav"
+if env FUNCTONE_PLUGIN_DIR="$store" "$binary" project validate \
+  "$work/fanout-project.json" \
+  --plugin-bundle "org.functone.cy7c1.resonator=$bundle" \
+  --plugin-bundle "$audio_id=$audio_bundle" \
+  --limit intermediate_channel_frames=100000; then
+  echo "Project v2 preflight ignored the Host audio-buffer Resource Profile" >&2
+  exit 1
+fi
+if env FUNCTONE_PLUGIN_DIR="$store" "$binary" project render \
+  "$work/fanout-project.json" \
+  --plugin-bundle "org.functone.cy7c1.resonator=$bundle" \
+  --plugin-bundle "$audio_id=$audio_bundle" \
+  --limit intermediate_channel_frames=100000 -o "$work/profile-protected.wav"; then
+  echo "Project v2 render ignored the Host audio-buffer Resource Profile" >&2
+  exit 1
+fi
+test "$(cat "$work/profile-protected.wav")" = "keep-profile-output"
+
 # A tiny/default CLI must parse v2 but refuse Plugin DSP execution.
 cargo build --locked --manifest-path "$repo_root/Cargo.toml" -p functone-cli
 if env FUNCTONE_PLUGIN_DIR="$store" "$binary" project validate "$work/project.json" \

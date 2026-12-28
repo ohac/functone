@@ -17,8 +17,10 @@ Audio processing is connected separately with `audio_connections`. An
 Instrument exposes the `audio` port; an Effect or Resonator exposes `output`.
 Each `plugin_audio` Node requires exactly one `input` connection. Inputs may
 come from an Instrument or another `plugin_audio` Node. Fan-out is allowed;
-audio fan-in and implicit summing before a Plugin are not. Selected Project
-Outputs can still sum multiple final Nodes. Audio edges must form a DAG and
+audio fan-in and implicit summing before a Plugin are not. Project Outputs are
+explicit render roots (`outputs[].nodes`); this subset has no separate Audio
+Output Node or Output edge. An Output may sum multiple final Nodes using the
+existing deterministic Q4.28 output mixer. Audio edges must form a DAG and
 the scheduler evaluates each required upstream Node once per render target.
 Cycle, missing-node, wrong-port, and multiple-input cases are rejected.
 `plugin_audio` currently accepts no Project Event Producer; the Host's audio
@@ -33,6 +35,11 @@ rejected. Events are sorted before validation and then delivered at their
 block-relative sample offsets. At a block boundary, an event is delivered at
 offset zero of the next block. The current render block is at most 4096 frames
 and is further reduced to the smallest selected Manifest block limit.
+Before Guest Create, the selected Resource Profile checks the render target's
+retained capture buffer plus one current block for each scheduled Node and a
+temporary output-mix block against `intermediate_channel_frames`. A source in
+a fan-out dependency closure is scheduled once per render target, not once per
+outgoing edge.
 
 Supported events are `note_on`, `note_off`, `strike`, `choke`, `pedal`, `all_notes_off`,
 and `reset`. `note_on` registers a nonzero Note ID; `strike` excites the
@@ -151,6 +158,24 @@ At Project top level, add:
    "target_node":"effect", "target_port":"input"}
 ]
 ```
+
+For a source fan-out, connect multiple Plugin nodes to the same source and
+list the final nodes to mix at the Output:
+
+```json
+"audio_connections": [
+  {"source_node":"resonator", "source_port":"audio",
+   "target_node":"delay_a", "target_port":"input"},
+  {"source_node":"resonator", "source_port":"audio",
+   "target_node":"delay_b", "target_port":"input"}
+],
+"outputs": [{"id":"audio", "nodes":["delay_a", "delay_b"]}]
+```
+
+Each target Plugin has its own persistent Instance. The shared source is
+processed once in each block for this render target, then its output is
+independently passed to both branches. There is no implicit Audio Input mix;
+each Plugin Input still accepts one source edge.
 
 Node Output uses `--node effect --port output`. `--node resonator --port
 audio` continues to address the source. Both are scheduled with fresh state
