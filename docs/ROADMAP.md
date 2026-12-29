@@ -75,6 +75,7 @@ targets. The Project v2 schema and supported limits are recorded in
 | CY7c.6c.3 — Stereo Mix, Node, Stem, and Exact Range | Integrate Stereo outputs, mixing, render targets, and range reconstruction | [Complete](CY7C6C3_COMPLETION.md) |
 | CY7c.6c — Project v2 Stereo Stateful Output | Complete Stereo Project v2 rendering across all render paths | [Complete](CY7C6C_COMPLETION.md) |
 | CY7c.7a — Real-World Stateful Plugin Integration Preflight | Inspect available external ABI v2 Bundles and measure Project v2 integration without importing their source or assets | [Partial](CY7C7A_PREFLIGHT.md) |
+| CY7c.7b — ABI v2 Block-Aware Fuel Policy and Diagnostics | Use a finite actual-Process-frame-aware default for ABI v2 while preserving ABI v1 and existing per-call/Instance/Project ceilings | [Complete](CY7C7B_COMPLETION.md) |
 
 CY7c.5 is complete. CY7c.5a adds the Host API and synthetic test Guest;
 CY7c.5b connects Project v2's mono audio graph to that API; CY7c.5c supplies
@@ -160,6 +161,15 @@ the Piano Stereo development Manifest fails the current strict channel-layout
 schema. The external Piano report remains private; measured details and that
 schema mismatch are recorded in [CY7C7A_PREFLIGHT.md](CY7C7A_PREFLIGHT.md).
 No external source, Bundle, WASM, or audio was copied into this repository.
+
+CY7c.7b changes only ABI v2's default Process call allowance to
+10,000,000 + 2,500,000 per actual Process frame, capped at the unchanged
+1,000,000,000 hard per-call ceiling. ABI v1 remains fixed at 10,000,000.
+ABI v2 lifecycle calls with no frame count remain fixed at 10,000,000. An
+explicit `--plugin-fuel-per-call` stays fixed and is never raised. The
+coefficient is based on one measured Piano Mono workload and is not a
+universal upper bound; see [policy](CY7C7B_FUEL_POLICY.md) and
+[measurements](CY7C7B_MEASUREMENTS.md). CY7c overall remains In Progress.
 
 ## SF — SoundFont Plugin Compiler
 

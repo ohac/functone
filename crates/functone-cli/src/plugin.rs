@@ -406,7 +406,7 @@ fn run_enabled(args: &[String]) -> Result<(), String> {
     };
     if args.iter().any(|a| a == "--help" || a == "-h") {
         println!(
-            "Native WASM plugin commands\n  functone plugin inspect BUNDLE [--json]\n  functone plugin test BUNDLE --sample-rate HZ --frames N --frequency HZ --velocity 0..1 --seed N -o OUTPUT.wav [--fuel N] [--json]  # ABI v1 Source\n  functone plugin test BUNDLE --sample-rate HZ --frames N [--events FILE.json] [--seed N] [--plugin-block-frames N] [--plugin-fuel-per-call N] [--plugin-fuel-per-note N] [--plugin-fuel-total N] [-o OUTPUT.wav] [--plugin-diagnostics --json]  # ABI v2 Instrument\nABI v2 accepts Block Sizes 256/512/1024/2048/4096 and clamps to the Manifest maximum. Its Event File is a strict {{\"events\":[...]}} JSON object using Project v2 event fields. ABI v2 Effects and Resonators do not have a standalone test. `--plugin-diagnostics` requires `--json` and opts into bounded Fuel percentiles and Host-observed Linear Memory. JSON failures remain nonzero and include structured codes. Inspect recognizes Manifest/ABI v1 and v2 and validates v2 WASM structure without running Guest DSP. Declared Stereo capability is not a claim of current Stereo Host execution. ABI v1 `--fuel` remains the per-call Guest Fuel budget (default 10000000, finite range 1..=1000000000). Fuel is an instruction budget, not a timeout. Bundles are explicit directories containing plugin.json and the declared module."
+            "Native WASM plugin commands\n  functone plugin inspect BUNDLE [--json]\n  functone plugin test BUNDLE --sample-rate HZ --frames N --frequency HZ --velocity 0..1 --seed N -o OUTPUT.wav [--fuel N] [--json]  # ABI v1 Source\n  functone plugin test BUNDLE --sample-rate HZ --frames N [--events FILE.json] [--seed N] [--plugin-block-frames N] [--plugin-fuel-per-call N] [--plugin-fuel-per-note N] [--plugin-fuel-total N] [-o OUTPUT.wav] [--plugin-diagnostics --json]  # ABI v2 Instrument\nABI v2 accepts Block Sizes 256/512/1024/2048/4096 and clamps to the Manifest maximum. Its default Create/Reset/Destroy/Alloc budget is 10M; Process uses 10M plus 2.5M per actual Process frame, capped at 1B. Explicit `--plugin-fuel-per-call` selects a fixed budget for all ABI v2 Guest calls. Instance and Project totals remain finite. Its Event File is a strict {{\"events\":[...]}} JSON object using Project v2 event fields. ABI v2 Effects and Resonators do not have a standalone test. `--plugin-diagnostics` requires `--json` and opts into bounded Fuel percentiles and Host-observed Linear Memory. JSON failures remain nonzero and include structured codes. Inspect recognizes Manifest/ABI v1 and v2 and validates v2 WASM structure without running Guest DSP. Declared Stereo capability is not a claim of current Stereo Host execution. ABI v1 `--fuel` remains the per-call Guest Fuel budget (default 10000000, finite range 1..=1000000000). Fuel is an instruction budget, not a timeout. Bundles are explicit directories containing plugin.json and the declared module."
         );
         return Ok(());
     }
@@ -786,12 +786,24 @@ fn run_v2_standalone_test(
                 .and_then(serde_json::Value::as_str)
                 .unwrap_or_else(|| standalone_failure_stage(&error));
             object.insert("stage".into(), stage.into());
-            object.insert("fuel_policy".into(), standalone_fuel_policy_json(args));
+            let effective_block_frames = option_value(args, "--plugin-block-frames")
+                .and_then(|value| value.parse::<u32>().ok())
+                .unwrap_or(functone_plugin_host::MAX_PROCESS_BLOCK_FRAMES)
+                .min(bundle.manifest.resources.max_block_frames)
+                .min(functone_plugin_host::MAX_PROCESS_BLOCK_FRAMES);
+            object.insert(
+                "fuel_policy".into(),
+                standalone_fuel_policy_json(args, effective_block_frames),
+            );
             object.insert(
                 "requested_plugin_block_frames".into(),
                 option_value(args, "--plugin-block-frames")
                     .and_then(|value| value.parse::<u32>().ok())
                     .map_or(serde_json::Value::Null, serde_json::Value::from),
+            );
+            object.insert(
+                "effective_plugin_block_frames".into(),
+                effective_block_frames.into(),
             );
             if let Some(diagnostic) = object.get("fuel_diagnostic") {
                 let budget_kind = diagnostic["budget_kind"].clone();
@@ -888,7 +900,10 @@ fn run_v2_standalone_test_inner(
                 }
                 block_frames = Some(parsed);
             }
-            "--plugin-fuel-per-call" => fuel.per_call = parse(value, option)?,
+            "--plugin-fuel-per-call" => {
+                fuel.per_call = parse(value, option)?;
+                fuel.process_fuel_per_frame = None;
+            }
             "--plugin-fuel-per-note" => fuel.per_instrument = parse(value, option)?,
             "--plugin-fuel-total" => fuel.per_project = parse(value, option)?,
             "-o" | "--output" => {
@@ -950,17 +965,36 @@ fn option_value<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
 }
 
 #[cfg(feature = "plugin-wasmtime")]
-fn standalone_fuel_policy_json(args: &[String]) -> serde_json::Value {
+fn standalone_fuel_policy_json(args: &[String], effective_block_frames: u32) -> serde_json::Value {
     let defaults = functone_plugin_host::InstrumentFuelPolicyV2::default();
-    let parse = |name, default| {
-        option_value(args, name)
-            .and_then(|value| value.parse::<u64>().ok())
-            .unwrap_or(default)
-    };
+    let mut policy = defaults;
+    if let Some(value) =
+        option_value(args, "--plugin-fuel-per-call").and_then(|value| value.parse::<u64>().ok())
+    {
+        policy.per_call = value;
+        policy.process_fuel_per_frame = None;
+    }
+    if let Some(value) =
+        option_value(args, "--plugin-fuel-per-note").and_then(|value| value.parse::<u64>().ok())
+    {
+        policy.per_instrument = value;
+    }
+    if let Some(value) =
+        option_value(args, "--plugin-fuel-total").and_then(|value| value.parse::<u64>().ok())
+    {
+        policy.per_project = value;
+    }
     serde_json::json!({
-        "per_call": parse("--plugin-fuel-per-call", defaults.per_call),
-        "per_instrument": parse("--plugin-fuel-per-note", defaults.per_instrument),
-        "per_project": parse("--plugin-fuel-total", defaults.per_project)
+        "per_call": policy.per_call,
+        "per_instrument": policy.per_instrument,
+        "per_project": policy.per_project,
+        "mode": policy.policy_mode(),
+        "explicit_per_call_override": policy.process_fuel_per_frame.is_none(),
+        "base_per_call": policy.per_call,
+        "process_fuel_per_frame": policy.process_fuel_per_frame,
+        "effective_block_frames": effective_block_frames,
+        "effective_max_process_call": policy.effective_process_call_ceiling(effective_block_frames).ok(),
+        "hard_per_call_ceiling": functone_plugin_host::MAX_FUEL_PER_CALL
     })
 }
 

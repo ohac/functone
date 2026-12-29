@@ -1051,7 +1051,16 @@ pub(crate) fn render_standalone_instrument_test(
         "fuel_policy": {
             "per_call": fuel.per_call,
             "per_instrument": fuel.per_instrument,
-            "per_project": fuel.per_project
+            "per_project": fuel.per_project,
+            "mode": fuel.policy_mode(),
+            "explicit_per_call_override": fuel.process_fuel_per_frame.is_none(),
+            "base_per_call": fuel.per_call,
+            "process_fuel_per_frame": fuel.process_fuel_per_frame,
+            "effective_max_process_call": fuel
+                .effective_process_call_ceiling(rendered.stats.effective_block_frames)
+                .map_err(|error| error.to_string())?,
+            "hard_per_call_ceiling": functone_plugin_host::MAX_FUEL_PER_CALL,
+            "effective_block_frames": rendered.stats.effective_block_frames
         },
         "lifecycle_fuel": usage,
         "fuel": fuel_report,
@@ -1251,7 +1260,10 @@ fn parse_options(
                         return Err("invalid or duplicate --plugin-bundle".into());
                     }
                 }
-                "--plugin-fuel-per-call" => fuel.per_call = parse_fuel(value, arg)?,
+                "--plugin-fuel-per-call" => {
+                    fuel.per_call = parse_fuel(value, arg)?;
+                    fuel.process_fuel_per_frame = None;
+                }
                 "--plugin-fuel-per-note" => fuel.per_instrument = parse_fuel(value, arg)?,
                 "--plugin-fuel-total" => fuel.per_project = parse_fuel(value, arg)?,
                 "--plugin-block-frames" => {
@@ -2637,7 +2649,7 @@ fn success_report(
         .collect::<Vec<_>>()
         .join(",");
     format!(
-        "{{\"project_format_version\":2,\"status\":\"success\",\"plugins\":[{plugins}],\"events_processed\":{},\"process_calls\":{},\"instance_count\":{},\"guest_memory_reservation_bytes\":{},\"module_cache_hits\":{},\"module_cache_misses\":{},\"requested_plugin_block_frames\":{},\"effective_plugin_block_frames\":{},\"manifest_limited_plugin_block_frames\":{},\"fuel_policy\":{{\"per_call\":{},\"per_instrument\":{},\"per_project\":{}}},\"fuel\":{},\"instrument_fuel\":[{instrument_fuel}],\"render_frames\":{frames},\"channels\":{channels},\"sample_rate\":{rate},\"wav_path\":{},\"wav_sha256\":{},\"elapsed_ms\":{elapsed_ms:.3}}}",
+        "{{\"project_format_version\":2,\"status\":\"success\",\"plugins\":[{plugins}],\"events_processed\":{},\"process_calls\":{},\"instance_count\":{},\"guest_memory_reservation_bytes\":{},\"module_cache_hits\":{},\"module_cache_misses\":{},\"requested_plugin_block_frames\":{},\"effective_plugin_block_frames\":{},\"manifest_limited_plugin_block_frames\":{},\"fuel_policy\":{{\"per_call\":{},\"per_instrument\":{},\"per_project\":{},\"mode\":{},\"explicit_per_call_override\":{},\"base_per_call\":{},\"process_fuel_per_frame\":{},\"effective_max_process_call\":{},\"hard_per_call_ceiling\":{}}},\"fuel\":{},\"instrument_fuel\":[{instrument_fuel}],\"render_frames\":{frames},\"channels\":{channels},\"sample_rate\":{rate},\"wav_path\":{},\"wav_sha256\":{},\"elapsed_ms\":{elapsed_ms:.3}}}",
         stats.events_processed,
         stats.process_calls,
         stats.instance_count,
@@ -2650,6 +2662,16 @@ fn success_report(
         fuel_policy.per_call,
         fuel_policy.per_instrument,
         fuel_policy.per_project,
+        q(fuel_policy.policy_mode()),
+        fuel_policy.process_fuel_per_frame.is_none(),
+        fuel_policy.per_call,
+        fuel_policy
+            .process_fuel_per_frame
+            .map_or_else(|| "null".to_owned(), |value| value.to_string()),
+        fuel_policy
+            .effective_process_call_ceiling(effective_block_frames)
+            .unwrap_or(0),
+        functone_plugin_host::MAX_FUEL_PER_CALL,
         fuel_json(stats.fuel.as_ref()),
         q(&path.to_string_lossy()),
         q(hash)
@@ -3125,10 +3147,9 @@ pub(crate) fn validate_command(rest: &[String]) -> Result<(), String> {
                 "Resource Limit: Project v2 Instrument memory/count/Process budget exceeded".into(),
             );
         }
-        let _ = fuel;
         if options.json || options.plugin_diagnostics {
             println!(
-                "{{\"project_format_version\":2,\"status\":\"success\",\"guest_dsp_executed\":false,\"plugin_diagnostics_requested\":{},\"plugin_dsp_diagnostics_collected\":false,\"instrument_count\":{},\"audio_plugin_count\":{},\"event_count\":{},\"guest_memory_reservation_bytes\":{},\"host_audio_channel_frames_estimate\":{host_audio_frames},\"target_channel_count\":{},\"graph_stereo_supported\":true,\"public_stereo_render_supported\":{},\"process_calls_estimate\":{calls},\"requested_plugin_block_frames\":{},\"effective_plugin_block_frames\":{},\"manifest_limited_plugin_block_frames\":{manifest_limited}}}",
+                "{{\"project_format_version\":2,\"status\":\"success\",\"guest_dsp_executed\":false,\"plugin_diagnostics_requested\":{},\"plugin_dsp_diagnostics_collected\":false,\"instrument_count\":{},\"audio_plugin_count\":{},\"event_count\":{},\"guest_memory_reservation_bytes\":{},\"host_audio_channel_frames_estimate\":{host_audio_frames},\"target_channel_count\":{},\"graph_stereo_supported\":true,\"public_stereo_render_supported\":{},\"process_calls_estimate\":{calls},\"requested_plugin_block_frames\":{},\"effective_plugin_block_frames\":{},\"manifest_limited_plugin_block_frames\":{manifest_limited},\"fuel_policy\":{{\"per_call\":{},\"per_instrument\":{},\"per_project\":{},\"mode\":{},\"explicit_per_call_override\":{},\"base_per_call\":{},\"process_fuel_per_frame\":{},\"effective_max_process_call\":{},\"hard_per_call_ceiling\":{}}}}}",
                 options.plugin_diagnostics,
                 project.instruments.len(),
                 project.audio_plugins.len(),
@@ -3143,7 +3164,18 @@ pub(crate) fn validate_command(rest: &[String]) -> Result<(), String> {
                 options
                     .plugin_block_frames
                     .map_or_else(|| "null".to_owned(), |value| value.to_string()),
-                minimum_block
+                minimum_block,
+                fuel.per_call,
+                fuel.per_instrument,
+                fuel.per_project,
+                q(fuel.policy_mode()),
+                fuel.process_fuel_per_frame.is_none(),
+                fuel.per_call,
+                fuel.process_fuel_per_frame
+                    .map_or_else(|| "null".to_owned(), |value| value.to_string()),
+                fuel.effective_process_call_ceiling(minimum_block)
+                    .unwrap_or(0),
+                functone_plugin_host::MAX_FUEL_PER_CALL
             );
         } else if target_layout == functone_plugin_host::AudioChannelLayoutV2::Stereo {
             println!(
@@ -3248,7 +3280,10 @@ fn render_stems_v2(args: &[String]) -> Result<(), String> {
                         return Err("invalid or duplicate --plugin-bundle".into());
                     }
                 }
-                "--plugin-fuel-per-call" => fuel.per_call = parse_fuel(value, arg)?,
+                "--plugin-fuel-per-call" => {
+                    fuel.per_call = parse_fuel(value, arg)?;
+                    fuel.process_fuel_per_frame = None;
+                }
                 "--plugin-fuel-per-note" => fuel.per_instrument = parse_fuel(value, arg)?,
                 "--plugin-fuel-total" => fuel.per_project = parse_fuel(value, arg)?,
                 "--plugin-block-frames" => {
@@ -3626,7 +3661,7 @@ fn render_stems_v2(args: &[String]) -> Result<(), String> {
             fs::rename(&stage, &output_dir)
                 .map_err(|error| format!("cannot publish Stem directory: {error}"))?;
             report = Some(format!(
-                "{{\"project_format_version\":2,\"status\":\"success\",\"plugin_diagnostics_enabled\":{},\"events_processed\":{total_events},\"process_calls\":{},\"instance_count\":{},\"guest_memory_reservation_bytes\":{memory_reservation},\"requested_plugin_block_frames\":{},\"effective_plugin_block_frames\":{},\"manifest_limited_plugin_block_frames\":{manifest_limited},\"fuel_policy\":{{\"per_call\":{},\"per_instrument\":{},\"per_project\":{}}},\"fuel_total_consumed\":{},\"fuel\":{},\"instrument_fuel\":[{}],\"module_cache_hits\":{},\"module_cache_misses\":{},\"render_frames_per_stem\":{},\"sample_rate\":{},\"elapsed_ms\":{:.3},\"stems\":[{}]}}",
+                "{{\"project_format_version\":2,\"status\":\"success\",\"plugin_diagnostics_enabled\":{},\"events_processed\":{total_events},\"process_calls\":{},\"instance_count\":{},\"guest_memory_reservation_bytes\":{memory_reservation},\"requested_plugin_block_frames\":{},\"effective_plugin_block_frames\":{},\"manifest_limited_plugin_block_frames\":{manifest_limited},\"fuel_policy\":{{\"per_call\":{},\"per_instrument\":{},\"per_project\":{},\"mode\":{},\"explicit_per_call_override\":{},\"base_per_call\":{},\"process_fuel_per_frame\":{},\"effective_max_process_call\":{},\"hard_per_call_ceiling\":{}}},\"fuel_total_consumed\":{},\"fuel\":{},\"instrument_fuel\":[{}],\"module_cache_hits\":{},\"module_cache_misses\":{},\"render_frames_per_stem\":{},\"sample_rate\":{},\"elapsed_ms\":{:.3},\"stems\":[{}]}}",
                 plugin_diagnostics,
                 fuel_usage.process_call_count,
                 total_instances,
@@ -3635,6 +3670,14 @@ fn render_stems_v2(args: &[String]) -> Result<(), String> {
                 fuel.per_call,
                 fuel.per_instrument,
                 fuel.per_project,
+                q(fuel.policy_mode()),
+                fuel.process_fuel_per_frame.is_none(),
+                fuel.per_call,
+                fuel.process_fuel_per_frame
+                    .map_or_else(|| "null".to_owned(), |value| value.to_string()),
+                fuel.effective_process_call_ceiling(minimum_block)
+                    .unwrap_or(0),
+                functone_plugin_host::MAX_FUEL_PER_CALL,
                 fuel_usage.total_consumed,
                 fuel_json(Some(&fuel_usage)),
                 instrument_fuel_records.join(","),
@@ -3948,6 +3991,22 @@ mod tests {
             .err()
             .unwrap()
             .contains("only be specified once")
+        );
+    }
+
+    #[test]
+    fn v2_default_uses_block_aware_fuel_and_explicit_per_call_is_fixed() {
+        let (_, _, _, default) = parse_options(&[]).unwrap();
+        assert_eq!(default.policy_mode(), "block_aware_default");
+        assert_eq!(default.process_fuel_per_frame, Some(2_500_000));
+        let (_, _, _, explicit) =
+            parse_options(&["--plugin-fuel-per-call".into(), "100000000".into()]).unwrap();
+        assert_eq!(explicit.per_call, 100_000_000);
+        assert_eq!(explicit.policy_mode(), "explicit_fixed");
+        assert_eq!(explicit.process_fuel_per_frame, None);
+        assert_eq!(
+            explicit.effective_process_call_ceiling(4096).unwrap(),
+            100_000_000
         );
     }
 

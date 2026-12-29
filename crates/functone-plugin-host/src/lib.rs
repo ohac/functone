@@ -21,6 +21,12 @@ pub const MAX_V2_PROJECT_EVENTS: u64 = 1_000_000;
 pub const MAX_V2_PROJECT_PROCESS_CALLS: u64 = 1_000_000;
 pub const MAX_V2_ASSET_COUNT: usize = 64;
 pub const DEFAULT_FUEL_PER_CALL: u64 = 10_000_000;
+/// Empirical ABI v2 default: the observed piano 256-frame Process maximum
+/// (569,940,711 Fuel) is 2,226,331 Fuel/frame. The policy uses a rounded-up
+/// 2,500,000 Fuel/frame allowance plus the existing 10M call base, then
+/// clamps to the unchanged 1B hard ceiling. This is not a universal cost
+/// guarantee; callers can choose an explicit fixed per-call budget.
+pub const DEFAULT_V2_PROCESS_FUEL_PER_FRAME: u64 = 2_500_000;
 /// Hard safety ceiling for one Guest export call. Projects can opt into this
 /// range explicitly; a Plugin cannot raise its own policy.
 pub const MAX_FUEL_PER_CALL: u64 = 1_000_000_000;
@@ -283,6 +289,11 @@ pub struct InstrumentFuelPolicyV2 {
     pub per_call: u64,
     pub per_instrument: u64,
     pub per_project: u64,
+    /// `Some` enables the bounded default Process budget `per_call + frames *
+    /// coefficient`; lifecycle calls retain `per_call`. `None` makes every
+    /// Guest call use the fixed `per_call` budget (used by explicit CLI
+    /// overrides to preserve their absolute meaning).
+    pub process_fuel_per_frame: Option<u64>,
 }
 
 impl Default for InstrumentFuelPolicyV2 {
@@ -291,6 +302,7 @@ impl Default for InstrumentFuelPolicyV2 {
             per_call: DEFAULT_FUEL_PER_CALL,
             per_instrument: DEFAULT_FUEL_PER_NOTE,
             per_project: DEFAULT_FUEL_PER_PROJECT,
+            process_fuel_per_frame: Some(DEFAULT_V2_PROCESS_FUEL_PER_FRAME),
         }
     }
 }
@@ -303,7 +315,38 @@ impl InstrumentFuelPolicyV2 {
             per_project: self.per_project,
         }
         .validate()?;
+        if self.process_fuel_per_frame == Some(0)
+            || self
+                .process_fuel_per_frame
+                .is_some_and(|coefficient| coefficient > MAX_FUEL_PER_CALL)
+        {
+            return Err(PluginError::Resource(format!(
+                "ABI v2 Process Fuel-per-frame coefficient must be in 1..={MAX_FUEL_PER_CALL}"
+            )));
+        }
         Ok(self)
+    }
+
+    pub fn policy_mode(self) -> &'static str {
+        if self.process_fuel_per_frame.is_some() {
+            "block_aware_default"
+        } else {
+            "explicit_fixed"
+        }
+    }
+
+    pub fn effective_process_call_ceiling(self, frames: u32) -> Result<u64, PluginError> {
+        let Some(coefficient) = self.process_fuel_per_frame else {
+            return Ok(self.per_call);
+        };
+        let frame_allowance = u64::from(frames)
+            .checked_mul(coefficient)
+            .ok_or_else(|| PluginError::Resource("Process Fuel budget overflow".into()))?;
+        let budget = self
+            .per_call
+            .checked_add(frame_allowance)
+            .ok_or_else(|| PluginError::Resource("Process Fuel budget overflow".into()))?;
+        Ok(budget.min(MAX_FUEL_PER_CALL))
     }
 }
 
@@ -700,6 +743,15 @@ pub struct PluginFuelDiagnostic {
     pub voice_start_frame: u64,
     pub frequency_hz: f64,
     pub remediation: String,
+    /// ABI v2 policy details; omitted from ABI v1 diagnostics.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effective_fuel_per_call: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub policy_mode: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub explicit_per_call_override: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub process_fuel_per_frame: Option<u64>,
     /// ABI v2 additions. Omitted from ABI v1 diagnostics to retain their shape.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub budget_kind: Option<String>,
@@ -1972,6 +2024,7 @@ mod runtime {
 
     struct FuelState {
         policy: PluginFuelPolicy,
+        v2_process_fuel_per_frame: Option<u64>,
         ledger: PluginFuelLedger,
         note_consumed: u64,
         local_usage: PluginFuelUsage,
@@ -1988,12 +2041,37 @@ mod runtime {
     }
 
     impl FuelState {
-        fn available(&self) -> u64 {
+        fn effective_call_ceiling(
+            &self,
+            stage: &str,
+            frames: Option<u32>,
+        ) -> Result<u64, PluginError> {
+            if stage == "process" {
+                if let (Some(coefficient), Some(frames)) = (self.v2_process_fuel_per_frame, frames)
+                {
+                    let frame_allowance =
+                        u64::from(frames).checked_mul(coefficient).ok_or_else(|| {
+                            PluginError::Resource("Process Fuel budget overflow".into())
+                        })?;
+                    return self
+                        .policy
+                        .per_call
+                        .checked_add(frame_allowance)
+                        .map(|budget| budget.min(MAX_FUEL_PER_CALL))
+                        .ok_or_else(|| {
+                            PluginError::Resource("Process Fuel budget overflow".into())
+                        });
+                }
+            }
+            Ok(self.policy.per_call)
+        }
+
+        fn available(&self, stage: &str, frames: Option<u32>) -> Result<u64, PluginError> {
             let project = self.ledger.snapshot().total_consumed;
-            self.policy
-                .per_call
+            Ok(self
+                .effective_call_ceiling(stage, frames)?
                 .min(self.policy.per_note.saturating_sub(self.note_consumed))
-                .min(self.policy.per_project.saturating_sub(project))
+                .min(self.policy.per_project.saturating_sub(project)))
         }
 
         fn record(
@@ -2037,6 +2115,7 @@ mod runtime {
             consumed_fuel: u64,
             frame_count: Option<u32>,
             budget_kind: &str,
+            effective_fuel_per_call: u64,
         ) -> PluginFuelDiagnostic {
             PluginFuelDiagnostic {
                 code: "plugin_fuel_exhausted",
@@ -2053,37 +2132,70 @@ mod runtime {
                 frame_count: frame_count.or(self.process_block_frame_count),
                 voice_start_frame: self.voice_start_frame,
                 frequency_hz: self.frequency_hz,
-                remediation: "raise --plugin-fuel-per-call and, if needed, --plugin-fuel-per-note or --plugin-fuel-total within their documented safety ceilings".into(),
+                remediation: if budget_kind == "per_call"
+                    && effective_fuel_per_call == MAX_FUEL_PER_CALL
+                {
+                    "the per-call hard ceiling was reached; a smaller --plugin-block-frames value may reduce per-call work (and lowers the effective budget under the block-aware default), but success is not guaranteed. A larger per-call value is not accepted".into()
+                } else if self.v2_instrument_key.is_some()
+                    && self.v2_process_fuel_per_frame.is_some()
+                    && stage == "process"
+                {
+                    "the block-aware Process budget is finite; a smaller --plugin-block-frames value may reduce the call budget and per-call work, but success is not guaranteed. An explicit --plugin-fuel-per-call uses a fixed budget".into()
+                } else {
+                    "raise the explicit --plugin-fuel-per-call and, if needed, --plugin-fuel-per-note or --plugin-fuel-total only within documented safety ceilings".into()
+                },
+                effective_fuel_per_call: self
+                    .v2_instrument_key
+                    .as_ref()
+                    .map(|_| effective_fuel_per_call),
+                policy_mode: self.v2_instrument_key.as_ref().map(|_| {
+                    if self.v2_process_fuel_per_frame.is_some() {
+                        "block_aware_default".to_owned()
+                    } else {
+                        "explicit_fixed".to_owned()
+                    }
+                }),
+                explicit_per_call_override: self
+                    .v2_instrument_key
+                    .as_ref()
+                    .map(|_| self.v2_process_fuel_per_frame.is_none()),
+                process_fuel_per_frame: self
+                    .v2_instrument_key
+                    .as_ref()
+                    .and(self.v2_process_fuel_per_frame),
                 budget_kind: self
                     .v2_instrument_key
                     .as_ref()
                     .map(|_| budget_kind.to_owned()),
                 instance_fuel_consumed: self.v2_instrument_key.as_ref().map(|_| self.note_consumed),
-                instance_fuel_limit: self.v2_instrument_key.as_ref().map(|_| self.policy.per_note),
-                node_id: None,
-                process_block_start_frame: self.process_block_start_frame,
-                guest_call_location: self
+                instance_fuel_limit: self
                     .v2_instrument_key
                     .as_ref()
-                    .map(|_| stage.to_owned()),
+                    .map(|_| self.policy.per_note),
+                node_id: None,
+                process_block_start_frame: self.process_block_start_frame,
+                guest_call_location: self.v2_instrument_key.as_ref().map(|_| stage.to_owned()),
             }
         }
 
-        fn limiting_budget_kind(&self) -> &'static str {
+        fn limiting_budget_kind(
+            &self,
+            stage: &str,
+            frames: Option<u32>,
+        ) -> Result<&'static str, PluginError> {
+            let call_limit = self.effective_call_ceiling(stage, frames)?;
             let project_remaining = self
                 .policy
                 .per_project
                 .saturating_sub(self.ledger.snapshot().total_consumed);
             let instance_remaining = self.policy.per_note.saturating_sub(self.note_consumed);
             // Stable tie order: per-call, then per-Instrument, then Project.
-            if self.policy.per_call <= instance_remaining
-                && self.policy.per_call <= project_remaining
-            {
-                "per_call"
+            if call_limit <= instance_remaining && call_limit <= project_remaining {
+                Ok("per_call")
             } else if instance_remaining <= project_remaining {
-                "per_instrument"
+                Ok("per_instrument")
             } else {
-                "per_project"
+                Ok("per_project")
             }
         }
     }
@@ -2456,16 +2568,18 @@ mod runtime {
         frames: Option<u32>,
         call: impl FnOnce(&mut Store<State>) -> wasmtime::Result<T>,
     ) -> Result<T, PluginError> {
-        let available = store.data().fuel.available();
+        let effective_call_ceiling = store.data().fuel.effective_call_ceiling(stage, frames)?;
+        let available = store.data().fuel.available(stage, frames)?;
         if available == 0 {
             let fuel = &store.data().fuel;
-            let budget_kind = fuel.limiting_budget_kind();
-            let diagnostic = fuel.diagnostic(stage, 0, 0, frames, budget_kind);
+            let budget_kind = fuel.limiting_budget_kind(stage, frames)?;
+            let diagnostic =
+                fuel.diagnostic(stage, 0, 0, frames, budget_kind, effective_call_ceiling);
             return Err(PluginError::FuelExhausted(Box::new(diagnostic)));
         }
         let budget_kind = {
             let fuel = &store.data().fuel;
-            fuel.limiting_budget_kind()
+            fuel.limiting_budget_kind(stage, frames)?
         };
         store
             .set_fuel(available)
@@ -2496,11 +2610,14 @@ mod runtime {
                 if error.downcast_ref::<wasmtime::Trap>() == Some(&wasmtime::Trap::OutOfFuel)
                     || error.to_string().to_ascii_lowercase().contains("fuel") =>
             {
-                let diagnostic =
-                    store
-                        .data()
-                        .fuel
-                        .diagnostic(stage, available, consumed, frames, budget_kind);
+                let diagnostic = store.data().fuel.diagnostic(
+                    stage,
+                    available,
+                    consumed,
+                    frames,
+                    budget_kind,
+                    effective_call_ceiling,
+                );
                 Err(PluginError::FuelExhausted(Box::new(diagnostic)))
             }
             Err(error) => Err(PluginError::Runtime(error.to_string())),
@@ -2668,6 +2785,7 @@ mod runtime {
                         .build(),
                     fuel: FuelState {
                         policy,
+                        v2_process_fuel_per_frame: None,
                         ledger: runtime.inner.ledger.clone(),
                         note_consumed: 0,
                         local_usage: PluginFuelUsage::default(),
@@ -3200,6 +3318,7 @@ mod runtime {
                         .build(),
                     fuel: FuelState {
                         policy: plugin_policy,
+                        v2_process_fuel_per_frame: policy.process_fuel_per_frame,
                         ledger: runtime.inner.ledger.clone(),
                         note_consumed: previous_instrument_fuel,
                         local_usage: if runtime.inner.ledger.diagnostics_enabled() {
@@ -4931,7 +5050,10 @@ mod tests {
             .instantiate_instrument_v2(
                 &bundle,
                 v2_create_config(),
-                InstrumentFuelPolicyV2::default(),
+                InstrumentFuelPolicyV2 {
+                    process_fuel_per_frame: None,
+                    ..InstrumentFuelPolicyV2::default()
+                },
             )
             .unwrap();
         assert!(instance.process(&[], 64).is_err());
@@ -5822,6 +5944,94 @@ mod tests {
     }
 
     #[test]
+    fn v2_block_aware_default_scales_by_actual_frames_and_explicit_limit_is_fixed() {
+        let _guard = TEST_INSTANCE_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let default = InstrumentFuelPolicyV2::default();
+        assert_eq!(default.per_call, DEFAULT_FUEL_PER_CALL);
+        assert_eq!(default.process_fuel_per_frame, Some(2_500_000));
+        assert_eq!(
+            default.effective_process_call_ceiling(0).unwrap(),
+            10_000_000
+        );
+        assert_eq!(
+            default.effective_process_call_ceiling(1).unwrap(),
+            12_500_000
+        );
+        assert_eq!(
+            default.effective_process_call_ceiling(256).unwrap(),
+            650_000_000
+        );
+        assert_eq!(
+            default.effective_process_call_ceiling(4096).unwrap(),
+            MAX_FUEL_PER_CALL
+        );
+        assert_eq!(
+            default.effective_process_call_ceiling(u32::MAX).unwrap(),
+            MAX_FUEL_PER_CALL
+        );
+        assert!(
+            InstrumentFuelPolicyV2 {
+                process_fuel_per_frame: Some(0),
+                ..default
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            InstrumentFuelPolicyV2 {
+                process_fuel_per_frame: Some(MAX_FUEL_PER_CALL + 1),
+                ..default
+            }
+            .validate()
+            .is_err()
+        );
+
+        let wasm = v2_test_guest(
+            "(local $remaining i32) i32.const 4000000 local.set $remaining (loop $burn local.get $remaining i32.const 1 i32.sub local.tee $remaining br_if $burn) i32.const 0",
+            1,
+        );
+        let root = temporary_v2_bundle(&wasm, "frame-fuel", 4 * 1024 * 1024);
+        let bundle = validate_bundle_v2(&root).unwrap();
+
+        let default_ledger = PluginFuelLedger::default();
+        let runtime = PluginRuntime::new(default_ledger.clone()).unwrap();
+        let mut automatic = runtime
+            .instantiate_instrument_v2(&bundle, v2_create_config(), default)
+            .unwrap();
+        automatic.process(&[], 8).unwrap();
+        automatic.destroy().unwrap();
+        let default_usage = default_ledger.snapshot();
+        assert_eq!(default_usage.process_call_count, 1);
+        assert!(default_usage.process_fuel > 10_000_000);
+        assert!(default_usage.process_fuel <= default.effective_process_call_ceiling(8).unwrap());
+
+        let fixed_ledger = PluginFuelLedger::default();
+        let fixed_runtime = PluginRuntime::new(fixed_ledger.clone()).unwrap();
+        let fixed = InstrumentFuelPolicyV2 {
+            process_fuel_per_frame: None,
+            ..default
+        };
+        let mut explicit = fixed_runtime
+            .instantiate_instrument_v2(&bundle, v2_create_config(), fixed)
+            .unwrap();
+        let error = explicit.process(&[], 8).unwrap_err();
+        let diagnostic = error.fuel_diagnostic().expect("Fuel diagnostic");
+        assert_eq!(diagnostic.budget_kind.as_deref(), Some("per_call"));
+        assert_eq!(
+            diagnostic.effective_fuel_per_call,
+            Some(DEFAULT_FUEL_PER_CALL)
+        );
+        assert_eq!(diagnostic.policy_mode.as_deref(), Some("explicit_fixed"));
+        assert_eq!(diagnostic.explicit_per_call_override, Some(true));
+        assert!(diagnostic.process_fuel_per_frame.is_none());
+        assert_eq!(fixed_ledger.snapshot().process_call_count, 1);
+        drop(explicit);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
     fn v2_host_rejects_memory_overcommit_and_poisoned_guest_does_not_block_other_instances() {
         let too_large_memory = v2_test_guest("i32.const 0", 2);
         let root = temporary_v2_bundle(&too_large_memory, "memory", 64 * 1024);
@@ -5899,6 +6109,7 @@ mod tests {
             per_call: 50_000,
             per_instrument: 10_000_000,
             per_project: 20_000_000,
+            process_fuel_per_frame: None,
         };
         let mut burning = runtime
             .instantiate_instrument_v2(&burn_bundle, v2_create_config(), policy)
@@ -5989,6 +6200,7 @@ mod tests {
             per_call: 20_000,
             per_instrument: 1_000_000,
             per_project: 2_000_000,
+            process_fuel_per_frame: None,
         };
 
         let create_wasm = v2_test_guest_with_lifecycle(
@@ -6095,6 +6307,7 @@ mod tests {
             per_call: 1_000_000,
             per_instrument: instrument_limit,
             per_project: 10_000_000,
+            process_fuel_per_frame: None,
         };
         let recreated = match instrument_runtime.instantiate_instrument_v2_with_budget_key(
             &bundle,
@@ -6126,6 +6339,7 @@ mod tests {
             per_call: 1_000_000,
             per_instrument: 10_000_000,
             per_project: project_limit,
+            process_fuel_per_frame: None,
         };
         let recreated = match project_runtime.instantiate_instrument_v2_with_budget_key(
             &bundle,
