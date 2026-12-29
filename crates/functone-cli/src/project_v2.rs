@@ -199,6 +199,7 @@ struct OptionsV2 {
     node: Option<String>,
     port: Option<String>,
     plugin_block_frames: Option<u32>,
+    plugin_diagnostics: bool,
 }
 
 #[derive(Default)]
@@ -815,6 +816,7 @@ fn parse_options(
     let mut json = false;
     let mut stats = false;
     let mut plugin_block_frames = None;
+    let mut plugin_diagnostics = false;
     let mut bundles: BTreeMap<String, PathBuf> = BTreeMap::new();
     let mut fuel = functone_plugin_host::InstrumentFuelPolicyV2::default();
     let mut i = 0;
@@ -899,6 +901,12 @@ fn parse_options(
         } else if arg == "--stats" {
             stats = true;
             i += 1;
+        } else if arg == "--plugin-diagnostics" {
+            if plugin_diagnostics {
+                return Err("--plugin-diagnostics may only be specified once".into());
+            }
+            plugin_diagnostics = true;
+            i += 1;
         } else if arg == "--preview" {
             return Err("Project v2 does not support Preview Range; use Exact Range".into());
         } else if arg.starts_with('-') {
@@ -929,6 +937,7 @@ fn parse_options(
             node,
             port,
             plugin_block_frames,
+            plugin_diagnostics,
         },
         bundles,
         fuel,
@@ -962,7 +971,11 @@ pub(crate) fn render_if_v2(rest: &[String]) -> Result<Option<()>, String> {
     }
     match render_command(rest) {
         Ok(()) => Ok(Some(())),
-        Err(error) if rest.iter().any(|arg| arg == "--json") => {
+        Err(error)
+            if rest
+                .iter()
+                .any(|arg| arg == "--json" || arg == "--plugin-diagnostics") =>
+        {
             println!("{}", failure_report(&error));
             Err("Project v2 render failed; see JSON report".into())
         }
@@ -977,7 +990,11 @@ pub(crate) fn validate_if_v2(rest: &[String]) -> Result<Option<()>, String> {
     }
     match validate_command(rest) {
         Ok(()) => Ok(Some(())),
-        Err(error) if rest.iter().any(|arg| arg == "--json") => {
+        Err(error)
+            if rest
+                .iter()
+                .any(|arg| arg == "--json" || arg == "--plugin-diagnostics") =>
+        {
             println!("{}", failure_report(&error));
             Err("Project v2 validation failed; see JSON report".into())
         }
@@ -986,9 +1003,14 @@ pub(crate) fn validate_if_v2(rest: &[String]) -> Result<Option<()>, String> {
 }
 
 fn failure_report(message: &str) -> String {
-    let (plain_message, fuel_diagnostic) = message
-        .split_once(";PLUGIN_FUEL_DIAGNOSTIC=")
+    let (message_without_execution, execution_diagnostics) = message
+        .split_once(";PLUGIN_EXECUTION_DIAGNOSTICS=")
         .map_or((message, None), |(plain, json)| (plain, Some(json)));
+    let (plain_message, fuel_diagnostic) = message_without_execution
+        .split_once(";PLUGIN_FUEL_DIAGNOSTIC=")
+        .map_or((message_without_execution, None), |(plain, json)| {
+            (plain, Some(json))
+        });
     let lower = plain_message.to_ascii_lowercase();
     let code = if fuel_diagnostic.is_some() {
         "plugin_fuel_exhausted"
@@ -1013,11 +1035,17 @@ fn failure_report(message: &str) -> String {
     let diagnostic = fuel_diagnostic
         .filter(|json| serde_json::from_str::<serde_json::Value>(json).is_ok())
         .map_or_else(String::new, |json| format!(",\"fuel_diagnostic\":{json}"));
+    let execution = execution_diagnostics
+        .filter(|json| serde_json::from_str::<serde_json::Value>(json).is_ok())
+        .map_or_else(String::new, |json| {
+            format!(",\"plugin_execution_diagnostics\":{json}")
+        });
     format!(
-        "{{\"project_format_version\":2,\"status\":\"error\",\"code\":{},\"message\":{}{}}}",
+        "{{\"project_format_version\":2,\"status\":\"error\",\"code\":{},\"message\":{}{}{}}}",
         q(code),
         q(plain_message),
-        diagnostic
+        diagnostic,
+        execution
     )
 }
 
@@ -1142,6 +1170,7 @@ fn render_command(rest: &[String]) -> Result<(), String> {
                 fuel,
                 intermediate_channel_frame_limit: options.limits.intermediate_channel_frames,
                 requested_block_frames: options.plugin_block_frames,
+                plugin_diagnostics: options.plugin_diagnostics,
             },
         )?;
         let wav = encode_wav(&rendered.audio, rate, options.format)
@@ -1161,7 +1190,7 @@ fn render_command(rest: &[String]) -> Result<(), String> {
         };
         crate::output::write_atomic(&output_path, &wav)?;
         let wav_hash = hex_sha256(&wav);
-        if options.json {
+        if options.json || options.plugin_diagnostics {
             println!(
                 "{}",
                 success_report(
@@ -1258,6 +1287,7 @@ struct RenderTargetConfigV2<'a> {
     fuel: functone_plugin_host::InstrumentFuelPolicyV2,
     intermediate_channel_frame_limit: u64,
     requested_block_frames: Option<u32>,
+    plugin_diagnostics: bool,
 }
 
 #[cfg(feature = "plugin-wasmtime")]
@@ -1274,8 +1304,9 @@ fn render_target(
         fuel,
         intermediate_channel_frame_limit,
         requested_block_frames,
+        plugin_diagnostics,
     } = config;
-    let ledger = functone_plugin_host::PluginFuelLedger::default();
+    let ledger = functone_plugin_host::PluginFuelLedger::with_diagnostics(plugin_diagnostics);
     let runtime = functone_plugin_host::PluginRuntime::new(ledger.clone())
         .map_err(|e| format!("Wasmtime Engine setup failed: {e}"))?;
     render_graph_target(
@@ -1293,6 +1324,17 @@ fn render_target(
             ledger: &ledger,
         },
     )
+    .map_err(|error| {
+        if plugin_diagnostics {
+            let usage = ledger.snapshot();
+            format!(
+                "{error};PLUGIN_EXECUTION_DIAGNOSTICS={}",
+                execution_diagnostics_json(usage.diagnostics.as_ref(), usage.total_consumed)
+            )
+        } else {
+            error
+        }
+    })
 }
 
 #[cfg(feature = "plugin-wasmtime")]
@@ -1615,6 +1657,9 @@ fn render_graph_target(
             &fuel_before,
             &fuel_after,
         );
+        stats
+            .instrument_fuel
+            .insert(node.id.clone(), node.instance.fuel_usage());
     }
     stats.fuel = Some(fuel_usage_delta(&render_start_fuel, &ledger.snapshot()));
     stats.module_cache_hit = stats
@@ -1833,9 +1878,23 @@ fn success_report(
         .instrument_fuel
         .iter()
         .map(|(node_id, usage)| {
+            let (plugin_id, plugin_version) = project
+                .instruments
+                .get(node_id)
+                .map(|node| (node.plugin_id.as_str(), node.plugin_version.as_str()))
+                .or_else(|| {
+                    project
+                        .audio_plugins
+                        .get(node_id)
+                        .map(|node| (node.plugin_id.as_str(), node.plugin_version.as_str()))
+                })
+                .unwrap_or(("", ""));
             format!(
-                "{{\"node_id\":{},\"total_consumed\":{},\"create_fuel\":{},\"process_fuel\":{},\"reset_fuel\":{},\"destroy_fuel\":{},\"allocation_fuel\":{},\"other_fuel\":{},\"guest_call_count\":{},\"process_call_count\":{}}}",
+                "{{\"node_id\":{},\"plugin_id\":{},\"plugin_version\":{},\"instance_count\":{},\"total_consumed\":{},\"create_fuel\":{},\"process_fuel\":{},\"reset_fuel\":{},\"destroy_fuel\":{},\"allocation_fuel\":{},\"other_fuel\":{},\"guest_call_count\":{},\"process_call_count\":{},\"diagnostics\":{}}}",
                 q(node_id),
+                q(plugin_id),
+                q(plugin_version),
+                usage.instance_count,
                 usage.total_consumed,
                 usage.create_fuel,
                 usage.process_fuel,
@@ -1844,7 +1903,8 @@ fn success_report(
                 usage.allocation_fuel,
                 usage.other_fuel,
                 usage.guest_call_count,
-                usage.process_call_count
+                usage.process_call_count,
+                execution_diagnostics_json(usage.diagnostics.as_ref(), usage.total_consumed)
             )
         })
         .collect::<Vec<_>>()
@@ -1871,7 +1931,7 @@ fn success_report(
 fn fuel_json(fuel: Option<&functone_plugin_host::PluginFuelUsage>) -> String {
     match fuel {
         Some(f) => format!(
-            "{{\"total_consumed\":{},\"create_fuel\":{},\"process_fuel\":{},\"reset_fuel\":{},\"destroy_fuel\":{},\"allocation_fuel\":{},\"other_fuel\":{},\"guest_call_count\":{},\"process_call_count\":{}}}",
+            "{{\"total_consumed\":{},\"create_fuel\":{},\"process_fuel\":{},\"reset_fuel\":{},\"destroy_fuel\":{},\"allocation_fuel\":{},\"other_fuel\":{},\"guest_call_count\":{},\"process_call_count\":{},\"engine_creation_nanoseconds\":{},\"module_compile_nanoseconds\":{},\"instance_initialization_nanoseconds\":{},\"engine_creation_count\":{},\"module_compile_count\":{},\"module_cache_hits\":{},\"module_cache_misses\":{},\"diagnostics\":{}}}",
             f.total_consumed,
             f.create_fuel,
             f.process_fuel,
@@ -1880,10 +1940,87 @@ fn fuel_json(fuel: Option<&functone_plugin_host::PluginFuelUsage>) -> String {
             f.allocation_fuel,
             f.other_fuel,
             f.guest_call_count,
-            f.process_call_count
+            f.process_call_count,
+            f.engine_creation_nanoseconds,
+            f.module_compile_nanoseconds,
+            f.instance_initialization_nanoseconds,
+            f.engine_creation_count,
+            f.module_compile_count,
+            f.module_cache_hits,
+            f.module_cache_misses,
+            execution_diagnostics_json(f.diagnostics.as_ref(), f.total_consumed)
         ),
         None => "null".into(),
     }
+}
+
+fn execution_diagnostics_json(
+    diagnostics: Option<&functone_plugin_host::PluginExecutionDiagnostics>,
+    total_guest_fuel: u64,
+) -> String {
+    let Some(value) = diagnostics else {
+        return "null".into();
+    };
+    let mean = (value.successful_process_calls > 0)
+        .then(|| value.process_fuel_total as f64 / value.successful_process_calls as f64);
+    let process_fuel_per_frame = (value.processed_frames > 0)
+        .then(|| value.process_fuel_total as f64 / value.processed_frames as f64);
+    let total_fuel_per_frame = (value.processed_frames > 0)
+        .then(|| total_guest_fuel as f64 / value.processed_frames as f64);
+    let percentile = |basis_points| {
+        value
+            .percentile_estimate(basis_points)
+            .map(|estimate| {
+                format!(
+                    "{{\"nearest_rank\":{},\"lower_bound\":{},\"upper_bound\":{},\"estimate\":{}}}",
+                    estimate.nearest_rank,
+                    estimate.lower_bound,
+                    estimate.upper_bound,
+                    estimate.estimate
+                )
+            })
+            .unwrap_or_else(|| "null".into())
+    };
+    let histogram = value
+        .process_fuel_histogram
+        .iter()
+        .map(u64::to_string)
+        .collect::<Vec<_>>()
+        .join(",");
+    format!(
+        "{{\"process_attempts\":{},\"failed_process_calls\":{},\"successful_process_calls\":{},\"processed_frames\":{},\"process_fuel_min\":{},\"process_fuel_max\":{},\"process_fuel_total\":{},\"process_fuel_mean\":{},\"process_fuel_per_processed_frame\":{},\"total_guest_fuel_per_processed_frame\":{},\"process_fuel_median\":{},\"process_fuel_p95\":{},\"process_fuel_p99\":{},\"process_fuel_histogram\":[{}],\"percentile_method\":\"nearest_rank_log2_bucket_upper_bound\",\"process_guest_elapsed_nanoseconds\":{},\"manifest_reserved_guest_memory_bytes\":{},\"initial_committed_linear_memory_bytes\":{},\"maximum_observed_linear_memory_bytes\":{},\"final_linear_memory_bytes\":{},\"project_peak_aggregate_linear_memory_bytes\":{},\"histogram_storage_bytes\":{}}}",
+        value.process_attempts,
+        value.failed_process_calls,
+        value.successful_process_calls,
+        value.processed_frames,
+        value
+            .process_fuel_min
+            .map_or_else(|| "null".into(), |v| v.to_string()),
+        value
+            .process_fuel_max
+            .map_or_else(|| "null".into(), |v| v.to_string()),
+        value.process_fuel_total,
+        mean.map_or_else(|| "null".into(), |v| format!("{v:.3}")),
+        process_fuel_per_frame.map_or_else(|| "null".into(), |v| format!("{v:.3}")),
+        total_fuel_per_frame.map_or_else(|| "null".into(), |v| format!("{v:.3}")),
+        percentile(5_000),
+        percentile(9_500),
+        percentile(9_900),
+        histogram,
+        value.process_guest_elapsed_nanoseconds,
+        value.manifest_reserved_guest_memory_bytes,
+        value
+            .initial_committed_linear_memory_bytes
+            .map_or_else(|| "null".into(), |v| v.to_string()),
+        value
+            .maximum_observed_linear_memory_bytes
+            .map_or_else(|| "null".into(), |v| v.to_string()),
+        value
+            .final_linear_memory_bytes
+            .map_or_else(|| "null".into(), |v| v.to_string()),
+        value.project_peak_aggregate_linear_memory_bytes,
+        value.histogram_storage_bytes
+    )
 }
 
 #[cfg(feature = "plugin-wasmtime")]
@@ -1955,7 +2092,60 @@ fn fuel_usage_delta(
 ) -> functone_plugin_host::PluginFuelUsage {
     let mut delta = functone_plugin_host::PluginFuelUsage::default();
     accumulate_fuel_usage(&mut delta, before, after);
+    if let (Some(before_diagnostics), Some(after_diagnostics)) =
+        (before.diagnostics.as_ref(), after.diagnostics.as_ref())
+    {
+        let mut diagnostics = after_diagnostics.clone();
+        diagnostics.process_attempts = after_diagnostics
+            .process_attempts
+            .saturating_sub(before_diagnostics.process_attempts);
+        diagnostics.failed_process_calls = after_diagnostics
+            .failed_process_calls
+            .saturating_sub(before_diagnostics.failed_process_calls);
+        diagnostics.successful_process_calls = after_diagnostics
+            .successful_process_calls
+            .saturating_sub(before_diagnostics.successful_process_calls);
+        diagnostics.processed_frames = after_diagnostics
+            .processed_frames
+            .saturating_sub(before_diagnostics.processed_frames);
+        diagnostics.process_fuel_total = after_diagnostics
+            .process_fuel_total
+            .saturating_sub(before_diagnostics.process_fuel_total);
+        diagnostics.process_guest_elapsed_nanoseconds = after_diagnostics
+            .process_guest_elapsed_nanoseconds
+            .saturating_sub(before_diagnostics.process_guest_elapsed_nanoseconds);
+        for (bucket, before_count) in diagnostics
+            .process_fuel_histogram
+            .iter_mut()
+            .zip(&before_diagnostics.process_fuel_histogram)
+        {
+            *bucket = bucket.saturating_sub(*before_count);
+        }
+        diagnostics.process_fuel_min = diagnostics
+            .process_fuel_histogram
+            .iter()
+            .position(|count| *count > 0)
+            .map(|bucket| fuel_histogram_bounds_cli(bucket).0);
+        diagnostics.process_fuel_max = diagnostics
+            .process_fuel_histogram
+            .iter()
+            .rposition(|count| *count > 0)
+            .map(|bucket| fuel_histogram_bounds_cli(bucket).1);
+        delta.diagnostics = Some(diagnostics);
+    }
     delta
+}
+
+fn fuel_histogram_bounds_cli(bucket: usize) -> (u64, u64) {
+    match bucket {
+        0 => (0, 0),
+        1..=63 => {
+            let lower = 1_u64 << (bucket - 1);
+            (lower, lower.saturating_mul(2).saturating_sub(1))
+        }
+        64 => (1_u64 << 63, u64::MAX),
+        _ => (u64::MAX, u64::MAX),
+    }
 }
 fn q(value: &str) -> String {
     serde_json::to_string(value).unwrap_or_else(|_| "\"\"".into())
@@ -2149,9 +2339,10 @@ pub(crate) fn validate_command(rest: &[String]) -> Result<(), String> {
             );
         }
         let _ = fuel;
-        if options.json {
+        if options.json || options.plugin_diagnostics {
             println!(
-                "{{\"project_format_version\":2,\"status\":\"success\",\"guest_dsp_executed\":false,\"instrument_count\":{},\"audio_plugin_count\":{},\"event_count\":{},\"guest_memory_reservation_bytes\":{},\"process_calls_estimate\":{calls},\"requested_plugin_block_frames\":{},\"effective_plugin_block_frames\":{},\"manifest_limited_plugin_block_frames\":{manifest_limited}}}",
+                "{{\"project_format_version\":2,\"status\":\"success\",\"guest_dsp_executed\":false,\"plugin_diagnostics_requested\":{},\"plugin_dsp_diagnostics_collected\":false,\"instrument_count\":{},\"audio_plugin_count\":{},\"event_count\":{},\"guest_memory_reservation_bytes\":{},\"process_calls_estimate\":{calls},\"requested_plugin_block_frames\":{},\"effective_plugin_block_frames\":{},\"manifest_limited_plugin_block_frames\":{manifest_limited}}}",
+                options.plugin_diagnostics,
                 project.instruments.len(),
                 project.audio_plugins.len(),
                 project
@@ -2269,7 +2460,11 @@ pub(crate) fn render_stems_if_v2(args: &[String]) -> Result<Option<()>, String> 
     }
     match render_stems_v2(args) {
         Ok(()) => Ok(Some(())),
-        Err(error) if args.iter().any(|arg| arg == "--json") => {
+        Err(error)
+            if args
+                .iter()
+                .any(|arg| arg == "--json" || arg == "--plugin-diagnostics") =>
+        {
             println!("{}", failure_report(&error));
             Err("Project v2 Stem render failed; see JSON report".into())
         }
@@ -2293,6 +2488,7 @@ fn render_stems_v2(args: &[String]) -> Result<(), String> {
     let mut limits = crate::limits_for_profile(crate::resource_limits::ResourceProfile::Standard);
     let mut json = false;
     let mut plugin_block_frames = None;
+    let mut plugin_diagnostics = false;
     let mut i = 2;
     while i < args.len() {
         let arg = args[i].as_str();
@@ -2362,6 +2558,12 @@ fn render_stems_v2(args: &[String]) -> Result<(), String> {
             json = true;
             i += 1;
         } else if arg == "--stats" {
+            i += 1;
+        } else if arg == "--plugin-diagnostics" {
+            if plugin_diagnostics {
+                return Err("--plugin-diagnostics may only be specified once".into());
+            }
+            plugin_diagnostics = true;
             i += 1;
         } else if arg.starts_with('-') {
             return Err(format!("unsupported Project v2 Stem option `{arg}`"));
@@ -2439,7 +2641,8 @@ fn render_stems_v2(args: &[String]) -> Result<(), String> {
             .map_err(|error| format!("cannot create Stem staging directory: {error}"))?;
         let mut report = None;
         let result: Result<(), String> = (|| {
-            let ledger = functone_plugin_host::PluginFuelLedger::default();
+            let ledger =
+                functone_plugin_host::PluginFuelLedger::with_diagnostics(plugin_diagnostics);
             let runtime = functone_plugin_host::PluginRuntime::new(ledger.clone())
                 .map_err(|error| error.to_string())?;
             let mut minimum_block = MAX_BLOCK as u32;
@@ -2531,7 +2734,21 @@ fn render_stems_v2(args: &[String]) -> Result<(), String> {
                         runtime: &runtime,
                         ledger: &ledger,
                     },
-                )?;
+                )
+                .map_err(|error| {
+                    if plugin_diagnostics {
+                        let usage = ledger.snapshot();
+                        format!(
+                            "{error};PLUGIN_EXECUTION_DIAGNOSTICS={}",
+                            execution_diagnostics_json(
+                                usage.diagnostics.as_ref(),
+                                usage.total_consumed
+                            )
+                        )
+                    } else {
+                        error
+                    }
+                })?;
                 let wav = encode_wav(&rendered.audio, rate, format)
                     .map_err(|error| format!("WAV encode: {error:?}"))?;
                 let file = format!("{node_id}.wav");
@@ -2548,7 +2765,7 @@ fn render_stems_v2(args: &[String]) -> Result<(), String> {
                     .ok_or("Project Instance count overflow")?;
                 for (fuel_node_id, usage) in &rendered.stats.instrument_fuel {
                     instrument_fuel_records.push(format!(
-                        "{{\"stem_node_id\":{},\"node_id\":{},\"total_consumed\":{},\"create_fuel\":{},\"process_fuel\":{},\"reset_fuel\":{},\"destroy_fuel\":{},\"allocation_fuel\":{},\"other_fuel\":{}}}",
+                        "{{\"stem_node_id\":{},\"node_id\":{},\"total_consumed\":{},\"create_fuel\":{},\"process_fuel\":{},\"reset_fuel\":{},\"destroy_fuel\":{},\"allocation_fuel\":{},\"other_fuel\":{},\"diagnostics\":{}}}",
                         q(node_id),
                         q(fuel_node_id),
                         usage.total_consumed,
@@ -2557,7 +2774,8 @@ fn render_stems_v2(args: &[String]) -> Result<(), String> {
                         usage.reset_fuel,
                         usage.destroy_fuel,
                         usage.allocation_fuel,
-                        usage.other_fuel
+                        usage.other_fuel,
+                        execution_diagnostics_json(usage.diagnostics.as_ref(), usage.total_consumed)
                     ));
                 }
                 records.push(format!("{{\"id\":{},\"node_id\":{},\"file\":{},\"sha256\":{},\"frames\":{},\"channels\":1}}",q(node_id),q(node_id),q(&file),q(&hex_sha256(&wav)),rendered.audio.frame_count()));
@@ -2573,7 +2791,8 @@ fn render_stems_v2(args: &[String]) -> Result<(), String> {
             fs::rename(&stage, &output_dir)
                 .map_err(|error| format!("cannot publish Stem directory: {error}"))?;
             report = Some(format!(
-                "{{\"project_format_version\":2,\"status\":\"success\",\"events_processed\":{total_events},\"process_calls\":{},\"instance_count\":{},\"guest_memory_reservation_bytes\":{memory_reservation},\"requested_plugin_block_frames\":{},\"effective_plugin_block_frames\":{},\"manifest_limited_plugin_block_frames\":{manifest_limited},\"fuel_policy\":{{\"per_call\":{},\"per_instrument\":{},\"per_project\":{}}},\"fuel_total_consumed\":{},\"instrument_fuel\":[{}],\"module_cache_hits\":{},\"module_cache_misses\":{},\"render_frames_per_stem\":{},\"sample_rate\":{},\"elapsed_ms\":{:.3},\"stems\":[{}]}}",
+                "{{\"project_format_version\":2,\"status\":\"success\",\"plugin_diagnostics_enabled\":{},\"events_processed\":{total_events},\"process_calls\":{},\"instance_count\":{},\"guest_memory_reservation_bytes\":{memory_reservation},\"requested_plugin_block_frames\":{},\"effective_plugin_block_frames\":{},\"manifest_limited_plugin_block_frames\":{manifest_limited},\"fuel_policy\":{{\"per_call\":{},\"per_instrument\":{},\"per_project\":{}}},\"fuel_total_consumed\":{},\"fuel\":{},\"instrument_fuel\":[{}],\"module_cache_hits\":{},\"module_cache_misses\":{},\"render_frames_per_stem\":{},\"sample_rate\":{},\"elapsed_ms\":{:.3},\"stems\":[{}]}}",
+                plugin_diagnostics,
                 fuel_usage.process_call_count,
                 total_instances,
                 plugin_block_frames.map_or_else(|| "null".to_owned(), |value| value.to_string()),
@@ -2582,6 +2801,7 @@ fn render_stems_v2(args: &[String]) -> Result<(), String> {
                 fuel.per_instrument,
                 fuel.per_project,
                 fuel_usage.total_consumed,
+                fuel_json(Some(&fuel_usage)),
                 instrument_fuel_records.join(","),
                 fuel_usage.module_cache_hits,
                 fuel_usage.module_cache_misses,
@@ -2596,7 +2816,7 @@ fn render_stems_v2(args: &[String]) -> Result<(), String> {
             let _ = fs::remove_dir_all(&stage);
         }
         result?;
-        if json {
+        if json || plugin_diagnostics {
             println!("{}", report.unwrap_or_else(|| "{}".into()));
         } else {
             println!("Rendered Project v2 Stems to {}", output_dir.display());
@@ -2827,6 +3047,29 @@ mod tests {
     }
 
     #[test]
+    fn plugin_diagnostics_flag_is_valueless_explicit_and_json_serializable() {
+        let (_, options, _, _) = parse_options(&["--plugin-diagnostics".into()]).unwrap();
+        assert!(options.plugin_diagnostics);
+        assert!(
+            parse_options(&["--plugin-diagnostics".into(), "--plugin-diagnostics".into()])
+                .err()
+                .unwrap()
+                .contains("only be specified once")
+        );
+        let details = functone_plugin_host::PluginExecutionDiagnostics {
+            process_fuel_histogram: vec![0; 65],
+            ..Default::default()
+        };
+        let report = execution_diagnostics_json(Some(&details), 0);
+        let decoded: serde_json::Value = serde_json::from_str(&report).unwrap();
+        assert_eq!(decoded["process_fuel_p95"], serde_json::Value::Null);
+        assert_eq!(
+            decoded["process_fuel_histogram"].as_array().unwrap().len(),
+            65
+        );
+    }
+
+    #[test]
     fn fuel_failure_report_keeps_structured_v2_diagnostic() {
         let message = "plugin fuel exhausted during process for org.test.instrument v1.0;PLUGIN_FUEL_DIAGNOSTIC={\"code\":\"plugin_fuel_exhausted\",\"node_id\":\"voice-1\",\"budget_kind\":\"per_call\",\"process_block_start_frame\":512,\"frame_count\":256}";
         let report: serde_json::Value = serde_json::from_str(&failure_report(message)).unwrap();
@@ -2839,6 +3082,21 @@ mod tests {
                 .as_str()
                 .unwrap()
                 .contains("PLUGIN_FUEL_DIAGNOSTIC")
+        );
+    }
+
+    #[test]
+    fn execution_failure_report_keeps_observed_diagnostics() {
+        let message = "plugin execution failed;PLUGIN_EXECUTION_DIAGNOSTICS={\"process_attempts\":3,\"failed_process_calls\":1}";
+        let report: serde_json::Value = serde_json::from_str(&failure_report(message)).unwrap();
+        assert_eq!(report["code"], "project_validation");
+        assert_eq!(
+            report["plugin_execution_diagnostics"]["process_attempts"],
+            3
+        );
+        assert_eq!(
+            report["plugin_execution_diagnostics"]["failed_process_calls"],
+            1
         );
     }
 
@@ -3002,6 +3260,7 @@ mod tests {
                     fuel: Default::default(),
                     intermediate_channel_frame_limit: u64::MAX,
                     requested_block_frames: Some(block),
+                    plugin_diagnostics: false,
                 },
             )
             .unwrap();
@@ -3024,6 +3283,7 @@ mod tests {
                     fuel: Default::default(),
                     intermediate_channel_frame_limit: u64::MAX,
                     requested_block_frames: Some(block),
+                    plugin_diagnostics: false,
                 },
             )
             .unwrap();

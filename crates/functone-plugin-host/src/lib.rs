@@ -277,6 +277,9 @@ fn record_fuel_usage(
     usage: &mut PluginFuelUsage,
     stage: &str,
     fuel: u64,
+    process_frames: Option<u32>,
+    process_elapsed_nanoseconds: u64,
+    process_completed: bool,
 ) -> Result<(), PluginError> {
     let add = |counter: &mut u64, amount, name: &str| -> Result<(), PluginError> {
         *counter = counter
@@ -297,7 +300,23 @@ fn record_fuel_usage(
         "alloc" | "dealloc" => (&mut usage.allocation_fuel, "Allocation"),
         _ => (&mut usage.other_fuel, "Other"),
     };
-    add(counter.0, fuel, counter.1)
+    add(counter.0, fuel, counter.1)?;
+    if stage == "process" && process_completed {
+        if let Some(diagnostics) = &mut usage.diagnostics {
+            diagnostics.record_process(
+                fuel,
+                process_frames.ok_or_else(|| {
+                    PluginError::Runtime("Process diagnostic is missing Frame Count".into())
+                })?,
+                process_elapsed_nanoseconds,
+            )?;
+        }
+    } else if stage == "process" {
+        if let Some(diagnostics) = &mut usage.diagnostics {
+            diagnostics.record_failed_process(process_elapsed_nanoseconds)?;
+        }
+    }
+    Ok(())
 }
 
 impl Default for PluginFuelPolicy {
@@ -334,6 +353,162 @@ pub struct PluginFuelUsage {
     pub module_cache_evictions: u64,
     pub module_cache_entries: u64,
     pub module_cache_bytes: u64,
+    /// Present only when detailed diagnostics were enabled for this render.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub diagnostics: Option<PluginExecutionDiagnostics>,
+}
+
+/// Bounded, opt-in runtime measurements. The histogram has exactly 65
+/// log2 buckets and never stores individual Process samples.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct PluginExecutionDiagnostics {
+    pub process_attempts: u64,
+    pub failed_process_calls: u64,
+    pub successful_process_calls: u64,
+    pub processed_frames: u64,
+    pub process_fuel_min: Option<u64>,
+    pub process_fuel_max: Option<u64>,
+    pub process_fuel_total: u64,
+    /// Bucket 0 is zero; bucket i in 1..=64 covers [2^(i-1), 2^i-1].
+    #[serde(default)]
+    pub process_fuel_histogram: Vec<u64>,
+    /// Host elapsed time around Process export calls, including call overhead.
+    pub process_guest_elapsed_nanoseconds: u64,
+    pub manifest_reserved_guest_memory_bytes: u64,
+    pub initial_committed_linear_memory_bytes: Option<u64>,
+    pub maximum_observed_linear_memory_bytes: Option<u64>,
+    pub final_linear_memory_bytes: Option<u64>,
+    /// Peak sum of simultaneously live Guest Linear Memories in this ledger.
+    pub project_peak_aggregate_linear_memory_bytes: u64,
+    /// Exact histogram counter payload, excluding allocator and map overhead.
+    pub histogram_storage_bytes: u64,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, Eq, PartialEq)]
+pub struct FuelPercentileEstimate {
+    pub percentile_basis_points: u16,
+    pub nearest_rank: u64,
+    pub lower_bound: u64,
+    pub upper_bound: u64,
+    /// Reports the bucket upper bound. The true sample is within the bounds.
+    pub estimate: u64,
+}
+
+impl PluginExecutionDiagnostics {
+    fn new() -> Self {
+        Self {
+            process_fuel_histogram: vec![0; 65],
+            histogram_storage_bytes: 65 * std::mem::size_of::<u64>() as u64,
+            ..Self::default()
+        }
+    }
+
+    #[cfg(feature = "wasmtime")]
+    fn record_process(
+        &mut self,
+        fuel: u64,
+        frames: u32,
+        elapsed_nanoseconds: u64,
+    ) -> Result<(), PluginError> {
+        let bucket = fuel_histogram_bucket(fuel);
+        let count = self
+            .process_fuel_histogram
+            .get_mut(bucket)
+            .ok_or_else(|| PluginError::Runtime("Fuel histogram shape is invalid".into()))?;
+        *count = count
+            .checked_add(1)
+            .ok_or_else(|| PluginError::Resource("Process Fuel histogram overflow".into()))?;
+        self.process_attempts = self
+            .process_attempts
+            .checked_add(1)
+            .ok_or_else(|| PluginError::Resource("Process attempt counter overflow".into()))?;
+        self.successful_process_calls = self
+            .successful_process_calls
+            .checked_add(1)
+            .ok_or_else(|| PluginError::Resource("Process diagnostic count overflow".into()))?;
+        self.processed_frames = self
+            .processed_frames
+            .checked_add(u64::from(frames))
+            .ok_or_else(|| PluginError::Resource("Processed frame counter overflow".into()))?;
+        self.process_fuel_total = self
+            .process_fuel_total
+            .checked_add(fuel)
+            .ok_or_else(|| PluginError::Resource("Process diagnostic Fuel overflow".into()))?;
+        self.process_guest_elapsed_nanoseconds = self
+            .process_guest_elapsed_nanoseconds
+            .checked_add(elapsed_nanoseconds)
+            .ok_or_else(|| PluginError::Resource("Process elapsed counter overflow".into()))?;
+        self.process_fuel_min = Some(self.process_fuel_min.map_or(fuel, |value| value.min(fuel)));
+        self.process_fuel_max = Some(self.process_fuel_max.map_or(fuel, |value| value.max(fuel)));
+        Ok(())
+    }
+
+    #[cfg(feature = "wasmtime")]
+    fn record_failed_process(&mut self, elapsed_nanoseconds: u64) -> Result<(), PluginError> {
+        self.process_attempts = self
+            .process_attempts
+            .checked_add(1)
+            .ok_or_else(|| PluginError::Resource("Process attempt counter overflow".into()))?;
+        self.failed_process_calls = self
+            .failed_process_calls
+            .checked_add(1)
+            .ok_or_else(|| PluginError::Resource("Failed Process counter overflow".into()))?;
+        self.process_guest_elapsed_nanoseconds = self
+            .process_guest_elapsed_nanoseconds
+            .checked_add(elapsed_nanoseconds)
+            .ok_or_else(|| PluginError::Resource("Process elapsed counter overflow".into()))?;
+        Ok(())
+    }
+
+    pub fn percentile_estimate(&self, basis_points: u16) -> Option<FuelPercentileEstimate> {
+        if !matches!(basis_points, 5_000 | 9_500 | 9_900)
+            || self.successful_process_calls == 0
+            || self.process_fuel_histogram.len() != 65
+        {
+            return None;
+        }
+        let rank = self
+            .successful_process_calls
+            .saturating_mul(u64::from(basis_points))
+            .div_ceil(10_000)
+            .max(1);
+        let mut cumulative = 0_u64;
+        for (bucket, count) in self.process_fuel_histogram.iter().copied().enumerate() {
+            cumulative = cumulative.saturating_add(count);
+            if cumulative >= rank {
+                let (lower_bound, upper_bound) = fuel_histogram_bounds(bucket);
+                return Some(FuelPercentileEstimate {
+                    percentile_basis_points: basis_points,
+                    nearest_rank: rank,
+                    lower_bound,
+                    upper_bound,
+                    estimate: upper_bound,
+                });
+            }
+        }
+        None
+    }
+}
+
+#[cfg(feature = "wasmtime")]
+fn fuel_histogram_bucket(fuel: u64) -> usize {
+    if fuel == 0 {
+        0
+    } else {
+        (u64::BITS - fuel.leading_zeros()) as usize
+    }
+}
+
+fn fuel_histogram_bounds(bucket: usize) -> (u64, u64) {
+    match bucket {
+        0 => (0, 0),
+        1..=63 => {
+            let lower = 1_u64 << (bucket - 1);
+            (lower, lower.saturating_mul(2).saturating_sub(1))
+        }
+        64 => (1_u64 << 63, u64::MAX),
+        _ => (u64::MAX, u64::MAX),
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -389,10 +564,35 @@ struct PluginFuelLedgerState {
     #[cfg(feature = "wasmtime")]
     v2_instrument_fuel: std::collections::BTreeMap<String, u64>,
     #[cfg(feature = "wasmtime")]
+    v2_instrument_usage: std::collections::BTreeMap<String, PluginFuelUsage>,
+    #[cfg(feature = "wasmtime")]
+    active_v2_memory: std::collections::BTreeMap<String, u64>,
+    #[cfg(feature = "wasmtime")]
     next_unkeyed_v2_instance: u64,
+    #[cfg(feature = "wasmtime")]
+    next_v2_memory_instance: u64,
 }
 
 impl PluginFuelLedger {
+    /// Creates a render-local ledger. Detailed histogram and Linear Memory
+    /// observation remain disabled unless explicitly requested by the caller.
+    pub fn with_diagnostics(enabled: bool) -> Self {
+        let mut state = PluginFuelLedgerState::default();
+        if enabled {
+            state.usage.diagnostics = Some(PluginExecutionDiagnostics::new());
+        }
+        Self {
+            inner: std::sync::Arc::new(std::sync::Mutex::new(state)),
+        }
+    }
+
+    pub fn diagnostics_enabled(&self) -> bool {
+        self.inner
+            .lock()
+            .map(|state| state.usage.diagnostics.is_some())
+            .unwrap_or(false)
+    }
+
     pub fn snapshot(&self) -> PluginFuelUsage {
         self.inner
             .lock()
@@ -410,6 +610,137 @@ impl PluginFuelLedger {
     }
 
     #[cfg(feature = "wasmtime")]
+    fn observe_v2_memory(
+        &self,
+        budget_key: &str,
+        memory_key: &str,
+        reserved_bytes: u64,
+        committed_bytes: u64,
+        initial: bool,
+    ) -> Result<(), PluginError> {
+        let mut state = self
+            .inner
+            .lock()
+            .map_err(|_| PluginError::Runtime("Plugin Fuel ledger was poisoned".into()))?;
+        if state.usage.diagnostics.is_none() {
+            return Ok(());
+        }
+        if !state.v2_instrument_usage.contains_key(budget_key)
+            && state.v2_instrument_usage.len() >= MAX_V2_FUEL_BUDGET_KEYS
+        {
+            return Err(PluginError::Resource(format!(
+                "v2 Instrument diagnostics key limit {MAX_V2_FUEL_BUDGET_KEYS} exceeded"
+            )));
+        }
+        let instance_usage = state
+            .v2_instrument_usage
+            .entry(budget_key.to_owned())
+            .or_insert_with(|| PluginFuelUsage {
+                diagnostics: Some(PluginExecutionDiagnostics::new()),
+                ..PluginFuelUsage::default()
+            });
+        let instance_diagnostics = instance_usage
+            .diagnostics
+            .get_or_insert_with(PluginExecutionDiagnostics::new);
+        if initial {
+            instance_diagnostics.manifest_reserved_guest_memory_bytes = instance_diagnostics
+                .manifest_reserved_guest_memory_bytes
+                .checked_add(reserved_bytes)
+                .ok_or_else(|| PluginError::Resource("Guest Memory reservation overflow".into()))?;
+            let initial_total = instance_diagnostics
+                .initial_committed_linear_memory_bytes
+                .unwrap_or(0)
+                .checked_add(committed_bytes)
+                .ok_or_else(|| {
+                    PluginError::Resource("Initial Linear Memory total overflow".into())
+                })?;
+            instance_diagnostics.initial_committed_linear_memory_bytes = Some(initial_total);
+        }
+        instance_diagnostics.final_linear_memory_bytes = Some(committed_bytes);
+        instance_diagnostics.maximum_observed_linear_memory_bytes = Some(
+            instance_diagnostics
+                .maximum_observed_linear_memory_bytes
+                .map_or(committed_bytes, |maximum| maximum.max(committed_bytes)),
+        );
+        state
+            .active_v2_memory
+            .insert(memory_key.to_owned(), committed_bytes);
+        let aggregate = state
+            .active_v2_memory
+            .values()
+            .try_fold(0_u64, |total, value| {
+                total
+                    .checked_add(*value)
+                    .ok_or_else(|| PluginError::Resource("Aggregate Linear Memory overflow".into()))
+            })?;
+        let active_total = state
+            .active_v2_memory
+            .values()
+            .try_fold(0_u64, |total, value| {
+                total
+                    .checked_add(*value)
+                    .ok_or_else(|| PluginError::Resource("Linear Memory total overflow".into()))
+            })?;
+        let reserved_total = state
+            .v2_instrument_usage
+            .values()
+            .filter_map(|usage| usage.diagnostics.as_ref())
+            .try_fold(0_u64, |total, usage| {
+                total
+                    .checked_add(usage.manifest_reserved_guest_memory_bytes)
+                    .ok_or_else(|| {
+                        PluginError::Resource("Guest Memory reservation overflow".into())
+                    })
+            })?;
+        let initial_total = state
+            .v2_instrument_usage
+            .values()
+            .filter_map(|usage| usage.diagnostics.as_ref())
+            .filter_map(|usage| usage.initial_committed_linear_memory_bytes)
+            .try_fold(0_u64, |total, value| {
+                total.checked_add(value).ok_or_else(|| {
+                    PluginError::Resource("Initial Linear Memory total overflow".into())
+                })
+            })?;
+        let maximum_single = state
+            .v2_instrument_usage
+            .values()
+            .filter_map(|usage| usage.diagnostics.as_ref())
+            .filter_map(|usage| usage.maximum_observed_linear_memory_bytes)
+            .max();
+        let histogram_storage_bytes =
+            65 * std::mem::size_of::<u64>() as u64 * (state.v2_instrument_usage.len() as u64 + 1);
+        let project_diagnostics = state
+            .usage
+            .diagnostics
+            .as_mut()
+            .expect("detailed diagnostics presence checked above");
+        project_diagnostics.project_peak_aggregate_linear_memory_bytes = project_diagnostics
+            .project_peak_aggregate_linear_memory_bytes
+            .max(aggregate);
+        project_diagnostics.initial_committed_linear_memory_bytes = Some(initial_total);
+        project_diagnostics.final_linear_memory_bytes = Some(active_total);
+        project_diagnostics.maximum_observed_linear_memory_bytes = maximum_single;
+        project_diagnostics.manifest_reserved_guest_memory_bytes = reserved_total;
+        project_diagnostics.histogram_storage_bytes = histogram_storage_bytes;
+        Ok(())
+    }
+
+    #[cfg(feature = "wasmtime")]
+    fn release_v2_memory(&self, key: &str) {
+        if let Ok(mut state) = self.inner.lock() {
+            state.active_v2_memory.remove(key);
+            let active_total = state
+                .active_v2_memory
+                .values()
+                .fold(0_u64, |total, value| total.saturating_add(*value));
+            if let Some(diagnostics) = &mut state.usage.diagnostics {
+                diagnostics.final_linear_memory_bytes = Some(active_total);
+            }
+        }
+    }
+
+    #[cfg(feature = "wasmtime")]
     fn next_v2_instrument_key(&self) -> Result<String, PluginError> {
         let mut state = self
             .inner
@@ -423,7 +754,20 @@ impl PluginFuelLedger {
     }
 
     #[cfg(feature = "wasmtime")]
-    fn record_instance(&self) -> Result<(), PluginError> {
+    fn next_v2_memory_key(&self) -> Result<String, PluginError> {
+        let mut state = self
+            .inner
+            .lock()
+            .map_err(|_| PluginError::Runtime("Plugin Fuel ledger was poisoned".into()))?;
+        let serial = state.next_v2_memory_instance;
+        state.next_v2_memory_instance = serial
+            .checked_add(1)
+            .ok_or_else(|| PluginError::Resource("v2 Memory instance key overflow".into()))?;
+        Ok(format!("__v2_memory_{serial}"))
+    }
+
+    #[cfg(feature = "wasmtime")]
+    fn record_instance(&self, v2_instrument_key: Option<&str>) -> Result<(), PluginError> {
         let mut state = self
             .inner
             .lock()
@@ -433,6 +777,20 @@ impl PluginFuelLedger {
             .instance_count
             .checked_add(1)
             .ok_or_else(|| PluginError::Resource("Plugin instance counter overflow".into()))?;
+        if let Some(key) = v2_instrument_key {
+            let detailed = state.usage.diagnostics.is_some();
+            let usage = state
+                .v2_instrument_usage
+                .entry(key.to_owned())
+                .or_insert_with(|| PluginFuelUsage {
+                    diagnostics: detailed.then(PluginExecutionDiagnostics::new),
+                    ..PluginFuelUsage::default()
+                });
+            usage.instance_count = usage
+                .instance_count
+                .checked_add(1)
+                .ok_or_else(|| PluginError::Resource("Instance count overflow".into()))?;
+        }
         Ok(())
     }
 
@@ -503,6 +861,9 @@ impl PluginFuelLedger {
         stage: &str,
         fuel: u64,
         v2_instrument_key: Option<&str>,
+        process_frames: Option<u32>,
+        process_elapsed_nanoseconds: u64,
+        process_completed: bool,
     ) -> Result<u64, PluginError> {
         let mut state = self
             .inner
@@ -516,37 +877,40 @@ impl PluginFuelLedger {
                 "v2 Instrument Fuel key limit {MAX_V2_FUEL_BUDGET_KEYS} exceeded"
             )));
         }
-        let total_consumed = state
-            .usage
-            .total_consumed
-            .checked_add(fuel)
-            .ok_or_else(|| PluginError::Resource("Project Fuel counter overflow".into()))?;
-        let guest_call_count =
-            state.usage.guest_call_count.checked_add(1).ok_or_else(|| {
-                PluginError::Resource("Project Guest call counter overflow".into())
-            })?;
-        let process_call_count = if stage == "process" {
-            state
-                .usage
-                .process_call_count
-                .checked_add(1)
-                .ok_or_else(|| {
-                    PluginError::Resource("Project Process call counter overflow".into())
-                })?
+        let mut project_usage = state.usage.clone();
+        record_fuel_usage(
+            &mut project_usage,
+            stage,
+            fuel,
+            process_frames,
+            process_elapsed_nanoseconds,
+            process_completed,
+        )?;
+        let node_usage = if let Some(key) = v2_instrument_key {
+            let mut usage = state
+                .v2_instrument_usage
+                .get(key)
+                .cloned()
+                .unwrap_or_else(|| PluginFuelUsage {
+                    diagnostics: state
+                        .usage
+                        .diagnostics
+                        .as_ref()
+                        .map(|_| PluginExecutionDiagnostics::new()),
+                    ..PluginFuelUsage::default()
+                });
+            record_fuel_usage(
+                &mut usage,
+                stage,
+                fuel,
+                process_frames,
+                process_elapsed_nanoseconds,
+                process_completed,
+            )?;
+            Some((key.to_owned(), usage))
         } else {
-            state.usage.process_call_count
+            None
         };
-        let (old_stage_fuel, stage_name) = match stage {
-            "create" => (state.usage.create_fuel, "Create"),
-            "process" => (state.usage.process_fuel, "Process"),
-            "reset" => (state.usage.reset_fuel, "Reset"),
-            "destroy" => (state.usage.destroy_fuel, "Destroy"),
-            "alloc" | "dealloc" => (state.usage.allocation_fuel, "Allocation"),
-            _ => (state.usage.other_fuel, "Other"),
-        };
-        let stage_fuel = old_stage_fuel
-            .checked_add(fuel)
-            .ok_or_else(|| PluginError::Resource(format!("{stage_name} Fuel counter overflow")))?;
         let instrument_total = if let Some(key) = v2_instrument_key {
             Some(
                 state
@@ -562,21 +926,14 @@ impl PluginFuelLedger {
         } else {
             None
         };
-        state.usage.total_consumed = total_consumed;
-        state.usage.guest_call_count = guest_call_count;
-        state.usage.process_call_count = process_call_count;
-        match stage {
-            "create" => state.usage.create_fuel = stage_fuel,
-            "process" => state.usage.process_fuel = stage_fuel,
-            "reset" => state.usage.reset_fuel = stage_fuel,
-            "destroy" => state.usage.destroy_fuel = stage_fuel,
-            "alloc" | "dealloc" => state.usage.allocation_fuel = stage_fuel,
-            _ => state.usage.other_fuel = stage_fuel,
+        state.usage = project_usage;
+        if let Some((key, usage)) = node_usage {
+            state.v2_instrument_usage.insert(key, usage);
         }
         if let (Some(key), Some(value)) = (v2_instrument_key, instrument_total) {
             state.v2_instrument_fuel.insert(key.to_owned(), value);
         }
-        Ok(total_consumed)
+        Ok(state.usage.total_consumed)
     }
 }
 
@@ -1236,12 +1593,14 @@ mod runtime {
         note_consumed: u64,
         local_usage: PluginFuelUsage,
         v2_instrument_key: Option<String>,
+        v2_memory_key: Option<String>,
         process_block_start_frame: Option<u64>,
         process_block_frame_count: Option<u32>,
         plugin_id: String,
         plugin_version: String,
         voice_start_frame: u64,
         frequency_hz: f64,
+        memory_reserved_bytes: Option<u64>,
     }
 
     impl FuelState {
@@ -1253,15 +1612,37 @@ mod runtime {
                 .min(self.policy.per_project.saturating_sub(project))
         }
 
-        fn record(&mut self, stage: &str, fuel: u64) -> Result<u64, PluginError> {
-            self.note_consumed = self
+        fn record(
+            &mut self,
+            stage: &str,
+            fuel: u64,
+            process_frames: Option<u32>,
+            process_elapsed_nanoseconds: u64,
+            process_completed: bool,
+        ) -> Result<u64, PluginError> {
+            let next_note_consumed = self
                 .note_consumed
                 .checked_add(fuel)
                 .ok_or_else(|| PluginError::Resource("Note Fuel counter overflow".into()))?;
-            let total = self
-                .ledger
-                .record(stage, fuel, self.v2_instrument_key.as_deref())?;
-            record_fuel_usage(&mut self.local_usage, stage, fuel)?;
+            let mut next_local_usage = self.local_usage.clone();
+            record_fuel_usage(
+                &mut next_local_usage,
+                stage,
+                fuel,
+                process_frames,
+                process_elapsed_nanoseconds,
+                process_completed,
+            )?;
+            let total = self.ledger.record(
+                stage,
+                fuel,
+                self.v2_instrument_key.as_deref(),
+                process_frames,
+                process_elapsed_nanoseconds,
+                process_completed,
+            )?;
+            self.note_consumed = next_note_consumed;
+            self.local_usage = next_local_usage;
             Ok(total)
         }
 
@@ -1326,6 +1707,15 @@ mod runtime {
     struct State {
         limits: StoreLimits,
         fuel: FuelState,
+        memory: Option<Memory>,
+    }
+
+    impl Drop for State {
+        fn drop(&mut self) {
+            if let Some(key) = self.fuel.v2_memory_key.as_deref() {
+                self.fuel.ledger.release_v2_memory(key);
+            }
+        }
     }
 
     #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -1622,10 +2012,26 @@ mod runtime {
         store
             .set_fuel(available)
             .map_err(|error| PluginError::Runtime(error.to_string()))?;
+        let detailed_process = stage == "process"
+            && store.data().fuel.v2_instrument_key.is_some()
+            && store.data().fuel.ledger.diagnostics_enabled();
+        let process_started = detailed_process.then(Instant::now);
         let result = call(store);
+        let process_elapsed_nanoseconds = process_started
+            .map(|started| started.elapsed().as_nanos().min(u64::MAX as u128) as u64)
+            .unwrap_or(0);
         let remaining = store.get_fuel().unwrap_or(0);
         let consumed = available.saturating_sub(remaining);
-        store.data_mut().fuel.record(stage, consumed)?;
+        store.data_mut().fuel.record(
+            stage,
+            consumed,
+            frames,
+            process_elapsed_nanoseconds,
+            result.is_ok(),
+        )?;
+        if !matches!(stage, "alloc" | "dealloc" | "abi_version") {
+            observe_current_guest_memory(store, false)?;
+        }
         match result {
             Ok(value) => Ok(value),
             Err(error)
@@ -1641,6 +2047,55 @@ mod runtime {
             }
             Err(error) => Err(PluginError::Runtime(error.to_string())),
         }
+    }
+
+    fn observe_current_guest_memory(
+        store: &mut Store<State>,
+        initial: bool,
+    ) -> Result<(), PluginError> {
+        if store.data().fuel.v2_instrument_key.is_none()
+            || !store.data().fuel.ledger.diagnostics_enabled()
+        {
+            return Ok(());
+        }
+        let (budget_key, memory_key, reserved_bytes, memory, ledger, diagnostics_enabled) = {
+            let state = store.data();
+            (
+                state.fuel.v2_instrument_key.clone(),
+                state.fuel.v2_memory_key.clone(),
+                state.fuel.memory_reserved_bytes,
+                state.memory,
+                state.fuel.ledger.clone(),
+                state.fuel.ledger.diagnostics_enabled(),
+            )
+        };
+        let (Some(budget_key), Some(memory_key), Some(reserved_bytes), Some(memory)) =
+            (budget_key, memory_key, reserved_bytes, memory)
+        else {
+            return Ok(());
+        };
+        debug_assert!(diagnostics_enabled);
+        let committed_bytes = memory.data_size(&*store) as u64;
+        if let Some(diagnostics) = &mut store.data_mut().fuel.local_usage.diagnostics {
+            diagnostics.manifest_reserved_guest_memory_bytes = reserved_bytes;
+            if initial && diagnostics.initial_committed_linear_memory_bytes.is_none() {
+                diagnostics.initial_committed_linear_memory_bytes = Some(committed_bytes);
+            }
+            diagnostics.final_linear_memory_bytes = Some(committed_bytes);
+            diagnostics.maximum_observed_linear_memory_bytes = Some(
+                diagnostics
+                    .maximum_observed_linear_memory_bytes
+                    .map_or(committed_bytes, |maximum| maximum.max(committed_bytes)),
+            );
+            diagnostics.histogram_storage_bytes = 65 * std::mem::size_of::<u64>() as u64;
+        }
+        ledger.observe_v2_memory(
+            &budget_key,
+            &memory_key,
+            reserved_bytes,
+            committed_bytes,
+            initial,
+        )
     }
     pub struct PluginInstance {
         _permit: InstancePermit,
@@ -1759,13 +2214,16 @@ mod runtime {
                         note_consumed: 0,
                         local_usage: PluginFuelUsage::default(),
                         v2_instrument_key: None,
+                        v2_memory_key: None,
                         process_block_start_frame: None,
                         process_block_frame_count: None,
                         plugin_id: bundle.manifest.plugin_id.clone(),
                         plugin_version: bundle.manifest.plugin_version.clone(),
                         voice_start_frame: context.voice_start_frame,
                         frequency_hz: context.frequency_hz,
+                        memory_reserved_bytes: None,
                     },
+                    memory: None,
                 },
             );
             store.limiter(|s| &mut s.limits);
@@ -1825,7 +2283,8 @@ mod runtime {
                     "functone_create returned invalid handle".into(),
                 ));
             }
-            runtime.inner.ledger.record_instance()?;
+            runtime.inner.ledger.record_instance(None)?;
+            store.data_mut().fuel.local_usage.instance_count = 1;
             runtime.inner.ledger.record_timing(
                 "instance",
                 instance_started.elapsed().as_nanos().min(u64::MAX as u128) as u64,
@@ -2240,6 +2699,7 @@ mod runtime {
                 }
                 None => runtime.inner.ledger.next_v2_instrument_key()?,
             };
+            let memory_key = runtime.inner.ledger.next_v2_memory_key()?;
             let previous_instrument_fuel =
                 runtime.inner.ledger.v2_instrument_fuel(&instrument_key)?;
             let instance_started = Instant::now();
@@ -2262,15 +2722,27 @@ mod runtime {
                         policy: plugin_policy,
                         ledger: runtime.inner.ledger.clone(),
                         note_consumed: previous_instrument_fuel,
-                        local_usage: PluginFuelUsage::default(),
+                        local_usage: if runtime.inner.ledger.diagnostics_enabled() {
+                            PluginFuelUsage {
+                                diagnostics: Some(PluginExecutionDiagnostics::new()),
+                                ..PluginFuelUsage::default()
+                            }
+                        } else {
+                            PluginFuelUsage::default()
+                        },
                         v2_instrument_key: Some(instrument_key.clone()),
+                        v2_memory_key: Some(memory_key),
                         process_block_start_frame: None,
                         process_block_frame_count: None,
                         plugin_id: bundle.manifest.plugin_id.clone(),
                         plugin_version: bundle.manifest.plugin_version.clone(),
                         voice_start_frame: 0,
                         frequency_hz: 0.0,
+                        memory_reserved_bytes: Some(u64::from(
+                            bundle.manifest.resources.guest_memory_bytes,
+                        )),
                     },
+                    memory: None,
                 },
             );
             store.limiter(|state| &mut state.limits);
@@ -2281,11 +2753,13 @@ mod runtime {
             let memory = instance
                 .get_memory(&mut store, "memory")
                 .ok_or_else(|| PluginError::Module("missing v2 Guest Memory".into()))?;
+            store.data_mut().memory = Some(memory);
             check_v2_memory(
                 &memory,
                 &store,
                 bundle.manifest.resources.guest_memory_bytes,
             )?;
+            observe_current_guest_memory(&mut store, true)?;
             let abi = instance
                 .get_typed_func::<(), i32>(&mut store, "functone_abi_version")
                 .map_err(|error| PluginError::Module(error.to_string()))?;
@@ -2376,7 +2850,11 @@ mod runtime {
                     "ABI v2 instrument_create returned handle 0".into(),
                 ));
             }
-            runtime.inner.ledger.record_instance()?;
+            runtime
+                .inner
+                .ledger
+                .record_instance(Some(&instrument_key))?;
+            store.data_mut().fuel.local_usage.instance_count = 1;
             runtime.inner.ledger.record_timing(
                 "instance",
                 instance_started.elapsed().as_nanos().min(u64::MAX as u128) as u64,
@@ -3763,6 +4241,192 @@ mod tests {
         )
     }
 
+    fn v2_test_guest_with_memory_grow() -> Vec<u8> {
+        wat::parse_str(
+            r#"(module
+              (memory (export "memory") 1 2)
+              (global $heap (mut i32) (i32.const 1024))
+              (func (export "functone_abi_version") (result i32) i32.const 2)
+              (func (export "functone_alloc") (param $size i32) (param $align i32) (result i32) (local $ptr i32)
+                global.get $heap local.get $align i32.const 1 i32.sub i32.add
+                local.get $align i32.const 1 i32.sub i32.const -1 i32.xor i32.and
+                local.tee $ptr local.get $size i32.add global.set $heap local.get $ptr)
+              (func (export "functone_dealloc") (param i32 i32 i32) (result i32) i32.const 0)
+              (func (export "functone_v2_instrument_create") (param i32 i32) (result i32) i32.const 123)
+              (func (export "functone_v2_process") (param i32 i32) (result i32) i32.const 1 memory.grow drop i32.const 0)
+              (func (export "functone_v2_reset") (param i32 i32) (result i32) i32.const 0)
+              (func (export "functone_v2_instrument_destroy") (param i32 i32) (result i32) i32.const 0))"#,
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn process_fuel_histogram_percentiles_are_bounded_and_nearest_rank() {
+        let mut diagnostics = PluginExecutionDiagnostics::new();
+        assert_eq!(diagnostics.percentile_estimate(5_000), None);
+        for fuel in [0, 4, 5, 5] {
+            diagnostics.record_process(fuel, 8, 2).unwrap();
+        }
+        assert_eq!(diagnostics.process_fuel_min, Some(0));
+        assert_eq!(diagnostics.process_fuel_max, Some(5));
+        assert_eq!(diagnostics.process_fuel_total, 14);
+        assert_eq!(diagnostics.processed_frames, 32);
+        assert_eq!(diagnostics.process_fuel_histogram.len(), 65);
+        assert_eq!(
+            diagnostics.percentile_estimate(5_000).unwrap().nearest_rank,
+            2
+        );
+        assert_eq!(
+            diagnostics.percentile_estimate(9_500).unwrap().nearest_rank,
+            4
+        );
+        assert_eq!(
+            diagnostics.percentile_estimate(9_900).unwrap().nearest_rank,
+            4
+        );
+        assert!(diagnostics.percentile_estimate(9_000).is_none());
+        let mut upper = PluginExecutionDiagnostics::new();
+        upper.record_process(u64::MAX, 1, 1).unwrap();
+        assert_eq!(
+            upper.percentile_estimate(9_900).unwrap().upper_bound,
+            u64::MAX
+        );
+    }
+
+    #[test]
+    fn detailed_v2_diagnostics_observe_memory_growth_and_simultaneous_instances() {
+        let wasm = v2_test_guest_with_memory_grow();
+        let root = temporary_v2_bundle(&wasm, "diagnostics-memory-growth", 128 * 1024);
+        let bundle = validate_bundle_v2(&root).unwrap();
+        let ledger = PluginFuelLedger::with_diagnostics(true);
+        let runtime = PluginRuntime::new(ledger.clone()).unwrap();
+        let mut first = runtime
+            .instantiate_instrument_v2_with_budget_key(
+                &bundle,
+                v2_create_config(),
+                InstrumentFuelPolicyV2::default(),
+                "shared-node",
+            )
+            .unwrap();
+        let mut second = runtime
+            .instantiate_instrument_v2_with_budget_key(
+                &bundle,
+                v2_create_config(),
+                InstrumentFuelPolicyV2::default(),
+                "shared-node",
+            )
+            .unwrap();
+        assert_eq!(
+            ledger
+                .snapshot()
+                .diagnostics
+                .as_ref()
+                .unwrap()
+                .project_peak_aggregate_linear_memory_bytes,
+            2 * 65_536
+        );
+        assert_eq!(
+            ledger
+                .snapshot()
+                .diagnostics
+                .as_ref()
+                .unwrap()
+                .manifest_reserved_guest_memory_bytes,
+            2 * 128 * 1024
+        );
+        assert_eq!(
+            ledger.inner.lock().unwrap().v2_instrument_usage["shared-node"].instance_count,
+            2
+        );
+        first.process(&[], 16).unwrap();
+        let grown = first.fuel_usage().diagnostics.unwrap();
+        assert_eq!(grown.initial_committed_linear_memory_bytes, Some(65_536));
+        assert_eq!(grown.maximum_observed_linear_memory_bytes, Some(131_072));
+        assert_eq!(grown.final_linear_memory_bytes, Some(131_072));
+        assert_eq!(grown.successful_process_calls, 1);
+        assert_eq!(grown.processed_frames, 16);
+        let project = ledger.snapshot().diagnostics.unwrap();
+        assert_eq!(
+            project.project_peak_aggregate_linear_memory_bytes,
+            131_072 + 65_536
+        );
+        assert_eq!(project.processed_frames, 16);
+        first.destroy().unwrap();
+        second.destroy().unwrap();
+        drop(first);
+        drop(second);
+        assert_eq!(
+            ledger
+                .snapshot()
+                .diagnostics
+                .unwrap()
+                .final_linear_memory_bytes,
+            Some(0)
+        );
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn detailed_diagnostics_do_not_change_process_pcm_or_fuel() {
+        let wasm = v2_test_guest("i32.const 0", 1);
+        let root = temporary_v2_bundle(&wasm, "diagnostics-transparent", 64 * 1024);
+        let bundle = validate_bundle_v2(&root).unwrap();
+        let render = |enabled| {
+            let ledger = PluginFuelLedger::with_diagnostics(enabled);
+            let runtime = PluginRuntime::new(ledger.clone()).unwrap();
+            let mut instance = runtime
+                .instantiate_instrument_v2(
+                    &bundle,
+                    v2_create_config(),
+                    InstrumentFuelPolicyV2::default(),
+                )
+                .unwrap();
+            let pcm = instance.process(&[], 64).unwrap();
+            instance.destroy().unwrap();
+            (pcm, instance.fuel_usage())
+        };
+        let (plain_pcm, plain_usage) = render(false);
+        let (detailed_pcm, detailed_usage) = render(true);
+        assert_eq!(plain_pcm, detailed_pcm);
+        assert_eq!(plain_usage.total_consumed, detailed_usage.total_consumed);
+        assert!(plain_usage.diagnostics.is_none());
+        let detailed = detailed_usage.diagnostics.unwrap();
+        assert_eq!(detailed.successful_process_calls, 1);
+        assert_eq!(detailed.processed_frames, 64);
+        assert_eq!(detailed.process_fuel_total, detailed_usage.process_fuel);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn detailed_diagnostics_record_failed_process_without_inventing_frames() {
+        let wasm = v2_test_guest(
+            "(local $i i32) i32.const 0 local.set $i loop $burn local.get $i i32.const 1 i32.add local.tee $i i32.const 5000000 i32.lt_u br_if $burn end i32.const 0",
+            1,
+        );
+        let root = temporary_v2_bundle(&wasm, "diagnostics-process-trap", 64 * 1024);
+        let bundle = validate_bundle_v2(&root).unwrap();
+        let ledger = PluginFuelLedger::with_diagnostics(true);
+        let runtime = PluginRuntime::new(ledger.clone()).unwrap();
+        let mut instance = runtime
+            .instantiate_instrument_v2(
+                &bundle,
+                v2_create_config(),
+                InstrumentFuelPolicyV2::default(),
+            )
+            .unwrap();
+        assert!(instance.process(&[], 64).is_err());
+        let usage = instance.fuel_usage();
+        let diagnostics = usage.diagnostics.unwrap();
+        assert_eq!(diagnostics.process_attempts, 1);
+        assert_eq!(diagnostics.failed_process_calls, 1);
+        assert_eq!(diagnostics.successful_process_calls, 0);
+        assert_eq!(diagnostics.processed_frames, 0);
+        assert_eq!(diagnostics.process_fuel_total, 0);
+        assert!(usage.process_fuel > 0, "actual Trap Fuel should be counted");
+        assert!(instance.is_poisoned());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
     fn v2_test_guest_with_lifecycle(
         create_body: &str,
         process_body: &str,
@@ -4611,12 +5275,12 @@ mod tests {
         let ledger = PluginFuelLedger::default();
         for index in 0..MAX_V2_FUEL_BUDGET_KEYS {
             ledger
-                .record("create", 1, Some(&format!("node-{index}")))
+                .record("create", 1, Some(&format!("node-{index}")), None, 0, true)
                 .unwrap();
         }
         let before = ledger.snapshot();
         let error = ledger
-            .record("process", 17, Some("overflow-node"))
+            .record("process", 17, Some("overflow-node"), Some(1), 0, true)
             .unwrap_err();
         assert!(error.to_string().contains("Fuel key limit"));
         let after = ledger.snapshot();

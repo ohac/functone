@@ -251,3 +251,31 @@ Preview Range, external audio input, Stereo output, automatic tail extension,
 multiple Producers merged into one Instrument, Event Automation, and Event
 Producer connections to `plugin_audio` Nodes are not supported. No ABI v1
 Project can implicitly activate ABI v2.
+
+## Opt-in execution diagnostics
+
+`--plugin-diagnostics` opts in to a bounded Process Fuel histogram and
+Host-observed Guest Linear Memory measurements for Full, Node, Exact Range,
+and Stem renders. It emits the JSON render summary even when `--json` is not
+also supplied. The histogram has 65 fixed log2 buckets (one exact zero bucket
+and 64 positive ranges); median/P95/P99 use nearest-rank and report the bucket
+upper bound as the estimate together with both bounds. Min, max, total, count,
+mean, and Processed Frames are exact for successful Process calls. A trapped
+call contributes actual consumed Fuel and a failed-call count, but not an
+invented completed Frame count or a sample in the successful-call histogram.
+
+The detailed JSON distinguishes Project output timeline frames from the sum
+of Processed Frames across all Nodes. Process and total Guest Fuel per Frame
+use that summed denominator; lifecycle Fuel is not folded into Process Fuel.
+Per-Node summaries include Plugin identity, calls, Frames, Fuel categories,
+distribution, and Instance linear-memory observations.
+
+Memory fields describe Wasmtime Guest Linear Memory `data_size()` observations,
+not live heap allocations, host RSS, or Wasmtime code/cache memory. The
+Project peak is sampled as the sum of currently live Instance Linear Memories
+after Guest calls; it is not the sum of separate Instance peaks. Manifest
+reservation remains separate. The histogram retains 65 `u64` counters per
+Project and Node (520 counter bytes each), excluding Rust allocator/map and
+JSON overhead. Diagnostics do not issue additional Guest calls, and Validate
+reports that diagnostics were requested while explicitly reporting that no
+Guest DSP diagnostics were collected.

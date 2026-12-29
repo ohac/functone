@@ -232,4 +232,25 @@ tracked stateful Resonator plus Effect graphs, silence, repeated/dense Strike
 events, and a 960,000-frame render. It is not a high-polyphony benchmark. The
 1B per-call hard ceiling and 10M default remain; 2B/5B candidates were not
 run because they exceed today's hard ceiling. Per-call distribution/maxima
-and committed Guest Memory diagnostics remain CY7c.6a.3 work.
+and committed Guest Memory diagnostics were completed in CY7c.6a.3; see the
+append-only addendum below. This historical note describes the status at the
+time of CY7c.6a.2.
+
+## CY7c.6a.3 Stateful diagnostics addendum
+
+Project v2 can opt into a fixed 65-bucket Process Fuel histogram with
+`--plugin-diagnostics`. Actual Wasmtime consumed-Fuel deltas are recorded per
+successful Process call; failed calls retain their consumed Fuel and failure
+count but are excluded from the successful-call distribution and completed
+Frame denominator. Percentiles use nearest-rank and the selected log2 bucket's
+upper bound; the reported lower/upper bounds make the approximation explicit.
+Each Project and Node histogram uses 520 counter bytes, with no unbounded
+per-call sample vector.
+
+The Host samples Guest Linear Memory using Wasmtime `Memory::data_size()` after
+Guest calls. It reports Manifest reservation separately from initial, maximum
+observed and final committed bytes. Project peak aggregate is the maximum
+simultaneous sum of active Instance Linear Memories, not a sum of independent
+per-Instance peaks and not process RSS. No extra Guest call is made for
+diagnostics. See [CY7c.6a.3 completion](CY7C6A3_COMPLETION.md) for measured
+Block-size overhead and detailed regression results.

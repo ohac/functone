@@ -26,12 +26,20 @@ store="$work/plugin-store"
 validation_report=$(env FUNCTONE_PLUGIN_DIR="$store" "$binary" project validate "$work/project.json" \
   --plugin-bundle "org.functone.cy7c1.resonator=$bundle" --plugin-block-frames 1024 --json)
 printf '%s\n' "$validation_report" | python3 -c 'import json,sys; r=json.load(sys.stdin); assert r["guest_dsp_executed"] is False; assert r["requested_plugin_block_frames"] == 1024; assert r["effective_plugin_block_frames"] == 1024; assert r["process_calls_estimate"] == 188'
+diagnostic_validation_report=$(env FUNCTONE_PLUGIN_DIR="$store" "$binary" project validate "$work/project.json" \
+  --plugin-bundle "org.functone.cy7c1.resonator=$bundle" --plugin-block-frames 1024 --plugin-diagnostics)
+printf '%s\n' "$diagnostic_validation_report" | python3 -c 'import json,sys; r=json.load(sys.stdin); assert r["guest_dsp_executed"] is False; assert r["plugin_diagnostics_requested"] is True; assert r["plugin_dsp_diagnostics_collected"] is False, r'
 
 env FUNCTONE_PLUGIN_DIR="$store" "$binary" project render "$work/project.json" \
   --plugin-bundle "org.functone.cy7c1.resonator=$bundle" -o "$work/full.wav" --json
 env FUNCTONE_PLUGIN_DIR="$store" "$binary" project render "$work/project.json" \
   --plugin-bundle "org.functone.cy7c1.resonator=$bundle" -o "$work/repeat.wav" --json
 cmp "$work/full.wav" "$work/repeat.wav"
+diagnostics_report=$(env FUNCTONE_PLUGIN_DIR="$store" "$binary" project render "$work/project.json" \
+  --plugin-bundle "org.functone.cy7c1.resonator=$bundle" --plugin-diagnostics \
+  --plugin-block-frames 1024 -o "$work/diagnostics.wav")
+printf '%s\n' "$diagnostics_report" | python3 -c 'import json,sys; r=json.load(sys.stdin); d=r["fuel"]["diagnostics"]; assert d["successful_process_calls"] == r["process_calls"], (d,r); assert sum(d["process_fuel_histogram"]) == r["process_calls"], d; assert d["processed_frames"] >= r["render_frames"], d; assert d["process_fuel_median"] is not None; assert d["process_fuel_p95"] is not None; assert d["process_fuel_p99"] is not None; assert d["project_peak_aggregate_linear_memory_bytes"] > 0, d'
+cmp "$work/full.wav" "$work/diagnostics.wav"
 small_block_bundle="$work/small-block-bundle"
 mkdir "$small_block_bundle"
 cp "$bundle/module.wasm" "$small_block_bundle/module.wasm"
@@ -345,6 +353,13 @@ for workload in silence repeated-strike dense-event effect-chain long-duration; 
       -o "$work/fuel-$workload-$block.wav" --json)
     sha=$(sha256sum "$work/fuel-$workload-$block.wav" | cut -d ' ' -f 1)
     printf '%s\n' "$report" | python3 -c 'import json,sys; r=json.load(sys.stdin); f=r["fuel"]; print(json.dumps({"workload":sys.argv[1],"block_frames":r["effective_plugin_block_frames"],"render_frames":r["render_frames"],"process_calls":r["process_calls"],"total_fuel":f["total_consumed"],"create_fuel":f["create_fuel"],"process_fuel":f["process_fuel"],"reset_export_fuel":f["reset_fuel"],"destroy_fuel":f["destroy_fuel"],"allocation_fuel":f["allocation_fuel"],"other_fuel":f["other_fuel"],"fuel_per_frame":f["total_consumed"]/r["render_frames"],"elapsed_ms":r["elapsed_ms"],"wav_sha256":sys.argv[2]},sort_keys=True))' "$workload" "$sha"
+    diagnostic_report=$(env FUNCTONE_PLUGIN_DIR="$store" "$binary" project render \
+      "$workload_project" --plugin-bundle "org.functone.cy7c1.resonator=$bundle" \
+      --plugin-bundle "$audio_id=$audio_bundle" --plugin-block-frames "$block" \
+      --plugin-diagnostics -o "$work/diagnostics-$workload-$block.wav")
+    diagnostic_sha=$(sha256sum "$work/diagnostics-$workload-$block.wav" | cut -d ' ' -f 1)
+    test "$sha" = "$diagnostic_sha"
+    printf '%s\n' "$report" "$diagnostic_report" | python3 -c 'import json,sys; a,b=(json.loads(line) for line in sys.stdin); x=a["fuel"]; y=b["fuel"]; d=y["diagnostics"]; assert x["total_consumed"] == y["total_consumed"], (x,y); assert x["process_fuel"] == y["process_fuel"], (x,y); assert d["successful_process_calls"] == b["process_calls"], d; assert sum(d["process_fuel_histogram"]) == b["process_calls"], d; print(json.dumps({"workload":sys.argv[1],"block_frames":b["effective_plugin_block_frames"],"baseline_elapsed_ms":a["elapsed_ms"],"diagnostics_elapsed_ms":b["elapsed_ms"],"diagnostics_process_elapsed_ns":d["process_guest_elapsed_nanoseconds"],"diagnostics_overhead_ms":b["elapsed_ms"]-a["elapsed_ms"],"max_process_fuel":d["process_fuel_max"],"median_bucket_upper":d["process_fuel_median"]["estimate"],"p95_bucket_upper":d["process_fuel_p95"]["estimate"],"p99_bucket_upper":d["process_fuel_p99"]["estimate"],"processed_frames":d["processed_frames"],"histogram_storage_bytes":d["histogram_storage_bytes"],"wav_sha256":sys.argv[2]},sort_keys=True))' "$workload" "$diagnostic_sha"
   done
 done
 stem_report=$(env FUNCTONE_PLUGIN_DIR="$store" "$binary" stems render \
