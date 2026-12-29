@@ -294,6 +294,41 @@ pub struct InstrumentCreateConfigV2 {
     pub assets: Vec<InstrumentAssetV2>,
 }
 
+/// Audio layout selected for an ABI v2 Host Instance. This is Host API
+/// metadata; the ABI Create Request continues to carry its existing numeric
+/// channel count/layout fields.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[cfg(feature = "wasmtime")]
+pub enum AudioChannelLayoutV2 {
+    Mono,
+    Stereo,
+}
+
+#[cfg(feature = "wasmtime")]
+impl AudioChannelLayoutV2 {
+    const fn count(self) -> u32 {
+        match self {
+            Self::Mono => 1,
+            Self::Stereo => 2,
+        }
+    }
+
+    const fn abi_layout(self) -> u32 {
+        self.count()
+    }
+}
+
+#[cfg(feature = "wasmtime")]
+fn port_matches_layout(port: &AudioPortV2, layout: AudioChannelLayoutV2) -> bool {
+    port.channel_count == layout.count()
+        && port.channel_layout
+            == match layout {
+                AudioChannelLayoutV2::Mono => "mono",
+                AudioChannelLayoutV2::Stereo => "stereo_lr",
+            }
+        && port.sample_format == "q4_28_planar_i32_le"
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct InstrumentAssetV2 {
     pub id: String,
@@ -335,7 +370,7 @@ fn record_fuel_usage(
     usage: &mut PluginFuelUsage,
     stage: &str,
     fuel: u64,
-    process_frames: Option<u32>,
+    process_frames: Option<(u32, u32)>,
     process_elapsed_nanoseconds: u64,
     process_completed: bool,
 ) -> Result<(), PluginError> {
@@ -363,9 +398,10 @@ fn record_fuel_usage(
         if let Some(diagnostics) = &mut usage.diagnostics {
             diagnostics.record_process(
                 fuel,
-                process_frames.ok_or_else(|| {
+                process_frames.map(|(frames, _)| frames).ok_or_else(|| {
                     PluginError::Runtime("Process diagnostic is missing Frame Count".into())
                 })?,
+                process_frames.map_or(1, |(_, channels)| channels),
                 process_elapsed_nanoseconds,
             )?;
         }
@@ -424,6 +460,9 @@ pub struct PluginExecutionDiagnostics {
     pub failed_process_calls: u64,
     pub successful_process_calls: u64,
     pub processed_frames: u64,
+    /// Sum of `frames * channel_count`; distinct from timeline frames.
+    #[serde(default)]
+    pub processed_channel_frames: u64,
     pub process_fuel_min: Option<u64>,
     pub process_fuel_max: Option<u64>,
     pub process_fuel_total: u64,
@@ -473,6 +512,7 @@ impl Default for PluginExecutionDiagnostics {
             failed_process_calls: 0,
             successful_process_calls: 0,
             processed_frames: 0,
+            processed_channel_frames: 0,
             process_fuel_min: None,
             process_fuel_max: None,
             process_fuel_total: 0,
@@ -509,6 +549,7 @@ impl PluginExecutionDiagnostics {
         &mut self,
         fuel: u64,
         frames: u32,
+        channel_count: u32,
         elapsed_nanoseconds: u64,
     ) -> Result<(), PluginError> {
         let bucket = fuel_histogram_bucket(fuel);
@@ -531,6 +572,15 @@ impl PluginExecutionDiagnostics {
             .processed_frames
             .checked_add(u64::from(frames))
             .ok_or_else(|| PluginError::Resource("Processed frame counter overflow".into()))?;
+        let channel_frames = u64::from(frames)
+            .checked_mul(u64::from(channel_count))
+            .ok_or_else(|| PluginError::Resource("Processed channel-frame overflow".into()))?;
+        self.processed_channel_frames = self
+            .processed_channel_frames
+            .checked_add(channel_frames)
+            .ok_or_else(|| {
+            PluginError::Resource("Processed channel-frame total overflow".into())
+        })?;
         self.process_fuel_total = self
             .process_fuel_total
             .checked_add(fuel)
@@ -962,7 +1012,7 @@ impl PluginFuelLedger {
         stage: &str,
         fuel: u64,
         v2_instrument_key: Option<&str>,
-        process_frames: Option<u32>,
+        process_frames: Option<(u32, u32)>,
         process_elapsed_nanoseconds: u64,
         process_completed: bool,
     ) -> Result<u64, PluginError> {
@@ -1697,6 +1747,7 @@ mod runtime {
         v2_memory_key: Option<String>,
         process_block_start_frame: Option<u64>,
         process_block_frame_count: Option<u32>,
+        process_channel_count: u32,
         plugin_id: String,
         plugin_version: String,
         voice_start_frame: u64,
@@ -1730,7 +1781,7 @@ mod runtime {
                 &mut next_local_usage,
                 stage,
                 fuel,
-                process_frames,
+                process_frames.map(|frames| (frames, self.process_channel_count)),
                 process_elapsed_nanoseconds,
                 process_completed,
             )?;
@@ -1738,7 +1789,7 @@ mod runtime {
                 stage,
                 fuel,
                 self.v2_instrument_key.as_deref(),
-                process_frames,
+                process_frames.map(|frames| (frames, self.process_channel_count)),
                 process_elapsed_nanoseconds,
                 process_completed,
             )?;
@@ -2043,7 +2094,26 @@ mod runtime {
             config: InstrumentCreateConfigV2,
             policy: InstrumentFuelPolicyV2,
         ) -> Result<InstrumentInstanceV2, PluginError> {
-            InstrumentInstanceV2::new(self, bundle, config, policy, None)
+            InstrumentInstanceV2::new(
+                self,
+                bundle,
+                config,
+                AudioChannelLayoutV2::Mono,
+                policy,
+                None,
+            )
+        }
+
+        /// Instantiates an inputless v2 Instrument using the requested planar
+        /// Q4.28 output layout. The existing Mono method remains unchanged.
+        pub fn instantiate_instrument_v2_with_layout(
+            &self,
+            bundle: &ValidatedBundleV2,
+            config: InstrumentCreateConfigV2,
+            layout: AudioChannelLayoutV2,
+            policy: InstrumentFuelPolicyV2,
+        ) -> Result<InstrumentInstanceV2, PluginError> {
+            InstrumentInstanceV2::new(self, bundle, config, layout, policy, None)
         }
 
         /// Instantiate with a stable Host-side Fuel identity. Project v2 uses
@@ -2055,7 +2125,25 @@ mod runtime {
             policy: InstrumentFuelPolicyV2,
             budget_key: &str,
         ) -> Result<InstrumentInstanceV2, PluginError> {
-            InstrumentInstanceV2::new(self, bundle, config, policy, Some(budget_key))
+            InstrumentInstanceV2::new(
+                self,
+                bundle,
+                config,
+                AudioChannelLayoutV2::Mono,
+                policy,
+                Some(budget_key),
+            )
+        }
+
+        pub fn instantiate_instrument_v2_with_layout_and_budget_key(
+            &self,
+            bundle: &ValidatedBundleV2,
+            config: InstrumentCreateConfigV2,
+            layout: AudioChannelLayoutV2,
+            policy: InstrumentFuelPolicyV2,
+            budget_key: &str,
+        ) -> Result<InstrumentInstanceV2, PluginError> {
+            InstrumentInstanceV2::new(self, bundle, config, layout, policy, Some(budget_key))
         }
 
         /// Instantiates an ABI v2 Effect or Resonator with one Mono Q4.28 input
@@ -2068,7 +2156,26 @@ mod runtime {
             config: InstrumentCreateConfigV2,
             policy: InstrumentFuelPolicyV2,
         ) -> Result<InstrumentInstanceV2, PluginError> {
-            InstrumentInstanceV2::new_audio(self, bundle, config, policy, None)
+            InstrumentInstanceV2::new_audio(
+                self,
+                bundle,
+                config,
+                AudioChannelLayoutV2::Mono,
+                policy,
+                None,
+            )
+        }
+
+        /// Instantiates an ABI v2 Effect or Resonator with one matching Mono
+        /// or Stereo planar Q4.28 input/output pair.
+        pub fn instantiate_audio_v2_with_layout(
+            &self,
+            bundle: &ValidatedBundleV2,
+            config: InstrumentCreateConfigV2,
+            layout: AudioChannelLayoutV2,
+            policy: InstrumentFuelPolicyV2,
+        ) -> Result<InstrumentInstanceV2, PluginError> {
+            InstrumentInstanceV2::new_audio(self, bundle, config, layout, policy, None)
         }
 
         /// Audio counterpart to `instantiate_instrument_v2_with_budget_key`.
@@ -2079,7 +2186,25 @@ mod runtime {
             policy: InstrumentFuelPolicyV2,
             budget_key: &str,
         ) -> Result<InstrumentInstanceV2, PluginError> {
-            InstrumentInstanceV2::new_audio(self, bundle, config, policy, Some(budget_key))
+            InstrumentInstanceV2::new_audio(
+                self,
+                bundle,
+                config,
+                AudioChannelLayoutV2::Mono,
+                policy,
+                Some(budget_key),
+            )
+        }
+
+        pub fn instantiate_audio_v2_with_layout_and_budget_key(
+            &self,
+            bundle: &ValidatedBundleV2,
+            config: InstrumentCreateConfigV2,
+            layout: AudioChannelLayoutV2,
+            policy: InstrumentFuelPolicyV2,
+            budget_key: &str,
+        ) -> Result<InstrumentInstanceV2, PluginError> {
+            InstrumentInstanceV2::new_audio(self, bundle, config, layout, policy, Some(budget_key))
         }
 
         pub fn instantiate(
@@ -2318,6 +2443,7 @@ mod runtime {
                         v2_memory_key: None,
                         process_block_start_frame: None,
                         process_block_frame_count: None,
+                        process_channel_count: 1,
                         plugin_id: bundle.manifest.plugin_id.clone(),
                         plugin_version: bundle.manifest.plugin_version.clone(),
                         voice_start_frame: context.voice_start_frame,
@@ -2679,6 +2805,7 @@ mod runtime {
         poisoned: bool,
         destroyed: bool,
         has_audio_input: bool,
+        channel_layout: AudioChannelLayoutV2,
     }
 
     impl PluginRuntime {
@@ -2692,6 +2819,7 @@ mod runtime {
             runtime: &PluginRuntime,
             bundle: &ValidatedBundleV2,
             config: InstrumentCreateConfigV2,
+            channel_layout: AudioChannelLayoutV2,
             policy: InstrumentFuelPolicyV2,
             budget_key: Option<&str>,
         ) -> Result<Self, PluginError> {
@@ -2706,19 +2834,28 @@ mod runtime {
                 ));
             }
             if bundle.manifest.audio.outputs.len() != 1
-                || bundle.manifest.audio.outputs[0].channel_count != 1
+                || !port_matches_layout(&bundle.manifest.audio.outputs[0], channel_layout)
             {
                 return Err(PluginError::Module(
-                    "ABI v2 runtime currently supports one Mono Q4.28 output port".into(),
+                    "ABI v2 Instrument output does not match the requested Mono/Stereo Q4.28 layout".into(),
                 ));
             }
-            Self::new_inner(runtime, bundle, config, policy, false, budget_key)
+            Self::new_inner(
+                runtime,
+                bundle,
+                config,
+                channel_layout,
+                policy,
+                false,
+                budget_key,
+            )
         }
 
         fn new_audio(
             runtime: &PluginRuntime,
             bundle: &ValidatedBundleV2,
             config: InstrumentCreateConfigV2,
+            channel_layout: AudioChannelLayoutV2,
             policy: InstrumentFuelPolicyV2,
             budget_key: Option<&str>,
         ) -> Result<Self, PluginError> {
@@ -2727,20 +2864,29 @@ mod runtime {
                 PluginKindV2::Effect | PluginKindV2::Resonator
             ) || bundle.manifest.audio.inputs.len() != 1
                 || bundle.manifest.audio.outputs.len() != 1
-                || bundle.manifest.audio.inputs[0].channel_count != 1
-                || bundle.manifest.audio.outputs[0].channel_count != 1
+                || !port_matches_layout(&bundle.manifest.audio.inputs[0], channel_layout)
+                || !port_matches_layout(&bundle.manifest.audio.outputs[0], channel_layout)
             {
                 return Err(PluginError::Module(
-                    "ABI v2 audio runtime supports Effect/Resonator with exactly one Mono input and output".into(),
+                    "ABI v2 audio runtime requires Effect/Resonator with one input and output matching the requested Mono/Stereo Q4.28 layout".into(),
                 ));
             }
-            Self::new_inner(runtime, bundle, config, policy, true, budget_key)
+            Self::new_inner(
+                runtime,
+                bundle,
+                config,
+                channel_layout,
+                policy,
+                true,
+                budget_key,
+            )
         }
 
         fn new_inner(
             runtime: &PluginRuntime,
             bundle: &ValidatedBundleV2,
             config: InstrumentCreateConfigV2,
+            channel_layout: AudioChannelLayoutV2,
             policy: InstrumentFuelPolicyV2,
             has_audio_input: bool,
             budget_key: Option<&str>,
@@ -2754,6 +2900,7 @@ mod runtime {
                     "invalid v2 Create configuration".into(),
                 ));
             }
+            let channel_count = channel_layout.count();
             let compatibility_manifest = ManifestV1 {
                 manifest_version: 1,
                 plugin_id: bundle.manifest.plugin_id.clone(),
@@ -2835,6 +2982,7 @@ mod runtime {
                         v2_memory_key: Some(memory_key),
                         process_block_start_frame: None,
                         process_block_frame_count: None,
+                        process_channel_count: channel_count,
                         plugin_id: bundle.manifest.plugin_id.clone(),
                         plugin_version: bundle.manifest.plugin_version.clone(),
                         voice_start_frame: 0,
@@ -2914,8 +3062,8 @@ mod runtime {
             let request = functone_plugin_api::v2::CreateRequest {
                 sample_rate_hz: config.sample_rate_hz,
                 maximum_block_frames: config.maximum_block_frames,
-                channel_count: 1,
-                channel_layout: 1,
+                channel_count,
+                channel_layout: channel_layout.abi_layout(),
                 instance_seed: config.instance_seed,
                 parameter_table_ptr: parameter_allocation.as_ref().map_or(0, |value| value.ptr),
                 parameter_count: parameter_allocation.as_ref().map_or(0, |value| value.count),
@@ -2979,6 +3127,7 @@ mod runtime {
                 poisoned: false,
                 destroyed: false,
                 has_audio_input,
+                channel_layout,
             })
         }
 
@@ -3009,11 +3158,15 @@ mod runtime {
                     "v2 Process frame count exceeds Manifest limit".into(),
                 ));
             }
+            let channel_count = self.channel_layout.count() as usize;
+            let channel_samples = (frames as usize)
+                .checked_mul(channel_count)
+                .ok_or_else(|| PluginError::Resource("v2 channel-frame count overflow".into()))?;
             match (self.has_audio_input, input) {
-                (true, Some(samples)) if samples.len() == frames as usize => {}
+                (true, Some(samples)) if samples.len() == channel_samples => {}
                 (true, Some(_)) => {
                     return Err(PluginError::Runtime(
-                        "v2 Audio Input frame count mismatch".into(),
+                        "v2 Audio Input planar channel-frame count mismatch".into(),
                     ));
                 }
                 (true, None) => {
@@ -3122,10 +3275,12 @@ mod runtime {
             self.poisoned = true;
             self.store.data_mut().fuel.process_block_start_frame = Some(self.frame_clock);
             self.store.data_mut().fuel.process_block_frame_count = Some(frames);
+            self.store.data_mut().fuel.process_channel_count = self.channel_layout.count();
             let output = (|| {
                 let output_len = (frames as usize)
-                    .checked_mul(4)
-                    .ok_or_else(|| PluginError::Resource("v2 output length overflow".into()))?;
+                    .checked_mul(channel_count)
+                    .and_then(|value| value.checked_mul(4))
+                    .ok_or_else(|| PluginError::Resource("v2 output byte count overflow".into()))?;
                 let input_len = if self.has_audio_input { output_len } else { 0 };
                 let input_ptr = if self.has_audio_input {
                     call_alloc(&mut self.store, &self.memory, &self.alloc, input_len, 4)?
@@ -3206,8 +3361,8 @@ mod runtime {
                 }
                 let descriptor = functone_plugin_api::v2::BufferDescriptor {
                     port_ordinal: 0,
-                    channel_count: 1,
-                    channel_layout: 1,
+                    channel_count: self.channel_layout.count(),
+                    channel_layout: self.channel_layout.abi_layout(),
                     sample_format: 1,
                     data_ptr: u32::try_from(output_ptr).map_err(|_| {
                         PluginError::Resource("v2 output pointer exceeds u32".into())
@@ -3219,8 +3374,8 @@ mod runtime {
                 .encode();
                 let input_descriptor = functone_plugin_api::v2::BufferDescriptor {
                     port_ordinal: 0,
-                    channel_count: 1,
-                    channel_layout: 1,
+                    channel_count: self.channel_layout.count(),
+                    channel_layout: self.channel_layout.abi_layout(),
                     sample_format: 1,
                     data_ptr: u32::try_from(input_ptr).map_err(|_| {
                         PluginError::Resource("v2 input pointer exceeds u32".into())
@@ -3229,6 +3384,28 @@ mod runtime {
                         .map_err(|_| PluginError::Resource("v2 input length exceeds u32".into()))?,
                 }
                 .encode();
+                if self.has_audio_input {
+                    functone_plugin_api::v2::BufferDescriptor::decode(&input_descriptor)
+                        .and_then(|descriptor| {
+                            descriptor
+                                .validate_frames(frames, self.memory.data_size(&self.store) as u64)
+                        })
+                        .map_err(|error| {
+                            PluginError::Resource(format!(
+                                "invalid Host-created v2 input span: {error:?}"
+                            ))
+                        })?;
+                }
+                functone_plugin_api::v2::BufferDescriptor::decode(&descriptor)
+                    .and_then(|descriptor| {
+                        descriptor
+                            .validate_frames(frames, self.memory.data_size(&self.store) as u64)
+                    })
+                    .map_err(|error| {
+                        PluginError::Resource(format!(
+                            "invalid Host-created v2 output span: {error:?}"
+                        ))
+                    })?;
                 let input_descriptor_ptr = if self.has_audio_input {
                     self.memory
                         .write(&mut self.store, input_descriptor_ptr, &input_descriptor)
@@ -3277,11 +3454,16 @@ mod runtime {
                                     "invalid v2 input descriptor: {error:?}"
                                 ))
                             })?;
+                    returned_input
+                        .validate_frames(frames, self.memory.data_size(&self.store) as u64)
+                        .map_err(|error| {
+                            PluginError::Runtime(format!("invalid v2 input span: {error:?}"))
+                        })?;
                     if returned_input
                         != (functone_plugin_api::v2::BufferDescriptor {
                             port_ordinal: 0,
-                            channel_count: 1,
-                            channel_layout: 1,
+                            channel_count: self.channel_layout.count(),
+                            channel_layout: self.channel_layout.abi_layout(),
                             sample_format: 1,
                             data_ptr: input_ptr as u32,
                             data_len_bytes: input_len as u32,
@@ -3306,8 +3488,8 @@ mod runtime {
                         PluginError::Runtime(format!("invalid v2 output span: {error:?}"))
                     })?;
                 if returned.port_ordinal != 0
-                    || returned.channel_count != 1
-                    || returned.channel_layout != 1
+                    || returned.channel_count != self.channel_layout.count()
+                    || returned.channel_layout != self.channel_layout.abi_layout()
                     || returned.sample_format != 1
                     || returned.data_ptr as usize != output_ptr
                     || returned.data_len_bytes as usize != output_len
@@ -3369,6 +3551,7 @@ mod runtime {
                     self.frame_clock = next_clock;
                     self.store.data_mut().fuel.process_block_start_frame = None;
                     self.store.data_mut().fuel.process_block_frame_count = None;
+                    self.store.data_mut().fuel.process_channel_count = 1;
                     self.poisoned = false;
                     Ok(samples)
                 }
@@ -3555,6 +3738,10 @@ mod runtime {
 
         pub fn frame_clock(&self) -> u64 {
             self.frame_clock
+        }
+
+        pub fn channel_layout(&self) -> AudioChannelLayoutV2 {
+            self.channel_layout
         }
         pub fn is_poisoned(&self) -> bool {
             self.poisoned
@@ -4366,7 +4553,7 @@ mod tests {
         let mut diagnostics = PluginExecutionDiagnostics::new();
         assert_eq!(diagnostics.percentile_estimate(5_000), None);
         for fuel in [0, 4, 5, 5] {
-            diagnostics.record_process(fuel, 8, 2).unwrap();
+            diagnostics.record_process(fuel, 8, 1, 2).unwrap();
         }
         assert_eq!(diagnostics.process_fuel_min, Some(0));
         assert_eq!(diagnostics.process_fuel_max, Some(5));
@@ -4387,7 +4574,7 @@ mod tests {
         );
         assert!(diagnostics.percentile_estimate(9_000).is_none());
         let mut upper = PluginExecutionDiagnostics::new();
-        upper.record_process(u64::MAX, 1, 1).unwrap();
+        upper.record_process(u64::MAX, 1, 1, 1).unwrap();
         assert_eq!(
             upper.percentile_estimate(9_900).unwrap().upper_bound,
             u64::MAX
@@ -4579,6 +4766,273 @@ mod tests {
         );
         std::fs::write(root.join("plugin.json"), manifest).unwrap();
         root
+    }
+
+    fn temporary_v2_stereo_bundle(wasm: &[u8], id: &str, kind: &str) -> PathBuf {
+        static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let serial = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let root = std::env::temp_dir().join(format!(
+            "functone-cy7c6c1-{id}-{}-{serial}",
+            std::process::id()
+        ));
+        std::fs::create_dir(&root).unwrap();
+        std::fs::write(root.join("plugin.wasm"), wasm).unwrap();
+        let hash = format!("{:x}", Sha256::digest(wasm));
+        let input = if kind == "instrument" {
+            String::new()
+        } else {
+            r#"{"id":"in","channel_count":2,"channel_layout":"stereo_lr","sample_format":"q4_28_planar_i32_le"}"#.into()
+        };
+        let inputs = if input.is_empty() {
+            "[]".to_string()
+        } else {
+            format!("[{input}]")
+        };
+        let manifest = format!(
+            r#"{{"manifest_version":2,"plugin_id":"org.functone.test.{id}","plugin_version":"1.0.0","abi_version":2,"module":"plugin.wasm","sha256":"{hash}","kind":"{kind}","events":["reset"],"audio":{{"inputs":{inputs},"outputs":[{{"id":"out","channel_count":2,"channel_layout":"stereo_lr","sample_format":"q4_28_planar_i32_le"}}]}},"parameters":[],"queries":[],"resources":{{"guest_memory_bytes":4194304,"max_block_frames":4096,"max_events_per_block":1024,"max_assets_bytes":0}}}}"#
+        );
+        std::fs::write(root.join("plugin.json"), manifest).unwrap();
+        root
+    }
+
+    fn v2_stereo_guest(effect: bool) -> Vec<u8> {
+        let process = if effect {
+            r#"(func (export "functone_v2_process") (param $req i32) (param i32) (result i32)
+              (local $frames i32) (local $index i32) (local $input i32) (local $output i32)
+              (local $left i32) (local $right i32)
+              local.get $req i32.load offset=28 local.set $frames
+              local.get $req i32.load offset=40 i32.load offset=16 local.set $input
+              local.get $req i32.load offset=48 i32.load offset=16 local.set $output
+              i32.const 0 local.set $index
+              block $done loop $samples
+                local.get $index local.get $frames i32.ge_u br_if $done
+                local.get $input local.get $index i32.const 4 i32.mul i32.add i32.load local.set $left
+                local.get $input local.get $frames i32.const 4 i32.mul i32.add local.get $index i32.const 4 i32.mul i32.add i32.load local.set $right
+                local.get $output local.get $index i32.const 4 i32.mul i32.add
+                  local.get $left local.get $right i32.const 2 i32.div_s i32.add i32.store
+                local.get $output local.get $frames i32.const 4 i32.mul i32.add local.get $index i32.const 4 i32.mul i32.add
+                  local.get $right local.get $left i32.const 2 i32.div_s i32.sub i32.store
+                local.get $index i32.const 1 i32.add local.set $index br $samples
+              end end i32.const 0)"#
+        } else {
+            r#"(func (export "functone_v2_process") (param $req i32) (param i32) (result i32)
+              (local $frames i32) (local $index i32) (local $start i32) (local $output i32)
+              local.get $req i32.load offset=28 local.set $frames
+              local.get $req i64.load offset=20 i32.wrap_i64 local.set $start
+              local.get $req i32.load offset=48 i32.load offset=16 local.set $output
+              i32.const 0 local.set $index
+              block $done loop $samples
+                local.get $index local.get $frames i32.ge_u br_if $done
+                local.get $output local.get $index i32.const 4 i32.mul i32.add
+                  local.get $start local.get $index i32.add i32.const 100 i32.add i32.store
+                local.get $output local.get $frames i32.const 4 i32.mul i32.add local.get $index i32.const 4 i32.mul i32.add
+                  local.get $start local.get $index i32.add i32.const 10000 i32.add i32.store
+                local.get $index i32.const 1 i32.add local.set $index br $samples
+              end end i32.const 0)"#
+        };
+        let wat = format!(
+            r#"(module
+              (memory (export "memory") 64)
+              (global $heap (mut i32) (i32.const 1024))
+              (func (export "functone_abi_version") (result i32) i32.const 2)
+              (func (export "functone_alloc") (param $size i32) (param $align i32) (result i32) (local $ptr i32)
+                global.get $heap local.get $align i32.const 1 i32.sub i32.add
+                local.get $align i32.const 1 i32.sub i32.const -1 i32.xor i32.and
+                local.tee $ptr local.get $size i32.add global.set $heap local.get $ptr)
+              (func (export "functone_dealloc") (param i32 i32 i32) (result i32) i32.const 0)
+              (func (export "functone_v2_instrument_create") (param $req i32) (param i32) (result i32)
+                local.get $req i32.load offset=24 i32.const 2 i32.ne
+                if i32.const 0 return end
+                local.get $req i32.load offset=28 i32.const 2 i32.ne
+                if i32.const 0 return end i32.const 71)
+              {process}
+              (func (export "functone_v2_reset") (param i32 i32) (result i32) i32.const 0)
+              (func (export "functone_v2_instrument_destroy") (param i32 i32) (result i32) i32.const 0))"#
+        );
+        wat::parse_str(wat).unwrap()
+    }
+
+    #[test]
+    fn cy7c6c1_stereo_instrument_is_persistent_planar_and_partition_invariant() {
+        let wasm = v2_stereo_guest(false);
+        let root = temporary_v2_stereo_bundle(&wasm, "stereo-instrument", "instrument");
+        let bundle = validate_bundle_v2(&root).unwrap();
+        let mut hashes = std::collections::BTreeSet::new();
+        let expected = (0..8192_i32)
+            .map(|frame| 100 + frame)
+            .chain((0..8192_i32).map(|frame| 10_000 + frame))
+            .collect::<Vec<_>>();
+        for block_frames in [256_u32, 512, 1024, 2048, 4096] {
+            let ledger = PluginFuelLedger::default();
+            let runtime = PluginRuntime::new(ledger).unwrap();
+            let mut config = v2_create_config();
+            config.maximum_block_frames = block_frames;
+            let mut instance = runtime
+                .instantiate_instrument_v2_with_layout(
+                    &bundle,
+                    config,
+                    AudioChannelLayoutV2::Stereo,
+                    InstrumentFuelPolicyV2::default(),
+                )
+                .unwrap();
+            assert_eq!(instance.channel_layout(), AudioChannelLayoutV2::Stereo);
+            let mut left = Vec::new();
+            let mut right = Vec::new();
+            let mut frame = 0_u64;
+            while frame < 8192 {
+                let count = (8192 - frame).min(u64::from(block_frames)) as u32;
+                let block_end = frame + u64::from(count);
+                let events = [256_u64, 512, 4096]
+                    .into_iter()
+                    .filter(|event_frame| *event_frame >= frame && *event_frame < block_end)
+                    .map(|event_frame| functone_plugin_api::v2::Event {
+                        sample_offset: (event_frame - frame) as u32,
+                        event_type: functone_plugin_api::v2::EventType::Reset,
+                        sequence: 0,
+                        note_id: 0,
+                        payload0: 0,
+                        payload1: 0,
+                        payload2: 0,
+                    })
+                    .collect::<Vec<_>>();
+                let block = instance.process(&events, count).unwrap();
+                left.extend_from_slice(&block[..count as usize]);
+                right.extend_from_slice(&block[count as usize..]);
+                frame += u64::from(count);
+            }
+            let output = left.into_iter().chain(right).collect::<Vec<_>>();
+            assert_eq!(output, expected);
+            assert_eq!(instance.frame_clock(), 8192);
+            let bytes = output
+                .iter()
+                .flat_map(|sample| sample.to_le_bytes())
+                .collect::<Vec<_>>();
+            hashes.insert(format!("{:x}", Sha256::digest(bytes)));
+            instance.reset().unwrap();
+            assert_eq!(instance.frame_clock(), 0);
+            assert_eq!(
+                instance.process(&[], 4).unwrap(),
+                vec![100, 101, 102, 103, 10_000, 10_001, 10_002, 10_003]
+            );
+            instance.destroy().unwrap();
+        }
+        assert_eq!(hashes.len(), 1);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn cy7c6c1_stereo_audio_effect_preserves_planar_order_and_input() {
+        let wasm = v2_stereo_guest(true);
+        let root = temporary_v2_stereo_bundle(&wasm, "stereo-effect", "effect");
+        let bundle = validate_bundle_v2(&root).unwrap();
+        let runtime = PluginRuntime::new(PluginFuelLedger::default()).unwrap();
+        let mut plugin = runtime
+            .instantiate_audio_v2_with_layout(
+                &bundle,
+                v2_create_config(),
+                AudioChannelLayoutV2::Stereo,
+                InstrumentFuelPolicyV2::default(),
+            )
+            .unwrap();
+        let input = vec![2, 4, 6, 10, 12, 14];
+        let before = input.clone();
+        let output = plugin.process_with_input(Some(&input), &[], 3).unwrap();
+        assert_eq!(output, vec![7, 10, 13, 9, 10, 11]);
+        assert_eq!(input, before, "Guest writes must not mutate Host input");
+        assert_eq!(plugin.frame_clock(), 3);
+        assert!(
+            plugin
+                .process_with_input(Some(&input[..3]), &[], 3)
+                .is_err()
+        );
+        plugin.destroy().unwrap();
+
+        assert!(plugin.process_with_input(Some(&input), &[], 3).is_err());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn cy7c6c1_stereo_requires_manifest_shape_and_diagnostics_do_not_change_audio_or_fuel() {
+        let wasm = v2_stereo_guest(true);
+        let root = temporary_v2_stereo_bundle(&wasm, "stereo-shape", "effect");
+        let bundle = validate_bundle_v2(&root).unwrap();
+        let mono_runtime = PluginRuntime::new(PluginFuelLedger::default()).unwrap();
+        assert!(
+            mono_runtime
+                .instantiate_audio_v2(
+                    &bundle,
+                    v2_create_config(),
+                    InstrumentFuelPolicyV2::default()
+                )
+                .is_err()
+        );
+
+        let mismatched_root = temporary_v2_stereo_bundle(&wasm, "stereo-mismatch", "effect");
+        let manifest_path = mismatched_root.join("plugin.json");
+        let mut manifest: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&manifest_path).unwrap()).unwrap();
+        manifest["audio"]["inputs"][0]["channel_count"] = 1.into();
+        manifest["audio"]["inputs"][0]["channel_layout"] = "mono".into();
+        std::fs::write(&manifest_path, serde_json::to_vec(&manifest).unwrap()).unwrap();
+        let mismatched = validate_bundle_v2(&mismatched_root).unwrap();
+        let mismatch_ledger = PluginFuelLedger::default();
+        let mismatch_runtime = PluginRuntime::new(mismatch_ledger.clone()).unwrap();
+        assert!(
+            mismatch_runtime
+                .instantiate_audio_v2_with_layout(
+                    &mismatched,
+                    v2_create_config(),
+                    AudioChannelLayoutV2::Stereo,
+                    InstrumentFuelPolicyV2::default()
+                )
+                .is_err()
+        );
+        assert_eq!(mismatch_ledger.snapshot().create_fuel, 0);
+        let _ = std::fs::remove_dir_all(mismatched_root);
+
+        let mut runs = Vec::new();
+        for detailed in [false, true] {
+            let ledger = PluginFuelLedger::with_diagnostics(detailed);
+            let runtime = PluginRuntime::new(ledger.clone()).unwrap();
+            let mut plugin = runtime
+                .instantiate_audio_v2_with_layout(
+                    &bundle,
+                    v2_create_config(),
+                    AudioChannelLayoutV2::Stereo,
+                    InstrumentFuelPolicyV2::default(),
+                )
+                .unwrap();
+            let input = vec![1 << 20, 2 << 20, 3 << 20, 9 << 20, 10 << 20, 11 << 20];
+            let output = plugin.process_with_input(Some(&input), &[], 3).unwrap();
+            plugin.destroy().unwrap();
+            runs.push((output, ledger.snapshot()));
+        }
+        assert_eq!(runs[0].0, runs[1].0);
+        assert_eq!(runs[0].1.total_consumed, runs[1].1.total_consumed);
+        let diagnostics = runs[1].1.diagnostics.as_ref().unwrap();
+        assert_eq!(diagnostics.processed_frames, 3);
+        assert_eq!(diagnostics.processed_channel_frames, 6);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn cy7c6c1_mono_api_rejects_stereo_create_before_guest_create() {
+        let wasm = v2_stereo_guest(false);
+        let root = temporary_v2_stereo_bundle(&wasm, "stereo-mono-reject", "instrument");
+        let bundle = validate_bundle_v2(&root).unwrap();
+        let ledger = PluginFuelLedger::default();
+        let runtime = PluginRuntime::new(ledger.clone()).unwrap();
+        assert!(
+            runtime
+                .instantiate_instrument_v2(
+                    &bundle,
+                    v2_create_config(),
+                    InstrumentFuelPolicyV2::default()
+                )
+                .is_err()
+        );
+        assert_eq!(ledger.snapshot().create_fuel, 0);
+        let _ = std::fs::remove_dir_all(root);
     }
 
     fn v2_feedback_audio_guest(tamper_input_descriptor: bool) -> Vec<u8> {
@@ -5428,7 +5882,7 @@ mod tests {
         }
         let before = ledger.snapshot();
         let error = ledger
-            .record("process", 17, Some("overflow-node"), Some(1), 0, true)
+            .record("process", 17, Some("overflow-node"), Some((1, 1)), 0, true)
             .unwrap_err();
         assert!(error.to_string().contains("Fuel key limit"));
         let after = ledger.snapshot();

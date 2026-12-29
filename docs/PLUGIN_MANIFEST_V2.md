@@ -37,14 +37,29 @@ the 64 KiB Manifest / 32 MiB Module limits. Unknown fields fail closed.
 ```
 
 `kind` accepts `instrument`, `effect`, or `resonator` in the schema. The
-Production Host executes Instruments with no Audio Input and one Mono Q4.28
-output, plus Effects and Resonators with exactly one Mono Q4.28 input and one
-Mono Q4.28 output. Input and output use distinct planar i32 spans. Host input
-is copied without PCM conversion, and input/output frame counts must match.
-Stereo, multiple audio ports, sidechain and in-place processing remain
-unsupported and are rejected by the runtime. `events` and `queries` are
-capability declarations. A Guest export is not considered usable unless the
-Manifest declaration and required typed export both validate.
+The CY7c.6c.1 direct Production Host API executes Instruments with no Audio
+Input and one explicitly negotiated Mono or Stereo Q4.28 output. Effects and
+Resonators require exactly one input and one output with matching Mono or
+Stereo L/R layout. There is no upmix, downmix, channel conversion, multiple
+port, sidechain, or in-place processing. Existing Host methods continue to
+request Mono; callers must use the new layout-aware methods to opt into
+Stereo. Create receives the selected channel count/layout, and one persistent
+Guest Instance processes all channels and blocks.
+
+Buffers retain the 24-byte ABI descriptor and use planar signed i32 little
+endian Q4.28. Channel 0 contains `frame_count` samples followed by channel 1;
+the checked byte length is `frames * channels * 4`. Input and output spans are
+separate Guest allocations, and input is copied into Guest Memory so Guest
+writes cannot mutate Host-owned input. The Host checks the descriptor shape,
+alignment, byte count, disjoint spans, and complete Guest Memory bounds before
+and after Process. Stereo channel-frames are reported separately from timeline
+frames in detailed diagnostics.
+
+This is a Host API capability only. Project v2's Audio Graph, CLI standalone
+Instrument test, mixing, Node Output, Stem, and Exact Range remain Mono in
+CY7c.6c.1 and must not be inferred to support Stereo. `events` and `queries`
+remain capability declarations. A Guest export is not considered usable
+unless the Manifest declaration and required typed export both validate.
 
 For the first Audio Input Host integration and its bounded synthetic Guest,
 see [CY7c.5a](CY7C5A_COMPLETION.md). Project v2 audio graph routing is not

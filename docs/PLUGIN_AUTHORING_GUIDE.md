@@ -181,6 +181,14 @@ sets the cumulative per-Instrument budget. ABI v1-only `--frequency`,
 rejected for v1. Standalone execution is limited to ABI v2 Instrument Bundles;
 Effects and Resonators require Project v2 Audio Graph connections.
 
+CY7c.6c.1 adds Mono/Stereo negotiation to the direct ABI v2 Production Host
+API. Use the layout-aware Instrument or audio-instance constructor to request
+Stereo explicitly. Output (and Effect/Resonator input) uses planar Q4.28:
+left frames followed by right frames. Effect/Resonator input and output layouts
+must match. Existing Mono constructors remain Mono. Neither the standalone
+CLI test nor Project v2 renders Stereo yet; this Host capability does not
+imply graph, mix, Node, Stem, or Exact Range Stereo support.
+
 The standalone renderer is shared with Project v2's scheduler and PCM24 WAV
 encoder. A public synthetic regression compares Standalone and Project output
 byte-for-byte for each supported block size.

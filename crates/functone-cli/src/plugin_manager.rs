@@ -1187,6 +1187,7 @@ fn v2_host_executability(manifest: &functone_plugin_host::ManifestV2) -> serde_j
         "runtime_enabled": capabilities["current_host"]["runtime_enabled"],
         "stereo_declared": capabilities["stereo_declared"],
         "stereo_executable": capabilities["stereo_executable"],
+        "direct_production_host_api": capabilities["direct_production_host_api"].clone(),
         "reason": capabilities["current_host"]["reason"]
     })
 }

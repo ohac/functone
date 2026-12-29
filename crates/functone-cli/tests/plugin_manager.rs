@@ -309,6 +309,18 @@ fn abi_v2_local_discovery_supports_all_kinds_without_execution() {
         false
     );
     assert_eq!(
+        stereo_info["host_executability"]["direct_production_host_api"]["stereo_supported"],
+        cfg!(feature = "plugin-wasmtime")
+    );
+    assert_eq!(
+        stereo_info["capability_executability"]["project_v2_renderer"]["supported"],
+        false
+    );
+    assert_eq!(
+        stereo_info["capability_executability"]["standalone_test"]["supported"],
+        false
+    );
+    assert_eq!(
         stereo_info["host_resource_limits"]["max_active_instrument_instances"],
         16
     );
@@ -412,6 +424,18 @@ fn abi_v2_local_discovery_supports_all_kinds_without_execution() {
         );
         assert_eq!(
             stereo_inspect["host_executability"]["supported_by_current_host"],
+            false
+        );
+        assert_eq!(
+            stereo_inspect["capability_executability"]["direct_production_host_api"]["stereo_supported"],
+            true
+        );
+        assert_eq!(
+            stereo_inspect["capability_executability"]["project_v2_renderer"]["supported"],
+            false
+        );
+        assert_eq!(
+            stereo_inspect["capability_executability"]["standalone_test"]["supported"],
             false
         );
         let tested = run(

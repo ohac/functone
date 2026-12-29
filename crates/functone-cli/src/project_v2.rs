@@ -2170,6 +2170,25 @@ pub(crate) fn v2_capability_report(
         .iter()
         .chain(&manifest.audio.outputs)
         .any(|port| port.channel_count == 2);
+    let stereo_port = |port: &functone_plugin_host::AudioPortV2| {
+        port.channel_count == 2
+            && port.channel_layout == "stereo_lr"
+            && port.sample_format == "q4_28_planar_i32_le"
+    };
+    let direct_stereo_shape_supported = match manifest.kind {
+        functone_plugin_host::PluginKindV2::Instrument => {
+            manifest.audio.inputs.is_empty()
+                && manifest.audio.outputs.len() == 1
+                && stereo_port(&manifest.audio.outputs[0])
+        }
+        functone_plugin_host::PluginKindV2::Effect
+        | functone_plugin_host::PluginKindV2::Resonator => {
+            manifest.audio.inputs.len() == 1
+                && manifest.audio.outputs.len() == 1
+                && stereo_port(&manifest.audio.inputs[0])
+                && stereo_port(&manifest.audio.outputs[0])
+        }
+    };
     let contract_reason = contract.err();
     let standalone_reason = standalone_contract.err();
     let shape_supported = contract_reason.is_none();
@@ -2205,6 +2224,14 @@ pub(crate) fn v2_capability_report(
             "stereo_declared": stereo_declared,
             "stereo_executable": false,
             "reason": project_reason.clone().unwrap_or_else(|| "declared Mono Q4.28 port and Event contracts are supported".to_owned())
+        },
+        "direct_production_host_api": {
+            "supported": runtime_enabled && (shape_supported || direct_stereo_shape_supported),
+            "mono_supported": runtime_enabled && shape_supported,
+            "stereo_supported": runtime_enabled && direct_stereo_shape_supported,
+            "persistent_instance": true,
+            "project_v2_renderer_uses_stereo": false,
+            "standalone_test_uses_stereo": false
         },
         "standalone_test": {
             "supported": standalone_host_supported && runtime_enabled,

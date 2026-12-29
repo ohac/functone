@@ -65,7 +65,10 @@ targets. The Project v2 schema and supported limits are recorded in
 | CY7c.6b.2 — ABI v2 Standalone Instrument Test | Add bounded standalone Instrument event smoke testing and output validation | [Complete](CY7C6B2_COMPLETION.md) |
 | CY7c.6b.3 — ABI v2 Test/Verify Diagnostics | Extend CLI diagnostics and capability verification after Instrument test support | [Complete](CY7C6B3_COMPLETION.md) |
 | CY7c.6b — ABI v2 Plugin CLI Support | Complete version-aware discovery and standalone ABI v2 test workflows | [Complete](CY7C6B_COMPLETION.md) |
-| CY7c.6c — Project v2 Stereo Stateful Output | Negotiate Mono/Stereo ABI v2 outputs and integrate planar Q4.28 Stereo through mix, Node Output, Stem, and Exact Range | Planned; not started |
+| CY7c.6c.1 — Production Host Stereo Stateful Processing | Add explicit Mono/Stereo ABI v2 Host negotiation and planar Q4.28 Instrument/Effect/Resonator processing | [Complete](CY7C6C1_COMPLETION.md) |
+| CY7c.6c.2 — Project v2 Stereo Audio Graph | Add Stereo graph negotiation and processing, preserving channel layout through graph buffers | Planned; not started |
+| CY7c.6c.3 — Stereo Mix, Node, Stem, and Exact Range | Integrate Stereo outputs, mixing, render targets, and range reconstruction | Planned; not started |
+| CY7c.6c — Project v2 Stereo Stateful Output | Complete Stereo Project v2 rendering across all render paths | In progress |
 
 CY7c.5 is complete. CY7c.5a adds the Host API and synthetic test Guest;
 CY7c.5b connects Project v2's mono audio graph to that API; CY7c.5c supplies
@@ -74,6 +77,11 @@ integration verification. Results, resource measurements, regressions, and
 remaining unsupported graph features are recorded in
 [CY7C5_COMPLETION.md](CY7C5_COMPLETION.md). Stereo, latency/tail negotiation,
 and shared assets remain later work.
+
+CY7c.6c.1 adds explicit Stereo processing to the direct Production Host API
+only. Project v2 Audio Graph, CLI standalone testing, mix, Node Output, Stem,
+and Exact Range remain Mono and are later CY7c.6c work. See
+[CY7c.6c.1](CY7C6C1_COMPLETION.md).
 
 ### Stateful instrument production feedback
 

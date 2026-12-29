@@ -186,6 +186,15 @@ and the full Guest-memory span. Audio is never interleaved. Output values
 must satisfy the v2 Q4.28 contract; invalid output/status invalidates the
 Instance and the output file is not published.
 
+CY7c.6c.1 uses this existing descriptor unchanged for direct Host Stereo
+processing. Mono is `(channel_count=1, channel_layout=1)`; Stereo L/R is
+`(2,2)`. Create and Process preserve this selection for one persistent
+Instance. Instrument has no input and one matching output; Effect/Resonator
+have one input and one output of the same selected layout. The Host does not
+convert channel counts. Legacy Mono Host methods still negotiate Mono, while
+layout-aware methods explicitly opt into Stereo. Project v2 and standalone
+CLI rendering remain Mono until later milestones.
+
 ## Reset and Destroy Requests — 24 bytes each
 
 | Offset | Width | Reset | Destroy |
