@@ -69,6 +69,7 @@ targets. The Project v2 schema and supported limits are recorded in
 | CY7c.6c.2 — Project v2 Stereo Audio Graph | Add Stereo graph negotiation and processing, preserving channel layout through graph buffers | [Complete](CY7C6C2_COMPLETION.md) |
 | CY7c.6c.3 — Stereo Mix, Node, Stem, and Exact Range | Integrate Stereo outputs, mixing, render targets, and range reconstruction | [Complete](CY7C6C3_COMPLETION.md) |
 | CY7c.6c — Project v2 Stereo Stateful Output | Complete Stereo Project v2 rendering across all render paths | [Complete](CY7C6C_COMPLETION.md) |
+| CY7c.7a — Real-World Stateful Plugin Integration Preflight | Inspect available external ABI v2 Bundles and measure Project v2 integration without importing their source or assets | [Partial](CY7C7A_PREFLIGHT.md) |
 
 CY7c.5 is complete. CY7c.5a adds the Host API and synthetic test Guest;
 CY7c.5b connects Project v2's mono audio graph to that API; CY7c.5c supplies
@@ -131,13 +132,11 @@ a wall-clock timeout. Per-Process maximum distribution and committed Guest
 linear-memory diagnostics are available with `--plugin-diagnostics`; elapsed
 time remains observational and is never part of a deterministic key.
 
-ABI v2's fixed records and Manifest schema can describe one or two channels,
-but the current Production Host execution and Project v2 path are Mono-only.
-CY7c.6c is therefore separate from the already-completed mono Audio Input
-Host work in CY7c.5a. It must define Host/Manifest channel negotiation,
-planar Q4.28 buffers and Stereo mixing, then prove Node, Stem, Full, and Exact
-Range consistency and account for the additional buffers and output memory.
-ABI v1 and existing Project formats remain unchanged.
+ABI v2's fixed records and Manifest schema can describe one or two channels.
+CY7c.6c completed Host and Project v2 Stereo negotiation, planar Q4.28 graph
+processing, Stereo output mixing, Node/Stem rendering, and Exact Range. ABI v1
+and Project v1 remain unchanged. CY7c.7a verifies external Bundles against
+those current contracts and does not import their source, binaries, or audio.
 
 The native `plugin inspect`, `info`, `verify`, and `list` commands now dispatch
 to the strict Manifest v1 or v2 validator from the bounded `manifest_version`
@@ -148,12 +147,14 @@ Production Host and Project v2 scheduler. Public tests use synthetic WASM
 only; no piano source, Manifest, Bundle, or WASM is copied into this
 repository.
 
-CY7c.5b and 5c are complete. CY7c.6a.1 through 6a.4 and CY7c.6a overall are
-complete. CY7c.6b.1 through 6b.3 and CY7c.6b overall are complete; CY7c.6c
-remains planned. These
-tasks reuse the existing Host and must not weaken existing resource limits.
-The external Piano report remains private and is not a completion gate; any
-reproduction must use an explicitly supplied bundle outside the tracked tree.
+CY7c.5b and 5c are complete. CY7c.6a.1 through 6a.4, CY7c.6b.1 through 6b.3,
+and CY7c.6c.1 through 6c.3 are complete. These tasks reuse the existing Host
+and do not weaken existing resource limits. CY7c.7a found a usable external
+Piano Mono development Bundle and Cymbalium Instrument/Resonator Bundles, but
+the Piano Stereo development Manifest fails the current strict channel-layout
+schema. The external Piano report remains private; measured details and that
+schema mismatch are recorded in [CY7C7A_PREFLIGHT.md](CY7C7A_PREFLIGHT.md).
+No external source, Bundle, WASM, or audio was copied into this repository.
 
 ## SF — SoundFont Plugin Compiler
 
