@@ -2,13 +2,17 @@
 
 ## Result
 
-**Partial.** The external Piano Mono development Bundle and two Cymbalium ABI
-v2 Bundles passed current Host validation and rendered through Project v2.
-The available Piano Stereo development Bundle is rejected by strict Manifest
-validation because it declares `channel_layout: "stereo"`; the current
-contract requires `stereo_lr`. No external Bundle, source, or audio was
-modified or copied into this repository. This was a compatibility and
-determinism evaluation; no subjective listening assessment was performed.
+**Complete after CY7c.7d follow-up.** At the original preflight, the external
+Piano Mono development Bundle and two Cymbalium ABI v2 Bundles passed current
+Host validation and Project v2 rendering, while the then-available Piano
+Stereo Bundle was blocked by `channel_layout: "stereo"`. The later read-only
+CY7c.7d run found an external checkout revision whose Stereo Bundle declares
+the required `stereo_lr` layout and completed real Project v2 Stereo
+verification. The original observations below remain historical; the
+follow-up and updated status are recorded at the end of this document and in
+[CY7c.7d](CY7C7D_STEREO_INTEGRATION.md). No external Bundle, source, or audio
+was modified or copied into this repository. No subjective listening
+assessment was performed.
 
 The exact local checkout paths are intentionally not recorded here. To repeat
 the checks, point shell variables at the existing external checkouts and use
@@ -126,7 +130,7 @@ isolated-local-store renders matched PCM24 SHA-256
 The Render demonstrated external excitation, not Strike/Choke control of the
 Audio Node. Cymbalium Instrument and Resonator remain distinct Plugin Kinds.
 
-## Failures, limits, and untested cases
+## Failures, limits, and untested cases at the original preflight
 
 - Invalid Piano Stereo Manifest: rejected before Guest DSP.
 - Piano default and 100M Fuel: per-call exhaustion; partial WAV absent.
@@ -134,9 +138,11 @@ Audio Node. Cymbalium Instrument and Resonator remain distinct Plugin Kinds.
   partial WAV absent.
 - No Trap, invalid Guest output, or Memory Limit failure occurred in successful
   cases. A dedicated new failure-injection Guest was not introduced.
-- No external stereo Bundle passed current Manifest validation; real stereo
-  Instrument/Effect/Resonator execution was not measured here. Synthetic
-  Stereo Host/Graph paths remain covered by CY7c.6c regressions.
+- At that preflight revision, no external Stereo Bundle passed current
+  Manifest validation; real Stereo Instrument/Effect/Resonator execution was
+  not measured. The Piano Stereo Instrument was subsequently verified in
+  CY7c.7d. A real Stereo Effect/Resonator remains unavailable in the observed
+  checkout. Synthetic Stereo Host/Graph paths remain covered by CY7c.6c.
 - PM5 Registry resolution was not tested; isolated local Plugin Store and
   explicit Bundle resolution were.
 - No subjective audio assessment or Reference Synth comparison was performed.
@@ -187,3 +193,24 @@ Use matching identity and explicit paths for Cymbalium nodes. Keep the
 resonator's audio input edge explicit. Do not treat `plugin verify` as Guest
 execution; Project Validate checks structure without DSP, and Render is the
 runtime test.
+
+## CY7c.7d follow-up and status reevaluation
+
+The follow-up observed the Piano checkout at
+`95d44197a406b3b6ea78d49493bc51dd044b0055`, after it had initially been seen
+at `0508d50b4e4cb0f7742730860ef60225c4fd934a`. We did not modify the external
+checkout. The current Stereo Bundle passed Inspect and Module Structure
+validation, isolated local Install/Verify, Project Validate, and real Stereo
+Full/Repeat/Node/Stem/Exact Range rendering. Effective block sizes 256 and 512
+rendered byte-identical PCM24; requests for 1024, 2048, and 4096 were clamped
+to the Manifest's 512-frame maximum and matched the same PCM. PCM16 and
+PCM24 each reported two channels. Diagnostics ON/OFF preserved PCM and total
+Fuel. Two Stereo roots mixed as Stereo, mixed Mono/Stereo roots were rejected
+before DSP, and an independent mixed Mono/Stereo Stem operation retained each
+Stem's channel count. Exact measurements are in
+[CY7c.7d](CY7C7D_STEREO_INTEGRATION.md).
+
+This resolves the only compatibility blocker recorded in the initial
+preflight, so CY7c.7a is now Complete. A real Stereo Effect/Resonator Bundle,
+real Stereo fan-out, Registry resolution for this Bundle, and listening
+assessment remain untested and are not represented as successful.

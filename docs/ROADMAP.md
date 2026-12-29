@@ -74,9 +74,10 @@ targets. The Project v2 schema and supported limits are recorded in
 | CY7c.6c.2 — Project v2 Stereo Audio Graph | Add Stereo graph negotiation and processing, preserving channel layout through graph buffers | [Complete](CY7C6C2_COMPLETION.md) |
 | CY7c.6c.3 — Stereo Mix, Node, Stem, and Exact Range | Integrate Stereo outputs, mixing, render targets, and range reconstruction | [Complete](CY7C6C3_COMPLETION.md) |
 | CY7c.6c — Project v2 Stereo Stateful Output | Complete Stereo Project v2 rendering across all render paths | [Complete](CY7C6C_COMPLETION.md) |
-| CY7c.7a — Real-World Stateful Plugin Integration Preflight | Inspect available external ABI v2 Bundles and measure Project v2 integration without importing their source or assets | [Partial](CY7C7A_PREFLIGHT.md) |
+| CY7c.7a — Real-World Stateful Plugin Integration Preflight | Inspect available external ABI v2 Bundles and measure Project v2 integration without importing their source or assets | [Complete](CY7C7A_PREFLIGHT.md) |
 | CY7c.7b — ABI v2 Block-Aware Fuel Policy and Diagnostics | Use a finite actual-Process-frame-aware default for ABI v2 while preserving ABI v1 and existing per-call/Instance/Project ceilings | [Complete](CY7C7B_COMPLETION.md) |
 | CY7c.7c — Production Integration Review | Reconcile current CLI, Manifest, Project, Fuel, Stereo, and parameter-discovery contracts without changing ABI v1 behavior | [Complete](CY7C7C_INTEGRATION_REVIEW.md) |
+| CY7c.7d — Real Stereo Plugin Integration Verification | Verify an external ABI v2 Stereo Bundle end-to-end under the strict `stereo_lr` contract | [Complete](CY7C7D_STEREO_INTEGRATION.md) |
 
 CY7c.5 is complete. CY7c.5a adds the Host API and synthetic test Guest;
 CY7c.5b connects Project v2's mono audio graph to that API; CY7c.5c supplies
