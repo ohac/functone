@@ -132,6 +132,10 @@ not a time estimate.
   Hash/Size checks; its W08 manifest WAV records also reconciled. The separate
   AI5f workflow harness completed 61 commands and its restore/range checks
   passed.
+- `scripts/test-cy7c4a.py` passed with its self-built pedal-probe Guest:
+  expected Q4.28 PCM matched at all five block sizes, along with Full/Node/
+  Stem/Exact Range checks. This runs the pedal fixture skipped by the ordinary
+  workspace test invocation.
 - Existing per-call/per-Instrument/per-Project Fuel defaults and ceilings are
   unchanged. Failed Process completion Frames are not inferred.
 - `--plugin-diagnostics` is Project v2-only. ABI v1 render behavior and
