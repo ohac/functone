@@ -17,6 +17,7 @@ use functone_core::{PcmFormat, SampleRate};
 #[cfg(feature = "plugin-wasmtime")]
 use functone_core::{Sample, encode_wav};
 use serde::Deserialize;
+use serde::de::{DeserializeSeed, MapAccess, SeqAccess, Visitor};
 use sha2::{Digest, Sha256};
 
 const MAX_PROJECT_BYTES: u64 = 16 * 1024 * 1024;
@@ -104,17 +105,120 @@ struct EventV2 {
     #[serde(default)]
     note_id: u64,
     #[serde(default)]
+    #[serde(deserialize_with = "present_value")]
     frequency_hz: Option<f64>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "present_value")]
     velocity: Option<f64>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "present_value")]
     intensity: Option<f64>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "present_value")]
     choke_class: Option<u32>,
     #[serde(default, deserialize_with = "present_value")]
     position: Option<f64>,
     #[serde(default, deserialize_with = "present_value")]
     ramp_frames: Option<u64>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StandaloneEventSequenceV2 {
+    events: Vec<EventV2>,
+}
+
+struct NoDuplicateKeys;
+
+impl<'de> DeserializeSeed<'de> for NoDuplicateKeys {
+    type Value = ();
+
+    fn deserialize<D>(self, deserializer: D) -> Result<Self::Value, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        deserializer.deserialize_any(NoDuplicateKeyVisitor)
+    }
+}
+
+struct NoDuplicateKeyVisitor;
+
+impl<'de> Visitor<'de> for NoDuplicateKeyVisitor {
+    type Value = ();
+
+    fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("a JSON value without duplicate object keys")
+    }
+
+    fn visit_bool<E>(self, _value: bool) -> Result<Self::Value, E> {
+        Ok(())
+    }
+
+    fn visit_i64<E>(self, _value: i64) -> Result<Self::Value, E> {
+        Ok(())
+    }
+
+    fn visit_u64<E>(self, _value: u64) -> Result<Self::Value, E> {
+        Ok(())
+    }
+
+    fn visit_f64<E>(self, _value: f64) -> Result<Self::Value, E> {
+        Ok(())
+    }
+
+    fn visit_str<E>(self, _value: &str) -> Result<Self::Value, E> {
+        Ok(())
+    }
+
+    fn visit_string<E>(self, _value: String) -> Result<Self::Value, E> {
+        Ok(())
+    }
+
+    fn visit_unit<E>(self) -> Result<Self::Value, E> {
+        Ok(())
+    }
+
+    fn visit_none<E>(self) -> Result<Self::Value, E> {
+        Ok(())
+    }
+
+    fn visit_some<D>(self, deserializer: D) -> Result<Self::Value, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        NoDuplicateKeys.deserialize(deserializer)
+    }
+
+    fn visit_seq<A>(self, mut sequence: A) -> Result<Self::Value, A::Error>
+    where
+        A: SeqAccess<'de>,
+    {
+        while sequence.next_element_seed(NoDuplicateKeys)?.is_some() {}
+        Ok(())
+    }
+
+    fn visit_map<A>(self, mut map: A) -> Result<Self::Value, A::Error>
+    where
+        A: MapAccess<'de>,
+    {
+        let mut keys = BTreeSet::new();
+        while let Some(key) = map.next_key::<String>()? {
+            if !keys.insert(key.clone()) {
+                return Err(serde::de::Error::custom(format!(
+                    "duplicate JSON object key `{key}`"
+                )));
+            }
+            map.next_value_seed(NoDuplicateKeys)?;
+        }
+        Ok(())
+    }
+}
+
+fn reject_duplicate_json_keys(bytes: &[u8]) -> Result<(), String> {
+    let mut deserializer = serde_json::Deserializer::from_slice(bytes);
+    NoDuplicateKeys
+        .deserialize(&mut deserializer)
+        .map_err(|error| format!("invalid standalone Event JSON: {error}"))?;
+    deserializer
+        .end()
+        .map_err(|error| format!("invalid standalone Event JSON: {error}"))
 }
 
 // Missing fields use the default. An explicit JSON null is not a number.
@@ -707,6 +811,254 @@ fn validate_event(event: &EventV2, active: &mut BTreeSet<u64>) -> Result<(), Str
             active.clear();
         }
         other => return Err(format!("unsupported Event Type `{other}`")),
+    }
+    Ok(())
+}
+
+fn read_standalone_events(path: Option<&Path>, frames: u64) -> Result<Vec<EventV2>, String> {
+    const MAX_EVENT_FILE_BYTES: u64 = 16 * 1024 * 1024;
+    let Some(path) = path else {
+        return Ok(Vec::new());
+    };
+    let metadata = fs::symlink_metadata(path)
+        .map_err(|error| format!("cannot inspect Event File `{}`: {error}", path.display()))?;
+    if !metadata.is_file() || metadata.file_type().is_symlink() {
+        return Err("Event File must be a regular file, not a symlink".into());
+    }
+    if metadata.len() > MAX_EVENT_FILE_BYTES {
+        return Err("Event File exceeds the 16 MiB limit".into());
+    }
+    let mut file = fs::File::open(path)
+        .map_err(|error| format!("cannot read Event File `{}`: {error}", path.display()))?;
+    let mut bytes = Vec::new();
+    file.by_ref()
+        .take(MAX_EVENT_FILE_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|error| format!("cannot read Event File `{}`: {error}", path.display()))?;
+    if bytes.len() as u64 > MAX_EVENT_FILE_BYTES {
+        return Err("Event File exceeds the 16 MiB limit".into());
+    }
+    parse_standalone_event_bytes(&bytes, frames)
+}
+
+fn parse_standalone_event_bytes(bytes: &[u8], frames: u64) -> Result<Vec<EventV2>, String> {
+    reject_duplicate_json_keys(bytes)?;
+    let mut sequence: StandaloneEventSequenceV2 = serde_json::from_slice(bytes)
+        .map_err(|error| format!("invalid standalone Event JSON: {error}"))?;
+    if sequence.events.len() > MAX_PROJECT_EVENTS {
+        return Err(format!("Event File exceeds {MAX_PROJECT_EVENTS} Events"));
+    }
+    if sequence
+        .events
+        .iter()
+        .any(|event| event.event_type.len() > 32)
+    {
+        return Err("Event Type exceeds 32 bytes".into());
+    }
+    sequence
+        .events
+        .sort_by_key(|event| (event.absolute_frame, event.sequence));
+    let mut previous = None;
+    let mut active_notes = BTreeSet::new();
+    for event in &sequence.events {
+        if event.absolute_frame >= frames {
+            return Err(format!(
+                "Event frame {} is outside render frames {frames}",
+                event.absolute_frame
+            ));
+        }
+        let key = (event.absolute_frame, event.sequence);
+        if previous.is_some_and(|value| value >= key) {
+            return Err(format!(
+                "duplicate (absolute_frame, sequence) at frame {} sequence {}",
+                event.absolute_frame, event.sequence
+            ));
+        }
+        previous = Some(key);
+        if event.event_type == "all_notes_off" {
+            return Err("standalone plugin test does not support `all_notes_off`".into());
+        }
+        validate_event(event, &mut active_notes).map_err(|reason| {
+            format!(
+                "Event at frame {} type `{}`: {reason}",
+                event.absolute_frame, event.event_type
+            )
+        })?;
+    }
+    Ok(sequence.events)
+}
+
+#[cfg(feature = "plugin-wasmtime")]
+pub(crate) struct StandaloneInstrumentTestConfig<'a> {
+    pub(crate) sample_rate_hz: u32,
+    pub(crate) frames: u64,
+    pub(crate) events_path: Option<&'a Path>,
+    pub(crate) seed: u64,
+    pub(crate) requested_block_frames: Option<u32>,
+    pub(crate) fuel: functone_plugin_host::InstrumentFuelPolicyV2,
+    pub(crate) output_path: &'a Path,
+    pub(crate) json: bool,
+}
+
+#[cfg(feature = "plugin-wasmtime")]
+pub(crate) fn render_standalone_instrument_test(
+    bundle_path: &Path,
+    bundle: &functone_plugin_host::ValidatedBundleV2,
+    config: StandaloneInstrumentTestConfig<'_>,
+) -> Result<(), String> {
+    let StandaloneInstrumentTestConfig {
+        sample_rate_hz,
+        frames,
+        events_path,
+        seed,
+        requested_block_frames,
+        fuel,
+        output_path,
+        json,
+    } = config;
+    use functone_core::{PcmFormat, SampleRate, encode_wav};
+    use std::time::Instant;
+
+    fuel.validate().map_err(|error| error.to_string())?;
+    let rate = SampleRate::new(sample_rate_hz).ok_or("sample rate must be in 8000..=384000")?;
+    if !(8_000..=384_000).contains(&sample_rate_hz) {
+        return Err("sample rate must be in 8000..=384000".into());
+    }
+    if frames == 0 || frames > 8_000_000 {
+        return Err("frames must be in 1..=8000000 for the Standard resource profile".into());
+    }
+    let events = read_standalone_events(events_path, frames)?;
+    let requested_ceiling = requested_block_frames.unwrap_or(MAX_BLOCK as u32);
+    if !matches!(requested_ceiling, 256 | 512 | 1024 | 2048 | 4096) {
+        return Err("plugin block frames must be one of 256, 512, 1024, 2048, or 4096".into());
+    }
+    let effective_block_frames = requested_ceiling.min(bundle.manifest.resources.max_block_frames);
+    if effective_block_frames == 0 {
+        return Err("Plugin Manifest has no usable Process block".into());
+    }
+    let calls = frames.div_ceil(u64::from(effective_block_frames));
+    if calls > 1_000_000 {
+        return Err(format!(
+            "Resource limit exceeded: standalone test needs {calls} Process calls; limit is 1000000"
+        ));
+    }
+    let mut current = 0_u64;
+    while current < frames {
+        let end = current
+            .saturating_add(u64::from(effective_block_frames))
+            .min(frames);
+        let count = events.partition_point(|event| event.absolute_frame < end)
+            - events.partition_point(|event| event.absolute_frame < current);
+        if count > bundle.manifest.resources.max_events_per_block as usize {
+            return Err(format!(
+                "Resource limit exceeded: Event count in block [{current},{end}) exceeds Manifest limit {}",
+                bundle.manifest.resources.max_events_per_block
+            ));
+        }
+        current = end;
+    }
+    let limits = crate::limits_for_profile(crate::resource_limits::ResourceProfile::Standard);
+    let buffer_frames = frames
+        .checked_add(u64::from(effective_block_frames) * 2)
+        .ok_or("standalone Host buffer resource count overflow")?;
+    if buffer_frames > limits.intermediate_channel_frames {
+        return Err(format!(
+            "Resource limit exceeded: standalone Host buffers need {buffer_frames} channel-frames, limit {}",
+            limits.intermediate_channel_frames
+        ));
+    }
+
+    let producer_id = "standalone_events".to_owned();
+    let instrument_id = "standalone_instrument".to_owned();
+    let project = ValidatedProjectV2 {
+        settings: SettingsV2 {
+            sample_rate: sample_rate_hz,
+            output_frames: frames,
+        },
+        producers: BTreeMap::from([(
+            producer_id.clone(),
+            ProducerV2 {
+                events: events.clone(),
+            },
+        )]),
+        instruments: BTreeMap::from([(
+            instrument_id.clone(),
+            InstrumentV2 {
+                id: instrument_id.clone(),
+                plugin_id: bundle.manifest.plugin_id.clone(),
+                plugin_version: bundle.manifest.plugin_version.clone(),
+                module_sha256: bundle.module_sha256.clone(),
+                seed,
+                parameters: Vec::new(),
+                producer: producer_id,
+            },
+        )]),
+        audio_plugins: BTreeMap::new(),
+        audio_order: vec![instrument_id.clone()],
+        outputs: BTreeMap::from([("audio".to_owned(), vec![instrument_id.clone()])]),
+    };
+    let explicit = BTreeMap::from([(bundle.manifest.plugin_id.clone(), bundle_path.to_owned())]);
+    let started = Instant::now();
+    let rendered = render_target(
+        &project,
+        &[instrument_id.clone()],
+        RenderTargetConfigV2 {
+            rate,
+            extent: frames,
+            range: None,
+            explicit: &explicit,
+            fuel,
+            intermediate_channel_frame_limit: limits.intermediate_channel_frames,
+            requested_block_frames,
+            plugin_diagnostics: false,
+        },
+    )?;
+    let wav = encode_wav(&rendered.audio, rate, PcmFormat::Pcm24)
+        .map_err(|error| format!("WAV encoding failed: {error:?}"))?;
+    crate::output::write_atomic_new(output_path, &wav)?;
+    let usage = rendered.stats.fuel.as_ref();
+    let report = serde_json::json!({
+        "status": "success",
+        "manifest_version": bundle.manifest.manifest_version,
+        "abi_version": bundle.manifest.abi_version,
+        "plugin_id": bundle.manifest.plugin_id,
+        "plugin_version": bundle.manifest.plugin_version,
+        "module_sha256": bundle.module_sha256,
+        "render_frames": rendered.audio.frame_count(),
+        "sample_rate": sample_rate_hz,
+        "requested_block_frames": requested_block_frames,
+        "effective_block_frames": rendered.stats.effective_block_frames,
+        "manifest_limited_block_frames": rendered.stats.manifest_limited_block_frames,
+        "event_count": events.len(),
+        "process_call_count": rendered.stats.process_calls,
+        "instance_count": rendered.stats.instance_count,
+        "guest_memory_reservation_bytes": rendered.stats.memory_reservation,
+        "fuel_policy": {
+            "per_call": fuel.per_call,
+            "per_instrument": fuel.per_instrument,
+            "per_project": fuel.per_project
+        },
+        "lifecycle_fuel": usage,
+        "wav_sha256": hex_sha256(&wav),
+        "wav_bytes": wav.len(),
+        "output_path": output_path,
+        "elapsed_ms": started.elapsed().as_secs_f64() * 1000.0
+    });
+    if json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&report).map_err(|error| error.to_string())?
+        );
+    } else {
+        println!(
+            "Rendered ABI v2 Instrument {} v{}: {} frames at {} Hz to {} (SHA-256 {})",
+            bundle.manifest.plugin_id,
+            bundle.manifest.plugin_version,
+            rendered.audio.frame_count(),
+            sample_rate_hz,
+            output_path.display(),
+            hex_sha256(&wav)
+        );
     }
     Ok(())
 }
@@ -2898,6 +3250,76 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    #[test]
+    fn standalone_event_files_are_strict_sorted_bounded_and_lifecycle_checked() {
+        let events = parse_standalone_event_bytes(
+            br#"{"events":[{"absolute_frame":20,"sequence":1,"event_type":"note_off","note_id":9},{"absolute_frame":0,"sequence":0,"event_type":"note_on","note_id":9,"frequency_hz":440,"velocity":0.8}]}"#,
+            100,
+        )
+        .unwrap();
+        assert_eq!(
+            events
+                .iter()
+                .map(|event| event.absolute_frame)
+                .collect::<Vec<_>>(),
+            [0, 20]
+        );
+        assert!(
+            parse_standalone_event_bytes(br#"{"events":[],"events":[]}"#, 100)
+                .unwrap_err()
+                .contains("duplicate JSON object key")
+        );
+        assert!(parse_standalone_event_bytes(
+            br#"{"events":[{"absolute_frame":0,"absolute_frame":1,"sequence":0,"event_type":"strike","intensity":0.5}]}"#,
+            100
+        )
+        .unwrap_err()
+        .contains("duplicate JSON object key"));
+        assert!(parse_standalone_event_bytes(
+            br#"{"events":[{"absolute_frame":0,"sequence":0,"event_type":"strike","intensity":0.5},{"absolute_frame":0,"sequence":0,"event_type":"choke"}]}"#,
+            100
+        )
+        .unwrap_err()
+        .contains("duplicate (absolute_frame, sequence)"));
+        assert!(parse_standalone_event_bytes(
+            br#"{"events":[{"absolute_frame":0,"sequence":0,"event_type":"strike","intensity":0.5,"other":1}]}"#,
+            100
+        )
+        .unwrap_err()
+        .contains("unknown field"));
+        assert!(parse_standalone_event_bytes(
+            br#"{"events":[{"absolute_frame":0,"sequence":0,"event_type":"strike","intensity":null}]}"#,
+            100
+        )
+        .is_err());
+        assert!(parse_standalone_event_bytes(
+            br#"{"events":[{"absolute_frame":0,"sequence":0,"event_type":"parameter_change"}]}"#,
+            100
+        )
+        .unwrap_err()
+        .contains("unsupported Event Type"));
+        assert!(
+            parse_standalone_event_bytes(
+                br#"{"events":[{"absolute_frame":0,"sequence":0,"event_type":"all_notes_off"}]}"#,
+                100
+            )
+            .unwrap_err()
+            .contains("does not support `all_notes_off`")
+        );
+        assert!(parse_standalone_event_bytes(
+            br#"{"events":[{"absolute_frame":100,"sequence":0,"event_type":"strike","intensity":0.5}]}"#,
+            100
+        )
+        .unwrap_err()
+        .contains("outside render frames"));
+        assert!(parse_standalone_event_bytes(
+            br#"{"events":[{"absolute_frame":0,"sequence":0,"event_type":"note_off","note_id":9}]}"#,
+            100
+        )
+        .unwrap_err()
+        .contains("inactive note_id"));
     }
 
     #[test]

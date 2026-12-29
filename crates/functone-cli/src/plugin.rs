@@ -1,4 +1,6 @@
 #[cfg(feature = "plugin-wasmtime")]
+use std::path::Path;
+#[cfg(feature = "plugin-wasmtime")]
 use std::sync::Arc;
 use std::{collections::BTreeMap, path::PathBuf};
 
@@ -404,7 +406,7 @@ fn run_enabled(args: &[String]) -> Result<(), String> {
     };
     if args.iter().any(|a| a == "--help" || a == "-h") {
         println!(
-            "Native WASM plugin commands\n  functone plugin inspect BUNDLE [--json]\n  functone plugin test BUNDLE --sample-rate HZ --frames N --frequency HZ --velocity 0..1 --seed N -o OUTPUT.wav [--fuel N] [--json]\nInspect recognizes Manifest/ABI v1 and v2 and validates v2 WASM structure without running Guest DSP. Declared Stereo capability is not a claim of current Stereo Host execution. ABI v2 standalone test execution is deferred to CY7c.6b.2. `plugin test --fuel` sets the per-call Guest Fuel budget (default 10000000, finite range 1..=1000000000). Fuel is an instruction budget, not a timeout. Bundles are explicit directories containing plugin.json and the declared module."
+            "Native WASM plugin commands\n  functone plugin inspect BUNDLE [--json]\n  functone plugin test BUNDLE --sample-rate HZ --frames N --frequency HZ --velocity 0..1 --seed N -o OUTPUT.wav [--fuel N] [--json]  # ABI v1 Source\n  functone plugin test BUNDLE --sample-rate HZ --frames N [--events FILE.json] [--seed N] [--plugin-block-frames N] [--plugin-fuel-per-call N] [--plugin-fuel-per-note N] [--plugin-fuel-total N] -o OUTPUT.wav [--json]  # ABI v2 Instrument\nABI v2 accepts Block Sizes 256/512/1024/2048/4096 and clamps to the Manifest maximum. Its Event File is a strict {{\"events\":[...]}} JSON object using Project v2 event fields. ABI v2 Effects and Resonators do not have a standalone test. Inspect recognizes Manifest/ABI v1 and v2 and validates v2 WASM structure without running Guest DSP. Declared Stereo capability is not a claim of current Stereo Host execution. ABI v1 `--fuel` remains the per-call Guest Fuel budget (default 10000000, finite range 1..=1000000000). Fuel is an instruction budget, not a timeout. Bundles are explicit directories containing plugin.json and the declared module."
         );
         return Ok(());
     }
@@ -415,10 +417,7 @@ fn run_enabled(args: &[String]) -> Result<(), String> {
     let bundle = match validate_bundle_versioned(bundle_path).map_err(|error| error.to_string())? {
         ValidatedBundleVersioned::V1(bundle) => bundle,
         ValidatedBundleVersioned::V2(bundle) if subcommand == "test" => {
-            return Err(format!(
-                "ABI v2 Bundle {} v{} was recognized, but standalone `plugin test` for ABI v2 is not implemented; CY7c.6b.2 will add that execution path",
-                bundle.manifest.plugin_id, bundle.manifest.plugin_version
-            ));
+            return run_v2_standalone_test(args, bundle_path, &bundle);
         }
         ValidatedBundleVersioned::V2(bundle) => {
             if subcommand != "inspect" {
@@ -576,6 +575,20 @@ fn run_enabled(args: &[String]) -> Result<(), String> {
             Ok(())
         }
         "test" => {
+            if args.iter().any(|arg| {
+                matches!(
+                    arg.as_str(),
+                    "--events"
+                        | "--plugin-block-frames"
+                        | "--plugin-fuel-per-call"
+                        | "--plugin-fuel-per-note"
+                        | "--plugin-fuel-total"
+                )
+            }) {
+                return Err(
+                    "ABI v2-only plugin test option cannot be used with an ABI v1 Bundle".into(),
+                );
+            }
             if bundle.manifest.kind != PluginKind::Source {
                 return Err("plugin test currently runs Source plugins only".into());
             }
@@ -713,6 +726,123 @@ fn run_enabled(args: &[String]) -> Result<(), String> {
             "unknown plugin command `{subcommand}`; expected inspect or test"
         )),
     }
+}
+
+#[cfg(feature = "plugin-wasmtime")]
+fn run_v2_standalone_test(
+    args: &[String],
+    bundle_path: &str,
+    bundle: &functone_plugin_host::ValidatedBundleV2,
+) -> Result<(), String> {
+    let mut sample_rate = None;
+    let mut frames = None;
+    let mut events_path = None;
+    let mut seed = 0_u64;
+    let mut block_frames = None;
+    let mut fuel = functone_plugin_host::InstrumentFuelPolicyV2::default();
+    let mut output = None;
+    let mut json = false;
+    let mut seen = std::collections::BTreeSet::new();
+    let mut index = 3;
+    while index < args.len() {
+        let option = args[index].as_str();
+        if matches!(option, "--frequency" | "--velocity" | "--fuel") {
+            return Err(format!(
+                "ABI v1-only option `{option}` cannot be used with an ABI v2 Bundle"
+            ));
+        }
+        if option == "--json" {
+            if json {
+                return Err("--json may only be specified once".into());
+            }
+            json = true;
+            index += 1;
+            continue;
+        }
+        let value = args
+            .get(index + 1)
+            .ok_or_else(|| format!("missing value for {option}"))?;
+        let key = if option == "--output" { "-o" } else { option };
+        if !seen.insert(key) {
+            return Err(format!("{option} may only be specified once"));
+        }
+        match option {
+            "--sample-rate" => {
+                if sample_rate.replace(parse(value, option)?).is_some() {
+                    return Err("--sample-rate may only be specified once".into());
+                }
+            }
+            "--frames" => {
+                if frames.replace(parse(value, option)?).is_some() {
+                    return Err("--frames may only be specified once".into());
+                }
+            }
+            "--events" => {
+                if events_path.replace(PathBuf::from(value)).is_some() {
+                    return Err("--events may only be specified once".into());
+                }
+            }
+            "--seed" => seed = parse(value, option)?,
+            "--plugin-block-frames" => {
+                if block_frames.is_some() {
+                    return Err("--plugin-block-frames may only be specified once".into());
+                }
+                let parsed = parse::<u32>(value, option)?;
+                if !matches!(parsed, 256 | 512 | 1024 | 2048 | 4096) {
+                    return Err(
+                        "--plugin-block-frames must be one of 256, 512, 1024, 2048, or 4096".into(),
+                    );
+                }
+                block_frames = Some(parsed);
+            }
+            "--plugin-fuel-per-call" => fuel.per_call = parse(value, option)?,
+            "--plugin-fuel-per-note" => fuel.per_instrument = parse(value, option)?,
+            "--plugin-fuel-total" => fuel.per_project = parse(value, option)?,
+            "-o" | "--output" => {
+                if output.replace(PathBuf::from(value)).is_some() {
+                    return Err("output path may only be specified once".into());
+                }
+            }
+            _ => return Err(format!("unknown ABI v2 plugin test option `{option}`")),
+        }
+        index += 2;
+    }
+    let sample_rate = sample_rate.ok_or("--sample-rate HZ is required for ABI v2 test")?;
+    let frames = frames.ok_or("--frames N is required for ABI v2 test")?;
+    let output = output.ok_or("-o OUTPUT.wav is required for ABI v2 test")?;
+    if !(8_000..=384_000).contains(&sample_rate) {
+        return Err("--sample-rate must be in 8000..=384000".into());
+    }
+    if frames == 0 || frames > 8_000_000 {
+        return Err("--frames must be in 1..=8000000".into());
+    }
+    fuel.validate().map_err(|error| error.to_string())?;
+    if bundle.manifest.kind != functone_plugin_host::PluginKindV2::Instrument {
+        return Err(format!(
+            "ABI v2 {} Bundle {} v{} is recognized, but standalone test supports Instrument only",
+            match bundle.manifest.kind {
+                functone_plugin_host::PluginKindV2::Effect => "Effect",
+                functone_plugin_host::PluginKindV2::Resonator => "Resonator",
+                functone_plugin_host::PluginKindV2::Instrument => unreachable!(),
+            },
+            bundle.manifest.plugin_id,
+            bundle.manifest.plugin_version
+        ));
+    }
+    crate::project_v2::render_standalone_instrument_test(
+        Path::new(bundle_path),
+        bundle,
+        crate::project_v2::StandaloneInstrumentTestConfig {
+            sample_rate_hz: sample_rate,
+            frames,
+            events_path: events_path.as_deref(),
+            seed,
+            requested_block_frames: block_frames,
+            fuel,
+            output_path: &output,
+            json,
+        },
+    )
 }
 
 #[cfg(feature = "plugin-wasmtime")]

@@ -380,7 +380,7 @@ fn abi_v2_local_discovery_supports_all_kinds_without_execution() {
         assert!(!tested.status.success());
         assert!(
             String::from_utf8_lossy(&tested.stderr)
-                .contains("recognized, but standalone `plugin test` for ABI v2 is not implemented")
+                .contains("--sample-rate HZ is required for ABI v2 test")
         );
     }
     let _ = fs::remove_dir_all(root);

@@ -103,6 +103,26 @@ Manifest v2 `events` array includes `"pedal"`.
   Existing per-block and Project event limits count each event once.
   Validation checks the capability without running Guest DSP.
 
+## Standalone Instrument test (CY7c.6b.2)
+
+`functone plugin test BUNDLE` accepts an ABI v2 Instrument Bundle and can run a
+strict event file with the same Project v2 scheduler, event conversion,
+Production Wasmtime Host, resource ledger, and PCM24 encoder. The command starts
+at frame zero, keeps one Instance and its Frame Clock across Process calls, and
+does not provide Exact Range behavior. Event files use the same event fields
+and lifecycle rules as Project producers, wrapped as `{"events":[...]}`.
+Duplicate object keys and unknown fields fail closed. The supported Event
+types are Note On, Note Off, Strike, Choke, Pedal, and Reset, when declared in
+the Bundle Manifest; `all_notes_off` is currently rejected by this standalone
+command. Assets are not loaded externally. Standalone testing accepts only a
+Mono Instrument, not an Effect or Resonator. It writes a new PCM24 WAV only
+after the full render and Instance destruction succeed.
+
+Standalone CLI options are documented in
+[`PLUGIN_AUTHORING_GUIDE.md`](PLUGIN_AUTHORING_GUIDE.md), and the executable
+synthetic comparison against Project v2 is recorded in
+[`CY7C6B2_COMPLETION.md`](CY7C6B2_COMPLETION.md).
+
 Run `nix develop -c python3 scripts/test-cy7c4a.py` to build the
 [probe project](../examples/cy7c4a/pedal.json) and verify the raw PCM,
 WAVs and rejection paths. See [CY7c.4a results](CY7C4A_COMPLETION.md).

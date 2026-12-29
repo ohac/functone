@@ -117,9 +117,56 @@ Discovery is version-aware: `plugin list`, installed `info`/`verify`, and
 Native `inspect` validate the declared Manifest v1 or v2 schema and report its
 kind. ABI v2 inspection distinguishes declared capabilities from current Host
 executability and performs no Guest DSP calls. `plugin verify` checks content
-integrity rather than runtime behavior. `plugin test` remains the ABI v1
-Source smoke test; ABI v2 standalone Instrument test events are deferred to
-CY7c.6b.2.
+integrity rather than runtime behavior. `plugin test` keeps its ABI v1 Source
+smoke-test options and adds a separate ABI v2 Instrument path. The v2 path uses
+one persistent Production Host instance for the full render, takes an optional
+strict Event JSON file, and writes mono PCM24 WAV without replacing an existing
+file:
+
+```sh
+functone plugin test ./instrument-bundle \
+  --sample-rate 48000 --frames 96000 \
+  --events events.json --seed 77 \
+  --plugin-block-frames 1024 \
+  --plugin-fuel-per-call 10000000 \
+  --plugin-fuel-per-note 1000000000000 \
+  --plugin-fuel-total 10000000000000 \
+  -o instrument-test.wav --json
+```
+
+The event file is an object with an `events` array. Each event uses Project v2
+fields and absolute sample-frame timing, for example:
+
+```json
+{
+  "events": [
+    {"absolute_frame": 0, "sequence": 0, "event_type": "strike", "intensity": 0.8},
+    {"absolute_frame": 24000, "sequence": 1, "event_type": "choke"}
+  ]
+}
+```
+
+Input is strict JSON: duplicate keys, unknown fields, explicit `null` payloads,
+unsupported event types, duplicate `(absolute_frame, sequence)` pairs, invalid
+Note ID lifecycles, and events at or after the render extent are rejected. The
+Host orders events by absolute frame then sequence and converts them to the
+same ABI v2 Event Records used by Project v2. `all_notes_off` is currently not
+accepted by this standalone command. Note On/Off, Strike, Choke, Pedal, and
+Reset are supported when declared by the Manifest. External assets are not
+loaded; a Guest that needs an asset must fail Create rather than receive a
+fabricated empty asset.
+
+The v2 block option accepts 256, 512, 1024, 2048, or 4096 frames. The default
+ceiling is 4096 and is clamped to the Manifest maximum. The configured Fuel
+defaults and hard ceilings remain the CY7c.6a values. V2 `--plugin-fuel-per-note`
+sets the cumulative per-Instrument budget. ABI v1-only `--frequency`,
+`--velocity`, and `--fuel` are rejected for v2; v2 event/block/Fuel options are
+rejected for v1. Standalone execution is limited to ABI v2 Instrument Bundles;
+Effects and Resonators require Project v2 Audio Graph connections.
+
+The standalone renderer is shared with Project v2's scheduler and PCM24 WAV
+encoder. A public synthetic regression compares Standalone and Project output
+byte-for-byte for each supported block size.
 
 ### Declarative Nix Store Registry
 
