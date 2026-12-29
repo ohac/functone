@@ -360,7 +360,7 @@ pub struct PluginFuelUsage {
 
 /// Bounded, opt-in runtime measurements. The histogram has exactly 65
 /// log2 buckets and never stores individual Process samples.
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct PluginExecutionDiagnostics {
     pub process_attempts: u64,
     pub failed_process_calls: u64,
@@ -370,7 +370,10 @@ pub struct PluginExecutionDiagnostics {
     pub process_fuel_max: Option<u64>,
     pub process_fuel_total: u64,
     /// Bucket 0 is zero; bucket i in 1..=64 covers [2^(i-1), 2^i-1].
-    #[serde(default)]
+    #[serde(
+        default = "empty_process_fuel_histogram",
+        deserialize_with = "deserialize_process_fuel_histogram"
+    )]
     pub process_fuel_histogram: Vec<u64>,
     /// Host elapsed time around Process export calls, including call overhead.
     pub process_guest_elapsed_nanoseconds: u64,
@@ -382,6 +385,50 @@ pub struct PluginExecutionDiagnostics {
     pub project_peak_aggregate_linear_memory_bytes: u64,
     /// Exact histogram counter payload, excluding allocator and map overhead.
     pub histogram_storage_bytes: u64,
+}
+
+const PROCESS_FUEL_HISTOGRAM_BUCKETS: usize = 65;
+
+fn empty_process_fuel_histogram() -> Vec<u64> {
+    vec![0; PROCESS_FUEL_HISTOGRAM_BUCKETS]
+}
+
+fn deserialize_process_fuel_histogram<'de, D>(deserializer: D) -> Result<Vec<u64>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    use serde::de::Error as _;
+
+    let histogram = Vec::<u64>::deserialize(deserializer)?;
+    if histogram.len() != PROCESS_FUEL_HISTOGRAM_BUCKETS {
+        return Err(D::Error::custom(format!(
+            "Process Fuel histogram must contain exactly {PROCESS_FUEL_HISTOGRAM_BUCKETS} buckets"
+        )));
+    }
+    Ok(histogram)
+}
+
+impl Default for PluginExecutionDiagnostics {
+    fn default() -> Self {
+        Self {
+            process_attempts: 0,
+            failed_process_calls: 0,
+            successful_process_calls: 0,
+            processed_frames: 0,
+            process_fuel_min: None,
+            process_fuel_max: None,
+            process_fuel_total: 0,
+            process_fuel_histogram: empty_process_fuel_histogram(),
+            process_guest_elapsed_nanoseconds: 0,
+            manifest_reserved_guest_memory_bytes: 0,
+            initial_committed_linear_memory_bytes: None,
+            maximum_observed_linear_memory_bytes: None,
+            final_linear_memory_bytes: None,
+            project_peak_aggregate_linear_memory_bytes: 0,
+            histogram_storage_bytes: PROCESS_FUEL_HISTOGRAM_BUCKETS as u64
+                * std::mem::size_of::<u64>() as u64,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, Eq, PartialEq)]
@@ -396,11 +443,7 @@ pub struct FuelPercentileEstimate {
 
 impl PluginExecutionDiagnostics {
     fn new() -> Self {
-        Self {
-            process_fuel_histogram: vec![0; 65],
-            histogram_storage_bytes: 65 * std::mem::size_of::<u64>() as u64,
-            ..Self::default()
-        }
+        Self::default()
     }
 
     #[cfg(feature = "wasmtime")]
@@ -463,7 +506,7 @@ impl PluginExecutionDiagnostics {
     pub fn percentile_estimate(&self, basis_points: u16) -> Option<FuelPercentileEstimate> {
         if !matches!(basis_points, 5_000 | 9_500 | 9_900)
             || self.successful_process_calls == 0
-            || self.process_fuel_histogram.len() != 65
+            || self.process_fuel_histogram.len() != PROCESS_FUEL_HISTOGRAM_BUCKETS
         {
             return None;
         }

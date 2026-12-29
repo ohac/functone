@@ -28,11 +28,14 @@ The histogram is a fixed 65-counter array: bucket 0 is exactly zero and bucket
 `i` (1 through 64) is `[2^(i-1), 2^i-1]`, with bucket 64 ending at `u64::MAX`.
 Percentiles use nearest rank `ceil(p*N)` for p=0.50/0.95/0.99. The estimate is
 the selected bucket's upper bound and the JSON also reports lower and upper
-bounds. Thus min/max/total/count/mean are exact, while percentile estimates
-have less than 2x bucket-width uncertainty for ordinary finite buckets (the
-top bucket has its explicit `u64` range). No vector grows with Process Call
-Count. Counter storage is 520 bytes per Project and per Node, excluding Rust
-allocator, map, and JSON overhead.
+bounds. Host-side min/max/total/count/mean are exact, while percentile
+estimates have less than 2x bucket-width uncertainty for ordinary finite
+buckets (the top bucket has its explicit `u64` range). No vector grows with
+Process Call Count. Counter storage is 520 bytes per Project and per Node,
+excluding Rust allocator, map, and JSON overhead. CY7c.6a.4 found that the
+initial CLI delta conversion replaced exact min/max with bucket bounds; the
+integrated CLI now retains exact extrema for a fresh render ledger and marks
+slice extrema unavailable when prior calls prevent exact recovery.
 
 Fuel distribution includes only successful Process calls. A trapped Process
 increments attempts and failed calls, and its actually consumed Fuel is still
@@ -49,7 +52,7 @@ For 960,000 timeline Frames through the three-Node Instrument/Effect/Fan-out
 fixture, the scheduler processed 2,880,000 Node Frames. The diagnostic matrix
 recorded:
 
-| Block | Process calls | Total Fuel | Process Fuel | Max Process Fuel | Median/P95/P99 bucket upper bounds | Diagnostic Process elapsed |
+| Block | Process calls | Total Fuel | Process Fuel | Max Process Fuel bucket upper bound (historical report) | Median/P95/P99 bucket upper bounds | Diagnostic Process elapsed |
 |---:|---:|---:|---:|---:|---:|---:|
 | 256 | 11,250 | 882,304,882 | 830,147,350 | 262,143 | 65,535 / 262,143 / 262,143 | 110.92 ms |
 | 512 | 5,625 | 852,923,682 | 826,811,775 | 524,287 | 131,071 / 524,287 / 524,287 | 98.10 ms |
@@ -61,6 +64,10 @@ All five diagnostic-on WAVs had the same SHA-256 as their diagnostic-off
 counterparts: `d758983ba667ba99f5f8935f678e7ccd09dc9ee4b23bcd6626d121e878230945`.
 Fuel totals also matched exactly. Per-call Fuel rises with Block Size for this
 synthetic effect graph, while the Process Call count falls as expected.
+The table's historical maximum column is the upper bound of the highest
+occupied histogram bucket, not the exact maximum. The closure regression now
+checks exact min/max against Host-observed values and separately treats only
+Median/P95/P99 as bucket estimates.
 One paired verification pass measured Process export time at 110.92 / 98.10 /
 92.89 / 89.72 / 87.87 ms, respectively, and paired overall elapsed deltas of
 143.14 / 70.63 / 33.76 / 16.54 / 0.16 ms. These paired timings remain

@@ -59,7 +59,8 @@ targets. The Project v2 schema and supported limits are recorded in
 | CY7c.6a.1 — Stateful Process Block Control | Add finite Project v2 Host block-size selection, Manifest clamping, render-path propagation, and Process-count diagnostics | [Complete](CY7C6A1_COMPLETION.md) |
 | CY7c.6a.2 — Stateful Fuel Budget and Lifecycle Accounting | Partition lifecycle Fuel, retain cumulative ledgers, and report exhausted budget and Project block | [Complete](CY7C6A2_COMPLETION.md) |
 | CY7c.6a.3 — Stateful Fuel Distribution and Memory Diagnostics | Measure per-call distributions and committed Guest Memory; refine diagnostics without changing audio | [Complete](CY7C6A3_COMPLETION.md) |
-| CY7c.6a — Stateful Runtime Controls and Diagnostics | Complete lifecycle Fuel diagnostics, block/Fuel policy measurements, exhaustion position, memory diagnostics, and elapsed-time reporting | In progress; integrated review and default/ceiling decision remain |
+| CY7c.6a.4 — Stateful Runtime Integration Review and Closure | Reconcile block/Fuel/diagnostic contracts, decide defaults and ceilings, and run integrated regressions | [Complete](CY7C6A_COMPLETION.md) |
+| CY7c.6a — Stateful Runtime Controls and Diagnostics | Complete lifecycle Fuel diagnostics, block/Fuel policy measurements, exhaustion position, memory diagnostics, and elapsed-time reporting | [Complete](CY7C6A_COMPLETION.md) |
 | CY7c.6b — ABI v2 Plugin CLI Support | Extend inspect, test, and installed verify/info flows to Manifest v2 without changing v1 behavior | Planned; not started |
 | CY7c.6c — Project v2 Stereo Stateful Output | Negotiate Mono/Stereo ABI v2 outputs and integrate planar Q4.28 Stereo through mix, Node Output, Stem, and Exact Range | Planned; not started |
 
@@ -94,12 +95,13 @@ no default or Fuel limit changed.
 
 CY7c.6a.2 records lifecycle Fuel categories, non-replenishing Instrument and
 Project ledgers, budget-kind diagnostics, and a five-size synthetic Block ×
-Fuel matrix. These tracked synthetic resonator/effect workloads are not a
-general polyphony benchmark. See [CY7c.6a.2 completion](CY7C6A2_COMPLETION.md).
-Defaults and hard ceilings remain unchanged. CY7c.6a.1 through 6a.3 are complete
-individually; CY7c.6a overall remains In progress pending integrated review and
-the default/hard-ceiling decision. The 1024-frame size remains a measured
-candidate, not an adopted default.
+Fuel matrix. CY7c.6a.3 adds bounded Process distribution and Host-observed
+Linear Memory diagnostics. CY7c.6a.4 reviewed the combined contract and
+confirmed the existing defaults and hard ceilings without increasing them.
+These tracked synthetic resonator/effect workloads are not a general
+polyphony benchmark. See [CY7c.6a completion](CY7C6A_COMPLETION.md). The
+1024-frame size remains an explicit option for measured workloads, not the
+general default.
 
 Fuel controls already exist on Project Render and Stem Render for v1 and v2:
 `--plugin-fuel-per-call`, `--plugin-fuel-per-note`, and
@@ -133,7 +135,8 @@ the existing v1 Source test contract. No piano source, Manifest, Bundle, or
 WASM is to be copied into this repository; public tests use the tracked
 synthetic stateful Instrument.
 
-CY7c.5b and 5c are complete. CY7c.6a.1/6a.2/6a.3 are complete, while
+CY7c.5b and 5c are complete. CY7c.6a.1 through 6a.4 and CY7c.6a overall are
+complete, while
 CY7c.6b (v2 CLI tooling) and CY7c.6c (Stereo Project integration) remain
 unstarted. These tasks reuse the existing Host and must not weaken existing
 resource limits.

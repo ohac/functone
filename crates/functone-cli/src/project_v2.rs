@@ -2111,6 +2111,13 @@ fn fuel_usage_delta(
     if let (Some(before_diagnostics), Some(after_diagnostics)) =
         (before.diagnostics.as_ref(), after.diagnostics.as_ref())
     {
+        if before_diagnostics.process_fuel_histogram.len() != 65
+            || after_diagnostics.process_fuel_histogram.len() != 65
+        {
+            // Fuel totals remain valid, but never emit or merge a malformed
+            // histogram into a render summary.
+            return delta;
+        }
         let mut diagnostics = after_diagnostics.clone();
         diagnostics.process_attempts = after_diagnostics
             .process_attempts
@@ -2137,32 +2144,22 @@ fn fuel_usage_delta(
         {
             *bucket = bucket.saturating_sub(*before_count);
         }
-        diagnostics.process_fuel_min = diagnostics
-            .process_fuel_histogram
-            .iter()
-            .position(|count| *count > 0)
-            .map(|bucket| fuel_histogram_bounds_cli(bucket).0);
-        diagnostics.process_fuel_max = diagnostics
-            .process_fuel_histogram
-            .iter()
-            .rposition(|count| *count > 0)
-            .map(|bucket| fuel_histogram_bounds_cli(bucket).1);
+        // A fresh render ledger can preserve exact observed extrema. For a
+        // slice taken after earlier calls, the bounded histogram cannot
+        // reconstruct exact extrema for just this slice, so report them as
+        // unavailable instead of replacing them with bucket boundaries.
+        let fresh_ledger = before_diagnostics.successful_process_calls == 0;
+        diagnostics.process_fuel_min = fresh_ledger
+            .then_some(after_diagnostics.process_fuel_min)
+            .flatten();
+        diagnostics.process_fuel_max = fresh_ledger
+            .then_some(after_diagnostics.process_fuel_max)
+            .flatten();
         delta.diagnostics = Some(diagnostics);
     }
     delta
 }
 
-fn fuel_histogram_bounds_cli(bucket: usize) -> (u64, u64) {
-    match bucket {
-        0 => (0, 0),
-        1..=63 => {
-            let lower = 1_u64 << (bucket - 1);
-            (lower, lower.saturating_mul(2).saturating_sub(1))
-        }
-        64 => (1_u64 << 63, u64::MAX),
-        _ => (u64::MAX, u64::MAX),
-    }
-}
 fn q(value: &str) -> String {
     serde_json::to_string(value).unwrap_or_else(|_| "\"\"".into())
 }
@@ -3083,6 +3080,77 @@ mod tests {
             decoded["process_fuel_histogram"].as_array().unwrap().len(),
             65
         );
+    }
+
+    #[cfg(feature = "plugin-wasmtime")]
+    #[test]
+    fn malformed_process_histograms_are_rejected_and_never_merged() {
+        let default_diagnostics = functone_plugin_host::PluginExecutionDiagnostics::default();
+        assert_eq!(default_diagnostics.process_fuel_histogram.len(), 65);
+        let short = format!(
+            "{{\"process_fuel_histogram\":{},\"process_attempts\":0}}",
+            serde_json::to_string(&vec![0_u64; 64]).unwrap()
+        );
+        assert!(
+            serde_json::from_str::<functone_plugin_host::PluginExecutionDiagnostics>(&short)
+                .is_err()
+        );
+        let long = format!(
+            "{{\"process_fuel_histogram\":{},\"process_attempts\":0}}",
+            serde_json::to_string(&vec![0_u64; 66]).unwrap()
+        );
+        assert!(
+            serde_json::from_str::<functone_plugin_host::PluginExecutionDiagnostics>(&long)
+                .is_err()
+        );
+
+        let before = functone_plugin_host::PluginFuelUsage {
+            diagnostics: Some(functone_plugin_host::PluginExecutionDiagnostics {
+                process_fuel_histogram: vec![0; 64],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let mut after = before.clone();
+        after.total_consumed = 5;
+        let delta = fuel_usage_delta(&before, &after);
+        assert_eq!(delta.total_consumed, 5);
+        assert!(delta.diagnostics.is_none());
+    }
+
+    #[cfg(feature = "plugin-wasmtime")]
+    #[test]
+    fn process_fuel_extrema_remain_exact_when_available() {
+        let before = functone_plugin_host::PluginFuelUsage {
+            diagnostics: Some(Default::default()),
+            ..Default::default()
+        };
+        let mut after = before.clone();
+        let diagnostics = after.diagnostics.as_mut().unwrap();
+        diagnostics.process_attempts = 2;
+        diagnostics.successful_process_calls = 2;
+        diagnostics.process_fuel_total = 1_290;
+        diagnostics.process_fuel_min = Some(513);
+        diagnostics.process_fuel_max = Some(777);
+        diagnostics.process_fuel_histogram[10] = 2;
+        let exact_delta = fuel_usage_delta(&before, &after);
+        let exact = exact_delta.diagnostics.unwrap();
+        assert_eq!(exact.process_fuel_min, Some(513));
+        assert_eq!(exact.process_fuel_max, Some(777));
+
+        let mut later = after.clone();
+        let diagnostics = later.diagnostics.as_mut().unwrap();
+        diagnostics.process_attempts = 3;
+        diagnostics.successful_process_calls = 3;
+        diagnostics.process_fuel_total = 1_805;
+        diagnostics.process_fuel_min = Some(505);
+        diagnostics.process_fuel_max = Some(777);
+        diagnostics.process_fuel_histogram[9] += 1;
+        let partial_delta = fuel_usage_delta(&after, &later);
+        let partial = partial_delta.diagnostics.unwrap();
+        assert_eq!(partial.successful_process_calls, 1);
+        assert_eq!(partial.process_fuel_min, None);
+        assert_eq!(partial.process_fuel_max, None);
     }
 
     #[test]
