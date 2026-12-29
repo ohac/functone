@@ -316,12 +316,25 @@ guessed sample offset inside the trapped block. Existing summary fields remain.
 - Maximum block: 4096 frames and no more than each Manifest permits.
 - Project Process calls: at most 1,000,000.
 - Fuel uses the finite ABI v2 per-call, per-Instrument, and per-Project policy.
-- Runtime is inputless, mono Q4.28 Instrument only.
+- Project v2 Instruments may have inputless Mono or Stereo output. Effect and
+  Resonator Nodes have one Audio Input and one Output with matching layout.
+  The graph uses planar Q4.28 and exact Manifest port matching.
 
-Preview Range, external audio input, Stereo output, automatic tail extension,
-multiple Producers merged into one Instrument, Event Automation, and Event
-Producer connections to `plugin_audio` Nodes are not supported. No ABI v1
-Project can implicitly activate ABI v2.
+Preview Range, external audio input, sidechain, Audio fan-in, multiple Audio
+ports, implicit channel conversion, automatic tail extension, multiple
+Producers merged into one Instrument, Event Automation, and Event Producer
+connections to `plugin_audio` Nodes are not supported. Standalone ABI v2
+Instrument Test remains Mono-only. No ABI v1 Project can implicitly activate
+ABI v2.
+
+The ABI v2 default Fuel policy is block-aware for Process calls:
+`min(1,000,000,000, 10,000,000 + actual_process_frames × 2,500,000)`.
+Create, Reset Export, Destroy, allocation, and other lifecycle calls retain a
+10,000,000 default. ABI v1 remains fixed at 10,000,000. Explicit
+`--plugin-fuel-per-call` is a fixed override and is not increased. Instance and
+Project cumulative budgets and the 1,000,000,000 per-call hard ceiling remain
+in force. See [CY7c.7b](CY7C7B_FUEL_POLICY.md) for measurement basis,
+diagnostics, and known hard-ceiling failures.
 
 ## Opt-in execution diagnostics
 

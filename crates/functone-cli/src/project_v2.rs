@@ -2364,7 +2364,7 @@ pub(crate) fn v2_capability_report(
         match validate_runtime_contract(manifest, "inspect") {
             Ok(functone_plugin_host::AudioChannelLayoutV2::Mono) => Ok(()),
             Ok(functone_plugin_host::AudioChannelLayoutV2::Stereo) => {
-                Err("Standalone Test remains Mono-only until CY7c.6c.3".to_owned())
+                Err("Standalone Test currently supports Mono Instrument output only".to_owned())
             }
             Err(error) => Err(error),
         }

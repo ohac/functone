@@ -140,9 +140,12 @@ Validation checks Bundle and Module hashes but does not execute Guest DSP.
 
 `plugin inspect --json` presents the Manifest's declared ports, event/query
 capabilities, parameters, and resource requirements along with a separate
-`host_executability` report. Currently executable v2 port shapes are Mono
-Q4.28: an Instrument has no input and one output; an Effect or Resonator has
-one input and one output. Stereo may be validly declared by the schema, but
-the current Project v2 Production path does not execute Stereo. ABI v2
-standalone `plugin test` is explicitly deferred; the existing ABI v1 Source
-test remains unchanged.
+`host_executability` report. ABI v2 Production Host and Project v2 currently
+support an Instrument with no input and one Mono or `stereo_lr` output, and an
+Effect/Resonator with one input and one output whose Mono or `stereo_lr`
+layouts match. Port shape, event capability, and runtime availability are
+reported separately. Unsupported external audio input, sidechain, multi-port,
+and fan-in shapes remain unavailable. ABI v2 standalone `plugin test` accepts
+Mono Instrument Bundles only; Stereo standalone execution and Effect/Resonator
+standalone execution are not supported. The ABI v1 Source test remains
+unchanged.

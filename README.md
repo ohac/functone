@@ -129,8 +129,10 @@ module hash, and each use verifies those values. An explicit
 `FUNCTONE_PLUGIN_DIR` to select a separate install directory. The
 [Plugin Authoring Guide](docs/PLUGIN_AUTHORING_GUIDE.md) and
 [Early CLI workflow](docs/EARLY_CLI.md) document management and execution.
-Project Plugin render keeps the 10,000,000 Fuel-per-call default. To render a
-heavier Plugin explicitly within Host safety ceilings, use
+ABI v1 Plugin calls keep the fixed 10,000,000 Fuel-per-call default. ABI v2
+Process calls use the measured block-aware default documented in
+[CY7C7B_FUEL_POLICY.md](docs/CY7C7B_FUEL_POLICY.md); v2 lifecycle calls remain
+10,000,000. To choose a fixed per-call budget explicitly within Host safety ceilings, use
 `--plugin-fuel-per-call N` (and optionally `--plugin-fuel-per-note N` or
 `--plugin-fuel-total N`) with Project Render, Node Output, or Stem Render.
 Fuel is an instruction budget, not a wall-clock timeout. See the

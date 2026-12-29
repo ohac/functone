@@ -76,14 +76,15 @@ targets. The Project v2 schema and supported limits are recorded in
 | CY7c.6c — Project v2 Stereo Stateful Output | Complete Stereo Project v2 rendering across all render paths | [Complete](CY7C6C_COMPLETION.md) |
 | CY7c.7a — Real-World Stateful Plugin Integration Preflight | Inspect available external ABI v2 Bundles and measure Project v2 integration without importing their source or assets | [Partial](CY7C7A_PREFLIGHT.md) |
 | CY7c.7b — ABI v2 Block-Aware Fuel Policy and Diagnostics | Use a finite actual-Process-frame-aware default for ABI v2 while preserving ABI v1 and existing per-call/Instance/Project ceilings | [Complete](CY7C7B_COMPLETION.md) |
+| CY7c.7c — Production Integration Review | Reconcile current CLI, Manifest, Project, Fuel, Stereo, and parameter-discovery contracts without changing ABI v1 behavior | [Complete](CY7C7C_INTEGRATION_REVIEW.md) |
 
 CY7c.5 is complete. CY7c.5a adds the Host API and synthetic test Guest;
 CY7c.5b connects Project v2's mono audio graph to that API; CY7c.5c supplies
 the Cymbalium Plate 128 external-force Resonator and the final real-Bundle
 integration verification. Results, resource measurements, regressions, and
 remaining unsupported graph features are recorded in
-[CY7C5_COMPLETION.md](CY7C5_COMPLETION.md). Stereo, latency/tail negotiation,
-and shared assets remain later work.
+[CY7C5_COMPLETION.md](CY7C5_COMPLETION.md). Project v2 Stereo was completed in
+CY7c.6c; latency/tail negotiation and shared assets remain later work.
 
 CY7c.6c.1 adds explicit Stereo processing to the direct Production Host API;
 6c.2 adds Manifest-negotiated planar Stereo processing through Project v2 graph
@@ -126,17 +127,20 @@ general default.
 Fuel controls already exist on Project Render and Stem Render for v1 and v2:
 `--plugin-fuel-per-call`, `--plugin-fuel-per-note`, and
 `--plugin-fuel-total`. For v2, the `per-note` option maps to the cumulative
-per-Instrument budget. The default per-call budget is 10,000,000 and the
-current hard per-call ceiling is 1,000,000,000; default per-Instrument and
-Project budgets are finite and separate. CY7c.6a.2 distinguished per-call,
-per-Instrument, and Project exhaustion and measured the 10M default on public
-synthetic instrument/effect graphs. It did not evaluate 2B/5B per-call budgets:
-those exceed today's hard ceiling and require a separate safety review. The
-instrument fixture has persistent resonance but no polyphony, so event-dense
-tests are not evidence for high-polyphony costs. Fuel stays finite and is not
-a wall-clock timeout. Per-Process maximum distribution and committed Guest
-linear-memory diagnostics are available with `--plugin-diagnostics`; elapsed
-time remains observational and is never part of a deterministic key.
+per-Instrument budget. ABI v1 keeps its fixed 10,000,000 default. ABI v2
+lifecycle calls default to 10,000,000, while each Process call uses
+`min(1,000,000,000, 10,000,000 + 2,500,000 × actual_process_frames)`. The
+1,000,000,000 per-call hard ceiling and finite separate per-Instrument and
+Project budgets remain unchanged. Explicit `--plugin-fuel-per-call` is a
+fixed override and is never raised automatically. CY7c.6a.2 records the earlier
+10M decision with the evidence then available; CY7c.7b documents the later
+block-aware v2 policy and its workload-specific measurement basis. 2B/5B
+per-call ceilings remain outside the hard ceiling and were not evaluated.
+The synthetic instrument fixture has persistent resonance but no polyphony,
+so event-dense tests are not evidence for high-polyphony costs. Fuel stays
+finite and is not a wall-clock timeout. Per-Process distribution and committed
+Guest linear-memory diagnostics are available with `--plugin-diagnostics`;
+elapsed time remains observational and is never part of a deterministic key.
 
 ABI v2's fixed records and Manifest schema can describe one or two channels.
 CY7c.6c completed Host and Project v2 Stereo negotiation, planar Q4.28 graph

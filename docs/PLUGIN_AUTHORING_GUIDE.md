@@ -197,8 +197,13 @@ loaded; a Guest that needs an asset must fail Create rather than receive a
 fabricated empty asset.
 
 The v2 block option accepts 256, 512, 1024, 2048, or 4096 frames. The default
-ceiling is 4096 and is clamped to the Manifest maximum. The configured Fuel
-defaults and hard ceilings remain the CY7c.6a values. V2 `--plugin-fuel-per-note`
+ceiling is 4096 and is clamped to the Manifest maximum. ABI v1 remains fixed at
+10,000,000 Fuel per call by default. ABI v2 lifecycle calls default to
+10,000,000; Process uses
+`min(1,000,000,000, 10,000,000 + actual_process_frames × 2,500,000)`. An
+explicit `--plugin-fuel-per-call` is fixed for every v2 Guest call and is not
+automatically increased. Instance and Project cumulative ceilings remain
+finite. See [CY7c.7b](CY7C7B_FUEL_POLICY.md). V2 `--plugin-fuel-per-note`
 sets the cumulative per-Instrument budget. ABI v1-only `--frequency`,
 `--velocity`, and `--fuel` are rejected for v2; v2 event/block/Fuel options are
 rejected for v1. Standalone execution is limited to ABI v2 Instrument Bundles;
@@ -274,7 +279,7 @@ Bundles are checked again whenever a Project command resolves them.
 
 Validation checks the Bundle and Resource plan without instantiating or
 processing Plugin DSP. Full Render, Node Output, Stem, and Exact Range require
-the same explicit authorization. Plugin Sources currently support mono output
+the same explicit authorization. ABI v1 Plugin Sources currently support mono output
 only, no Audio inputs, and no Pitch/Formant Curve, Parameter automation,
 external assets, MIDI event stream, or Plugin Effect. Preview Range behavior
 is not a supported Plugin persistence contract. Persistent renderer Cache
