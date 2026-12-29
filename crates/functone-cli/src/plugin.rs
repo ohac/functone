@@ -551,7 +551,7 @@ fn run_enabled(args: &[String]) -> Result<(), String> {
                     .parameters
                     .iter()
                     .map(|parameter| {
-                        serde_json::json!({
+                        let mut value = serde_json::json!({
                             "id": parameter.id,
                             "type": parameter.value_type,
                             "required": parameter.required,
@@ -559,7 +559,11 @@ fn run_enabled(args: &[String]) -> Result<(), String> {
                             "maximum": parameter.maximum,
                             "max_length": parameter.max_length,
                             "default": parameter.default,
-                        })
+                        });
+                        if let Some(allowed_values) = &parameter.allowed_values {
+                            value["allowed_values"] = serde_json::json!(allowed_values);
+                        }
+                        value
                     })
                     .collect::<Vec<_>>();
                 let report = serde_json::json!({

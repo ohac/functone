@@ -297,6 +297,7 @@ fn parameterized_plugin_parameters_discovery_render_node_stem_and_exact_range() 
     assert_eq!(inspected["host"]["static_parameters"], true);
     assert_eq!(inspected["host"]["parameter_automation"], false);
     assert_eq!(inspected["parameters"][0]["id"], "partial_count");
+    assert!(inspected["parameters"][0].get("allowed_values").is_none());
     assert_eq!(inspected["parameters"][1]["default"], 0.5);
     let discovered_types: Vec<_> = inspected["parameters"]
         .as_array()
@@ -496,6 +497,108 @@ fn parameterized_plugin_parameters_discovery_render_node_stem_and_exact_range() 
     assert!(
         String::from_utf8_lossy(&invalid_output.stderr).contains("Parameter validation failed")
     );
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[cfg(feature = "plugin-wasmtime")]
+#[test]
+fn allowed_values_are_discovered_and_project_values_fail_before_render() {
+    const PARAMETER_ID: &str = "org.functone.parameter-sine";
+    let root = root();
+    let bundle = root.join("bundle");
+    fs::create_dir_all(&bundle).unwrap();
+    fs::copy(
+        parameter_bundle().join("parameter-sine.wasm"),
+        bundle.join("parameter-sine.wasm"),
+    )
+    .unwrap();
+    let mut manifest: serde_json::Value =
+        serde_json::from_slice(&fs::read(parameter_bundle().join("plugin.json")).unwrap()).unwrap();
+    manifest["parameters"][0]["allowed_values"] = serde_json::json!([1, 2]);
+    fs::write(
+        bundle.join("plugin.json"),
+        serde_json::to_vec_pretty(&manifest).unwrap(),
+    )
+    .unwrap();
+
+    let inspect = run(&[
+        "plugin".into(),
+        "inspect".into(),
+        bundle.display().to_string(),
+        "--json".into(),
+    ]);
+    assert!(
+        inspect.status.success(),
+        "{}",
+        String::from_utf8_lossy(&inspect.stderr)
+    );
+    let inspected: serde_json::Value = serde_json::from_slice(&inspect.stdout).unwrap();
+    assert_eq!(
+        inspected["parameters"][0]["allowed_values"],
+        serde_json::json!([1, 2])
+    );
+
+    let installed = run(&[
+        "plugin".into(),
+        "install".into(),
+        bundle.display().to_string(),
+    ]);
+    assert!(
+        installed.status.success(),
+        "{}",
+        String::from_utf8_lossy(&installed.stderr)
+    );
+    let info = run(&[
+        "plugin".into(),
+        "info".into(),
+        PARAMETER_ID.into(),
+        "--json".into(),
+    ]);
+    assert!(info.status.success());
+    let info: serde_json::Value = serde_json::from_slice(&info.stdout).unwrap();
+    assert_eq!(
+        info["parameters"][0]["allowed_values"],
+        serde_json::json!([1, 2])
+    );
+
+    let mut project: serde_json::Value = serde_json::from_str(PARAMETER_PROJECT).unwrap();
+    project["graphs"]["plugin_voice"]["nodes"]["plugin"]["parameters"]["partial_count"]["value"] =
+        serde_json::json!(3);
+    let project_path = root.join("invalid-parameter.json");
+    fs::write(&project_path, serde_json::to_vec_pretty(&project).unwrap()).unwrap();
+    let bundle_arg = format!("{PARAMETER_ID}={}", bundle.display());
+    let validation = run(&[
+        "project".into(),
+        "validate".into(),
+        project_path.display().to_string(),
+        "--plugin-bundle".into(),
+        bundle_arg.clone(),
+        "--json".into(),
+    ]);
+    assert!(!validation.status.success());
+    let diagnostic = format!(
+        "{}{}",
+        String::from_utf8_lossy(&validation.stdout),
+        String::from_utf8_lossy(&validation.stderr)
+    );
+    assert!(diagnostic.contains("partial_count"), "{diagnostic}");
+    assert!(diagnostic.contains("allowed values"), "{diagnostic}");
+    assert!(diagnostic.contains("[1,2]"), "{diagnostic}");
+
+    let output = root.join("protected.wav");
+    fs::write(&output, b"existing-output").unwrap();
+    let render = run(&[
+        "project".into(),
+        "render".into(),
+        project_path.display().to_string(),
+        "--plugin-bundle".into(),
+        bundle_arg,
+        "-o".into(),
+        output.display().to_string(),
+        "--json".into(),
+    ]);
+    assert!(!render.status.success());
+    assert_eq!(fs::read(&output).unwrap(), b"existing-output");
     fs::remove_dir_all(root).unwrap();
 }
 

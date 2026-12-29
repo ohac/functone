@@ -40,6 +40,9 @@ const MAX_V2_FUEL_BUDGET_KEYS: usize = 1024;
 const HOST_PROCESS_BLOCK_FRAMES: u32 = 2048;
 pub const MAX_PLUGIN_PARAMETERS: usize = 64;
 pub const MAX_PLUGIN_PARAMETER_STRING_BYTES: usize = 4096;
+/// Bound each enumerated parameter domain so Manifest validation and runtime
+/// diagnostics remain finite even for untrusted Bundles.
+pub const MAX_PLUGIN_PARAMETER_ALLOWED_VALUES: usize = 64;
 #[cfg(feature = "wasmtime")]
 use functone_plugin_api::{MAX_PLUGIN_MEMORY_BYTES, ProcessRequestV1};
 pub use functone_plugin_api::{MAX_PROCESS_BLOCK_FRAMES, VoiceContextV1};
@@ -215,6 +218,25 @@ pub struct ParameterSchema {
     pub max_length: Option<usize>,
     #[serde(default)]
     pub default: Option<serde_json::Value>,
+    /// Optional finite domain for parameters whose valid values are discrete.
+    /// Missing fields remain omitted when serialized for compatibility.
+    #[serde(
+        default,
+        deserialize_with = "deserialize_allowed_values",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub allowed_values: Option<Vec<serde_json::Value>>,
+}
+
+fn deserialize_allowed_values<'de, D>(
+    deserializer: D,
+) -> Result<Option<Vec<serde_json::Value>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    // Deserialize a Vec directly so explicit JSON null is rejected instead of
+    // being conflated with an absent optional field.
+    Vec::<serde_json::Value>::deserialize(deserializer).map(Some)
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -1212,12 +1234,12 @@ pub fn validate_bundle(path: impl AsRef<Path>) -> Result<ValidatedBundle, Plugin
         }
     }
     for p in &manifest.parameters {
-        if !valid_id(&p.id)
-            || parameter_value_type_tag(&p.value_type).is_none()
-            || validate_parameter_schema(p).is_err()
-        {
+        if !valid_id(&p.id) || parameter_value_type_tag(&p.value_type).is_none() {
             return Err(PluginError::Manifest("invalid parameter schema".into()));
         }
+        validate_parameter_schema(p).map_err(|error| {
+            PluginError::Manifest(format!("invalid parameter schema `{}`: {error}", p.id))
+        })?;
     }
     if manifest.capabilities.iter().any(|c| !valid_id(c)) {
         return Err(PluginError::Manifest("invalid capability id".into()));
@@ -1388,12 +1410,15 @@ pub fn validate_bundle_v2(path: impl AsRef<Path>) -> Result<ValidatedBundleV2, P
         }
     }
     for parameter in &manifest.parameters {
-        if !valid_id(&parameter.id)
-            || parameter_value_type_tag(&parameter.value_type).is_none()
-            || validate_parameter_schema(parameter).is_err()
-        {
+        if !valid_id(&parameter.id) || parameter_value_type_tag(&parameter.value_type).is_none() {
             return Err(PluginError::Manifest("invalid v2 parameter schema".into()));
         }
+        validate_parameter_schema(parameter).map_err(|error| {
+            PluginError::Manifest(format!(
+                "invalid v2 parameter schema `{}`: {error}",
+                parameter.id
+            ))
+        })?;
     }
     let resource = manifest.resources;
     if resource.guest_memory_bytes == 0
@@ -1479,10 +1504,6 @@ fn validate_parameter_schema(schema: &ParameterSchema) -> Result<(), String> {
             {
                 return Err("minimum must not exceed maximum".into());
             }
-            if schema.default.is_some() {
-                let value = json_parameter_value(schema, schema.default.as_ref().unwrap())?;
-                validate_parameter_value(schema, &value)?;
-            }
         }
         "i64" => {
             if schema.max_length.is_some() {
@@ -1507,10 +1528,6 @@ fn validate_parameter_schema(schema: &ParameterSchema) -> Result<(), String> {
                 .is_some_and(|(minimum, maximum)| minimum > maximum)
             {
                 return Err("minimum must not exceed maximum".into());
-            }
-            if schema.default.is_some() {
-                let value = json_parameter_value(schema, schema.default.as_ref().unwrap())?;
-                validate_parameter_value(schema, &value)?;
             }
         }
         "bool" => {
@@ -1542,6 +1559,37 @@ fn validate_parameter_schema(schema: &ParameterSchema) -> Result<(), String> {
         }
         _ => return Err("unsupported parameter type".into()),
     }
+
+    if let Some(allowed_values) = &schema.allowed_values {
+        if allowed_values.is_empty() {
+            return Err("allowed_values must not be empty".into());
+        }
+        if allowed_values.len() > MAX_PLUGIN_PARAMETER_ALLOWED_VALUES {
+            return Err(format!(
+                "allowed_values exceeds the {}-value limit",
+                MAX_PLUGIN_PARAMETER_ALLOWED_VALUES
+            ));
+        }
+        let mut parsed = Vec::with_capacity(allowed_values.len());
+        for raw in allowed_values {
+            let value = json_parameter_value(schema, raw).map_err(|_| {
+                format!(
+                    "allowed_values entries must have the exact {} type",
+                    schema.value_type
+                )
+            })?;
+            validate_parameter_constraints(schema, &value)
+                .map_err(|error| format!("allowed_values entry is invalid: {error}"))?;
+            if parsed.iter().any(|existing| existing == &value) {
+                return Err("allowed_values must not contain duplicate values".into());
+            }
+            parsed.push(value);
+        }
+    }
+    if let Some(default) = &schema.default {
+        let value = json_parameter_value(schema, default)?;
+        validate_parameter_value(schema, &value)?;
+    }
     Ok(())
 }
 
@@ -1571,7 +1619,7 @@ fn json_parameter_value(
     }
 }
 
-fn validate_parameter_value(
+fn validate_parameter_constraints(
     schema: &ParameterSchema,
     value: &PluginParameterValue,
 ) -> Result<(), String> {
@@ -1632,6 +1680,191 @@ fn validate_parameter_value(
         }
     }
     Ok(())
+}
+
+/// Validates a typed value against the Manifest schema before any Guest Create
+/// call. The value is never coerced between JSON/Parameter types.
+pub fn validate_parameter_value(
+    schema: &ParameterSchema,
+    value: &PluginParameterValue,
+) -> Result<(), String> {
+    if let Err(error) = validate_parameter_constraints(schema, value) {
+        if schema.allowed_values.is_some() {
+            return Err(format_allowed_value_error(schema, value, &error));
+        }
+        return Err(error);
+    }
+    let Some(allowed_values) = &schema.allowed_values else {
+        return Ok(());
+    };
+    let is_allowed = allowed_values
+        .iter()
+        .any(|raw| json_parameter_value(schema, raw).is_ok_and(|candidate| &candidate == value));
+    if is_allowed {
+        return Ok(());
+    }
+    Err(format_allowed_value_error(
+        schema,
+        value,
+        "value is not in the declared finite domain",
+    ))
+}
+
+fn format_allowed_value_error(
+    schema: &ParameterSchema,
+    value: &PluginParameterValue,
+    reason: &str,
+) -> String {
+    let specified = parameter_value_display(value);
+    let allowed_values = schema.allowed_values.as_deref().unwrap_or_default();
+    format!(
+        "invalid parameter `{}`: {}; allowed values: {} ({reason})",
+        schema.id,
+        specified,
+        serde_json::to_string(allowed_values).unwrap_or_else(|_| "[]".into())
+    )
+}
+
+fn parameter_value_display(value: &PluginParameterValue) -> String {
+    match value {
+        PluginParameterValue::F64(number) if !number.is_finite() => return number.to_string(),
+        _ => {}
+    }
+    let specified = parameter_value_json(value);
+    serde_json::to_string(&specified).unwrap_or_else(|_| "<value>".into())
+}
+
+fn parameter_value_json(value: &PluginParameterValue) -> serde_json::Value {
+    match value {
+        PluginParameterValue::F64(value) => serde_json::Number::from_f64(*value)
+            .map(serde_json::Value::Number)
+            .unwrap_or(serde_json::Value::Null),
+        PluginParameterValue::I64(value) => (*value).into(),
+        PluginParameterValue::Bool(value) => (*value).into(),
+        PluginParameterValue::String(value) => value.clone().into(),
+    }
+}
+
+/// Validates a complete supplied static parameter set against either Manifest
+/// version. Defaults are applied by the Guest Create resolver; this check
+/// rejects unknown IDs, missing required values without defaults, and invalid
+/// provided values without executing Guest DSP.
+pub fn validate_parameter_set(
+    schemas: &[ParameterSchema],
+    supplied: &PluginParameterSet,
+) -> Result<(), String> {
+    if schemas.len() > MAX_PLUGIN_PARAMETERS {
+        return Err("Manifest declares more than 64 parameters".into());
+    }
+    for id in supplied.keys() {
+        if !schemas.iter().any(|schema| schema.id == *id) {
+            return Err(format!("unknown Plugin Parameter `{id}`"));
+        }
+    }
+    for schema in schemas {
+        match supplied.get(&schema.id) {
+            Some(value) => validate_parameter_value(schema, value)?,
+            None if schema.required && schema.default.is_none() => {
+                return Err(format!("missing required `{}`", schema.id));
+            }
+            None => {}
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod parameter_schema_tests {
+    use super::*;
+
+    fn schema(json: &str) -> Result<ParameterSchema, serde_json::Error> {
+        serde_json::from_str(json)
+    }
+
+    #[test]
+    fn allowed_values_accept_all_parameter_types_without_coercion() {
+        let cases = [
+            (
+                r#"{"id":"preset","value_type":"string","required":false,"allowed_values":["kit","maple"],"default":"kit"}"#,
+                PluginParameterValue::String("maple".into()),
+            ),
+            (
+                r#"{"id":"count","value_type":"i64","required":false,"minimum":1,"maximum":4,"allowed_values":[1,2,4],"default":2}"#,
+                PluginParameterValue::I64(4),
+            ),
+            (
+                r#"{"id":"gain","value_type":"f64","required":false,"minimum":0.0,"maximum":1.0,"allowed_values":[0.25,0.5],"default":0.5}"#,
+                PluginParameterValue::F64(0.25),
+            ),
+            (
+                r#"{"id":"enabled","value_type":"bool","required":false,"allowed_values":[true,false],"default":true}"#,
+                PluginParameterValue::Bool(false),
+            ),
+        ];
+        for (json, value) in cases {
+            let schema = schema(json).unwrap();
+            validate_parameter_schema(&schema).unwrap();
+            validate_parameter_value(&schema, &value).unwrap();
+        }
+    }
+
+    #[test]
+    fn allowed_values_reject_malformed_domains_and_inconsistent_defaults() {
+        for json in [
+            r#"{"id":"p","value_type":"string","required":false,"allowed_values":[]}"#,
+            r#"{"id":"p","value_type":"string","required":false,"allowed_values":null}"#,
+            r#"{"id":"p","value_type":"string","required":false,"allowed_values":[null]}"#,
+            r#"{"id":"p","value_type":"string","required":false,"allowed_values":["x",1]}"#,
+            r#"{"id":"p","value_type":"string","required":false,"allowed_values":["x","x"]}"#,
+            r#"{"id":"p","value_type":"f64","required":false,"allowed_values":[1e999]}"#,
+            r#"{"id":"p","value_type":"i64","required":false,"allowed_values":[1],"default":2}"#,
+            r#"{"id":"p","value_type":"i64","required":false,"minimum":2,"allowed_values":[1]}"#,
+            r#"{"id":"p","value_type":"i64","required":false,"maximum":1,"allowed_values":[2]}"#,
+            r#"{"id":"p","value_type":"string","required":false,"max_length":2,"allowed_values":["long"]}"#,
+            r#"{"id":"p","value_type":"string","required":false,"allowed_values":["x"],"extra":true}"#,
+        ] {
+            if let Ok(parsed) = schema(json) {
+                assert!(validate_parameter_schema(&parsed).is_err(), "{json}");
+            }
+        }
+    }
+
+    #[test]
+    fn allowed_values_are_bounded_and_runtime_error_is_actionable() {
+        let values = (0..=MAX_PLUGIN_PARAMETER_ALLOWED_VALUES)
+            .map(|value| value.to_string())
+            .collect::<Vec<_>>()
+            .join(",");
+        let too_many = schema(&format!(
+            "{{\"id\":\"preset\",\"value_type\":\"i64\",\"required\":false,\"allowed_values\":[{values}]}}"
+        ))
+        .unwrap();
+        assert!(validate_parameter_schema(&too_many).is_err());
+
+        let schema = schema(
+            r#"{"id":"preset","value_type":"string","required":false,"allowed_values":["kit","maple"]}"#,
+        )
+        .unwrap();
+        let error = validate_parameter_value(&schema, &PluginParameterValue::String("jazz".into()))
+            .unwrap_err();
+        assert!(error.contains("preset"));
+        assert!(error.contains("\"jazz\""));
+        assert!(error.contains("[\"kit\",\"maple\"]"));
+        assert!(validate_parameter_value(&schema, &PluginParameterValue::I64(1)).is_err());
+    }
+
+    #[test]
+    fn absent_allowed_values_omits_serialized_field() {
+        let schema =
+            schema(r#"{"id":"gain","value_type":"f64","required":false,"default":0.5}"#).unwrap();
+        assert!(validate_parameter_schema(&schema).is_ok());
+        assert!(
+            serde_json::to_value(schema)
+                .unwrap()
+                .get("allowed_values")
+                .is_none()
+        );
+    }
 }
 
 pub fn resolve_parameters(
@@ -5448,6 +5681,44 @@ mod tests {
                 )
                 .is_err()
         );
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn v2_allowed_parameter_is_rejected_before_guest_create() {
+        let wasm = v2_test_guest_with_lifecycle(
+            "unreachable",
+            "i32.const 0",
+            "i32.const 0",
+            "i32.const 0",
+            1,
+        );
+        let root = temporary_v2_bundle(&wasm, "allowed-parameter-before-create", 64 * 1024);
+        let manifest_path = root.join("plugin.json");
+        let manifest = std::fs::read_to_string(&manifest_path).unwrap();
+        let manifest = manifest.replace(
+            "\"parameters\":[]",
+            "\"parameters\":[{\"id\":\"preset\",\"value_type\":\"string\",\"required\":false,\"default\":\"kit\",\"allowed_values\":[\"kit\",\"maple\"]}]",
+        );
+        std::fs::write(&manifest_path, manifest).unwrap();
+        let bundle = validate_bundle_v2(&root).unwrap();
+        let mut config = v2_create_config();
+        config
+            .parameters
+            .insert("preset".into(), PluginParameterValue::String("jazz".into()));
+        let runtime = PluginRuntime::new(PluginFuelLedger::default()).unwrap();
+        let error = runtime
+            .instantiate_instrument_v2(&bundle, config, InstrumentFuelPolicyV2::default())
+            .err()
+            .expect("invalid parameter must fail before Guest Create");
+        let diagnostic = error.to_string();
+        assert!(diagnostic.contains("preset"), "{diagnostic}");
+        assert!(diagnostic.contains("jazz"), "{diagnostic}");
+        assert!(
+            diagnostic.contains("kit") && diagnostic.contains("maple"),
+            "{diagnostic}"
+        );
+        assert!(!diagnostic.contains("unreachable"), "{diagnostic}");
         let _ = std::fs::remove_dir_all(root);
     }
 

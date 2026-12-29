@@ -15,10 +15,15 @@
 | PM3 — Remote Install and Update | Network-backed installation and update workflow | Deferred |
 | PM4 — Plugin Registry | Public or organization Plugin discovery and registry integration | Deferred |
 | PM5 — Declarative Plugin Registry / Nix Store Integration | Resolve hash-checked read-only Bundle entries retained by Nix Store references | Complete |
+| Plugin Parameter Schema — Allowed Values | Declare bounded typed finite domains and expose them through Plugin discovery | Complete |
 
 PM1/PM2 do not access a network or execute plugins during Project validation.
 PM5 adds a separately configured local Registry without changing Project JSON;
 it does not download or install Bundles. See [Plugin Manager completion](PLUGIN_MANAGER_COMPLETION.md).
+The optional `allowed_values` field is shared by Manifest v1/v2 and is checked
+before Guest Create; it does not change either ABI's Binary Contract. See the
+[Plugin Manifest v2 contract](PLUGIN_MANIFEST_V2.md#parameter-allowed_values)
+and [Plugin Authoring Guide](PLUGIN_AUTHORING_GUIDE.md#manifest-and-parameters).
 
 ## Plugin Resource Policy
 

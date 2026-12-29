@@ -64,6 +64,29 @@ Do not treat block boundaries as automation events. Output for the same
 voice-relative frames and configuration must not depend on how contiguous
 Process calls are partitioned.
 
+For discrete parameters, Manifest v1 and v2 may add an optional
+`allowed_values` array:
+
+```json
+{
+  "id": "preset",
+  "value_type": "string",
+  "required": false,
+  "max_length": 24,
+  "default": "kit",
+  "allowed_values": ["kit", "maple_14x5_5"]
+}
+```
+
+When present, the array must contain 1–64 unique values of the declared type.
+Every entry must satisfy the ordinary `minimum`, `maximum`, or `max_length`
+constraints, and the default must be listed. `null`, mixed types, and
+non-finite numbers are rejected. Values are not coerced; `f64` membership uses
+exact equality, not a tolerance. Inspect and installed Info JSON expose the
+list so project authors can choose a supported value. The Host checks it
+before Guest Create and reports the supplied value and allowed list on failure.
+Omitting the field preserves existing behavior.
+
 ## Add a Project Source
 
 The example Project binds Plugin identity and standard Note context as shown

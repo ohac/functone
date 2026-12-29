@@ -89,6 +89,46 @@ version, and Host Engine fingerprint; every Bundle is revalidated before
 cache lookup. Each Instrument gets a separate Store, Memory, allocator state,
 and DSP state. The v1 single-active-instance rule is unchanged.
 
+### Parameter `allowed_values`
+
+The shared Parameter Schema used by Manifest v1 and v2 accepts an optional
+`allowed_values` array. When omitted, the existing type, range, default, and
+string-length rules are unchanged and serialization omits the field. When
+present, the array must contain 1–64 unique values of the exact declared
+`value_type` (`string`, `i64`, `f64`, or `bool`). JSON `null`, mixed types,
+non-finite `f64`, and duplicates are rejected. Each member must also satisfy
+the schema's `minimum`, `maximum`, or `max_length`; a declared default must be
+one of the allowed values. There is no string/number coercion or approximate
+floating-point comparison. A value is valid only when its typed value equals
+one of the listed values and satisfies the ordinary constraints.
+
+The 64-entry limit bounds validation and diagnostics. Manifest input remains
+subject to the existing 64 KiB limit. `plugin inspect --json` and installed
+`plugin info --json` include `allowed_values` only when present. Project
+Validate, Project v2 render targets, ABI v1 Source Create, ABI v2 Instrument,
+Effect, and Resonator Create, and ABI v2 standalone Instrument Test reject
+invalid values before Guest DSP execution. Runtime diagnostics identify the
+Parameter, supplied value, and allowed list.
+
+For example, inspection of the string parameter above includes:
+
+```json
+{
+  "id": "preset",
+  "type": "string",
+  "required": false,
+  "minimum": null,
+  "maximum": null,
+  "max_length": 24,
+  "default": "kit",
+  "allowed_values": ["kit", "maple_14x5_5"]
+}
+```
+
+The v1 `inspect` view calls the type field `type`; `info` and the v2 Manifest
+view retain their existing `value_type` spelling. In all cases the new field
+is additive and absent when the Manifest omits it.
+
 ## Discovery and inspection
 
 The Native CLI's inspect, installed info/verify, and list paths read the

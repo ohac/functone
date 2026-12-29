@@ -92,6 +92,63 @@ fn synthetic_v2_bundle(root: &Path, kind: &str) -> PathBuf {
 }
 
 #[test]
+fn v2_allowed_values_are_preserved_by_info_and_inspect_json() {
+    let root = temp();
+    let bundle = synthetic_v2_bundle(&root, "instrument");
+    let manifest_path = bundle.join("plugin.json");
+    let mut manifest: serde_json::Value =
+        serde_json::from_slice(&fs::read(&manifest_path).unwrap()).unwrap();
+    manifest["parameters"] = serde_json::json!([{
+        "id":"preset",
+        "value_type":"string",
+        "required":false,
+        "default":"kit",
+        "allowed_values":["kit","maple"]
+    }]);
+    fs::write(
+        &manifest_path,
+        serde_json::to_vec_pretty(&manifest).unwrap(),
+    )
+    .unwrap();
+
+    let installed = run(&root, &["plugin", "install", bundle.to_str().unwrap()]);
+    assert!(
+        installed.status.success(),
+        "{}",
+        String::from_utf8_lossy(&installed.stderr)
+    );
+    let info = run(
+        &root,
+        &["plugin", "info", "org.test.discovery-instrument", "--json"],
+    );
+    assert!(info.status.success());
+    let info: serde_json::Value = serde_json::from_slice(&info.stdout).unwrap();
+    assert_eq!(
+        info["parameters"][0]["allowed_values"],
+        serde_json::json!(["kit", "maple"])
+    );
+
+    #[cfg(feature = "plugin-wasmtime")]
+    {
+        let inspected = run(
+            &root,
+            &["plugin", "inspect", bundle.to_str().unwrap(), "--json"],
+        );
+        assert!(
+            inspected.status.success(),
+            "{}",
+            String::from_utf8_lossy(&inspected.stderr)
+        );
+        let inspected: serde_json::Value = serde_json::from_slice(&inspected.stdout).unwrap();
+        assert_eq!(
+            inspected["parameters"][0]["allowed_values"],
+            serde_json::json!(["kit", "maple"])
+        );
+    }
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn cli_manager_lifecycle_works_in_plugin_disabled_builds() {
     let root = temp();
     let source = ride_bundle();
