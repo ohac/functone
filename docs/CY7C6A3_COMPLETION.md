@@ -61,10 +61,13 @@ All five diagnostic-on WAVs had the same SHA-256 as their diagnostic-off
 counterparts: `d758983ba667ba99f5f8935f678e7ccd09dc9ee4b23bcd6626d121e878230945`.
 Fuel totals also matched exactly. Per-call Fuel rises with Block Size for this
 synthetic effect graph, while the Process Call count falls as expected.
-The final verification pass measured Process export time at 110.92 / 98.10 /
+One paired verification pass measured Process export time at 110.92 / 98.10 /
 92.89 / 89.72 / 87.87 ms, respectively, and paired overall elapsed deltas of
 143.14 / 70.63 / 33.76 / 16.54 / 0.16 ms. These paired timings remain
 single-run Host observations and are not stable performance guarantees.
+The subsequent regression pass again matched PCM and Fuel exactly; its elapsed
+deltas varied in either direction, confirming that the one-pass timing values
+are noisy rather than a fixed diagnostics cost.
 
 ## Memory definition
 
@@ -136,6 +139,9 @@ not a time estimate.
   expected Q4.28 PCM matched at all five block sizes, along with Full/Node/
   Stem/Exact Range checks. This runs the pedal fixture skipped by the ordinary
   workspace test invocation.
+- Render-local usage deltas retain Engine creation, Module compile, and
+  Instance initialization elapsed nanoseconds; a focused test verifies each
+  counter's before/after difference.
 - Existing per-call/per-Instrument/per-Project Fuel defaults and ceilings are
   unchanged. Failed Process completion Frames are not inferred.
 - `--plugin-diagnostics` is Project v2-only. ABI v1 render behavior and

@@ -2063,6 +2063,22 @@ fn accumulate_fuel_usage(
     total.other_fuel = total
         .other_fuel
         .saturating_add(after.other_fuel.saturating_sub(before.other_fuel));
+    total.engine_creation_nanoseconds = total.engine_creation_nanoseconds.saturating_add(
+        after
+            .engine_creation_nanoseconds
+            .saturating_sub(before.engine_creation_nanoseconds),
+    );
+    total.module_compile_nanoseconds = total.module_compile_nanoseconds.saturating_add(
+        after
+            .module_compile_nanoseconds
+            .saturating_sub(before.module_compile_nanoseconds),
+    );
+    total.instance_initialization_nanoseconds =
+        total.instance_initialization_nanoseconds.saturating_add(
+            after
+                .instance_initialization_nanoseconds
+                .saturating_sub(before.instance_initialization_nanoseconds),
+        );
     total.engine_creation_count = total.engine_creation_count.saturating_add(
         after
             .engine_creation_count
@@ -3098,6 +3114,27 @@ mod tests {
             report["plugin_execution_diagnostics"]["failed_process_calls"],
             1
         );
+    }
+
+    #[cfg(feature = "plugin-wasmtime")]
+    #[test]
+    fn render_fuel_delta_keeps_engine_module_and_instance_timings() {
+        let before = functone_plugin_host::PluginFuelUsage {
+            engine_creation_nanoseconds: 5,
+            module_compile_nanoseconds: 11,
+            instance_initialization_nanoseconds: 17,
+            ..Default::default()
+        };
+        let after = functone_plugin_host::PluginFuelUsage {
+            engine_creation_nanoseconds: 23,
+            module_compile_nanoseconds: 41,
+            instance_initialization_nanoseconds: 59,
+            ..Default::default()
+        };
+        let delta = fuel_usage_delta(&before, &after);
+        assert_eq!(delta.engine_creation_nanoseconds, 18);
+        assert_eq!(delta.module_compile_nanoseconds, 30);
+        assert_eq!(delta.instance_initialization_nanoseconds, 42);
     }
 
     #[test]
