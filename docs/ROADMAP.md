@@ -63,8 +63,8 @@ targets. The Project v2 schema and supported limits are recorded in
 | CY7c.6a — Stateful Runtime Controls and Diagnostics | Complete lifecycle Fuel diagnostics, block/Fuel policy measurements, exhaustion position, memory diagnostics, and elapsed-time reporting | [Complete](CY7C6A_COMPLETION.md) |
 | CY7c.6b.1 — ABI v2 Plugin Discovery | Add version-aware inspect, info, verify, and list for Manifest v2 without changing v1 behavior | [Complete](CY7C6B1_COMPLETION.md) |
 | CY7c.6b.2 — ABI v2 Standalone Instrument Test | Add bounded standalone Instrument event smoke testing and output validation | [Complete](CY7C6B2_COMPLETION.md) |
-| CY7c.6b.3 — ABI v2 Test/Verify Diagnostics | Extend CLI diagnostics and capability verification after Instrument test support | Planned; not started |
-| CY7c.6b — ABI v2 Plugin CLI Support | Complete version-aware discovery and standalone ABI v2 test workflows | In progress |
+| CY7c.6b.3 — ABI v2 Test/Verify Diagnostics | Extend CLI diagnostics and capability verification after Instrument test support | [Complete](CY7C6B3_COMPLETION.md) |
+| CY7c.6b — ABI v2 Plugin CLI Support | Complete version-aware discovery and standalone ABI v2 test workflows | [Complete](CY7C6B_COMPLETION.md) |
 | CY7c.6c — Project v2 Stereo Stateful Output | Negotiate Mono/Stereo ABI v2 outputs and integrate planar Q4.28 Stereo through mix, Node Output, Stem, and Exact Range | Planned; not started |
 
 CY7c.5 is complete. CY7c.5a adds the Host API and synthetic test Guest;
@@ -139,7 +139,7 @@ only; no piano source, Manifest, Bundle, or WASM is copied into this
 repository.
 
 CY7c.5b and 5c are complete. CY7c.6a.1 through 6a.4 and CY7c.6a overall are
-complete. CY7c.6b.1 and 6b.2 are complete; 6b.3 remains planned and CY7c.6c
+complete. CY7c.6b.1 through 6b.3 and CY7c.6b overall are complete; CY7c.6c
 remains planned. These
 tasks reuse the existing Host and must not weaken existing resource limits.
 The external Piano report remains private and is not a completion gate; any

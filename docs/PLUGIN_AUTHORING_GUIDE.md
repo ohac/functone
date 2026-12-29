@@ -134,6 +134,23 @@ functone plugin test ./instrument-bundle \
   -o instrument-test.wav --json
 ```
 
+For bounded execution diagnostics, add `--plugin-diagnostics --json`:
+
+```sh
+functone plugin test ./instrument-bundle \
+  --sample-rate 48000 --frames 96000 --events events.json \
+  --plugin-block-frames 1024 --plugin-diagnostics --json \
+  -o instrument-test.wav
+```
+
+This opts into the existing Project v2 Fuel histogram, lifecycle breakdown,
+and Host-observed Linear Memory data. Percentiles are bucket estimates; total,
+minimum, maximum, mean, and successful-call counts are Host measurements.
+Without the flag, detailed histogram and Memory sampling are not enabled. JSON
+failure reports still return nonzero and do not publish partial output. Inspect
+and Verify do not run Guest DSP; their capability report separates declared
+Manifest features from current Host, standalone, and Project v2 support.
+
 The event file is an object with an `events` array. Each event uses Project v2
 fields and absolute sample-frame timing, for example:
 

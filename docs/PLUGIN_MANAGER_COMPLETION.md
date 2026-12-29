@@ -99,11 +99,22 @@ currently executable. Inspect validates WASM structure without calling Guest
 Create, Process, Reset, Destroy, or Query.
 
 `plugin verify` verifies identity and content integrity only, not DSP behavior
-or runtime success. `plugin test` remains the ABI v1 Source test. Given a v2
-Bundle, it now identifies Manifest v2 and reports that standalone v2 testing
-is deferred to CY7c.6b.2. Plugin-disabled/tiny builds can install, list, info,
-and verify v2 Bundles; they cannot inspect/execute WASM because the Native
-Wasmtime feature is unavailable.
+or runtime success. `plugin test` keeps the ABI v1 Source behavior and also
+supports a bounded persistent ABI v2 Instrument test using the Production
+Host. `--plugin-diagnostics --json` opts into the same bounded Process Fuel
+histogram and Host-observed Linear Memory metrics as Project v2; it does not
+issue additional Guest calls. JSON failures remain nonzero and carry a
+structured stage/code report. ABI v2 Effect and Resonator Bundles are
+recognized but explicitly refused by the Instrument-only standalone test.
+Plugin-disabled/tiny builds can install, list, info, and verify v2 Bundles;
+they cannot execute WASM because the Native Wasmtime feature is unavailable.
+
+ABI v2 capability reports distinguish Manifest validity, structural Module
+validation, current Host port support, standalone Instrument support, and
+Project v2 Renderer support. Unsupported Events, Stereo declarations, and
+external Asset requirements are visible without implying execution support.
+Verify validates Bundle identity and content hashes only; neither Verify nor
+Inspect promises successful Guest DSP execution.
 
 The PM implementation adds lifecycle, version ambiguity, duplicate install,
 parallel install, module and Manifest tampering, symlink, traversal, and

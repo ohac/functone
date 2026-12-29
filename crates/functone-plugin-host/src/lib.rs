@@ -142,6 +142,20 @@ pub fn validate_bundle_versioned(
     path: impl AsRef<Path>,
 ) -> Result<ValidatedBundleVersioned, PluginError> {
     let path = path.as_ref();
+    match probe_bundle_manifest_version(path)? {
+        1 => validate_bundle(path).map(ValidatedBundleVersioned::V1),
+        2 => validate_bundle_v2(path).map(ValidatedBundleVersioned::V2),
+        version => Err(PluginError::Manifest(format!(
+            "unsupported manifest_version {version}"
+        ))),
+    }
+}
+
+/// Reads only the bounded, non-symlink Manifest header and returns its declared
+/// version. This is a dispatch hint; callers must still run the full matching
+/// Bundle validator before trusting any Manifest content.
+pub fn probe_bundle_manifest_version(path: impl AsRef<Path>) -> Result<u32, PluginError> {
+    let path = path.as_ref();
     let root_meta = std::fs::symlink_metadata(path)?;
     if !root_meta.is_dir() || root_meta.file_type().is_symlink() {
         return Err(PluginError::Manifest(
@@ -163,13 +177,7 @@ pub fn validate_bundle_versioned(
     let header: ManifestVersionHeader = serde_json::from_slice(&bytes).map_err(|error| {
         PluginError::Manifest(format!("invalid manifest version header: {error}"))
     })?;
-    match header.manifest_version {
-        1 => validate_bundle(path).map(ValidatedBundleVersioned::V1),
-        2 => validate_bundle_v2(path).map(ValidatedBundleVersioned::V2),
-        version => Err(PluginError::Manifest(format!(
-            "unsupported manifest_version {version}"
-        ))),
-    }
+    Ok(header.manifest_version)
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, Eq, PartialEq)]

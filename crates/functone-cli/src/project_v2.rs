@@ -898,6 +898,7 @@ pub(crate) struct StandaloneInstrumentTestConfig<'a> {
     pub(crate) fuel: functone_plugin_host::InstrumentFuelPolicyV2,
     pub(crate) output_path: &'a Path,
     pub(crate) json: bool,
+    pub(crate) plugin_diagnostics: bool,
 }
 
 #[cfg(feature = "plugin-wasmtime")]
@@ -915,6 +916,7 @@ pub(crate) fn render_standalone_instrument_test(
         fuel,
         output_path,
         json,
+        plugin_diagnostics,
     } = config;
     use functone_core::{PcmFormat, SampleRate, encode_wav};
     use std::time::Instant;
@@ -1010,13 +1012,16 @@ pub(crate) fn render_standalone_instrument_test(
             fuel,
             intermediate_channel_frame_limit: limits.intermediate_channel_frames,
             requested_block_frames,
-            plugin_diagnostics: false,
+            plugin_diagnostics,
         },
     )?;
     let wav = encode_wav(&rendered.audio, rate, PcmFormat::Pcm24)
         .map_err(|error| format!("WAV encoding failed: {error:?}"))?;
     crate::output::write_atomic_new(output_path, &wav)?;
     let usage = rendered.stats.fuel.as_ref();
+    let fuel_report = fuel_json(usage)
+        .parse::<serde_json::Value>()
+        .map_err(|error| format!("cannot serialize Fuel report: {error}"))?;
     let report = serde_json::json!({
         "status": "success",
         "manifest_version": bundle.manifest.manifest_version,
@@ -1028,6 +1033,8 @@ pub(crate) fn render_standalone_instrument_test(
         "sample_rate": sample_rate_hz,
         "requested_block_frames": requested_block_frames,
         "effective_block_frames": rendered.stats.effective_block_frames,
+        "requested_plugin_block_frames": requested_block_frames,
+        "effective_plugin_block_frames": rendered.stats.effective_block_frames,
         "manifest_limited_block_frames": rendered.stats.manifest_limited_block_frames,
         "event_count": events.len(),
         "process_call_count": rendered.stats.process_calls,
@@ -1039,6 +1046,7 @@ pub(crate) fn render_standalone_instrument_test(
             "per_project": fuel.per_project
         },
         "lifecycle_fuel": usage,
+        "fuel": fuel_report,
         "wav_sha256": hex_sha256(&wav),
         "wav_bytes": wav.len(),
         "output_path": output_path,
@@ -1354,7 +1362,7 @@ pub(crate) fn validate_if_v2(rest: &[String]) -> Result<Option<()>, String> {
     }
 }
 
-fn failure_report(message: &str) -> String {
+pub(crate) fn failure_report(message: &str) -> String {
     let (message_without_execution, execution_diagnostics) = message
         .split_once(";PLUGIN_EXECUTION_DIAGNOSTICS=")
         .map_or((message, None), |(plain, json)| (plain, Some(json)));
@@ -2115,7 +2123,112 @@ fn event_to_abi(
     })
 }
 
-#[cfg(feature = "plugin-wasmtime")]
+pub(crate) fn v2_capability_report(
+    manifest: &functone_plugin_host::ManifestV2,
+    runtime_enabled: bool,
+) -> serde_json::Value {
+    const PROJECT_EVENTS: &[&str] = &[
+        "note_on",
+        "note_off",
+        "strike",
+        "choke",
+        "pedal",
+        "all_notes_off",
+        "reset",
+    ];
+    const STANDALONE_EVENTS: &[&str] =
+        &["note_on", "note_off", "strike", "choke", "pedal", "reset"];
+    let contract = match manifest.kind {
+        functone_plugin_host::PluginKindV2::Instrument => {
+            validate_runtime_contract(manifest, "inspect")
+        }
+        functone_plugin_host::PluginKindV2::Effect
+        | functone_plugin_host::PluginKindV2::Resonator => {
+            validate_audio_runtime_contract(manifest, "inspect")
+        }
+    };
+    let standalone_contract = if manifest.kind == functone_plugin_host::PluginKindV2::Instrument {
+        validate_runtime_contract(manifest, "inspect")
+    } else {
+        Err("Standalone Test runs Instrument Bundles only".to_owned())
+    };
+    let project_unsupported_events = manifest
+        .events
+        .iter()
+        .filter(|event| !PROJECT_EVENTS.contains(&event.as_str()))
+        .cloned()
+        .collect::<Vec<_>>();
+    let standalone_unsupported_events = manifest
+        .events
+        .iter()
+        .filter(|event| !STANDALONE_EVENTS.contains(&event.as_str()))
+        .cloned()
+        .collect::<Vec<_>>();
+    let stereo_declared = manifest
+        .audio
+        .inputs
+        .iter()
+        .chain(&manifest.audio.outputs)
+        .any(|port| port.channel_count == 2);
+    let contract_reason = contract.err();
+    let standalone_reason = standalone_contract.err();
+    let shape_supported = contract_reason.is_none();
+    let standalone_supported = standalone_reason.is_none();
+    let project_events_supported = project_unsupported_events.is_empty();
+    let standalone_events_supported = standalone_unsupported_events.is_empty();
+    let project_reason = contract_reason.clone().or_else(|| {
+        (!project_events_supported).then(|| {
+            format!(
+                "Project v2 does not support declared Events: {}",
+                project_unsupported_events.join(", ")
+            )
+        })
+    });
+    let standalone_reason = standalone_reason.or_else(|| {
+        (!standalone_events_supported).then(|| {
+            format!(
+                "Standalone test does not support declared Events: {}",
+                standalone_unsupported_events.join(", ")
+            )
+        })
+    });
+    let current_host_supported = shape_supported && project_events_supported;
+    let standalone_host_supported = standalone_supported && standalone_events_supported;
+    serde_json::json!({
+        "manifest_valid": true,
+        "module_structure_validated": false,
+        "current_host": {
+            "supported": current_host_supported && runtime_enabled,
+            "supported_by_current_host": current_host_supported && runtime_enabled,
+            "runtime_enabled": runtime_enabled,
+            "port_contract_supported": shape_supported,
+            "stereo_declared": stereo_declared,
+            "stereo_executable": false,
+            "reason": project_reason.clone().unwrap_or_else(|| "declared Mono Q4.28 port and Event contracts are supported".to_owned())
+        },
+        "standalone_test": {
+            "supported": standalone_host_supported && runtime_enabled,
+            "runtime_enabled": runtime_enabled,
+            "port_contract_supported": standalone_supported,
+            "supported_events": manifest.events.iter().filter(|event| STANDALONE_EVENTS.contains(&event.as_str())).collect::<Vec<_>>(),
+            "unsupported_events": standalone_unsupported_events,
+            "reason": standalone_reason
+        },
+        "project_v2_renderer": {
+            "supported": current_host_supported && runtime_enabled,
+            "runtime_enabled": runtime_enabled,
+            "port_contract_supported": shape_supported,
+            "unsupported_events": project_unsupported_events,
+            "reason": project_reason
+        },
+        "stereo_declared": stereo_declared,
+        "stereo_executable": false,
+        "external_assets_executable": false,
+        "asset_byte_limit": manifest.resources.max_assets_bytes,
+        "guest_dsp_executed": false
+    })
+}
+
 fn validate_runtime_contract(
     manifest: &functone_plugin_host::ManifestV2,
     node: &str,
@@ -2135,7 +2248,6 @@ fn validate_runtime_contract(
     Ok(())
 }
 
-#[cfg(feature = "plugin-wasmtime")]
 fn validate_audio_runtime_contract(
     manifest: &functone_plugin_host::ManifestV2,
     node: &str,
@@ -2280,7 +2392,7 @@ fn success_report(
         q(hash)
     )
 }
-fn fuel_json(fuel: Option<&functone_plugin_host::PluginFuelUsage>) -> String {
+pub(crate) fn fuel_json(fuel: Option<&functone_plugin_host::PluginFuelUsage>) -> String {
     match fuel {
         Some(f) => format!(
             "{{\"total_consumed\":{},\"create_fuel\":{},\"process_fuel\":{},\"reset_fuel\":{},\"destroy_fuel\":{},\"allocation_fuel\":{},\"other_fuel\":{},\"guest_call_count\":{},\"process_call_count\":{},\"engine_creation_nanoseconds\":{},\"module_compile_nanoseconds\":{},\"instance_initialization_nanoseconds\":{},\"engine_creation_count\":{},\"module_compile_count\":{},\"module_cache_hits\":{},\"module_cache_misses\":{},\"diagnostics\":{}}}",

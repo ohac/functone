@@ -80,6 +80,35 @@ assert standalone["wav_sha256"] == project["wav_sha256"], (standalone, project)
 PY
 done
 cmp "$work/standalone-256.wav" "$work/standalone-4096.wav"
+env FUNCTONE_PLUGIN_DIR="$store" "$binary" plugin test "$bundle" \
+  --sample-rate 48000 --frames 96000 --events "$work/events.json" --seed 77 \
+  --plugin-block-frames 1024 -o "$work/diagnostics-off.wav" --json > "$work/diagnostics-off.json"
+env FUNCTONE_PLUGIN_DIR="$store" "$binary" plugin test "$bundle" \
+  --sample-rate 48000 --frames 96000 --events "$work/events.json" --seed 77 \
+  --plugin-block-frames 1024 -o "$work/diagnostics-on.wav" --plugin-diagnostics --json \
+  > "$work/diagnostics-on.json"
+cmp "$work/diagnostics-off.wav" "$work/diagnostics-on.wav"
+python3 - "$work/diagnostics-off.json" "$work/diagnostics-on.json" <<'PY'
+import json
+import sys
+off = json.load(open(sys.argv[1], encoding="utf-8"))
+on = json.load(open(sys.argv[2], encoding="utf-8"))
+assert off["fuel"]["total_consumed"] == on["fuel"]["total_consumed"], ("fuel changed", off["fuel"], on["fuel"])
+assert off["fuel"]["diagnostics"] is None, ("diagnostics unexpectedly enabled while off", off["fuel"])
+d = on["fuel"]["diagnostics"]
+assert d["process_attempts"] == d["successful_process_calls"] == 94, ("process count", d)
+assert d["failed_process_calls"] == 0, ("failed count", d)
+assert sum(d["process_fuel_histogram"]) == d["successful_process_calls"], ("histogram count", sum(d["process_fuel_histogram"]))
+assert d["process_fuel_total"] == on["fuel"]["process_fuel"], ("process fuel total", d, on["fuel"])
+assert d["process_fuel_min"] <= d["process_fuel_max"], ("min/max", d)
+assert d["process_fuel_median"]["lower_bound"] <= d["process_fuel_median"]["estimate"], ("median lower", d)
+assert d["process_fuel_median"]["estimate"] <= d["process_fuel_median"]["upper_bound"], ("median upper", d)
+assert d["initial_committed_linear_memory_bytes"] is not None, ("initial memory", d)
+assert d["maximum_observed_linear_memory_bytes"] is not None, ("maximum memory", d)
+assert d["final_linear_memory_bytes"] is not None, ("final memory", d)
+assert on["requested_plugin_block_frames"] == 1024
+assert on["effective_plugin_block_frames"] == 1024
+PY
 printf '{"events":[]}' > "$work/empty-events.json"
 python3 - "$work/project.json" "$work/empty-project.json" <<'PY'
 import json
@@ -135,14 +164,74 @@ reject_test '{"events":[{"absolute_frame":0,"sequence":0,"event_type":"strike","
 reject_test '{"events":[{"absolute_frame":0,"sequence":0,"event_type":"strike","intensity":null}]}' null-payload
 reject_test '{"events":[{"absolute_frame":96000,"sequence":0,"event_type":"strike","intensity":0.5}]}' frame-outside-render
 
+printf '{"events":[{"absolute_frame":0,"sequence":0,"event_type":"not_supported"}]}' \
+  > "$work/structured-invalid-event.json"
+if env FUNCTONE_PLUGIN_DIR="$store" "$binary" plugin test "$bundle" \
+  --sample-rate 48000 --frames 96000 --events "$work/structured-invalid-event.json" \
+  -o "$work/structured-invalid-event.wav" --json > "$work/structured-invalid-event.report" 2>/dev/null; then
+  echo "invalid Event File unexpectedly succeeded with JSON" >&2
+  exit 1
+fi
+python3 - "$work/structured-invalid-event.report" <<'PY'
+import json
+import sys
+report = json.load(open(sys.argv[1], encoding="utf-8"))
+assert report["status"] == "error"
+assert report["code"] == "unsupported_capability", report
+assert report["stage"] == "event_validation"
+PY
+test ! -e "$work/structured-invalid-event.wav"
+
+invalid_bundle="$work/invalid-manifest-bundle"
+mkdir "$invalid_bundle"
+cp "$module" "$invalid_bundle/module.wasm"
+python3 - "$bundle/plugin.json" "$invalid_bundle/plugin.json" <<'PY'
+import json
+import sys
+manifest = json.load(open(sys.argv[1], encoding="utf-8"))
+manifest["unexpected"] = True
+with open(sys.argv[2], "w", encoding="utf-8") as output:
+    json.dump(manifest, output, separators=(",", ":"))
+PY
+if env FUNCTONE_PLUGIN_DIR="$store" "$binary" plugin test "$invalid_bundle" \
+  --sample-rate 48000 --frames 256 -o "$work/invalid-manifest.wav" --json \
+  > "$work/invalid-manifest.report" 2>/dev/null; then
+  echo "invalid ABI v2 Manifest unexpectedly succeeded with JSON" >&2
+  exit 1
+fi
+python3 - "$work/invalid-manifest.report" <<'PY'
+import json
+import sys
+report = json.load(open(sys.argv[1], encoding="utf-8"))
+assert report["status"] == "error"
+assert report["code"] == "bundle_invalid"
+assert report["stage"] == "bundle_validation"
+assert report["manifest_version"] == 2
+PY
+test ! -e "$work/invalid-manifest.wav"
+
 printf 'existing-output' > "$work/protected.wav"
 if env FUNCTONE_PLUGIN_DIR="$store" "$binary" plugin test "$bundle" \
-  --sample-rate 48000 --frames 96000 --plugin-fuel-per-call 1 \
-  -o "$work/protected.wav" >"$work/protected.out" 2>"$work/protected.err"; then
+  --sample-rate 48000 --frames 96000 --plugin-fuel-per-call 10000 --plugin-block-frames 256 \
+  -o "$work/protected.wav" --plugin-diagnostics --json \
+  >"$work/protected.json" 2>"$work/protected.err"; then
   echo "Fuel-limited render unexpectedly succeeded" >&2
   exit 1
 fi
 test "$(cat "$work/protected.wav")" = existing-output
+python3 - "$work/protected.json" <<'PY'
+import json
+import sys
+report = json.load(open(sys.argv[1], encoding="utf-8"))
+assert report["status"] == "error"
+assert report["code"] == "plugin_fuel_exhausted"
+assert report["stage"] == "process"
+assert report["budget_kind"] == "per_call"
+assert report["fuel_diagnostic"]["code"] == "plugin_fuel_exhausted"
+assert report["plugin_execution_diagnostics"]["failed_process_calls"] == 1
+assert report["process_block_start_frame"] == 0
+assert report["frame_count"] == 256
+PY
 for budget_option in --plugin-fuel-per-note --plugin-fuel-total; do
   budget_output="$work/$(printf '%s' "$budget_option" | tr -cd 'a-z').wav"
   if env FUNCTONE_PLUGIN_DIR="$store" "$binary" plugin test "$bundle" \
@@ -165,12 +254,20 @@ done
 
 effect_bundle="$repo_root/plugins/cy7c5a-audio-probe/bundle"
 if env FUNCTONE_PLUGIN_DIR="$store" "$binary" plugin test "$effect_bundle" \
-  --sample-rate 48000 --frames 256 -o "$work/effect.wav" \
-  >"$work/effect.out" 2>"$work/effect.err"; then
+  --sample-rate 48000 --frames 256 -o "$work/effect.wav" --json \
+  >"$work/effect.json" 2>"$work/effect.err"; then
   echo "ABI v2 Effect unexpectedly accepted by standalone Instrument test" >&2
   exit 1
 fi
-grep -q 'standalone test supports Instrument only' "$work/effect.err"
+python3 - "$work/effect.json" <<'PY'
+import json
+import sys
+report = json.load(open(sys.argv[1], encoding="utf-8"))
+assert report["status"] == "error"
+assert report["code"] == "unsupported_capability", report
+assert "Instrument only" in report["message"]
+PY
+test ! -e "$work/effect.wav"
 
 resonator_bundle="$work/resonator-bundle"
 mkdir "$resonator_bundle"
@@ -190,12 +287,19 @@ with open(sys.argv[2], "w", encoding="utf-8") as output:
     json.dump(manifest, output, separators=(",", ":"))
 PY
 if env FUNCTONE_PLUGIN_DIR="$store" "$binary" plugin test "$resonator_bundle" \
-  --sample-rate 48000 --frames 256 -o "$work/resonator.wav" \
-  >"$work/resonator.out" 2>"$work/resonator.err"; then
+  --sample-rate 48000 --frames 256 -o "$work/resonator.wav" --json \
+  >"$work/resonator.json" 2>"$work/resonator.err"; then
   echo "ABI v2 Resonator unexpectedly accepted by standalone Instrument test" >&2
   exit 1
 fi
-grep -q 'standalone test supports Instrument only' "$work/resonator.err"
+python3 - "$work/resonator.json" <<'PY'
+import json
+import sys
+report = json.load(open(sys.argv[1], encoding="utf-8"))
+assert report["status"] == "error"
+assert report["code"] == "unsupported_capability"
+PY
+test ! -e "$work/resonator.wav"
 
 stereo_bundle="$work/stereo-bundle"
 mkdir "$stereo_bundle"
@@ -211,12 +315,19 @@ with open(sys.argv[2], "w", encoding="utf-8") as output:
     json.dump(manifest, output, separators=(",", ":"))
 PY
 if env FUNCTONE_PLUGIN_DIR="$store" "$binary" plugin test "$stereo_bundle" \
-  --sample-rate 48000 --frames 256 -o "$work/stereo.wav" \
-  >"$work/stereo.out" 2>"$work/stereo.err"; then
+  --sample-rate 48000 --frames 256 -o "$work/stereo.wav" --json \
+  >"$work/stereo.json" 2>"$work/stereo.err"; then
   echo "Stereo ABI v2 Instrument unexpectedly accepted by the Mono standalone test" >&2
   exit 1
 fi
-grep -q 'requires an inputless mono Q4.28 Instrument' "$work/stereo.err"
+python3 - "$work/stereo.json" <<'PY'
+import json
+import sys
+report = json.load(open(sys.argv[1], encoding="utf-8"))
+assert report["status"] == "error"
+assert report["code"] == "unsupported_capability"
+assert "inputless mono Q4.28 Instrument" in report["message"]
+PY
 test ! -e "$work/stereo.wav"
 
 v1_bundle="$repo_root/plugins/test-sine/bundle"

@@ -53,15 +53,17 @@ fn synthetic_v2_bundle(root: &Path, kind: &str) -> PathBuf {
     .unwrap();
     let hash = format!("{:x}", Sha256::digest(&wasm));
     fs::write(path.join("module.wasm"), &wasm).unwrap();
-    let (inputs, events) = if kind == "instrument" {
+    let (inputs, events, output_id) = if kind == "instrument" {
         (
             serde_json::json!([]),
             serde_json::json!(["strike", "reset"]),
+            "audio",
         )
     } else {
         (
-            serde_json::json!([{"id":"in","channel_count":1,"channel_layout":"mono","sample_format":"q4_28_planar_i32_le"}]),
+            serde_json::json!([{"id":"input","channel_count":1,"channel_layout":"mono","sample_format":"q4_28_planar_i32_le"}]),
             serde_json::json!(["reset"]),
+            "output",
         )
     };
     let manifest = serde_json::json!({
@@ -75,7 +77,7 @@ fn synthetic_v2_bundle(root: &Path, kind: &str) -> PathBuf {
         "events": events,
         "audio": {
             "inputs": inputs,
-            "outputs": [{"id":"out","channel_count":1,"channel_layout":"mono","sample_format":"q4_28_planar_i32_le"}]
+            "outputs": [{"id":output_id,"channel_count":1,"channel_layout":"mono","sample_format":"q4_28_planar_i32_le"}]
         },
         "parameters": [],
         "queries": ["state_query"],
@@ -238,6 +240,30 @@ fn abi_v2_local_discovery_supports_all_kinds_without_execution() {
         assert_eq!(info["kind"], kind);
         assert_eq!(info["origin"], "local");
         assert_eq!(info["host_executability"]["stereo_executable"], false);
+        assert_eq!(info["capability_executability"]["manifest_valid"], true);
+        assert_eq!(
+            info["capability_executability"]["module_structure_validated"],
+            false
+        );
+        assert_eq!(
+            info["capability_executability"]["current_host"]["port_contract_supported"],
+            true
+        );
+        assert_eq!(
+            info["capability_executability"]["current_host"]["supported"],
+            info["capability_executability"]["current_host"]["runtime_enabled"]
+        );
+        assert_eq!(
+            info["capability_executability"]["standalone_test"]["supported"],
+            kind == "instrument"
+                && info["capability_executability"]["standalone_test"]["runtime_enabled"]
+                    .as_bool()
+                    .unwrap()
+        );
+        assert_eq!(
+            info["capability_executability"]["project_v2_renderer"]["supported"],
+            info["capability_executability"]["project_v2_renderer"]["runtime_enabled"]
+        );
         let verified = run(&root, &["plugin", "verify", &id, "--json"]);
         assert!(
             verified.status.success(),
@@ -248,6 +274,19 @@ fn abi_v2_local_discovery_supports_all_kinds_without_execution() {
         assert_eq!(verified["manifest_version"], 2);
         assert_eq!(verified["kind"], kind);
         assert_eq!(verified["valid"], true);
+        assert_eq!(
+            verified["verification_scope"],
+            "manifest_and_module_hash_integrity"
+        );
+        assert_eq!(verified["module_structure_validated"], false);
+        assert_eq!(verified["guest_dsp_executed"], false);
+        assert_eq!(
+            verified["capability_executability"]["standalone_test"]["supported"],
+            kind == "instrument"
+                && verified["capability_executability"]["standalone_test"]["runtime_enabled"]
+                    .as_bool()
+                    .unwrap()
+        );
     }
     let stereo_info = run(
         &root,
@@ -329,10 +368,20 @@ fn abi_v2_local_discovery_supports_all_kinds_without_execution() {
             );
             let inspected: serde_json::Value = serde_json::from_slice(&inspected.stdout).unwrap();
             assert_eq!(inspected["manifest_version"], 2);
+            assert_eq!(inspected["manifest_valid"], true);
+            assert_eq!(inspected["module_structure_valid"], true);
             assert_eq!(inspected["kind"], *kind);
             assert_eq!(inspected["guest_dsp_executed"], false);
             assert_eq!(
                 inspected["host_executability"]["supported_by_current_host"],
+                true
+            );
+            assert_eq!(
+                inspected["capability_executability"]["standalone_test"]["supported"],
+                *kind == "instrument"
+            );
+            assert_eq!(
+                inspected["capability_executability"]["project_v2_renderer"]["supported"],
                 true
             );
             assert_eq!(

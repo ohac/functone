@@ -1052,9 +1052,24 @@ fn inspect_installed(root: &Path, args: &[String]) -> Result<(), String> {
             ),
         };
         if json {
+            let mut report = serde_json::json!({"id": id,"version": version,"manifest_version": manifest_version,"abi_version": abi_version,"kind": kind,"valid": true,"module_sha256": module_sha256,"manifest_sha256": manifest_sha256,"origin": origin,"path": path});
+            if let functone_plugin_host::ValidatedBundleVersioned::V2(bundle) = &bundle {
+                report["verification_scope"] = "manifest_and_module_hash_integrity".into();
+                report["module_structure_validated"] = serde_json::Value::Bool(false);
+                report["guest_dsp_executed"] = serde_json::Value::Bool(false);
+                report["capability_executability"] = crate::project_v2::v2_capability_report(
+                    &bundle.manifest,
+                    cfg!(feature = "plugin-wasmtime"),
+                );
+            }
+            println!("{}", report);
+        } else if matches!(
+            &bundle,
+            functone_plugin_host::ValidatedBundleVersioned::V2(_)
+        ) {
             println!(
-                "{}",
-                serde_json::json!({"id": id,"version": version,"manifest_version": manifest_version,"abi_version": abi_version,"kind": kind,"valid": true,"module_sha256": module_sha256,"manifest_sha256": manifest_sha256,"origin": origin,"path": path})
+                "Verified {} v{} (Manifest v{}, ABI v{}, {}, {})\nBundle manifest and file hashes are valid; no WASM structure or Guest DSP execution was performed.",
+                id, version, manifest_version, abi_version, kind, module_sha256
             );
         } else {
             println!(
@@ -1095,6 +1110,10 @@ fn inspect_installed(root: &Path, args: &[String]) -> Result<(), String> {
             }
             functone_plugin_host::ValidatedBundleVersioned::V2(bundle) => {
                 let host = v2_host_executability(&bundle.manifest);
+                let capabilities = crate::project_v2::v2_capability_report(
+                    &bundle.manifest,
+                    cfg!(feature = "plugin-wasmtime"),
+                );
                 if json {
                     let mut value = serde_json::to_value(&bundle.manifest)
                         .map_err(|error| error.to_string())?;
@@ -1109,6 +1128,7 @@ fn inspect_installed(root: &Path, args: &[String]) -> Result<(), String> {
                     object.insert("origin".into(), origin.into());
                     object.insert("bundle_path".into(), path.display().to_string().into());
                     object.insert("host_executability".into(), host);
+                    object.insert("capability_executability".into(), capabilities.clone());
                     object.insert(
                         "host_resource_limits".into(),
                         serde_json::json!({
@@ -1123,7 +1143,7 @@ fn inspect_installed(root: &Path, args: &[String]) -> Result<(), String> {
                     );
                 } else {
                     println!(
-                        "{} v{}\nManifest: v{}\nKind: {:?}\nABI: {}\nModule: {}\nModule SHA-256: {}\nManifest SHA-256: {}\nPorts: {} input(s), {} output(s)\nDeclared Events: {}\nDeclared Queries: {}\nDeclared Stereo: {}\nCurrent Host supports declared execution contract: {}\nWasmtime execution available in this build: {}\nOrigin: {}\nPath: {}",
+                        "{} v{}\nManifest: v{}\nKind: {:?}\nABI: {}\nModule: {}\nModule SHA-256: {}\nManifest SHA-256: {}\nPorts: {} input(s), {} output(s)\nDeclared Events: {}\nDeclared Queries: {}\nDeclared Stereo: {}\nCurrent Host supports declared execution contract: {}\nStandalone Instrument Test supported: {}\nProject v2 Renderer supported: {}\nWasmtime execution available in this build: {}\nOrigin: {}\nPath: {}",
                         id,
                         version,
                         bundle.manifest.manifest_version,
@@ -1144,6 +1164,8 @@ fn inspect_installed(root: &Path, args: &[String]) -> Result<(), String> {
                             .chain(&bundle.manifest.audio.outputs)
                             .any(|port| port.channel_count == 2),
                         host["supported_by_current_host"],
+                        capabilities["standalone_test"]["supported"],
+                        capabilities["project_v2_renderer"]["supported"],
                         host["runtime_enabled"],
                         origin,
                         path.display()
@@ -1158,35 +1180,14 @@ fn inspect_installed(root: &Path, args: &[String]) -> Result<(), String> {
 }
 
 fn v2_host_executability(manifest: &functone_plugin_host::ManifestV2) -> serde_json::Value {
-    let mono = |port: &functone_plugin_host::AudioPortV2| {
-        port.channel_count == 1
-            && port.channel_layout == "mono"
-            && port.sample_format == "q4_28_planar_i32_le"
-    };
-    let supported_by_current_host = match manifest.kind {
-        functone_plugin_host::PluginKindV2::Instrument => {
-            manifest.audio.inputs.is_empty()
-                && manifest.audio.outputs.len() == 1
-                && manifest.audio.outputs.iter().all(mono)
-        }
-        functone_plugin_host::PluginKindV2::Effect
-        | functone_plugin_host::PluginKindV2::Resonator => {
-            manifest.audio.inputs.len() == 1
-                && manifest.audio.outputs.len() == 1
-                && manifest
-                    .audio
-                    .inputs
-                    .iter()
-                    .chain(&manifest.audio.outputs)
-                    .all(mono)
-        }
-    };
+    let capabilities =
+        crate::project_v2::v2_capability_report(manifest, cfg!(feature = "plugin-wasmtime"));
     serde_json::json!({
-        "supported_by_current_host": supported_by_current_host,
-        "runtime_enabled": cfg!(feature = "plugin-wasmtime"),
-        "stereo_declared": manifest.audio.inputs.iter().chain(&manifest.audio.outputs).any(|port| port.channel_count == 2),
-        "stereo_executable": false,
-        "reason": if supported_by_current_host { "declared Mono Q4.28 port contract is supported" } else { "declared port contract is not executable by the current Production Host" }
+        "supported_by_current_host": capabilities["current_host"]["supported"],
+        "runtime_enabled": capabilities["current_host"]["runtime_enabled"],
+        "stereo_declared": capabilities["stereo_declared"],
+        "stereo_executable": capabilities["stereo_executable"],
+        "reason": capabilities["current_host"]["reason"]
     })
 }
 

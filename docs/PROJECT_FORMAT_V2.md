@@ -123,6 +123,27 @@ Standalone CLI options are documented in
 synthetic comparison against Project v2 is recorded in
 [`CY7C6B2_COMPLETION.md`](CY7C6B2_COMPLETION.md).
 
+### Standalone ABI v2 diagnostics (CY7c.6b.3)
+
+`plugin test` accepts `--plugin-diagnostics --json` for the ABI v2 Instrument
+path. The diagnostics reuse the Project v2 bounded 65-bucket histogram,
+Lifecycle Fuel ledger and Host-observed Guest Linear Memory sampler. The
+flag is opt-in; without it the detailed histogram and Memory observations are
+not collected. Standalone summaries retain their 6b.2 fields and add the
+common `requested_plugin_block_frames`, `effective_plugin_block_frames`, and
+`fuel` object, including `fuel.diagnostics` when requested. Diagnostics do not
+call Guest DSP a second time. Output WAV bytes and Fuel use are invariant with
+diagnostics on or off.
+
+On failure, `--json` emits a structured error on stdout and exits nonzero.
+`code` differentiates invalid input/Bundle, unsupported capability, resource
+limit, Fuel exhaustion, Guest trap, and invalid output. `stage` identifies
+validation or lifecycle stage; `budget_kind`, `process_block_start_frame`, and
+`frame_count` may be null when that information is unavailable. A Fuel error
+reuses the existing `fuel_diagnostic`. No precise sample offset inside a
+failed Guest call is inferred. Failed output remains unpublished and any
+existing destination is unchanged.
+
 Run `nix develop -c python3 scripts/test-cy7c4a.py` to build the
 [probe project](../examples/cy7c4a/pedal.json) and verify the raw PCM,
 WAVs and rejection paths. See [CY7c.4a results](CY7C4A_COMPLETION.md).
