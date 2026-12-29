@@ -78,6 +78,33 @@ failures do not publish partial Bundles.
 
 ## Verification
 
+## ABI v2 discovery
+
+`plugin inspect`, `info`, `verify`, and `list` inspect Manifest v1 and v2 via
+the bounded, no-symlink `plugin.json` read and dispatch once from its required
+integer `manifest_version`. An unknown/missing/mistyped version is an explicit
+error; a failed v1 or v2 parse is never retried as the other schema. Both
+strict validators still enforce their own JSON fields, IDs, paths, sizes, and
+Module SHA-256. Registry verification uses the same dispatch and continues to
+pin both Module and raw Manifest hashes.
+
+The existing JSON fields from v1 are retained. Listing adds `manifest_version`
+and `abi_version`; v2 `kind` is `instrument`, `effect`, or `resonator`.
+`plugin info --json` retains the complete matching Manifest and adds hashes,
+origin, and bundle path. `plugin inspect --json` reports all v2 declared ports,
+events, queries, static parameters, assets, and resource requirements. Its
+`host_executability` object separately reports whether the declared Mono
+Q4.28 port shape is supported; a declared Stereo port is not presented as
+currently executable. Inspect validates WASM structure without calling Guest
+Create, Process, Reset, Destroy, or Query.
+
+`plugin verify` verifies identity and content integrity only, not DSP behavior
+or runtime success. `plugin test` remains the ABI v1 Source test. Given a v2
+Bundle, it now identifies Manifest v2 and reports that standalone v2 testing
+is deferred to CY7c.6b.2. Plugin-disabled/tiny builds can install, list, info,
+and verify v2 Bundles; they cannot inspect/execute WASM because the Native
+Wasmtime feature is unavailable.
+
 The PM implementation adds lifecycle, version ambiguity, duplicate install,
 parallel install, module and Manifest tampering, symlink, traversal, and
 incomplete Bundle tests. Feature-enabled CLI coverage exercises installed
@@ -178,8 +205,8 @@ or Module for an identity already declared is also refused.
 
 The Plugin remains Impure. Project Validate performs Bundle and Resource checks
 without Guest DSP execution. Plugin-dependent renderer output is not stored in
-the Persistent Sequence Renderer Cache. A tiny build can list/inspect/verify/
-locate/manage Registry and Local entries, but still rejects Plugin execution.
+the Persistent Sequence Renderer Cache. A tiny build can list/info/verify/path
+and manage Registry and Local entries, but still rejects Plugin execution.
 
 ## Nix generation and GC
 

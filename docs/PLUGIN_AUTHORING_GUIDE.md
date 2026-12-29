@@ -113,6 +113,14 @@ an existing ID/version. `plugin remove ID --version VERSION` removes one
 version. If multiple versions of an ID are installed, specify `--version` for
 `info`, `verify`, and `path`.
 
+Discovery is version-aware: `plugin list`, installed `info`/`verify`, and
+Native `inspect` validate the declared Manifest v1 or v2 schema and report its
+kind. ABI v2 inspection distinguishes declared capabilities from current Host
+executability and performs no Guest DSP calls. `plugin verify` checks content
+integrity rather than runtime behavior. `plugin test` remains the ABI v1
+Source smoke test; ABI v2 standalone Instrument test events are deferred to
+CY7c.6b.2.
+
 ### Declarative Nix Store Registry
 
 NixOS users can expose Bundles already in `/nix/store` without copying them to

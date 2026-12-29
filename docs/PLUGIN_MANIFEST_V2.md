@@ -64,3 +64,21 @@ Module cache. The key includes the verified Module and Manifest hashes, ABI
 version, and Host Engine fingerprint; every Bundle is revalidated before
 cache lookup. Each Instrument gets a separate Store, Memory, allocator state,
 and DSP state. The v1 single-active-instance rule is unchanged.
+
+## Discovery and inspection
+
+The Native CLI's inspect, installed info/verify, and list paths read the
+bounded regular `plugin.json` file, decode the required integer
+`manifest_version`, and dispatch once to the matching strict v1 or v2
+validator. Unknown, missing, mistyped, or duplicate version fields fail
+closed. A v2 parse or hash failure never retries as v1, and vice versa.
+Validation checks Bundle and Module hashes but does not execute Guest DSP.
+
+`plugin inspect --json` presents the Manifest's declared ports, event/query
+capabilities, parameters, and resource requirements along with a separate
+`host_executability` report. Currently executable v2 port shapes are Mono
+Q4.28: an Instrument has no input and one output; an Effect or Resonator has
+one input and one output. Stereo may be validly declared by the schema, but
+the current Project v2 Production path does not execute Stereo. ABI v2
+standalone `plugin test` is explicitly deferred; the existing ABI v1 Source
+test remains unchanged.

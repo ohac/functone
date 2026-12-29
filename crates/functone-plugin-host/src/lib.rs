@@ -122,6 +122,56 @@ pub struct ValidatedBundleV2 {
     pub module_sha256: String,
 }
 
+/// A cryptographically and structurally validated Bundle whose Manifest
+/// version was selected explicitly from its bounded `plugin.json` header.
+#[derive(Clone, Debug)]
+pub enum ValidatedBundleVersioned {
+    V1(ValidatedBundle),
+    V2(ValidatedBundleV2),
+}
+
+#[derive(Deserialize)]
+struct ManifestVersionHeader {
+    manifest_version: u32,
+}
+
+/// Detects Manifest v1/v2 using the same bounded, no-symlink Bundle boundary
+/// as the full validators, then dispatches exactly once. A validation failure
+/// never retries the other schema.
+pub fn validate_bundle_versioned(
+    path: impl AsRef<Path>,
+) -> Result<ValidatedBundleVersioned, PluginError> {
+    let path = path.as_ref();
+    let root_meta = std::fs::symlink_metadata(path)?;
+    if !root_meta.is_dir() || root_meta.file_type().is_symlink() {
+        return Err(PluginError::Manifest(
+            "bundle path must be a directory, not a symlink".into(),
+        ));
+    }
+    let root = path.canonicalize()?;
+    let manifest_path = root.join("plugin.json");
+    let manifest_meta = std::fs::symlink_metadata(&manifest_path)?;
+    if !manifest_meta.is_file() || manifest_meta.file_type().is_symlink() {
+        return Err(PluginError::Manifest(
+            "plugin.json must be a regular file".into(),
+        ));
+    }
+    if manifest_meta.len() > MAX_MANIFEST_BYTES as u64 {
+        return Err(PluginError::Resource("manifest exceeds 64 KiB".into()));
+    }
+    let bytes = read_bounded(&manifest_path, MAX_MANIFEST_BYTES)?;
+    let header: ManifestVersionHeader = serde_json::from_slice(&bytes).map_err(|error| {
+        PluginError::Manifest(format!("invalid manifest version header: {error}"))
+    })?;
+    match header.manifest_version {
+        1 => validate_bundle(path).map(ValidatedBundleVersioned::V1),
+        2 => validate_bundle_v2(path).map(ValidatedBundleVersioned::V2),
+        version => Err(PluginError::Manifest(format!(
+            "unsupported manifest_version {version}"
+        ))),
+    }
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, Eq, PartialEq)]
 #[serde(rename_all = "snake_case")]
 pub enum PluginKind {
@@ -4938,6 +4988,53 @@ mod tests {
                 .is_err()
         );
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn versioned_bundle_validation_dispatches_once_and_rejects_bad_headers() {
+        let wasm = v2_test_guest("i32.const 0", 1);
+        let v1_root = temporary_bundle(&wasm, "version-dispatch-v1");
+        let v2_root = temporary_v2_bundle(&wasm, "version-dispatch-v2", 64 * 1024);
+        assert!(matches!(
+            validate_bundle_versioned(&v1_root).unwrap(),
+            ValidatedBundleVersioned::V1(_)
+        ));
+        assert!(matches!(
+            validate_bundle_versioned(&v2_root).unwrap(),
+            ValidatedBundleVersioned::V2(_)
+        ));
+
+        let manifest = v2_root.join("plugin.json");
+        let original = std::fs::read_to_string(&manifest).unwrap();
+        for (json, expected) in [
+            (
+                original.replace("\"manifest_version\":2", "\"manifest_version\":3"),
+                "unsupported manifest_version 3",
+            ),
+            (
+                original.replace("\"manifest_version\":2", "\"manifest_version\":\"2\""),
+                "invalid manifest version header",
+            ),
+            (
+                original.replace("\"manifest_version\":2,", ""),
+                "missing field `manifest_version`",
+            ),
+            (
+                original.replacen(
+                    "\"manifest_version\":2",
+                    "\"manifest_version\":2,\"manifest_version\":2",
+                    1,
+                ),
+                "duplicate field `manifest_version`",
+            ),
+        ] {
+            std::fs::write(&manifest, json).unwrap();
+            let error = validate_bundle_versioned(&v2_root).unwrap_err().to_string();
+            assert!(error.contains(expected), "{expected}: {error}");
+        }
+        std::fs::write(&manifest, original).unwrap();
+        let _ = std::fs::remove_dir_all(v1_root);
+        let _ = std::fs::remove_dir_all(v2_root);
     }
 
     #[test]

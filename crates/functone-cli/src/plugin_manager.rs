@@ -172,12 +172,15 @@ impl Drop for InstallLock {
 }
 
 pub(crate) fn install(source: &Path) -> Result<(), String> {
-    match functone_plugin_host::validate_bundle(source) {
-        Ok(_) => install_to(source, &plugin_root()?),
-        Err(v1_error) => match functone_plugin_host::validate_bundle_v2(source) {
-            Ok(_) => install_v2_to(source, &plugin_root()?),
-            Err(_) => Err(format!("invalid source Plugin Bundle: {v1_error}")),
-        },
+    match functone_plugin_host::validate_bundle_versioned(source)
+        .map_err(|error| format!("invalid source Plugin Bundle: {error}"))?
+    {
+        functone_plugin_host::ValidatedBundleVersioned::V1(_) => {
+            install_to(source, &plugin_root()?)
+        }
+        functone_plugin_host::ValidatedBundleVersioned::V2(_) => {
+            install_v2_to(source, &plugin_root()?)
+        }
     }
 }
 
@@ -409,6 +412,7 @@ fn copy_new(source: &Path, destination: &Path) -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(any(feature = "plugin-wasmtime", test))]
 pub(crate) fn resolve(root: &Path, id: &str, version: &str) -> Result<PathBuf, String> {
     let local = resolve_local_optional(root, id, version)?;
     let registry = registry_entry(id, version)?;
@@ -513,7 +517,6 @@ pub(crate) fn resolve_v2(
     }
 }
 
-#[cfg(feature = "plugin-wasmtime")]
 fn resolve_local_path(root: &Path, id: &str, version: &str) -> Result<Option<PathBuf>, String> {
     match fs::symlink_metadata(root) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
@@ -549,6 +552,66 @@ fn resolve_local_path(root: &Path, id: &str, version: &str) -> Result<Option<Pat
     }
 }
 
+fn resolve_for_discovery(
+    root: &Path,
+    id: &str,
+    version: &str,
+) -> Result<(PathBuf, &'static str), String> {
+    validate_segment(id, false)?;
+    validate_segment(version, true)?;
+    let local = resolve_local_path(root, id, version)?;
+    let declarative = registry_entry(id, version)?;
+    match (local, declarative) {
+        (Some(local_path), Some(entry)) => {
+            let local_bundle = functone_plugin_host::validate_bundle_versioned(&local_path)
+                .map_err(|error| format!("local Plugin {id} v{version} is invalid: {error}"))?;
+            let (local_id, local_version, local_module, local_manifest, local_manifest_version) =
+                versioned_bundle_identity(&local_bundle);
+            if local_id != id || local_version != version {
+                return Err(format!(
+                    "installed Plugin directory identity does not match its Manifest: {}",
+                    local_path.display()
+                ));
+            }
+            compare_discovery_identity(
+                id,
+                version,
+                local_module,
+                local_manifest,
+                local_manifest_version,
+                &entry,
+            )?;
+            Ok((entry.bundle_path, "declarative"))
+        }
+        (Some(path), None) => Ok((path, "local")),
+        (None, Some(entry)) => Ok((entry.bundle_path, "declarative")),
+        (None, None) => Err(format!(
+            "Plugin {id} v{version} is not installed or registered"
+        )),
+    }
+}
+
+fn versioned_bundle_identity(
+    bundle: &functone_plugin_host::ValidatedBundleVersioned,
+) -> (&str, &str, &str, &str, u32) {
+    match bundle {
+        functone_plugin_host::ValidatedBundleVersioned::V1(bundle) => (
+            &bundle.manifest.plugin_id,
+            &bundle.manifest.plugin_version,
+            &bundle.module_sha256,
+            &bundle.manifest_sha256,
+            bundle.manifest.manifest_version,
+        ),
+        functone_plugin_host::ValidatedBundleVersioned::V2(bundle) => (
+            &bundle.manifest.plugin_id,
+            &bundle.manifest.plugin_version,
+            &bundle.module_sha256,
+            &bundle.manifest_sha256,
+            bundle.manifest.manifest_version,
+        ),
+    }
+}
+
 fn compare_store_identity(
     id: &str,
     version: &str,
@@ -567,6 +630,31 @@ fn compare_store_identity(
     Ok(())
 }
 
+fn compare_discovery_identity(
+    id: &str,
+    version: &str,
+    local_module: &str,
+    local_manifest: &str,
+    local_manifest_version: u32,
+    declarative: &crate::plugin_registry::CheckedEntry,
+) -> Result<(), String> {
+    compare_store_identity(
+        id,
+        version,
+        local_module,
+        local_manifest,
+        &declarative.module_sha256,
+        &declarative.manifest_sha256,
+    )?;
+    if local_manifest_version != declarative.manifest_version {
+        return Err(format!(
+            "Plugin Store conflict for {id} v{version}: local and declarative Manifest versions differ"
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(any(feature = "plugin-wasmtime", test))]
 fn resolve_local_optional(root: &Path, id: &str, version: &str) -> Result<Option<PathBuf>, String> {
     match fs::symlink_metadata(root) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
@@ -698,6 +786,8 @@ fn choose_from_versions(
 struct ListedPlugin {
     id: String,
     version: String,
+    manifest_version: Option<u32>,
+    abi_version: Option<u32>,
     module_sha256: Option<String>,
     kind: Option<&'static str>,
     status: String,
@@ -709,7 +799,7 @@ struct ListedPlugin {
 pub(crate) fn run(args: &[String]) -> Result<(), String> {
     if args.iter().any(|arg| arg == "--help" || arg == "-h") {
         println!(
-            "Plugin commands\n  functone plugin install PATH\n  functone plugin list [--json]\n  functone plugin info ID [--version VERSION] [--json]\n  functone plugin verify ID [--version VERSION] [--json]\n  functone plugin path ID [--version VERSION]\n  functone plugin remove ID --version VERSION\n  functone plugin inspect BUNDLE [--json]\n  functone plugin test BUNDLE [OPTIONS]\nInstalled bundles are stored below FUNCTONE_PLUGIN_DIR, then XDG_DATA_HOME/functone/plugins on Linux or the platform user data directory. Set FUNCTONE_PLUGIN_REGISTRY to one read-only Nix Store registry JSON; an unset variable preserves local-only resolution. Same-identity paths prefer the declarative bundle after both hashes match. Declarative bundles cannot be removed. Project Source execution uses an explicit --plugin-bundle first, otherwise matching local/declarative bundles; explicit identity mismatch and store conflicts are errors. Tiny builds support management but not execution."
+            "Plugin commands\n  functone plugin install PATH\n  functone plugin list [--json]\n  functone plugin info ID [--version VERSION] [--json]\n  functone plugin verify ID [--version VERSION] [--json]\n  functone plugin path ID [--version VERSION]\n  functone plugin remove ID --version VERSION\n  functone plugin inspect BUNDLE [--json]\n  functone plugin test BUNDLE [OPTIONS]\nDiscovery validates Manifest v1 or v2 by its explicit manifest_version; unknown versions fail closed. Inspect reports declared v2 capabilities separately from current Host executability and never runs Guest DSP. ABI v2 standalone plugin test is not implemented yet. Installed bundles are stored below FUNCTONE_PLUGIN_DIR, then XDG_DATA_HOME/functone/plugins on Linux or the platform user data directory. Set FUNCTONE_PLUGIN_REGISTRY to one read-only Nix Store registry JSON; an unset variable preserves local-only resolution. Same-identity paths prefer the declarative bundle after both hashes match. Declarative bundles cannot be removed. Project Source execution uses an explicit --plugin-bundle first, otherwise matching local/declarative bundles; explicit identity mismatch and store conflicts are errors. Tiny builds support management but not execution."
         );
         return Ok(());
     }
@@ -769,16 +859,18 @@ fn list(root: &Path, args: &[String]) -> Result<(), String> {
                     if validate_segment(&version, true).is_err() {
                         continue;
                     }
-                    let record = match functone_plugin_host::validate_bundle(version_entry.path()) {
-                        Ok(bundle)
-                            if bundle.manifest.plugin_id == id
-                                && bundle.manifest.plugin_version == version =>
-                        {
+                    let path = version_entry.path();
+                    let record = match functone_plugin_host::validate_bundle_versioned(&path) {
+                        Ok(functone_plugin_host::ValidatedBundleVersioned::V1(bundle)) => {
+                            let identity_matches = bundle.manifest.plugin_id == id
+                                && bundle.manifest.plugin_version == version;
                             ListedPlugin {
                                 id: id.clone(),
                                 version,
-                                module_sha256: Some(bundle.module_sha256),
-                                kind: Some(
+                                manifest_version: Some(bundle.manifest.manifest_version),
+                                abi_version: Some(bundle.manifest.abi_version),
+                                module_sha256: identity_matches.then_some(bundle.module_sha256),
+                                kind: identity_matches.then_some(
                                     if bundle.manifest.kind
                                         == functone_plugin_host::PluginKind::Source
                                     {
@@ -787,29 +879,51 @@ fn list(root: &Path, args: &[String]) -> Result<(), String> {
                                         "effect"
                                     },
                                 ),
-                                status: "valid".into(),
-                                path: version_entry.path().display().to_string(),
+                                status: if identity_matches {
+                                    "valid"
+                                } else {
+                                    "invalid: directory identity mismatch"
+                                }
+                                .into(),
+                                path: path.display().to_string(),
                                 origin: "local",
-                                manifest_sha256: Some(bundle.manifest_sha256),
+                                manifest_sha256: identity_matches.then_some(bundle.manifest_sha256),
                             }
                         }
-                        Ok(_) => ListedPlugin {
-                            id: id.clone(),
-                            version,
-                            module_sha256: None,
-                            kind: None,
-                            status: "invalid: directory identity mismatch".into(),
-                            path: version_entry.path().display().to_string(),
-                            origin: "local",
-                            manifest_sha256: None,
-                        },
+                        Ok(functone_plugin_host::ValidatedBundleVersioned::V2(bundle)) => {
+                            let identity_matches = bundle.manifest.plugin_id == id
+                                && bundle.manifest.plugin_version == version;
+                            ListedPlugin {
+                                id: id.clone(),
+                                version,
+                                manifest_version: Some(bundle.manifest.manifest_version),
+                                abi_version: Some(bundle.manifest.abi_version),
+                                module_sha256: identity_matches.then_some(bundle.module_sha256),
+                                kind: identity_matches.then_some(match bundle.manifest.kind {
+                                    functone_plugin_host::PluginKindV2::Instrument => "instrument",
+                                    functone_plugin_host::PluginKindV2::Effect => "effect",
+                                    functone_plugin_host::PluginKindV2::Resonator => "resonator",
+                                }),
+                                status: if identity_matches {
+                                    "valid"
+                                } else {
+                                    "invalid: directory identity mismatch"
+                                }
+                                .into(),
+                                path: path.display().to_string(),
+                                origin: "local",
+                                manifest_sha256: identity_matches.then_some(bundle.manifest_sha256),
+                            }
+                        }
                         Err(error) => ListedPlugin {
                             id: id.clone(),
                             version,
+                            manifest_version: None,
+                            abi_version: None,
                             module_sha256: None,
                             kind: None,
                             status: format!("invalid: {error}"),
-                            path: version_entry.path().display().to_string(),
+                            path: path.display().to_string(),
                             origin: "local",
                             manifest_sha256: None,
                         },
@@ -825,6 +939,8 @@ fn list(root: &Path, args: &[String]) -> Result<(), String> {
                 Ok(checked) => ListedPlugin {
                     id: entry.id.clone(),
                     version: entry.version.clone(),
+                    manifest_version: Some(checked.manifest_version),
+                    abi_version: Some(checked.manifest_version),
                     module_sha256: Some(checked.module_sha256),
                     kind: Some(checked.kind),
                     status: "valid".into(),
@@ -835,6 +951,8 @@ fn list(root: &Path, args: &[String]) -> Result<(), String> {
                 Err(error) => ListedPlugin {
                     id: entry.id.clone(),
                     version: entry.version.clone(),
+                    manifest_version: None,
+                    abi_version: None,
                     module_sha256: Some(entry.module_sha256.clone()),
                     kind: None,
                     status: format!("invalid: {error}"),
@@ -872,8 +990,19 @@ fn list(root: &Path, args: &[String]) -> Result<(), String> {
     } else {
         for entry in entries {
             println!(
-                "{} v{}  {}  [{}] {}",
-                entry.id, entry.version, entry.status, entry.origin, entry.path
+                "{} v{}  Manifest v{} / ABI v{}  {}  {}  [{}] {}",
+                entry.id,
+                entry.version,
+                entry
+                    .manifest_version
+                    .map_or_else(|| "unknown".into(), |v| v.to_string()),
+                entry
+                    .abi_version
+                    .map_or_else(|| "unknown".into(), |v| v.to_string()),
+                entry.kind.unwrap_or("unknown"),
+                entry.status,
+                entry.origin,
+                entry.path
             );
         }
     }
@@ -890,63 +1019,175 @@ fn inspect_installed(root: &Path, args: &[String]) -> Result<(), String> {
         return Err("plugin path does not support --json".into());
     }
     let version = choose_version(root, id, version.as_deref())?;
-    let path = resolve(root, id, &version)?;
+    let (path, origin) = resolve_for_discovery(root, id, &version)?;
     if command == "path" {
         println!("{}", path.display());
         return Ok(());
     }
-    let bundle = functone_plugin_host::validate_bundle(&path).map_err(|error| error.to_string())?;
-    let manifest_sha256 = bundle.manifest_sha256.clone();
-    let origin = if crate::plugin_registry::read()?.is_some_and(|registry| {
-        registry
-            .plugins
-            .iter()
-            .any(|entry| entry.id == id.as_str() && entry.version == version)
-    }) {
-        "declarative"
-    } else {
-        "local"
-    };
+    let bundle = functone_plugin_host::validate_bundle_versioned(&path)
+        .map_err(|error| error.to_string())?;
     if command == "verify" {
+        let (module_sha256, manifest_sha256, manifest_version, abi_version, kind) = match &bundle {
+            functone_plugin_host::ValidatedBundleVersioned::V1(bundle) => (
+                &bundle.module_sha256,
+                &bundle.manifest_sha256,
+                bundle.manifest.manifest_version,
+                bundle.manifest.abi_version,
+                if bundle.manifest.kind == functone_plugin_host::PluginKind::Source {
+                    "source"
+                } else {
+                    "effect"
+                },
+            ),
+            functone_plugin_host::ValidatedBundleVersioned::V2(bundle) => (
+                &bundle.module_sha256,
+                &bundle.manifest_sha256,
+                bundle.manifest.manifest_version,
+                bundle.manifest.abi_version,
+                match bundle.manifest.kind {
+                    functone_plugin_host::PluginKindV2::Instrument => "instrument",
+                    functone_plugin_host::PluginKindV2::Effect => "effect",
+                    functone_plugin_host::PluginKindV2::Resonator => "resonator",
+                },
+            ),
+        };
         if json {
             println!(
                 "{}",
-                serde_json::json!({"id": id,"version": version,"valid": true,"module_sha256": bundle.module_sha256,"manifest_sha256": manifest_sha256,"origin": origin,"path": path})
+                serde_json::json!({"id": id,"version": version,"manifest_version": manifest_version,"abi_version": abi_version,"kind": kind,"valid": true,"module_sha256": module_sha256,"manifest_sha256": manifest_sha256,"origin": origin,"path": path})
             );
         } else {
-            println!("Verified {} v{} ({})", id, version, bundle.module_sha256);
+            println!(
+                "Verified {} v{} (Manifest v{}, ABI v{}, {}, {})",
+                id, version, manifest_version, abi_version, kind, module_sha256
+            );
         }
     } else if command == "info" {
-        if json {
-            println!(
-                "{}",
-                serde_json::to_string_pretty(&plugin_info_json(
-                    &bundle.manifest,
-                    &bundle.module_sha256,
-                    &manifest_sha256,
-                    origin,
-                    &path
-                ))
-                .map_err(|error| error.to_string())?
-            );
-        } else {
-            println!(
-                "{} v{}\nKind: {:?}\nABI: {}\nModule: {}\nSHA-256: {}\nManifest SHA-256: {}\nOrigin: {}\nPath: {}",
-                id,
-                version,
-                bundle.manifest.kind,
-                bundle.manifest.abi_version,
-                bundle.manifest.module,
-                bundle.module_sha256,
-                manifest_sha256,
-                origin,
-                path.display()
-            );
+        match &bundle {
+            functone_plugin_host::ValidatedBundleVersioned::V1(bundle) => {
+                if json {
+                    println!(
+                        "{}",
+                        serde_json::to_string_pretty(&plugin_info_json(
+                            &bundle.manifest,
+                            &bundle.module_sha256,
+                            &bundle.manifest_sha256,
+                            origin,
+                            &path
+                        ))
+                        .map_err(|error| error.to_string())?
+                    );
+                } else {
+                    println!(
+                        "{} v{}\nManifest: v{}\nKind: {:?}\nABI: {}\nModule: {}\nSHA-256: {}\nManifest SHA-256: {}\nOrigin: {}\nPath: {}",
+                        id,
+                        version,
+                        bundle.manifest.manifest_version,
+                        bundle.manifest.kind,
+                        bundle.manifest.abi_version,
+                        bundle.manifest.module,
+                        bundle.module_sha256,
+                        bundle.manifest_sha256,
+                        origin,
+                        path.display()
+                    );
+                }
+            }
+            functone_plugin_host::ValidatedBundleVersioned::V2(bundle) => {
+                let host = v2_host_executability(&bundle.manifest);
+                if json {
+                    let mut value = serde_json::to_value(&bundle.manifest)
+                        .map_err(|error| error.to_string())?;
+                    let object = value
+                        .as_object_mut()
+                        .ok_or("serialized Manifest v2 was not an object")?;
+                    object.insert("module_sha256".into(), bundle.module_sha256.clone().into());
+                    object.insert(
+                        "manifest_sha256".into(),
+                        bundle.manifest_sha256.clone().into(),
+                    );
+                    object.insert("origin".into(), origin.into());
+                    object.insert("bundle_path".into(), path.display().to_string().into());
+                    object.insert("host_executability".into(), host);
+                    object.insert(
+                        "host_resource_limits".into(),
+                        serde_json::json!({
+                            "max_active_instrument_instances": functone_plugin_host::MAX_V2_ACTIVE_INSTRUMENTS,
+                            "max_aggregate_guest_memory_bytes": functone_plugin_host::MAX_V2_AGGREGATE_MEMORY_BYTES,
+                            "max_process_frames": functone_plugin_api::v2::MAX_FRAMES
+                        }),
+                    );
+                    println!(
+                        "{}",
+                        serde_json::to_string_pretty(&value).map_err(|error| error.to_string())?
+                    );
+                } else {
+                    println!(
+                        "{} v{}\nManifest: v{}\nKind: {:?}\nABI: {}\nModule: {}\nModule SHA-256: {}\nManifest SHA-256: {}\nPorts: {} input(s), {} output(s)\nDeclared Events: {}\nDeclared Queries: {}\nDeclared Stereo: {}\nCurrent Host supports declared execution contract: {}\nWasmtime execution available in this build: {}\nOrigin: {}\nPath: {}",
+                        id,
+                        version,
+                        bundle.manifest.manifest_version,
+                        bundle.manifest.kind,
+                        bundle.manifest.abi_version,
+                        bundle.manifest.module,
+                        bundle.module_sha256,
+                        bundle.manifest_sha256,
+                        bundle.manifest.audio.inputs.len(),
+                        bundle.manifest.audio.outputs.len(),
+                        bundle.manifest.events.join(", "),
+                        bundle.manifest.queries.join(", "),
+                        bundle
+                            .manifest
+                            .audio
+                            .inputs
+                            .iter()
+                            .chain(&bundle.manifest.audio.outputs)
+                            .any(|port| port.channel_count == 2),
+                        host["supported_by_current_host"],
+                        host["runtime_enabled"],
+                        origin,
+                        path.display()
+                    );
+                }
+            }
         }
     } else {
         return Err(format!("unknown installed Plugin command `{command}`"));
     }
     Ok(())
+}
+
+fn v2_host_executability(manifest: &functone_plugin_host::ManifestV2) -> serde_json::Value {
+    let mono = |port: &functone_plugin_host::AudioPortV2| {
+        port.channel_count == 1
+            && port.channel_layout == "mono"
+            && port.sample_format == "q4_28_planar_i32_le"
+    };
+    let supported_by_current_host = match manifest.kind {
+        functone_plugin_host::PluginKindV2::Instrument => {
+            manifest.audio.inputs.is_empty()
+                && manifest.audio.outputs.len() == 1
+                && manifest.audio.outputs.iter().all(mono)
+        }
+        functone_plugin_host::PluginKindV2::Effect
+        | functone_plugin_host::PluginKindV2::Resonator => {
+            manifest.audio.inputs.len() == 1
+                && manifest.audio.outputs.len() == 1
+                && manifest
+                    .audio
+                    .inputs
+                    .iter()
+                    .chain(&manifest.audio.outputs)
+                    .all(mono)
+        }
+    };
+    serde_json::json!({
+        "supported_by_current_host": supported_by_current_host,
+        "runtime_enabled": cfg!(feature = "plugin-wasmtime"),
+        "stereo_declared": manifest.audio.inputs.iter().chain(&manifest.audio.outputs).any(|port| port.channel_count == 2),
+        "stereo_executable": false,
+        "reason": if supported_by_current_host { "declared Mono Q4.28 port contract is supported" } else { "declared port contract is not executable by the current Production Host" }
+    })
 }
 
 fn plugin_info_json(
@@ -1100,6 +1341,54 @@ mod tests {
                 &"c".repeat(64)
             )
             .is_err()
+        );
+    }
+
+    #[test]
+    fn v2_discovery_requires_matching_local_and_declarative_hashes_and_version() {
+        let module = "a".repeat(64);
+        let manifest = "b".repeat(64);
+        let declarative = crate::plugin_registry::CheckedEntry {
+            bundle_path: PathBuf::from("/nix/store/test-bundle"),
+            module_sha256: module.to_ascii_uppercase(),
+            manifest_sha256: manifest.to_ascii_uppercase(),
+            kind: "instrument",
+            manifest_version: 2,
+        };
+        assert!(
+            compare_discovery_identity(
+                "org.test.instrument",
+                "1.0.0",
+                &module,
+                &manifest,
+                2,
+                &declarative
+            )
+            .is_ok()
+        );
+        assert!(
+            compare_discovery_identity(
+                "org.test.instrument",
+                "1.0.0",
+                &module,
+                &"c".repeat(64),
+                2,
+                &declarative
+            )
+            .unwrap_err()
+            .contains("Store conflict")
+        );
+        assert!(
+            compare_discovery_identity(
+                "org.test.instrument",
+                "1.0.0",
+                &module,
+                &manifest,
+                1,
+                &declarative
+            )
+            .unwrap_err()
+            .contains("Manifest versions differ")
         );
     }
 

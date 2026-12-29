@@ -393,7 +393,8 @@ fn run_enabled(args: &[String]) -> Result<(), String> {
     use functone_core::{AudioBuffer, PcmFormat, Sample, SampleRate, encode_wav};
     use functone_plugin_host::VoiceContextV1;
     use functone_plugin_host::{
-        PluginInstance, PluginKind, validate_bundle, validate_module_structure,
+        PluginInstance, PluginKind, ValidatedBundleVersioned, validate_bundle_versioned,
+        validate_module_structure,
     };
     use sha2::{Digest, Sha256};
     use std::path::PathBuf;
@@ -403,16 +404,125 @@ fn run_enabled(args: &[String]) -> Result<(), String> {
     };
     if args.iter().any(|a| a == "--help" || a == "-h") {
         println!(
-            "Native WASM plugin commands\n  functone plugin inspect BUNDLE [--json]\n  functone plugin test BUNDLE --sample-rate HZ --frames N --frequency HZ --velocity 0..1 --seed N -o OUTPUT.wav [--fuel N] [--json]\n`plugin test --fuel` sets the per-call Guest Fuel budget (default 10000000, finite range 1..=1000000000). Fuel is an instruction budget, not a timeout. Bundles are explicit directories containing plugin.json and the declared module."
+            "Native WASM plugin commands\n  functone plugin inspect BUNDLE [--json]\n  functone plugin test BUNDLE --sample-rate HZ --frames N --frequency HZ --velocity 0..1 --seed N -o OUTPUT.wav [--fuel N] [--json]\nInspect recognizes Manifest/ABI v1 and v2 and validates v2 WASM structure without running Guest DSP. Declared Stereo capability is not a claim of current Stereo Host execution. ABI v2 standalone test execution is deferred to CY7c.6b.2. `plugin test --fuel` sets the per-call Guest Fuel budget (default 10000000, finite range 1..=1000000000). Fuel is an instruction budget, not a timeout. Bundles are explicit directories containing plugin.json and the declared module."
         );
         return Ok(());
     }
     let bundle_path = args
         .get(2)
         .ok_or_else(|| "plugin bundle path is required".to_string())?;
-    let bundle = validate_bundle(bundle_path).map_err(|e| e.to_string())?;
+    let json = args.iter().any(|arg| arg == "--json");
+    let bundle = match validate_bundle_versioned(bundle_path).map_err(|error| error.to_string())? {
+        ValidatedBundleVersioned::V1(bundle) => bundle,
+        ValidatedBundleVersioned::V2(bundle) if subcommand == "test" => {
+            return Err(format!(
+                "ABI v2 Bundle {} v{} was recognized, but standalone `plugin test` for ABI v2 is not implemented; CY7c.6b.2 will add that execution path",
+                bundle.manifest.plugin_id, bundle.manifest.plugin_version
+            ));
+        }
+        ValidatedBundleVersioned::V2(bundle) => {
+            if subcommand != "inspect" {
+                return Err(format!("unknown plugin command `{subcommand}`"));
+            }
+            if args.len() > 4 || args.iter().skip(3).any(|arg| arg != "--json") {
+                return Err("unexpected plugin inspect option".into());
+            }
+            let runtime = functone_plugin_host::PluginRuntime::new(
+                functone_plugin_host::PluginFuelLedger::default(),
+            )
+            .map_err(|error| format!("cannot initialize Plugin validator: {error}"))?;
+            runtime
+                .validate_module_structure_v2(&bundle)
+                .map_err(|error| format!("ABI v2 Module structure is invalid: {error}"))?;
+            let manifest = &bundle.manifest;
+            let mono = |port: &functone_plugin_host::AudioPortV2| {
+                port.channel_count == 1
+                    && port.channel_layout == "mono"
+                    && port.sample_format == "q4_28_planar_i32_le"
+            };
+            let host_supported = match manifest.kind {
+                functone_plugin_host::PluginKindV2::Instrument => {
+                    manifest.audio.inputs.is_empty()
+                        && manifest.audio.outputs.len() == 1
+                        && manifest.audio.outputs.iter().all(mono)
+                }
+                functone_plugin_host::PluginKindV2::Effect
+                | functone_plugin_host::PluginKindV2::Resonator => {
+                    manifest.audio.inputs.len() == 1
+                        && manifest.audio.outputs.len() == 1
+                        && manifest
+                            .audio
+                            .inputs
+                            .iter()
+                            .chain(&manifest.audio.outputs)
+                            .all(mono)
+                }
+            };
+            let stereo_declared = manifest
+                .audio
+                .inputs
+                .iter()
+                .chain(&manifest.audio.outputs)
+                .any(|port| port.channel_count == 2);
+            let report = serde_json::json!({
+                "plugin_id": manifest.plugin_id,
+                "plugin_version": manifest.plugin_version,
+                "manifest_version": manifest.manifest_version,
+                "abi_version": manifest.abi_version,
+                "kind": manifest.kind,
+                "module": manifest.module,
+                "module_sha256": bundle.module_sha256,
+                "manifest_sha256": bundle.manifest_sha256,
+                "audio": manifest.audio,
+                "mono_capability": manifest.audio.inputs.iter().chain(&manifest.audio.outputs).all(mono),
+                "stereo_capability": stereo_declared,
+                "resources": manifest.resources,
+                "host_resource_limits": {
+                    "max_active_instrument_instances": functone_plugin_host::MAX_V2_ACTIVE_INSTRUMENTS,
+                    "max_aggregate_guest_memory_bytes": functone_plugin_host::MAX_V2_AGGREGATE_MEMORY_BYTES,
+                    "max_process_frames": functone_plugin_api::v2::MAX_FRAMES
+                },
+                "parameters": manifest.parameters,
+                "event_capabilities": manifest.events,
+                "audio_input_capabilities": manifest.audio.inputs,
+                "audio_output_capabilities": manifest.audio.outputs,
+                "query_capabilities": manifest.queries,
+                "asset_requirements": {"max_assets_bytes": manifest.resources.max_assets_bytes},
+                "host_executability": {
+                    "supported_by_current_host": host_supported,
+                    "runtime_enabled": true,
+                    "stereo_executable": false,
+                    "reason": if host_supported { "declared Mono Q4.28 port contract is supported" } else { "declared port contract is not executable by the current Production Host" }
+                },
+                "guest_dsp_executed": false,
+                "wasm_structure_validated": true
+            });
+            if json {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&report).map_err(|error| error.to_string())?
+                );
+            } else {
+                println!(
+                    "{} v{} (Manifest v{}, ABI v{}, {:?})\nWASM module verified: {}\nPorts: {} input(s), {} output(s)\nEvents: {}\nQueries: {}\nCurrent Host Mono contract supported: {}\nStereo declared/executable: {}/false",
+                    manifest.plugin_id,
+                    manifest.plugin_version,
+                    manifest.manifest_version,
+                    manifest.abi_version,
+                    manifest.kind,
+                    bundle.module_sha256,
+                    manifest.audio.inputs.len(),
+                    manifest.audio.outputs.len(),
+                    manifest.events.join(", "),
+                    manifest.queries.join(", "),
+                    host_supported,
+                    stereo_declared
+                );
+            }
+            return Ok(());
+        }
+    };
     validate_module_structure(&bundle).map_err(|e| e.to_string())?;
-    let json = args.iter().any(|a| a == "--json");
     match subcommand {
         "inspect" => {
             if args.len() > 4 || args.iter().skip(3).any(|a| a != "--json") {

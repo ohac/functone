@@ -1,6 +1,7 @@
+use sha2::{Digest, Sha256};
 use std::{
     fs,
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::Command,
     sync::atomic::{AtomicUsize, Ordering},
 };
@@ -30,8 +31,62 @@ fn run(root: &PathBuf, args: &[&str]) -> std::process::Output {
     Command::new(env!("CARGO_BIN_EXE_functone"))
         .args(args)
         .env("FUNCTONE_PLUGIN_DIR", root)
+        .env_remove("FUNCTONE_PLUGIN_REGISTRY")
         .output()
         .unwrap()
+}
+
+fn synthetic_v2_bundle(root: &Path, kind: &str) -> PathBuf {
+    let path = root.join(format!("bundle-{kind}"));
+    fs::create_dir(&path).unwrap();
+    let wasm = wat::parse_str(
+        r#"(module
+          (memory (export "memory") 1)
+          (func (export "functone_abi_version") (result i32) i32.const 2)
+          (func (export "functone_alloc") (param i32 i32) (result i32) i32.const 1024)
+          (func (export "functone_dealloc") (param i32 i32 i32) (result i32) i32.const 0)
+          (func (export "functone_v2_instrument_create") (param i32 i32) (result i32) i32.const 1)
+          (func (export "functone_v2_process") (param i32 i32) (result i32) i32.const 0)
+          (func (export "functone_v2_reset") (param i32 i32) (result i32) i32.const 0)
+          (func (export "functone_v2_instrument_destroy") (param i32 i32) (result i32) i32.const 0))"#,
+    )
+    .unwrap();
+    let hash = format!("{:x}", Sha256::digest(&wasm));
+    fs::write(path.join("module.wasm"), &wasm).unwrap();
+    let (inputs, events) = if kind == "instrument" {
+        (
+            serde_json::json!([]),
+            serde_json::json!(["strike", "reset"]),
+        )
+    } else {
+        (
+            serde_json::json!([{"id":"in","channel_count":1,"channel_layout":"mono","sample_format":"q4_28_planar_i32_le"}]),
+            serde_json::json!(["reset"]),
+        )
+    };
+    let manifest = serde_json::json!({
+        "manifest_version": 2,
+        "plugin_id": format!("org.test.discovery-{kind}"),
+        "plugin_version": "1.0.0",
+        "abi_version": 2,
+        "module": "module.wasm",
+        "sha256": hash,
+        "kind": kind,
+        "events": events,
+        "audio": {
+            "inputs": inputs,
+            "outputs": [{"id":"out","channel_count":1,"channel_layout":"mono","sample_format":"q4_28_planar_i32_le"}]
+        },
+        "parameters": [],
+        "queries": ["state_query"],
+        "resources": {"guest_memory_bytes":65536,"max_block_frames":4096,"max_events_per_block":1024,"max_assets_bytes":0}
+    });
+    fs::write(
+        path.join("plugin.json"),
+        serde_json::to_vec(&manifest).unwrap(),
+    )
+    .unwrap();
+    path
 }
 
 #[test]
@@ -97,6 +152,236 @@ fn cli_manager_lifecycle_works_in_plugin_disabled_builds() {
         );
         assert!(!execution.status.success());
         assert!(String::from_utf8_lossy(&execution.stderr).contains("plugin support is disabled"));
+    }
+    let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn abi_v2_local_discovery_supports_all_kinds_without_execution() {
+    let root = temp();
+    let mut bundles = Vec::new();
+    for kind in ["instrument", "effect", "resonator"] {
+        let bundle = synthetic_v2_bundle(&root, kind);
+        let installed = run(&root, &["plugin", "install", bundle.to_str().unwrap()]);
+        assert!(
+            installed.status.success(),
+            "{}",
+            String::from_utf8_lossy(&installed.stderr)
+        );
+        bundles.push((kind, bundle));
+    }
+    let stereo_bundle = root.join("bundle-effect-stereo");
+    fs::create_dir(&stereo_bundle).unwrap();
+    fs::copy(
+        bundles[1].1.join("module.wasm"),
+        stereo_bundle.join("module.wasm"),
+    )
+    .unwrap();
+    let mut stereo_manifest: serde_json::Value =
+        serde_json::from_slice(&fs::read(bundles[1].1.join("plugin.json")).unwrap()).unwrap();
+    stereo_manifest["plugin_id"] = "org.test.discovery-stereo-effect".into();
+    for ports_key in ["inputs", "outputs"] {
+        for port in stereo_manifest["audio"][ports_key].as_array_mut().unwrap() {
+            port["channel_count"] = 2.into();
+            port["channel_layout"] = "stereo_lr".into();
+        }
+    }
+    fs::write(
+        stereo_bundle.join("plugin.json"),
+        serde_json::to_vec(&stereo_manifest).unwrap(),
+    )
+    .unwrap();
+    let stereo_install = run(
+        &root,
+        &["plugin", "install", stereo_bundle.to_str().unwrap()],
+    );
+    assert!(
+        stereo_install.status.success(),
+        "{}",
+        String::from_utf8_lossy(&stereo_install.stderr)
+    );
+    let listed = run(&root, &["plugin", "list", "--json"]);
+    assert!(
+        listed.status.success(),
+        "{}",
+        String::from_utf8_lossy(&listed.stderr)
+    );
+    let list: serde_json::Value = serde_json::from_slice(&listed.stdout).unwrap();
+    for kind in ["instrument", "effect", "resonator"] {
+        let record = list
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|record| record["kind"] == kind)
+            .unwrap();
+        assert_eq!(record["manifest_version"], 2);
+        assert_eq!(record["abi_version"], 2);
+        assert_eq!(record["status"], "valid");
+        assert_eq!(record["origin"], "local");
+    }
+    let plain_list = run(&root, &["plugin", "list"]);
+    assert!(plain_list.status.success());
+    let plain_list = String::from_utf8(plain_list.stdout).unwrap();
+    assert!(plain_list.contains("Manifest v2 / ABI v2  instrument"));
+    assert!(plain_list.contains("Manifest v2 / ABI v2  effect"));
+    assert!(plain_list.contains("Manifest v2 / ABI v2  resonator"));
+    for kind in ["instrument", "effect", "resonator"] {
+        let id = format!("org.test.discovery-{kind}");
+        let info = run(&root, &["plugin", "info", &id, "--json"]);
+        assert!(
+            info.status.success(),
+            "{}",
+            String::from_utf8_lossy(&info.stderr)
+        );
+        let info: serde_json::Value = serde_json::from_slice(&info.stdout).unwrap();
+        assert_eq!(info["manifest_version"], 2);
+        assert_eq!(info["kind"], kind);
+        assert_eq!(info["origin"], "local");
+        assert_eq!(info["host_executability"]["stereo_executable"], false);
+        let verified = run(&root, &["plugin", "verify", &id, "--json"]);
+        assert!(
+            verified.status.success(),
+            "{}",
+            String::from_utf8_lossy(&verified.stderr)
+        );
+        let verified: serde_json::Value = serde_json::from_slice(&verified.stdout).unwrap();
+        assert_eq!(verified["manifest_version"], 2);
+        assert_eq!(verified["kind"], kind);
+        assert_eq!(verified["valid"], true);
+    }
+    let stereo_info = run(
+        &root,
+        &[
+            "plugin",
+            "info",
+            "org.test.discovery-stereo-effect",
+            "--json",
+        ],
+    );
+    assert!(stereo_info.status.success());
+    let stereo_info: serde_json::Value = serde_json::from_slice(&stereo_info.stdout).unwrap();
+    assert_eq!(stereo_info["host_executability"]["stereo_declared"], true);
+    assert_eq!(
+        stereo_info["host_executability"]["stereo_executable"],
+        false
+    );
+    assert_eq!(
+        stereo_info["host_executability"]["supported_by_current_host"],
+        false
+    );
+    assert_eq!(
+        stereo_info["host_resource_limits"]["max_active_instrument_instances"],
+        16
+    );
+    let unknown_bundle = synthetic_v2_bundle(&root, "unknown-version");
+    let manifest_path = unknown_bundle.join("plugin.json");
+    let manifest = fs::read_to_string(&manifest_path).unwrap();
+    fs::write(
+        &manifest_path,
+        manifest.replace("\"manifest_version\":2", "\"manifest_version\":3"),
+    )
+    .unwrap();
+    let unknown = run(
+        &root,
+        &["plugin", "install", unknown_bundle.to_str().unwrap()],
+    );
+    assert!(!unknown.status.success());
+    assert!(String::from_utf8_lossy(&unknown.stderr).contains("unsupported manifest_version 3"));
+    let invalid_store = root.join("org.test.discovery-unknown-version/1.0.0");
+    fs::create_dir_all(&invalid_store).unwrap();
+    fs::copy(
+        unknown_bundle.join("plugin.json"),
+        invalid_store.join("plugin.json"),
+    )
+    .unwrap();
+    fs::copy(
+        unknown_bundle.join("module.wasm"),
+        invalid_store.join("module.wasm"),
+    )
+    .unwrap();
+    let listed = run(&root, &["plugin", "list", "--json"]);
+    assert!(listed.status.success());
+    let list: serde_json::Value = serde_json::from_slice(&listed.stdout).unwrap();
+    let invalid = list
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["id"] == "org.test.discovery-unknown-version")
+        .unwrap();
+    assert!(
+        invalid["status"]
+            .as_str()
+            .unwrap()
+            .contains("unsupported manifest_version 3")
+    );
+    assert_eq!(invalid["manifest_version"], serde_json::Value::Null);
+    #[cfg(feature = "plugin-wasmtime")]
+    {
+        for (kind, bundle) in &bundles {
+            let inspected = run(
+                &root,
+                &["plugin", "inspect", bundle.to_str().unwrap(), "--json"],
+            );
+            assert!(
+                inspected.status.success(),
+                "{}",
+                String::from_utf8_lossy(&inspected.stderr)
+            );
+            let inspected: serde_json::Value = serde_json::from_slice(&inspected.stdout).unwrap();
+            assert_eq!(inspected["manifest_version"], 2);
+            assert_eq!(inspected["kind"], *kind);
+            assert_eq!(inspected["guest_dsp_executed"], false);
+            assert_eq!(
+                inspected["host_executability"]["supported_by_current_host"],
+                true
+            );
+            assert_eq!(
+                inspected["host_resource_limits"]["max_active_instrument_instances"],
+                16
+            );
+            assert!(inspected.get("resources").is_some());
+            assert!(inspected.get("event_capabilities").is_some());
+            assert!(inspected.get("audio_input_capabilities").is_some());
+            assert!(inspected.get("audio_output_capabilities").is_some());
+        }
+        let stereo_inspect = run(
+            &root,
+            &[
+                "plugin",
+                "inspect",
+                stereo_bundle.to_str().unwrap(),
+                "--json",
+            ],
+        );
+        assert!(stereo_inspect.status.success());
+        let stereo_inspect: serde_json::Value =
+            serde_json::from_slice(&stereo_inspect.stdout).unwrap();
+        assert_eq!(stereo_inspect["stereo_capability"], true);
+        assert_eq!(
+            stereo_inspect["host_executability"]["stereo_executable"],
+            false
+        );
+        assert_eq!(
+            stereo_inspect["host_executability"]["supported_by_current_host"],
+            false
+        );
+        let tested = run(
+            &root,
+            &[
+                "plugin",
+                "test",
+                bundles[0].1.to_str().unwrap(),
+                "--frames",
+                "1",
+                "-o",
+                root.join("unused.wav").to_str().unwrap(),
+            ],
+        );
+        assert!(!tested.status.success());
+        assert!(
+            String::from_utf8_lossy(&tested.stderr)
+                .contains("recognized, but standalone `plugin test` for ABI v2 is not implemented")
+        );
     }
     let _ = fs::remove_dir_all(root);
 }

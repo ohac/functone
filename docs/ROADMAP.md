@@ -61,7 +61,10 @@ targets. The Project v2 schema and supported limits are recorded in
 | CY7c.6a.3 — Stateful Fuel Distribution and Memory Diagnostics | Measure per-call distributions and committed Guest Memory; refine diagnostics without changing audio | [Complete](CY7C6A3_COMPLETION.md) |
 | CY7c.6a.4 — Stateful Runtime Integration Review and Closure | Reconcile block/Fuel/diagnostic contracts, decide defaults and ceilings, and run integrated regressions | [Complete](CY7C6A_COMPLETION.md) |
 | CY7c.6a — Stateful Runtime Controls and Diagnostics | Complete lifecycle Fuel diagnostics, block/Fuel policy measurements, exhaustion position, memory diagnostics, and elapsed-time reporting | [Complete](CY7C6A_COMPLETION.md) |
-| CY7c.6b — ABI v2 Plugin CLI Support | Extend inspect, test, and installed verify/info flows to Manifest v2 without changing v1 behavior | Planned; not started |
+| CY7c.6b.1 — ABI v2 Plugin Discovery | Add version-aware inspect, info, verify, and list for Manifest v2 without changing v1 behavior | [Complete](CY7C6B1_COMPLETION.md) |
+| CY7c.6b.2 — ABI v2 Standalone Instrument Test | Add bounded standalone Instrument event smoke testing and output validation | Planned; not started |
+| CY7c.6b.3 — ABI v2 Test/Verify Diagnostics | Extend CLI diagnostics and capability verification after Instrument test support | Planned; not started |
+| CY7c.6b — ABI v2 Plugin CLI Support | Complete version-aware discovery and standalone ABI v2 test workflows | In progress |
 | CY7c.6c — Project v2 Stereo Stateful Output | Negotiate Mono/Stereo ABI v2 outputs and integrate planar Q4.28 Stereo through mix, Node Output, Stem, and Exact Range | Planned; not started |
 
 CY7c.5 is complete. CY7c.5a adds the Host API and synthetic test Guest;
@@ -126,20 +129,18 @@ planar Q4.28 buffers and Stereo mixing, then prove Node, Stem, Full, and Exact
 Range consistency and account for the additional buffers and output memory.
 ABI v1 and existing Project formats remain unchanged.
 
-The native `plugin install` and Registry paths recognize Manifest v2, but the
-standalone `plugin inspect` / `plugin test` implementation and installed
-`plugin info` / `plugin verify` path still call the Manifest v1 validator.
-CY7c.6b should add explicit version-aware discovery and bounded v2 Instrument
-event smoke testing, report unsupported capabilities accurately, and retain
-the existing v1 Source test contract. No piano source, Manifest, Bundle, or
-WASM is to be copied into this repository; public tests use the tracked
-synthetic stateful Instrument.
+The native `plugin inspect`, `info`, `verify`, and `list` commands now dispatch
+to the strict Manifest v1 or v2 validator from the bounded `manifest_version`
+header. ABI v2 inspection reports declared ports/capabilities separately from
+current Host executability and does not run Guest DSP. `plugin test` identifies
+v2 Bundles and returns an explicit unsupported-stage diagnostic; standalone
+v2 Instrument events remain CY7c.6b.2 work. Public tests use synthetic WASM
+only; no piano source, Manifest, Bundle, or WASM is copied into this
+repository.
 
 CY7c.5b and 5c are complete. CY7c.6a.1 through 6a.4 and CY7c.6a overall are
-complete, while
-CY7c.6b (v2 CLI tooling) and CY7c.6c (Stereo Project integration) remain
-unstarted. These tasks reuse the existing Host and must not weaken existing
-resource limits.
+complete. CY7c.6b.1 is complete; 6b.2/6b.3 and CY7c.6c remain planned. These
+tasks reuse the existing Host and must not weaken existing resource limits.
 The external Piano report remains private and is not a completion gate; any
 reproduction must use an explicitly supplied bundle outside the tracked tree.
 

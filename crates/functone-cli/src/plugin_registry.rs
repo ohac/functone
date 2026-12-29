@@ -220,42 +220,39 @@ fn validate_store_path_lexical(path: &Path) -> Result<(), String> {
 pub(crate) fn checked(entry: &RegistryEntry) -> Result<CheckedEntry, String> {
     let path = PathBuf::from(&entry.bundle);
     validate_store_path(&path)?;
-    if let Ok(bundle) = functone_plugin_host::validate_bundle_v2(&path) {
-        return checked_hashes(
+    match functone_plugin_host::validate_bundle_versioned(&path).map_err(|error| {
+        format!(
+            "declarative Plugin {} v{} is invalid: {error}",
+            entry.id, entry.version
+        )
+    })? {
+        functone_plugin_host::ValidatedBundleVersioned::V1(bundle) => checked_hashes(
             entry,
             &bundle.manifest.plugin_id,
             &bundle.manifest.plugin_version,
             &bundle.module_sha256,
             &bundle.manifest_sha256,
-            if bundle.manifest.kind == functone_plugin_host::PluginKindV2::Instrument {
-                "instrument"
-            } else if bundle.manifest.kind == functone_plugin_host::PluginKindV2::Effect {
-                "effect"
+            if bundle.manifest.kind == functone_plugin_host::PluginKind::Source {
+                "source"
             } else {
-                "resonator"
+                "effect"
+            },
+            1,
+        ),
+        functone_plugin_host::ValidatedBundleVersioned::V2(bundle) => checked_hashes(
+            entry,
+            &bundle.manifest.plugin_id,
+            &bundle.manifest.plugin_version,
+            &bundle.module_sha256,
+            &bundle.manifest_sha256,
+            match bundle.manifest.kind {
+                functone_plugin_host::PluginKindV2::Instrument => "instrument",
+                functone_plugin_host::PluginKindV2::Effect => "effect",
+                functone_plugin_host::PluginKindV2::Resonator => "resonator",
             },
             2,
-        );
+        ),
     }
-    let bundle = functone_plugin_host::validate_bundle(&path).map_err(|error| {
-        format!(
-            "declarative Plugin {} v{} is invalid as Manifest v1 or v2: {error}",
-            entry.id, entry.version
-        )
-    })?;
-    checked_hashes(
-        entry,
-        &bundle.manifest.plugin_id,
-        &bundle.manifest.plugin_version,
-        &bundle.module_sha256,
-        &bundle.manifest_sha256,
-        if bundle.manifest.kind == functone_plugin_host::PluginKind::Source {
-            "source"
-        } else {
-            "effect"
-        },
-        1,
-    )
 }
 
 fn checked_hashes(

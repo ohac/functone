@@ -22,6 +22,9 @@ sha2.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 
+[dev-dependencies]
+wat = "=1.226.0"
+
 [build-dependencies]
 sha2.workspace = true
 
