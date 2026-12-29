@@ -16,14 +16,15 @@ See [architecture](docs/ARCHITECTURE.md), [decisions](docs/DECISIONS.md), [repro
 Project Format v2 adds a restricted persistent Instrument Event timeline for
 ABI v2 WASM Plugins. It is separate from the existing v1 format. Mono graphs
 support Full/Exact Range/Node/Stem rendering. Manifest-driven Stereo graph
-validation and internal planar Q4.28 Instrument → Effect/Resonator processing
-are also available, but public render roots remain Mono until CY7c.6c.3.
+processing now reaches public Full/Repeat, Node, Stem, and Exact Range renders.
+Stereo roots mix per channel with deterministic wide accumulation, and Stem
+operations preserve each target's declared Mono or Stereo layout.
 Sources may fan out, while Plugin inputs remain single-source;
 `outputs[].nodes` selects and mixes final render roots. Channel shape and
 channel-aware Host buffer cost are checked before Guest creation. See the
 [Project Format v2 guide](docs/PROJECT_FORMAT_V2.md),
 [CY7c.5b completion record](docs/CY7C5B_COMPLETION.md), and
-[CY7c.6c.2 completion record](docs/CY7C6C2_COMPLETION.md). The synthetic
+[CY7c.6c completion record](docs/CY7C6C_COMPLETION.md). The synthetic
 resonator smoke test builds its Guest into a temporary directory and uses an
 isolated Plugin Store; it also runs the tracked mono Audio Probe Effect:
 

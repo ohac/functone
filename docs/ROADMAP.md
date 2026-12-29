@@ -67,8 +67,8 @@ targets. The Project v2 schema and supported limits are recorded in
 | CY7c.6b — ABI v2 Plugin CLI Support | Complete version-aware discovery and standalone ABI v2 test workflows | [Complete](CY7C6B_COMPLETION.md) |
 | CY7c.6c.1 — Production Host Stereo Stateful Processing | Add explicit Mono/Stereo ABI v2 Host negotiation and planar Q4.28 Instrument/Effect/Resonator processing | [Complete](CY7C6C1_COMPLETION.md) |
 | CY7c.6c.2 — Project v2 Stereo Audio Graph | Add Stereo graph negotiation and processing, preserving channel layout through graph buffers | [Complete](CY7C6C2_COMPLETION.md) |
-| CY7c.6c.3 — Stereo Mix, Node, Stem, and Exact Range | Integrate Stereo outputs, mixing, render targets, and range reconstruction | Planned; not started |
-| CY7c.6c — Project v2 Stereo Stateful Output | Complete Stereo Project v2 rendering across all render paths | In progress |
+| CY7c.6c.3 — Stereo Mix, Node, Stem, and Exact Range | Integrate Stereo outputs, mixing, render targets, and range reconstruction | [Complete](CY7C6C3_COMPLETION.md) |
+| CY7c.6c — Project v2 Stereo Stateful Output | Complete Stereo Project v2 rendering across all render paths | [Complete](CY7C6C_COMPLETION.md) |
 
 CY7c.5 is complete. CY7c.5a adds the Host API and synthetic test Guest;
 CY7c.5b connects Project v2's mono audio graph to that API; CY7c.5c supplies
@@ -78,11 +78,12 @@ remaining unsupported graph features are recorded in
 [CY7C5_COMPLETION.md](CY7C5_COMPLETION.md). Stereo, latency/tail negotiation,
 and shared assets remain later work.
 
-CY7c.6c.1 adds explicit Stereo processing to the direct Production Host API.
-CY7c.6c.2 adds Manifest-negotiated planar Stereo processing through
-internal Project v2 graph Nodes with channel-aware edges and resource checks.
-Public Stereo mix/output, Node Output, Stem, and Exact Range remain pending 6c.3. See
-[CY7c.6c.1](CY7C6C1_COMPLETION.md).
+CY7c.6c.1 adds explicit Stereo processing to the direct Production Host API;
+6c.2 adds Manifest-negotiated planar Stereo processing through Project v2 graph
+Nodes. CY7c.6c.3 completes public Stereo roots, deterministic root mixing,
+PCM16/PCM24 WAV, Node Output, mixed Mono/Stereo Stems, and Exact Range state
+reconstruction. See the [integrated CY7c.6c completion](CY7C6C_COMPLETION.md)
+and [6c.3 record](CY7C6C3_COMPLETION.md).
 
 ### Stateful instrument production feedback
 

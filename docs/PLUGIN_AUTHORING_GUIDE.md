@@ -185,13 +185,13 @@ CY7c.6c.1 adds Mono/Stereo negotiation to the direct ABI v2 Production Host
 API. Use the layout-aware Instrument or audio-instance constructor to request
 Stereo explicitly. Output (and Effect/Resonator input) uses planar Q4.28:
 left frames followed by right frames. Effect/Resonator input and output layouts
-must match. Existing Mono constructors remain Mono. Neither the standalone
-CLI test nor public Project v2 Stereo output is available yet. CY7c.6c.2 adds
-Manifest-driven Stereo graph validation and internal Instrument → Effect /
-Resonator processing, with exact channel-shape checks and channel-aware Host
-buffer preflight. A Stereo graph root is still rejected by public Render before
-Guest Create; this capability does not imply Stereo mixing, Node, Stem, or Exact
-Range output, which remain CY7c.6c.3 work.
+must match. Existing Mono constructors remain Mono. CY7c.6c.2 adds
+Manifest-driven Stereo graph processing and channel-aware preflight.
+CY7c.6c.3 exposes Stereo roots through Project v2 Full/Repeat, Node, Stem, and
+Exact Range rendering. Root mixes retain Project root order, sum L and R
+separately in i64, and saturate once to i32. No layout conversion or automatic
+gain is performed. Mixed Mono/Stereo Stem operations keep each artifact's
+declared channel count. Standalone `plugin test` remains Mono-only.
 
 The standalone renderer is shared with Project v2's scheduler and PCM24 WAV
 encoder. A public synthetic regression compares Standalone and Project output

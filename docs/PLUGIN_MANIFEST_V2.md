@@ -56,19 +56,19 @@ and after Process. Stereo channel-frames are reported separately from timeline
 frames in detailed diagnostics.
 
 CY7c.6c.2 accepts these channel shapes in Project v2 graph validation and its
-internal Scheduler. Audio edges require exact equality of channel count,
-layout, and sample format. Stereo Instrument output can feed a Stereo Effect or
-Resonator, with both channels handled by one persistent Instance; fan-out does
-not cause a source Node to be Processed twice per block. Project Validate does
-not call Guest DSP and reports channel-aware Host buffer estimates.
-
-Public render still rejects a Stereo final root before Guest Create. Stereo
-mixing/public WAV output, Stereo Node Output, Stem, and Exact Range are deferred
-to CY7c.6c.3. The CLI standalone Instrument test remains Mono-only. Capability
-JSON separates direct Host Stereo support, Stereo graph support, and public
-Stereo render support. `events` and `queries`
-remain capability declarations. A Guest export is not considered usable
-unless the Manifest declaration and required typed export both validate.
+Scheduler. Audio edges require exact equality of channel count, layout, and
+sample format. Stereo Instrument output can feed a Stereo Effect or Resonator,
+with both channels handled by one persistent Instance; fan-out does not cause a
+source Node to be Processed twice per block. CY7c.6c.3 exposes Stereo roots to
+public Full, Node, Stem, and Exact Range rendering. All roots in one Output
+must have the same layout; root mixing is per-channel, with i64 accumulation
+and one final i32 saturation. PCM16/PCM24 output uses the existing WAV encoder.
+Mixed Mono/Stereo Stem operations preserve each Stem's own channel count. The
+CLI standalone Instrument test remains Mono-only. Capability JSON separates
+direct Host Stereo support, Project v2 Renderer Stereo support, and Standalone
+Stereo support. `events` and `queries` remain capability declarations. A Guest
+export is not considered usable unless the Manifest declaration and required
+typed export both validate.
 
 For the first Audio Input Host integration and its bounded synthetic Guest,
 see [CY7c.5a](CY7C5A_COMPLETION.md). Project v2 audio graph routing is not

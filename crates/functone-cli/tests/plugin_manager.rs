@@ -302,11 +302,11 @@ fn abi_v2_local_discovery_supports_all_kinds_without_execution() {
     assert_eq!(stereo_info["host_executability"]["stereo_declared"], true);
     assert_eq!(
         stereo_info["host_executability"]["stereo_executable"],
-        false
+        cfg!(feature = "plugin-wasmtime")
     );
     assert_eq!(
         stereo_info["host_executability"]["supported_by_current_host"],
-        false
+        cfg!(feature = "plugin-wasmtime")
     );
     assert_eq!(
         stereo_info["host_executability"]["direct_production_host_api"]["stereo_supported"],
@@ -314,7 +314,7 @@ fn abi_v2_local_discovery_supports_all_kinds_without_execution() {
     );
     assert_eq!(
         stereo_info["capability_executability"]["project_v2_renderer"]["supported"],
-        false
+        cfg!(feature = "plugin-wasmtime")
     );
     assert_eq!(
         stereo_info["capability_executability"]["project_v2_renderer"]["stereo_graph_supported"],
@@ -424,11 +424,11 @@ fn abi_v2_local_discovery_supports_all_kinds_without_execution() {
         assert_eq!(stereo_inspect["stereo_capability"], true);
         assert_eq!(
             stereo_inspect["host_executability"]["stereo_executable"],
-            false
+            true
         );
         assert_eq!(
             stereo_inspect["host_executability"]["supported_by_current_host"],
-            false
+            true
         );
         assert_eq!(
             stereo_inspect["capability_executability"]["direct_production_host_api"]["stereo_supported"],
@@ -436,7 +436,7 @@ fn abi_v2_local_discovery_supports_all_kinds_without_execution() {
         );
         assert_eq!(
             stereo_inspect["capability_executability"]["project_v2_renderer"]["supported"],
-            false
+            true
         );
         assert_eq!(
             stereo_inspect["capability_executability"]["project_v2_renderer"]["stereo_graph_supported"],

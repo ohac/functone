@@ -37,15 +37,26 @@ Guest Instance and passes the planar block unchanged to a downstream Stereo
 Effect or Resonator. Fan-out evaluates a shared upstream Node once per block.
 
 Project Validate checks Stereo Manifest shapes, Audio edges, target closure,
-block clamps, and channel-aware Host buffer estimates without calling Guest
-DSP. Render and Node Output accept only Mono final roots, and Stem output is
-also Mono. A graph whose final root is Stereo is explicitly rejected before
-Guest Create; Stereo graph processing is exercised by internal Q4.28 tests.
-Public Stereo mixing, WAV publication, Node Output, Stem, and Exact Range remain
-deferred to CY7c.6c.3. Inspect and capability JSON distinguish direct Host
-Stereo support, validated/internal Stereo graph support, and public Stereo
-render support. External audio, sidechain, multiple ports, and other v2
-capabilities remain rejected.
+block clamps, channel-aware Host buffer estimates, and WAV output size without
+calling Guest DSP. Public render roots must all use the same layout. Mono roots
+produce Mono WAV; Stereo roots produce two-channel WAV. Mixed Mono/Stereo roots
+are rejected rather than converted. Multiple Stereo roots are accumulated
+independently per channel in project root order using i64 sums, then saturated
+once to i32; there is no automatic gain, upmix, downmix, or L/R cross-mix.
+PCM16 and PCM24 use the existing planar `AudioBuffer` WAV encoder.
+
+Full Render, Node Output, Stem Render, and Exact Range use the same scheduler.
+Node Output executes only its target's dependency closure. Each Stem is an
+independent target and retains its resolved channel count, including operations
+that contain both Mono and Stereo Stems. Exact Range advances persistent state
+from frame zero and captures `[start, end)`, so pre-range events and effect
+tails are reflected in the selected samples. The Stem manifest records each
+artifact's `channels`, `pcm_format`, `frames`, `sha256`, and `bytes`.
+
+Project Validate still does not execute Guest DSP. Inspect and capability JSON
+distinguish direct Host Stereo support, Project v2 graph support, and
+Standalone Instrument Test support (which remains Mono-only). External audio,
+sidechain, multiple ports, and other v2 capabilities remain rejected.
 
 The event order key is `(absolute_frame, sequence)`. Duplicate keys are
 rejected. Events are sorted before validation and then delivered at their
