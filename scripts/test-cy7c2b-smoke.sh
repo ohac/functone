@@ -25,7 +25,7 @@ binary="$repo_root/target/debug/functone"
 store="$work/plugin-store"
 validation_report=$(env FUNCTONE_PLUGIN_DIR="$store" "$binary" project validate "$work/project.json" \
   --plugin-bundle "org.functone.cy7c1.resonator=$bundle" --plugin-block-frames 1024 --json)
-printf '%s\n' "$validation_report" | python3 -c 'import json,sys; r=json.load(sys.stdin); assert r["guest_dsp_executed"] is False; assert r["requested_plugin_block_frames"] == 1024; assert r["effective_plugin_block_frames"] == 1024; assert r["process_calls_estimate"] == 188'
+printf '%s\n' "$validation_report" | python3 -c 'import json,sys; r=json.load(sys.stdin); assert r["guest_dsp_executed"] is False; assert r["requested_plugin_block_frames"] == 1024; assert r["effective_plugin_block_frames"] == 1024; assert r["process_calls_estimate"] == 94'
 diagnostic_validation_report=$(env FUNCTONE_PLUGIN_DIR="$store" "$binary" project validate "$work/project.json" \
   --plugin-bundle "org.functone.cy7c1.resonator=$bundle" --plugin-block-frames 1024 --plugin-diagnostics)
 printf '%s\n' "$diagnostic_validation_report" | python3 -c 'import json,sys; r=json.load(sys.stdin); assert r["guest_dsp_executed"] is False; assert r["plugin_diagnostics_requested"] is True; assert r["plugin_dsp_diagnostics_collected"] is False, r'

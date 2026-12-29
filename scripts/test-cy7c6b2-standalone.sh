@@ -326,7 +326,7 @@ import sys
 report = json.load(open(sys.argv[1], encoding="utf-8"))
 assert report["status"] == "error"
 assert report["code"] == "unsupported_capability"
-assert "inputless mono Q4.28 Instrument" in report["message"]
+assert "public Stereo render/mix is deferred to CY7c.6c.3" in report["message"]
 PY
 test ! -e "$work/stereo.wav"
 

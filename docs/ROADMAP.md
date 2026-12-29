@@ -66,7 +66,7 @@ targets. The Project v2 schema and supported limits are recorded in
 | CY7c.6b.3 — ABI v2 Test/Verify Diagnostics | Extend CLI diagnostics and capability verification after Instrument test support | [Complete](CY7C6B3_COMPLETION.md) |
 | CY7c.6b — ABI v2 Plugin CLI Support | Complete version-aware discovery and standalone ABI v2 test workflows | [Complete](CY7C6B_COMPLETION.md) |
 | CY7c.6c.1 — Production Host Stereo Stateful Processing | Add explicit Mono/Stereo ABI v2 Host negotiation and planar Q4.28 Instrument/Effect/Resonator processing | [Complete](CY7C6C1_COMPLETION.md) |
-| CY7c.6c.2 — Project v2 Stereo Audio Graph | Add Stereo graph negotiation and processing, preserving channel layout through graph buffers | Planned; not started |
+| CY7c.6c.2 — Project v2 Stereo Audio Graph | Add Stereo graph negotiation and processing, preserving channel layout through graph buffers | [Complete](CY7C6C2_COMPLETION.md) |
 | CY7c.6c.3 — Stereo Mix, Node, Stem, and Exact Range | Integrate Stereo outputs, mixing, render targets, and range reconstruction | Planned; not started |
 | CY7c.6c — Project v2 Stereo Stateful Output | Complete Stereo Project v2 rendering across all render paths | In progress |
 
@@ -78,9 +78,10 @@ remaining unsupported graph features are recorded in
 [CY7C5_COMPLETION.md](CY7C5_COMPLETION.md). Stereo, latency/tail negotiation,
 and shared assets remain later work.
 
-CY7c.6c.1 adds explicit Stereo processing to the direct Production Host API
-only. Project v2 Audio Graph, CLI standalone testing, mix, Node Output, Stem,
-and Exact Range remain Mono and are later CY7c.6c work. See
+CY7c.6c.1 adds explicit Stereo processing to the direct Production Host API.
+CY7c.6c.2 adds Manifest-negotiated planar Stereo processing through
+internal Project v2 graph Nodes with channel-aware edges and resource checks.
+Public Stereo mix/output, Node Output, Stem, and Exact Range remain pending 6c.3. See
 [CY7c.6c.1](CY7C6C1_COMPLETION.md).
 
 ### Stateful instrument production feedback

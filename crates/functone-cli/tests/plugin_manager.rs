@@ -317,6 +317,10 @@ fn abi_v2_local_discovery_supports_all_kinds_without_execution() {
         false
     );
     assert_eq!(
+        stereo_info["capability_executability"]["project_v2_renderer"]["stereo_graph_supported"],
+        cfg!(feature = "plugin-wasmtime")
+    );
+    assert_eq!(
         stereo_info["capability_executability"]["standalone_test"]["supported"],
         false
     );
@@ -433,6 +437,10 @@ fn abi_v2_local_discovery_supports_all_kinds_without_execution() {
         assert_eq!(
             stereo_inspect["capability_executability"]["project_v2_renderer"]["supported"],
             false
+        );
+        assert_eq!(
+            stereo_inspect["capability_executability"]["project_v2_renderer"]["stereo_graph_supported"],
+            true
         );
         assert_eq!(
             stereo_inspect["capability_executability"]["standalone_test"]["supported"],

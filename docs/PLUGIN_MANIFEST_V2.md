@@ -55,9 +55,18 @@ alignment, byte count, disjoint spans, and complete Guest Memory bounds before
 and after Process. Stereo channel-frames are reported separately from timeline
 frames in detailed diagnostics.
 
-This is a Host API capability only. Project v2's Audio Graph, CLI standalone
-Instrument test, mixing, Node Output, Stem, and Exact Range remain Mono in
-CY7c.6c.1 and must not be inferred to support Stereo. `events` and `queries`
+CY7c.6c.2 accepts these channel shapes in Project v2 graph validation and its
+internal Scheduler. Audio edges require exact equality of channel count,
+layout, and sample format. Stereo Instrument output can feed a Stereo Effect or
+Resonator, with both channels handled by one persistent Instance; fan-out does
+not cause a source Node to be Processed twice per block. Project Validate does
+not call Guest DSP and reports channel-aware Host buffer estimates.
+
+Public render still rejects a Stereo final root before Guest Create. Stereo
+mixing/public WAV output, Stereo Node Output, Stem, and Exact Range are deferred
+to CY7c.6c.3. The CLI standalone Instrument test remains Mono-only. Capability
+JSON separates direct Host Stereo support, Stereo graph support, and public
+Stereo render support. `events` and `queries`
 remain capability declarations. A Guest export is not considered usable
 unless the Manifest declaration and required typed export both validate.
 

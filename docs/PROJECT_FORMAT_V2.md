@@ -8,7 +8,7 @@ node kinds, and unsupported ports fail validation.
 ## Supported graph
 
 The current subset has an integer-frame `event_producer`, a
-`plugin_instrument`, and a mono `plugin_audio` Node. An explicit `events`
+`plugin_instrument`, and a `plugin_audio` Node. An explicit `events`
 connection joins one Producer to one Instrument. A Producer may feed multiple
 Instruments; each Instrument gets an independent persistent ABI v2 Instance.
 An Instrument accepts exactly one Producer for now.
@@ -26,9 +26,26 @@ Cycle, missing-node, wrong-port, and multiple-input cases are rejected.
 `plugin_audio` currently accepts no Project Event Producer; the Host's audio
 input API receives an empty Event batch in this subset.
 
-Only ABI v2 Effect and Resonator Bundles with one mono Q4.28 `input` and one
-mono Q4.28 `output` are executable here. Instrument Bundles remain inputless.
-External audio, Stereo ports, and other v2 capabilities are rejected.
+CY7c.6c.2 resolves each Node's channels exclusively from its verified ABI v2
+Manifest. An Instrument has no Audio Input and one Mono or Stereo L/R Q4.28
+`audio` Output. An Effect or Resonator has one Input and one Output with the
+same Mono or Stereo L/R Q4.28 shape. Every Audio Connection must exactly match
+the source and target port shapes; no implicit upmix, downmix, channel
+conversion, or fan-in is performed. Stereo uses planar i32: all left frames,
+then all right frames. The Scheduler keeps both channels in one persistent
+Guest Instance and passes the planar block unchanged to a downstream Stereo
+Effect or Resonator. Fan-out evaluates a shared upstream Node once per block.
+
+Project Validate checks Stereo Manifest shapes, Audio edges, target closure,
+block clamps, and channel-aware Host buffer estimates without calling Guest
+DSP. Render and Node Output accept only Mono final roots, and Stem output is
+also Mono. A graph whose final root is Stereo is explicitly rejected before
+Guest Create; Stereo graph processing is exercised by internal Q4.28 tests.
+Public Stereo mixing, WAV publication, Node Output, Stem, and Exact Range remain
+deferred to CY7c.6c.3. Inspect and capability JSON distinguish direct Host
+Stereo support, validated/internal Stereo graph support, and public Stereo
+render support. External audio, sidechain, multiple ports, and other v2
+capabilities remain rejected.
 
 The event order key is `(absolute_frame, sequence)`. Duplicate keys are
 rejected. Events are sorted before validation and then delivered at their
@@ -49,11 +66,13 @@ Instance state do not depend on block size. JSON render summaries include
 `requested_plugin_block_frames` (`null` when omitted),
 `effective_plugin_block_frames`,
 `manifest_limited_plugin_block_frames`, and the existing actual `process_calls`.
-Before Guest Create, the selected Resource Profile checks the render target's
-retained capture buffer plus one current block for each scheduled Node and a
-temporary output-mix block against `intermediate_channel_frames`. A source in
-a fan-out dependency closure is scheduled once per render target, not once per
-outgoing edge.
+Before Guest Create, the selected Resource Profile checks the retained target
+capture (`frames × target channels`), one current block for each scheduled
+Node (`frames × that Node's channels`), and a temporary target block against
+`intermediate_channel_frames`, using checked arithmetic. A source in a
+fan-out dependency closure is scheduled once per render target, not once per
+outgoing edge. Guest Memory reservation, Process Call, and Event limits remain
+unchanged.
 
 Supported events are `note_on`, `note_off`, `strike`, `choke`, `pedal`, `all_notes_off`,
 and `reset`. `note_on` registers a nonzero Note ID; `strike` excites the

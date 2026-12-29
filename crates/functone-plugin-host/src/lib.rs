@@ -298,21 +298,20 @@ pub struct InstrumentCreateConfigV2 {
 /// metadata; the ABI Create Request continues to carry its existing numeric
 /// channel count/layout fields.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[cfg(feature = "wasmtime")]
 pub enum AudioChannelLayoutV2 {
     Mono,
     Stereo,
 }
 
-#[cfg(feature = "wasmtime")]
 impl AudioChannelLayoutV2 {
-    const fn count(self) -> u32 {
+    pub const fn count(self) -> u32 {
         match self {
             Self::Mono => 1,
             Self::Stereo => 2,
         }
     }
 
+    #[cfg(feature = "wasmtime")]
     const fn abi_layout(self) -> u32 {
         self.count()
     }

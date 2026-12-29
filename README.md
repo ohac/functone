@@ -14,15 +14,16 @@ I/O; recording is a separate tool.
 See [architecture](docs/ARCHITECTURE.md), [decisions](docs/DECISIONS.md), [reproducibility](docs/REPRODUCIBILITY.md), [open questions](docs/OPEN_QUESTIONS.md), and [roadmap](docs/ROADMAP.md).
 
 Project Format v2 adds a restricted persistent Instrument Event timeline for
-ABI v2 WASM Plugins. It is separate from the existing v1 format and currently
-supports inputless Mono Q4.28 Instruments and explicit mono Effect/Resonator
-audio edges, with Full/Exact Range/Node/Stem rendering and explicit or
-installed/PM5 Bundle authorization. Sources may fan out, while Plugin inputs
-remain single-source; `outputs[].nodes` selects and mixes final render roots.
-Audio buffers stay mono Q4.28 through the graph and are checked against the
-selected Resource Profile before Guest creation. See the
-[Project Format v2 guide](docs/PROJECT_FORMAT_V2.md) and its
-[CY7c.5b completion record](docs/CY7C5B_COMPLETION.md). The synthetic
+ABI v2 WASM Plugins. It is separate from the existing v1 format. Mono graphs
+support Full/Exact Range/Node/Stem rendering. Manifest-driven Stereo graph
+validation and internal planar Q4.28 Instrument → Effect/Resonator processing
+are also available, but public render roots remain Mono until CY7c.6c.3.
+Sources may fan out, while Plugin inputs remain single-source;
+`outputs[].nodes` selects and mixes final render roots. Channel shape and
+channel-aware Host buffer cost are checked before Guest creation. See the
+[Project Format v2 guide](docs/PROJECT_FORMAT_V2.md),
+[CY7c.5b completion record](docs/CY7C5B_COMPLETION.md), and
+[CY7c.6c.2 completion record](docs/CY7C6C2_COMPLETION.md). The synthetic
 resonator smoke test builds its Guest into a temporary directory and uses an
 isolated Plugin Store; it also runs the tracked mono Audio Probe Effect:
 

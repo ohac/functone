@@ -1592,6 +1592,49 @@ struct RenderedV2 {
     stats: RenderStatsV2,
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct NodeAudioBlockV2 {
+    channels: u32,
+    frames: u32,
+    /// Planar Q4.28 samples: every frame of channel 0, then channel 1.
+    samples: Vec<i32>,
+}
+
+impl NodeAudioBlockV2 {
+    fn validate(&self) -> Result<(), String> {
+        let expected = usize::try_from(self.frames)
+            .ok()
+            .and_then(|frames| frames.checked_mul(self.channels as usize))
+            .ok_or("Project v2 Node audio block size overflow")?;
+        if !matches!(self.channels, 1 | 2) || self.samples.len() != expected {
+            return Err(format!(
+                "Invalid Guest Output: expected {expected} planar samples for {} channels and {} frames, got {}",
+                self.channels,
+                self.frames,
+                self.samples.len()
+            ));
+        }
+        Ok(())
+    }
+
+    fn channel(&self, channel: u32) -> Result<&[i32], String> {
+        if channel >= self.channels {
+            return Err("Project v2 Node audio channel is out of range".into());
+        }
+        let frames = self.frames as usize;
+        let start = (channel as usize)
+            .checked_mul(frames)
+            .ok_or("Project v2 Node audio offset overflow")?;
+        let end = start
+            .checked_add(frames)
+            .ok_or("Project v2 Node audio end overflow")?;
+        self.samples
+            .get(start..end)
+            .ok_or_else(|| "Project v2 Node audio plane is incomplete".into())
+    }
+}
+
+#[cfg(test)]
 fn project_v2_audio_buffer_frames(
     capture_frames: u64,
     block_frames: u32,
@@ -1603,6 +1646,36 @@ fn project_v2_audio_buffer_frames(
     capture_frames
         .checked_add(block_buffers)
         .ok_or_else(|| "Project v2 host audio buffer resource count overflow".into())
+}
+
+fn project_v2_audio_buffer_channel_frames(
+    capture_frames: u64,
+    block_frames: u32,
+    scheduled_node_channels: &[u32],
+    target_channels: u32,
+) -> Result<u64, String> {
+    if !matches!(target_channels, 1 | 2)
+        || scheduled_node_channels
+            .iter()
+            .any(|channels| !matches!(channels, 1 | 2))
+    {
+        return Err("Unsupported Project v2 audio channel count".into());
+    }
+    let retained = capture_frames
+        .checked_mul(u64::from(target_channels))
+        .ok_or("Project v2 retained audio channel-frame count overflow")?;
+    let scheduled_channels = scheduled_node_channels
+        .iter()
+        .try_fold(u64::from(target_channels), |sum, channels| {
+            sum.checked_add(u64::from(*channels))
+        })
+        .ok_or("Project v2 block channel count overflow")?;
+    let block = u64::from(block_frames)
+        .checked_mul(scheduled_channels)
+        .ok_or("Project v2 block channel-frame count overflow")?;
+    retained
+        .checked_add(block)
+        .ok_or_else(|| "Project v2 Host audio channel-frame count overflow".into())
 }
 
 fn audio_dependency_order(
@@ -1682,6 +1755,7 @@ fn render_target(
             requested_block_frames,
             runtime: &runtime,
             ledger: &ledger,
+            allow_stereo_output: false,
         },
     )
     .map_err(|error| {
@@ -1708,6 +1782,7 @@ struct RenderGraphContext<'a> {
     requested_block_frames: Option<u32>,
     runtime: &'a functone_plugin_host::PluginRuntime,
     ledger: &'a functone_plugin_host::PluginFuelLedger,
+    allow_stereo_output: bool,
 }
 
 #[cfg(feature = "plugin-wasmtime")]
@@ -1716,7 +1791,7 @@ fn render_graph_target(
     targets: &[String],
     context: RenderGraphContext<'_>,
 ) -> Result<RenderedV2, String> {
-    use functone_plugin_host::{InstrumentInstanceV2, ValidatedBundleV2};
+    use functone_plugin_host::{AudioChannelLayoutV2, InstrumentInstanceV2, ValidatedBundleV2};
 
     let RenderGraphContext {
         rate,
@@ -1728,6 +1803,7 @@ fn render_graph_target(
         requested_block_frames,
         runtime,
         ledger,
+        allow_stereo_output,
     } = context;
 
     struct PreparedNode {
@@ -1736,11 +1812,13 @@ fn render_graph_target(
         input: Option<String>,
         bundle: ValidatedBundleV2,
         instance: InstrumentInstanceV2,
+        layout: AudioChannelLayoutV2,
     }
 
     let render_start_fuel = ledger.snapshot();
     let ordered = audio_dependency_order(project, targets)?;
     let mut specs = Vec::with_capacity(ordered.len());
+    let mut node_layouts = BTreeMap::new();
     let mut memory_reservation = 0u64;
     let requested_ceiling = requested_block_frames.unwrap_or(MAX_BLOCK as u32);
     let mut scheduler_block = requested_ceiling.min(MAX_BLOCK as u32);
@@ -1780,11 +1858,23 @@ fn render_graph_target(
             path,
         )?;
         let values = parameter_values(parameters)?;
-        if producer.is_some() {
-            validate_runtime_contract(&bundle.manifest, id)?;
+        let layout = if producer.is_some() {
+            validate_runtime_contract(&bundle.manifest, id)?
         } else {
-            validate_audio_runtime_contract(&bundle.manifest, id)?;
+            validate_audio_runtime_contract(&bundle.manifest, id)?
+        };
+        if let Some(source) = input.as_ref() {
+            let source_layout = node_layouts
+                .get(*source)
+                .copied()
+                .ok_or_else(|| format!("Audio graph has no channel shape for source `{source}`"))?;
+            if source_layout != layout {
+                return Err(format!(
+                    "Audio connection `{source}` -> `{id}` has incompatible channel layouts ({source_layout:?} -> {layout:?}); automatic conversion is unsupported"
+                ));
+            }
         }
+        node_layouts.insert(id.clone(), layout);
         runtime
             .validate_module_structure_v2(&bundle)
             .map_err(|error| format!("Module Structure Error at Node `{id}`: {error}"))?;
@@ -1817,6 +1907,7 @@ fn render_graph_target(
             seed,
             bundle,
             values,
+            layout,
         ));
     }
     if memory_reservation > 256 * 1024 * 1024 {
@@ -1827,14 +1918,44 @@ fn render_graph_target(
     if scheduler_block == 0 {
         return Err("Resource limit: Plugin Manifest has no usable Process block".into());
     }
+    let target_layout = targets
+        .first()
+        .and_then(|target| node_layouts.get(target))
+        .copied()
+        .ok_or("Project v2 Output has no channel shape")?;
+    if targets
+        .iter()
+        .any(|target| node_layouts.get(target).copied() != Some(target_layout))
+    {
+        return Err("Project v2 Output roots have incompatible channel layouts".into());
+    }
+    if target_layout == AudioChannelLayoutV2::Stereo && !allow_stereo_output {
+        return Err(
+            "Unsupported Capability: Project v2 Stereo graph processing is available internally, but public Stereo render/mix is deferred to CY7c.6c.3".into(),
+        );
+    }
     let manifest_limited_block_frames = scheduler_block < requested_ceiling;
     // Account for the retained render output, each scheduled Node's block
     // output, and the temporary Output mix buffer before allocating any Guest
     // Instance. The mix buffer uses i64, so counting it as one frame per
     // sample is conservative with respect to the profile's frame budget.
     let capture_frames = extent.saturating_sub(range.map_or(0, |value| value.0));
-    let host_audio_frames =
-        project_v2_audio_buffer_frames(capture_frames, scheduler_block, ordered.len())?;
+    let node_channels = ordered
+        .iter()
+        .map(|id| {
+            node_layouts
+                .get(id)
+                .copied()
+                .ok_or_else(|| format!("Project v2 Node `{id}` has no channel shape"))
+                .map(AudioChannelLayoutV2::count)
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let host_audio_frames = project_v2_audio_buffer_channel_frames(
+        capture_frames,
+        scheduler_block,
+        &node_channels,
+        target_layout.count(),
+    )?;
     if host_audio_frames > intermediate_channel_frame_limit {
         return Err(format!(
             "Resource limit exceeded: Project v2 Host audio buffers require {host_audio_frames} channel-frames (limit {intermediate_channel_frame_limit})"
@@ -1849,7 +1970,7 @@ fn render_graph_target(
             "Resource limit exceeded: Project v2 needs {estimated_calls} Process calls; limit is 1000000"
         ));
     }
-    for (node_id, producer_id, _, _, bundle, _) in &specs {
+    for (node_id, producer_id, _, _, bundle, _, _) in &specs {
         let Some(producer_id) = producer_id else {
             continue;
         };
@@ -1880,7 +2001,7 @@ fn render_graph_target(
         ..RenderStatsV2::default()
     };
     let mut prepared = Vec::with_capacity(specs.len());
-    for (id, producer_id, input, seed, bundle, values) in specs {
+    for (id, producer_id, input, seed, bundle, values, layout) in specs {
         let config = functone_plugin_host::InstrumentCreateConfigV2 {
             sample_rate_hz: rate.get(),
             maximum_block_frames: scheduler_block,
@@ -1890,9 +2011,12 @@ fn render_graph_target(
         };
         let fuel_before = ledger.snapshot();
         let create_result = if producer_id.is_some() {
-            runtime.instantiate_instrument_v2_with_budget_key(&bundle, config, fuel, &id)
+            runtime.instantiate_instrument_v2_with_layout_and_budget_key(
+                &bundle, config, layout, fuel, &id,
+            )
         } else {
-            runtime.instantiate_audio_v2_with_budget_key(&bundle, config, fuel, &id)
+            runtime
+                .instantiate_audio_v2_with_layout_and_budget_key(&bundle, config, layout, fuel, &id)
         };
         let instance = create_result.map_err(|error| {
             format!(
@@ -1910,22 +2034,29 @@ fn render_graph_target(
             input,
             bundle,
             instance,
+            layout,
         });
     }
     let start_capture = range.map_or(0, |value| value.0);
     let capture_frames = extent.saturating_sub(start_capture);
-    let mut output = Vec::new();
-    output
-        .try_reserve_exact(
-            usize::try_from(capture_frames)
-                .map_err(|_| "capture frame count does not fit host memory")?,
-        )
-        .map_err(|_| "cannot allocate Project v2 output")?;
+    let capture_capacity = usize::try_from(capture_frames)
+        .map_err(|_| "capture frame count does not fit host memory")?;
+    let mut output_channels = Vec::new();
+    output_channels
+        .try_reserve_exact(target_layout.count() as usize)
+        .map_err(|_| "cannot allocate Project v2 output channel table")?;
+    for _ in 0..target_layout.count() {
+        let mut output = Vec::new();
+        output
+            .try_reserve_exact(capture_capacity)
+            .map_err(|_| "cannot allocate Project v2 output")?;
+        output_channels.push(output);
+    }
     let mut current = 0_u64;
     while current < extent {
         let block_frames = (extent - current).min(u64::from(scheduler_block)) as u32;
         let block_end = current + u64::from(block_frames);
-        let mut block_outputs: BTreeMap<String, Vec<i32>> = BTreeMap::new();
+        let mut block_outputs: BTreeMap<String, NodeAudioBlockV2> = BTreeMap::new();
         for node in &mut prepared {
             let events = if let Some(producer_id) = &node.producer {
                 project.producers[producer_id]
@@ -1949,7 +2080,10 @@ fn render_graph_target(
                 .input
                 .as_ref()
                 .map(|source| {
-                    block_outputs.get(source).map(Vec::as_slice).ok_or_else(|| {
+                    block_outputs
+                        .get(source)
+                        .map(|block| block.samples.as_slice())
+                        .ok_or_else(|| {
                         format!(
                             "Audio graph scheduler has no block output from `{source}` for `{}`",
                             node.id
@@ -1974,30 +2108,63 @@ fn render_graph_target(
                 &fuel_before,
                 &fuel_after,
             );
-            if samples.len() != block_frames as usize {
+            let expected_samples = (block_frames as usize)
+                .checked_mul(node.layout.count() as usize)
+                .ok_or("Project v2 Guest output size overflow")?;
+            if samples.len() != expected_samples {
                 return Err(format!(
-                    "Invalid Guest Output at frame {current}: expected {block_frames} mono samples, got {}",
+                    "Invalid Guest Output at frame {current}: expected {expected_samples} planar samples ({} channels, {block_frames} frames), got {}",
+                    node.layout.count(),
                     samples.len()
                 ));
             }
-            block_outputs.insert(node.id.clone(), samples);
+            let block = NodeAudioBlockV2 {
+                channels: node.layout.count(),
+                frames: block_frames,
+                samples,
+            };
+            block.validate()?;
+            block_outputs.insert(node.id.clone(), block);
             stats.events_processed += events.len() as u64;
             stats.process_calls += 1;
         }
-        let mut mixed = vec![0_i64; block_frames as usize];
-        for target in targets {
-            let samples = block_outputs
-                .get(target)
-                .ok_or_else(|| format!("audio target `{target}` was not scheduled"))?;
-            for (sum, sample) in mixed.iter_mut().zip(samples) {
-                *sum += i64::from(*sample);
-            }
-        }
         let keep_start = start_capture.max(current);
         let keep_end = extent.min(block_end);
-        for frame in keep_start..keep_end {
-            let sum = mixed[(frame - current) as usize];
-            output.push(sum.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32);
+        if target_layout == AudioChannelLayoutV2::Stereo {
+            let target = targets.first().ok_or("Stereo target disappeared")?;
+            let block = block_outputs
+                .get(target)
+                .ok_or_else(|| format!("audio target `{target}` was not scheduled"))?;
+            if block.channels != 2 || block.frames != block_frames {
+                return Err(format!(
+                    "Stereo target `{target}` changed channel/frame shape"
+                ));
+            }
+            let from = (keep_start - current) as usize;
+            let to = (keep_end - current) as usize;
+            for (channel, output) in output_channels.iter_mut().enumerate() {
+                output.extend_from_slice(&block.channel(channel as u32)?[from..to]);
+            }
+        } else {
+            let mut mixed = vec![0_i64; block_frames as usize];
+            for target in targets {
+                let block = block_outputs
+                    .get(target)
+                    .ok_or_else(|| format!("audio target `{target}` was not scheduled"))?;
+                if block.channels != 1 || block.frames != block_frames {
+                    return Err(format!(
+                        "Mono target `{target}` changed channel/frame shape"
+                    ));
+                }
+                for (sum, sample) in mixed.iter_mut().zip(&block.samples) {
+                    *sum += i64::from(*sample);
+                }
+            }
+            for frame in keep_start..keep_end {
+                let sample = mixed[(frame - current) as usize];
+                output_channels[0]
+                    .push(sample.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32);
+            }
         }
         current = block_end;
     }
@@ -2030,9 +2197,12 @@ fn render_graph_target(
         .fuel
         .as_ref()
         .map_or(0, |value| value.module_cache_misses);
-    let audio = functone_core::AudioBuffer::from_channels(vec![
-        output.into_iter().map(Sample::from_raw).collect(),
-    ])
+    let audio = functone_core::AudioBuffer::from_channels(
+        output_channels
+            .into_iter()
+            .map(|channel| channel.into_iter().map(Sample::from_raw).collect())
+            .collect(),
+    )
     .map_err(|error| format!("cannot construct Project v2 output: {error:?}"))?;
     Ok(RenderedV2 { audio, stats })
 }
@@ -2148,7 +2318,13 @@ pub(crate) fn v2_capability_report(
         }
     };
     let standalone_contract = if manifest.kind == functone_plugin_host::PluginKindV2::Instrument {
-        validate_runtime_contract(manifest, "inspect")
+        match validate_runtime_contract(manifest, "inspect") {
+            Ok(functone_plugin_host::AudioChannelLayoutV2::Mono) => Ok(()),
+            Ok(functone_plugin_host::AudioChannelLayoutV2::Stereo) => {
+                Err("Standalone Test remains Mono-only until CY7c.6c.3".to_owned())
+            }
+            Err(error) => Err(error),
+        }
     } else {
         Err("Standalone Test runs Instrument Bundles only".to_owned())
     };
@@ -2189,6 +2365,7 @@ pub(crate) fn v2_capability_report(
                 && stereo_port(&manifest.audio.outputs[0])
         }
     };
+    let contract_layout = contract.as_ref().ok().copied();
     let contract_reason = contract.err();
     let standalone_reason = standalone_contract.err();
     let shape_supported = contract_reason.is_none();
@@ -2211,7 +2388,16 @@ pub(crate) fn v2_capability_report(
             )
         })
     });
-    let current_host_supported = shape_supported && project_events_supported;
+    let current_host_supported = shape_supported
+        && project_events_supported
+        && contract_layout == Some(functone_plugin_host::AudioChannelLayoutV2::Mono);
+    let stereo_graph_supported = project_events_supported
+        && contract_layout == Some(functone_plugin_host::AudioChannelLayoutV2::Stereo);
+    let project_reason = project_reason.or_else(|| {
+        (contract_layout == Some(functone_plugin_host::AudioChannelLayoutV2::Stereo)).then(|| {
+            "Stereo graph shape is supported; public Stereo render/mix remains pending CY7c.6c.3".to_owned()
+        })
+    });
     let standalone_host_supported = standalone_supported && standalone_events_supported;
     serde_json::json!({
         "manifest_valid": true,
@@ -2245,6 +2431,8 @@ pub(crate) fn v2_capability_report(
             "supported": current_host_supported && runtime_enabled,
             "runtime_enabled": runtime_enabled,
             "port_contract_supported": shape_supported,
+            "stereo_graph_supported": stereo_graph_supported && runtime_enabled,
+            "public_stereo_render_supported": false,
             "unsupported_events": project_unsupported_events,
             "reason": project_reason
         },
@@ -2259,26 +2447,24 @@ pub(crate) fn v2_capability_report(
 fn validate_runtime_contract(
     manifest: &functone_plugin_host::ManifestV2,
     node: &str,
-) -> Result<(), String> {
-    if manifest.kind != functone_plugin_host::PluginKindV2::Instrument
+) -> Result<functone_plugin_host::AudioChannelLayoutV2, String> {
+    use functone_plugin_host::PluginKindV2;
+    if manifest.kind != PluginKindV2::Instrument
         || !manifest.audio.inputs.is_empty()
         || manifest.audio.outputs.len() != 1
         || manifest.audio.outputs[0].id != "audio"
-        || manifest.audio.outputs[0].channel_count != 1
-        || manifest.audio.outputs[0].channel_layout != "mono"
-        || manifest.audio.outputs[0].sample_format != "q4_28_planar_i32_le"
     {
         return Err(format!(
-            "Unsupported ABI / Capability at Node `{node}`: Project v2 requires an inputless mono Q4.28 Instrument"
+            "Unsupported ABI / Capability at Node `{node}`: Project v2 requires an inputless Instrument with one `audio` Q4.28 output"
         ));
     }
-    Ok(())
+    manifest_layout(&manifest.audio.outputs[0], node, "output")
 }
 
 fn validate_audio_runtime_contract(
     manifest: &functone_plugin_host::ManifestV2,
     node: &str,
-) -> Result<(), String> {
+) -> Result<functone_plugin_host::AudioChannelLayoutV2, String> {
     if !matches!(
         manifest.kind,
         functone_plugin_host::PluginKindV2::Effect | functone_plugin_host::PluginKindV2::Resonator
@@ -2286,22 +2472,41 @@ fn validate_audio_runtime_contract(
         || manifest.audio.outputs.len() != 1
         || manifest.audio.inputs[0].id != "input"
         || manifest.audio.outputs[0].id != "output"
-        || manifest
-            .audio
-            .inputs
-            .iter()
-            .chain(manifest.audio.outputs.iter())
-            .any(|port| {
-                port.channel_count != 1
-                    || port.channel_layout != "mono"
-                    || port.sample_format != "q4_28_planar_i32_le"
-            })
     {
         return Err(format!(
-            "Unsupported ABI / Capability at Node `{node}`: Project v2 Audio Plugin requires one Mono Q4.28 `input` and one `output` port"
+            "Unsupported ABI / Capability at Node `{node}`: Project v2 Audio Plugin requires one Q4.28 `input` and one `output` port"
         ));
     }
-    Ok(())
+    let input = manifest_layout(&manifest.audio.inputs[0], node, "input")?;
+    let output = manifest_layout(&manifest.audio.outputs[0], node, "output")?;
+    if input != output {
+        return Err(format!(
+            "Unsupported Capability at Node `{node}`: Audio Plugin input/output channel layouts differ"
+        ));
+    }
+    Ok(input)
+}
+
+fn manifest_layout(
+    port: &functone_plugin_host::AudioPortV2,
+    node: &str,
+    direction: &str,
+) -> Result<functone_plugin_host::AudioChannelLayoutV2, String> {
+    use functone_plugin_host::AudioChannelLayoutV2 as Layout;
+    if port.sample_format != "q4_28_planar_i32_le" {
+        return Err(format!(
+            "Unsupported Capability at Node `{node}`: {direction} port `{}` is not planar Q4.28 i32 LE",
+            port.id
+        ));
+    }
+    match (port.channel_count, port.channel_layout.as_str()) {
+        (1, "mono") => Ok(Layout::Mono),
+        (2, "stereo_lr") => Ok(Layout::Stereo),
+        _ => Err(format!(
+            "Unsupported Capability at Node `{node}`: {direction} port `{}` has unsupported channel shape {} / `{}`",
+            port.id, port.channel_count, port.channel_layout
+        )),
+    }
 }
 
 fn hex_sha256(bytes: &[u8]) -> String {
@@ -2720,6 +2925,8 @@ pub(crate) fn validate_command(rest: &[String]) -> Result<(), String> {
         .map_err(|error| error.to_string())?;
         let mut memory = 0u64;
         let mut minimum_block = MAX_BLOCK as u32;
+        let mut node_layouts = BTreeMap::new();
+        let selected_nodes = selected_order.iter().collect::<BTreeSet<_>>();
         for node in project.instruments.values() {
             let bundle = crate::plugin_manager::resolve_v2(
                 &crate::plugin_manager::plugin_root()?,
@@ -2728,19 +2935,8 @@ pub(crate) fn validate_command(rest: &[String]) -> Result<(), String> {
                 &node.module_sha256,
                 bundles.get(&node.plugin_id).map(PathBuf::as_path),
             )?;
-            if bundle.manifest.kind != functone_plugin_host::PluginKindV2::Instrument
-                || !bundle.manifest.audio.inputs.is_empty()
-                || bundle.manifest.audio.outputs.len() != 1
-                || bundle.manifest.audio.outputs[0].id != "audio"
-                || bundle.manifest.audio.outputs[0].channel_count != 1
-                || bundle.manifest.audio.outputs[0].channel_layout != "mono"
-                || bundle.manifest.audio.outputs[0].sample_format != "q4_28_planar_i32_le"
-            {
-                return Err(format!(
-                    "Unsupported Capability at Node `{}`: requires inputless mono Q4.28 Instrument",
-                    node.id
-                ));
-            }
+            let layout = validate_runtime_contract(&bundle.manifest, &node.id)?;
+            node_layouts.insert(node.id.clone(), layout);
             runtime
                 .validate_module_structure_v2(&bundle)
                 .map_err(|error| {
@@ -2786,10 +2982,12 @@ pub(crate) fn validate_command(rest: &[String]) -> Result<(), String> {
                     ));
                 }
             }
-            memory = memory
-                .checked_add(bundle.manifest.resources.guest_memory_bytes as u64)
-                .ok_or("Guest Memory reservation overflow")?;
-            minimum_block = minimum_block.min(bundle.manifest.resources.max_block_frames);
+            if selected_nodes.contains(&node.id) {
+                memory = memory
+                    .checked_add(bundle.manifest.resources.guest_memory_bytes as u64)
+                    .ok_or("Guest Memory reservation overflow")?;
+                minimum_block = minimum_block.min(bundle.manifest.resources.max_block_frames);
+            }
         }
         for node in project.audio_plugins.values() {
             let bundle = crate::plugin_manager::resolve_v2(
@@ -2799,7 +2997,8 @@ pub(crate) fn validate_command(rest: &[String]) -> Result<(), String> {
                 &node.module_sha256,
                 bundles.get(&node.plugin_id).map(PathBuf::as_path),
             )?;
-            validate_audio_runtime_contract(&bundle.manifest, &node.id)?;
+            let layout = validate_audio_runtime_contract(&bundle.manifest, &node.id)?;
+            node_layouts.insert(node.id.clone(), layout);
             runtime
                 .validate_module_structure_v2(&bundle)
                 .map_err(|error| {
@@ -2808,10 +3007,41 @@ pub(crate) fn validate_command(rest: &[String]) -> Result<(), String> {
             let values = parameter_values(&node.parameters)?;
             validate_parameters(&bundle.manifest.parameters, &values)
                 .map_err(|error| format!("Node `{}` Parameters: {error}", node.id))?;
-            memory = memory
-                .checked_add(bundle.manifest.resources.guest_memory_bytes as u64)
-                .ok_or("Guest Memory reservation overflow")?;
-            minimum_block = minimum_block.min(bundle.manifest.resources.max_block_frames);
+            if selected_nodes.contains(&node.id) {
+                memory = memory
+                    .checked_add(bundle.manifest.resources.guest_memory_bytes as u64)
+                    .ok_or("Guest Memory reservation overflow")?;
+                minimum_block = minimum_block.min(bundle.manifest.resources.max_block_frames);
+            }
+        }
+        for node in project.audio_plugins.values() {
+            let source_layout = node_layouts.get(&node.input).copied().ok_or_else(|| {
+                format!(
+                    "Audio connection `{}` -> `{}` has no resolved source channel shape",
+                    node.input, node.id
+                )
+            })?;
+            let target_layout = node_layouts
+                .get(&node.id)
+                .copied()
+                .ok_or_else(|| format!("Audio Node `{}` has no resolved channel shape", node.id))?;
+            if source_layout != target_layout {
+                return Err(format!(
+                    "Audio connection `{}` -> `{}` has incompatible channel layouts ({source_layout:?} -> {target_layout:?}); automatic conversion is unsupported",
+                    node.input, node.id
+                ));
+            }
+        }
+        let target_layout = targets
+            .first()
+            .and_then(|target| node_layouts.get(target))
+            .copied()
+            .ok_or("Project v2 Output has no resolved channel shape")?;
+        if targets
+            .iter()
+            .any(|target| node_layouts.get(target).copied() != Some(target_layout))
+        {
+            return Err("Project v2 Output roots have incompatible channel layouts".into());
         }
         let selected_extent =
             validation_range.map_or(project.settings.output_frames, |range| range.end);
@@ -2820,8 +3050,22 @@ pub(crate) fn validate_command(rest: &[String]) -> Result<(), String> {
         let manifest_limited = minimum_block < requested_ceiling;
         let selected_capture =
             selected_extent.saturating_sub(validation_range.map_or(0, |range| range.start));
-        let host_audio_frames =
-            project_v2_audio_buffer_frames(selected_capture, minimum_block, selected_order.len())?;
+        let selected_channels = selected_order
+            .iter()
+            .map(|id| {
+                node_layouts
+                    .get(id)
+                    .copied()
+                    .ok_or_else(|| format!("Project v2 Node `{id}` has no resolved channel shape"))
+                    .map(functone_plugin_host::AudioChannelLayoutV2::count)
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let host_audio_frames = project_v2_audio_buffer_channel_frames(
+            selected_capture,
+            minimum_block,
+            &selected_channels,
+            target_layout.count(),
+        )?;
         if host_audio_frames > options.limits.intermediate_channel_frames {
             return Err(format!(
                 "Resource Limit: Project v2 Host audio buffers require {host_audio_frames} channel-frames, above profile limit {}",
@@ -2832,12 +3076,9 @@ pub(crate) fn validate_command(rest: &[String]) -> Result<(), String> {
             .settings
             .output_frames
             .div_ceil(u64::from(minimum_block))
-            .checked_mul((project.instruments.len() + project.audio_plugins.len()) as u64)
+            .checked_mul(selected_order.len() as u64)
             .ok_or("Process call count overflow")?;
-        if memory > 256 * 1024 * 1024
-            || project.instruments.len() + project.audio_plugins.len() > 16
-            || calls > 1_000_000
-        {
+        if memory > 256 * 1024 * 1024 || selected_order.len() > 16 || calls > 1_000_000 {
             return Err(
                 "Resource Limit: Project v2 Instrument memory/count/Process budget exceeded".into(),
             );
@@ -2845,7 +3086,7 @@ pub(crate) fn validate_command(rest: &[String]) -> Result<(), String> {
         let _ = fuel;
         if options.json || options.plugin_diagnostics {
             println!(
-                "{{\"project_format_version\":2,\"status\":\"success\",\"guest_dsp_executed\":false,\"plugin_diagnostics_requested\":{},\"plugin_dsp_diagnostics_collected\":false,\"instrument_count\":{},\"audio_plugin_count\":{},\"event_count\":{},\"guest_memory_reservation_bytes\":{},\"process_calls_estimate\":{calls},\"requested_plugin_block_frames\":{},\"effective_plugin_block_frames\":{},\"manifest_limited_plugin_block_frames\":{manifest_limited}}}",
+                "{{\"project_format_version\":2,\"status\":\"success\",\"guest_dsp_executed\":false,\"plugin_diagnostics_requested\":{},\"plugin_dsp_diagnostics_collected\":false,\"instrument_count\":{},\"audio_plugin_count\":{},\"event_count\":{},\"guest_memory_reservation_bytes\":{},\"host_audio_channel_frames_estimate\":{host_audio_frames},\"target_channel_count\":{},\"graph_stereo_supported\":true,\"public_stereo_render_supported\":false,\"process_calls_estimate\":{calls},\"requested_plugin_block_frames\":{},\"effective_plugin_block_frames\":{},\"manifest_limited_plugin_block_frames\":{manifest_limited}}}",
                 options.plugin_diagnostics,
                 project.instruments.len(),
                 project.audio_plugins.len(),
@@ -2855,10 +3096,15 @@ pub(crate) fn validate_command(rest: &[String]) -> Result<(), String> {
                     .map(|item| item.events.len())
                     .sum::<usize>(),
                 memory,
+                target_layout.count(),
                 options
                     .plugin_block_frames
                     .map_or_else(|| "null".to_owned(), |value| value.to_string()),
                 minimum_block
+            );
+        } else if target_layout == functone_plugin_host::AudioChannelLayoutV2::Stereo {
+            println!(
+                "Project Format v2 Stereo graph is valid; public Stereo render is pending CY7c.6c.3. No Guest DSP was executed."
             );
         } else {
             println!("Project Format v2 is valid; no Guest DSP was executed.");
@@ -3237,6 +3483,7 @@ fn render_stems_v2(args: &[String]) -> Result<(), String> {
                         requested_block_frames: Some(requested_ceiling),
                         runtime: &runtime,
                         ledger: &ledger,
+                        allow_stereo_output: false,
                     },
                 )
                 .map_err(|error| {
@@ -3776,6 +4023,469 @@ mod tests {
         assert!(project_v2_audio_buffer_frames(0, u32::MAX, usize::MAX).is_err());
     }
 
+    #[cfg(feature = "plugin-wasmtime")]
+    fn stereo_graph_bundle(id: &str, kind: &str, wasm: &[u8], max_block: u32) -> (PathBuf, String) {
+        use sha2::{Digest, Sha256};
+        let root = std::env::temp_dir().join(format!(
+            "functone-cy7c6c2-{id}-{}-{}",
+            std::process::id(),
+            started_id()
+        ));
+        fs::create_dir(&root).unwrap();
+        fs::write(root.join("plugin.wasm"), wasm).unwrap();
+        let hash = format!("{:x}", Sha256::digest(wasm));
+        let inputs = if kind == "instrument" {
+            "[]".to_owned()
+        } else {
+            r#"[{"id":"input","channel_count":2,"channel_layout":"stereo_lr","sample_format":"q4_28_planar_i32_le"}]"#.to_owned()
+        };
+        let manifest = format!(
+            r#"{{"manifest_version":2,"plugin_id":"org.functone.test.{id}","plugin_version":"1.0.0","abi_version":2,"module":"plugin.wasm","sha256":"{hash}","kind":"{kind}","events":["strike","reset"],"audio":{{"inputs":{inputs},"outputs":[{{"id":"{output}","channel_count":2,"channel_layout":"stereo_lr","sample_format":"q4_28_planar_i32_le"}}]}},"parameters":[],"queries":[],"resources":{{"guest_memory_bytes":4194304,"max_block_frames":{max_block},"max_events_per_block":64,"max_assets_bytes":0}}}}"#,
+            output = if kind == "instrument" {
+                "audio"
+            } else {
+                "output"
+            }
+        );
+        fs::write(root.join("plugin.json"), manifest).unwrap();
+        (root, hash)
+    }
+
+    #[cfg(feature = "plugin-wasmtime")]
+    fn stereo_graph_guest(effect: bool) -> Vec<u8> {
+        let process = if effect {
+            r#"(func (export "functone_v2_process") (param $req i32) (param i32) (result i32)
+              (local $frames i32) (local $index i32) (local $input i32) (local $output i32)
+              (local $left i32) (local $right i32)
+              local.get $req i32.load offset=28 local.set $frames
+              local.get $req i32.load offset=40 i32.load offset=16 local.set $input
+              local.get $req i32.load offset=48 i32.load offset=16 local.set $output
+              i32.const 0 local.set $index
+              block $done loop $samples
+                local.get $index local.get $frames i32.ge_u br_if $done
+                local.get $input local.get $index i32.const 4 i32.mul i32.add i32.load local.set $left
+                local.get $input local.get $frames i32.const 4 i32.mul i32.add local.get $index i32.const 4 i32.mul i32.add i32.load local.set $right
+                local.get $output local.get $index i32.const 4 i32.mul i32.add local.get $left local.get $right i32.add i32.store
+                local.get $output local.get $frames i32.const 4 i32.mul i32.add local.get $index i32.const 4 i32.mul i32.add local.get $right local.get $left i32.sub i32.store
+                local.get $index i32.const 1 i32.add local.set $index br $samples
+              end end i32.const 0)"#
+        } else {
+            r#"(func (export "functone_v2_process") (param $req i32) (param i32) (result i32)
+              (local $frames i32) (local $index i32) (local $start i32) (local $output i32)
+              local.get $req i32.load offset=28 local.set $frames
+              local.get $req i64.load offset=20 i32.wrap_i64 local.set $start
+              local.get $req i32.load offset=48 i32.load offset=16 local.set $output
+              i32.const 0 local.set $index
+              block $done loop $samples
+                local.get $index local.get $frames i32.ge_u br_if $done
+                local.get $output local.get $index i32.const 4 i32.mul i32.add local.get $start local.get $index i32.add i32.const 100 i32.add i32.store
+                local.get $output local.get $frames i32.const 4 i32.mul i32.add local.get $index i32.const 4 i32.mul i32.add local.get $start local.get $index i32.add i32.const 1000 i32.add i32.store
+                local.get $index i32.const 1 i32.add local.set $index br $samples
+              end end i32.const 0)"#
+        };
+        wat::parse_str(format!(
+            r#"(module
+              (memory (export "memory") 8)
+              (global $heap (mut i32) (i32.const 1024))
+              (func (export "functone_abi_version") (result i32) i32.const 2)
+              (func (export "functone_alloc") (param $size i32) (param $align i32) (result i32) (local $ptr i32)
+                global.get $heap local.get $align i32.const 1 i32.sub i32.add
+                local.get $align i32.const 1 i32.sub i32.const -1 i32.xor i32.and
+                local.tee $ptr local.get $size i32.add global.set $heap local.get $ptr)
+              (func (export "functone_dealloc") (param i32 i32 i32) (result i32) i32.const 0)
+              (func (export "functone_v2_instrument_create") (param i32) (param i32) (result i32) i32.const 71)
+              {process}
+              (func (export "functone_v2_reset") (param i32) (param i32) (result i32) i32.const 0)
+              (func (export "functone_v2_instrument_destroy") (param i32) (param i32) (result i32) i32.const 0))"#
+        ))
+        .unwrap()
+    }
+
+    #[cfg(feature = "plugin-wasmtime")]
+    fn stereo_graph_fixture(
+        instrument: (&str, &str),
+        effects: &[(&str, &str, &str, &str)],
+        targets: &[&str],
+    ) -> ValidatedProjectV2 {
+        let nodes = effects
+            .iter()
+            .map(|(node, plugin, hash, _)| {
+                serde_json::json!({
+                    "type": "plugin_audio", "id": node,
+                    "plugin_id": plugin, "plugin_version": "1.0.0",
+                    "module_sha256": hash, "seed": 5, "parameters": []
+                })
+            })
+            .chain(std::iter::once(serde_json::json!({
+                "type": "event_producer", "id": "events", "events": [
+                    {"absolute_frame":0,"sequence":0,"event_type":"strike","intensity":0.8},
+                    {"absolute_frame":256,"sequence":0,"event_type":"reset"},
+                    {"absolute_frame":512,"sequence":0,"event_type":"strike","intensity":0.4}
+                ]
+            })))
+            .chain(std::iter::once(serde_json::json!({
+                "type": "plugin_instrument", "id": "instrument",
+                "plugin_id": instrument.0, "plugin_version": "1.0.0",
+                "module_sha256": instrument.1, "seed": 1, "parameters": []
+            })))
+            .collect::<Vec<_>>();
+        let mut audio_connections = Vec::new();
+        for (node, _, _, source) in effects {
+            audio_connections.push(serde_json::json!({
+                "source_node": source,
+                "source_port": if *source == "instrument" { "audio" } else { "output" },
+                "target_node": node, "target_port": "input"
+            }));
+        }
+        let value = serde_json::json!({
+            "format_version": 2,
+            "settings": {"sample_rate": 48000, "output_frames": 8192},
+            "nodes": nodes,
+            "connections": [{"event_node":"events","event_port":"events","instrument_node":"instrument","instrument_port":"events"}],
+            "audio_connections": audio_connections,
+            "outputs": [{"id":"audio","nodes":targets}]
+        });
+        parse_project(&serde_json::to_vec(&value).unwrap()).unwrap()
+    }
+
+    #[cfg(feature = "plugin-wasmtime")]
+    #[test]
+    fn cy7c6c2_stereo_instrument_audio_graph_fanout_and_block_invariance() {
+        use functone_plugin_host::{InstrumentFuelPolicyV2, PluginFuelLedger, PluginRuntime};
+        let instrument_wasm = stereo_graph_guest(false);
+        let effect_wasm = stereo_graph_guest(true);
+        let instrument_bundle =
+            stereo_graph_bundle("graph-instrument", "instrument", &instrument_wasm, 4096);
+        let effect_bundle = stereo_graph_bundle("graph-effect", "effect", &effect_wasm, 2048);
+        let resonator_bundle =
+            stereo_graph_bundle("graph-resonator", "resonator", &effect_wasm, 4096);
+        let explicit = BTreeMap::from([
+            (
+                "org.functone.test.graph-instrument".into(),
+                instrument_bundle.0.clone(),
+            ),
+            (
+                "org.functone.test.graph-effect".into(),
+                effect_bundle.0.clone(),
+            ),
+            (
+                "org.functone.test.graph-resonator".into(),
+                resonator_bundle.0.clone(),
+            ),
+        ]);
+        let project = stereo_graph_fixture(
+            ("org.functone.test.graph-instrument", &instrument_bundle.1),
+            &[
+                (
+                    "effect",
+                    "org.functone.test.graph-effect",
+                    &effect_bundle.1,
+                    "instrument",
+                ),
+                (
+                    "resonator",
+                    "org.functone.test.graph-resonator",
+                    &resonator_bundle.1,
+                    "instrument",
+                ),
+            ],
+            &["effect", "resonator"],
+        );
+        let targets = vec!["effect".to_owned(), "resonator".to_owned()];
+        let denied_ledger = PluginFuelLedger::default();
+        let denied_runtime = PluginRuntime::new(denied_ledger.clone()).unwrap();
+        let denied = render_graph_target(
+            &project,
+            &targets,
+            RenderGraphContext {
+                rate: SampleRate::new(48_000).unwrap(),
+                extent: 8192,
+                range: None,
+                explicit: &explicit,
+                fuel: InstrumentFuelPolicyV2::default(),
+                intermediate_channel_frame_limit: u64::MAX,
+                requested_block_frames: Some(512),
+                runtime: &denied_runtime,
+                ledger: &denied_ledger,
+                allow_stereo_output: false,
+            },
+        )
+        .err()
+        .expect("public stereo output must remain unsupported");
+        assert!(denied.contains("public Stereo render/mix is deferred"));
+        assert_eq!(denied_ledger.snapshot().total_consumed, 0);
+        let expected_left = (0..8192_i32)
+            .map(|frame| 1100 + 2 * frame)
+            .collect::<Vec<_>>();
+        let expected_right = vec![900; 8192];
+        let mut reference = None;
+        for block in [256, 512, 1024, 2048, 4096] {
+            let ledger = PluginFuelLedger::with_diagnostics(true);
+            let runtime = PluginRuntime::new(ledger.clone()).unwrap();
+            let rendered = render_graph_target(
+                &project,
+                &targets,
+                RenderGraphContext {
+                    rate: SampleRate::new(48_000).unwrap(),
+                    extent: 8192,
+                    range: None,
+                    explicit: &explicit,
+                    fuel: InstrumentFuelPolicyV2::default(),
+                    intermediate_channel_frame_limit: u64::MAX,
+                    requested_block_frames: Some(block),
+                    runtime: &runtime,
+                    ledger: &ledger,
+                    allow_stereo_output: true,
+                },
+            )
+            .unwrap();
+            assert_eq!(rendered.audio.channel_count(), 2);
+            assert_eq!(
+                rendered.audio.channel(0).unwrap(),
+                expected_left
+                    .iter()
+                    .map(|v| Sample::from_raw(*v))
+                    .collect::<Vec<_>>()
+            );
+            assert_eq!(
+                rendered.audio.channel(1).unwrap(),
+                expected_right
+                    .iter()
+                    .map(|v| Sample::from_raw(*v))
+                    .collect::<Vec<_>>()
+            );
+            // Instrument + both fan-out branches execute once per block.
+            let effective = block.min(2048);
+            assert_eq!(
+                rendered.stats.process_calls,
+                3 * 8192_u64.div_ceil(u64::from(effective))
+            );
+            assert_eq!(rendered.stats.effective_block_frames, effective);
+            let diagnostics = rendered.stats.fuel.unwrap().diagnostics.unwrap();
+            assert_eq!(diagnostics.processed_frames, 8192 * 3);
+            assert_eq!(diagnostics.processed_channel_frames, 8192 * 2 * 3);
+            let output = [
+                rendered
+                    .audio
+                    .channel(0)
+                    .unwrap()
+                    .iter()
+                    .flat_map(|s| s.raw().to_le_bytes())
+                    .collect::<Vec<_>>(),
+                rendered
+                    .audio
+                    .channel(1)
+                    .unwrap()
+                    .iter()
+                    .flat_map(|s| s.raw().to_le_bytes())
+                    .collect::<Vec<_>>(),
+            ];
+            if let Some(previous) = &reference {
+                assert_eq!(previous, &output);
+            } else {
+                reference = Some(output);
+            }
+        }
+        let mut diagnostics_results = Vec::new();
+        for diagnostics_enabled in [false, true] {
+            let ledger = PluginFuelLedger::with_diagnostics(diagnostics_enabled);
+            let runtime = PluginRuntime::new(ledger.clone()).unwrap();
+            let rendered = render_graph_target(
+                &project,
+                &targets,
+                RenderGraphContext {
+                    rate: SampleRate::new(48_000).unwrap(),
+                    extent: 8192,
+                    range: None,
+                    explicit: &explicit,
+                    fuel: InstrumentFuelPolicyV2::default(),
+                    intermediate_channel_frame_limit: u64::MAX,
+                    requested_block_frames: Some(1024),
+                    runtime: &runtime,
+                    ledger: &ledger,
+                    allow_stereo_output: true,
+                },
+            )
+            .unwrap();
+            diagnostics_results.push((
+                rendered
+                    .audio
+                    .channel(0)
+                    .unwrap()
+                    .iter()
+                    .map(|s| s.raw())
+                    .collect::<Vec<_>>(),
+                rendered
+                    .audio
+                    .channel(1)
+                    .unwrap()
+                    .iter()
+                    .map(|s| s.raw())
+                    .collect::<Vec<_>>(),
+                rendered.stats.fuel.unwrap(),
+            ));
+        }
+        assert_eq!(diagnostics_results[0].0, diagnostics_results[1].0);
+        assert_eq!(diagnostics_results[0].1, diagnostics_results[1].1);
+        assert_eq!(
+            diagnostics_results[0].2.total_consumed,
+            diagnostics_results[1].2.total_consumed
+        );
+        for bundle in [&instrument_bundle.0, &effect_bundle.0, &resonator_bundle.0] {
+            let _ = fs::remove_dir_all(bundle);
+        }
+    }
+
+    #[cfg(feature = "plugin-wasmtime")]
+    #[test]
+    fn cy7c6c2_stereo_effect_chain_preserves_planar_channel_order() {
+        use functone_plugin_host::{InstrumentFuelPolicyV2, PluginFuelLedger, PluginRuntime};
+        let instrument_wasm = stereo_graph_guest(false);
+        let effect_wasm = stereo_graph_guest(true);
+        let instrument =
+            stereo_graph_bundle("chain-instrument", "instrument", &instrument_wasm, 4096);
+        let effect = stereo_graph_bundle("chain-effect", "effect", &effect_wasm, 4096);
+        let effect_two = stereo_graph_bundle("chain-effect-two", "effect", &effect_wasm, 4096);
+        let explicit = BTreeMap::from([
+            (
+                "org.functone.test.chain-instrument".into(),
+                instrument.0.clone(),
+            ),
+            ("org.functone.test.chain-effect".into(), effect.0.clone()),
+            (
+                "org.functone.test.chain-effect-two".into(),
+                effect_two.0.clone(),
+            ),
+        ]);
+        let project = stereo_graph_fixture(
+            ("org.functone.test.chain-instrument", &instrument.1),
+            &[
+                (
+                    "effect",
+                    "org.functone.test.chain-effect",
+                    &effect.1,
+                    "instrument",
+                ),
+                (
+                    "effect-two",
+                    "org.functone.test.chain-effect-two",
+                    &effect_two.1,
+                    "effect",
+                ),
+            ],
+            &["effect-two"],
+        );
+        let mut hashes = BTreeSet::new();
+        for block in [256, 512, 1024, 2048, 4096] {
+            let ledger = PluginFuelLedger::default();
+            let runtime = PluginRuntime::new(ledger.clone()).unwrap();
+            let rendered = render_graph_target(
+                &project,
+                &["effect-two".to_owned()],
+                RenderGraphContext {
+                    rate: SampleRate::new(48_000).unwrap(),
+                    extent: 8192,
+                    range: None,
+                    explicit: &explicit,
+                    fuel: InstrumentFuelPolicyV2::default(),
+                    intermediate_channel_frame_limit: u64::MAX,
+                    requested_block_frames: Some(block),
+                    runtime: &runtime,
+                    ledger: &ledger,
+                    allow_stereo_output: true,
+                },
+            )
+            .unwrap();
+            let left = rendered.audio.channel(0).unwrap();
+            let right = rendered.audio.channel(1).unwrap();
+            for frame in 0..8192_i32 {
+                assert_eq!(left[frame as usize].raw(), 2000 + 2 * frame);
+                assert_eq!(right[frame as usize].raw(), -200 - 2 * frame);
+            }
+            let hash = left
+                .iter()
+                .chain(right)
+                .flat_map(|sample| sample.raw().to_le_bytes())
+                .collect::<Vec<_>>();
+            hashes.insert(hex_sha256(&hash));
+        }
+        assert_eq!(hashes.len(), 1);
+        for bundle in [&instrument.0, &effect.0, &effect_two.0] {
+            let _ = fs::remove_dir_all(bundle);
+        }
+    }
+
+    #[cfg(feature = "plugin-wasmtime")]
+    #[test]
+    fn cy7c6c2_channel_mismatch_fails_before_create_and_resource_estimate_counts_channels() {
+        use functone_plugin_host::{InstrumentFuelPolicyV2, PluginFuelLedger, PluginRuntime};
+        let instrument_wasm = stereo_graph_guest(false);
+        let effect_wasm = stereo_graph_guest(true);
+        let instrument =
+            stereo_graph_bundle("mismatch-instrument", "instrument", &instrument_wasm, 4096);
+        let mono_effect = stereo_graph_bundle("mismatch-effect", "effect", &effect_wasm, 4096);
+        let manifest_path = mono_effect.0.join("plugin.json");
+        let mut manifest: serde_json::Value =
+            serde_json::from_slice(&fs::read(&manifest_path).unwrap()).unwrap();
+        for ports in ["inputs", "outputs"] {
+            for port in manifest["audio"][ports].as_array_mut().unwrap() {
+                port["channel_count"] = serde_json::json!(1);
+                port["channel_layout"] = serde_json::json!("mono");
+            }
+        }
+        fs::write(&manifest_path, serde_json::to_vec(&manifest).unwrap()).unwrap();
+        let explicit = BTreeMap::from([
+            (
+                "org.functone.test.mismatch-instrument".into(),
+                instrument.0.clone(),
+            ),
+            (
+                "org.functone.test.mismatch-effect".into(),
+                mono_effect.0.clone(),
+            ),
+        ]);
+        let project = stereo_graph_fixture(
+            ("org.functone.test.mismatch-instrument", &instrument.1),
+            &[(
+                "effect",
+                "org.functone.test.mismatch-effect",
+                &mono_effect.1,
+                "instrument",
+            )],
+            &["effect"],
+        );
+        let ledger = PluginFuelLedger::default();
+        let runtime = PluginRuntime::new(ledger.clone()).unwrap();
+        let error = render_graph_target(
+            &project,
+            &["effect".into()],
+            RenderGraphContext {
+                rate: SampleRate::new(48_000).unwrap(),
+                extent: 8192,
+                range: None,
+                explicit: &explicit,
+                fuel: InstrumentFuelPolicyV2::default(),
+                intermediate_channel_frame_limit: u64::MAX,
+                requested_block_frames: Some(512),
+                runtime: &runtime,
+                ledger: &ledger,
+                allow_stereo_output: true,
+            },
+        )
+        .err()
+        .expect("channel mismatch must be rejected before Create");
+        assert!(error.contains("incompatible channel layouts"));
+        assert_eq!(ledger.snapshot().total_consumed, 0);
+        assert_eq!(
+            project_v2_audio_buffer_channel_frames(100, 512, &[2, 2, 1], 2).unwrap(),
+            100 * 2 + 512 * (2 + 2 + 1 + 2)
+        );
+        assert!(project_v2_audio_buffer_channel_frames(u64::MAX, 4096, &[2], 2).is_err());
+        for bundle in [&instrument.0, &mono_effect.0] {
+            let _ = fs::remove_dir_all(bundle);
+        }
+    }
+
     #[test]
     fn same_frame_events_are_ordered_by_sequence_and_boundary_offset_is_zero() {
         let text = PROJECT.replace(
@@ -3969,6 +4679,7 @@ mod tests {
                     requested_block_frames: Some(block),
                     runtime: &runtime,
                     ledger: &ledger,
+                    allow_stereo_output: false,
                 },
             )
             .unwrap();
