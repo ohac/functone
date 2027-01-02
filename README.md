@@ -43,6 +43,15 @@ bounded, resolved once before Guest Create, and reused by Full, Node, Stem, and
 Exact Range renders. See the [PD2a guide](docs/PD2A_INLINE_DATA_BINDING.md) and
 [PD2b file binding guide](docs/PD2B_FILE_DATA_BINDING.md).
 
+The forward Plugin contract is ABI v2 with Manifest v3, and frame-based
+Project v3 is the standard Engine Project foundation. AA2a adds a direct
+32-Voice ABI v2 Sine Instrument and a Project v3 example while retaining all
+legacy v1 fixtures. Read the [forward contract](docs/AA2_FORWARD_ARCHITECTURE_CONTRACT.md),
+[AA2a results](docs/AA2A_COMPLETION.md), or run
+`nix develop -c bash scripts/test-aa2a-sine.sh` for the Production Host
+integration checks. Build the Bundle alone with
+`nix develop -c sh plugins/sine-instrument-v2/build.sh`.
+
 For AI-assisted composition, start with the [AI Quickstart](docs/AI_QUICKSTART.md), then use the [AI Authoring Guide](docs/AI_AUTHORING_GUIDE.md) and [AI workflow](docs/AI_WORKFLOW.md).
 The generic [Functone Agent Skill](skills/functone/SKILL.md) packages these discovery, authoring, validation, and delivery practices for compatible agent tooling.
 The [`ipa-vocalise-formant-arrangement` example](examples/authoring/ipa_vocalise_formant_arrangement.json) combines static IPA vowels, generated formant transitions, accompaniment, and a padded Stereo FDN tail.

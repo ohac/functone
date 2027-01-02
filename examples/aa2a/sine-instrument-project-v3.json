@@ -1,0 +1,95 @@
+{
+  "format_version": 3,
+  "settings": {
+    "sample_rate": 48000,
+    "output_frames": 48000
+  },
+  "nodes": [
+    {
+      "type": "event_producer",
+      "id": "notes",
+      "events": [
+        {
+          "absolute_frame": 0,
+          "sequence": 0,
+          "event_type": "note_on",
+          "note_id": 101,
+          "frequency_hz": 440.0,
+          "velocity": 0.7
+        },
+        {
+          "absolute_frame": 4800,
+          "sequence": 0,
+          "event_type": "note_on",
+          "note_id": 102,
+          "frequency_hz": 440.0,
+          "velocity": 0.35
+        },
+        {
+          "absolute_frame": 12000,
+          "sequence": 0,
+          "event_type": "note_off",
+          "note_id": 101
+        },
+        {
+          "absolute_frame": 24000,
+          "sequence": 0,
+          "event_type": "note_off",
+          "note_id": 102
+        },
+        {
+          "absolute_frame": 30000,
+          "sequence": 0,
+          "event_type": "note_on",
+          "note_id": 103,
+          "frequency_hz": 660.0,
+          "velocity": 0.0
+        },
+        {
+          "absolute_frame": 36000,
+          "sequence": 0,
+          "event_type": "note_off",
+          "note_id": 103
+        },
+        {
+          "absolute_frame": 40000,
+          "sequence": 0,
+          "event_type": "note_on",
+          "note_id": 104,
+          "frequency_hz": 330.0,
+          "velocity": 1.0
+        },
+        {
+          "absolute_frame": 44000,
+          "sequence": 0,
+          "event_type": "reset"
+        },
+        {
+          "absolute_frame": 44000,
+          "sequence": 1,
+          "event_type": "note_on",
+          "note_id": 105,
+          "frequency_hz": 220.0,
+          "velocity": 0.5
+        }
+      ]
+    },
+    {
+      "type": "plugin_instrument",
+      "id": "sine",
+      "plugin_id": "org.functone.sine-instrument-v2",
+      "plugin_version": "0.1.0",
+      "module_sha256": "@MODULE_SHA256@",
+      "seed": 77
+    }
+  ],
+  "connections": [
+    {
+      "event_node": "notes",
+      "event_port": "events",
+      "instrument_node": "sine",
+      "instrument_port": "events"
+    }
+  ],
+  "outputs": [{ "id": "audio", "nodes": ["sine"] }]
+}

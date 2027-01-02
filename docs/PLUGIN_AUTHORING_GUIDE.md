@@ -6,6 +6,35 @@ filesystem, network, clock, or operating-system randomness imports. Plugin
 audio is treated as Impure and is not stored in the persistent Sequence
 Renderer Cache.
 
+## ABI v2 Persistent Instrument example
+
+`plugins/sine-instrument-v2` is the first direct ABI v2 Instrument in the
+forward architecture. It uses Manifest v3, has a finite 32-Voice table, and
+declares Note On, Note Off, and Reset. Each Note ID owns one Voice; the Guest
+rejects the 33rd active Note rather than stealing a Voice. Reset Event keeps
+the current Frame Clock, while Reset Export clears it. Seed and Note ID select
+deterministic initial phase. Voice slots are summed in slot order and
+quantized once to Q4.28 with the shared SDK helper.
+
+Build and inspect the standalone Bundle:
+
+```sh
+nix develop -c sh plugins/sine-instrument-v2/build.sh
+functone plugin inspect plugins/sine-instrument-v2/bundle --json
+```
+
+Run the full isolated Production Host / Project v3 smoke suite:
+
+```sh
+nix develop -c bash scripts/test-aa2a-sine.sh
+```
+
+The Project example is
+[`examples/aa2a/sine-instrument-project-v3.json`](../examples/aa2a/sine-instrument-project-v3.json).
+Its `@MODULE_SHA256@` marker is replaced by the smoke script after the Bundle
+is built. The script uses a temporary Plugin Store and temporary rendered
+files. The v1 `test-sine` Bundle remains separate and unchanged.
+
 ## Start from the parameterized example
 
 `plugins/parameter-sine` is a standalone Cargo project. It is not a member of

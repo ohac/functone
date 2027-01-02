@@ -1,0 +1,28 @@
+{
+  "manifest_version": 3,
+  "plugin_id": "org.functone.sine-instrument-v2",
+  "plugin_version": "0.1.0",
+  "abi_version": 2,
+  "module": "sine-instrument-v2.wasm",
+  "sha256": "380b34adcfe7c4f54f71053ba5eee3a2e03e286fe345a2944a2548a2fcc255e5",
+  "kind": "instrument",
+  "events": ["note_on", "note_off", "reset"],
+  "audio": {
+    "inputs": [],
+    "outputs": [{
+      "id": "audio",
+      "channel_count": 1,
+      "channel_layout": "mono",
+      "sample_format": "q4_28_planar_i32_le"
+    }]
+  },
+  "parameters": [],
+  "queries": [],
+  "resources": {
+    "guest_memory_bytes": 4194304,
+    "max_block_frames": 4096,
+    "max_events_per_block": 64,
+    "max_assets_bytes": 0
+  },
+  "data_assets": []
+}

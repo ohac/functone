@@ -190,28 +190,30 @@ was copied into this repository.
 
 ## Architecture Alignment and Legacy Retirement
 
-AA1 is complete as a design-only review. It adopts ABI v2, Manifest v3, and a
-single frame-based Project v3 as the future Engine contract; ABI v1,
-Manifest v1/v2, and Project v1/v2 are planned retirement targets. The SDK may
-own musical-time authoring and lower it to integer-frame Project v3. No later
-AA stage is complete. See the [AA1 audit](AA1_ARCHITECTURE_AUDIT.md) for the
-dependency inventory, public API decisions, risks, and restart gates.
+AA1 is complete as a design-only review. AA2a adopted ABI v2, Manifest v3,
+and frame-based Project v3 as forward standards; ABI v1, Manifest v1/v2, and
+Project v1/v2 remain supported on this branch until AA3. The SDK owns
+musical-time authoring and lowers to integer-frame Engine inputs. See the
+[AA1 audit](AA1_ARCHITECTURE_AUDIT.md) and
+[AA2 forward contract](AA2_FORWARD_ARCHITECTURE_CONTRACT.md).
 
 | Stage | Scope | Depends on | Status |
 |---|---|---|---|
 | AA1 — Architecture Alignment & Legacy Retirement Design | Audit current/ftsdk architecture and decide migration direction | CY7c and ftsdk SDK1c handoff | Complete (design only) |
-| AA2 — ABI v2 Standardization & Minimal Plugin Migration | Settle v2/v3 contracts and migrate test-sine / parameter-sine as bounded stateful fixtures | AA1; PD2c integration review | Not started |
-| AA3 — Legacy Runtime Removal | Remove v1 Plugin runtime and v1/v2 Project paths from current main after migration gates | AA2; public cutover decision | Not started |
+| AA2 — ABI v2 Standardization & Minimal Plugin Migration | Adopt forward contracts, migrate sine fixtures, then review packaging and the removal gate | AA1; PD2c integration review | In progress |
+| AA2a — Forward Contract & ABI v2 Sine Instrument | Adopt the v2/v3 forward contract and verify an independent 32-Voice ABI v2 Sine through Production Host and Project v3 | AA1; PD2c | Complete |
+| AA2b — Parameterized ABI v2 Instrument | Migrate `parameter-sine`; verify typed static Parameters, defaults, required/ranges, and `allowed_values` | AA2a | Not started |
+| AA2c — Packaging, Integration & Legacy Removal Readiness | Review new Bundle distribution, ABI v2 consistency, retained legacy tests, and explicit AA3 start gates | AA2b; release/version policy | Not started |
+| AA3 — Legacy Runtime Removal | Remove v1 Plugin runtime and v1/v2 Project paths from current main after migration gates | AA2c; public cutover decision | Not started |
 | AA4 — Portable Public API | Public portable Project v3 / Manifest v3 validation, Registry lookup and stable resource descriptors | AA2 schema; AA3 supported-version boundary | Not started |
 | AA5 — Audio Graph Integration | Explicit Engine graph operations, aligned with AG1 numeric and resource contracts | AA4; AG1 decisions | Not started |
 | AA6 — SDK Alignment & Handoff | Move ftsdk to public v3 APIs, remove old mirrors, approve SDK1d restart | AA3, AA4, AA5 | Not started |
 
-PD2c remains a review gate before AA2. CL1 remains an independent
-separate-process tool design; CL2 depends on CL1 and neither blocks the AA
-sequence. v0.2.0 remains a separate release decision: resolve whether it
-represents the current compatibility line or the breaking streamlined line
-before tagging or publishing. No AA2 implementation or release is authorized
-by AA1.
+AA2a is complete; AA2b/AA2c remain not started. ABI v1 and Project v1/v2 are
+retained during AA2. The candidate v0.2.0 legacy and v0.3.0 streamlined
+release convention is not adopted as a package change or release in this
+milestone. CL1 remains an independent separate-process tool design; CL2
+depends on CL1 and neither blocks the AA sequence.
 
 ## Other Development Candidates
 
