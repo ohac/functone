@@ -37,8 +37,11 @@ task.
    archive naming. Define whether v0.2.0 is SemVer-minor for the supported
    compatibility promise.
 2. Publish a Changelog/release note with migration and compatibility sections
-   covering ABI v1/v2, Manifest v1/v2, Project v1/v2, standard/tiny profiles,
-   and native versus WASI support.
+   covering the currently supported ABI v1/v2, Manifest v1/v2/v3, and Project
+   v1/v2/v3 surface, Standard/Tiny profiles, and Native versus WASI support.
+   Also state whether this release is the last compatibility-oriented line
+   before AA3 retires legacy formats or the first streamlined line after that
+   cutover. The AA1 architecture direction is not itself a release decision.
 3. Audit README installation/build instructions and runnable examples from a
    clean checkout. Include a synthetic stateful Project example without
    external sound assets.
@@ -76,3 +79,13 @@ CY7c closeout does not itself make v0.2.0 releasable. No Release tag, GitHub
 Release, artifact publication, or Binary Cache upload is part of the current
 task. Release readiness is a separate follow-up after version/scope and
 artifact policy decisions.
+
+## AA1 architecture direction
+
+The later [AA1 audit](AA1_ARCHITECTURE_AUDIT.md) selects ABI v2, Manifest v3,
+and the current frame-based Plugin Project v3 as the forward architecture,
+with ABI v1 and Project v1/v2 planned for retirement. That direction does not
+change the support surface of the current source or retroactively alter a
+release promise. Before v0.2.0 publication, decide whether to release the
+current compatibility surface first or defer v0.2.0 until the breaking AA3
+line; do not publish while its compatibility meaning is ambiguous.

@@ -941,3 +941,23 @@ Validation and Resource checks run before lookup. This is a render-local
 optimization, not a Runtime Render Key change or durable Cache identity. Its
 benchmark and exact-key limits are documented in
 [`AI5B3_COMPLETION.md`](AI5B3_COMPLETION.md).
+
+## Architecture alignment and retirement direction (AA1)
+
+AA1 selects ABI v2 and Manifest v3 as the forward Plugin contracts, and
+Project v3 as the forward low-level frame-based Plugin graph document. ABI v1,
+Manifest v1/v2, and Project v1/v2 are planned retirement targets; old
+environments may be reproduced from a pinned historical revision or release.
+The Engine owns integer sample-frame execution, typed graph operations,
+deterministic numeric behavior, bounded resources, authorization, and safe
+failure. A separate SDK may own beats, tempo maps, tracks, arrangements, and
+lower them into canonical frame-based Project v3.
+
+There is a version-boundary question to settle before implementation: current
+CLI Project v3 is the strict Project v2 Plugin graph plus static data, while
+the M5.1 Project Model design describes a different future aggregate document.
+AA2 must select one authoritative Project v3 schema and avoid reusing a
+version number for incompatible JSON. AA1 makes no Production changes and
+marks no later stage complete. The migration inventory, UP-01–10 dispositions,
+and gates are recorded in the
+[AA1 Architecture Audit](AA1_ARCHITECTURE_AUDIT.md).

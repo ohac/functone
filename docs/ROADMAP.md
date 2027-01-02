@@ -188,10 +188,35 @@ graph/data capabilities are listed in [CY7c final review](CY7C_FINAL_REVIEW.md)
 and their candidate plans below. No external source, Bundle, WASM, or audio
 was copied into this repository.
 
-## Next Development Candidates
+## Architecture Alignment and Legacy Retirement
 
-These are planning candidates, not approved production changes. Names are
-provisional and dependencies are explicit.
+AA1 is complete as a design-only review. It adopts ABI v2, Manifest v3, and a
+single frame-based Project v3 as the future Engine contract; ABI v1,
+Manifest v1/v2, and Project v1/v2 are planned retirement targets. The SDK may
+own musical-time authoring and lower it to integer-frame Project v3. No later
+AA stage is complete. See the [AA1 audit](AA1_ARCHITECTURE_AUDIT.md) for the
+dependency inventory, public API decisions, risks, and restart gates.
+
+| Stage | Scope | Depends on | Status |
+|---|---|---|---|
+| AA1 — Architecture Alignment & Legacy Retirement Design | Audit current/ftsdk architecture and decide migration direction | CY7c and ftsdk SDK1c handoff | Complete (design only) |
+| AA2 — ABI v2 Standardization & Minimal Plugin Migration | Settle v2/v3 contracts and migrate test-sine / parameter-sine as bounded stateful fixtures | AA1; PD2c integration review | Not started |
+| AA3 — Legacy Runtime Removal | Remove v1 Plugin runtime and v1/v2 Project paths from current main after migration gates | AA2; public cutover decision | Not started |
+| AA4 — Portable Public API | Public portable Project v3 / Manifest v3 validation, Registry lookup and stable resource descriptors | AA2 schema; AA3 supported-version boundary | Not started |
+| AA5 — Audio Graph Integration | Explicit Engine graph operations, aligned with AG1 numeric and resource contracts | AA4; AG1 decisions | Not started |
+| AA6 — SDK Alignment & Handoff | Move ftsdk to public v3 APIs, remove old mirrors, approve SDK1d restart | AA3, AA4, AA5 | Not started |
+
+PD2c remains a review gate before AA2. CL1 remains an independent
+separate-process tool design; CL2 depends on CL1 and neither blocks the AA
+sequence. v0.2.0 remains a separate release decision: resolve whether it
+represents the current compatibility line or the breaking streamlined line
+before tagging or publishing. No AA2 implementation or release is authorized
+by AA1.
+
+## Other Development Candidates
+
+These candidates remain separate from the AA migration and keep their own
+dependencies.
 
 | Candidate | Scope | Depends on | Planning status |
 |---|---|---|---|
@@ -208,12 +233,12 @@ PD1, PD2a, and PD2b are complete: Manifest v3 declares data, the direct Host
 API validates Create Assets without changing ABI v2 records, and Project v3
 binds bounded inline UTF-8/Base64 or explicitly authorized local and
 Manifest-pinned Bundle file bytes to the existing Create path. PD2c remains a
-separate integration review. AG1 channel/gain nodes can be designed
-independently; external PCM input can now be planned against the file
-authorization contract. CL1 can proceed as an
-isolated tool design without changing the WASM Host. CL2 waits for a tested CL1 process
-boundary. v0.2.0 publication
-must wait for release-readiness decisions and is not implied by these plans.
+separate integration review and is a gate before AA2. AG1 channel/gain nodes
+remain planned under the AA5 Engine boundary; external PCM input can be
+planned against the PD2 authorization contract. CL1 can proceed as an
+isolated tool design without changing the WASM Host. CL2 waits for a tested
+CL1 process boundary. v0.2.0 publication must wait for release-readiness
+decisions and is not implied by these plans.
 See [Plugin Data ABI preflight](PLUGIN_DATA_ABI_PREFLIGHT.md), [Audio Graph
 extension plan](AUDIO_GRAPH_EXTENSION_PLAN.md), [external CLAP Host
 plan](EXTERNAL_CLAP_HOST_PLAN.md), and [v0.2.0 readiness](V020_RELEASE_READINESS.md).
