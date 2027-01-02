@@ -61,18 +61,6 @@ mod enabled {
         }
     }
 
-    pub(crate) fn count(name: &'static str, units: u64) {
-        if !active() {
-            return;
-        }
-        let entries = ENTRIES.get_or_init(|| Mutex::new(BTreeMap::new()));
-        if let Ok(mut entries) = entries.lock() {
-            let entry = entries.entry(name).or_default();
-            entry.calls = entry.calls.saturating_add(1);
-            entry.units = entry.units.saturating_add(units);
-        }
-    }
-
     fn json_string(value: &str) -> String {
         let mut output = String::from("\"");
         for ch in value.chars() {
@@ -132,8 +120,6 @@ mod enabled {
 }
 
 #[cfg(feature = "render-profiling")]
-pub(crate) use enabled::count;
-#[cfg(feature = "render-profiling")]
 pub(crate) use enabled::{initialize, scope, scope_units, write_profile};
 
 #[cfg(not(feature = "render-profiling"))]
@@ -156,10 +142,6 @@ pub(crate) fn scope(_: &'static str) -> Scope {
 pub(crate) fn scope_units(_: &'static str, _: u64) -> Scope {
     Scope
 }
-
-#[cfg(not(feature = "render-profiling"))]
-#[inline(always)]
-pub(crate) fn count(_: &'static str, _: u64) {}
 
 #[cfg(not(feature = "render-profiling"))]
 #[inline(always)]

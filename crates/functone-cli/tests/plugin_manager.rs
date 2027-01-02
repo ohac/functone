@@ -653,7 +653,7 @@ fn abi_v2_local_discovery_supports_all_kinds_without_execution() {
 }
 
 #[test]
-fn installed_abi_v1_bundle_is_managed_but_cannot_enable_retired_plugin_source() {
+fn legacy_abi_v1_bundle_is_rejected_and_project_v1_is_not_read() {
     const PROJECT: &str = include_str!("../../../examples/early_cli/plugin_source_project.json");
     let root = temp();
     let project = root.join("project.json");
@@ -666,7 +666,9 @@ fn installed_abi_v1_bundle_is_managed_but_cannot_enable_retired_plugin_source() 
     assert!(String::from_utf8_lossy(&install.stderr).contains("Manifest"));
     let validate = run(&root, &["project", "validate", project.to_str().unwrap()]);
     assert!(!validate.status.success());
-    assert!(String::from_utf8_lossy(&validate.stderr).contains("plugin_source"));
+    assert!(
+        String::from_utf8_lossy(&validate.stderr).contains("unsupported Project format_version 1")
+    );
     let explicit = format!("org.functone.test-sine={}", sine_bundle().display());
     let validate_explicit = run(
         &root,
@@ -679,6 +681,9 @@ fn installed_abi_v1_bundle_is_managed_but_cannot_enable_retired_plugin_source() 
         ],
     );
     assert!(!validate_explicit.status.success());
-    assert!(String::from_utf8_lossy(&validate_explicit.stderr).contains("plugin_source"));
+    assert!(
+        String::from_utf8_lossy(&validate_explicit.stderr)
+            .contains("unsupported Project format_version 1")
+    );
     let _ = fs::remove_dir_all(root);
 }

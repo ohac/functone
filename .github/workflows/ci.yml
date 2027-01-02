@@ -20,16 +20,15 @@ jobs:
       - run: cargo test --workspace --locked
       - run: cargo test --workspace --release --locked
       - run: cargo run --locked -p functone-cli -- --version
-      - run: cargo build --release --locked -p functone-cli --bin functone
+      - run: cargo build --release --locked -p functone-cli --features plugin-wasmtime --bin functone
       - name: Verify forward ABI v2 Plugin Bundles through Production Host
         run: |
           bash scripts/test-aa2a-sine.sh
           bash scripts/test-aa2b-parameter-sine.sh
-      - name: Verify canonical WAV and Stem artifacts
-        run: |
-          python3 benchmarks/ai6b4a/run_canonical_regression.py \
-            --binary target/release/functone \
-            --output "$RUNNER_TEMP/functone-canonical.json"
+      - name: Verify Project v3 canonical WAV hashes against checked-in Bundles
+        run: bash scripts/test-aa3c2-canonical.sh target/release/functone
+      - name: Verify Project v3 C01-C07 integration suite
+        run: bash scripts/test-aa3c1-project-v3.sh
       - run: cargo check --locked --target wasm32-unknown-unknown -p functone-core -p functone-dsp -p functone-seq -p functone-project -p functone-wasm
       - run: cargo build --locked --target wasm32-unknown-unknown -p functone-wasm --release
       - run: cargo build --locked --target wasm32-wasip1 -p functone-wasm --bin wasm-smoke --release
@@ -115,9 +114,6 @@ jobs:
           python3 benchmarks/ai6c2/verify_release_binary.py \
             --binary "$package_dir/functone" \
             --output "$RUNNER_TEMP/artifact-smoke"
-          python3 benchmarks/ai6b4a/run_canonical_regression.py \
-            --binary "$package_dir/functone" \
-            --output "$RUNNER_TEMP/artifact-canonical.json"
           echo "Candidate archive SHA-256: $(cut -d ' ' -f1 "$ARCHIVE_CHECKSUM")"
           cat "$package_dir/BUILD-INFO.txt"
       - uses: actions/upload-artifact@v4

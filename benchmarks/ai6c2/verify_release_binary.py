@@ -1,83 +1,41 @@
 #!/usr/bin/env python3
-"""Smoke-test an extracted release CLI from an empty Song Directory."""
-
+"""Smoke-test independent utilities and fail-closed Project handling."""
 from __future__ import annotations
+import argparse, json, pathlib, subprocess, tempfile
 
-import argparse
-import json
-import pathlib
-import subprocess
-import tempfile
-
-
-def run(binary: pathlib.Path, cwd: pathlib.Path, *args: str) -> str:
-    command = [str(binary), *args]
-    completed = subprocess.run(command, cwd=cwd, text=True, capture_output=True)
-    if completed.returncode:
-        raise RuntimeError(
-            f"command failed ({completed.returncode}): {' '.join(command)}\n"
-            f"stdout:\n{completed.stdout}\nstderr:\n{completed.stderr}"
-        )
-    print(f"PASS {' '.join(args)}", flush=True)
-    return completed.stdout
-
-
-def json_command(binary: pathlib.Path, cwd: pathlib.Path, *args: str) -> dict:
-    return json.loads(run(binary, cwd, *args))
-
+def run(binary: pathlib.Path, cwd: pathlib.Path, *args: str, expected: int = 0) -> subprocess.CompletedProcess[str]:
+    command=[str(binary), *args]
+    result=subprocess.run(command,cwd=cwd,text=True,capture_output=True)
+    if result.returncode != expected:
+        raise RuntimeError(f"unexpected exit {result.returncode} (wanted {expected}): {' '.join(command)}\n{result.stdout}\n{result.stderr}")
+    print(f"PASS {' '.join(args)}")
+    return result
 
 def main() -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--binary", type=pathlib.Path, required=True)
-    parser.add_argument("--output", type=pathlib.Path, required=True)
-    args = parser.parse_args()
-    binary = args.binary.resolve()
-    args.output.mkdir(parents=True, exist_ok=True)
-
+    parser=argparse.ArgumentParser()
+    parser.add_argument("--binary",type=pathlib.Path,required=True)
+    parser.add_argument("--output",type=pathlib.Path,required=True)
+    args=parser.parse_args(); binary=args.binary.resolve(); args.output.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="functone-release-smoke-") as directory:
-        song = pathlib.Path(directory)
-        version = run(binary, song, "--version").strip()
-        if not version.startswith("functone "):
-            raise RuntimeError(f"unexpected version output: {version!r}")
-        capabilities = json_command(binary, song, "capabilities", "--json")
-        examples = json_command(binary, song, "examples", "list", "--json")
-        if not capabilities or not examples:
-            raise RuntimeError("Discovery output was empty")
-
-        project = song / "arrangement.json"
-        project.write_text(run(binary, song, "examples", "show", "arrangement"))
-        for profile in ("standard", "large", "native_authoring"):
-            json_command(binary, song, "limits", "--profile", profile, "--json")
-        validation = json_command(binary, song, "validate", str(project), "--json")
-        if validation.get("valid") is not True:
-            raise RuntimeError(f"public Example validation failed: {validation}")
-        wav = song / "arrangement.wav"
-        render = json_command(
-            binary, song, "render", str(project), "--stats", "--json", "-o", str(wav)
-        )
-        if not wav.is_file() or wav.stat().st_size <= 44:
-            raise RuntimeError("render did not create a non-empty WAV")
-        info = json_command(binary, song, "info", str(wav), "--stats", "--json")
-        analysis = json_command(binary, song, "analyze", str(wav), "--json")
-        (args.output / "smoke-summary.json").write_text(
-            json.dumps(
-                {
-                    "version": version,
-                    "example": "arrangement",
-                    "project_bytes": project.stat().st_size,
-                    "wav_bytes": wav.stat().st_size,
-                    "render": render,
-                    "info": info,
-                    "analysis": analysis,
-                },
-                indent=2,
-                sort_keys=True,
-            )
-            + "\n"
-        )
-        print(f"PASS empty-song workflow {version}; WAV bytes={wav.stat().st_size}")
+        work=pathlib.Path(directory)
+        version=run(binary,work,"--version").stdout.strip()
+        capabilities=json.loads(run(binary,work,"capabilities","--json").stdout)
+        assert capabilities["project_format"]["supported_versions"] == [3]
+        assert capabilities["plugin_runtime"]["abi_version"] == 2
+        limits=json.loads(run(binary,work,"limits","--profile","standard","--json").stdout)
+        assert limits
+        wav=work/"standalone.wav"
+        run(binary,work,"sine","440","0.25","4800","48000",str(wav))
+        assert wav.is_file() and wav.stat().st_size > 44
+        json.loads(run(binary,work,"info",str(wav),"--stats","--json").stdout)
+        json.loads(run(binary,work,"analyze",str(wav),"--json").stdout)
+        for version_number in (1,2,4):
+            project=work/f"v{version_number}.json"
+            project.write_text(json.dumps({"format_version":version_number,"settings":{"sample_rate":48000,"output_frames":64},"nodes":[],"connections":[],"outputs":[],"data_bindings":[]}))
+            run(binary,work,"validate",str(project),expected=2)
+        plugin_help = run(binary,work,"plugin","--help",expected=0 if capabilities["plugin_runtime"]["native_wasmtime"] else 2)
+        if not capabilities["plugin_runtime"]["native_wasmtime"]:
+            assert "plugin support is disabled" in plugin_help.stderr
+        (args.output/"smoke-summary.json").write_text(json.dumps({"version":version,"project_versions_supported":[3],"plugin_execution":capabilities["plugin_runtime"]},indent=2)+"\n")
     return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())
+if __name__ == "__main__": raise SystemExit(main())

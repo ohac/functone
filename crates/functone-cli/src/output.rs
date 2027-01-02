@@ -7,12 +7,14 @@ use std::{
 
 static NEXT_TEMP: AtomicU64 = AtomicU64::new(0);
 
+#[allow(dead_code)]
 pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
     write_atomic_with(path, |file| {
         file.write_all(bytes).map_err(|error| error.to_string())
     })
 }
 
+#[allow(dead_code)]
 pub(crate) fn write_atomic_with(
     path: &Path,
     write_contents: impl FnOnce(&mut std::fs::File) -> Result<(), String>,

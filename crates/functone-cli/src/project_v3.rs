@@ -1,5 +1,5 @@
 //! Strict Project Format v3 scheduler for persistent ABI v2 Plugins.
-//! Project v1 remains on its legacy reader until AA3c.2.
+//! Project v3 is the only Engine Project input format.
 #![cfg_attr(
     not(feature = "plugin-wasmtime"),
     allow(dead_code, unused_assignments, unused_variables)
@@ -21,7 +21,6 @@ use serde::de::{DeserializeSeed, MapAccess, SeqAccess, Visitor};
 use sha2::{Digest, Sha256};
 
 const MAX_PROJECT_BYTES: u64 = 16 * 1024 * 1024;
-const MAX_VERSION_PROBE_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_NODES: usize = 16;
 const MAX_EVENT_PRODUCERS: usize = 16;
 const MAX_PROJECT_EVENTS: usize = 100_000;
@@ -29,9 +28,23 @@ const MAX_PROJECT_OUTPUTS: usize = 16;
 const MAX_PARAMETERS_PER_INSTRUMENT: usize = 64;
 const MAX_BLOCK: u64 = 4096;
 
+fn deserialize_project_version<'de, D>(deserializer: D) -> Result<u32, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let version = u32::deserialize(deserializer)?;
+    if version != 3 {
+        return Err(serde::de::Error::custom(format!(
+            "unsupported Project format_version {version}; this Engine accepts Project v3 only"
+        )));
+    }
+    Ok(version)
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ProjectV3 {
+    #[serde(deserialize_with = "deserialize_project_version")]
     format_version: u32,
     settings: SettingsV3,
     nodes: Vec<NodeV3>,
@@ -91,11 +104,6 @@ enum InlineDataEncodingV3 {
 const MAX_INLINE_ENCODED_BYTES: usize = 12 * 1024 * 1024;
 const MAX_INLINE_BINDINGS: usize = 64;
 const MAX_INLINE_TRANSIENT_BYTES: usize = 64 * 1024 * 1024;
-
-#[derive(Deserialize)]
-struct VersionProbe {
-    format_version: u32,
-}
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -687,10 +695,8 @@ struct RenderStatsV3 {
     create_identity: BTreeMap<String, String>,
 }
 
-// Keep the legacy Project v1 dispatcher's historical 64 MiB probe allowance.
-// Project v3 is checked against its stricter 16 MiB cap by parse_project, using
-// these same bytes; v1 remains owned by its legacy reader and its own limits.
-fn read_version_probe_limited(path: &Path) -> Result<Vec<u8>, String> {
+// Project v3 input is read once under its fixed 16 MiB wire limit.
+fn read_project_v3_limited(path: &Path) -> Result<Vec<u8>, String> {
     let metadata = fs::metadata(path)
         .map_err(|error| format!("cannot inspect Project `{}`: {error}", path.display()))?;
     if !metadata.is_file() {
@@ -699,18 +705,18 @@ fn read_version_probe_limited(path: &Path) -> Result<Vec<u8>, String> {
             path.display()
         ));
     }
-    if metadata.len() > MAX_VERSION_PROBE_BYTES {
-        return Err("Project exceeds the shared 64 MiB JSON input limit".into());
+    if metadata.len() > MAX_PROJECT_BYTES {
+        return Err("Project v3 exceeds the 16 MiB JSON input limit".into());
     }
     let mut file = fs::File::open(path)
         .map_err(|error| format!("cannot read Project `{}`: {error}", path.display()))?;
     let mut bytes = Vec::new();
     file.by_ref()
-        .take(MAX_VERSION_PROBE_BYTES + 1)
+        .take(MAX_PROJECT_BYTES + 1)
         .read_to_end(&mut bytes)
         .map_err(|error| format!("cannot read Project `{}`: {error}", path.display()))?;
-    if bytes.len() as u64 > MAX_VERSION_PROBE_BYTES {
-        return Err("Project exceeds the shared 64 MiB JSON input limit".into());
+    if bytes.len() as u64 > MAX_PROJECT_BYTES {
+        return Err("Project v3 exceeds the 16 MiB JSON input limit".into());
     }
     Ok(bytes)
 }
@@ -719,19 +725,14 @@ fn parse_project(bytes: &[u8]) -> Result<ValidatedProjectV3, String> {
     if bytes.len() as u64 > MAX_PROJECT_BYTES {
         return Err("Project exceeds the 16 MiB JSON input limit".into());
     }
-    let probe: VersionProbe =
-        serde_json::from_slice(bytes).map_err(|error| format!("Project parser error: {error}"))?;
-    if probe.format_version != 3 {
-        return Err(format!(
-            "unsupported Project format_version {}; this Engine accepts Project v3 only (Project v1 remains on its legacy path)",
-            probe.format_version
-        ));
-    }
     reject_duplicate_json_keys(bytes)?;
     let project: ProjectV3 = serde_json::from_slice(bytes)
         .map_err(|error| format!("Project v3 parser error: {error}"))?;
     if project.format_version != 3 {
-        return Err("Project v3 format_version must be 3".into());
+        return Err(format!(
+            "unsupported Project format_version {}; this Engine accepts Project v3 only",
+            project.format_version
+        ));
     }
     if project.data_bindings.len() > MAX_INLINE_BINDINGS {
         return Err(format!(
@@ -1809,60 +1810,11 @@ fn parse_fuel(value: &str, option: &str) -> Result<u64, String> {
         .map_err(|_| format!("{option} must be a positive integer"))
 }
 
-pub(crate) fn render_if_v3(rest: &[String]) -> Result<Option<()>, String> {
+pub(crate) fn render_project(rest: &[String]) -> Result<(), String> {
     let path = discover_input(rest, crate::DEFAULT_PROJECT)?;
-    let bytes = read_version_probe_limited(&path)?;
-    let version = match project_version(&bytes) {
-        Ok(version) => version,
-        Err(error)
-            if rest
-                .iter()
-                .any(|arg| arg == "--json" || arg == "--plugin-diagnostics") =>
-        {
-            let limits = crate::resource_limits::ResourceLimits::standard();
-            if let Err(parse_error) = functone_project::reader::inspect_early_project(
-                &bytes,
-                functone_project::JsonLimits::default(),
-            ) {
-                let diagnostic = parse_error.diagnostic().clone();
-                crate::render_failure_json(
-                    &error,
-                    crate::RenderFailureContext {
-                        input: Some(&path),
-                        graph: None,
-                        output: None,
-                        limits: &limits,
-                        started: Instant::now(),
-                        source: Some(&bytes),
-                        diagnostic: Some(&diagnostic),
-                    },
-                );
-                return Err("Project format could not be identified; see JSON report".into());
-            }
-            crate::render_failure_json(
-                &error,
-                crate::RenderFailureContext {
-                    input: Some(&path),
-                    graph: None,
-                    output: None,
-                    limits: &limits,
-                    started: Instant::now(),
-                    source: Some(&bytes),
-                    diagnostic: None,
-                },
-            );
-            return Err("Project format could not be identified; see JSON report".into());
-        }
-        Err(error) => return Err(error),
-    };
-    if version == 1 {
-        return Ok(None);
-    }
-    if version == 2 {
-        return Err(retired_project_v2_error(rest, "render"));
-    }
+    let bytes = read_project_v3_limited(&path)?;
     match render_command_with_bytes(rest, bytes) {
-        Ok(()) => Ok(Some(())),
+        Ok(()) => Ok(()),
         Err(error)
             if rest
                 .iter()
@@ -1875,41 +1827,11 @@ pub(crate) fn render_if_v3(rest: &[String]) -> Result<Option<()>, String> {
     }
 }
 
-pub(crate) fn validate_if_v3(rest: &[String]) -> Result<Option<()>, String> {
+pub(crate) fn validate_project(rest: &[String]) -> Result<(), String> {
     let path = discover_input(rest, crate::DEFAULT_PROJECT)?;
-    let bytes = read_version_probe_limited(&path)?;
-    let version = match project_version(&bytes) {
-        Ok(version) => version,
-        Err(error)
-            if rest
-                .iter()
-                .any(|arg| arg == "--json" || arg == "--plugin-diagnostics") =>
-        {
-            let limits = crate::resource_limits::ResourceLimits::standard();
-            if let Err(parse_error) = functone_project::reader::inspect_early_project(
-                &bytes,
-                functone_project::JsonLimits::default(),
-            ) {
-                crate::validation_failure_json(
-                    &crate::ValidationFailure::reader(&error, parse_error),
-                    &bytes,
-                    &limits,
-                );
-                return Err("Project format could not be identified; see JSON report".into());
-            }
-            println!("{}", failure_report_version(&error, 3));
-            return Err("Project format could not be identified; see JSON report".into());
-        }
-        Err(error) => return Err(error),
-    };
-    if version == 1 {
-        return Ok(None);
-    }
-    if version == 2 {
-        return Err(retired_project_v2_error(rest, "validation"));
-    }
+    let bytes = read_project_v3_limited(&path)?;
     match validate_command_with_bytes(rest, bytes) {
-        Ok(()) => Ok(Some(())),
+        Ok(()) => Ok(()),
         Err(error)
             if rest
                 .iter()
@@ -1924,30 +1846,6 @@ pub(crate) fn validate_if_v3(rest: &[String]) -> Result<Option<()>, String> {
 
 pub(crate) fn failure_report(message: &str) -> String {
     failure_report_version(message, 3)
-}
-
-fn project_version(bytes: &[u8]) -> Result<u32, String> {
-    let probe: VersionProbe = serde_json::from_slice(bytes)
-        .map_err(|error| format!("Project version probe error: {error}"))?;
-    match probe.format_version {
-        1..=3 => Ok(probe.format_version),
-        version => Err(format!(
-            "unsupported Project format_version {version}; expected 1 or 3"
-        )),
-    }
-}
-
-fn retired_project_v2_error(args: &[String], operation: &str) -> String {
-    let message = "Project v2 is retired; use Project v3";
-    if args
-        .iter()
-        .any(|arg| arg == "--json" || arg == "--plugin-diagnostics")
-    {
-        println!("{}", failure_report_version(message, 2));
-        format!("Project v2 {operation} failed; see JSON report")
-    } else {
-        message.to_owned()
-    }
 }
 
 fn failure_report_version(message: &str, format_version: u32) -> String {
@@ -2015,8 +1913,6 @@ fn discover_input(args: &[String], default: &str) -> Result<PathBuf, String> {
         "--plugin-fuel-per-note",
         "--plugin-fuel-total",
         "--plugin-block-frames",
-        "--cache-dir",
-        "--cache-max-bytes",
         "--output-dir",
     ];
     let mut input = None;
@@ -2041,7 +1937,7 @@ fn discover_input(args: &[String], default: &str) -> Result<PathBuf, String> {
 #[cfg(test)]
 fn render_command(rest: &[String]) -> Result<(), String> {
     let input = discover_input(rest, crate::DEFAULT_PROJECT)?;
-    render_command_with_bytes(rest, read_version_probe_limited(&input)?)
+    render_command_with_bytes(rest, read_project_v3_limited(&input)?)
 }
 
 fn render_command_with_bytes(rest: &[String], bytes: Vec<u8>) -> Result<(), String> {
@@ -3550,7 +3446,7 @@ fn q(value: &str) -> String {
 #[cfg(test)]
 fn validate_command(rest: &[String]) -> Result<(), String> {
     let (input, ..) = parse_options(rest)?;
-    validate_command_with_bytes(rest, read_version_probe_limited(&input)?)
+    validate_command_with_bytes(rest, read_project_v3_limited(&input)?)
 }
 
 fn validate_command_with_bytes(rest: &[String], bytes: Vec<u8>) -> Result<(), String> {
@@ -3912,27 +3808,13 @@ fn add_project_data_reservation(
     Ok(())
 }
 
-pub(crate) fn render_stems_if_v3(args: &[String]) -> Result<Option<()>, String> {
-    if args.get(1).map(String::as_str) != Some("render") {
-        return Ok(None);
-    }
-    // Stem render requires FILE as its first operand. Do not parse the v1
-    // options here: their value operands (for example --request FILE) are
-    // owned by the v1 Stem parser and are not Project paths.
+pub(crate) fn render_stems(args: &[String]) -> Result<(), String> {
     let Some(path) = args.get(2).filter(|value| !value.starts_with('-')) else {
-        return Ok(None);
+        return Err("Project v3 Stem Render requires an input Project path".into());
     };
-    let path = PathBuf::from(path);
-    let bytes = read_version_probe_limited(&path)?;
-    let version = project_version(&bytes)?;
-    if version == 1 {
-        return Ok(None);
-    }
-    if version == 2 {
-        return Err(retired_project_v2_error(args, "Stem render"));
-    }
+    let bytes = read_project_v3_limited(Path::new(path))?;
     match render_stems_v3_with_bytes(args, bytes) {
-        Ok(()) => Ok(Some(())),
+        Ok(()) => Ok(()),
         Err(error)
             if args
                 .iter()
@@ -3943,14 +3825,6 @@ pub(crate) fn render_stems_if_v3(args: &[String]) -> Result<Option<()>, String> 
         }
         Err(error) => Err(error),
     }
-}
-
-#[cfg(test)]
-fn render_stems_v3(args: &[String]) -> Result<(), String> {
-    let Some(path) = args.get(2).filter(|value| !value.starts_with('-')) else {
-        return Err("Project v3 Stem Render requires an input Project path".into());
-    };
-    render_stems_v3_with_bytes(args, read_version_probe_limited(Path::new(path))?)
 }
 
 fn render_stems_v3_with_bytes(args: &[String], project_bytes: Vec<u8>) -> Result<(), String> {
@@ -4718,20 +4592,14 @@ mod tests {
     }
 
     #[test]
-    fn version_probe_keeps_v1_legacy_and_rejects_v2_unknown_or_malformed() {
-        assert_eq!(project_version(br#"{"format_version":1}"#).unwrap(), 1);
-        assert_eq!(project_version(br#"{"format_version":3}"#).unwrap(), 3);
-        assert_eq!(project_version(br#"{"format_version":2}"#).unwrap(), 2);
-        assert!(project_version(br#"{"format_version":4}"#).is_err());
-        assert!(project_version(br#"{"format_version":"3"}"#).is_err());
-        assert!(project_version(br#"{"format_version":3,"format_version":3}"#).is_err());
-        assert!(project_version(br#"{"settings":{}}"#).is_err());
-        assert!(project_version(b"not-json").is_err());
-        assert!(
-            parse_project(br#"{"format_version":2}"#)
-                .unwrap_err()
-                .contains("unsupported Project format_version 2")
-        );
+    fn project_v1_v2_unknown_and_malformed_versions_are_rejected() {
+        for version in [1, 2, 4] {
+            let mut value: serde_json::Value = serde_json::from_str(PROJECT).unwrap();
+            value["format_version"] = serde_json::json!(version);
+            assert!(parse_project(&serde_json::to_vec(&value).unwrap()).is_err());
+        }
+        assert!(parse_project(br#"{"settings":{}}"#).is_err());
+        assert!(parse_project(b"not-json").is_err());
     }
 
     #[test]
@@ -4942,7 +4810,7 @@ mod tests {
             "--json".into(),
         ])
         .unwrap();
-        render_stems_v3(&[
+        render_stems(&[
             "stems".into(),
             "render".into(),
             project_file.display().to_string(),
@@ -5119,7 +4987,7 @@ mod tests {
         assert_eq!(fs::read(&bundle_file_output).unwrap(), full_bytes);
         let local_stems =
             std::env::temp_dir().join(format!("functone-pd2b-stems-{}", started_id()));
-        render_stems_v3(&[
+        render_stems(&[
             "stems".into(),
             "render".into(),
             local_project_path.display().to_string(),
@@ -6370,7 +6238,7 @@ mod tests {
             "256".to_owned(),
             "--json".to_owned(),
         ];
-        render_stems_v3(&args).unwrap();
+        render_stems(&args).unwrap();
         let manifest: serde_json::Value =
             serde_json::from_slice(&fs::read(output_dir.join("manifest.json")).unwrap()).unwrap();
         assert_eq!(manifest["stems"].as_array().unwrap().len(), 2);

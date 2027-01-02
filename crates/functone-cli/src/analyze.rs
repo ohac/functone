@@ -511,6 +511,7 @@ pub(crate) fn analyze_wav_bytes(
 
 /// Analyze an unencoded Q4.28 Node Tap. Values are passed straight to the
 /// time-domain and spectral cores; no PCM clamp or normalization is applied.
+#[cfg(test)]
 pub(crate) fn analyze_internal_buffer(
     audio: &functone_core::AudioBuffer,
     sample_rate_hz: u32,
@@ -681,6 +682,7 @@ pub(crate) fn analyze_internal_buffer(
     Ok(report)
 }
 
+#[cfg(test)]
 fn replace_json_number_with_null(json: &mut String, key: &str) {
     let token = format!("\"{key}\":");
     let mut search = 0;

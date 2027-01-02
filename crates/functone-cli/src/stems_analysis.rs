@@ -1,6 +1,6 @@
 //! Validated batch analysis of completed Stem Manifest artifacts.
 
-use functone_project::{JsonLimits, reader::EarlyStemManifestRecord};
+use functone_project::{JsonLimits, stem_artifact::StemManifestRecord};
 use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeSet,
@@ -152,7 +152,7 @@ fn run_inner(args: &[String]) -> Result<String, String> {
     let manifest_path = manifest_path.ok_or("stems analyze requires a Stem Manifest path")?;
     let output_path = output_path.ok_or("stems analyze requires --output-dir NEW_DIRECTORY")?;
     let bytes = read_bounded(&manifest_path, MAX_MANIFEST_BYTES)?;
-    let parsed = functone_project::reader::parse_early_stem_manifest(
+    let parsed = functone_project::stem_artifact::parse_stem_manifest(
         &bytes,
         JsonLimits {
             max_input_bytes: MAX_MANIFEST_BYTES,
@@ -482,7 +482,7 @@ impl Record {
     }
 }
 
-fn validate_record(stem: &EarlyStemManifestRecord) -> Result<(), String> {
+fn validate_record(stem: &StemManifestRecord) -> Result<(), String> {
     if stem.file != format!("{}.wav", stem.id) {
         return Err(format!(
             "Stem `{}` Manifest path must be exactly `{}.wav`",

@@ -148,7 +148,9 @@ elapsed time remains observational and is never part of a deterministic key.
 ABI v2's fixed records and Manifest schema can describe one or two channels.
 CY7c.6c completed Host and Project v2 Stereo negotiation, planar Q4.28 graph
 processing, Stereo output mixing, Node/Stem rendering, and Exact Range. ABI v1
-execution is now retired; Project v1 remains until AA3c.2. CY7c.7a verifies external Bundles against
+execution is now retired. At the time of this CY7c closeout, Project v1
+removal was assigned to AA3c.2; that retirement is now complete. CY7c.7a
+verifies external Bundles against
 those current contracts and does not import their source, binaries, or audio.
 
 The native `plugin inspect`, `info`, `verify`, and `list` commands dispatch to
@@ -196,8 +198,8 @@ was copied into this repository.
 AA1 is complete as a design-only review. AA2a adopted ABI v2, Manifest v3,
 and frame-based Project v3 as forward standards. AA3a retired ABI v1 runtime;
 AA3b consolidated current Plugin input to Manifest v3. AA3c.1 made Project v3
-the current stateful Engine Project format; Project v1 remains temporarily
-until AA3c.2. The SDK owns
+direct and retired Project v2; AA3c.2 removed Project v1 and its runtime. The
+SDK owns
 musical-time authoring and lowers to integer-frame Engine inputs. See the
 [AA1 audit](AA1_ARCHITECTURE_AUDIT.md) and
 [AA2 forward contract](AA2_FORWARD_ARCHITECTURE_CONTRACT.md).
@@ -216,8 +218,7 @@ musical-time authoring and lowers to integer-frame Engine inputs. See the
 
 AA2a, AA2b, and AA2c are complete; AA2 is complete. ABI v1 execution and
 `plugin_source` are retired by AA3a; Manifest v1/v2 acceptance is retired by
-AA3b. AA3c.1 made Project v3 the direct stateful model and retired Project v2;
-Project v1 remains temporarily for unrelated legacy operations until AA3c.2.
+AA3b. AA3c.1 retired Project v2 and made Project v3 direct; AA3c.2 removed Project v1 dispatch and Legacy Runtime. Project v3 is now the only Engine Project format.
 The AA2c completion
 revision is a reproducible preservation point for this compatibility
 environment. The candidate v0.2.0 legacy and v0.3.0 streamlined
@@ -234,7 +235,7 @@ dependencies, fixture migrations, and failure/determinism coverage are ready:
 | AA3b — Manifest v3 Consolidation | Remove Manifest v1/v2 parser/validator dispatch after retained ABI v2 Guest fixtures are migrated; unify discovery, installation, Project v3, and standalone Instrument validation on one Manifest v3 model. | AA3a; CY7c fixture migration | [Complete](AA3B_COMPLETION.md) |
 | AA3c — Project v3 Consolidation | Make Project v3 the direct current Engine model and retire Project v2, then remove Project v1 in a separate gated stage. Preserve graph, event, static-data, exact-range, stereo, stem, and resource contracts. | AA3b; complete v3 replacement matrix | In progress |
 | AA3c.1 — Project v3 Direct Model & Canonical Baseline | Remove the Project v2 root model/parser and v3-to-v2 conversion; establish Project v3 direct validation, explicit v2 rejection, and a reproducible C01–C07 canonical suite while preserving v1 until .2. | AA3b; Project v3 integration matrix | Complete |
-| AA3c.2 — Project v1 Reader & Legacy Runtime Retirement | Remove Project v1 dispatch/runtime and its bound CLI paths after inventorying SDK/library reuse and replacing required v3 regression evidence. | AA3c.1; v3 canonical baseline | Not started |
+| AA3c.2 — Project v1 Reader & Legacy Runtime Retirement | Remove Project v1 dispatch/runtime, Early Reader, Sequence Renderer CLI, and bound authoring commands; enforce direct Project v3 input and move current CI to v3 baselines. | AA3c.1; v3 canonical baseline | Complete |
 | AA3c.3 — Project Consolidation Integration & Closeout | Integrate v3-only CLI, portable/Native/WASM boundaries, canonical suite, packaging and accepted legacy capability loss; close AA3c. | AA3c.2 | Not started |
 | AA3d — CLI, Packaging, CI & Test Realignment | Remove obsolete CLI commands/options, old-only examples/fixtures/benchmarks, and package/CI branches; keep Nix Standard/Tiny, WASM/WASI boundaries, Plugin Registry, and canonical coverage accurate for v3. | AA3a–c | Not started |
 | AA3e — Legacy Removal Integration & Closeout | Run the consolidated enabled/disabled, Plugin/Project v3, PD2, CY7c, canonical WAV/Stem, packaging, and fail-closed unknown-version suite; record accepted capability losses and preservation revision. | AA3d; release/cutover decision | Not started |

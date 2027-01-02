@@ -10,34 +10,15 @@ pub mod model;
 
 pub mod types;
 
-pub use json::limits::JsonLimits;
-
-// The JSON arena and lexer remain crate-private. `reader` exposes only the
-// bounded early-render Project projection, not parser implementation types.
-#[allow(dead_code)]
 pub(crate) mod json;
 
-/// Bounded Project Format readers used by early integrations.
-pub mod reader {
-    pub use crate::json::project_reader::{
-        EarlyAmplitudeCurvePoint, EarlyFormantCurvePoint, EarlyGraphProject, EarlyGraphSummary,
-        EarlyInspectionSelection, EarlyNoteAmplitudeCurves, EarlyNoteSourcePointer,
-        EarlyPitchCurvePoint, EarlyProjectInspectionReport, EarlyProjectReadError,
-        EarlyProjectSummary, EarlyReferenceKind, EarlySequenceCompositionProject,
-        EarlySequenceCompositionRenderer, EarlySequenceEnvelope, EarlySequenceProject,
-        EarlySequenceSamplePlacement, EarlySequenceSampleRenderer, MAX_EARLY_GRAPH_NODES,
-        MAX_EARLY_NOTE_AMPLITUDE_CURVE_POINTS, MAX_EARLY_SEQUENCE_DEFINITIONS,
-        MAX_EARLY_SEQUENCE_GRAPHS, MAX_EARLY_SEQUENCE_NOTES, MAX_EARLY_SEQUENCE_SAMPLES,
-        early_note_source_pointers, inspect_early_project, inspect_early_project_report,
-        read_early_graph_project, read_early_sequence_composition_project,
-        read_early_sequence_project,
-    };
-    pub use crate::json::semantic_edit::{
-        EarlyProjectEdit, EarlyProjectEditRequest, EarlyProjectEditResult, EarlyStemManifest,
-        EarlyStemManifestRecord, EarlyStemRequest, EarlyStemSelection, apply_early_project_edits,
-        parse_early_project_edit_request, parse_early_stem_manifest, parse_early_stem_request,
-    };
+// The JSON arena and lexer remain crate-private. The Stem Manifest is an
+// independent artifact format and is not a Project reader.
+pub mod stem_artifact {
+    pub use crate::json::stem_artifact::{StemManifest, StemManifestRecord, parse_stem_manifest};
 }
+
+pub use json::limits::JsonLimits;
 
 pub use diagnostic::{
     AffectedScope, CheckStatus, Code, Context, DefinitionElement, DefinitionKind,

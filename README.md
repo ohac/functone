@@ -4,6 +4,12 @@
 
 An offline audio rendering engine written in Rust.
 
+Current Engine support is Project v3 and Plugin ABI v2 / Manifest v3. The
+older E-series, AI authoring, MIDI Project conversion, operation catalog, and
+GM Project walkthroughs later in this README describe preserved historical
+behavior; their old commands are not available in the current CLI. Use a
+pinned legacy Revision to reproduce them.
+
 Functone currently provides an offline native CLI and portable Rust libraries.
 WebUI, API, MCP, and browser rendering are not part of the current CLI release.
 
@@ -13,9 +19,9 @@ I/O; recording is a separate tool.
 
 See [architecture](docs/ARCHITECTURE.md), [decisions](docs/DECISIONS.md), [reproducibility](docs/REPRODUCIBILITY.md), [open questions](docs/OPEN_QUESTIONS.md), and [roadmap](docs/ROADMAP.md).
 
-Project v3 is the sole current Engine Project format for stateful Plugin
-graphs. Project v2 is rejected; Project v1 remains temporarily available only
-through its legacy non-Plugin path until AA3c.2. Mono and Stereo graphs support
+Project v3 is the sole Engine Project format. Project v1 and v2 are rejected,
+with no fallback or implicit conversion. High-level music authoring and legacy
+MIDI/Sequence editing are SDK responsibilities. Mono and Stereo graphs support
 Full/Exact Range/Node/Stem rendering. Manifest-driven Stereo roots mix per
 channel with deterministic wide accumulation, and Stem operations preserve
 each target's declared layout. Sources may fan out, while Plugin inputs remain
@@ -46,9 +52,8 @@ Exact Range renders. See the [PD2a guide](docs/PD2A_INLINE_DATA_BINDING.md) and
 The forward Plugin contract is ABI v2 with Manifest v3, and frame-based
 Project v3 is the standard Engine Project foundation. The Engine executes ABI
 v2 Plugins with Manifest v3 only. Manifest v1/v2 Bundles are rejected by
-current discovery and runtime commands; Project v2 is rejected explicitly,
-as are retired `plugin_source` Projects. Project v1 parsing for
-legacy functionality remains until AA3c. See the
+current discovery and runtime commands; Project v1/v2 are rejected explicitly,
+as are retired `plugin_source` Projects. The
 [Manifest v3 migration guide](PLUGIN_MANIFEST_V3.md).
 Read the [forward contract](docs/AA2_FORWARD_ARCHITECTURE_CONTRACT.md),
 [AA2a results](docs/AA2A_COMPLETION.md), or run
@@ -106,7 +111,6 @@ Engine development shell:
 ```sh
 nix run github:ohac/functone -- --version
 nix run github:ohac/functone -- capabilities --json
-nix run github:ohac/functone -- examples list --json
 ```
 
 The first Linux x86_64 musl CLI release is available as
@@ -138,9 +142,10 @@ in [AI6C1_COMPLETION.md](docs/AI6C1_COMPLETION.md).
 
 For a local checkout, `nix run . -- --version` runs the flake app. Use
 `nix develop` for Engine development and checks; a song repository only needs
-the `functone` executable. See [AI Quickstart](docs/AI_QUICKSTART.md) for the
-first Project and Render. To convert a Standard MIDI File into a validated
-Early CLI Project, see the [MIDI import guide](docs/MIDI_IMPORT.md).
+the `functone` executable. Current Project v3 examples and the checked-in
+ABI v2 Sine examples are the supported authoring entry points. The historical
+MIDI import/export guides below describe retired commands; MIDI-to-Project
+authoring is planned for the SDK boundary.
 Use **--gm** to map MIDI Program Changes and Channel 10 percussion,
 **--sustain** to apply CC64 Note duration extension, and **--expression** to
 convert CC7/CC11 to Gate-relative Step Amplitude Curves. The guide documents the
@@ -324,8 +329,13 @@ boundaries and verification summary.
 
 ## Development (M5.1 policy)
 
-Native Sequence Renderer Projects can opt into the bounded persistent Q4.28
-cache with `functone render song.json --cache-dir .functone-cache`. Its
+Historical note: the M5.1 Sequence Renderer and Persistent Sequence Renderer
+Cache described below were retired by AA3c.2. These commands are not available
+in the current Project v3 Engine. Reproduce them from the preserved legacy
+Revision listed in the AA3c.2 completion record.
+
+Before retirement, Native Sequence Renderer Projects could opt into the
+bounded persistent Q4.28 cache with `functone render song.json --cache-dir .functone-cache`. Its
 directory capacity defaults to 1 GiB and can be changed up to 64 GiB with
 `--cache-max-bytes`. Full Render, Exact Range, Node Output, and Stem Render
 share the same eligible renderer entries; Preview and unsupported external
@@ -496,7 +506,7 @@ strict parser and validated base types. H.2d uses `functone-math` for the same
 Rational type exposed by `functone-seq`. The Project Model is being
 implemented incrementally; the complete aggregate Project, general-purpose
 Reader, Serializer, JSON Schema file/generator, and WASM Project API remain
-unimplemented. The native Early CLI has a deliberately limited Project v1
+unimplemented. The historical CLI had a deliberately limited Project v1
 Reader and Graph rendering path, documented below. The
 Project Data Model and the Draft 2020-12 Schema generation/validation policy
 are specified; the generated Schema remains future work. The graph policy
@@ -678,7 +688,7 @@ complete for this bounded CLI workflow; AI5a, AI5b (including b.1–b.3), and
 AI5c Scaling & Cache Decision are complete. AI5d Persistent Render Cache is
 Deferred and not implemented. AI5e Bounded WAV Range Decode is complete; it
 decodes only selected PCM frames while retaining whole-file validation, hash,
-and input-size limits. AI5f and AI5 are complete for this bounded Early CLI
+and input-size limits. AI5f and AI5 are historical records for that bounded Early CLI
 workflow; AI5d remains Deferred and unimplemented. AI6a baseline evaluation
 is complete and AI6b usability/workflow work is in progress. See
 [`docs/AI5E_COMPLETION.md`](docs/AI5E_COMPLETION.md) and
@@ -753,10 +763,11 @@ executable. Cargo builds provide `functone`; a shell alias such as
 `alias ft=functone` can be used when desired. `functone` remains the documented
 canonical command.
 
-`project info` without Graph/Output selectors reports whole-Project structure.
-Selected info and validate include a preflight render plan. Validation checks
-the supported Project subset and resource limits without rendering audio; it
-cannot guarantee that every DSP runtime operation will succeed. See
+Project v1 inspection/edit/timeline commands are retired; Project v3 supports
+render and validate. Current Project v3 validation checks its supported graph
+and resource limits without running Guest DSP; it cannot guarantee that every
+runtime operation will succeed. The selected-info/preflight behavior below is
+historical. See
 [E4a Help, info, validate and resource reports](docs/E4A.md) and
 [E4b Resource Profiles and longer offline renders](docs/E4B.md), and
 [E4c init, preset preview, audio stats, and PCM export](docs/E4C.md).
@@ -923,7 +934,7 @@ nix run . -- info /tmp/functone-bach-prelude.wav --json
 ```
 
 The layered-voice fixture combines the Note's pitch-following Sine with a
-second fixed-frequency Sine through Gain and Mix. Project v1 currently has no
+second fixed-frequency Sine through Gain and Mix. The historical Project v1 had no
 arithmetic expression for multiplying a Note frequency by a harmonic ratio,
 so a transposing harmonic series remains deferred. The Bach fixture
 transcribes the opening four bars of the public-domain upper-staff score of
@@ -936,7 +947,7 @@ Inputs/Instances, Control bindings, multichannel Voice output, and general
 ADSR remain unsupported.
 
 E3d composes multiple Sequences and Sequence Renderer Nodes in a selected
-Project v1 Graph. Renderers can use separate Voice Graphs or share one; the
+historical Project v1 Graph. Renderers can use separate Voice Graphs or share one; the
 top Graph can connect them through Gain and Mix Matrix nodes. Existing Mix
 supports unequal positioned extents and can produce Stereo from Mono parts.
 The bounded reader expands finite Sequence Instances with checked time,

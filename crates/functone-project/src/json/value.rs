@@ -14,6 +14,7 @@ impl JsonNodeId {
 
 #[derive(Debug)]
 pub(crate) struct JsonDocument<'a> {
+    #[cfg(test)]
     source: &'a str,
     nodes: Vec<JsonNode<'a>>,
     root: JsonNodeId,
@@ -21,13 +22,17 @@ pub(crate) struct JsonDocument<'a> {
 
 impl<'a> JsonDocument<'a> {
     pub(crate) fn new(source: &'a str, nodes: Vec<JsonNode<'a>>, root: JsonNodeId) -> Self {
+        #[cfg(not(test))]
+        let _ = source;
         Self {
+            #[cfg(test)]
             source,
             nodes,
             root,
         }
     }
 
+    #[cfg(test)]
     pub(crate) fn source(&self) -> &'a str {
         self.source
     }
@@ -40,10 +45,12 @@ impl<'a> JsonDocument<'a> {
         self.nodes.get(id.index())
     }
 
+    #[cfg(test)]
     pub(super) fn node_count(&self) -> usize {
         self.nodes.len()
     }
 
+    #[cfg(test)]
     pub(super) fn nodes(&self) -> &[JsonNode<'a>] {
         &self.nodes
     }

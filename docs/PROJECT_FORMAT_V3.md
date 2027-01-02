@@ -5,10 +5,9 @@ frame-addressed UTF-8 JSON document that describes bounded Plugin and Audio
 Graph execution. It is not the high-level music-authoring model; an SDK may
 lower Notes, Beats, Tempo Maps, Tracks, and Arrangements into this format.
 
-Project v1 remains temporarily accepted by its legacy non-Plugin path until
-AA3c.2. Project v2, missing/malformed versions, and unknown versions are
-rejected. No version fallback or implicit conversion is performed. The
-historical Project v2 details remain in [`PROJECT_FORMAT_V2.md`](PROJECT_FORMAT_V2.md).
+Project v1 and v2, missing/malformed versions, and unknown versions are
+rejected. Project v3 is parsed directly into its strict model; there is no
+version probe dispatch or fallback. The historical Project v2 details remain in [`PROJECT_FORMAT_V2.md`](PROJECT_FORMAT_V2.md).
 
 ## Root and strict parsing
 
@@ -16,9 +15,7 @@ The root has `format_version: 3`, `settings`, `nodes`, `connections`,
 `outputs`, and optional `audio_connections` and `data_bindings`. The existing
 wire shape is unchanged by AA3c.1. Unknown fields, duplicate keys, wrong JSON
 types, missing required fields, invalid IDs, and out-of-range values are
-rejected. The bounded input is at most 16 MiB. Version probing and strict v3
-parsing use the same acquired byte buffer; the root is parsed directly as the
-Project v3 model without an intermediate Project v2 model.
+rejected. The bounded input is at most 16 MiB. Duplicate-key validation runs before the single direct Project v3 model parse; no intermediate versioned model is constructed.
 
 `settings` declares an integer `sample_rate` and positive integer
 `output_frames`. Engine time and every event position use integer sample

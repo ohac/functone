@@ -2,6 +2,7 @@ use super::{JsonError, JsonErrorKind, LimitKind};
 
 /// Check that `input` consists of exactly one RFC 8259 number token under a
 /// caller-provided byte cap. The lexer uses the same scanner implementation.
+#[cfg(test)]
 pub(super) fn validate_number(input: &str, maximum: usize) -> Result<(), JsonError> {
     let end = scan_number(input, 0, maximum)?;
     if end != input.len() {

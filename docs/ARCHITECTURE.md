@@ -13,10 +13,7 @@ Cache.
 ABI v1 Source runtime and the Project `plugin_source` operation were retired
 in AA3a. AA3b consolidated Plugin Bundle parsing and discovery to strict
 Manifest v3 / ABI v2; Manifest v1/v2 external bundles are rejected. AA3c.1
-made Project v3 the only current stateful Engine Project input and removed the
-Project v2 parser and conversion path. Project v1 remains temporarily on its
-legacy non-Plugin path until AA3c.2. Project v2 and unknown versions fail
-closed; there is no conversion or fallback.
+made Project v3 the sole Engine Project input and removed Project v1/v2 Readers, Runtime, dispatch, and fallback. Unknown and retired versions fail closed.
 
 PM1/PM2 add an offline local Bundle Manager in the Native CLI. Project
 resolution checks an explicitly supplied Bundle first and otherwise resolves
@@ -817,6 +814,10 @@ does not select a new NodeDefinition ownership layout.
 
 ## Early CLI vertical slice (E1)
 
+Historical record: the narrow Project v1 reader and CLI bridge described here
+were removed by AA3c.2. They are preserved in Git history and are not part of
+the current Engine input path.
+
 The approved E-series priority does not wait for the complete H.3/H.5–H.9
 Project pipeline. E1 adds `functone_project::reader::read_early_graph_project`,
 a narrow projection backed by the existing bounded JSON parser and Graph
@@ -835,6 +836,9 @@ Lowering layer, Target model, or WASI/WASM Project CLI. See
 
 ## AI4c.1 DAG Node Output observation
 
+Historical record: this section describes the original Project v1 Node Output
+path. Current Node Output is provided by the Project v3 scheduler.
+
 The bounded native CLI can select one top-level Audio Node Output by Project
 Graph, Node, and Output Port IDs. It resolves the Project Node ID to the
 existing lowered Runtime node, then asks `AudioGraph` to evaluate that node as
@@ -848,6 +852,9 @@ The bounded implementation and equivalence evidence are recorded in
 [`AI4C1_COMPLETION.md`](AI4C1_COMPLETION.md).
 
 ## AI4c.2 bounded multi-output Node Taps
+
+Historical record: the Version 1 Stem Request below belonged to the retired
+Project v1 renderer. Current Stem Render uses the Project v3 output contract.
 
 The native `stems render` command accepts a separate, strict Version 1
 Stem Request and observes several top-level Audio Node Outputs in request
@@ -952,14 +959,13 @@ benchmark and exact-key limits are documented in
 ## Architecture alignment and retirement direction (AA1)
 
 This section records the AA1 pre-cutover decision. AA3b made Manifest v3 the
-sole current Plugin Manifest. AA3c.1 made Project v3 the only current stateful
-Engine Project format and retired Project v2; Project v1 removal remains in
-AA3c.2.
+sole current Plugin Manifest. AA3c.1 retired Project v2, and AA3c.2 retired Project v1. Project v3 is now the sole Engine Project input.
 
-AA1 selects ABI v2 and Manifest v3 as the forward Plugin contracts, and
-Project v3 as the forward low-level frame-based Plugin graph document. ABI v1,
-Manifest v1/v2, and Project v1/v2 are planned retirement targets; old
-environments may be reproduced from a pinned historical revision or release.
+AA1 selected ABI v2 and Manifest v3 as the forward Plugin contracts, and
+Project v3 as the low-level frame-based Plugin graph document. AA3a retired
+ABI v1 execution, AA3b retired Manifest v1/v2 acceptance, and AA3c.1/.2
+retired Project v2/v1. Old environments may be reproduced from a pinned
+historical revision or release.
 The Engine owns integer sample-frame execution, typed graph operations,
 deterministic numeric behavior, bounded resources, authorization, and safe
 failure. A separate SDK may own beats, tempo maps, tracks, arrangements, and

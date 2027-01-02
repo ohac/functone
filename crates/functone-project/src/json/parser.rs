@@ -3,9 +3,12 @@ use std::borrow::Cow;
 use std::cell::Cell;
 use std::collections::BTreeMap;
 
+#[cfg(test)]
+use crate::diagnostic::{CheckStatus, ValidationCompletion};
+
 use crate::diagnostic::{
-    CheckStatus, Code, DetailValue, Diagnostic, JsonPointer, Location, Operation, RelatedLocation,
-    SourceSpan, Stage, ValidationCompletion,
+    Code, DetailValue, Diagnostic, JsonPointer, Location, Operation, RelatedLocation, SourceSpan,
+    Stage,
 };
 use crate::types::JsonNumberRef;
 
@@ -93,10 +96,12 @@ impl JsonParseError {
         }
     }
 
+    #[cfg(test)]
     pub(super) fn check_status(&self) -> CheckStatus {
         CheckStatus::Failed
     }
 
+    #[cfg(test)]
     pub(super) fn completion(&self) -> ValidationCompletion {
         match self.kind {
             JsonErrorKind::ResourceLimitExceeded | JsonErrorKind::AllocationFailed => {
