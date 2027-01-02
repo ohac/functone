@@ -203,17 +203,30 @@ musical-time authoring and lowers to integer-frame Engine inputs. See the
 | AA2 — ABI v2 Standardization & Minimal Plugin Migration | Adopt forward contracts, migrate sine fixtures, then review packaging and the removal gate | AA1; PD2c integration review | In progress |
 | AA2a — Forward Contract & ABI v2 Sine Instrument | Adopt the v2/v3 forward contract and verify an independent 32-Voice ABI v2 Sine through Production Host and Project v3 | AA1; PD2c | Complete |
 | AA2b — Parameterized ABI v2 Instrument | Migrate `parameter-sine`; verify typed static Parameters, defaults, required/ranges, and `allowed_values` | AA2a | Complete |
-| AA2c — Packaging, Integration & Legacy Removal Readiness | Review new Bundle distribution, ABI v2 consistency, retained legacy tests, and explicit AA3 start gates | AA2b; release/version policy | Not started |
-| AA3 — Legacy Runtime Removal | Remove v1 Plugin runtime and v1/v2 Project paths from current main after migration gates | AA2c; public cutover decision | Not started |
+| AA2c — Packaging, Integration & Legacy Removal Readiness | Register the forward Bundles, verify standard/tiny/CI capability boundaries, integrate AA2 and PD2 evidence, and establish staged deletion gates | AA2b; release/version policy | Complete |
+| AA3 — Legacy Runtime Removal | Retire ABI v1, Manifest v1/v2, and Project v1/v2 in gated stages after v3 fixtures and CI preserve the supported contracts | AA2c; public cutover decision | Not started |
 | AA4 — Portable Public API | Public portable Project v3 / Manifest v3 validation, Registry lookup and stable resource descriptors | AA2 schema; AA3 supported-version boundary | Not started |
 | AA5 — Audio Graph Integration | Explicit Engine graph operations, aligned with AG1 numeric and resource contracts | AA4; AG1 decisions | Not started |
 | AA6 — SDK Alignment & Handoff | Move ftsdk to public v3 APIs, remove old mirrors, approve SDK1d restart | AA3, AA4, AA5 | Not started |
 
-AA2a and AA2b are complete; AA2c remains not started. ABI v1 and Project v1/v2 are
-retained during AA2. The candidate v0.2.0 legacy and v0.3.0 streamlined
+AA2a, AA2b, and AA2c are complete; AA2 is complete. ABI v1 and Project
+v1/v2 remain present and regression-tested until AA3. The AA2c completion
+revision is a reproducible preservation point for this compatibility
+environment. The candidate v0.2.0 legacy and v0.3.0 streamlined
 release convention is not adopted as a package change or release in this
 milestone. CL1 remains an independent separate-process tool design; CL2
 depends on CL1 and neither blocks the AA sequence.
+
+AA3 is planned as the following gated sequence. No stage begins until its
+dependencies, fixture migrations, and failure/determinism coverage are ready:
+
+| Stage | Scope and gate | Depends on | Status |
+|---|---|---|---|
+| AA3a — ABI v1 Runtime Retirement | Remove v1 wire/runtime/`plugin_source` execution after all required current-line Plugin and Source regressions have an explicit disposition; preserve v2/v3 byte contracts and resource/failure coverage. | AA2c; cutover approval | Not started |
+| AA3b — Manifest v3 Consolidation | Remove Manifest v1/v2 parser/validator dispatch only after every retained ABI v2 test Guest, including CY7c Instrument/Effect/Resonator cases, has an equivalent Manifest v3 fixture and discovery/install coverage. | AA3a; CY7c fixture migration | Not started |
+| AA3c — Project v3 Consolidation | Make frame-based Project v3 the only Engine Project input; move reusable v2 scheduler code behind the v3 route, then retire v1/v2 wire readers/dispatch without implicit version fallback. Preserve graph, event, static-data, exact-range, stereo, stem, and resource contracts. | AA3b; complete v3 replacement matrix | Not started |
+| AA3d — CLI, Packaging, CI & Test Realignment | Remove obsolete CLI commands/options, old-only examples/fixtures/benchmarks, and package/CI branches; keep Nix Standard/Tiny, WASM/WASI boundaries, Plugin Registry, and canonical coverage accurate for v3. | AA3a–c | Not started |
+| AA3e — Legacy Removal Integration & Closeout | Run the consolidated enabled/disabled, Plugin/Project v3, PD2, CY7c, canonical WAV/Stem, packaging, and fail-closed unknown-version suite; record accepted capability losses and preservation revision. | AA3d; release/cutover decision | Not started |
 
 ## Other Development Candidates
 

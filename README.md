@@ -60,6 +60,14 @@ checks are in
 [`docs/AA2B_COMPLETION.md`](docs/AA2B_COMPLETION.md):
 `nix develop -c bash scripts/test-aa2b-parameter-sine.sh`.
 
+AA2 packaging registers both forward Sine Bundles in the Nix Plugin Registry;
+the legacy Registry entries remain until AA3. Standard Nix builds enable the
+Native Wasmtime Host; Tiny builds retain management and validation without
+Plugin DSP execution. The current Linux musl CI artifact is built without the
+`plugin-wasmtime` feature and therefore is not a Plugin-execution artifact.
+See [`docs/AA2C_COMPLETION.md`](docs/AA2C_COMPLETION.md) for the audited
+support matrix, AA3 removal gates, and the Registry integration command.
+
 For AI-assisted composition, start with the [AI Quickstart](docs/AI_QUICKSTART.md), then use the [AI Authoring Guide](docs/AI_AUTHORING_GUIDE.md) and [AI workflow](docs/AI_WORKFLOW.md).
 The generic [Functone Agent Skill](skills/functone/SKILL.md) packages these discovery, authoring, validation, and delivery practices for compatible agent tooling.
 The [`ipa-vocalise-formant-arrangement` example](examples/authoring/ipa_vocalise_formant_arrangement.json) combines static IPA vowels, generated formant transitions, accompaniment, and a padded Stereo FDN tail.

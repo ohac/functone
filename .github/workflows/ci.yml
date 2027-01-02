@@ -21,6 +21,10 @@ jobs:
       - run: cargo test --workspace --release --locked
       - run: cargo run --locked -p functone-cli -- --version
       - run: cargo build --release --locked -p functone-cli --bin functone
+      - name: Verify forward ABI v2 Plugin Bundles through Production Host
+        run: |
+          bash scripts/test-aa2a-sine.sh
+          bash scripts/test-aa2b-parameter-sine.sh
       - name: Verify canonical WAV and Stem artifacts
         run: |
           python3 benchmarks/ai6b4a/run_canonical_regression.py \

@@ -76,6 +76,8 @@
           bundles = [
             (self + "/plugins/test-sine/bundle")
             (self + "/plugins/ride-cymbal/bundle")
+            (self + "/plugins/sine-instrument-v2/bundle")
+            (self + "/plugins/parameter-sine-v2/bundle")
           ];
         });
     in {
