@@ -1,18 +1,12 @@
-#[cfg(feature = "plugin-wasmtime")]
-use sha2::{Digest, Sha256};
 use std::{path::PathBuf, process::Command};
 
 fn fixture() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../plugins/test-sine/bundle")
 }
-#[cfg(feature = "plugin-wasmtime")]
-fn output_path(label: &str) -> PathBuf {
-    std::env::temp_dir().join(format!("functone-mp13a-{label}-{}.wav", std::process::id()))
-}
 
 #[cfg(feature = "plugin-wasmtime")]
 #[test]
-fn plugin_cli_inspects_runs_deterministically_and_preserves_existing_output() {
+fn plugin_cli_inspects_legacy_manifest_but_refuses_abi_v1_execution() {
     let inspect = Command::new(env!("CARGO_BIN_EXE_functone"))
         .args(["plugin", "inspect"])
         .arg(fixture())
@@ -24,74 +18,38 @@ fn plugin_cli_inspects_runs_deterministically_and_preserves_existing_output() {
         "{}",
         String::from_utf8_lossy(&inspect.stderr)
     );
-    assert!(
-        String::from_utf8(inspect.stdout)
-            .unwrap()
-            .contains("org.functone.test-sine")
-    );
+    let report: serde_json::Value = serde_json::from_slice(&inspect.stdout).unwrap();
+    assert_eq!(report["abi_version"], 1);
+    assert_eq!(report["host_executability"]["supported"], false);
 
-    let a = output_path("cli-a");
-    let b = output_path("cli-b");
-    let args = [
-        "plugin",
-        "test",
-        "--sample-rate",
-        "48000",
-        "--frames",
-        "8192",
-        "--frequency",
-        "440",
-        "--velocity",
-        "0.8",
-        "--seed",
-        "123",
-        "--json",
-        "-o",
-    ];
-    let first = Command::new(env!("CARGO_BIN_EXE_functone"))
-        .arg(args[0])
-        .arg(args[1])
+    let output = std::env::temp_dir().join(format!("functone-aa3a-{}.wav", std::process::id()));
+    std::fs::write(&output, b"preserve me").unwrap();
+    let refused = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args(["plugin", "test"])
         .arg(fixture())
-        .args(&args[2..])
-        .arg(&a)
+        .args([
+            "--sample-rate",
+            "48000",
+            "--frames",
+            "8192",
+            "--frequency",
+            "440",
+            "--velocity",
+            "0.8",
+            "--seed",
+            "123",
+            "--json",
+            "-o",
+        ])
+        .arg(&output)
         .output()
         .unwrap();
+    assert!(!refused.status.success());
     assert!(
-        first.status.success(),
-        "{}",
-        String::from_utf8_lossy(&first.stderr)
+        String::from_utf8_lossy(&refused.stderr).contains("ABI v1 Plugin execution was retired")
     );
-    let second = Command::new(env!("CARGO_BIN_EXE_functone"))
-        .arg(args[0])
-        .arg(args[1])
-        .arg(fixture())
-        .args(&args[2..])
-        .arg(&b)
-        .output()
-        .unwrap();
-    assert!(
-        second.status.success(),
-        "{}",
-        String::from_utf8_lossy(&second.stderr)
-    );
-    let first_bytes = std::fs::read(&a).unwrap();
-    let second_bytes = std::fs::read(&b).unwrap();
-    assert_eq!(first_bytes, second_bytes);
-    assert_eq!(Sha256::digest(&first_bytes), Sha256::digest(&second_bytes));
-    assert!(first_bytes.len() > 44);
-
-    let again = Command::new(env!("CARGO_BIN_EXE_functone"))
-        .arg(args[0])
-        .arg(args[1])
-        .arg(fixture())
-        .args(&args[2..])
-        .arg(&a)
-        .output()
-        .unwrap();
-    assert!(!again.status.success());
-    assert_eq!(first_bytes, std::fs::read(&a).unwrap());
-    let _ = std::fs::remove_file(a);
-    let _ = std::fs::remove_file(b);
+    assert_eq!(std::fs::read(&output).unwrap(), b"preserve me");
+    let _ = std::fs::remove_file(output);
 }
 
 #[cfg(not(feature = "plugin-wasmtime"))]
@@ -104,4 +62,11 @@ fn default_cli_keeps_plugin_runtime_disabled() {
         .unwrap();
     assert!(!output.status.success());
     assert!(String::from_utf8_lossy(&output.stderr).contains("plugin support is disabled"));
+    let test = Command::new(env!("CARGO_BIN_EXE_functone"))
+        .args(["plugin", "test"])
+        .arg(fixture())
+        .output()
+        .unwrap();
+    assert!(!test.status.success());
+    assert!(String::from_utf8_lossy(&test.stderr).contains("plugin support is disabled"));
 }

@@ -125,10 +125,12 @@ polyphony benchmark. See [CY7c.6a completion](CY7C6A_COMPLETION.md). The
 1024-frame size remains an explicit option for measured workloads, not the
 general default.
 
-Fuel controls already exist on Project Render and Stem Render for v1 and v2:
+Fuel controls existed on Project Render and Stem Render for v1 and v2 before
+AA3a. The current runtime accepts these finite controls for ABI v2 only:
 `--plugin-fuel-per-call`, `--plugin-fuel-per-note`, and
 `--plugin-fuel-total`. For v2, the `per-note` option maps to the cumulative
-per-Instrument budget. ABI v1 keeps its fixed 10,000,000 default. ABI v2
+per-Instrument budget. The retired ABI v1 policy kept a fixed 10,000,000
+default. ABI v2
 lifecycle calls default to 10,000,000, while each Process call uses
 `min(1,000,000,000, 10,000,000 + 2,500,000 × actual_process_frames)`. The
 1,000,000,000 per-call hard ceiling and finite separate per-Instrument and
@@ -146,17 +148,17 @@ elapsed time remains observational and is never part of a deterministic key.
 ABI v2's fixed records and Manifest schema can describe one or two channels.
 CY7c.6c completed Host and Project v2 Stereo negotiation, planar Q4.28 graph
 processing, Stereo output mixing, Node/Stem rendering, and Exact Range. ABI v1
-and Project v1 remain unchanged. CY7c.7a verifies external Bundles against
+execution is now retired; Project v1 remains until AA3c. CY7c.7a verifies external Bundles against
 those current contracts and does not import their source, binaries, or audio.
 
-The native `plugin inspect`, `info`, `verify`, and `list` commands now dispatch
-to the strict Manifest v1 or v2 validator from the bounded `manifest_version`
-header. ABI v2 inspection reports declared ports/capabilities separately from
-current Host executability and does not run Guest DSP. `plugin test` keeps the
-v1 Source path and now executes a bounded v2 Instrument through the existing
-Production Host and Project v2 scheduler. Public tests use synthetic WASM
-only; no piano source, Manifest, Bundle, or WASM is copied into this
-repository.
+The native `plugin inspect`, `info`, `verify`, and `list` commands dispatch to
+strict Manifest validators from the bounded `manifest_version` header. After
+AA3a, v1 Bundles can be managed but not executed. ABI v2 inspection reports
+declared ports/capabilities separately from current Host executability and
+does not run Guest DSP. `plugin test` runs ABI v2 Instruments through the
+Production Host; a v1 Bundle receives an explicit retired-runtime error.
+Public tests use synthetic WASM only; no piano source, Manifest, Bundle, or
+WASM is copied into this repository.
 
 CY7c.5b and 5c are complete. CY7c.6a.1 through 6a.4, CY7c.6b.1 through 6b.3,
 and CY7c.6c.1 through 6c.3 are complete. These tasks reuse the existing Host
@@ -167,9 +169,10 @@ schema. The external Piano report remains private; measured details and that
 schema mismatch are recorded in [CY7C7A_PREFLIGHT.md](CY7C7A_PREFLIGHT.md).
 No external source, Bundle, WASM, or audio was copied into this repository.
 
-CY7c.7b changes only ABI v2's default Process call allowance to
+CY7c.7b changed only ABI v2's default Process call allowance to
 10,000,000 + 2,500,000 per actual Process frame, capped at the unchanged
-1,000,000,000 hard per-call ceiling. ABI v1 remains fixed at 10,000,000.
+1,000,000,000 hard per-call ceiling. The old ABI v1 runtime used a fixed
+10,000,000 default and was retired by AA3a.
 ABI v2 lifecycle calls with no frame count remain fixed at 10,000,000. An
 explicit `--plugin-fuel-per-call` stays fixed and is never raised. The
 coefficient is based on one measured Piano Mono workload and is not a
@@ -179,8 +182,8 @@ universal upper bound; see [policy](CY7C7B_FUEL_POLICY.md) and
 CY7c.1 through 7d are complete. Together they provide a persistent ABI v2
 Instrument lifecycle, strict finite Event timelines, Project v2 Mono/Stereo
 Audio Graph execution, Effect/Resonator processing, Full/Repeat/Node/Stem/
-Exact Range rendering, and bounded Fuel/Memory accounting while preserving
-ABI v1 and Project v1. The real Piano Stereo Instrument integration passed in
+Exact Range rendering, and bounded Fuel/Memory accounting. AA3a subsequently
+retired ABI v1 execution. The real Piano Stereo Instrument integration passed in
 7d; the available Cymbalium Instrument/Resonator path passed in 7a/5c. Real
 external Stereo Effect/Resonator, standalone Stereo `plugin test`, and
 subjective listening are not claims of this completion. Explicitly deferred
@@ -200,17 +203,18 @@ musical-time authoring and lowers to integer-frame Engine inputs. See the
 | Stage | Scope | Depends on | Status |
 |---|---|---|---|
 | AA1 — Architecture Alignment & Legacy Retirement Design | Audit current/ftsdk architecture and decide migration direction | CY7c and ftsdk SDK1c handoff | Complete (design only) |
-| AA2 — ABI v2 Standardization & Minimal Plugin Migration | Adopt forward contracts, migrate sine fixtures, then review packaging and the removal gate | AA1; PD2c integration review | In progress |
+| AA2 — ABI v2 Standardization & Minimal Plugin Migration | Adopt forward contracts, migrate sine fixtures, then review packaging and the removal gate | AA1; PD2c integration review | Complete |
 | AA2a — Forward Contract & ABI v2 Sine Instrument | Adopt the v2/v3 forward contract and verify an independent 32-Voice ABI v2 Sine through Production Host and Project v3 | AA1; PD2c | Complete |
 | AA2b — Parameterized ABI v2 Instrument | Migrate `parameter-sine`; verify typed static Parameters, defaults, required/ranges, and `allowed_values` | AA2a | Complete |
 | AA2c — Packaging, Integration & Legacy Removal Readiness | Register the forward Bundles, verify standard/tiny/CI capability boundaries, integrate AA2 and PD2 evidence, and establish staged deletion gates | AA2b; release/version policy | Complete |
-| AA3 — Legacy Runtime Removal | Retire ABI v1, Manifest v1/v2, and Project v1/v2 in gated stages after v3 fixtures and CI preserve the supported contracts | AA2c; public cutover decision | Not started |
+| AA3 — Legacy Runtime Removal | Retire ABI v1, Manifest v1/v2, and Project v1/v2 in gated stages after v3 fixtures and CI preserve the supported contracts | AA2c; public cutover decision | In progress |
 | AA4 — Portable Public API | Public portable Project v3 / Manifest v3 validation, Registry lookup and stable resource descriptors | AA2 schema; AA3 supported-version boundary | Not started |
 | AA5 — Audio Graph Integration | Explicit Engine graph operations, aligned with AG1 numeric and resource contracts | AA4; AG1 decisions | Not started |
 | AA6 — SDK Alignment & Handoff | Move ftsdk to public v3 APIs, remove old mirrors, approve SDK1d restart | AA3, AA4, AA5 | Not started |
 
-AA2a, AA2b, and AA2c are complete; AA2 is complete. ABI v1 and Project
-v1/v2 remain present and regression-tested until AA3. The AA2c completion
+AA2a, AA2b, and AA2c are complete; AA2 is complete. ABI v1 execution and
+`plugin_source` are retired by AA3a; Manifest v1/v2 management and Project
+v1/v2 remain until their later AA3 stages. The AA2c completion
 revision is a reproducible preservation point for this compatibility
 environment. The candidate v0.2.0 legacy and v0.3.0 streamlined
 release convention is not adopted as a package change or release in this
@@ -222,11 +226,21 @@ dependencies, fixture migrations, and failure/determinism coverage are ready:
 
 | Stage | Scope and gate | Depends on | Status |
 |---|---|---|---|
-| AA3a — ABI v1 Runtime Retirement | Remove v1 wire/runtime/`plugin_source` execution after all required current-line Plugin and Source regressions have an explicit disposition; preserve v2/v3 byte contracts and resource/failure coverage. | AA2c; cutover approval | Not started |
+| AA3a — ABI v1 Runtime Retirement | Remove v1 wire/runtime/`plugin_source` execution; preserve v2/v3 byte contracts and resource/failure coverage. | AA2c; cutover approval | Complete |
 | AA3b — Manifest v3 Consolidation | Remove Manifest v1/v2 parser/validator dispatch only after every retained ABI v2 test Guest, including CY7c Instrument/Effect/Resonator cases, has an equivalent Manifest v3 fixture and discovery/install coverage. | AA3a; CY7c fixture migration | Not started |
 | AA3c — Project v3 Consolidation | Make frame-based Project v3 the only Engine Project input; move reusable v2 scheduler code behind the v3 route, then retire v1/v2 wire readers/dispatch without implicit version fallback. Preserve graph, event, static-data, exact-range, stereo, stem, and resource contracts. | AA3b; complete v3 replacement matrix | Not started |
 | AA3d — CLI, Packaging, CI & Test Realignment | Remove obsolete CLI commands/options, old-only examples/fixtures/benchmarks, and package/CI branches; keep Nix Standard/Tiny, WASM/WASI boundaries, Plugin Registry, and canonical coverage accurate for v3. | AA3a–c | Not started |
 | AA3e — Legacy Removal Integration & Closeout | Run the consolidated enabled/disabled, Plugin/Project v3, PD2, CY7c, canonical WAV/Stem, packaging, and fail-closed unknown-version suite; record accepted capability losses and preservation revision. | AA3d; release/cutover decision | Not started |
+
+AA3a retires the ABI v1 runtime and `plugin_source` operation. Its old
+execution path is reproducible at AA2c revision
+`eeef7e39dfb8a1c876282e4d43bde3eeba9b532d`. ABI v1-dependent historical
+Canonical cases are retired cases, not passing or silently skipped tests.
+AA3c–AA3e will establish a separate Project v3 Canonical Suite for retained
+behavior, continue checking numeric contracts of retained DSP, and use the
+AA2c revision to reproduce the old environment. The new suite does not need to
+emulate intentionally retired features. Until AA3b, strict Manifest v1/v2
+management remains available but never enables ABI v1 execution.
 
 ## Other Development Candidates
 

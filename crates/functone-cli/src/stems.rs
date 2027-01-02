@@ -25,8 +25,6 @@ struct StemOptions {
     output_dir: PathBuf,
     cache_dir: Option<PathBuf>,
     cache_max_bytes: Option<u64>,
-    plugin_bundles: std::collections::BTreeMap<String, PathBuf>,
-    plugin_fuel_policy: functone_plugin_host::PluginFuelPolicy,
     profile: crate::resource_limits::ResourceProfile,
     format: PcmFormat,
     range: Option<String>,
@@ -165,8 +163,6 @@ fn parse_options(args: &[String]) -> Result<StemOptions, String> {
     let mut output_dir = None;
     let mut cache_dir = None;
     let mut cache_max_bytes = None;
-    let mut plugin_bundles = std::collections::BTreeMap::new();
-    let mut plugin_fuel_policy = functone_plugin_host::PluginFuelPolicy::default();
     let mut profile = crate::resource_limits::ResourceProfile::Standard;
     let mut format = PcmFormat::Pcm24;
     let mut range = None;
@@ -194,7 +190,7 @@ fn parse_options(args: &[String]) -> Result<StemOptions, String> {
                 | "--plugin-fuel-per-note"
                 | "--plugin-fuel-total"
         ) {
-            if arg != "--plugin-bundle" && !seen.insert(arg) {
+            if !seen.insert(arg) {
                 return Err(format!("{arg} may only be specified once"));
             }
             let value = args
@@ -229,30 +225,16 @@ fn parse_options(args: &[String]) -> Result<StemOptions, String> {
                     }
                 }
                 "--plugin-bundle" => {
-                    let (id, path) = value
-                        .split_once('=')
-                        .ok_or("--plugin-bundle expects PLUGIN_ID=PATH")?;
-                    if id.is_empty() || path.is_empty() {
-                        return Err("--plugin-bundle expects non-empty PLUGIN_ID=PATH".into());
-                    }
-                    if plugin_bundles
-                        .insert(id.to_owned(), PathBuf::from(path))
-                        .is_some()
-                    {
-                        return Err(format!(
-                            "--plugin-bundle for `{id}` was specified more than once"
-                        ));
-                    }
+                    let _ = value;
+                    return Err(
+                        "Plugin execution options require a Project v3 render target".into(),
+                    );
                 }
                 "--plugin-fuel-per-call" | "--plugin-fuel-per-note" | "--plugin-fuel-total" => {
-                    let fuel = value
-                        .parse::<u64>()
-                        .map_err(|_| format!("{arg} must be a positive u64 integer"))?;
-                    match arg {
-                        "--plugin-fuel-per-call" => plugin_fuel_policy.per_call = fuel,
-                        "--plugin-fuel-per-note" => plugin_fuel_policy.per_note = fuel,
-                        _ => plugin_fuel_policy.per_project = fuel,
-                    }
+                    let _ = value;
+                    return Err(
+                        "Plugin execution options require a Project v3 render target".into(),
+                    );
                 }
                 _ => unreachable!(),
             }
@@ -317,17 +299,12 @@ fn parse_options(args: &[String]) -> Result<StemOptions, String> {
     if cache_max_bytes.is_some() && cache_dir.is_none() {
         return Err("--cache-max-bytes requires --cache-dir".into());
     }
-    plugin_fuel_policy
-        .validate()
-        .map_err(|error| error.to_string())?;
     Ok(StemOptions {
         project: project.ok_or("stems render requires an input Project path")?,
         request: request.ok_or("stems render requires --request REQUEST.json")?,
         output_dir: output_dir.ok_or("stems render requires --output-dir DIRECTORY")?,
         cache_dir,
         cache_max_bytes,
-        plugin_bundles,
-        plugin_fuel_policy,
         profile,
         format,
         range,
@@ -399,16 +376,6 @@ fn render(options: StemOptions) -> Result<(), (String, bool, Option<PathBuf>, Op
         Ok(summary) => summary,
         Err(error) => return fail(format!("cannot inspect Project: {error}")),
     };
-    let plugin_authorization = match crate::plugin::authorize_project_with_policy(
-        &project_bytes,
-        &request.graph_id,
-        "audio",
-        &options.plugin_bundles,
-        options.plugin_fuel_policy,
-    ) {
-        Ok(authorization) => authorization,
-        Err(error) => return fail(error),
-    };
     let Some(sample_rate) = summary.sample_rate else {
         return fail("Project sample rate is unavailable".into());
     };
@@ -469,7 +436,6 @@ fn render(options: StemOptions) -> Result<(), (String, bool, Option<PathBuf>, Op
             range,
             cache_dir: options.cache_dir.clone(),
             cache_max_bytes: options.cache_max_bytes,
-            plugin_authorization: plugin_authorization.clone(),
         },
         |wav, node, internal_audio| {
             let stem = &request.stems[records.len()];
@@ -637,7 +603,7 @@ fn render(options: StemOptions) -> Result<(), (String, bool, Option<PathBuf>, Op
         return fail("multi-output render did not produce every requested artifact".into());
     }
     let resources = crate::resource_usage_summary_json(&plan, &limits);
-    let plugin_fuel = plugin_fuel_usage_json(&plugin_authorization.fuel_usage());
+    let plugin_fuel = plugin_fuel_usage_json(&functone_plugin_host::PluginFuelUsage::default());
     let manifest = manifest_json(ManifestInput {
         project_hash: &project_hash,
         request_hash: &request_hash,

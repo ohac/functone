@@ -570,44 +570,6 @@ fn copy_new(source: &Path, destination: &Path) -> Result<(), String> {
     Ok(())
 }
 
-#[cfg(any(feature = "plugin-wasmtime", test))]
-pub(crate) fn resolve(root: &Path, id: &str, version: &str) -> Result<PathBuf, String> {
-    let local = resolve_local_optional(root, id, version)?;
-    let registry = registry_entry(id, version)?;
-    match (local, registry) {
-        (Some(local), Some(declarative)) => {
-            if declarative.manifest_version != 1 {
-                return Err(format!(
-                    "Plugin Store identity {id} v{version} is Manifest v{}; ABI v1 resolution requires Manifest v1",
-                    declarative.manifest_version
-                ));
-            }
-            let local_bundle = functone_plugin_host::validate_bundle(&local)
-                .map_err(|error| format!("local Plugin {id} v{version} is invalid: {error}"))?;
-            compare_store_identity(
-                id,
-                version,
-                &local_bundle.module_sha256,
-                &local_bundle.manifest_sha256,
-                &declarative.module_sha256,
-                &declarative.manifest_sha256,
-            )?;
-            Ok(declarative.bundle_path)
-        }
-        (Some(local), None) => Ok(local),
-        (None, Some(declarative)) if declarative.manifest_version == 1 => {
-            Ok(declarative.bundle_path)
-        }
-        (None, Some(declarative)) => Err(format!(
-            "Plugin Store identity {id} v{version} is Manifest v{}; ABI v1 resolution requires Manifest v1",
-            declarative.manifest_version
-        )),
-        (None, None) => Err(format!(
-            "Plugin {id} v{version} is not installed or registered"
-        )),
-    }
-}
-
 /// Resolve and revalidate an ABI v2 bundle. An explicit path has strict
 /// precedence: an identity mismatch never falls back to the installed Store.
 #[cfg(feature = "plugin-wasmtime")]
@@ -892,53 +854,6 @@ fn compare_discovery_identity(
         ));
     }
     Ok(())
-}
-
-#[cfg(any(feature = "plugin-wasmtime", test))]
-fn resolve_local_optional(root: &Path, id: &str, version: &str) -> Result<Option<PathBuf>, String> {
-    match fs::symlink_metadata(root) {
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(format!("cannot inspect Plugin store: {error}")),
-        Ok(metadata) if !metadata.is_dir() || metadata.file_type().is_symlink() => {
-            return Err("Plugin store must be a real directory, not a symlink".into());
-        }
-        Ok(_) => {}
-    }
-    ensure_real_directory(root, false)?;
-    let path = installed_path(root, id, version)?;
-    let id_dir = path.parent().ok_or("invalid installed Plugin path")?;
-    match fs::symlink_metadata(id_dir) {
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(format!("cannot inspect Plugin ID directory: {error}")),
-        Ok(metadata) if !metadata.is_dir() || metadata.file_type().is_symlink() => {
-            return Err(format!("Plugin ID path `{id}` is not a real directory"));
-        }
-        Ok(_) => {}
-    }
-    ensure_real_directory(id_dir, false)?;
-    match fs::symlink_metadata(&path) {
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => {
-            return Err(format!(
-                "cannot inspect installed Plugin {id} v{version}: {error}"
-            ));
-        }
-        Ok(metadata) if !metadata.is_dir() || metadata.file_type().is_symlink() => {
-            return Err(format!(
-                "installed Plugin {id} v{version} path is not a real directory"
-            ));
-        }
-        Ok(_) => {}
-    }
-    let bundle = functone_plugin_host::validate_bundle(&path)
-        .map_err(|error| format!("installed Plugin {id} v{version} is invalid: {error}"))?;
-    if bundle.manifest.plugin_id != id || bundle.manifest.plugin_version != version {
-        return Err(format!(
-            "installed Plugin directory identity does not match its Manifest: {}",
-            path.display()
-        ));
-    }
-    Ok(Some(path))
 }
 
 fn registry_entry(
@@ -1776,7 +1691,7 @@ mod tests {
         let temp = TestDirectory::new();
         let root = temp.0.join("plugins");
         install_to(&ride_bundle(), &root).unwrap();
-        let path = resolve(&root, "org.functone.ride-cymbal", "1.0.0").unwrap();
+        let path = installed_path(&root, "org.functone.ride-cymbal", "1.0.0").unwrap();
         assert!(path.join("plugin.json").is_file());
         assert!(path.join("ride-cymbal.wasm").is_file());
         assert_eq!(fs::read_dir(&path).unwrap().count(), 2);
@@ -1871,7 +1786,11 @@ mod tests {
                 .unwrap_err()
                 .contains("multiple available versions")
         );
-        assert!(resolve(&root, "org.functone.ride-cymbal", "1.1.0").is_ok());
+        assert!(
+            installed_path(&root, "org.functone.ride-cymbal", "1.1.0")
+                .unwrap()
+                .is_dir()
+        );
     }
 
     #[test]
@@ -1879,9 +1798,9 @@ mod tests {
         let temp = TestDirectory::new();
         let root = temp.0.join("plugins");
         install_to(&ride_bundle(), &root).unwrap();
-        let path = resolve(&root, "org.functone.ride-cymbal", "1.0.0").unwrap();
+        let path = installed_path(&root, "org.functone.ride-cymbal", "1.0.0").unwrap();
         fs::write(path.join("ride-cymbal.wasm"), b"changed").unwrap();
-        assert!(resolve(&root, "org.functone.ride-cymbal", "1.0.0").is_err());
+        assert!(functone_plugin_host::validate_bundle(&path).is_err());
         fs::copy(
             ride_bundle().join("ride-cymbal.wasm"),
             path.join("ride-cymbal.wasm"),
@@ -1889,7 +1808,8 @@ mod tests {
         .unwrap();
         let manifest = fs::read_to_string(path.join("plugin.json")).unwrap();
         fs::write(path.join("plugin.json"), manifest.replace("1.0.0", "2.0.0")).unwrap();
-        assert!(resolve(&root, "org.functone.ride-cymbal", "1.0.0").is_err());
+        let bundle = functone_plugin_host::validate_bundle(&path).unwrap();
+        assert_eq!(bundle.manifest.plugin_version, "2.0.0");
     }
 
     #[test]

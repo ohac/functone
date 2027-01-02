@@ -332,22 +332,22 @@ test ! -e "$work/stereo.wav"
 
 v1_bundle="$repo_root/plugins/test-sine/bundle"
 if test -d "$v1_bundle"; then
-  env FUNCTONE_PLUGIN_DIR="$store" "$binary" plugin test "$v1_bundle" \
+  if env FUNCTONE_PLUGIN_DIR="$store" "$binary" plugin test "$v1_bundle" \
     --sample-rate 48000 --frames 256 --frequency 440 --velocity 1 \
-    --seed 4 -o "$work/v1.wav" --json > "$work/v1.json"
-  python3 - "$work/v1.json" <<'PY'
-import json
-import sys
-assert json.load(open(sys.argv[1], encoding="utf-8"))["frames"] == 256
-PY
+    --seed 4 -o "$work/v1.wav" > "$work/v1.out" 2> "$work/v1.err"; then
+    echo "retired ABI v1 Plugin execution unexpectedly succeeded" >&2
+    exit 1
+  fi
+  grep -q 'ABI v1 Plugin execution was retired' "$work/v1.err"
+  test ! -e "$work/v1.wav"
   if env FUNCTONE_PLUGIN_DIR="$store" "$binary" plugin test "$v1_bundle" \
     --sample-rate 48000 --frames 256 --frequency 440 --velocity 1 \
     --events "$work/events.json" -o "$work/v1-wrong-option.wav" \
     >"$work/v1-wrong-option.out" 2>"$work/v1-wrong-option.err"; then
-    echo "ABI v2-only option unexpectedly accepted for ABI v1" >&2
+    echo "ABI v1-only options unexpectedly reached Guest execution" >&2
     exit 1
   fi
-  grep -q 'ABI v2-only plugin test option' "$work/v1-wrong-option.err"
+  grep -q 'ABI v1 Plugin execution was retired' "$work/v1-wrong-option.err"
 fi
 
 echo "CY7c.6b.2 standalone / Project v2 PCM24 equality, block scheduling, clamping, strict Events, Fuel and output protection passed"

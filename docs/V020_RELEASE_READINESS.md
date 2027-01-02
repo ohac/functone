@@ -18,9 +18,10 @@ task.
   `wasm32-wasip1` smoke builds/execution. A separate Linux x86_64 musl job
   packages a CI candidate artifact and tests it on Ubuntu. A CI artifact is
   not automatically a published release.
-- ABI v1 Source and ABI v2 Stateful Instrument/Effect/Resonator Host support
-  are native Wasmtime capabilities. The WASI CLI/smoke target does not imply a
-  Native Wasmtime Plugin Host or equivalent Plugin execution in WASI.
+- ABI v2 Stateful Instrument/Effect/Resonator Host support is a Native
+  Wasmtime capability. ABI v1 Bundle management may remain during AA3b, but
+  ABI v1 execution was retired in AA3a. The WASI CLI/smoke target does not
+  imply a Native Wasmtime Plugin Host or equivalent Plugin execution in WASI.
 - Project v1 compatibility is separate from the strict Project v2 stateful
   event/audio-graph subset. ABI v2 has finite Fuel/Memory/resource contracts;
   third-party work may still exhaust those limits. Stereo standalone
@@ -37,11 +38,10 @@ task.
    archive naming. Define whether v0.2.0 is SemVer-minor for the supported
    compatibility promise.
 2. Publish a Changelog/release note with migration and compatibility sections
-   covering the currently supported ABI v1/v2, Manifest v1/v2/v3, and Project
-   v1/v2/v3 surface, Standard/Tiny profiles, and Native versus WASI support.
-   Also state whether this release is the last compatibility-oriented line
-   before AA3 retires legacy formats or the first streamlined line after that
-   cutover. The AA1 architecture direction is not itself a release decision.
+  covering ABI v2 execution, Manifest v1/v2/v3 management, the remaining
+  Project v1/v2/v3 surface (including the retired `plugin_source` rejection),
+  Standard/Tiny profiles, and Native versus WASI support. State how the
+  completed ABI v1 runtime cutover affects the release's compatibility meaning.
 3. Audit README installation/build instructions and runnable examples from a
    clean checkout. Include a synthetic stateful Project example without
    external sound assets.
@@ -67,7 +67,7 @@ task.
 | Changelog | No top-level changelog found in preflight | Add release notes |
 | Native Standard/Tiny | Nix profiles exist; CI builds native CLI candidate | Re-run candidate checks and distinguish capability sets |
 | WASM/WASI | Portable and WASI smoke checks exist | Document that WASI does not host Native Wasmtime Plugins |
-| Plugin support | ABI v1/v2 contracts and CY7c final review are documented | Summarize supported shapes and finite-resource limits |
+| Plugin support | ABI v2 executes; Manifest v1/v2 management remains temporarily; ABI v1 execution is retired | Summarize supported shapes, legacy refusal, and finite-resource limits |
 | Examples | Existing examples and synthetic fixtures exist | Verify clean-checkout commands and bundle prerequisites |
 | Regression | CI covers canonical artifacts and core builds | Run exact release-candidate matrix and preserve hashes/sizes |
 | Artifact | Linux x86_64 musl CI candidate path exists | Decide publication, attach checksum/provenance, test extracted archive |
@@ -84,8 +84,8 @@ artifact policy decisions.
 
 The later [AA1 audit](AA1_ARCHITECTURE_AUDIT.md) selects ABI v2, Manifest v3,
 and the current frame-based Plugin Project v3 as the forward architecture,
-with ABI v1 and Project v1/v2 planned for retirement. That direction does not
-change the support surface of the current source or retroactively alter a
-release promise. Before v0.2.0 publication, decide whether to release the
-current compatibility surface first or defer v0.2.0 until the breaking AA3
-line; do not publish while its compatibility meaning is ambiguous.
+with ABI v1 execution retired in AA3a and Manifest v1/v2 plus Project v1/v2
+scheduled for later AA3 stages. No package version or release promise changed
+in AA3a. Before v0.2.0 publication, re-evaluate the release scope against the
+post-AA3a runtime and decide whether to retain or defer the candidate; do not
+publish while its compatibility meaning is ambiguous.

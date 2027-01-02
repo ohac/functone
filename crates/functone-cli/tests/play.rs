@@ -257,7 +257,7 @@ fn player_argument_is_not_interpreted_by_a_shell() {
 
 #[cfg(feature = "plugin-wasmtime")]
 #[test]
-fn play_forwards_explicit_plugin_authorization_and_rejects_missing_bundle() {
+fn play_rejects_retired_plugin_source_even_with_explicit_bundle() {
     let root = root();
     let log = root.join("plugin-player-started");
     let cache = root.join("play-cache");
@@ -266,18 +266,6 @@ fn play_forwards_explicit_plugin_authorization_and_rejects_missing_bundle() {
         env!("CARGO_MANIFEST_DIR"),
         "/../../examples/early_cli/plugin_source_project.json"
     );
-    let missing = Command::new(env!("CARGO_BIN_EXE_functone"))
-        .args(["play", project, "--player"])
-        .arg(&player)
-        .arg("--play-cache-dir")
-        .arg(&cache)
-        .env("FUNCTONE_PLUGIN_DIR", root.join("empty-plugin-store"))
-        .env("MOCK_LOG", &log)
-        .output()
-        .unwrap();
-    assert!(!missing.status.success());
-    assert!(!log.exists());
-
     let bundle = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../plugins/test-sine/bundle");
     let bundle_arg = format!("org.functone.test-sine={}", bundle.display());
     let authorized = Command::new(env!("CARGO_BIN_EXE_functone"))
@@ -291,11 +279,8 @@ fn play_forwards_explicit_plugin_authorization_and_rejects_missing_bundle() {
         .env("MOCK_LOG", &log)
         .output()
         .unwrap();
-    assert!(
-        authorized.status.success(),
-        "{}",
-        String::from_utf8_lossy(&authorized.stderr)
-    );
-    assert!(log.exists());
+    assert!(!authorized.status.success());
+    assert!(String::from_utf8_lossy(&authorized.stderr).contains("retired ABI v1 Runtime"));
+    assert!(!log.exists());
     let _ = fs::remove_dir_all(root);
 }

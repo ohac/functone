@@ -44,9 +44,10 @@ Exact Range renders. See the [PD2a guide](docs/PD2A_INLINE_DATA_BINDING.md) and
 [PD2b file binding guide](docs/PD2B_FILE_DATA_BINDING.md).
 
 The forward Plugin contract is ABI v2 with Manifest v3, and frame-based
-Project v3 is the standard Engine Project foundation. AA2a adds a direct
-32-Voice ABI v2 Sine Instrument and a Project v3 example while retaining all
-legacy v1 fixtures. Read the [forward contract](docs/AA2_FORWARD_ARCHITECTURE_CONTRACT.md),
+Project v3 is the standard Engine Project foundation. The Engine executes ABI
+v2 Plugins only. ABI v1 bundles may still be inspected or managed during
+migration, but cannot run; `plugin_source` Projects are rejected explicitly.
+Read the [forward contract](docs/AA2_FORWARD_ARCHITECTURE_CONTRACT.md),
 [AA2a results](docs/AA2A_COMPLETION.md), or run
 `nix develop -c bash scripts/test-aa2a-sine.sh` for the Production Host
 integration checks. Build the Bundle alone with
@@ -60,8 +61,8 @@ checks are in
 [`docs/AA2B_COMPLETION.md`](docs/AA2B_COMPLETION.md):
 `nix develop -c bash scripts/test-aa2b-parameter-sine.sh`.
 
-AA2 packaging registers both forward Sine Bundles in the Nix Plugin Registry;
-the legacy Registry entries remain until AA3. Standard Nix builds enable the
+AA2 packaging registers both forward Sine Bundles in the Nix Plugin Registry.
+The Registry no longer advertises ABI v1-only bundles. Standard Nix builds enable the
 Native Wasmtime Host; Tiny builds retain management and validation without
 Plugin DSP execution. The current Linux musl CI artifact is built without the
 `plugin-wasmtime` feature and therefore is not a Plugin-execution artifact.
@@ -153,16 +154,14 @@ The Early CLI also exposes the shared-network `stereo_fdn_reverb` Graph
 Operation for Mono/Stereo input with Stereo output; inspect it with
 `functone operations info stereo_fdn_reverb --json` or use the
 [Stereo FDN example](examples/early_cli/stereo_fdn_reverb_project.json).
-Native builds with the `plugin-wasmtime` feature can use WASM Source bundles
-in Sequence Voice Graphs. Install a local Bundle with
-`functone plugin install PATH`; the Project stores Plugin ID, version, and
-module hash, and each use verifies those values. An explicit
-`--plugin-bundle ID=PATH` takes precedence for development. Set
-`FUNCTONE_PLUGIN_DIR` to select a separate install directory. The
-[Plugin Authoring Guide](docs/PLUGIN_AUTHORING_GUIDE.md) and
-[Early CLI workflow](docs/EARLY_CLI.md) document management and execution.
-ABI v1 Plugin calls keep the fixed 10,000,000 Fuel-per-call default. ABI v2
-Process calls use the measured block-aware default documented in
+Native builds with the `plugin-wasmtime` feature execute ABI v2 Instruments,
+Effects, and Resonators through Project v3. Install a local Bundle with
+`functone plugin install PATH`; Project v3 resolves its declared identity and
+verifies hashes. An explicit `--plugin-bundle ID=PATH` takes precedence for
+development. Set `FUNCTONE_PLUGIN_DIR` to select a separate install directory.
+The [Plugin Authoring Guide](docs/PLUGIN_AUTHORING_GUIDE.md) documents the
+current execution contract. ABI v2 Process calls use the measured block-aware
+default documented in
 [CY7C7B_FUEL_POLICY.md](docs/CY7C7B_FUEL_POLICY.md); v2 lifecycle calls remain
 10,000,000. To choose a fixed per-call budget explicitly within Host safety ceilings, use
 `--plugin-fuel-per-call N` (and optionally `--plugin-fuel-per-note N` or
@@ -171,13 +170,13 @@ Fuel is an instruction budget, not a wall-clock timeout. See the
 [Plugin Resource Policy report](docs/PLUGIN_RESOURCE_POLICY_COMPLETION.md)
 for SF2/Cymbalium measurements and the exact option limits.
 Project Plugin renders reuse one Wasmtime Engine and a bounded compiled-Module
-cache for the lifetime of that render. Each Note still gets an isolated Store,
-Memory and DSP Instance. JSON render reports include Engine/Module Cache hit,
+cache for the lifetime of that render. Each persistent Instrument or Audio
+Instance gets an isolated Store, Memory and DSP State. JSON render reports include Engine/Module Cache hit,
 miss, eviction, size and initialization measurements. A trapped Guest is not
 called again for cleanup; the first failing stage is retained in its diagnostic.
 See the [Plugin Runtime Optimization report](docs/PLUGIN_RUNTIME_OPTIMIZATION_COMPLETION.md).
 See the [MP13c completion record](docs/MP13C_COMPLETION.md).
-The [`parameter-sine` example Project](examples/early_cli/parameterized_plugin_source_project.json)
+The [parameter-sine-v2 Project example](examples/aa2b/parameter-sine-project-v3.json)
 and [Plugin Authoring Guide](docs/PLUGIN_AUTHORING_GUIDE.md) demonstrate
 static `f64`, `i64`, `bool`, and `string` Plugin Parameters.
 The Nix `functone`, `default`, and `functone-full` names select the standard
@@ -187,9 +186,9 @@ configuration. Cargo's default features remain unchanged:
 
 ```sh
 nix build .#functone
-nix shell .#functone -c functone plugin inspect plugins/test-sine/bundle --json
+nix shell .#functone -c functone plugin inspect plugins/sine-instrument-v2/bundle --json
 nix build .#functone-tiny
-nix shell .#functone-tiny -c functone plugin inspect plugins/test-sine/bundle --json
+nix shell .#functone-tiny -c functone plugin inspect plugins/parameter-sine-v2/bundle --json
 ```
 
 Both Nix package variants provide `ft` as a symlink to their `functone`

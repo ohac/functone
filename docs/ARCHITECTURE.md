@@ -1,20 +1,19 @@
 # Architecture
 
-## MP13a Native external WASM host
+## Native ABI v2 Plugin execution
 
-`functone-plugin-api` owns portable ABI v1 byte layouts and does not depend on
-the runtime or filesystem. The separate `functone-plugin-host` owns native
-bundle validation and optional Wasmtime execution. Neither core, DSP, Project,
-nor AudioGraph references the host. The CLI exposes `plugin inspect` and
-`plugin test` only when built with `plugin-wasmtime`; this boundary does not
-add Project JSON or Sequence Renderer plugin execution.
+`functone-plugin-api` owns the portable ABI v2 byte layouts and does not
+depend on the runtime or filesystem. The separate `functone-plugin-host` owns
+native Bundle validation and optional Wasmtime execution. The CLI composes
+that Host with Project v3 `plugin_instrument` and `plugin_audio` execution;
+portable Core, DSP, and Project crates do not depend on the native Host.
+Plugin outputs stay Impure and do not use the Persistent Sequence Renderer
+Cache.
 
-MP13b/c add a bounded adapter in the CLI only: explicit or installed Bundle
-authorization, Sequence Voice `plugin_source`, and Manifest-validated static Parameters. The
-portable SDK depends only on the ABI crate and portable Rust facilities; the
-Native Plugin Host owns Bundle I/O and Wasmtime. Neither is referenced by
-Core, DSP, Project, or AudioGraph. Plugin outputs stay Impure and do not use
-the Persistent Sequence Renderer Cache.
+ABI v1 Source runtime and the Project `plugin_source` operation were retired
+in AA3a. Manifest v1 Bundle parsing remains temporarily available to Plugin
+Manager/inspection code through AA3b, but that management path cannot execute
+Guest DSP.
 
 PM1/PM2 add an offline local Bundle Manager in the Native CLI. Project
 resolution checks an explicitly supplied Bundle first and otherwise resolves

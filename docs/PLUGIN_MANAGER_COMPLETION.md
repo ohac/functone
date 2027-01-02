@@ -113,6 +113,15 @@ ABI v2 capability reports distinguish Manifest validity, structural Module
 validation, current Host port support, standalone Instrument support, and
 Project v2 Renderer support. Unsupported Events, Stereo declarations, and
 external Asset requirements are visible without implying execution support.
+
+## AA3a runtime retirement
+
+Since this original manager completion, ABI v1 execution has been removed.
+Manifest v1 inspection/management remains only until AA3b; `plugin test` and
+Project render do not execute ABI v1. An old `plugin_source` Project fails
+explicitly during strict reading. This historical document's earlier
+description of v1 Source test execution no longer describes the current Host.
+See [AA3a completion](AA3A_COMPLETION.md).
 Verify validates Bundle identity and content hashes only; neither Verify nor
 Inspect promises successful Guest DSP execution.
 

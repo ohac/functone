@@ -49,7 +49,6 @@ pub(crate) struct RenderFileRequest<'a> {
     pub(crate) preview: bool,
     pub(crate) cache_dir: Option<std::path::PathBuf>,
     pub(crate) cache_max_bytes: Option<u64>,
-    pub(crate) plugin_authorization: crate::plugin::PluginAuthorization,
 }
 
 #[derive(Clone, Debug)]
@@ -83,7 +82,6 @@ pub(crate) struct NodeOutputsRequest<'a> {
     pub(crate) range: Option<crate::sequence_render::FrameRange>,
     pub(crate) cache_dir: Option<std::path::PathBuf>,
     pub(crate) cache_max_bytes: Option<u64>,
-    pub(crate) plugin_authorization: crate::plugin::PluginAuthorization,
 }
 
 struct RenderSettings {
@@ -93,7 +91,6 @@ struct RenderSettings {
     preview: bool,
     cache_dir: Option<std::path::PathBuf>,
     cache_max_bytes: Option<u64>,
-    plugin_authorization: crate::plugin::PluginAuthorization,
 }
 
 pub(crate) fn validate_project(
@@ -373,7 +370,6 @@ pub(crate) fn render_file(request: RenderFileRequest<'_>) -> Result<(), String> 
             preview: request.preview,
             cache_dir: request.cache_dir,
             cache_max_bytes: request.cache_max_bytes,
-            plugin_authorization: request.plugin_authorization,
         },
     )?;
     let start = if request.preview {
@@ -410,7 +406,6 @@ pub(crate) fn render_node_output(
     range: Option<crate::sequence_render::FrameRange>,
     cache_dir: Option<std::path::PathBuf>,
     cache_max_bytes: Option<u64>,
-    plugin_authorization: crate::plugin::PluginAuthorization,
 ) -> Result<(Vec<u8>, NodeOutputSummary), String> {
     let NodeOutputSelection {
         node_name,
@@ -465,7 +460,6 @@ pub(crate) fn render_node_output(
                     node_output: Some((node_name.to_owned(), port_name.to_owned())),
                     cache_dir: cache_dir.clone(),
                     cache_max_bytes,
-                    plugin_authorization: plugin_authorization.clone(),
                 },
             )?;
             (plan, audio, rate, node_kind, operation_id)
@@ -595,7 +589,6 @@ where
         range,
         cache_dir,
         cache_max_bytes,
-        plugin_authorization,
     } = request;
     let (first_node, first_port) = selections
         .first()
@@ -677,7 +670,6 @@ where
                         node_output: None,
                         cache_dir: cache_dir.clone(),
                         cache_max_bytes,
-                        plugin_authorization: plugin_authorization.clone(),
                     },
                     selections,
                 )?;
@@ -909,7 +901,6 @@ pub(crate) fn render_bytes(
             preview: false,
             cache_dir: None,
             cache_max_bytes: None,
-            plugin_authorization: crate::plugin::PluginAuthorization::default(),
         },
     )
 }
@@ -929,7 +920,6 @@ fn render_bytes_with_prepared(
         preview,
         cache_dir,
         cache_max_bytes,
-        plugin_authorization,
     } = settings;
     let (audio, rate) = render_audio_with_prepared(
         input,
@@ -944,7 +934,6 @@ fn render_bytes_with_prepared(
             preview,
             cache_dir,
             cache_max_bytes,
-            plugin_authorization,
         },
     )?;
     let start = if preview {
@@ -984,7 +973,6 @@ fn render_audio_with_prepared(
         preview,
         cache_dir,
         cache_max_bytes,
-        plugin_authorization,
     } = settings;
     let json_limits = JsonLimits::default();
     if input.len() > json_limits.max_input_bytes {
@@ -1006,7 +994,6 @@ fn render_audio_with_prepared(
             node_output: None,
             cache_dir: cache_dir.clone(),
             cache_max_bytes,
-            plugin_authorization,
         },
     ) {
         Ok(rendered) => return Ok(rendered),

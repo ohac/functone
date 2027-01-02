@@ -134,7 +134,7 @@ type ParsedProjectOptions = (
     Option<PathBuf>,
     Option<u64>,
     std::collections::BTreeMap<String, PathBuf>,
-    functone_plugin_host::PluginFuelPolicy,
+    functone_plugin_host::InstrumentFuelPolicyV2,
 );
 
 fn limits_for_profile(profile: ResourceProfile) -> ResourceLimits {
@@ -776,6 +776,27 @@ pub(crate) fn project_render_command(args: &[String], alias: bool) -> Result<(),
         plugin_bundles,
         plugin_fuel_policy,
     ) = parse_project_options(rest)?;
+    if !plugin_bundles.is_empty()
+        || plugin_fuel_policy != functone_plugin_host::InstrumentFuelPolicyV2::default()
+    {
+        let bytes = fs::read(&input)
+            .map_err(|error| format!("cannot read Project `{}`: {error}", input.display()))?;
+        if let Err(error) = validate_selected_project(
+            &bytes,
+            input.to_string_lossy().as_ref(),
+            &graph,
+            &output_id,
+            &limits,
+        ) {
+            return Err(with_available_ids(
+                &bytes,
+                &graph,
+                &output_id,
+                error.message,
+            ));
+        }
+        return Err("Plugin execution options require a Project v3 render target".into());
+    }
     if node.is_some() || port.is_some() {
         return project_node_render_human(
             input,
@@ -824,13 +845,6 @@ pub(crate) fn project_render_command(args: &[String], alias: bool) -> Result<(),
             ));
         }
     };
-    let plugin_authorization = plugin::authorize_project_with_policy(
-        &bytes,
-        &graph,
-        &output_id,
-        &plugin_bundles,
-        plugin_fuel_policy,
-    )?;
     let range = range_spec
         .as_deref()
         .map(|value| parse_frame_range(value, plan.sample_rate))
@@ -861,7 +875,6 @@ pub(crate) fn project_render_command(args: &[String], alias: bool) -> Result<(),
         preview,
         cache_dir,
         cache_max_bytes,
-        plugin_authorization,
     })?;
     if let Some(range) = range {
         if preview {
@@ -1018,8 +1031,13 @@ fn project_node_render_human(
     cache_dir: Option<PathBuf>,
     cache_max_bytes: Option<u64>,
     plugin_bundles: std::collections::BTreeMap<String, PathBuf>,
-    plugin_fuel_policy: functone_plugin_host::PluginFuelPolicy,
+    plugin_fuel_policy: functone_plugin_host::InstrumentFuelPolicyV2,
 ) -> Result<(), String> {
+    if !plugin_bundles.is_empty()
+        || plugin_fuel_policy != functone_plugin_host::InstrumentFuelPolicyV2::default()
+    {
+        return Err("Plugin execution options require a Project v3 render target".into());
+    }
     let wav = wav.ok_or("Node Output rendering requires an explicit -o WAV path")?;
     let node = node.ok_or("Node Output selection requires --node ID")?;
     let port = port.ok_or("Node Output selection requires --port ID")?;
@@ -1056,13 +1074,6 @@ fn project_node_render_human(
     } else {
         project_render::validate_node_output_project(&bytes, &graph, &node, &port, &limits)?;
     }
-    let plugin_authorization = plugin::authorize_project_with_policy(
-        &bytes,
-        &graph,
-        &output_id,
-        &plugin_bundles,
-        plugin_fuel_policy,
-    )?;
     let (rendered, _) = project_render::render_node_output(
         &bytes,
         input.to_string_lossy().as_ref(),
@@ -1077,7 +1088,6 @@ fn project_node_render_human(
         range,
         cache_dir,
         cache_max_bytes,
-        plugin_authorization,
     )?;
     output::write_atomic(&wav, &rendered)?;
     let info =
@@ -1115,9 +1125,23 @@ fn project_node_render_json(
     cache_dir: Option<PathBuf>,
     cache_max_bytes: Option<u64>,
     plugin_bundles: std::collections::BTreeMap<String, PathBuf>,
-    plugin_fuel_policy: functone_plugin_host::PluginFuelPolicy,
+    plugin_fuel_policy: functone_plugin_host::InstrumentFuelPolicyV2,
     started: Instant,
 ) -> Result<(), String> {
+    if !plugin_bundles.is_empty()
+        || plugin_fuel_policy != functone_plugin_host::InstrumentFuelPolicyV2::default()
+    {
+        return node_render_failure(
+            "Plugin execution options require a Project v3 render target",
+            &input,
+            &graph,
+            node.as_deref().unwrap_or_default(),
+            port.as_deref().unwrap_or_default(),
+            &limits,
+            started,
+            None,
+        );
+    }
     let node = node.unwrap_or_default();
     let port = port.unwrap_or_default();
     let Some(wav) = wav else {
@@ -1193,17 +1217,6 @@ fn project_node_render_json(
     {
         return fail(&error, Some(&bytes));
     }
-    let plugin_authorization = match plugin::authorize_project_with_policy(
-        &bytes,
-        &graph,
-        &output_id,
-        &plugin_bundles,
-        plugin_fuel_policy,
-    ) {
-        Ok(authorization) => authorization,
-        Err(error) => return fail(&error, Some(&bytes)),
-    };
-    let plugin_fuel_ledger = plugin_authorization.fuel_ledger();
     let (rendered, node_summary) = match project_render::render_node_output(
         &bytes,
         input.to_string_lossy().as_ref(),
@@ -1218,7 +1231,6 @@ fn project_node_render_json(
         range,
         cache_dir,
         cache_max_bytes,
-        plugin_authorization,
     ) {
         Ok(value) => value,
         Err(error) => return fail(&error, Some(&bytes)),
@@ -1252,7 +1264,7 @@ fn project_node_render_json(
         |resolved| format!("{{\"requested\":{},\"start_frame\":{},\"end_frame\":{},\"frames\":{},\"full_render_then_crop\":true}}", range_spec.as_deref().map_or_else(|| "null".to_owned(), json_string), resolved.start, resolved.end, resolved.end-resolved.start),
     );
     let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
-    let plugin_fuel = plugin_fuel_usage_json(&plugin_fuel_ledger.snapshot());
+    let plugin_fuel = plugin_fuel_usage_json(&functone_plugin_host::PluginFuelUsage::default());
     let operation_json = node_summary
         .operation_id
         .as_deref()
@@ -1371,6 +1383,47 @@ fn project_render_json_command(rest: &[String]) -> Result<(), String> {
             return Err(error);
         }
     };
+    if !plugin_bundles.is_empty()
+        || plugin_fuel_policy != functone_plugin_host::InstrumentFuelPolicyV2::default()
+    {
+        if let Ok(bytes) = fs::read(&input) {
+            if let Err(error) = validate_selected_project(
+                &bytes,
+                input.to_string_lossy().as_ref(),
+                &graph,
+                &output_id,
+                &limits,
+            ) {
+                let message = with_available_ids(&bytes, &graph, &output_id, error.message);
+                render_failure_json(
+                    &message,
+                    RenderFailureContext {
+                        input: Some(&input),
+                        graph: Some(&graph),
+                        output: Some(&output_id),
+                        limits: &limits,
+                        started,
+                        source: Some(&bytes),
+                        diagnostic: None,
+                    },
+                );
+                return Err(message);
+            }
+        }
+        render_failure_json(
+            "Plugin execution options require a Project v3 render target",
+            RenderFailureContext {
+                input: Some(&input),
+                graph: Some(&graph),
+                output: Some(&output_id),
+                limits: &limits,
+                started,
+                source: None,
+                diagnostic: None,
+            },
+        );
+        return Err("Plugin execution options require a Project v3 render target".into());
+    }
     if node.is_some() || port.is_some() {
         return project_node_render_json(
             input,
@@ -1452,17 +1505,6 @@ fn project_render_json_command(rest: &[String]) -> Result<(), String> {
             return Err(message);
         }
     };
-    let plugin_authorization = match plugin::authorize_project_with_policy(
-        &bytes,
-        &graph,
-        &output_id,
-        &plugin_bundles,
-        plugin_fuel_policy,
-    ) {
-        Ok(authorization) => authorization,
-        Err(error) => return fail(&error, Some(&bytes)),
-    };
-    let plugin_fuel_ledger = plugin_authorization.fuel_ledger();
     let range = match range_spec
         .as_deref()
         .map(|value| parse_frame_range(value, plan.sample_rate))
@@ -1503,7 +1545,6 @@ fn project_render_json_command(rest: &[String]) -> Result<(), String> {
         preview,
         cache_dir,
         cache_max_bytes,
-        plugin_authorization,
     }) {
         return fail(&error, Some(&bytes));
     }
@@ -1553,7 +1594,7 @@ fn project_render_json_command(rest: &[String]) -> Result<(), String> {
     } else {
         "[]"
     };
-    let plugin_fuel = plugin_fuel_usage_json(&plugin_fuel_ledger.snapshot());
+    let plugin_fuel = plugin_fuel_usage_json(&functone_plugin_host::PluginFuelUsage::default());
     let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
     println!(
         "{{\"render_report_version\":1,\"status\":\"success\",\"input\":{{\"project\":{}}},\"selection\":{{\"graph\":{},\"output\":{},\"resource_profile\":{}}},\"output\":{{\"path\":{},\"sample_rate\":{},\"channels\":{},\"frames\":{},\"duration_seconds\":{},\"encoding\":{},\"sha256\":{}}},\"mode\":{},\"range\":{},\"plugin_fuel\":{},\"timing\":{{\"elapsed_ms\":{elapsed_ms:.3},\"scope\":\"CLI render command; includes Project read, Preflight, render, WAV write, SHA-256 and optional statistics; excludes process and Nix launcher startup\"}},\"statistics\":{},\"constraints\":{},\"diagnostics\":[]}}",
@@ -1682,6 +1723,26 @@ fn project_validate_command(args: &[String], alias: bool) -> Result<(), String> 
     };
     let graph = graph.unwrap_or_else(|| DEFAULT_GRAPH.to_owned());
     let output = output.unwrap_or_else(|| DEFAULT_OUTPUT_ID.to_owned());
+    if !plugin_bundles.is_empty() {
+        if let Err(error) = validate_selected_project(
+            &bytes,
+            input.to_string_lossy().as_ref(),
+            &graph,
+            &output,
+            &limits,
+        ) {
+            let message = with_available_ids(&bytes, &graph, &output, error.message);
+            if json {
+                diagnostic_json(&message, &limits);
+            }
+            return Err(message);
+        }
+        let message = "Plugin Bundle authorization requires a Project v3 render target";
+        if json {
+            diagnostic_json(message, &limits);
+        }
+        return Err(message.into());
+    }
     match validate_selected_project(
         &bytes,
         input.to_string_lossy().as_ref(),
@@ -1690,17 +1751,6 @@ fn project_validate_command(args: &[String], alias: bool) -> Result<(), String> 
         &limits,
     ) {
         Ok((plan, _)) => {
-            if let Err(error) = plugin::authorize_project(&bytes, &graph, &output, &plugin_bundles)
-            {
-                if json {
-                    validation_failure_json(
-                        &ValidationFailure::generic(error.clone()),
-                        &bytes,
-                        &limits,
-                    );
-                }
-                return Err(error);
-            }
             if json {
                 print_validation_json(&plan, &limits);
             } else {
@@ -1799,7 +1849,7 @@ fn parse_project_options(rest: &[String]) -> Result<ParsedProjectOptions, String
     let mut cache_dir = None;
     let mut cache_max_bytes = None;
     let mut plugin_bundles = std::collections::BTreeMap::new();
-    let mut plugin_fuel_policy = functone_plugin_host::PluginFuelPolicy::default();
+    let mut plugin_fuel_policy = functone_plugin_host::InstrumentFuelPolicyV2::default();
     let mut seen_plugin_fuel = std::collections::BTreeSet::new();
     let mut wav = None;
     let mut format = PcmFormat::Pcm24;
@@ -1881,7 +1931,7 @@ fn parse_project_options(rest: &[String]) -> Result<ParsedProjectOptions, String
                             .map_err(|_| format!("{key} must be a positive u64 integer"))?;
                         match key {
                             "--plugin-fuel-per-call" => plugin_fuel_policy.per_call = fuel,
-                            "--plugin-fuel-per-note" => plugin_fuel_policy.per_note = fuel,
+                            "--plugin-fuel-per-note" => plugin_fuel_policy.per_instrument = fuel,
                             _ => plugin_fuel_policy.per_project = fuel,
                         }
                     }
@@ -2858,7 +2908,7 @@ mod plugin_fuel_option_tests {
         ])
         .expect("configured policy parses");
         assert_eq!(configured.15.per_call, 100_000_000);
-        assert_eq!(configured.15.per_note, 200_000_000);
+        assert_eq!(configured.15.per_instrument, 200_000_000);
         assert_eq!(configured.15.per_project, 300_000_000);
     }
 

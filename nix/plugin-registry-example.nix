@@ -3,7 +3,6 @@ let
   registry = functoneSrc.lib.mkPluginRegistry {
     inherit pkgs;
     bundles = [
-      "${functoneSrc}/plugins/ride-cymbal/bundle"
       "${functoneSrc}/plugins/sine-instrument-v2/bundle"
       "${functoneSrc}/plugins/parameter-sine-v2/bundle"
     ];

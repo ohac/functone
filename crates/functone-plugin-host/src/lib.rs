@@ -4,7 +4,7 @@
 
 #[cfg(feature = "wasmtime")]
 use functone_plugin_api::ParameterValueTypeV1;
-use functone_plugin_api::{ABI_VERSION_V1, MAX_CHANNELS, parameter_value_type_tag};
+use functone_plugin_api::{MAX_CHANNELS, parameter_value_type_tag};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
@@ -40,18 +40,17 @@ pub const MAX_COMPILED_MODULE_CACHE_ENTRIES: usize = 4;
 pub const MAX_COMPILED_MODULE_CACHE_BYTES: usize = 64 * 1024 * 1024;
 #[cfg(feature = "wasmtime")]
 const MAX_V2_FUEL_BUDGET_KEYS: usize = 1024;
-// Keep each untrusted Guest call well below the public ABI's 4096-frame cap.
-// The ABI ceiling remains 4096; this is an internal fuel-safety dispatch size.
-#[cfg(feature = "wasmtime")]
-const HOST_PROCESS_BLOCK_FRAMES: u32 = 2048;
 pub const MAX_PLUGIN_PARAMETERS: usize = 64;
 pub const MAX_PLUGIN_PARAMETER_STRING_BYTES: usize = 4096;
 /// Bound each enumerated parameter domain so Manifest validation and runtime
 /// diagnostics remain finite even for untrusted Bundles.
 pub const MAX_PLUGIN_PARAMETER_ALLOWED_VALUES: usize = 64;
+/// Legacy Manifest v1 validation remains available for read-only migration
+/// diagnostics until AA3b; it does not select an executable Runtime.
+const MANAGED_ABI_VERSION_V1: u32 = 1;
 #[cfg(feature = "wasmtime")]
-use functone_plugin_api::{MAX_PLUGIN_MEMORY_BYTES, ProcessRequestV1};
-pub use functone_plugin_api::{MAX_PROCESS_BLOCK_FRAMES, VoiceContextV1};
+use functone_plugin_api::MAX_PLUGIN_MEMORY_BYTES;
+pub use functone_plugin_api::MAX_PROCESS_BLOCK_FRAMES;
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -351,15 +350,7 @@ pub enum PluginError {
     FuelExhausted(Box<PluginFuelDiagnostic>),
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct PluginFuelPolicy {
-    pub per_call: u64,
-    pub per_note: u64,
-    pub per_project: u64,
-}
-
-/// ABI v2 budgets are scoped to an Instrument rather than a Note. The same
-/// finite Host ceilings used by v1 remain in force.
+/// ABI v2 budgets are scoped to an Instrument.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct InstrumentFuelPolicyV2 {
     pub per_call: u64,
@@ -385,12 +376,21 @@ impl Default for InstrumentFuelPolicyV2 {
 
 impl InstrumentFuelPolicyV2 {
     pub fn validate(self) -> Result<Self, PluginError> {
-        PluginFuelPolicy {
-            per_call: self.per_call,
-            per_note: self.per_instrument,
-            per_project: self.per_project,
+        if self.per_call == 0 || self.per_call > MAX_FUEL_PER_CALL {
+            return Err(PluginError::Resource(format!(
+                "plugin fuel per call must be in 1..={MAX_FUEL_PER_CALL}"
+            )));
         }
-        .validate()?;
+        if self.per_instrument == 0 || self.per_instrument > MAX_FUEL_PER_NOTE {
+            return Err(PluginError::Resource(format!(
+                "plugin fuel per Instrument must be in 1..={MAX_FUEL_PER_NOTE}"
+            )));
+        }
+        if self.per_project == 0 || self.per_project > MAX_FUEL_PER_PROJECT {
+            return Err(PluginError::Resource(format!(
+                "plugin fuel per Project render must be in 1..={MAX_FUEL_PER_PROJECT}"
+            )));
+        }
         if self.process_fuel_per_frame == Some(0)
             || self
                 .process_fuel_per_frame
@@ -484,27 +484,6 @@ pub struct InstrumentProjectUsageV2 {
     pub event_count: u64,
 }
 
-impl PluginFuelPolicy {
-    pub fn validate(self) -> Result<Self, PluginError> {
-        if self.per_call == 0 || self.per_call > MAX_FUEL_PER_CALL {
-            return Err(PluginError::Resource(format!(
-                "plugin fuel per call must be in 1..={MAX_FUEL_PER_CALL}"
-            )));
-        }
-        if self.per_note == 0 || self.per_note > MAX_FUEL_PER_NOTE {
-            return Err(PluginError::Resource(format!(
-                "plugin fuel per Note must be in 1..={MAX_FUEL_PER_NOTE}"
-            )));
-        }
-        if self.per_project == 0 || self.per_project > MAX_FUEL_PER_PROJECT {
-            return Err(PluginError::Resource(format!(
-                "plugin fuel per Project render must be in 1..={MAX_FUEL_PER_PROJECT}"
-            )));
-        }
-        Ok(self)
-    }
-}
-
 #[cfg(feature = "wasmtime")]
 fn record_fuel_usage(
     usage: &mut PluginFuelUsage,
@@ -551,16 +530,6 @@ fn record_fuel_usage(
         }
     }
     Ok(())
-}
-
-impl Default for PluginFuelPolicy {
-    fn default() -> Self {
-        Self {
-            per_call: DEFAULT_FUEL_PER_CALL,
-            per_note: DEFAULT_FUEL_PER_NOTE,
-            per_project: DEFAULT_FUEL_PER_PROJECT,
-        }
-    }
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -1304,7 +1273,7 @@ pub fn validate_bundle(path: impl AsRef<Path>) -> Result<ValidatedBundle, Plugin
     if manifest.manifest_version != 1 {
         return Err(PluginError::Manifest("unsupported manifest_version".into()));
     }
-    if manifest.abi_version != ABI_VERSION_V1 {
+    if manifest.abi_version != MANAGED_ABI_VERSION_V1 {
         return Err(PluginError::Manifest("unsupported abi_version".into()));
     }
     if !valid_id(&manifest.plugin_id) || !valid_version(&manifest.plugin_version) {
@@ -2267,13 +2236,22 @@ pub fn resolve_parameters(
     manifest: &ManifestV1,
     supplied: &PluginParameterSet,
 ) -> Result<Vec<(String, PluginParameterValue)>, PluginError> {
-    if manifest.parameters.len() > MAX_PLUGIN_PARAMETERS {
+    resolve_parameter_schemas(&manifest.parameters, supplied)
+}
+
+/// Resolve validated static parameters without tying the shared Parameter
+/// contract to one Manifest version.
+pub fn resolve_parameter_schemas(
+    schemas: &[ParameterSchema],
+    supplied: &PluginParameterSet,
+) -> Result<Vec<(String, PluginParameterValue)>, PluginError> {
+    if schemas.len() > MAX_PLUGIN_PARAMETERS {
         return Err(PluginError::Resource(
             "Manifest declares more than 64 parameters".into(),
         ));
     }
     for id in supplied.keys() {
-        if !manifest.parameters.iter().any(|schema| schema.id == *id) {
+        if !schemas.iter().any(|schema| schema.id == *id) {
             return Err(PluginError::Manifest(format!(
                 "unknown Plugin Parameter `{id}`"
             )));
@@ -2281,9 +2259,9 @@ pub fn resolve_parameters(
     }
     let mut values = Vec::new();
     values
-        .try_reserve_exact(manifest.parameters.len())
+        .try_reserve_exact(schemas.len())
         .map_err(|_| PluginError::Resource("cannot allocate Plugin Parameter values".into()))?;
-    for schema in &manifest.parameters {
+    for schema in schemas {
         let value = match supplied.get(&schema.id) {
             Some(value) => value.clone(),
             None => match &schema.default {
@@ -2333,41 +2311,15 @@ fn check_unique_ids<'a>(ids: impl Iterator<Item = &'a str>, what: &str) -> Resul
 #[cfg(feature = "wasmtime")]
 mod runtime {
     use super::*;
-    use functone_plugin_api::{
-        CreateRequestV1, DESTROY_REQUEST_V1_BYTES, DestroyRequestV1, PROCESS_REQUEST_V1_BYTES,
-        ParameterEntryV1, checked_memory_range,
-    };
+    use functone_plugin_api::{ParameterEntryV1, checked_memory_range};
+    use std::collections::{BTreeMap, VecDeque};
     use std::time::Instant;
-    use std::{
-        collections::{BTreeMap, VecDeque},
-        sync::atomic::{AtomicBool, Ordering},
-    };
     use wasmtime::{
         Config, Engine, Linker, Memory, Module, Store, StoreLimits, StoreLimitsBuilder,
     };
 
-    static ACTIVE_INSTANCE: AtomicBool = AtomicBool::new(false);
-    struct InstancePermit;
-    impl InstancePermit {
-        fn acquire() -> Result<Self, PluginError> {
-            ACTIVE_INSTANCE
-                .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
-                .map(|_| Self)
-                .map_err(|_| {
-                    PluginError::Resource(
-                        "only one plugin instance may be active in this host".into(),
-                    )
-                })
-        }
-    }
-    impl Drop for InstancePermit {
-        fn drop(&mut self) {
-            ACTIVE_INSTANCE.store(false, Ordering::Release);
-        }
-    }
-
     struct FuelState {
-        policy: PluginFuelPolicy,
+        policy: InstrumentFuelPolicyV2,
         v2_process_fuel_per_frame: Option<u64>,
         ledger: PluginFuelLedger,
         note_consumed: u64,
@@ -2414,7 +2366,11 @@ mod runtime {
             let project = self.ledger.snapshot().total_consumed;
             Ok(self
                 .effective_call_ceiling(stage, frames)?
-                .min(self.policy.per_note.saturating_sub(self.note_consumed))
+                .min(
+                    self.policy
+                        .per_instrument
+                        .saturating_sub(self.note_consumed),
+                )
                 .min(self.policy.per_project.saturating_sub(project)))
         }
 
@@ -2470,7 +2426,7 @@ mod runtime {
                 available_fuel_for_call,
                 consumed_fuel,
                 note_fuel_consumed: self.note_consumed,
-                note_fuel_limit: self.policy.per_note,
+                note_fuel_limit: self.policy.per_instrument,
                 project_fuel_consumed: self.ledger.snapshot().total_consumed,
                 project_fuel_limit: self.policy.per_project,
                 frame_count: frame_count.or(self.process_block_frame_count),
@@ -2515,7 +2471,7 @@ mod runtime {
                 instance_fuel_limit: self
                     .v2_instrument_key
                     .as_ref()
-                    .map(|_| self.policy.per_note),
+                    .map(|_| self.policy.per_instrument),
                 node_id: None,
                 process_block_start_frame: self.process_block_start_frame,
                 guest_call_location: self.v2_instrument_key.as_ref().map(|_| stage.to_owned()),
@@ -2532,7 +2488,10 @@ mod runtime {
                 .policy
                 .per_project
                 .saturating_sub(self.ledger.snapshot().total_consumed);
-            let instance_remaining = self.policy.per_note.saturating_sub(self.note_consumed);
+            let instance_remaining = self
+                .policy
+                .per_instrument
+                .saturating_sub(self.note_consumed);
             // Stable tie order: per-call, then per-Instrument, then Project.
             if call_limit <= instance_remaining && call_limit <= project_remaining {
                 Ok("per_call")
@@ -2588,7 +2547,7 @@ mod runtime {
 
     /// Render-local Wasmtime Engine and bounded compiled-Module cache.
     ///
-    /// Every PluginInstance still receives a separate Store, Instance, Memory,
+    /// Every Instrument Instance receives a separate Store, Instance, Memory,
     /// allocator state and DSP state. Only immutable compiled code is shared.
     #[derive(Clone)]
     pub struct PluginRuntime {
@@ -2622,19 +2581,6 @@ mod runtime {
                     v2_resources: std::sync::Mutex::new(InstrumentProjectUsageV2::default()),
                 }),
             })
-        }
-
-        fn module(&self, bundle: &ValidatedBundle) -> Result<std::sync::Arc<Module>, PluginError> {
-            if bundle.manifest.abi_version != ABI_VERSION_V1 {
-                return Err(PluginError::Module("guest ABI version mismatch".into()));
-            }
-            self.module_for(
-                &bundle.module_bytes,
-                &bundle.module_sha256,
-                &bundle.manifest.sha256,
-                bundle.manifest_sha256.as_str(),
-                bundle.manifest.abi_version,
-            )
         }
 
         fn module_v2(
@@ -2710,13 +2656,10 @@ mod runtime {
             if module.imports().next().is_some() {
                 return Err(PluginError::Module("plugin imports are forbidden".into()));
             }
-            if abi_version == ABI_VERSION_V1 {
-                check_wasm_exports(&module)?;
-            } else if abi_version == functone_plugin_api::v2::ABI_VERSION {
-                check_wasm_exports_v2(&module)?;
-            } else {
+            if abi_version != functone_plugin_api::v2::ABI_VERSION {
                 return Err(PluginError::Module("unsupported guest ABI version".into()));
             }
+            check_wasm_exports_v2(&module)?;
             let module = std::sync::Arc::new(module);
             let wasm_bytes = module_bytes.len();
             while !cache.entries.is_empty()
@@ -2752,13 +2695,6 @@ mod runtime {
                 cache.wasm_bytes,
             )?;
             Ok(module)
-        }
-
-        pub fn validate_module_structure(
-            &self,
-            bundle: &ValidatedBundle,
-        ) -> Result<(), PluginError> {
-            self.module(bundle).map(|_| ())
         }
 
         pub fn validate_module_structure_v2(
@@ -2976,16 +2912,6 @@ mod runtime {
         ) -> Result<InstrumentInstanceV2, PluginError> {
             InstrumentInstanceV2::new_audio(self, bundle, config, layout, policy, Some(budget_key))
         }
-
-        pub fn instantiate(
-            &self,
-            bundle: &ValidatedBundle,
-            context: VoiceContextV1,
-            policy: PluginFuelPolicy,
-            parameters: &[(String, PluginParameterValue)],
-        ) -> Result<PluginInstance, PluginError> {
-            PluginInstance::new_with_runtime(self, bundle, context, policy, parameters)
-        }
     }
 
     fn call_guest<T>(
@@ -3098,413 +3024,10 @@ mod runtime {
             initial,
         )
     }
-    pub struct PluginInstance {
-        _permit: InstancePermit,
-        store: Store<State>,
-        memory: Memory,
-        process: wasmtime::TypedFunc<(i32, i32), i32>,
-        destroy: wasmtime::TypedFunc<(i32, i32), i32>,
-        alloc: wasmtime::TypedFunc<(i32, i32), i32>,
-        dealloc: wasmtime::TypedFunc<(i32, i32, i32), i32>,
-        handle: u32,
-        context: VoiceContextV1,
-        parameters: Vec<(String, PluginParameterValue)>,
-        fuel_policy: PluginFuelPolicy,
-        fuel_ledger: PluginFuelLedger,
-        poisoned: bool,
-    }
-
     fn configured_engine() -> Result<Engine, PluginError> {
         let mut c = Config::new();
         c.consume_fuel(true);
         Engine::new(&c).map_err(|e| PluginError::Runtime(e.to_string()))
-    }
-
-    impl PluginInstance {
-        pub fn new(
-            bundle: &ValidatedBundle,
-            context: VoiceContextV1,
-            fuel_per_call: u64,
-        ) -> Result<Self, PluginError> {
-            Self::new_with_parameters(bundle, context, fuel_per_call, &[])
-        }
-
-        pub fn new_with_parameters(
-            bundle: &ValidatedBundle,
-            context: VoiceContextV1,
-            fuel_per_call: u64,
-            parameters: &[(String, PluginParameterValue)],
-        ) -> Result<Self, PluginError> {
-            Self::new_with_policy_and_parameters(
-                bundle,
-                context,
-                PluginFuelPolicy {
-                    per_call: fuel_per_call,
-                    ..PluginFuelPolicy::default()
-                },
-                PluginFuelLedger::default(),
-                parameters,
-            )
-        }
-
-        pub fn new_with_policy_and_parameters(
-            bundle: &ValidatedBundle,
-            context: VoiceContextV1,
-            policy: PluginFuelPolicy,
-            ledger: PluginFuelLedger,
-            parameters: &[(String, PluginParameterValue)],
-        ) -> Result<Self, PluginError> {
-            let runtime = PluginRuntime::new(ledger)?;
-            runtime.instantiate(bundle, context, policy, parameters)
-        }
-
-        fn new_with_runtime(
-            runtime: &PluginRuntime,
-            bundle: &ValidatedBundle,
-            context: VoiceContextV1,
-            policy: PluginFuelPolicy,
-            parameters: &[(String, PluginParameterValue)],
-        ) -> Result<Self, PluginError> {
-            let permit = InstancePermit::acquire()?;
-            if bundle.manifest.kind != PluginKind::Source {
-                return Err(PluginError::Manifest(
-                    "MP13a runtime supports Source plugins only".into(),
-                ));
-            }
-            if !bundle.manifest.audio.outputs[0].channels.contains(&1) {
-                return Err(PluginError::Manifest(
-                    "Source does not declare the mono channel layout required by plugin test"
-                        .into(),
-                ));
-            }
-            let policy = policy.validate()?;
-            let mut supplied = PluginParameterSet::new();
-            for (id, value) in parameters {
-                if supplied.insert(id.clone(), value.clone()).is_some() {
-                    return Err(PluginError::Manifest(format!(
-                        "duplicate Plugin Parameter `{id}`"
-                    )));
-                }
-            }
-            let parameters = resolve_parameters(&bundle.manifest, &supplied)?;
-            if context.sample_rate == 0
-                || context.channel_count != 1
-                || !context.frequency_hz.is_finite()
-                || context.frequency_hz <= 0.0
-                || !context.velocity.is_finite()
-                || !(0.0..=1.0).contains(&context.velocity)
-            {
-                return Err(PluginError::Resource("invalid source voice context".into()));
-            }
-            let module = runtime.module(bundle)?;
-            let engine = &runtime.inner.engine;
-            let instance_started = Instant::now();
-            let mut store = Store::new(
-                engine,
-                State {
-                    limits: StoreLimitsBuilder::new()
-                        .memory_size(MAX_PLUGIN_MEMORY_BYTES)
-                        .memories(1)
-                        .instances(1)
-                        .tables(1)
-                        .table_elements(10_000)
-                        .build(),
-                    fuel: FuelState {
-                        policy,
-                        v2_process_fuel_per_frame: None,
-                        ledger: runtime.inner.ledger.clone(),
-                        note_consumed: 0,
-                        local_usage: PluginFuelUsage::default(),
-                        v2_instrument_key: None,
-                        v2_memory_key: None,
-                        process_block_start_frame: None,
-                        process_block_frame_count: None,
-                        process_channel_count: 1,
-                        plugin_id: bundle.manifest.plugin_id.clone(),
-                        plugin_version: bundle.manifest.plugin_version.clone(),
-                        voice_start_frame: context.voice_start_frame,
-                        frequency_hz: context.frequency_hz,
-                        memory_reserved_bytes: None,
-                    },
-                    memory: None,
-                },
-            );
-            store.limiter(|s| &mut s.limits);
-            let linker = Linker::new(engine);
-            let instance = call_guest(&mut store, "instantiate", None, |store| {
-                linker.instantiate(store, &module)
-            })?;
-            let memory = instance
-                .get_memory(&mut store, "memory")
-                .ok_or_else(|| PluginError::Module("memory export has wrong type".into()))?;
-            let abi = instance
-                .get_typed_func::<(), i32>(&mut store, "functone_abi_version")
-                .map_err(|e| PluginError::Module(e.to_string()))?;
-            if call_guest(&mut store, "abi_version", None, |store| abi.call(store, ()))? as u32
-                != ABI_VERSION_V1
-            {
-                return Err(PluginError::Module("guest ABI version mismatch".into()));
-            }
-            let alloc = instance
-                .get_typed_func::<(i32, i32), i32>(&mut store, "functone_alloc")
-                .map_err(|e| PluginError::Module(e.to_string()))?;
-            let dealloc = instance
-                .get_typed_func::<(i32, i32, i32), i32>(&mut store, "functone_dealloc")
-                .map_err(|e| PluginError::Module(e.to_string()))?;
-            let create = instance
-                .get_typed_func::<(i32, i32), i32>(&mut store, "functone_create")
-                .map_err(|e| PluginError::Module(e.to_string()))?;
-            let process = instance
-                .get_typed_func::<(i32, i32), i32>(&mut store, "functone_process")
-                .map_err(|e| PluginError::Module(e.to_string()))?;
-            let destroy = instance
-                .get_typed_func::<(i32, i32), i32>(&mut store, "functone_destroy")
-                .map_err(|e| PluginError::Module(e.to_string()))?;
-            let parameter_allocation =
-                allocate_parameter_table(&mut store, &memory, &alloc, &parameters)?;
-            let req = CreateRequestV1 {
-                context,
-                parameter_ptr: parameter_allocation.as_ref().map_or(0, |value| value.ptr),
-                parameter_count: parameter_allocation.as_ref().map_or(0, |value| value.count),
-            }
-            .encode();
-            let ptr = call_alloc(&mut store, &memory, &alloc, req.len(), 8)?;
-            memory
-                .write(&mut store, ptr, &req)
-                .map_err(|e| PluginError::Runtime(e.to_string()))?;
-            let handle_result = call_guest(&mut store, "create", None, |store| {
-                create.call(store, (ptr as i32, req.len() as i32))
-            });
-            // A trapped Guest call invalidates this Store. Calling dealloc after
-            // that trap can execute corrupted Guest state and mask the original
-            // Create failure with a second, misleading Dealloc trap.
-            let handle = handle_result? as u32;
-            free(&mut store, &dealloc, ptr, req.len(), 8)?;
-            free_parameter_table(&mut store, &dealloc, parameter_allocation)?;
-            if handle == 0 {
-                return Err(PluginError::Runtime(
-                    "functone_create returned invalid handle".into(),
-                ));
-            }
-            runtime.inner.ledger.record_instance(None)?;
-            store.data_mut().fuel.local_usage.instance_count = 1;
-            runtime.inner.ledger.record_timing(
-                "instance",
-                instance_started.elapsed().as_nanos().min(u64::MAX as u128) as u64,
-            )?;
-            Ok(Self {
-                _permit: permit,
-                store,
-                memory,
-                process,
-                destroy,
-                alloc,
-                dealloc,
-                handle,
-                context,
-                parameters,
-                fuel_policy: policy,
-                fuel_ledger: runtime.inner.ledger.clone(),
-                poisoned: false,
-            })
-        }
-
-        pub fn process_source_block(
-            &mut self,
-            start_frame: u64,
-            frames: u32,
-        ) -> Result<Vec<i32>, PluginError> {
-            if self.poisoned {
-                return Err(PluginError::Runtime(
-                    "plugin instance is poisoned after a previous trap".into(),
-                ));
-            }
-            if frames == 0 || frames > MAX_PROCESS_BLOCK_FRAMES {
-                return Err(PluginError::Resource(
-                    "process block must be 1..=4096 frames".into(),
-                ));
-            }
-            if frames <= HOST_PROCESS_BLOCK_FRAMES {
-                return self.process_source_chunk(start_frame, frames);
-            }
-            let mut output = Vec::new();
-            output
-                .try_reserve_exact(frames as usize)
-                .map_err(|_| PluginError::Resource("cannot allocate Process output".into()))?;
-            let mut offset = 0_u32;
-            while offset < frames {
-                let count = (frames - offset).min(HOST_PROCESS_BLOCK_FRAMES);
-                let block_start = start_frame
-                    .checked_add(offset as u64)
-                    .ok_or_else(|| PluginError::Resource("Process frame offset overflow".into()))?;
-                output.extend(self.process_source_chunk(block_start, count)?);
-                offset += count;
-            }
-            Ok(output)
-        }
-
-        pub fn fuel_usage(&self) -> PluginFuelUsage {
-            self.fuel_ledger.snapshot()
-        }
-
-        pub fn fuel_policy(&self) -> PluginFuelPolicy {
-            self.fuel_policy
-        }
-
-        fn process_source_chunk(
-            &mut self,
-            start_frame: u64,
-            frames: u32,
-        ) -> Result<Vec<i32>, PluginError> {
-            if self.poisoned {
-                return Err(PluginError::Runtime(
-                    "plugin instance is poisoned after a previous trap".into(),
-                ));
-            }
-            if frames == 0 || frames > MAX_PROCESS_BLOCK_FRAMES {
-                return Err(PluginError::Resource(
-                    "process block must be 1..=4096 frames".into(),
-                ));
-            }
-            let len = usize::try_from(frames)
-                .ok()
-                .and_then(|n| n.checked_mul(4))
-                .ok_or_else(|| PluginError::Resource("output length overflow".into()))?;
-            let parameter_allocation = match allocate_parameter_table(
-                &mut self.store,
-                &self.memory,
-                &self.alloc,
-                &self.parameters,
-            ) {
-                Ok(value) => value,
-                Err(error) => {
-                    self.poisoned = true;
-                    return Err(error);
-                }
-            };
-            let req_ptr = match call_alloc(
-                &mut self.store,
-                &self.memory,
-                &self.alloc,
-                PROCESS_REQUEST_V1_BYTES,
-                8,
-            ) {
-                Ok(ptr) => ptr,
-                Err(error) => {
-                    self.poisoned = true;
-                    return Err(error);
-                }
-            };
-            let ptr = match call_alloc(&mut self.store, &self.memory, &self.alloc, len, 4) {
-                Ok(p) => p,
-                Err(e) => {
-                    self.poisoned = true;
-                    return Err(e);
-                }
-            };
-            let req = ProcessRequestV1 {
-                handle: self.handle,
-                context: self.context,
-                start_frame,
-                frame_count: frames,
-                input_ptr: 0,
-                input_len_bytes: 0,
-                output_ptr: ptr as u32,
-                output_len_bytes: len as u32,
-                parameter_ptr: parameter_allocation.as_ref().map_or(0, |value| value.ptr),
-                parameter_count: parameter_allocation.as_ref().map_or(0, |value| value.count),
-            }
-            .encode();
-            let result = (|| {
-                self.memory
-                    .write(&mut self.store, req_ptr, &req)
-                    .map_err(|e| {
-                        self.poisoned = true;
-                        PluginError::Runtime(e.to_string())
-                    })?;
-                let status = call_guest(&mut self.store, "process", Some(frames), |store| {
-                    self.process.call(store, (req_ptr as i32, req.len() as i32))
-                })
-                .inspect_err(|_| {
-                    self.poisoned = true;
-                })?;
-                if status != 0 {
-                    self.poisoned = true;
-                    return Err(PluginError::Runtime(format!(
-                        "plugin process status {status}"
-                    )));
-                }
-                let mut out = vec![0; len];
-                self.memory.read(&self.store, ptr, &mut out).map_err(|e| {
-                    self.poisoned = true;
-                    PluginError::Runtime(e.to_string())
-                })?;
-                Ok(out
-                    .chunks_exact(4)
-                    .map(|b| i32::from_le_bytes([b[0], b[1], b[2], b[3]]))
-                    .collect())
-            })();
-            // The Store and its Guest heap are discarded with this Instance.
-            // Do not enter Guest dealloc after Process has trapped or returned
-            // an invalid result; preserve the first failure as the diagnostic.
-            if self.poisoned {
-                return result;
-            }
-            if let Err(error) = free(&mut self.store, &self.dealloc, ptr, len, 4) {
-                self.poisoned = true;
-                return Err(error);
-            }
-            if let Err(error) = free(
-                &mut self.store,
-                &self.dealloc,
-                req_ptr,
-                PROCESS_REQUEST_V1_BYTES,
-                8,
-            ) {
-                self.poisoned = true;
-                return Err(error);
-            }
-            if let Err(error) =
-                free_parameter_table(&mut self.store, &self.dealloc, parameter_allocation)
-            {
-                self.poisoned = true;
-                return Err(error);
-            }
-            result
-        }
-
-        pub fn destroy(mut self) -> Result<(), PluginError> {
-            if self.poisoned {
-                return Err(PluginError::Runtime(
-                    "cannot destroy poisoned instance".into(),
-                ));
-            }
-            let req = DestroyRequestV1 {
-                handle: self.handle,
-            }
-            .encode();
-            let ptr = call_alloc(
-                &mut self.store,
-                &self.memory,
-                &self.alloc,
-                DESTROY_REQUEST_V1_BYTES,
-                8,
-            )?;
-            self.memory
-                .write(&mut self.store, ptr, &req)
-                .map_err(|e| PluginError::Runtime(e.to_string()))?;
-            let status = call_guest(&mut self.store, "destroy", None, |store| {
-                self.destroy.call(store, (ptr as i32, req.len() as i32))
-            })?;
-            free(&mut self.store, &self.dealloc, ptr, req.len(), 8)?;
-            if status == 0 {
-                Ok(())
-            } else {
-                Err(PluginError::Runtime(format!(
-                    "plugin destroy status {status}"
-                )))
-            }
-        }
     }
 
     struct InstrumentPermitV2 {
@@ -3677,32 +3200,8 @@ mod runtime {
                 ));
             }
             let channel_count = channel_layout.count();
-            let compatibility_manifest = ManifestV1 {
-                manifest_version: 1,
-                plugin_id: bundle.manifest.plugin_id.clone(),
-                plugin_version: bundle.manifest.plugin_version.clone(),
-                abi_version: ABI_VERSION_V1,
-                module: bundle.manifest.module.clone(),
-                sha256: bundle.manifest.sha256.clone(),
-                kind: PluginKind::Source,
-                reproducibility: "impure".into(),
-                audio: AudioPorts {
-                    inputs: Vec::new(),
-                    outputs: bundle
-                        .manifest
-                        .audio
-                        .outputs
-                        .iter()
-                        .map(|port| AudioPort {
-                            id: port.id.clone(),
-                            channels: vec![port.channel_count],
-                        })
-                        .collect(),
-                },
-                parameters: bundle.manifest.parameters.clone(),
-                capabilities: Vec::new(),
-            };
-            let parameters = resolve_parameters(&compatibility_manifest, &config.parameters)?;
+            let parameters =
+                resolve_parameter_schemas(&bundle.manifest.parameters, &config.parameters)?;
             let module = runtime.module_v2(bundle)?;
             let permit = runtime.reserve_v2(bundle.manifest.resources.guest_memory_bytes)?;
             let instrument_key = match budget_key {
@@ -3727,11 +3226,6 @@ mod runtime {
             let previous_instrument_fuel =
                 runtime.inner.ledger.v2_instrument_fuel(&instrument_key)?;
             let instance_started = Instant::now();
-            let plugin_policy = PluginFuelPolicy {
-                per_call: policy.per_call,
-                per_note: policy.per_instrument,
-                per_project: policy.per_project,
-            };
             let mut store = Store::new(
                 &runtime.inner.engine,
                 State {
@@ -3743,7 +3237,7 @@ mod runtime {
                         .table_elements(10_000)
                         .build(),
                     fuel: FuelState {
-                        policy: plugin_policy,
+                        policy,
                         v2_process_fuel_per_frame: policy.process_fuel_per_frame,
                         ledger: runtime.inner.ledger.clone(),
                         note_consumed: previous_instrument_fuel,
@@ -5015,208 +4509,81 @@ mod runtime {
         }
     }
 
-    pub use PluginInstance as PublicPluginInstance;
-    pub use PluginRuntime as PublicPluginRuntime;
+    pub use self::PluginRuntime as PublicPluginRuntime;
 }
 
 #[cfg(feature = "wasmtime")]
-pub use runtime::{
-    InstrumentInstanceV2, PublicPluginInstance as PluginInstance,
-    PublicPluginRuntime as PluginRuntime,
-};
+pub use runtime::{InstrumentInstanceV2, PublicPluginRuntime as PluginRuntime};
 
-pub fn validate_module_structure(_bundle: &ValidatedBundle) -> Result<(), PluginError> {
+pub fn validate_module_structure(bundle: &ValidatedBundleV2) -> Result<(), PluginError> {
     #[cfg(feature = "wasmtime")]
     {
-        PluginRuntime::new(PluginFuelLedger::default())?.validate_module_structure(_bundle)
+        PluginRuntime::new(PluginFuelLedger::default())?.validate_module_structure_v2(bundle)
     }
     #[cfg(not(feature = "wasmtime"))]
     {
-        let _ = _bundle;
+        let _ = bundle;
         Err(PluginError::Runtime(
             "Wasmtime support is disabled in this build".into(),
         ))
     }
 }
 
+#[cfg(feature = "wasmtime")]
+fn check_wasm_exports_v2(module: &wasmtime::Module) -> Result<(), PluginError> {
+    use wasmtime::{ExternType, ValType};
+    if !matches!(module.get_export("memory"), Some(ExternType::Memory(ref ty)) if !ty.is_64() && !ty.is_shared())
+    {
+        return Err(PluginError::Module(
+            "missing or invalid v2 memory export".into(),
+        ));
+    }
+    for (name, params, results) in [
+        ("functone_abi_version", 0, 1),
+        ("functone_alloc", 2, 1),
+        ("functone_dealloc", 3, 1),
+        ("functone_v2_instrument_create", 2, 1),
+        ("functone_v2_process", 2, 1),
+        ("functone_v2_reset", 2, 1),
+        ("functone_v2_instrument_destroy", 2, 1),
+    ] {
+        let ty = match module.get_export(name) {
+            Some(ExternType::Func(ty)) => ty,
+            _ => {
+                return Err(PluginError::Module(format!(
+                    "missing or invalid v2 function export {name}"
+                )));
+            }
+        };
+        if ty.params().count() != params
+            || ty.results().count() != results
+            || ty.params().any(|value| !matches!(value, ValType::I32))
+            || ty.results().any(|value| !matches!(value, ValType::I32))
+        {
+            return Err(PluginError::Module(format!(
+                "wrong v2 function signature for {name}"
+            )));
+        }
+    }
+    if module.get_export("functone_v2_query").is_some() {
+        let Some(ExternType::Func(ty)) = module.get_export("functone_v2_query") else {
+            return Err(PluginError::Module("invalid v2 query export".into()));
+        };
+        if ty.params().count() != 2
+            || ty.results().count() != 1
+            || ty.params().any(|value| !matches!(value, ValType::I32))
+            || ty.results().any(|value| !matches!(value, ValType::I32))
+        {
+            return Err(PluginError::Module("wrong v2 query signature".into()));
+        }
+    }
+    Ok(())
+}
+
 #[cfg(all(test, feature = "wasmtime"))]
 mod tests {
     use super::*;
     static TEST_INSTANCE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
-    fn fixture() -> ValidatedBundle {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/test-sine/bundle");
-        validate_bundle(path).expect("checked-in WASM fixture is valid")
-    }
-    fn parameter_fixture() -> ValidatedBundle {
-        let path =
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/parameter-sine/bundle");
-        validate_bundle(path).expect("checked-in parameterized WASM fixture is valid")
-    }
-    fn context() -> VoiceContextV1 {
-        VoiceContextV1 {
-            sample_rate: 48_000,
-            channel_count: 1,
-            voice_start_frame: 123,
-            seed: 9,
-            frequency_hz: 440.0,
-            velocity: 0.8,
-            gate_frames: 4096,
-        }
-    }
-
-    #[test]
-    fn real_wasm_source_is_deterministic_across_block_partitions() {
-        let _guard = TEST_INSTANCE_LOCK
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let bundle = fixture();
-        let mut one = PluginInstance::new(&bundle, context(), DEFAULT_FUEL_PER_CALL).unwrap();
-        assert!(PluginInstance::new(&bundle, context(), DEFAULT_FUEL_PER_CALL).is_err());
-        let expected = one.process_source_block(0, 4096).unwrap();
-        one.destroy().unwrap();
-        let mut many = PluginInstance::new(&bundle, context(), DEFAULT_FUEL_PER_CALL).unwrap();
-        let actual: Vec<i32> = (0..4)
-            .flat_map(|block| many.process_source_block(block * 1024, 1024).unwrap())
-            .collect();
-        many.destroy().unwrap();
-        assert_eq!(expected, actual);
-        assert!(expected.iter().any(|sample| *sample != 0));
-    }
-
-    #[test]
-    fn render_runtime_reuses_module_but_keeps_parameter_and_voice_state_isolated() {
-        let _guard = TEST_INSTANCE_LOCK
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let bundle = parameter_fixture();
-        let ledger = PluginFuelLedger::default();
-        let runtime = PluginRuntime::new(ledger.clone()).unwrap();
-        let mut first_parameters = PluginParameterSet::new();
-        first_parameters.insert("partial_count".into(), PluginParameterValue::I64(2));
-        first_parameters.insert("brightness".into(), PluginParameterValue::F64(0.7));
-        let first_parameters = resolve_parameters(&bundle.manifest, &first_parameters).unwrap();
-        let first = {
-            let mut instance = runtime
-                .instantiate(
-                    &bundle,
-                    context(),
-                    PluginFuelPolicy::default(),
-                    &first_parameters,
-                )
-                .unwrap();
-            let audio = instance.process_source_block(0, 4096).unwrap();
-            instance.destroy().unwrap();
-            audio
-        };
-        let mut changed_parameters = PluginParameterSet::new();
-        changed_parameters.insert("partial_count".into(), PluginParameterValue::I64(1));
-        let changed_parameters = resolve_parameters(&bundle.manifest, &changed_parameters).unwrap();
-        let changed = {
-            let mut instance = runtime
-                .instantiate(
-                    &bundle,
-                    context(),
-                    PluginFuelPolicy::default(),
-                    &changed_parameters,
-                )
-                .unwrap();
-            let audio = instance.process_source_block(0, 4096).unwrap();
-            instance.destroy().unwrap();
-            audio
-        };
-        let repeated = {
-            let mut instance = runtime
-                .instantiate(
-                    &bundle,
-                    context(),
-                    PluginFuelPolicy::default(),
-                    &first_parameters,
-                )
-                .unwrap();
-            let audio = instance.process_source_block(0, 4096).unwrap();
-            instance.destroy().unwrap();
-            audio
-        };
-        let uncached = {
-            let mut instance = PluginInstance::new_with_parameters(
-                &bundle,
-                context(),
-                DEFAULT_FUEL_PER_CALL,
-                &first_parameters,
-            )
-            .unwrap();
-            let audio = instance.process_source_block(0, 4096).unwrap();
-            instance.destroy().unwrap();
-            audio
-        };
-        assert_ne!(first, changed);
-        assert_eq!(first, repeated);
-        assert_eq!(first, uncached);
-        let usage = ledger.snapshot();
-        assert_eq!(usage.engine_creation_count, 1);
-        assert_eq!(usage.module_compile_count, 1);
-        assert_eq!(usage.module_cache_misses, 1);
-        assert_eq!(usage.module_cache_hits, 2);
-        assert_eq!(usage.module_cache_entries, 1);
-        assert_eq!(usage.module_cache_bytes, bundle.module_bytes.len() as u64);
-        assert_eq!(usage.instance_count, 3);
-    }
-
-    #[test]
-    fn parameterized_wasm_source_receives_static_values_and_is_block_invariant() {
-        let _guard = TEST_INSTANCE_LOCK
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let bundle = parameter_fixture();
-        validate_module_structure(&bundle).unwrap();
-        let mut supplied = PluginParameterSet::new();
-        supplied.insert("partial_count".into(), PluginParameterValue::I64(2));
-        supplied.insert("brightness".into(), PluginParameterValue::F64(0.7));
-        let resolved = resolve_parameters(&bundle.manifest, &supplied).unwrap();
-        let mut one = PluginInstance::new_with_parameters(
-            &bundle,
-            context(),
-            DEFAULT_FUEL_PER_CALL,
-            &resolved,
-        )
-        .unwrap();
-        let expected = one.process_source_block(0, 4096).unwrap();
-        one.destroy().unwrap();
-
-        let mut many = PluginInstance::new_with_parameters(
-            &bundle,
-            context(),
-            DEFAULT_FUEL_PER_CALL,
-            &resolved,
-        )
-        .unwrap();
-        let mut actual = many.process_source_block(0, 1024).unwrap();
-        actual.extend(many.process_source_block(1024, 3072).unwrap());
-        many.destroy().unwrap();
-        assert_eq!(expected, actual);
-
-        let mut changed = PluginParameterSet::new();
-        changed.insert("partial_count".into(), PluginParameterValue::I64(1));
-        let changed = resolve_parameters(&bundle.manifest, &changed).unwrap();
-        let mut other = PluginInstance::new_with_parameters(
-            &bundle,
-            context(),
-            DEFAULT_FUEL_PER_CALL,
-            &changed,
-        )
-        .unwrap();
-        let other_audio = other.process_source_block(0, 4096).unwrap();
-        other.destroy().unwrap();
-        assert_ne!(expected, other_audio);
-
-        let mut invalid = PluginParameterSet::new();
-        invalid.insert("partial_count".into(), PluginParameterValue::I64(3));
-        assert!(resolve_parameters(&bundle.manifest, &invalid).is_err());
-        invalid.clear();
-        invalid.insert("missing".into(), PluginParameterValue::Bool(false));
-        assert!(resolve_parameters(&bundle.manifest, &invalid).is_err());
-    }
 
     #[test]
     fn manifest_rejects_unknown_duplicate_and_hash_mismatch() {
@@ -5236,17 +4603,17 @@ mod tests {
             ))
             .is_err()
         );
-        let bundle = fixture();
-        let root = temporary_bundle(&bundle.module_bytes, "hash");
+        let wasm = b"not-a-wasm-module";
+        let root = temporary_bundle(wasm, "hash");
         let manifest_path = root.join("plugin.json");
         let manifest = std::fs::read_to_string(&manifest_path).unwrap();
-        let actual_hash = format!("{:x}", Sha256::digest(&bundle.module_bytes));
+        let actual_hash = format!("{:x}", Sha256::digest(wasm));
         std::fs::write(
             &manifest_path,
             manifest.replace(&actual_hash, &"00".repeat(32)),
         )
         .unwrap();
-        assert!(validate_bundle(&root).is_err());
+        assert!(validate_bundle_versioned(&root).is_err());
         let _ = std::fs::remove_dir_all(root);
     }
 
@@ -5255,13 +4622,13 @@ mod tests {
     fn module_symlink_is_rejected_before_hashing() {
         use std::os::unix::fs::symlink;
 
-        let bundle = fixture();
-        let root = temporary_bundle(&bundle.module_bytes, "symlink");
+        let wasm = b"not-a-wasm-module";
+        let root = temporary_bundle(wasm, "symlink");
         let external = root.with_extension("external.wasm");
-        std::fs::write(&external, &bundle.module_bytes).unwrap();
+        std::fs::write(&external, wasm).unwrap();
         std::fs::remove_file(root.join("plugin.wasm")).unwrap();
         symlink(&external, root.join("plugin.wasm")).unwrap();
-        assert!(validate_bundle(&root).is_err());
+        assert!(validate_bundle_versioned(&root).is_err());
         let _ = std::fs::remove_file(external);
         let _ = std::fs::remove_dir_all(root);
     }
@@ -5570,6 +4937,36 @@ mod tests {
             parameters: PluginParameterSet::new(),
             assets: Vec::new(),
         }
+    }
+
+    #[test]
+    fn abi_v1_guest_is_rejected_by_the_v2_runtime() {
+        let wasm = wat::parse_str(
+            r#"(module
+              (memory (export "memory") 1)
+              (global $heap (mut i32) (i32.const 1024))
+              (func (export "functone_abi_version") (result i32) i32.const 1)
+              (func (export "functone_alloc") (param i32 i32) (result i32) i32.const 1024)
+              (func (export "functone_dealloc") (param i32 i32 i32) (result i32) i32.const 0)
+              (func (export "functone_v2_instrument_create") (param i32 i32) (result i32) i32.const 0)
+              (func (export "functone_v2_process") (param i32 i32) (result i32) i32.const 0)
+              (func (export "functone_v2_reset") (param i32 i32) (result i32) i32.const 0)
+              (func (export "functone_v2_instrument_destroy") (param i32 i32) (result i32) i32.const 0))"#,
+        )
+        .unwrap();
+        let root = temporary_v2_bundle(&wasm, "wrong-guest-abi", 64 * 1024);
+        let bundle = validate_bundle_v2(&root).unwrap();
+        let runtime = PluginRuntime::new(PluginFuelLedger::default()).unwrap();
+        let error = runtime
+            .instantiate_instrument_v2(
+                &bundle,
+                v2_create_config(),
+                InstrumentFuelPolicyV2::default(),
+            )
+            .err()
+            .expect("ABI v1 Guest must not enter ABI v2 runtime");
+        assert!(error.to_string().contains("reports ABI version 1"));
+        let _ = std::fs::remove_dir_all(root);
     }
 
     fn temporary_v2_audio_bundle(wasm: &[u8], id: &str, kind: &str) -> PathBuf {
@@ -7477,398 +6874,4 @@ mod tests {
         );
         let _ = std::fs::remove_dir_all(root);
     }
-
-    #[test]
-    fn modules_with_imports_are_rejected() {
-        let imported =
-            wat::parse_str(r#"(module (import "env" "f" (func)) (memory (export "memory") 1))"#)
-                .unwrap();
-        let root = temporary_bundle(&imported, "import");
-        let bundle = validate_bundle(&root).unwrap();
-        assert!(
-            validate_module_structure(&bundle)
-                .unwrap_err()
-                .to_string()
-                .contains("imports are forbidden")
-        );
-        let _ = std::fs::remove_dir_all(root);
-
-        let missing = wat::parse_str(
-            r#"(module (memory (export "memory") 1)
-          (func (export "functone_abi_version") (result i32) i32.const 1)
-          (func (export "functone_alloc") (param i32 i32) (result i32) i32.const 1024)
-          (func (export "functone_dealloc") (param i32 i32 i32) (result i32) i32.const 0)
-          (func (export "functone_create") (param i32 i32) (result i32) i32.const 1)
-          (func (export "functone_destroy") (param i32 i32) (result i32) i32.const 0))"#,
-        )
-        .unwrap();
-        let root = temporary_bundle(&missing, "missing");
-        let bundle = validate_bundle(&root).unwrap();
-        assert!(
-            validate_module_structure(&bundle)
-                .unwrap_err()
-                .to_string()
-                .contains("functone_process")
-        );
-        let _ = std::fs::remove_dir_all(root);
-    }
-
-    #[test]
-    fn abi_version_and_bad_guest_allocation_are_rejected() {
-        let _guard = TEST_INSTANCE_LOCK
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let version = wat::parse_str(
-            r#"(module (memory (export "memory") 1)
-          (func (export "functone_abi_version") (result i32) i32.const 2)
-          (func (export "functone_alloc") (param i32 i32) (result i32) i32.const 1024)
-          (func (export "functone_dealloc") (param i32 i32 i32) (result i32) i32.const 0)
-          (func (export "functone_create") (param i32 i32) (result i32) i32.const 1)
-          (func (export "functone_process") (param i32 i32) (result i32) i32.const 0)
-          (func (export "functone_destroy") (param i32 i32) (result i32) i32.const 0))"#,
-        )
-        .unwrap();
-        let root = temporary_bundle(&version, "version");
-        let bundle = validate_bundle(&root).unwrap();
-        assert!(
-            PluginInstance::new(&bundle, context(), DEFAULT_FUEL_PER_CALL)
-                .err()
-                .unwrap()
-                .to_string()
-                .contains("guest ABI version mismatch")
-        );
-        let _ = std::fs::remove_dir_all(root);
-
-        let bad_pointer = wat::parse_str(
-            r#"(module (memory (export "memory") 1)
-          (func (export "functone_abi_version") (result i32) i32.const 1)
-          (func (export "functone_alloc") (param i32 i32) (result i32) i32.const 65530)
-          (func (export "functone_dealloc") (param i32 i32 i32) (result i32) i32.const 0)
-          (func (export "functone_create") (param i32 i32) (result i32) i32.const 1)
-          (func (export "functone_process") (param i32 i32) (result i32) i32.const 0)
-          (func (export "functone_destroy") (param i32 i32) (result i32) i32.const 0))"#,
-        )
-        .unwrap();
-        let root = temporary_bundle(&bad_pointer, "badalloc");
-        let bundle = validate_bundle(&root).unwrap();
-        assert!(PluginInstance::new(&bundle, context(), DEFAULT_FUEL_PER_CALL).is_err());
-        let _ = std::fs::remove_dir_all(root);
-    }
-
-    #[test]
-    fn fuel_trap_poisons_only_the_plugin_instance() {
-        let _guard = TEST_INSTANCE_LOCK
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let wasm = wat::parse_str(r#"(module
-          (memory (export "memory") 1)
-          (func (export "functone_abi_version") (result i32) i32.const 1)
-          (func (export "functone_alloc") (param i32 i32) (result i32) i32.const 1024)
-          (func (export "functone_dealloc") (param i32 i32 i32) (result i32) i32.const 0)
-          (func (export "functone_create") (param i32 i32) (result i32) i32.const 1)
-          (func (export "functone_process") (param i32 i32) (result i32) (loop $l br $l) i32.const 0)
-          (func (export "functone_destroy") (param i32 i32) (result i32) i32.const 0))"#).unwrap();
-        let root = temporary_bundle(&wasm, "fuel");
-        let bundle = validate_bundle(&root).unwrap();
-        let ledger = PluginFuelLedger::default();
-        let runtime = PluginRuntime::new(ledger).unwrap();
-        let mut bad = runtime
-            .instantiate(
-                &bundle,
-                context(),
-                PluginFuelPolicy {
-                    per_call: 1000,
-                    ..PluginFuelPolicy::default()
-                },
-                &[],
-            )
-            .unwrap();
-        let error = bad.process_source_block(0, 16).unwrap_err();
-        assert_eq!(
-            error.fuel_diagnostic().map(|value| value.stage.as_str()),
-            Some("process"),
-            "{error:?}"
-        );
-        assert!(
-            bad.process_source_block(16, 16)
-                .unwrap_err()
-                .to_string()
-                .contains("poisoned")
-        );
-        drop(bad);
-        let good = fixture();
-        let mut independent = runtime
-            .instantiate(&good, context(), PluginFuelPolicy::default(), &[])
-            .unwrap();
-        assert!(
-            independent
-                .process_source_block(0, 16)
-                .unwrap()
-                .iter()
-                .any(|v| *v != 0)
-        );
-        independent.destroy().unwrap();
-        let _ = std::fs::remove_dir_all(root);
-    }
-
-    #[test]
-    fn render_module_cache_has_finite_entry_and_wasm_byte_limits() {
-        let _guard = TEST_INSTANCE_LOCK
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let wasm = wat::parse_str(
-            r#"(module
-              (memory (export "memory") 1)
-              (func (export "functone_abi_version") (result i32) i32.const 1)
-              (func (export "functone_alloc") (param i32 i32) (result i32) i32.const 1024)
-              (func (export "functone_dealloc") (param i32 i32 i32) (result i32) i32.const 0)
-              (func (export "functone_create") (param i32 i32) (result i32) i32.const 1)
-              (func (export "functone_process") (param i32 i32) (result i32) i32.const 0)
-              (func (export "functone_destroy") (param i32 i32) (result i32) i32.const 0))"#,
-        )
-        .unwrap();
-        let ledger = PluginFuelLedger::default();
-        let runtime = PluginRuntime::new(ledger.clone()).unwrap();
-        let mut roots = Vec::new();
-        for index in 0..=MAX_COMPILED_MODULE_CACHE_ENTRIES {
-            let root = temporary_bundle(&wasm, &format!("cache-{index}"));
-            let bundle = validate_bundle(&root).unwrap();
-            runtime.validate_module_structure(&bundle).unwrap();
-            roots.push(root);
-        }
-        let usage = ledger.snapshot();
-        assert_eq!(usage.module_compile_count, 5);
-        assert_eq!(usage.module_cache_misses, 5);
-        assert_eq!(usage.module_cache_evictions, 1);
-        assert_eq!(
-            usage.module_cache_entries,
-            MAX_COMPILED_MODULE_CACHE_ENTRIES as u64
-        );
-        assert!(usage.module_cache_bytes <= MAX_COMPILED_MODULE_CACHE_BYTES as u64);
-        for root in roots {
-            let _ = std::fs::remove_dir_all(root);
-        }
-    }
-
-    #[test]
-    fn process_failure_is_not_masked_by_a_later_dealloc_trap() {
-        let _guard = TEST_INSTANCE_LOCK
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let wasm = wat::parse_str(
-            r#"(module
-              (memory (export "memory") 1)
-              (func (export "functone_abi_version") (result i32) i32.const 1)
-              (func (export "functone_alloc") (param i32 i32) (result i32) i32.const 1024)
-              (func (export "functone_dealloc") (param i32 i32 i32) (result i32)
-                local.get 1 i32.const 64 i32.eq if unreachable end
-                i32.const 0)
-              (func (export "functone_create") (param i32 i32) (result i32) i32.const 1)
-              (func (export "functone_process") (param i32 i32) (result i32) i32.const 17)
-              (func (export "functone_destroy") (param i32 i32) (result i32) i32.const 0))"#,
-        )
-        .unwrap();
-        let root = temporary_bundle(&wasm, "deallocmask");
-        let bundle = validate_bundle(&root).unwrap();
-        let mut instance = PluginInstance::new(&bundle, context(), DEFAULT_FUEL_PER_CALL).unwrap();
-        let error = instance.process_source_block(0, 16).unwrap_err();
-        assert!(
-            error.to_string().contains("plugin process status 17"),
-            "{error}"
-        );
-        let _ = std::fs::remove_dir_all(root);
-    }
-
-    #[test]
-    fn fuel_policy_is_bounded_and_reports_actual_export_usage() {
-        let _guard = TEST_INSTANCE_LOCK
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        assert_eq!(PluginFuelPolicy::default().per_call, DEFAULT_FUEL_PER_CALL);
-        assert!(
-            PluginFuelPolicy {
-                per_call: 0,
-                ..PluginFuelPolicy::default()
-            }
-            .validate()
-            .is_err()
-        );
-        assert!(
-            PluginFuelPolicy {
-                per_call: MAX_FUEL_PER_CALL + 1,
-                ..PluginFuelPolicy::default()
-            }
-            .validate()
-            .is_err()
-        );
-        let bundle = fixture();
-        let ledger = PluginFuelLedger::default();
-        let mut instance = PluginInstance::new_with_policy_and_parameters(
-            &bundle,
-            context(),
-            PluginFuelPolicy::default(),
-            ledger.clone(),
-            &[],
-        )
-        .unwrap();
-        instance.process_source_block(0, 128).unwrap();
-        instance.destroy().unwrap();
-        let usage = ledger.snapshot();
-        assert_eq!(usage.instance_count, 1);
-        assert_eq!(usage.process_call_count, 1);
-        assert!(usage.create_fuel > 0);
-        assert!(usage.process_fuel > 0);
-        assert!(usage.destroy_fuel > 0);
-        assert!(usage.allocation_fuel > 0);
-        assert_eq!(
-            usage.total_consumed,
-            usage.create_fuel
-                + usage.process_fuel
-                + usage.destroy_fuel
-                + usage.allocation_fuel
-                + usage.other_fuel
-        );
-        assert!(usage.module_compile_nanoseconds > 0);
-        assert!(usage.instance_initialization_nanoseconds > 0);
-    }
-
-    #[test]
-    fn project_fuel_budget_is_cumulative_across_plugin_instances() {
-        let _guard = TEST_INSTANCE_LOCK
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let bundle = fixture();
-        let ledger = PluginFuelLedger::default();
-        let policy = PluginFuelPolicy {
-            per_project: 1,
-            ..PluginFuelPolicy::default()
-        };
-        let error = match PluginInstance::new_with_policy_and_parameters(
-            &bundle,
-            context(),
-            policy,
-            ledger.clone(),
-            &[],
-        ) {
-            Ok(_) => panic!("one Fuel cannot cover the first Guest allocation"),
-            Err(error) => error,
-        };
-        let diagnostic = error
-            .fuel_diagnostic()
-            .expect("Fuel exhaustion is classified");
-        assert_eq!(diagnostic.project_fuel_limit, 1);
-        assert_eq!(diagnostic.stage, "abi_version");
-        assert!(diagnostic.consumed_fuel <= 1);
-        assert!(ledger.snapshot().total_consumed <= 1);
-    }
-
-    #[test]
-    fn memory_limit_rejects_oversized_guest_memory() {
-        let _guard = TEST_INSTANCE_LOCK
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let wasm = wat::parse_str(
-            r#"(module (memory (export "memory") 1025)
-          (func (export "functone_abi_version") (result i32) i32.const 1)
-          (func (export "functone_alloc") (param i32 i32) (result i32) i32.const 1024)
-          (func (export "functone_dealloc") (param i32 i32 i32) (result i32) i32.const 0)
-          (func (export "functone_create") (param i32 i32) (result i32) i32.const 1)
-          (func (export "functone_process") (param i32 i32) (result i32) i32.const 0)
-          (func (export "functone_destroy") (param i32 i32) (result i32) i32.const 0))"#,
-        )
-        .unwrap();
-        let root = temporary_bundle(&wasm, "memory");
-        let bundle = validate_bundle(&root).unwrap();
-        assert!(PluginInstance::new(&bundle, context(), DEFAULT_FUEL_PER_CALL).is_err());
-        let _ = std::fs::remove_dir_all(root);
-    }
-}
-
-#[cfg(feature = "wasmtime")]
-fn check_wasm_exports(module: &wasmtime::Module) -> Result<(), PluginError> {
-    use wasmtime::{ExternType, ValType};
-    if !matches!(module.get_export("memory"), Some(ExternType::Memory(ref ty)) if !ty.is_64() && !ty.is_shared())
-    {
-        return Err(PluginError::Module(
-            "missing or invalid memory export".into(),
-        ));
-    }
-    for (name, params, results) in [
-        ("functone_abi_version", 0, 1),
-        ("functone_alloc", 2, 1),
-        ("functone_dealloc", 3, 1),
-        ("functone_create", 2, 1),
-        ("functone_process", 2, 1),
-        ("functone_destroy", 2, 1),
-    ] {
-        let ty = match module.get_export(name) {
-            Some(ExternType::Func(ty)) => ty,
-            _ => {
-                return Err(PluginError::Module(format!(
-                    "missing or invalid function export {name}"
-                )));
-            }
-        };
-        if ty.params().count() != params
-            || ty.results().count() != results
-            || ty.params().any(|p| !matches!(p, ValType::I32))
-            || ty.results().any(|r| !matches!(r, ValType::I32))
-        {
-            return Err(PluginError::Module(format!(
-                "wrong function signature for {name}"
-            )));
-        }
-    }
-    Ok(())
-}
-
-#[cfg(feature = "wasmtime")]
-fn check_wasm_exports_v2(module: &wasmtime::Module) -> Result<(), PluginError> {
-    use wasmtime::{ExternType, ValType};
-    if !matches!(module.get_export("memory"), Some(ExternType::Memory(ref ty)) if !ty.is_64() && !ty.is_shared())
-    {
-        return Err(PluginError::Module(
-            "missing or invalid v2 memory export".into(),
-        ));
-    }
-    for (name, params, results) in [
-        ("functone_abi_version", 0, 1),
-        ("functone_alloc", 2, 1),
-        ("functone_dealloc", 3, 1),
-        ("functone_v2_instrument_create", 2, 1),
-        ("functone_v2_process", 2, 1),
-        ("functone_v2_reset", 2, 1),
-        ("functone_v2_instrument_destroy", 2, 1),
-    ] {
-        let ty = match module.get_export(name) {
-            Some(ExternType::Func(ty)) => ty,
-            _ => {
-                return Err(PluginError::Module(format!(
-                    "missing or invalid v2 function export {name}"
-                )));
-            }
-        };
-        if ty.params().count() != params
-            || ty.results().count() != results
-            || ty.params().any(|value| !matches!(value, ValType::I32))
-            || ty.results().any(|value| !matches!(value, ValType::I32))
-        {
-            return Err(PluginError::Module(format!(
-                "wrong v2 function signature for {name}"
-            )));
-        }
-    }
-    if module.get_export("functone_v2_query").is_some() {
-        let Some(ExternType::Func(ty)) = module.get_export("functone_v2_query") else {
-            return Err(PluginError::Module("invalid v2 query export".into()));
-        };
-        if ty.params().count() != 2
-            || ty.results().count() != 1
-            || ty.params().any(|value| !matches!(value, ValType::I32))
-            || ty.results().any(|value| !matches!(value, ValType::I32))
-        {
-            return Err(PluginError::Module("wrong v2 query signature".into()));
-        }
-    }
-    Ok(())
 }

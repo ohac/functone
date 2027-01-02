@@ -1,8 +1,8 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
-//! Portable, allocation-bounded helpers for implementing Functone ABI v1
-//! source plugins. This crate does not provide a runtime or operating-system
+//! Portable, allocation-bounded helpers for implementing Functone ABI v2
+//! plugins. This crate does not provide a runtime or operating-system
 //! services. Export shims own their guest allocator and call these helpers on
 //! checked byte slices.
 
@@ -320,10 +320,7 @@ pub mod v2 {
 }
 
 use alloc::{borrow::ToOwned, collections::BTreeSet, vec::Vec};
-use functone_plugin_api::{
-    CreateRequestV1, DestroyRequestV1, MAX_PROCESS_BLOCK_FRAMES, ParameterEntryV1,
-    ParameterValueTypeV1, ProcessRequestV1, StatusV1, VoiceContextV1, checked_memory_range,
-};
+use functone_plugin_api::{ParameterEntryV1, ParameterValueTypeV1, checked_memory_range};
 
 pub const MAX_PARAMETERS: u32 = 64;
 pub const MAX_PARAMETER_ID_BYTES: u32 = 64;
@@ -389,42 +386,7 @@ pub enum SdkError {
     InvalidAudioBuffer,
 }
 
-/// Decode a Create request and its Host-owned static parameter values.
-pub fn decode_create_request<'a>(
-    memory: &'a [u8],
-    request_bytes: &[u8],
-) -> Result<(CreateRequestV1, Vec<Parameter<'a>>), SdkError> {
-    let request = CreateRequestV1::decode(request_bytes).map_err(|_| SdkError::InvalidRequest)?;
-    let parameters = decode_parameters(memory, request.parameter_ptr, request.parameter_count)?;
-    Ok((request, parameters))
-}
-
-/// Decode the fixed ABI v1 Destroy request record.
-pub fn decode_destroy_request(request_bytes: &[u8]) -> Result<DestroyRequestV1, SdkError> {
-    DestroyRequestV1::decode(request_bytes).map_err(|_| SdkError::InvalidRequest)
-}
-
-/// Decode the static Parameter Table carried with one Process call.
-pub fn decode_process_parameters<'a>(
-    memory: &'a [u8],
-    request: &ProcessRequestV1,
-) -> Result<Vec<Parameter<'a>>, SdkError> {
-    decode_parameters(memory, request.parameter_ptr, request.parameter_count)
-}
-
-impl SdkError {
-    pub const fn status(self) -> StatusV1 {
-        match self {
-            Self::InvalidTable | Self::InvalidEntry | Self::DuplicateId | Self::InvalidValue => {
-                StatusV1::InvalidRequest
-            }
-            Self::InvalidRequest => StatusV1::InvalidRequest,
-            Self::InvalidAudioBuffer => StatusV1::InvalidBuffer,
-        }
-    }
-}
-
-/// Read a Host-owned ABI v1 parameter table from a guest-memory snapshot.
+/// Read an ABI v2 Create-time Parameter Table from a guest-memory snapshot.
 /// Every descriptor, UTF-8 ID, and value span is checked before indexing.
 pub fn decode_parameters(
     memory: &[u8],
@@ -628,55 +590,6 @@ pub fn decode_parameters_from(
     Ok(output)
 }
 
-/// Decode a Process request and validate its bounded planar Q4.28 buffers.
-pub fn decode_process_request(
-    memory: &[u8],
-    request_bytes: &[u8],
-) -> Result<(ProcessRequestV1, Vec<i32>), SdkError> {
-    let request = ProcessRequestV1::decode(request_bytes).map_err(|_| SdkError::InvalidRequest)?;
-    if request.frame_count == 0 || request.frame_count > MAX_PROCESS_BLOCK_FRAMES {
-        return Err(SdkError::InvalidRequest);
-    }
-    if request.input_len_bytes != 0 {
-        return Err(SdkError::InvalidAudioBuffer);
-    }
-    let expected = request
-        .frame_count
-        .checked_mul(4)
-        .ok_or(SdkError::InvalidAudioBuffer)?;
-    if request.output_len_bytes != expected || request.output_ptr % 4 != 0 {
-        return Err(SdkError::InvalidAudioBuffer);
-    }
-    let range = checked_memory_range(request.output_ptr, expected, memory.len() as u64)
-        .ok_or(SdkError::InvalidAudioBuffer)?;
-    // This view is copied into a caller-owned sample buffer; no alignment cast
-    // is used, so guest-memory byte alignment does not become Rust alignment.
-    let bytes = &memory[range];
-    let mut samples = Vec::new();
-    samples
-        .try_reserve_exact(request.frame_count as usize)
-        .map_err(|_| SdkError::InvalidAudioBuffer)?;
-    for chunk in bytes.chunks_exact(4) {
-        samples.push(i32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]));
-    }
-    Ok((request, samples))
-}
-
-/// Write planar Q4.28 samples at a validated guest-memory offset.
-pub fn write_q4_28(memory: &mut [u8], ptr: u32, samples: &[i32]) -> Result<(), SdkError> {
-    let byte_len = samples
-        .len()
-        .checked_mul(4)
-        .and_then(|len| u32::try_from(len).ok())
-        .ok_or(SdkError::InvalidAudioBuffer)?;
-    let range = checked_memory_range(ptr, byte_len, memory.len() as u64)
-        .ok_or(SdkError::InvalidAudioBuffer)?;
-    for (chunk, sample) in memory[range].chunks_exact_mut(4).zip(samples) {
-        chunk.copy_from_slice(&sample.to_le_bytes());
-    }
-    Ok(())
-}
-
 /// Convert a finite linear sample to signed Q4.28 using ties-to-even and
 /// saturation at the representable i32 endpoints.
 pub fn quantize_q4_28(value: f64) -> Result<i32, SdkError> {
@@ -707,31 +620,6 @@ fn round_ties_even(value: f64) -> f64 {
         truncated as f64
     } else {
         (truncated + fraction.signum() as i64) as f64
-    }
-}
-
-/// Implement this trait for a Source's per-Instance state.
-///
-/// The Host sends the same resolved static parameter values at Create and on
-/// every Process call. Parameter automation is not available in ABI v1.
-pub trait SourcePlugin {
-    type State;
-
-    fn create(
-        context: VoiceContextV1,
-        parameters: &[Parameter<'_>],
-    ) -> Result<Self::State, StatusV1>;
-
-    fn process(
-        state: &mut Self::State,
-        context: VoiceContextV1,
-        start_frame: u64,
-        parameters: &[Parameter<'_>],
-        output: &mut [i32],
-    ) -> Result<(), StatusV1>;
-
-    fn destroy(_state: Self::State) -> Result<(), StatusV1> {
-        Ok(())
     }
 }
 
@@ -825,16 +713,6 @@ mod tests {
         assert_eq!(quantize_q4_28(-1.5 / 268_435_456.0), Ok(-2));
         assert_eq!(quantize_q4_28(f64::INFINITY), Err(SdkError::InvalidValue));
         assert_eq!(quantize_q4_28(100.0), Ok(i32::MAX));
-    }
-
-    #[test]
-    fn destroy_request_uses_the_shared_abi_record() {
-        let bytes = DestroyRequestV1 { handle: 42 }.encode();
-        assert_eq!(decode_destroy_request(&bytes).unwrap().handle, 42);
-        assert_eq!(
-            decode_destroy_request(&bytes[..8]),
-            Err(SdkError::InvalidRequest)
-        );
     }
 
     #[test]

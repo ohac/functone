@@ -33,13 +33,14 @@ The Project example is
 [`examples/aa2a/sine-instrument-project-v3.json`](../examples/aa2a/sine-instrument-project-v3.json).
 Its `@MODULE_SHA256@` marker is replaced by the smoke script after the Bundle
 is built. The script uses a temporary Plugin Store and temporary rendered
-files. The v1 `test-sine` Bundle remains separate and unchanged.
+files. The historical v1 `test-sine` Bundle remains in the repository for
+management/negative-test coverage and is not executable.
 
 ## ABI v2 static Parameters
 
 `plugins/parameter-sine-v2` is a separate persistent Instrument Bundle. It
-uses ABI v2 and Manifest v3 with `data_assets: []`; it does not replace the
-ABI v1 `parameter-sine` Source or the unparameterized AA2a Instrument. The
+uses ABI v2 and Manifest v3 with `data_assets: []`; it is distinct from the
+historical ABI v1 `parameter-sine` Source. ABI v1 execution is retired. The
 Host resolves Manifest defaults, required fields, exact types, numeric bounds,
 string byte length, and `allowed_values` before Create. The Guest independently
 decodes the existing ABI v2 Parameter Table and checks its IDs, types, and
@@ -79,28 +80,19 @@ Its Module hash marker is filled by the smoke test. See the
 [AA2b completion record](AA2B_COMPLETION.md) for objective DFT results,
 Identity scope, and regression evidence.
 
-## Start from the parameterized example
+## Historical ABI v1 Bundle (not executable)
 
-`plugins/parameter-sine` is a standalone Cargo project. It is not a member of
-the root workspace and normal Workspace Tests do not cross-compile it. The
-Plugin uses the portable `functone-plugin-sdk` crate for ABI request decoding,
-the four static Parameter types, bounded planar Q4.28 output, and a Source
-Create / Process / Destroy trait. It currently uses Rust `std` for its Guest
-allocator and floating-point math; this does not grant host I/O, and the built
-module is checked to have no imports.
+`plugins/parameter-sine` is retained as a historical ABI v1 artifact. Its
+Source SDK and Host execution path were removed in AA3a. It is not a current
+authoring template and cannot be run by this revision.
 
-Build the module and update the bundle's Module hash in its Manifest:
-
-```sh
-nix develop -c sh plugins/parameter-sine/build.sh
-functone plugin inspect plugins/parameter-sine/bundle --json
-```
-
-The script uses `CARGO_TARGET_DIR` from the environment or a path under `/tmp`,
-builds for `wasm32-unknown-unknown`, exports linear memory, copies the module
-into the bundle, and regenerates `plugin.json`. To build another independent
-Plugin, use the same pattern with your crate and keep its build output outside
-the Functone workspace's tracked source directories.
+The forward authoring templates are `plugins/sine-instrument-v2` and
+`plugins/parameter-sine-v2`; use their build scripts and Manifest v3 examples.
+The historical Guest source and build script were removed in AA3a. Its
+Manifest/Module Bundle is retained only as a management and negative-test
+fixture. Reproduce its source from the AA2c revision if required. To build a
+current independent Plugin, use the ABI v2 Guest projects above and keep their
+build output outside the Functone workspace's tracked source directories.
 
 For a ready-to-use Native Host, the Nix standard packages `functone`,
 `default`, and the backward-compatible `functone-full` alias have
@@ -224,13 +216,13 @@ Install a Bundle for local Project use. A Project does not contain a filesystem
 path and opening it never downloads or installs a Plugin:
 
 ```sh
-functone plugin install plugins/parameter-sine/bundle
+functone plugin install plugins/parameter-sine-v2/bundle
 functone plugin list --json
-functone plugin info org.functone.parameter-sine --json
-functone plugin verify org.functone.parameter-sine
-functone plugin path org.functone.parameter-sine
-functone project validate examples/early_cli/parameterized_plugin_source_project.json
-functone project render examples/early_cli/parameterized_plugin_source_project.json -o parameter-sine.wav
+functone plugin info org.functone.parameter-sine-v2 --json
+functone plugin verify org.functone.parameter-sine-v2
+functone plugin path org.functone.parameter-sine-v2
+functone project validate examples/aa2b/parameter-sine-project-v3.json
+functone project render examples/aa2b/parameter-sine-project-v3.json -o parameter-sine.wav
 ```
 
 Each installation is stored below `FUNCTONE_PLUGIN_DIR`, or the platform's
@@ -241,11 +233,12 @@ version. If multiple versions of an ID are installed, specify `--version` for
 `info`, `verify`, and `path`.
 
 Discovery is version-aware: `plugin list`, installed `info`/`verify`, and
-Native `inspect` validate the declared Manifest v1 or v2 schema and report its
-kind. ABI v2 inspection distinguishes declared capabilities from current Host
+Native `inspect` validates the declared Manifest schema and reports its kind.
+Manifest v1 bundles may be recognized for migration, but ABI v1 execution has
+been retired. ABI v2 inspection distinguishes declared capabilities from current Host
 executability and performs no Guest DSP calls. `plugin verify` checks content
-integrity rather than runtime behavior. `plugin test` keeps its ABI v1 Source
-smoke-test options and adds a separate ABI v2 Instrument path. The v2 path uses
+integrity rather than runtime behavior. `plugin test` runs ABI v2 Instruments
+only; a Manifest v1 / ABI v1 Bundle is refused for execution. The v2 path uses
 one persistent Production Host instance for the full render, takes an optional
 strict Event JSON file, and writes mono PCM24 WAV without replacing an existing
 file:
@@ -301,7 +294,7 @@ loaded; a Guest that needs an asset must fail Create rather than receive a
 fabricated empty asset.
 
 The v2 block option accepts 256, 512, 1024, 2048, or 4096 frames. The default
-ceiling is 4096 and is clamped to the Manifest maximum. ABI v1 remains fixed at
+ceiling is 4096 and is clamped to the Manifest maximum. The retired ABI v1 runtime used a fixed
 10,000,000 Fuel per call by default. ABI v2 lifecycle calls default to
 10,000,000; Process uses
 `min(1,000,000,000, 10,000,000 + actual_process_frames × 2,500,000)`. An
@@ -309,9 +302,9 @@ explicit `--plugin-fuel-per-call` is fixed for every v2 Guest call and is not
 automatically increased. Instance and Project cumulative ceilings remain
 finite. See [CY7c.7b](CY7C7B_FUEL_POLICY.md). V2 `--plugin-fuel-per-note`
 sets the cumulative per-Instrument budget. ABI v1-only `--frequency`,
-`--velocity`, and `--fuel` are rejected for v2; v2 event/block/Fuel options are
-rejected for v1. Standalone execution is limited to ABI v2 Instrument Bundles;
-Effects and Resonators require Project v2 Audio Graph connections.
+`--velocity`, and `--fuel` are rejected for ABI v2. ABI v1 Bundles are refused
+for execution. Standalone execution is limited to ABI v2 Instrument Bundles;
+Effects and Resonators require Project v3 Audio Graph connections.
 
 CY7c.6c.1 adds Mono/Stereo negotiation to the direct ABI v2 Production Host
 API. Use the layout-aware Instrument or audio-instance constructor to request
@@ -339,7 +332,10 @@ JSON file. The flake helper builds Registry entries with both the raw
 ```nix
 registry = functone.lib.mkPluginRegistry {
   inherit pkgs;
-  bundles = [ "${functone}/plugins/ride-cymbal/bundle" ];
+  bundles = [
+    "${functone}/plugins/sine-instrument-v2/bundle"
+    "${functone}/plugins/parameter-sine-v2/bundle"
+  ];
 };
 home.file.".config/functone/plugin-registry.json".source = registry;
 home.sessionVariables.FUNCTONE_PLUGIN_REGISTRY = "${registry}";
@@ -373,8 +369,8 @@ network access, or automatic discovery occurs.
 For development, explicit authorization remains available and takes precedence:
 
 ```sh
-functone project validate examples/early_cli/parameterized_plugin_source_project.json \
-  --plugin-bundle org.functone.parameter-sine=plugins/parameter-sine/bundle
+functone project validate examples/aa2b/parameter-sine-project-v3.json \
+  --plugin-bundle org.functone.parameter-sine-v2=plugins/parameter-sine-v2/bundle
 ```
 
 An explicit Bundle must match the Project's ID, Version, and Module SHA-256. A
@@ -383,23 +379,22 @@ Bundles are checked again whenever a Project command resolves them.
 
 Validation checks the Bundle and Resource plan without instantiating or
 processing Plugin DSP. Full Render, Node Output, Stem, and Exact Range require
-the same explicit authorization. ABI v1 Plugin Sources currently support mono output
-only, no Audio inputs, and no Pitch/Formant Curve, Parameter automation,
+the same explicit authorization. Historical ABI v1 Plugin Sources supported
+mono output only, no Audio inputs, and no Pitch/Formant Curve, Parameter automation,
 external assets, MIDI event stream, or Plugin Effect. Preview Range behavior
 is not a supported Plugin persistence contract. Persistent renderer Cache
 reads and writes are skipped for Plugin-dependent renderers.
 
 ## Ride Source example
 
-`plugins/ride-cymbal` is a separate, runnable ABI v1 Source example with five
+`plugins/ride-cymbal` is a historical ABI v1 Source example with five
 static Parameters, seeded inharmonic modal recurrences, and two filtered Noise
 bands. Its independent build, Project integration, measurements, and bounded
 Gate/Release behavior are documented in [MP14b](MP14B_COMPLETION.md). It is a
-melodic-Note Source example only: current Plugin Source does not accept GM
+melodic-Note Source example only: it does not accept GM
 Percussion Notes and the example does not provide an automatic cymbal tail.
-Build it with `nix develop -c sh plugins/ride-cymbal/build.sh`, then use the
-generated bundle with `functone plugin inspect` and explicit `--plugin-bundle`
-authorization. The comparison and CLI smoke harness are under
+Build it only to inspect the historical artifact; the current Host will not
+execute it. The comparison and CLI smoke harness are under
 `benchmarks/mp14b/`.
 
 ## SDK boundary and future adapters

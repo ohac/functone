@@ -3395,36 +3395,6 @@ fn validate_voice_node_parameters(
     path: &str,
 ) -> Result<(), EarlyProjectReadError> {
     for (name, binding) in &node.parameters {
-        if node.operation.as_str() == "plugin_source"
-            && !matches!(
-                name.as_str(),
-                "plugin_id"
-                    | "plugin_version"
-                    | "module_sha256"
-                    | "sample_rate"
-                    | "channel_count"
-                    | "seed"
-                    | "frequency_hz"
-                    | "velocity"
-                    | "frames"
-            )
-        {
-            if matches!(
-                binding,
-                StaticBinding::Literal(LiteralValue::Typed(
-                    TypedLiteral::F64(_)
-                        | TypedLiteral::I64(_)
-                        | TypedLiteral::Bool(_)
-                        | TypedLiteral::String(_)
-                ))
-            ) {
-                continue;
-            }
-            return Err(EarlyProjectReadError::new(
-                &format!("{path}.parameters.{name}"),
-                "Plugin Parameter values must be static f64, i64, bool, or string literals",
-            ));
-        }
         let expected = match (node.operation.as_str(), name.as_str()) {
             ("sine", "frequency_hz" | "amplitude" | "phase_cycles")
             | ("gain", "gain" | "gain_db") => Some(ParameterType::F64),
@@ -3458,13 +3428,6 @@ fn validate_voice_node_parameters(
             ("gm_percussion", "note_number") => Some(ParameterType::U32),
             ("gm_percussion", "velocity") => Some(ParameterType::F64),
             ("gm_percussion", "frames") => Some(ParameterType::FrameCount),
-            ("plugin_source", "plugin_id" | "plugin_version" | "module_sha256") => {
-                Some(ParameterType::String)
-            }
-            ("plugin_source", "sample_rate" | "channel_count") => Some(ParameterType::U32),
-            ("plugin_source", "seed") => Some(ParameterType::U64),
-            ("plugin_source", "frequency_hz" | "velocity") => Some(ParameterType::F64),
-            ("plugin_source", "frames") => Some(ParameterType::FrameCount),
             (
                 "stereo_fdn_reverb",
                 "decay_seconds"
@@ -3808,6 +3771,12 @@ fn read_early_node(
     }
     let operation_node = required(document, id, "op", path)?;
     let operation = string(document, operation_node, &format!("{path}.op"))?;
+    if operation == "plugin_source" {
+        return Err(EarlyProjectReadError::new(
+            &format!("{path}.op"),
+            "plugin_source requires the retired ABI v1 Runtime and is not supported",
+        ));
+    }
     if !matches!(
         operation.as_str(),
         "noise"
@@ -3818,7 +3787,6 @@ fn read_early_node(
             | "source_preset"
             | "gm_instrument"
             | "gm_percussion"
-            | "plugin_source"
             | "effect_preset"
             | "gain"
             | "pan_mono"
@@ -3943,21 +3911,6 @@ fn read_early_node(
             }
             if !allow_parameter_bindings {
                 require_parameter(&node, "velocity", path)?;
-            }
-        }
-        "plugin_source" => {
-            for name in [
-                "plugin_id",
-                "plugin_version",
-                "module_sha256",
-                "sample_rate",
-                "channel_count",
-                "seed",
-                "frequency_hz",
-                "velocity",
-                "frames",
-            ] {
-                require_parameter(&node, name, path)?;
             }
         }
         "effect_preset" => require_parameter(&node, "preset_id", path)?,
@@ -4209,22 +4162,6 @@ fn read_early_parameter(
     parameter: &str,
     allow_parameter_bindings: bool,
 ) -> Result<StaticBinding, EarlyProjectReadError> {
-    if operation == "plugin_source"
-        && !matches!(
-            parameter,
-            "plugin_id"
-                | "plugin_version"
-                | "module_sha256"
-                | "sample_rate"
-                | "channel_count"
-                | "seed"
-                | "frequency_hz"
-                | "velocity"
-                | "frames"
-        )
-    {
-        return read_plugin_static_parameter(document, id, path);
-    }
     let allowed = match operation {
         "noise" => matches!(parameter, "seed" | "frames"),
         "sine" => matches!(
@@ -4262,18 +4199,6 @@ fn read_early_parameter(
             "program_number" | "model_version" | "frequency_hz" | "velocity" | "frames"
         ),
         "gm_percussion" => matches!(parameter, "note_number" | "velocity" | "frames"),
-        "plugin_source" => matches!(
-            parameter,
-            "plugin_id"
-                | "plugin_version"
-                | "module_sha256"
-                | "sample_rate"
-                | "channel_count"
-                | "seed"
-                | "frequency_hz"
-                | "velocity"
-                | "frames"
-        ),
         "effect_preset" => parameter == "preset_id",
         "gain" => matches!(parameter, "gain" | "gain_db"),
         "pan_mono" => parameter == "pan",
@@ -4390,8 +4315,6 @@ fn read_early_parameter(
                 && !matches!(parameter, "frequency_hz" | "velocity" | "frames"))
             || (operation == "gm_percussion"
                 && !matches!(parameter, "note_number" | "velocity" | "frames"))
-            || (operation == "plugin_source"
-                && !matches!(parameter, "frequency_hz" | "velocity" | "frames"))
             || (operation == "oscillator"
                 && !matches!(parameter, "frequency_hz" | "amplitude" | "frames"))
             || (operation == "formant_synth"
@@ -4445,8 +4368,6 @@ fn read_early_parameter(
                 && !matches!(parameter, "frequency_hz" | "velocity" | "frames"))
             || (operation == "gm_percussion"
                 && !matches!(parameter, "note_number" | "velocity" | "frames"))
-            || (operation == "plugin_source"
-                && !matches!(parameter, "frequency_hz" | "velocity" | "frames"))
             || (operation == "oscillator"
                 && !matches!(parameter, "frequency_hz" | "amplitude" | "frames"))
             || (operation == "formant_synth"
@@ -4524,7 +4445,7 @@ fn read_early_parameter(
     let value = match (operation, parameter) {
         (
             "noise" | "sine" | "oscillator" | "harmonic_stack" | "formant_synth" | "source_preset"
-            | "gm_instrument" | "gm_percussion" | "plugin_source",
+            | "gm_instrument" | "gm_percussion",
             "frames",
         ) => {
             let text = string(document, value_id, &format!("{path}.value"))?;
@@ -4574,16 +4495,6 @@ fn read_early_parameter(
                     .map_err(|e| EarlyProjectReadError::new(&format!("{path}.value"), e))?,
             )
         }
-        ("plugin_source", "seed") => {
-            let text = string(document, value_id, &format!("{path}.value"))?;
-            TypedLiteral::U64(
-                parse_u64_decimal(&text)
-                    .map_err(|e| EarlyProjectReadError::new(&format!("{path}.value"), e))?,
-            )
-        }
-        ("plugin_source", "sample_rate" | "channel_count") => {
-            TypedLiteral::U32(u32_number(document, value_id, &format!("{path}.value"))?)
-        }
         ("gm_instrument", "program_number") => {
             TypedLiteral::U32(u32_number(document, value_id, &format!("{path}.value"))?)
         }
@@ -4629,9 +4540,6 @@ fn read_early_parameter(
         ("source_preset" | "effect_preset", "preset_id") => {
             TypedLiteral::String(string(document, value_id, &format!("{path}.value"))?.to_owned())
         }
-        ("plugin_source", "plugin_id" | "plugin_version" | "module_sha256") => {
-            TypedLiteral::String(string(document, value_id, &format!("{path}.value"))?.to_owned())
-        }
         ("mix_matrix", "matrix") => {
             let rows = array(document, value_id, &format!("{path}.value"))?;
             if rows.len() > 16 {
@@ -4659,48 +4567,6 @@ fn read_early_parameter(
             TypedLiteral::Array(matrix)
         }
         _ => TypedLiteral::F64(f64_number(document, value_id, &format!("{path}.value"))?),
-    };
-    Ok(StaticBinding::Literal(LiteralValue::Typed(value)))
-}
-
-fn read_plugin_static_parameter(
-    document: &JsonDocument<'_>,
-    id: JsonNodeId,
-    path: &str,
-) -> Result<StaticBinding, EarlyProjectReadError> {
-    fields(document, id, path, &["kind", "value"])?;
-    let kind = string(
-        document,
-        required(document, id, "kind", path)?,
-        &format!("{path}.kind"),
-    )?;
-    if kind != "literal" {
-        return Err(EarlyProjectReadError::new(
-            path,
-            "Plugin Parameter values must be static literals in MP13c",
-        ));
-    }
-    let value_id = required(document, id, "value", path)?;
-    let value = match &document
-        .node(value_id)
-        .ok_or_else(|| EarlyProjectReadError::new(path, "invalid JSON node"))?
-        .value
-    {
-        JsonValue::Bool(value) => TypedLiteral::Bool(*value),
-        JsonValue::String(value) => TypedLiteral::String(value.to_string()),
-        JsonValue::Number(value) => match value.as_str().parse::<i64>() {
-            Ok(value) => TypedLiteral::I64(value),
-            Err(_) => TypedLiteral::F64(f64_number(document, value_id, &format!("{path}.value"))?),
-        },
-        other => {
-            return Err(type_mismatch(
-                document,
-                value_id,
-                &format!("{path}.value"),
-                "finite number, i64, boolean, or string",
-                json_type(other),
-            ));
-        }
     };
     Ok(StaticBinding::Literal(LiteralValue::Typed(value)))
 }

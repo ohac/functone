@@ -59,10 +59,6 @@ const FEATURES: &[(&str, &str)] = &[
         "Opt-in Native CLI cache for eligible Sequence Renderer Q4.28 outputs; shared by full, Exact Range, Node Output and Stem rendering, with bounded LRU-style eviction and cache info/prune/clear commands",
     ),
     (
-        "wasm_plugin_source",
-        "Native Sequence Voice Graph Source execution from an explicit --plugin-bundle ID=PATH or a matching installed local Bundle; Bundle identity is reverified per use, requires plugin-wasmtime, uses per-Note mono instances, remains Impure, and skips persistent renderer cache; Plugin management works without plugin-wasmtime",
-    ),
-    (
         "formant_vowel_pitch_curve",
         "Pitch Curve changes Rosenberg glottal F0 for the five legacy Japanese vowels and 13 IPA-referenced static vowel Source Presets; preset formant frequencies and bandwidths stay fixed; external curve and Vibrato LFO cannot be combined",
     ),
@@ -219,7 +215,7 @@ mod tests {
     #[test]
     fn capabilities_derive_operation_and_preset_counts_from_catalogs() {
         let output = super::document();
-        assert!(output.contains("\"count\":33"));
+        assert!(output.contains("\"count\":32"));
         assert!(output.contains("\"effect\":30"));
         assert!(output.contains("\"total\":231"));
         assert!(!output.contains("Draft 2020-12"));
