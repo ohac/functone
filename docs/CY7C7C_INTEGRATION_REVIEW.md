@@ -1,5 +1,11 @@
 # CY7c.7c — Production Integration Review
 
+> **Historical status note:** This review records the state at CY7c.7c. The
+> real Piano Stereo Bundle blocker below was subsequently resolved and tested
+> by CY7c.7d. See [CY7c final review](CY7C_FINAL_REVIEW.md) for the closeout
+> decision and the remaining unverified cases. The historical findings here
+> are not rewritten as if the later Bundle had already been available.
+
 ## Scope and outcome
 
 This review reconciles the current CLI, Project v2, Manifest v2, ABI v2 Fuel,

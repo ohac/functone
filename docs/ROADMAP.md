@@ -32,7 +32,7 @@ and [Plugin Authoring Guide](PLUGIN_AUTHORING_GUIDE.md#manifest-and-parameters).
 | Configurable Fuel and Diagnostics | Keep the ABI v1 Host default, allow finite explicit per-call/Note/Project budgets, and report measured Plugin execution cost consistently across render paths | Complete |
 | Render-local Wasmtime Runtime and Module Cache | Reuse the Engine and bounded compiled Modules within one render while preserving per-Note Stores and DSP state; preserve the first Guest trap | Complete |
 | CY7b.2 — Persistent Instrument Plugin ABI Design | Specify a separate ABI v2 with persistent Instrument state, sample-accurate events, explicit ports, bounded resources, and v1 compatibility | Complete |
-| CY7c — Persistent Instrument Plugin Runtime | Implement the separately versioned ABI and integrate stateful Instrument Nodes without changing ABI v1 | In progress |
+| CY7c — Persistent Instrument Plugin Runtime | Implement the separately versioned ABI and integrate stateful Instrument Nodes without changing ABI v1 | Complete |
 
 This Host-side policy does not change Project Format or raise defaults. It
 records measured SF2 and Cymbalium limitations, including remaining Plugin
@@ -174,7 +174,43 @@ ABI v2 lifecycle calls with no frame count remain fixed at 10,000,000. An
 explicit `--plugin-fuel-per-call` stays fixed and is never raised. The
 coefficient is based on one measured Piano Mono workload and is not a
 universal upper bound; see [policy](CY7C7B_FUEL_POLICY.md) and
-[measurements](CY7C7B_MEASUREMENTS.md). CY7c overall remains In Progress.
+[measurements](CY7C7B_MEASUREMENTS.md).
+
+CY7c.1 through 7d are complete. Together they provide a persistent ABI v2
+Instrument lifecycle, strict finite Event timelines, Project v2 Mono/Stereo
+Audio Graph execution, Effect/Resonator processing, Full/Repeat/Node/Stem/
+Exact Range rendering, and bounded Fuel/Memory accounting while preserving
+ABI v1 and Project v1. The real Piano Stereo Instrument integration passed in
+7d; the available Cymbalium Instrument/Resonator path passed in 7a/5c. Real
+external Stereo Effect/Resonator, standalone Stereo `plugin test`, and
+subjective listening are not claims of this completion. Explicitly deferred
+graph/data capabilities are listed in [CY7c final review](CY7C_FINAL_REVIEW.md)
+and their candidate plans below. No external source, Bundle, WASM, or audio
+was copied into this repository.
+
+## Next Development Candidates
+
+These are planning candidates, not approved production changes. Names are
+provisional and dependencies are explicit.
+
+| Candidate | Scope | Depends on | Planning status |
+|---|---|---|---|
+| PD1 — Plugin Static Data Contract | Specify typed, hash-addressed static Plugin data declarations and bindings using the existing ABI v2 Create asset table where possible | CY7c complete; no ABI v1 changes | Preflight recorded; design decision pending |
+| PD2 — Project/Bundle Data Binding | Add a bounded offline Host-side way to resolve declared data into Create assets, with content identity and licensing controls | PD1 | Not started |
+| AG1 — Explicit Audio Graph Utility Nodes | Explicit channel conversion, gain/pan, and deterministic Mix nodes, staged as documented in the audio graph plan | CY7c complete; channel policy decisions | Plan recorded; not started |
+| CL1 — External CLAP Discovery and Instrument Worker | Separate-process native CLAP discovery/descriptor/parameter and bounded offline Instrument proof of concept | Independent tool boundary and platform policy | Plan recorded; not started |
+| CL2 — External CLAP Audio/State Integration | Effects, audio input/output, state, latency/tail and broader offline processing | CL1 | Not started |
+| v0.2.0 Release Readiness | Resolve version/support scope, changelog/examples, tested artifact matrix, and release checks | Current main and candidate plans reviewed | Preflight recorded; release not authorized |
+
+Recommended parallel work: PD1 can proceed independently of AG1 and CL1
+planning, while PD2 waits for PD1's data identity/binding contract. AG1's
+channel/gain nodes can be designed independently; external PCM input should
+wait for PD2. CL1 can proceed as an isolated tool design without changing the
+WASM Host. CL2 waits for a tested CL1 process boundary. v0.2.0 publication
+must wait for release-readiness decisions and is not implied by these plans.
+See [Plugin Data ABI preflight](PLUGIN_DATA_ABI_PREFLIGHT.md), [Audio Graph
+extension plan](AUDIO_GRAPH_EXTENSION_PLAN.md), [external CLAP Host
+plan](EXTERNAL_CLAP_HOST_PLAN.md), and [v0.2.0 readiness](V020_RELEASE_READINESS.md).
 
 ## SF — SoundFont Plugin Compiler
 
@@ -211,6 +247,11 @@ incomplete.
 | Milestone | Scope | Status |
 |---|---|---|
 | EX1 — External VST3/CLAP Host Bridge | Native external plugin format adapters, separate from the WASM ABI | Planned; not started |
+
+EX1 remains an umbrella placeholder, not a second implementation track. The
+CL1/CL2 proposal narrows the CLAP question to a separate-process tool; do not
+start an in-process adapter under EX1 in parallel. VST3 remains outside this
+CLAP plan and needs its own compatibility and licensing decision.
 
 ## MP13 — External Plugin Framework
 
