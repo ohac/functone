@@ -537,6 +537,69 @@ fn run_enabled(args: &[String]) -> Result<(), String> {
                 }
                 return Ok(());
             }
+            ValidatedBundleVersioned::V3(_bundle) if subcommand == "test" => {
+                return Err(
+                    "Manifest v3 Bundle is valid, but Standalone Test does not accept static data bindings; use the direct ABI v2 Host API or wait for PD2".into(),
+                );
+            }
+            ValidatedBundleVersioned::V3(bundle) => {
+                if subcommand != "inspect" {
+                    return Err(format!("unknown plugin command `{subcommand}`"));
+                }
+                if args.len() > 4 || args.iter().skip(3).any(|arg| arg != "--json") {
+                    return Err("unexpected plugin inspect option".into());
+                }
+                let runtime = functone_plugin_host::PluginRuntime::new(
+                    functone_plugin_host::PluginFuelLedger::default(),
+                )
+                .map_err(|error| format!("cannot initialize Plugin validator: {error}"))?;
+                runtime
+                    .validate_module_structure_v2(&bundle.abi_v2_bundle)
+                    .map_err(|error| format!("ABI v2 Module structure is invalid: {error}"))?;
+                let manifest = &bundle.manifest;
+                let report = serde_json::json!({
+                    "plugin_id": manifest.plugin_id,
+                    "plugin_version": manifest.plugin_version,
+                    "manifest_version": 3,
+                    "abi_version": manifest.abi_version,
+                    "kind": manifest.kind,
+                    "module": manifest.module,
+                    "module_sha256": bundle.module_sha256,
+                    "manifest_sha256": bundle.manifest_sha256,
+                    "audio": manifest.audio,
+                    "resources": manifest.resources,
+                    "parameters": manifest.parameters,
+                    "event_capabilities": manifest.events,
+                    "query_capabilities": manifest.queries,
+                    "data_assets": manifest.data_assets,
+                    "manifest_valid": true,
+                    "module_structure_valid": true,
+                    "guest_dsp_executed": false,
+                    "host_executability": {
+                        "runtime_enabled": cfg!(feature = "plugin-wasmtime"),
+                        "direct_instrument_api": cfg!(feature = "plugin-wasmtime"),
+                        "project_v2_renderer": false,
+                        "standalone_test": false,
+                        "reason": "Project v2 and standalone test do not bind Manifest v3 static data"
+                    }
+                });
+                if json {
+                    println!(
+                        "{}",
+                        serde_json::to_string_pretty(&report).map_err(|error| error.to_string())?
+                    );
+                } else {
+                    println!(
+                        "{} v{} (Manifest v3, ABI v2, {:?})\nModule SHA-256: {}\nStatic data declarations: {}\nModule structure valid; Guest DSP not executed. Project v2 and standalone data binding are unsupported pending PD2.",
+                        manifest.plugin_id,
+                        manifest.plugin_version,
+                        manifest.kind,
+                        bundle.module_sha256,
+                        manifest.data_assets.len()
+                    );
+                }
+                return Ok(());
+            }
         },
     };
     validate_module_structure(&bundle).map_err(|e| e.to_string())?;

@@ -87,6 +87,30 @@ list so project authors can choose a supported value. The Host checks it
 before Guest Create and reports the supplied value and allowed list on failure.
 Omitting the field preserves existing behavior.
 
+### Manifest v3 static data
+
+Manifest v3 pairs with ABI v2 and adds a strict `data_assets` declaration
+array. It does not change the ABI v2 Create Request or Asset Descriptor. The
+Host checks required IDs, numeric kinds, count/byte limits, and an optional
+declared digest before calling Guest Create. `media_type` and `format` are
+opaque metadata: the Host does not decode a patch or audio payload to infer
+its format. The Guest must parse and validate its bytes during Create and copy
+anything it retains into its own bounded memory before the Create call ends.
+
+Use the existing `functone-plugin-sdk::v2::decode_create_request` to read the
+same Asset Descriptor table. SDK Asset views borrow the Create-call Guest
+memory; do not retain those borrowed slices after Create. A Plugin that needs
+to retain data must make a bounded Guest-owned copy. Asset changes require a
+new Create/Instance. The Host does not expose a filesystem path or load a file
+from Project JSON in PD1.
+
+The Native CLI can inspect and verify Manifest v3 Bundles and the Plugin
+Manager can install/list/info them. Verify checks Manifest and Module hashes,
+not Guest behavior. The direct ABI v2 Host API validates and supplies declared
+Assets. Project v2 and Standalone `plugin test` do not bind Manifest v3 Assets
+yet; Project/file resolution is PD2. Older Hosts reject Manifest v3 rather
+than parsing it as v2. See [PD1's normative contract](PD1_STATIC_DATA_CONTRACT.md).
+
 ## Add a Project Source
 
 The example Project binds Plugin identity and standard Note context as shown

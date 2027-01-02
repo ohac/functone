@@ -149,6 +149,103 @@ fn v2_allowed_values_are_preserved_by_info_and_inspect_json() {
 }
 
 #[test]
+fn v3_static_data_manifest_is_discovered_installed_and_reported() {
+    let root = temp();
+    let bundle = synthetic_v2_bundle(&root, "effect");
+    let manifest_path = bundle.join("plugin.json");
+    let mut manifest: serde_json::Value =
+        serde_json::from_slice(&fs::read(&manifest_path).unwrap()).unwrap();
+    manifest["manifest_version"] = serde_json::json!(3);
+    manifest["resources"]["max_assets_bytes"] = serde_json::json!(8);
+    manifest["data_assets"] = serde_json::json!([{
+        "id":"patch",
+        "name":"Default Patch",
+        "kind":17,
+        "media_type":"application/octet-stream",
+        "format":"fm_patch",
+        "format_version":1,
+        "required":true,
+        "max_bytes":8
+    }]);
+    fs::write(
+        &manifest_path,
+        serde_json::to_vec_pretty(&manifest).unwrap(),
+    )
+    .unwrap();
+
+    #[cfg(feature = "plugin-wasmtime")]
+    {
+        let inspected = run(
+            &root,
+            &["plugin", "inspect", bundle.to_str().unwrap(), "--json"],
+        );
+        assert!(
+            inspected.status.success(),
+            "{}",
+            String::from_utf8_lossy(&inspected.stderr)
+        );
+        let inspected: serde_json::Value = serde_json::from_slice(&inspected.stdout).unwrap();
+        assert_eq!(inspected["manifest_version"], 3);
+        assert_eq!(inspected["data_assets"][0]["id"], "patch");
+        assert_eq!(inspected["guest_dsp_executed"], false);
+        assert_eq!(
+            inspected["host_executability"]["project_v2_renderer"],
+            false
+        );
+    }
+
+    let installed = run(&root, &["plugin", "install", bundle.to_str().unwrap()]);
+    assert!(
+        installed.status.success(),
+        "{}",
+        String::from_utf8_lossy(&installed.stderr)
+    );
+    let listed = run(&root, &["plugin", "list", "--json"]);
+    assert!(listed.status.success());
+    let listed: serde_json::Value = serde_json::from_slice(&listed.stdout).unwrap();
+    assert_eq!(listed[0]["manifest_version"], 3);
+    assert_eq!(listed[0]["abi_version"], 2);
+    assert_eq!(listed[0]["kind"], "effect");
+    assert_eq!(listed[0]["status"], "valid");
+
+    let info = run(
+        &root,
+        &["plugin", "info", "org.test.discovery-effect", "--json"],
+    );
+    assert!(info.status.success());
+    let info: serde_json::Value = serde_json::from_slice(&info.stdout).unwrap();
+    assert_eq!(info["manifest_version"], 3);
+    assert_eq!(info["data_assets"][0]["id"], "patch");
+    assert_eq!(info["guest_dsp_executed"], false);
+    assert_eq!(info["host_executability"]["project_v2_renderer"], false);
+
+    let verified = run(
+        &root,
+        &["plugin", "verify", "org.test.discovery-effect", "--json"],
+    );
+    assert!(verified.status.success());
+    let verified: serde_json::Value = serde_json::from_slice(&verified.stdout).unwrap();
+    assert_eq!(verified["manifest_version"], 3);
+    assert_eq!(
+        verified["verification_scope"],
+        "manifest_and_module_hash_integrity"
+    );
+    assert_eq!(verified["data_declarations"][0]["id"], "patch");
+    assert_eq!(verified["guest_dsp_executed"], false);
+
+    #[cfg(feature = "plugin-wasmtime")]
+    {
+        let unsupported_test = run(
+            &root,
+            &["plugin", "test", bundle.to_str().unwrap(), "--json"],
+        );
+        assert!(!unsupported_test.status.success());
+        assert!(String::from_utf8_lossy(&unsupported_test.stderr).contains("Manifest v3"));
+    }
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn cli_manager_lifecycle_works_in_plugin_disabled_builds() {
     let root = temp();
     let source = ride_bundle();
@@ -390,7 +487,7 @@ fn abi_v2_local_discovery_supports_all_kinds_without_execution() {
     let manifest = fs::read_to_string(&manifest_path).unwrap();
     fs::write(
         &manifest_path,
-        manifest.replace("\"manifest_version\":2", "\"manifest_version\":3"),
+        manifest.replace("\"manifest_version\":2", "\"manifest_version\":4"),
     )
     .unwrap();
     let unknown = run(
@@ -398,7 +495,7 @@ fn abi_v2_local_discovery_supports_all_kinds_without_execution() {
         &["plugin", "install", unknown_bundle.to_str().unwrap()],
     );
     assert!(!unknown.status.success());
-    assert!(String::from_utf8_lossy(&unknown.stderr).contains("unsupported manifest_version 3"));
+    assert!(String::from_utf8_lossy(&unknown.stderr).contains("unsupported manifest_version 4"));
     let invalid_store = root.join("org.test.discovery-unknown-version/1.0.0");
     fs::create_dir_all(&invalid_store).unwrap();
     fs::copy(
@@ -424,7 +521,7 @@ fn abi_v2_local_discovery_supports_all_kinds_without_execution() {
         invalid["status"]
             .as_str()
             .unwrap()
-            .contains("unsupported manifest_version 3")
+            .contains("unsupported manifest_version 4")
     );
     assert_eq!(invalid["manifest_version"], serde_json::Value::Null);
     #[cfg(feature = "plugin-wasmtime")]

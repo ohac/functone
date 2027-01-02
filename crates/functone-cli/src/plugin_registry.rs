@@ -38,6 +38,7 @@ pub(crate) struct CheckedEntry {
     pub module_sha256: String,
     pub kind: &'static str,
     pub manifest_version: u32,
+    pub abi_version: u32,
 }
 
 pub(crate) fn configured_path() -> Result<Option<PathBuf>, String> {
@@ -237,7 +238,7 @@ pub(crate) fn checked(entry: &RegistryEntry) -> Result<CheckedEntry, String> {
             } else {
                 "effect"
             },
-            1,
+            (1, bundle.manifest.abi_version),
         ),
         functone_plugin_host::ValidatedBundleVersioned::V2(bundle) => checked_hashes(
             entry,
@@ -250,7 +251,20 @@ pub(crate) fn checked(entry: &RegistryEntry) -> Result<CheckedEntry, String> {
                 functone_plugin_host::PluginKindV2::Effect => "effect",
                 functone_plugin_host::PluginKindV2::Resonator => "resonator",
             },
-            2,
+            (2, bundle.manifest.abi_version),
+        ),
+        functone_plugin_host::ValidatedBundleVersioned::V3(bundle) => checked_hashes(
+            entry,
+            &bundle.manifest.plugin_id,
+            &bundle.manifest.plugin_version,
+            &bundle.module_sha256,
+            &bundle.manifest_sha256,
+            match bundle.manifest.kind {
+                functone_plugin_host::PluginKindV2::Instrument => "instrument",
+                functone_plugin_host::PluginKindV2::Effect => "effect",
+                functone_plugin_host::PluginKindV2::Resonator => "resonator",
+            },
+            (3, bundle.manifest.abi_version),
         ),
     }
 }
@@ -262,7 +276,7 @@ fn checked_hashes(
     module_sha256: &str,
     manifest_sha256: &str,
     kind: &'static str,
-    manifest_version: u32,
+    (manifest_version, abi_version): (u32, u32),
 ) -> Result<CheckedEntry, String> {
     if id != entry.id || version != entry.version {
         return Err(format!(
@@ -288,6 +302,7 @@ fn checked_hashes(
         module_sha256: module_sha256.to_owned(),
         kind,
         manifest_version,
+        abi_version,
     })
 }
 

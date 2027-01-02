@@ -88,6 +88,52 @@ pub struct ManifestV2 {
     pub resources: ResourceRequirementsV2,
 }
 
+/// Manifest v3 adds static Create-time data declarations while retaining ABI
+/// v2's existing wire records. It is deliberately a separate strict schema.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct ManifestV3 {
+    pub manifest_version: u32,
+    pub plugin_id: String,
+    pub plugin_version: String,
+    pub abi_version: u32,
+    pub module: String,
+    pub sha256: String,
+    pub kind: PluginKindV2,
+    pub events: Vec<String>,
+    pub audio: AudioPortsV2,
+    pub parameters: Vec<ParameterSchema>,
+    pub queries: Vec<String>,
+    pub resources: ResourceRequirementsV2,
+    pub data_assets: Vec<StaticDataDeclarationV3>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, Eq, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct StaticDataDeclarationV3 {
+    pub id: String,
+    pub name: String,
+    pub kind: u32,
+    pub media_type: String,
+    pub format: String,
+    pub format_version: u32,
+    pub required: bool,
+    pub max_bytes: u32,
+    #[serde(
+        default,
+        deserialize_with = "deserialize_optional_non_null_string",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub sha256: Option<String>,
+}
+
+fn deserialize_optional_non_null_string<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    String::deserialize(deserializer).map(Some)
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, Eq, PartialEq)]
 #[serde(rename_all = "snake_case")]
 pub enum PluginKindV2 {
@@ -131,12 +177,31 @@ pub struct ValidatedBundleV2 {
     pub module_sha256: String,
 }
 
+#[derive(Clone, Debug)]
+pub struct ValidatedBundleV3 {
+    pub root: PathBuf,
+    pub manifest: ManifestV3,
+    pub manifest_sha256: String,
+    pub module_sha256: String,
+    /// ABI v2-compatible validated module data, shared with the existing
+    /// Runtime APIs without copying the module byte buffer.
+    pub abi_v2_bundle: ValidatedBundleV2,
+}
+
+impl ValidatedBundleV3 {
+    #[cfg(feature = "wasmtime")]
+    fn abi_v2_view(&self) -> &ValidatedBundleV2 {
+        &self.abi_v2_bundle
+    }
+}
+
 /// A cryptographically and structurally validated Bundle whose Manifest
 /// version was selected explicitly from its bounded `plugin.json` header.
 #[derive(Clone, Debug)]
 pub enum ValidatedBundleVersioned {
     V1(ValidatedBundle),
     V2(ValidatedBundleV2),
+    V3(Box<ValidatedBundleV3>),
 }
 
 #[derive(Deserialize)]
@@ -144,7 +209,7 @@ struct ManifestVersionHeader {
     manifest_version: u32,
 }
 
-/// Detects Manifest v1/v2 using the same bounded, no-symlink Bundle boundary
+/// Detects Manifest v1/v2/v3 using the same bounded, no-symlink Bundle boundary
 /// as the full validators, then dispatches exactly once. A validation failure
 /// never retries the other schema.
 pub fn validate_bundle_versioned(
@@ -154,6 +219,9 @@ pub fn validate_bundle_versioned(
     match probe_bundle_manifest_version(path)? {
         1 => validate_bundle(path).map(ValidatedBundleVersioned::V1),
         2 => validate_bundle_v2(path).map(ValidatedBundleVersioned::V2),
+        3 => validate_bundle_v3(path)
+            .map(Box::new)
+            .map(ValidatedBundleVersioned::V3),
         version => Err(PluginError::Manifest(format!(
             "unsupported manifest_version {version}"
         ))),
@@ -1369,6 +1437,14 @@ pub fn validate_bundle_v2(path: impl AsRef<Path>) -> Result<ValidatedBundleV2, P
     let manifest_sha256 = format!("{:x}", Sha256::digest(&bytes));
     let manifest: ManifestV2 =
         serde_json::from_slice(&bytes).map_err(|error| PluginError::Manifest(error.to_string()))?;
+    validate_v2_bundle_parts(root, manifest, manifest_sha256)
+}
+
+fn validate_v2_bundle_parts(
+    root: PathBuf,
+    manifest: ManifestV2,
+    manifest_sha256: String,
+) -> Result<ValidatedBundleV2, PluginError> {
     if manifest.manifest_version != 2 {
         return Err(PluginError::Manifest(
             "unsupported manifest_version for ABI v2 bundle".into(),
@@ -1516,6 +1592,223 @@ pub fn validate_bundle_v2(path: impl AsRef<Path>) -> Result<ValidatedBundleV2, P
         module_bytes,
         module_sha256,
     })
+}
+
+/// Validates an ABI v2 bundle using the strict Manifest v3 static-data schema.
+/// The Create wire contract remains ABI v2 request version 1.
+pub fn validate_bundle_v3(path: impl AsRef<Path>) -> Result<ValidatedBundleV3, PluginError> {
+    let supplied_root = path.as_ref();
+    let root_meta = std::fs::symlink_metadata(supplied_root)?;
+    if !root_meta.is_dir() || root_meta.file_type().is_symlink() {
+        return Err(PluginError::Manifest(
+            "v3 bundle path must be a directory, not a symlink".into(),
+        ));
+    }
+    let root = supplied_root.canonicalize()?;
+    let manifest_path = root.join("plugin.json");
+    let manifest_meta = std::fs::symlink_metadata(&manifest_path)?;
+    if !manifest_meta.is_file() || manifest_meta.file_type().is_symlink() {
+        return Err(PluginError::Manifest(
+            "v3 plugin.json must be a regular file".into(),
+        ));
+    }
+    if manifest_meta.len() > MAX_MANIFEST_BYTES as u64 {
+        return Err(PluginError::Resource("v3 manifest exceeds 64 KiB".into()));
+    }
+    let bytes = read_bounded(&manifest_path, MAX_MANIFEST_BYTES)?;
+    let manifest_sha256 = format!("{:x}", Sha256::digest(&bytes));
+    let manifest: ManifestV3 =
+        serde_json::from_slice(&bytes).map_err(|error| PluginError::Manifest(error.to_string()))?;
+    if manifest.manifest_version != 3 {
+        return Err(PluginError::Manifest(
+            "unsupported manifest_version for ABI v2 bundle".into(),
+        ));
+    }
+    if manifest.abi_version != functone_plugin_api::v2::ABI_VERSION {
+        return Err(PluginError::Manifest(
+            "unsupported abi_version for Manifest v3".into(),
+        ));
+    }
+    validate_static_data_declarations_v3(&manifest)?;
+    let common = ManifestV2 {
+        manifest_version: 2,
+        plugin_id: manifest.plugin_id.clone(),
+        plugin_version: manifest.plugin_version.clone(),
+        abi_version: manifest.abi_version,
+        module: manifest.module.clone(),
+        sha256: manifest.sha256.clone(),
+        kind: manifest.kind,
+        events: manifest.events.clone(),
+        audio: manifest.audio.clone(),
+        parameters: manifest.parameters.clone(),
+        queries: manifest.queries.clone(),
+        resources: manifest.resources,
+    };
+    let validated = validate_v2_bundle_parts(root, common, manifest_sha256.clone())?;
+    Ok(ValidatedBundleV3 {
+        root: validated.root.clone(),
+        manifest,
+        manifest_sha256,
+        module_sha256: validated.module_sha256.clone(),
+        abi_v2_bundle: validated,
+    })
+}
+
+fn validate_static_data_declarations_v3(manifest: &ManifestV3) -> Result<(), PluginError> {
+    if manifest.data_assets.len() > MAX_V2_ASSET_COUNT {
+        return Err(PluginError::Resource(format!(
+            "v3 Manifest declares more than {MAX_V2_ASSET_COUNT} data assets"
+        )));
+    }
+    check_unique_ids(
+        manifest.data_assets.iter().map(|asset| asset.id.as_str()),
+        "v3 data id",
+    )?;
+    let mut names = std::collections::BTreeSet::new();
+    for asset in &manifest.data_assets {
+        if !names.insert(asset.name.as_str()) {
+            return Err(PluginError::Manifest(format!(
+                "duplicate v3 data name `{}`",
+                asset.name
+            )));
+        }
+    }
+    let mut declared_max_bytes = 0_u32;
+    for asset in &manifest.data_assets {
+        if !valid_id(&asset.id)
+            || !valid_data_name(&asset.name)
+            || asset.kind == 0
+            || asset.media_type.len() > 127
+            || !valid_media_type(&asset.media_type)
+            || !valid_id(&asset.format)
+            || asset.format_version == 0
+        {
+            return Err(PluginError::Manifest(format!(
+                "invalid v3 static data declaration `{}`",
+                asset.id
+            )));
+        }
+        if let Some(hash) = &asset.sha256 {
+            if hash.len() != 64 || !hash.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+                return Err(PluginError::Manifest(format!(
+                    "v3 data asset `{}` sha256 must be 64 hex digits",
+                    asset.id
+                )));
+            }
+        }
+        declared_max_bytes = declared_max_bytes
+            .checked_add(asset.max_bytes)
+            .ok_or_else(|| PluginError::Resource("v3 declared data byte sum overflow".into()))?;
+    }
+    if declared_max_bytes > manifest.resources.max_assets_bytes {
+        return Err(PluginError::Resource(format!(
+            "v3 data declaration maxima total {declared_max_bytes} bytes, exceeding resources.max_assets_bytes {}",
+            manifest.resources.max_assets_bytes
+        )));
+    }
+    Ok(())
+}
+
+fn valid_media_type(value: &str) -> bool {
+    let Some((kind, subtype)) = value.split_once('/') else {
+        return false;
+    };
+    !kind.is_empty()
+        && !subtype.is_empty()
+        && !subtype.contains('/')
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"!#$&^_.+-/".contains(&byte))
+}
+
+fn valid_data_name(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 128
+        && value.trim() == value
+        && !value.chars().any(char::is_control)
+}
+
+/// Checks the complete Host-provided Create Asset set against Manifest v3.
+/// The byte digest is calculated by the Host and compared before Guest Create.
+pub fn validate_create_assets_v3(
+    bundle: &ValidatedBundleV3,
+    assets: &[InstrumentAssetV2],
+) -> Result<(), PluginError> {
+    if assets.len() > MAX_V2_ASSET_COUNT {
+        return Err(PluginError::Resource(format!(
+            "v3 Create Asset count exceeds {MAX_V2_ASSET_COUNT}"
+        )));
+    }
+    let mut supplied = std::collections::BTreeMap::new();
+    let mut total = 0_u32;
+    for asset in assets {
+        if !valid_id(&asset.id) || supplied.insert(asset.id.as_str(), asset).is_some() {
+            return Err(PluginError::Manifest(
+                "v3 Create Asset IDs must be unique safe identifiers".into(),
+            ));
+        }
+        total =
+            total
+                .checked_add(u32::try_from(asset.bytes.len()).map_err(|_| {
+                    PluginError::Resource("v3 Create Asset exceeds u32 bytes".into())
+                })?)
+                .ok_or_else(|| PluginError::Resource("v3 Create Asset byte sum overflow".into()))?;
+    }
+    if total > bundle.manifest.resources.max_assets_bytes
+        || total > functone_plugin_api::v2::MAX_ASSET_BYTES
+    {
+        return Err(PluginError::Resource(
+            "v3 Create Asset bytes exceed Manifest/Host limit".into(),
+        ));
+    }
+    for asset in &bundle.manifest.data_assets {
+        match supplied.get(asset.id.as_str()) {
+            None if asset.required => {
+                return Err(PluginError::Manifest(format!(
+                    "missing required data asset `{}`",
+                    asset.id
+                )));
+            }
+            None => {}
+            Some(provided) => {
+                if provided.kind != asset.kind {
+                    return Err(PluginError::Manifest(format!(
+                        "data asset `{}` has kind {}, expected {}",
+                        asset.id, provided.kind, asset.kind
+                    )));
+                }
+                if provided.bytes.len() > asset.max_bytes as usize {
+                    return Err(PluginError::Resource(format!(
+                        "data asset `{}` is {} bytes, exceeding declared maximum {}",
+                        asset.id,
+                        provided.bytes.len(),
+                        asset.max_bytes
+                    )));
+                }
+                if let Some(expected) = &asset.sha256 {
+                    let actual = format!("{:x}", Sha256::digest(&provided.bytes));
+                    if !actual.eq_ignore_ascii_case(expected) {
+                        return Err(PluginError::Manifest(format!(
+                            "data asset `{}` SHA-256 mismatch",
+                            asset.id
+                        )));
+                    }
+                }
+            }
+        }
+    }
+    if let Some(extra) = supplied.keys().find(|id| {
+        !bundle
+            .manifest
+            .data_assets
+            .iter()
+            .any(|item| item.id == **id)
+    }) {
+        return Err(PluginError::Manifest(format!(
+            "undeclared Create data asset `{extra}`"
+        )));
+    }
+    Ok(())
 }
 
 fn validate_parameter_schema(schema: &ParameterSchema) -> Result<(), String> {
@@ -2448,6 +2741,29 @@ mod runtime {
             )
         }
 
+        /// Instantiates a Manifest v3 Instrument through the unchanged ABI v2
+        /// Create record after validating its static Asset set.
+        pub fn instantiate_instrument_v3(
+            &self,
+            bundle: &ValidatedBundleV3,
+            config: InstrumentCreateConfigV2,
+            policy: InstrumentFuelPolicyV2,
+        ) -> Result<InstrumentInstanceV2, PluginError> {
+            validate_create_assets_v3(bundle, &config.assets)?;
+            self.instantiate_instrument_v2(bundle.abi_v2_view(), config, policy)
+        }
+
+        pub fn instantiate_instrument_v3_with_layout(
+            &self,
+            bundle: &ValidatedBundleV3,
+            config: InstrumentCreateConfigV2,
+            layout: AudioChannelLayoutV2,
+            policy: InstrumentFuelPolicyV2,
+        ) -> Result<InstrumentInstanceV2, PluginError> {
+            validate_create_assets_v3(bundle, &config.assets)?;
+            self.instantiate_instrument_v2_with_layout(bundle.abi_v2_view(), config, layout, policy)
+        }
+
         /// Instantiates an inputless v2 Instrument using the requested planar
         /// Q4.28 output layout. The existing Mono method remains unchanged.
         pub fn instantiate_instrument_v2_with_layout(
@@ -2508,6 +2824,29 @@ mod runtime {
                 policy,
                 None,
             )
+        }
+
+        /// Instantiates a Manifest v3 Effect/Resonator after declaration
+        /// checks, reusing the ABI v2 Runtime and Create wire record.
+        pub fn instantiate_audio_v3(
+            &self,
+            bundle: &ValidatedBundleV3,
+            config: InstrumentCreateConfigV2,
+            policy: InstrumentFuelPolicyV2,
+        ) -> Result<InstrumentInstanceV2, PluginError> {
+            validate_create_assets_v3(bundle, &config.assets)?;
+            self.instantiate_audio_v2(bundle.abi_v2_view(), config, policy)
+        }
+
+        pub fn instantiate_audio_v3_with_layout(
+            &self,
+            bundle: &ValidatedBundleV3,
+            config: InstrumentCreateConfigV2,
+            layout: AudioChannelLayoutV2,
+            policy: InstrumentFuelPolicyV2,
+        ) -> Result<InstrumentInstanceV2, PluginError> {
+            validate_create_assets_v3(bundle, &config.assets)?;
+            self.instantiate_audio_v2_with_layout(bundle.abi_v2_view(), config, layout, policy)
         }
 
         /// Instantiates an ABI v2 Effect or Resonator with one matching Mono
@@ -4880,6 +5219,47 @@ mod tests {
         )
     }
 
+    fn temporary_v3_bundle(
+        wasm: &[u8],
+        id: &str,
+        data_assets: serde_json::Value,
+        max_assets_bytes: u32,
+    ) -> PathBuf {
+        let root = temporary_v2_bundle(wasm, id, 64 * 1024);
+        let path = root.join("plugin.json");
+        let mut manifest: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        manifest["manifest_version"] = serde_json::json!(3);
+        manifest["resources"]["max_assets_bytes"] = serde_json::json!(max_assets_bytes);
+        manifest["data_assets"] = data_assets;
+        std::fs::write(path, serde_json::to_vec(&manifest).unwrap()).unwrap();
+        root
+    }
+
+    fn sample_data_declaration(
+        id: &str,
+        name: &str,
+        kind: u32,
+        required: bool,
+        max_bytes: u32,
+        sha256: Option<String>,
+    ) -> serde_json::Value {
+        let mut declaration = serde_json::json!({
+            "id": id,
+            "name": name,
+            "kind": kind,
+            "media_type": "application/octet-stream",
+            "format": "test_blob",
+            "format_version": 1,
+            "required": required,
+            "max_bytes": max_bytes
+        });
+        if let Some(sha256) = sha256 {
+            declaration["sha256"] = serde_json::json!(sha256);
+        }
+        declaration
+    }
+
     fn v2_test_guest_with_memory_grow() -> Vec<u8> {
         wat::parse_str(
             r#"(module
@@ -5807,6 +6187,420 @@ mod tests {
     }
 
     #[test]
+    fn manifest_v3_validates_declarations_and_reuses_abi_v2_guest_asset_transfer() {
+        let _guard = TEST_INSTANCE_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let wasm = v2_test_guest_with_lifecycle(
+            r#"local.get 0 i32.load offset=48 i32.load offset=16 i32.load8_u i32.const 42 i32.eq
+               if (result i32) i32.const 123 else i32.const 0 end"#,
+            "i32.const 0",
+            "i32.const 0",
+            "i32.const 0",
+            1,
+        );
+        let data = [42_u8];
+        let digest = format!("{:x}", Sha256::digest(data));
+        let root = temporary_v3_bundle(
+            &wasm,
+            "static-data-valid",
+            serde_json::json!([
+                sample_data_declaration(
+                    "patch",
+                    "Primary Patch",
+                    17,
+                    true,
+                    8,
+                    Some(digest.clone())
+                ),
+                sample_data_declaration("patch-extra", "Alternate Patch", 17, false, 8, None)
+            ]),
+            16,
+        );
+        let bundle = validate_bundle_versioned(&root).unwrap();
+        let ValidatedBundleVersioned::V3(bundle) = bundle else {
+            panic!("expected Manifest v3 dispatch");
+        };
+        assert_eq!(bundle.manifest.abi_version, 2);
+        assert_eq!(bundle.manifest.data_assets.len(), 2);
+        assert_eq!(bundle.abi_v2_bundle.module_bytes, wasm);
+
+        let runtime = PluginRuntime::new(PluginFuelLedger::default()).unwrap();
+        let mut config = v2_create_config();
+        config.assets.push(InstrumentAssetV2 {
+            id: "patch".into(),
+            kind: 17,
+            bytes: data.to_vec(),
+        });
+        validate_create_assets_v3(&bundle, &config.assets).unwrap();
+        let mut instance = runtime
+            .instantiate_instrument_v3(&bundle, config, InstrumentFuelPolicyV2::default())
+            .unwrap();
+        assert_eq!(instance.process(&[], 64).unwrap(), vec![0; 64]);
+        instance.destroy().unwrap();
+
+        // Asset kind is a category, not a unique key. Distinct declared IDs
+        // may share it; identity and binding are by stable ID.
+        let empty_optional = [
+            InstrumentAssetV2 {
+                id: "patch".into(),
+                kind: 17,
+                bytes: data.to_vec(),
+            },
+            InstrumentAssetV2 {
+                id: "patch-extra".into(),
+                kind: 17,
+                bytes: Vec::new(),
+            },
+        ];
+        validate_create_assets_v3(&bundle, &empty_optional).unwrap();
+        assert!(validate_create_assets_v3(&bundle, &[]).is_err());
+        let duplicate_ids = [
+            InstrumentAssetV2 {
+                id: "patch".into(),
+                kind: 17,
+                bytes: data.to_vec(),
+            },
+            InstrumentAssetV2 {
+                id: "patch".into(),
+                kind: 17,
+                bytes: data.to_vec(),
+            },
+        ];
+        assert!(
+            validate_create_assets_v3(&bundle, &duplicate_ids)
+                .unwrap_err()
+                .to_string()
+                .contains("unique safe identifiers")
+        );
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn manifest_v3_rejects_invalid_declarations_and_create_asset_sets_before_guest() {
+        let _guard = TEST_INSTANCE_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let wasm = v2_test_guest_with_lifecycle(
+            "unreachable i32.const 123",
+            "i32.const 0",
+            "i32.const 0",
+            "i32.const 0",
+            1,
+        );
+        let valid_decl = sample_data_declaration("patch", "Primary Patch", 7, true, 8, None);
+        let bad_manifests = [
+            (
+                serde_json::json!([
+                    valid_decl.clone(),
+                    sample_data_declaration("patch", "Second", 8, false, 8, None)
+                ]),
+                16,
+                "duplicate v3 data id",
+            ),
+            (
+                serde_json::json!([
+                    valid_decl.clone(),
+                    sample_data_declaration("other", "Primary Patch", 8, false, 8, None)
+                ]),
+                16,
+                "duplicate v3 data name",
+            ),
+            (
+                serde_json::json!([sample_data_declaration(
+                    "patch",
+                    "Primary Patch",
+                    7,
+                    true,
+                    9,
+                    None
+                )]),
+                8,
+                "exceeding resources.max_assets_bytes",
+            ),
+            (
+                serde_json::json!([{
+                    "id":"patch", "name":"Primary Patch", "kind":7,
+                    "media_type":"bad", "format":"test_blob", "format_version":1,
+                    "required":true, "max_bytes":8
+                }]),
+                8,
+                "invalid v3 static data declaration",
+            ),
+            (
+                serde_json::json!([{
+                    "id":"patch", "name":"Primary Patch", "kind":7,
+                    "media_type":"application/octet-stream", "format":"test_blob",
+                    "format_version":1, "required":true, "max_bytes":8,
+                    "unexpected":true
+                }]),
+                8,
+                "unknown field",
+            ),
+            (
+                serde_json::Value::Array(vec![valid_decl.clone(); MAX_V2_ASSET_COUNT + 1]),
+                8 * (MAX_V2_ASSET_COUNT as u32 + 1),
+                "more than 64 data assets",
+            ),
+            (
+                serde_json::json!([{
+                    "id":"patch", "name":"Primary Patch", "kind":7,
+                    "media_type":"application/octet-stream", "format":"test_blob",
+                    "format_version":1, "required":true, "max_bytes":8,
+                    "sha256":"not-a-sha256"
+                }]),
+                8,
+                "sha256 must be 64 hex digits",
+            ),
+            (
+                serde_json::json!([{
+                    "id":"patch", "name":"Primary Patch", "kind":7,
+                    "media_type":"application/octet-stream", "format":"test_blob",
+                    "format_version":1, "required":true, "max_bytes":8,
+                    "sha256":null
+                }]),
+                8,
+                "invalid type: null",
+            ),
+            (
+                serde_json::json!([{
+                    "id":"patch", "name":"Primary Patch", "kind":7,
+                    "media_type":"application/octet-stream", "format":"fm graph",
+                    "format_version":1, "required":true, "max_bytes":8
+                }]),
+                8,
+                "invalid v3 static data declaration",
+            ),
+        ];
+        for (index, (declarations, max_bytes, expected)) in bad_manifests.into_iter().enumerate() {
+            let root = temporary_v3_bundle(
+                &wasm,
+                &format!("static-data-invalid-{index}"),
+                declarations,
+                max_bytes,
+            );
+            let error = validate_bundle_v3(&root).unwrap_err().to_string();
+            assert!(error.contains(expected), "expected {expected}: {error}");
+            let _ = std::fs::remove_dir_all(root);
+        }
+
+        let schema_root = temporary_v3_bundle(
+            &wasm,
+            "static-data-version-contract",
+            serde_json::json!([]),
+            0,
+        );
+        let schema_path = schema_root.join("plugin.json");
+        let original: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&schema_path).unwrap()).unwrap();
+        let mut wrong_abi = original.clone();
+        wrong_abi["abi_version"] = serde_json::json!(1);
+        std::fs::write(&schema_path, serde_json::to_vec(&wrong_abi).unwrap()).unwrap();
+        assert!(
+            validate_bundle_v3(&schema_root)
+                .unwrap_err()
+                .to_string()
+                .contains("unsupported abi_version")
+        );
+        let mut missing_data_assets = original;
+        missing_data_assets
+            .as_object_mut()
+            .unwrap()
+            .remove("data_assets");
+        std::fs::write(
+            &schema_path,
+            serde_json::to_vec(&missing_data_assets).unwrap(),
+        )
+        .unwrap();
+        assert!(
+            validate_bundle_v3(&schema_root)
+                .unwrap_err()
+                .to_string()
+                .contains("missing field `data_assets`")
+        );
+        let _ = std::fs::remove_dir_all(schema_root);
+
+        let root = temporary_v3_bundle(
+            &wasm,
+            "static-data-before-create",
+            serde_json::json!([valid_decl]),
+            8,
+        );
+        let bundle = validate_bundle_v3(&root).unwrap();
+        let ledger = PluginFuelLedger::default();
+        let runtime = PluginRuntime::new(ledger.clone()).unwrap();
+        let result = runtime.instantiate_instrument_v3(
+            &bundle,
+            v2_create_config(),
+            InstrumentFuelPolicyV2::default(),
+        );
+        let error = match result {
+            Err(error) => error.to_string(),
+            Ok(_) => panic!("missing required data should reject before Create"),
+        };
+        assert!(
+            error.contains("missing required data asset `patch`"),
+            "{error}"
+        );
+        assert_eq!(
+            ledger.snapshot().create_fuel,
+            0,
+            "Create must not be called"
+        );
+
+        let null_hash_root = temporary_v3_bundle(
+            &wasm,
+            "static-data-null-hash",
+            serde_json::json!([{
+                "id":"patch", "name":"Primary Patch", "kind":7,
+                "media_type":"application/octet-stream", "format":"test_blob",
+                "format_version":1, "required":true, "max_bytes":8, "sha256":null
+            }]),
+            8,
+        );
+        assert!(validate_bundle_v3(&null_hash_root).is_err());
+        let _ = std::fs::remove_dir_all(null_hash_root);
+
+        for asset in [
+            InstrumentAssetV2 {
+                id: "patch".into(),
+                kind: 8,
+                bytes: vec![1],
+            },
+            InstrumentAssetV2 {
+                id: "patch".into(),
+                kind: 7,
+                bytes: vec![0; 9],
+            },
+        ] {
+            let error = validate_create_assets_v3(&bundle, &[asset])
+                .unwrap_err()
+                .to_string();
+            assert!(
+                error.contains("kind")
+                    || error.contains("exceeding")
+                    || error.contains("exceed Manifest")
+                    || error.contains("undeclared"),
+                "{error}"
+            );
+        }
+        let extra = [
+            InstrumentAssetV2 {
+                id: "patch".into(),
+                kind: 7,
+                bytes: vec![1],
+            },
+            InstrumentAssetV2 {
+                id: "extra".into(),
+                kind: 7,
+                bytes: vec![1],
+            },
+        ];
+        assert!(
+            validate_create_assets_v3(&bundle, &extra)
+                .unwrap_err()
+                .to_string()
+                .contains("undeclared Create data asset")
+        );
+
+        let digest = format!("{:x}", Sha256::digest([42_u8]));
+        let hash_root = temporary_v3_bundle(
+            &wasm,
+            "static-data-hash-mismatch",
+            serde_json::json!([sample_data_declaration(
+                "patch",
+                "Primary Patch",
+                7,
+                true,
+                8,
+                Some(digest)
+            )]),
+            8,
+        );
+        let hash_bundle = validate_bundle_v3(&hash_root).unwrap();
+        let wrong_hash = [InstrumentAssetV2 {
+            id: "patch".into(),
+            kind: 7,
+            bytes: vec![41],
+        }];
+        assert!(
+            validate_create_assets_v3(&hash_bundle, &wrong_hash)
+                .unwrap_err()
+                .to_string()
+                .contains("SHA-256 mismatch")
+        );
+        let _ = std::fs::remove_dir_all(hash_root);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn manifest_v3_dispatch_rejects_unknown_version_and_keeps_v1_v2_strict() {
+        let wasm = v2_test_guest("i32.const 0", 1);
+        let v1_root = temporary_bundle(&wasm, "pd1-v1-compat");
+        let v2_root = temporary_v2_bundle(&wasm, "pd1-v2-compat", 64 * 1024);
+        assert!(matches!(
+            validate_bundle_versioned(&v1_root).unwrap(),
+            ValidatedBundleVersioned::V1(_)
+        ));
+        assert!(matches!(
+            validate_bundle_versioned(&v2_root).unwrap(),
+            ValidatedBundleVersioned::V2(_)
+        ));
+        let manifest_path = v2_root.join("plugin.json");
+        let original = std::fs::read_to_string(&manifest_path).unwrap();
+        let json = original.replace("\"manifest_version\":2", "\"manifest_version\":4");
+        std::fs::write(&manifest_path, json).unwrap();
+        let error = validate_bundle_versioned(&v2_root).unwrap_err().to_string();
+        assert!(error.contains("unsupported manifest_version"), "{error}");
+        std::fs::write(&manifest_path, original).unwrap();
+        let _ = std::fs::remove_dir_all(v1_root);
+        let _ = std::fs::remove_dir_all(v2_root);
+    }
+
+    #[test]
+    fn manifest_v3_create_trap_and_fuel_exhaustion_keep_existing_runtime_contract() {
+        let _guard = TEST_INSTANCE_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let infinite_create = v2_test_guest_with_lifecycle(
+            "(loop br 0) i32.const 123",
+            "i32.const 0",
+            "i32.const 0",
+            "i32.const 0",
+            1,
+        );
+        let root = temporary_v3_bundle(
+            &infinite_create,
+            "static-data-create-fuel",
+            serde_json::json!([sample_data_declaration("patch", "Patch", 4, true, 4, None)]),
+            4,
+        );
+        let bundle = validate_bundle_v3(&root).unwrap();
+        let ledger = PluginFuelLedger::default();
+        let runtime = PluginRuntime::new(ledger.clone()).unwrap();
+        let mut config = v2_create_config();
+        config.assets.push(InstrumentAssetV2 {
+            id: "patch".into(),
+            kind: 4,
+            bytes: vec![7],
+        });
+        let policy = InstrumentFuelPolicyV2 {
+            per_call: 20_000,
+            per_instrument: 1_000_000,
+            per_project: 2_000_000,
+            process_fuel_per_frame: None,
+        };
+        let error = match runtime.instantiate_instrument_v3(&bundle, config, policy) {
+            Err(error) => error,
+            Ok(_) => panic!("infinite v3 Create must exhaust its normal Fuel budget"),
+        };
+        assert_eq!(error.fuel_diagnostic().unwrap().stage, "create");
+        assert_eq!(ledger.snapshot().create_fuel, policy.per_call);
+        assert_eq!(runtime.instrument_usage_v2().active_instances, 0);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
     fn v2_allowed_parameter_is_rejected_before_guest_create() {
         let wasm = v2_test_guest_with_lifecycle(
             "unreachable",
@@ -5862,8 +6656,8 @@ mod tests {
         let original = std::fs::read_to_string(&manifest).unwrap();
         for (json, expected) in [
             (
-                original.replace("\"manifest_version\":2", "\"manifest_version\":3"),
-                "unsupported manifest_version 3",
+                original.replace("\"manifest_version\":2", "\"manifest_version\":4"),
+                "unsupported manifest_version 4",
             ),
             (
                 original.replace("\"manifest_version\":2", "\"manifest_version\":\"2\""),

@@ -1,10 +1,17 @@
-# Plugin Manifest v2 — CY7c.2a Host Contract
+# Plugin Manifest v2/v3 — Stateful Host Contract
 
 Manifest v2 selects ABI v2 explicitly. `validate_bundle` remains the strict v1
 entry point; `validate_bundle_v2` is a separate parser and checks the exact
 Manifest version, ABI version, required fields, duplicate JSON keys, IDs,
 parameter schemas, module path, module SHA-256, file type, symlink status, and
 the 64 KiB Manifest / 32 MiB Module limits. Unknown fields fail closed.
+
+Manifest v3 also selects ABI v2, but uses a separate strict schema. It carries
+the same v2 Plugin fields plus a required `data_assets` array for static
+Create-time blobs. Versioned discovery dispatches v1, v2, and v3 exactly once;
+unknown versions fail closed and no schema fallback occurs. Older Hosts do not
+support v3 and must reject it. Manifest v1/v2 JSON and the ABI v2 Create wire
+layout are unchanged. See the normative [PD1 static data contract](PD1_STATIC_DATA_CONTRACT.md).
 
 ```json
 {
@@ -129,11 +136,54 @@ The v1 `inspect` view calls the type field `type`; `info` and the v2 Manifest
 view retain their existing `value_type` spelling. In all cases the new field
 is additive and absent when the Manifest omits it.
 
+## Manifest v3 static data declarations
+
+Manifest v3 requires `data_assets`, including an empty array when the Plugin
+needs no static data. A declaration has these fields:
+
+```json
+{
+  "id": "patch",
+  "name": "Balanced Patch",
+  "kind": 1,
+  "media_type": "application/octet-stream",
+  "format": "fm_patch",
+  "format_version": 1,
+  "required": true,
+  "max_bytes": 1048576,
+  "sha256": "<optional 64-hex digest>"
+}
+```
+
+IDs and format identifiers use the Host's bounded lowercase ASCII ID syntax.
+Names are nonempty trimmed UTF-8, at most 128 bytes, with no control
+characters. Media types are bounded ASCII `type/subtype` tokens. Format
+versions and kinds are positive `u32`; duplicate IDs and duplicate names are
+rejected. Repeated numeric kinds are allowed because kind is a category, not
+an identity key. At most 64 declarations are accepted. The checked sum of
+`max_bytes` must not exceed `resources.max_assets_bytes`, which remains capped
+at 16 MiB. A zero-byte payload is legal when it satisfies the declaration.
+
+`sha256`, when present, is the expected digest of the raw byte payload. The
+Host always computes the descriptor digest; it checks a declared expected
+digest before Guest Create. The Host does not parse a payload to determine its
+media type or format. The declaration associates those values with an ID; the
+Guest owns format-specific validation. The ABI v2 32-byte Asset Descriptor has
+only numeric kind, not media type or format fields.
+
+The Create-time ABI table remains the same 64-byte ABI v2 request and
+32-byte Asset Descriptor. `plugin inspect --json` reports `data_assets`;
+`plugin info --json` reports the declarations from an installed/registered
+v3 Bundle. `plugin verify` checks Manifest and Module integrity only; it does
+not run Guest DSP. Project v2 and standalone `plugin test` do not resolve or
+bind v3 static data and report that limitation. Direct Host API Create can
+validate and pass a caller-supplied Asset set.
+
 ## Discovery and inspection
 
 The Native CLI's inspect, installed info/verify, and list paths read the
 bounded regular `plugin.json` file, decode the required integer
-`manifest_version`, and dispatch once to the matching strict v1 or v2
+`manifest_version`, and dispatch once to the matching strict v1, v2, or v3
 validator. Unknown, missing, mistyped, or duplicate version fields fail
 closed. A v2 parse or hash failure never retries as v1, and vice versa.
 Validation checks Bundle and Module hashes but does not execute Guest DSP.

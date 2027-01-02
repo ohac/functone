@@ -109,6 +109,13 @@ Guest must copy or parse what it retains before the Host deallocates temporary
 upload spans. A zero `asset_count` requires a zero pointer. Aggregate Asset
 bytes are bounded before allocation. This table does not grant path access.
 
+Manifest v3 may declare the IDs, numeric kinds, formats, requiredness, byte
+limits, and expected payload digests carried by this existing v2 Asset table.
+Manifest v3 does not alter the 64-byte Create Request, 32-byte Asset
+Descriptor, request version, or exports. The Host validates declared Asset
+sets before Create; payload format parsing remains Guest-owned. See
+[`PD1_STATIC_DATA_CONTRACT.md`](PD1_STATIC_DATA_CONTRACT.md).
+
 ## Process Request v2 — 64 bytes
 
 | Offset | Width | Field |
