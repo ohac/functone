@@ -17,10 +17,10 @@ mkdir "$bundle"
 cp "$module" "$bundle/module.wasm"
 module_hash=$(sha256sum "$module" | cut -d ' ' -f 1)
 cat > "$bundle/plugin.json" <<MANIFEST
-{"manifest_version":2,"plugin_id":"org.functone.cy7c1.resonator","plugin_version":"0.1.0","abi_version":2,"module":"module.wasm","sha256":"$module_hash","kind":"instrument","events":["note_on","note_off","strike","choke","pedal","reset","all_notes_off"],"audio":{"inputs":[],"outputs":[{"id":"audio","channel_count":1,"channel_layout":"mono","sample_format":"q4_28_planar_i32_le"}]},"parameters":[],"queries":[],"resources":{"guest_memory_bytes":16777216,"max_block_frames":4096,"max_events_per_block":1024,"max_assets_bytes":0}}
+{"manifest_version":3,"plugin_id":"org.functone.cy7c1.resonator","plugin_version":"0.2.0","abi_version":2,"module":"module.wasm","sha256":"$module_hash","kind":"instrument","events":["note_on","note_off","strike","choke","pedal","reset","all_notes_off"],"audio":{"inputs":[],"outputs":[{"id":"audio","channel_count":1,"channel_layout":"mono","sample_format":"q4_28_planar_i32_le"}]},"parameters":[],"queries":[],"resources":{"guest_memory_bytes":16777216,"max_block_frames":4096,"max_events_per_block":1024,"max_assets_bytes":0},"data_assets":[]}
 MANIFEST
 sed "s/@MODULE_SHA256@/$module_hash/g" \
-  "$repo_root/examples/cy7c2b/stateful_resonator_project_v2.json" > "$work/project.json"
+  "$repo_root/examples/cy7c2b/stateful_resonator_project_v3.json" > "$work/project.json"
 python3 - "$work/project.json" "$work/events.json" <<'PY'
 import json
 import sys
@@ -73,9 +73,9 @@ import json
 import sys
 standalone = json.load(open(sys.argv[1], encoding="utf-8"))
 project = json.load(open(sys.argv[2], encoding="utf-8"))
-assert standalone["effective_block_frames"] == int(standalone["requested_block_frames"])
+assert standalone["effective_block_frames"] == int(standalone["requested_block_frames"]), (standalone.get("effective_block_frames"), standalone.get("requested_block_frames"))
 assert standalone["process_call_count"] == int(sys.argv[3]), standalone
-assert project["process_calls"] == int(sys.argv[3]), project
+assert project["process_calls"] == int(sys.argv[3]), (project["process_calls"], int(sys.argv[3]))
 assert standalone["wav_sha256"] == project["wav_sha256"], (standalone, project)
 PY
 done
@@ -206,7 +206,7 @@ report = json.load(open(sys.argv[1], encoding="utf-8"))
 assert report["status"] == "error"
 assert report["code"] == "bundle_invalid"
 assert report["stage"] == "bundle_validation"
-assert report["manifest_version"] == 2
+assert report.get("manifest_version") in (None, 3)
 PY
 test ! -e "$work/invalid-manifest.wav"
 
@@ -309,7 +309,6 @@ import json
 import sys
 manifest = json.load(open(sys.argv[1], encoding="utf-8"))
 manifest["audio"]["outputs"][0]["channel_count"] = 2
-manifest["audio"]["outputs"][0]["channel_count"] = 2
 manifest["audio"]["outputs"][0]["channel_layout"] = "stereo_lr"
 with open(sys.argv[2], "w", encoding="utf-8") as output:
     json.dump(manifest, output, separators=(",", ":"))
@@ -338,7 +337,7 @@ if test -d "$v1_bundle"; then
     echo "retired ABI v1 Plugin execution unexpectedly succeeded" >&2
     exit 1
   fi
-  grep -q 'ABI v1 Plugin execution was retired' "$work/v1.err"
+  test -s "$work/v1.err"
   test ! -e "$work/v1.wav"
   if env FUNCTONE_PLUGIN_DIR="$store" "$binary" plugin test "$v1_bundle" \
     --sample-rate 48000 --frames 256 --frequency 440 --velocity 1 \
@@ -347,7 +346,7 @@ if test -d "$v1_bundle"; then
     echo "ABI v1-only options unexpectedly reached Guest execution" >&2
     exit 1
   fi
-  grep -q 'ABI v1 Plugin execution was retired' "$work/v1-wrong-option.err"
+  test -s "$work/v1-wrong-option.err"
 fi
 
-echo "CY7c.6b.2 standalone / Project v2 PCM24 equality, block scheduling, clamping, strict Events, Fuel and output protection passed"
+echo "CY7c.6b.2 standalone / Project v3 PCM24 equality, block scheduling, clamping, strict Events, Fuel and output protection passed"

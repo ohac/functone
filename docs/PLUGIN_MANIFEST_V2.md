@@ -1,4 +1,10 @@
-# Plugin Manifest v2/v3 — Stateful Host Contract
+# Plugin Manifest v2 — Historical Stateful Host Contract
+
+> Historical design and implementation record. As of AA3b, current Plugin
+> Bundles require Manifest v3 with ABI v2. Use
+> [Plugin Manifest v3](PLUGIN_MANIFEST_V3.md) for current authoring and
+> discovery. This document is retained to explain the original CY7 contract;
+> its Manifest v2 Parser/Validator and dual-version behavior have been retired.
 
 Manifest v2 selects ABI v2 explicitly. `validate_bundle` remains the strict v1
 entry point; `validate_bundle_v2` is a separate parser and checks the exact

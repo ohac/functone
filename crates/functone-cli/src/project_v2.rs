@@ -472,44 +472,31 @@ struct ValidatedProjectV2 {
 }
 
 #[cfg(feature = "plugin-wasmtime")]
-enum ProjectBundle {
-    V2(Box<functone_plugin_host::ValidatedBundleV2>),
-    V3(Box<functone_plugin_host::ValidatedBundleV3>),
-}
+struct ProjectBundle(Box<functone_plugin_host::ValidatedBundleV3>);
 
 #[cfg(feature = "plugin-wasmtime")]
 impl ProjectBundle {
-    fn manifest(&self) -> &functone_plugin_host::ManifestV2 {
-        match self {
-            Self::V2(bundle) => &bundle.manifest,
-            Self::V3(bundle) => &bundle.abi_v2_bundle.manifest,
-        }
+    fn manifest(&self) -> &functone_plugin_host::ManifestV3 {
+        &self.0.manifest
     }
 
     fn validate_assets(
         &self,
         assets: &[functone_plugin_host::InstrumentAssetV2],
     ) -> Result<(), String> {
-        match self {
-            Self::V2(_) if assets.is_empty() => Ok(()),
-            Self::V2(_) => Err("static Data bindings require an ABI v2 Manifest v3 bundle".into()),
-            Self::V3(bundle) => functone_plugin_host::validate_create_assets_v3(bundle, assets)
-                .map_err(|error| error.to_string()),
-        }
+        functone_plugin_host::validate_create_assets_v3(&self.0, assets)
+            .map_err(|error| error.to_string())
     }
 
     fn create_identity(
         &self,
         assets: &[functone_plugin_host::InstrumentAssetV2],
     ) -> Option<String> {
-        let Self::V3(bundle) = self else {
-            return None;
-        };
         let mut sorted = assets.iter().collect::<Vec<_>>();
         sorted.sort_by(|left, right| left.id.cmp(&right.id));
         let mut digest = Sha256::new();
-        digest.update(bundle.manifest_sha256.as_bytes());
-        digest.update(bundle.module_sha256.as_bytes());
+        digest.update(self.0.manifest_sha256.as_bytes());
+        digest.update(self.0.module_sha256.as_bytes());
         for asset in sorted {
             digest.update((asset.id.len() as u64).to_le_bytes());
             digest.update(asset.id.as_bytes());
@@ -524,118 +511,104 @@ impl ProjectBundle {
         bindings: &[InlineDataBindingV3],
         local_data_root: Option<&Path>,
     ) -> Result<Vec<functone_plugin_host::InstrumentAssetV2>, String> {
-        match self {
-            Self::V2(_) if !bindings.is_empty() => {
-                Err("static Data bindings require an ABI v2 Manifest v3 bundle".into())
-            }
-            Self::V2(_) => Ok(Vec::new()),
-            Self::V3(bundle) => {
-                let mut result = Vec::new();
-                let mut total_bytes = 0usize;
-                let mut encoded_inline_bytes = 0usize;
-                for binding in bindings {
-                    let declaration = bundle
-                        .manifest
-                        .data_assets
-                        .iter()
-                        .find(|item| item.id == binding.asset_id)
-                        .ok_or_else(|| {
-                            format!(
-                                "Node data binding `{}` is not declared by Manifest v3",
-                                binding.asset_id
-                            )
-                        })?;
-                    let remaining = (bundle.manifest.resources.max_assets_bytes as usize)
-                        .min(functone_plugin_api::v2::MAX_ASSET_BYTES as usize)
-                        .checked_sub(total_bytes)
-                        .ok_or("Create Asset aggregate exceeds Manifest limit")?;
-                    let bytes = match &binding.source {
-                        None => {
-                            encoded_inline_bytes = encoded_inline_bytes
-                                .checked_add(binding.payload.as_ref().map_or(0, String::len))
-                                .ok_or("inline encoded byte count overflow")?;
-                            decode_inline_payload(binding)?
-                        }
-                        Some(FileDataSourceV3::LocalFile { path }) => {
-                            let root = local_data_root.ok_or_else(|| {
-                                format!(
-                                    "Node file Data `{}` requires --plugin-data-root",
-                                    binding.asset_id
-                                )
-                            })?;
-                            let limit = remaining.min(declaration.max_bytes as usize);
-                            crate::plugin_data::read_bounded_regular_file(root, path, limit)
-                                .map_err(|error| {
-                                    format!(
-                                        "Node file Data `{}` could not be resolved: {error}",
-                                        binding.asset_id
-                                    )
-                                })?
-                        }
-                        Some(FileDataSourceV3::BundleFile { path }) => {
-                            let declared = declaration.bundle_file.as_deref().ok_or_else(|| {
-                                format!(
-                                    "Manifest data asset `{}` does not authorize a Bundle file",
-                                    binding.asset_id
-                                )
-                            })?;
-                            if declared != path {
-                                return Err(format!(
-                                    "Bundle file binding `{}` does not match the Manifest-authorized path",
-                                    binding.asset_id
-                                ));
-                            }
-                            let ProjectBundle::V3(bundle) = self else {
-                                return Err("Bundle file data requires a Manifest v3 bundle".into());
-                            };
-                            let limit = remaining.min(declaration.max_bytes as usize);
-                            crate::plugin_data::read_bounded_regular_file(
-                                &bundle.root,
-                                path,
-                                limit,
-                            )
-                            .map_err(|error| {
-                                format!(
-                                    "Manifest Bundle file for data `{}` could not be resolved: {error}",
-                                    binding.asset_id
-                                )
-                            })?
-                        }
-                    };
-                    validate_binding_hash(binding, &bytes)?;
-                    total_bytes = total_bytes
-                        .checked_add(bytes.len())
-                        .ok_or("Create Asset byte count overflow")?;
-                    if total_bytes > bundle.manifest.resources.max_assets_bytes as usize
-                        || total_bytes > functone_plugin_api::v2::MAX_ASSET_BYTES as usize
-                        || bytes.len() > declaration.max_bytes as usize
-                    {
+        let mut result = Vec::new();
+        let mut total_bytes = 0usize;
+        let mut encoded_inline_bytes = 0usize;
+        for binding in bindings {
+            let declaration = self
+                .0
+                .manifest
+                .data_assets
+                .iter()
+                .find(|item| item.id == binding.asset_id)
+                .ok_or_else(|| {
+                    format!(
+                        "Node data binding `{}` is not declared by Manifest v3",
+                        binding.asset_id
+                    )
+                })?;
+            let remaining = (self.0.manifest.resources.max_assets_bytes as usize)
+                .min(functone_plugin_api::v2::MAX_ASSET_BYTES as usize)
+                .checked_sub(total_bytes)
+                .ok_or("Create Asset aggregate exceeds Manifest limit")?;
+            let bytes = match &binding.source {
+                None => {
+                    encoded_inline_bytes = encoded_inline_bytes
+                        .checked_add(binding.payload.as_ref().map_or(0, String::len))
+                        .ok_or("inline encoded byte count overflow")?;
+                    decode_inline_payload(binding)?
+                }
+                Some(FileDataSourceV3::LocalFile { path }) => {
+                    let root = local_data_root.ok_or_else(|| {
+                        format!(
+                            "Node file Data `{}` requires --plugin-data-root",
+                            binding.asset_id
+                        )
+                    })?;
+                    crate::plugin_data::read_bounded_regular_file(
+                        root,
+                        path,
+                        remaining.min(declaration.max_bytes as usize),
+                    )
+                    .map_err(|error| {
+                        format!(
+                            "Node file Data `{}` could not be resolved: {error}",
+                            binding.asset_id
+                        )
+                    })?
+                }
+                Some(FileDataSourceV3::BundleFile { path }) => {
+                    if declaration.bundle_file.as_deref() != Some(path.as_str()) {
                         return Err(format!(
-                            "Create Data for Node asset `{}` exceeds Manifest or Host byte limits",
+                            "Bundle file binding `{}` does not match the Manifest-authorized path",
                             binding.asset_id
                         ));
                     }
-                    result.push(functone_plugin_host::InstrumentAssetV2 {
-                        id: binding.asset_id.clone(),
-                        kind: declaration.kind,
-                        bytes,
-                    });
-                }
-                let transient = encoded_inline_bytes
-                    .checked_add(
-                        total_bytes
-                            .checked_mul(3)
-                            .ok_or("Create Data transient memory overflow")?,
+                    crate::plugin_data::read_bounded_regular_file(
+                        &self.0.root,
+                        path,
+                        remaining.min(declaration.max_bytes as usize),
                     )
-                    .ok_or("Create Data transient memory overflow")?;
-                if transient > MAX_INLINE_TRANSIENT_BYTES {
-                    return Err(format!(
-                        "Create Data transient memory estimate {transient} exceeds {MAX_INLINE_TRANSIENT_BYTES} bytes"
-                    ));
+                    .map_err(|error| {
+                        format!(
+                            "Manifest Bundle file for data `{}` could not be resolved: {error}",
+                            binding.asset_id
+                        )
+                    })?
                 }
-                Ok(result)
+            };
+            validate_binding_hash(binding, &bytes)?;
+            total_bytes = total_bytes
+                .checked_add(bytes.len())
+                .ok_or("Create Asset byte count overflow")?;
+            if total_bytes > self.0.manifest.resources.max_assets_bytes as usize
+                || total_bytes > functone_plugin_api::v2::MAX_ASSET_BYTES as usize
+                || bytes.len() > declaration.max_bytes as usize
+            {
+                return Err(format!(
+                    "Create Data for Node asset `{}` exceeds Manifest or Host byte limits",
+                    binding.asset_id
+                ));
             }
+            result.push(functone_plugin_host::InstrumentAssetV2 {
+                id: binding.asset_id.clone(),
+                kind: declaration.kind,
+                bytes,
+            });
         }
+        let transient = encoded_inline_bytes
+            .checked_add(
+                total_bytes
+                    .checked_mul(3)
+                    .ok_or("Create Data transient memory overflow")?,
+            )
+            .ok_or("Create Data transient memory overflow")?;
+        if transient > MAX_INLINE_TRANSIENT_BYTES {
+            return Err(format!(
+                "Create Data transient memory estimate {transient} exceeds {MAX_INLINE_TRANSIENT_BYTES} bytes"
+            ));
+        }
+        Ok(result)
     }
 
     fn instantiate(
@@ -647,21 +620,14 @@ impl ProjectBundle {
         fuel: functone_plugin_host::InstrumentFuelPolicyV2,
         budget_key: &str,
     ) -> Result<functone_plugin_host::InstrumentInstanceV2, functone_plugin_host::PluginError> {
-        match self {
-            Self::V2(bundle) if is_instrument => runtime
-                .instantiate_instrument_v2_with_layout_and_budget_key(
-                    bundle, config, layout, fuel, budget_key,
-                ),
-            Self::V2(bundle) => runtime.instantiate_audio_v2_with_layout_and_budget_key(
-                bundle, config, layout, fuel, budget_key,
-            ),
-            Self::V3(bundle) if is_instrument => runtime
-                .instantiate_instrument_v3_with_layout_and_budget_key(
-                    bundle, config, layout, fuel, budget_key,
-                ),
-            Self::V3(bundle) => runtime.instantiate_audio_v3_with_layout_and_budget_key(
-                bundle, config, layout, fuel, budget_key,
-            ),
+        if is_instrument {
+            runtime.instantiate_instrument_v3_with_layout_and_budget_key(
+                &self.0, config, layout, fuel, budget_key,
+            )
+        } else {
+            runtime.instantiate_audio_v3_with_layout_and_budget_key(
+                &self.0, config, layout, fuel, budget_key,
+            )
         }
     }
 }
@@ -675,49 +641,30 @@ fn resolve_project_bundle(
     module_sha256: &str,
     explicit: Option<&Path>,
 ) -> Result<ProjectBundle, String> {
-    if project.format_version == 2 {
-        return crate::plugin_manager::resolve_v2(
-            &crate::plugin_manager::plugin_root()?,
-            plugin_id,
-            version,
-            module_sha256,
-            explicit,
-        )
-        .map(|bundle| ProjectBundle::V2(Box::new(bundle)));
-    }
-    match crate::plugin_manager::resolve_project_v3(
+    let bundle = crate::plugin_manager::resolve_project_v3(
         &crate::plugin_manager::plugin_root()?,
         plugin_id,
         version,
         module_sha256,
         explicit,
-    )? {
-        functone_plugin_host::ValidatedBundleVersioned::V2(bundle) => {
-            Ok(ProjectBundle::V2(Box::new(bundle)))
-        }
-        functone_plugin_host::ValidatedBundleVersioned::V3(bundle) => {
-            let bindings = project
-                .data_bindings
-                .get(id)
-                .map(Vec::as_slice)
-                .unwrap_or(&[]);
-            if bindings.iter().any(|binding| {
-                !bundle
-                    .manifest
-                    .data_assets
-                    .iter()
-                    .any(|item| item.id == binding.asset_id)
-            }) {
-                return Err(format!(
-                    "Node `{id}` binds Data not declared by Manifest v3"
-                ));
-            }
-            Ok(ProjectBundle::V3(bundle))
-        }
-        functone_plugin_host::ValidatedBundleVersioned::V1(_) => {
-            Err("Project v3 does not support ABI v1 Plugin Bundles".into())
-        }
+    )?;
+    let bindings = project
+        .data_bindings
+        .get(id)
+        .map(Vec::as_slice)
+        .unwrap_or(&[]);
+    if bindings.iter().any(|binding| {
+        !bundle
+            .manifest
+            .data_assets
+            .iter()
+            .any(|item| item.id == binding.asset_id)
+    }) {
+        return Err(format!(
+            "Node `{id}` binds Data not declared by Manifest v3"
+        ));
     }
+    Ok(ProjectBundle(Box::new(bundle)))
 }
 
 #[derive(Clone)]
@@ -1096,6 +1043,12 @@ fn parse_project(bytes: &[u8]) -> Result<ValidatedProjectV2, String> {
             ));
         }
     }
+    if format_version == 2 && (!instruments.is_empty() || !audio_plugins.is_empty()) {
+        return Err(
+            "Project v2 Plugin execution is retired; use Project v3 with Manifest v3 Bundles"
+                .into(),
+        );
+    }
     let project_event_count = producers
         .values()
         .try_fold(0usize, |total, producer| {
@@ -1466,7 +1419,7 @@ pub(crate) struct StandaloneInstrumentTestConfig<'a> {
 #[cfg(feature = "plugin-wasmtime")]
 pub(crate) fn render_standalone_instrument_test(
     bundle_path: &Path,
-    bundle: &functone_plugin_host::ValidatedBundleV2,
+    bundle: &functone_plugin_host::ValidatedBundleV3,
     config: StandaloneInstrumentTestConfig<'_>,
 ) -> Result<(), String> {
     let StandaloneInstrumentTestConfig {
@@ -2115,10 +2068,7 @@ fn render_command(rest: &[String]) -> Result<(), String> {
     #[cfg(not(feature = "plugin-wasmtime"))]
     {
         let _ = (project, bundles, fuel, rate, started);
-        Err(
-            "Project Format v2 Plugin execution requires a Native build with `plugin-wasmtime`"
-                .into(),
-        )
+        Err("Project v3 Plugin execution requires a Native build with `plugin-wasmtime`".into())
     }
     #[cfg(feature = "plugin-wasmtime")]
     {
@@ -2538,10 +2488,7 @@ fn render_graph_target(
         }
         node_layouts.insert(id.clone(), layout);
         runtime
-            .validate_module_structure_v2(match &bundle {
-                ProjectBundle::V2(b) => b.as_ref(),
-                ProjectBundle::V3(b) => &b.abi_v2_bundle,
-            })
+            .validate_module_structure_v2(bundle.0.as_ref())
             .map_err(|error| format!("Module Structure Error at Node `{id}`: {error}"))?;
         validate_parameters(&manifest.parameters, &values)
             .map_err(|error| format!("Node `{id}` Parameters: {error}"))?;
@@ -2980,7 +2927,7 @@ fn event_to_abi(
 }
 
 pub(crate) fn v2_capability_report(
-    manifest: &functone_plugin_host::ManifestV2,
+    manifest: &functone_plugin_host::ManifestV3,
     runtime_enabled: bool,
 ) -> serde_json::Value {
     const PROJECT_EVENTS: &[&str] = &[
@@ -2995,15 +2942,14 @@ pub(crate) fn v2_capability_report(
     const STANDALONE_EVENTS: &[&str] =
         &["note_on", "note_off", "strike", "choke", "pedal", "reset"];
     let contract = match manifest.kind {
-        functone_plugin_host::PluginKindV2::Instrument => {
+        functone_plugin_host::PluginKind::Instrument => {
             validate_runtime_contract(manifest, "inspect")
         }
-        functone_plugin_host::PluginKindV2::Effect
-        | functone_plugin_host::PluginKindV2::Resonator => {
+        functone_plugin_host::PluginKind::Effect | functone_plugin_host::PluginKind::Resonator => {
             validate_audio_runtime_contract(manifest, "inspect")
         }
     };
-    let standalone_contract = if manifest.kind == functone_plugin_host::PluginKindV2::Instrument {
+    let standalone_contract = if manifest.kind == functone_plugin_host::PluginKind::Instrument {
         match validate_runtime_contract(manifest, "inspect") {
             Ok(functone_plugin_host::AudioChannelLayoutV2::Mono) => Ok(()),
             Ok(functone_plugin_host::AudioChannelLayoutV2::Stereo) => {
@@ -3032,19 +2978,18 @@ pub(crate) fn v2_capability_report(
         .iter()
         .chain(&manifest.audio.outputs)
         .any(|port| port.channel_count == 2);
-    let stereo_port = |port: &functone_plugin_host::AudioPortV2| {
+    let stereo_port = |port: &functone_plugin_host::AudioPort| {
         port.channel_count == 2
             && port.channel_layout == "stereo_lr"
             && port.sample_format == "q4_28_planar_i32_le"
     };
     let direct_stereo_shape_supported = match manifest.kind {
-        functone_plugin_host::PluginKindV2::Instrument => {
+        functone_plugin_host::PluginKind::Instrument => {
             manifest.audio.inputs.is_empty()
                 && manifest.audio.outputs.len() == 1
                 && stereo_port(&manifest.audio.outputs[0])
         }
-        functone_plugin_host::PluginKindV2::Effect
-        | functone_plugin_host::PluginKindV2::Resonator => {
+        functone_plugin_host::PluginKind::Effect | functone_plugin_host::PluginKind::Resonator => {
             manifest.audio.inputs.len() == 1
                 && manifest.audio.outputs.len() == 1
                 && stereo_port(&manifest.audio.inputs[0])
@@ -3100,7 +3045,7 @@ pub(crate) fn v2_capability_report(
             "mono_supported": runtime_enabled && shape_supported,
             "stereo_supported": runtime_enabled && direct_stereo_shape_supported,
             "persistent_instance": true,
-            "project_v2_renderer_uses_stereo": runtime_enabled && stereo_graph_supported,
+            "project_v3_renderer_uses_stereo": runtime_enabled && stereo_graph_supported,
             "standalone_test_uses_stereo": false
         },
         "standalone_test": {
@@ -3111,7 +3056,7 @@ pub(crate) fn v2_capability_report(
             "unsupported_events": standalone_unsupported_events,
             "reason": standalone_reason
         },
-        "project_v2_renderer": {
+        "project_v3_renderer": {
             "supported": (current_host_supported || stereo_graph_supported) && runtime_enabled,
             "runtime_enabled": runtime_enabled,
             "port_contract_supported": shape_supported,
@@ -3129,11 +3074,11 @@ pub(crate) fn v2_capability_report(
 }
 
 fn validate_runtime_contract(
-    manifest: &functone_plugin_host::ManifestV2,
+    manifest: &functone_plugin_host::ManifestV3,
     node: &str,
 ) -> Result<functone_plugin_host::AudioChannelLayoutV2, String> {
-    use functone_plugin_host::PluginKindV2;
-    if manifest.kind != PluginKindV2::Instrument
+    use functone_plugin_host::PluginKind;
+    if manifest.kind != PluginKind::Instrument
         || !manifest.audio.inputs.is_empty()
         || manifest.audio.outputs.len() != 1
         || manifest.audio.outputs[0].id != "audio"
@@ -3146,12 +3091,12 @@ fn validate_runtime_contract(
 }
 
 fn validate_audio_runtime_contract(
-    manifest: &functone_plugin_host::ManifestV2,
+    manifest: &functone_plugin_host::ManifestV3,
     node: &str,
 ) -> Result<functone_plugin_host::AudioChannelLayoutV2, String> {
     if !matches!(
         manifest.kind,
-        functone_plugin_host::PluginKindV2::Effect | functone_plugin_host::PluginKindV2::Resonator
+        functone_plugin_host::PluginKind::Effect | functone_plugin_host::PluginKind::Resonator
     ) || manifest.audio.inputs.len() != 1
         || manifest.audio.outputs.len() != 1
         || manifest.audio.inputs[0].id != "input"
@@ -3172,7 +3117,7 @@ fn validate_audio_runtime_contract(
 }
 
 fn manifest_layout(
-    port: &functone_plugin_host::AudioPortV2,
+    port: &functone_plugin_host::AudioPort,
     node: &str,
     direction: &str,
 ) -> Result<functone_plugin_host::AudioChannelLayoutV2, String> {
@@ -3627,10 +3572,7 @@ pub(crate) fn validate_command(rest: &[String]) -> Result<(), String> {
             targets,
             selected_order,
         );
-        Err(
-            "Project Format v2 Plugin validation requires a Native build with `plugin-wasmtime`"
-                .into(),
-        )
+        Err("Project v3 Plugin validation requires a Native build with `plugin-wasmtime`".into())
     }
     #[cfg(feature = "plugin-wasmtime")]
     {
@@ -3657,10 +3599,7 @@ pub(crate) fn validate_command(rest: &[String]) -> Result<(), String> {
             let layout = validate_runtime_contract(manifest, &node.id)?;
             node_layouts.insert(node.id.clone(), layout);
             runtime
-                .validate_module_structure_v2(match &bundle {
-                    ProjectBundle::V2(b) => b,
-                    ProjectBundle::V3(b) => &b.abi_v2_bundle,
-                })
+                .validate_module_structure_v2(bundle.0.as_ref())
                 .map_err(|error| {
                     format!("Module Structure Error at Node `{}`: {error}", node.id)
                 })?;
@@ -3745,10 +3684,7 @@ pub(crate) fn validate_command(rest: &[String]) -> Result<(), String> {
             let layout = validate_audio_runtime_contract(manifest, &node.id)?;
             node_layouts.insert(node.id.clone(), layout);
             runtime
-                .validate_module_structure_v2(match &bundle {
-                    ProjectBundle::V2(b) => b,
-                    ProjectBundle::V3(b) => &b.abi_v2_bundle,
-                })
+                .validate_module_structure_v2(bundle.0.as_ref())
                 .map_err(|error| {
                     format!("Module Structure Error at Node `{}`: {error}", node.id)
                 })?;
@@ -3892,10 +3828,10 @@ pub(crate) fn validate_command(rest: &[String]) -> Result<(), String> {
             );
         } else if target_layout == functone_plugin_host::AudioChannelLayoutV2::Stereo {
             println!(
-                "Project Format v2 Stereo graph is valid; public Stereo render is pending CY7c.6c.3. No Guest DSP was executed."
+                "Project Format v3 Stereo graph is valid and public Stereo rendering is supported. No Guest DSP was executed."
             );
         } else {
-            println!("Project Format v2 is valid; no Guest DSP was executed.");
+            println!("Project is valid; no Guest DSP was executed.");
         }
         Ok(())
     }
@@ -4153,10 +4089,7 @@ fn render_stems_v2(args: &[String]) -> Result<(), String> {
                 let layout = validate_runtime_contract(manifest, &node.id)?;
                 node_layouts.insert(node.id.clone(), layout);
                 runtime
-                    .validate_module_structure_v2(match &bundle {
-                        ProjectBundle::V2(b) => b,
-                        ProjectBundle::V3(b) => &b.abi_v2_bundle,
-                    })
+                    .validate_module_structure_v2(bundle.0.as_ref())
                     .map_err(|error| {
                         format!("Module Structure Error at Node `{}`: {error}", node.id)
                     })?;
@@ -4220,10 +4153,7 @@ fn render_stems_v2(args: &[String]) -> Result<(), String> {
                 let layout = validate_audio_runtime_contract(manifest, &node.id)?;
                 node_layouts.insert(node.id.clone(), layout);
                 runtime
-                    .validate_module_structure_v2(match &bundle {
-                        ProjectBundle::V2(b) => b,
-                        ProjectBundle::V3(b) => &b.abi_v2_bundle,
-                    })
+                    .validate_module_structure_v2(bundle.0.as_ref())
                     .map_err(|error| {
                         format!("Module Structure Error at Node `{}`: {error}", node.id)
                     })?;
@@ -4531,7 +4461,20 @@ fn started_id() -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    const PROJECT: &str = r#"{"format_version":2,"settings":{"sample_rate":48000,"output_frames":10000},"nodes":[{"type":"event_producer","id":"events","events":[{"absolute_frame":5,"sequence":1,"event_type":"strike","intensity":0.7},{"absolute_frame":0,"sequence":0,"event_type":"note_on","note_id":1,"frequency_hz":440,"velocity":0.8},{"absolute_frame":100,"sequence":2,"event_type":"note_off","note_id":1}]},{"type":"plugin_instrument","id":"ride","plugin_id":"org.example.ride","plugin_version":"1.0.0","module_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","seed":5}],"connections":[{"event_node":"events","event_port":"events","instrument_node":"ride","instrument_port":"events"}],"outputs":[{"id":"audio","nodes":["ride"]}]}"#;
+    const PROJECT: &str = r#"{"format_version":3,"settings":{"sample_rate":48000,"output_frames":10000},"nodes":[{"type":"event_producer","id":"events","events":[{"absolute_frame":5,"sequence":1,"event_type":"strike","intensity":0.7},{"absolute_frame":0,"sequence":0,"event_type":"note_on","note_id":1,"frequency_hz":440,"velocity":0.8},{"absolute_frame":100,"sequence":2,"event_type":"note_off","note_id":1}]},{"type":"plugin_instrument","id":"ride","plugin_id":"org.example.ride","plugin_version":"1.0.0","module_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","seed":5}],"connections":[{"event_node":"events","event_port":"events","instrument_node":"ride","instrument_port":"events"}],"outputs":[{"id":"audio","nodes":["ride"]}],"data_bindings":[]}"#;
+
+    #[test]
+    fn project_v2_plugin_execution_is_rejected_but_v3_is_separate() {
+        let mut v2: serde_json::Value = serde_json::from_str(PROJECT).unwrap();
+        v2["format_version"] = serde_json::json!(2);
+        v2.as_object_mut().unwrap().remove("data_bindings");
+        let error = parse_project(&serde_json::to_vec(&v2).unwrap()).unwrap_err();
+        assert!(
+            error.contains("Project v2 Plugin execution is retired"),
+            "{error}"
+        );
+        assert!(parse_project(PROJECT.as_bytes()).is_ok());
+    }
 
     fn audio_graph_project() -> serde_json::Value {
         let mut project: serde_json::Value = serde_json::from_str(PROJECT).unwrap();
@@ -4557,7 +4500,7 @@ mod tests {
         project
     }
     #[test]
-    fn strict_v2_reader_orders_events_and_rejects_bad_graph_and_duplicates() {
+    fn strict_v3_reader_orders_events_and_rejects_bad_graph_and_duplicates() {
         let project = parse_project(PROJECT.as_bytes()).unwrap();
         assert_eq!(project.producers["events"].events[0].absolute_frame, 0);
         assert!(
@@ -4575,8 +4518,8 @@ mod tests {
             parse_project(
                 PROJECT
                     .replace(
-                        "\"format_version\":2",
-                        "\"format_version\":2,\"format_version\":2"
+                        "\"format_version\":3",
+                        "\"format_version\":3,\"format_version\":3"
                     )
                     .as_bytes()
             )
@@ -4702,7 +4645,7 @@ mod tests {
     }
 
     #[test]
-    fn project_versions_and_duplicate_keys_are_rejected_without_changing_v2() {
+    fn project_versions_and_duplicate_keys_are_rejected_without_implicit_conversion() {
         let mut value: serde_json::Value = serde_json::from_str(PROJECT).unwrap();
         value["format_version"] = serde_json::json!(3);
         value["data_bindings"] = serde_json::json!([]);
@@ -4712,11 +4655,19 @@ mod tests {
                 .unwrap_err()
                 .contains("unknown field")
         );
-        let mut v2_with_binding: serde_json::Value = serde_json::from_str(PROJECT).unwrap();
-        v2_with_binding["data_bindings"] = serde_json::json!([]);
-        assert!(parse_project(&serde_json::to_vec(&v2_with_binding).unwrap()).is_err());
+        let mut v2_with_plugin: serde_json::Value = serde_json::from_str(PROJECT).unwrap();
+        v2_with_plugin["format_version"] = serde_json::json!(2);
+        v2_with_plugin
+            .as_object_mut()
+            .unwrap()
+            .remove("data_bindings");
+        assert!(
+            parse_project(&serde_json::to_vec(&v2_with_plugin).unwrap())
+                .unwrap_err()
+                .contains("Project v2 Plugin execution is retired")
+        );
         let duplicate = PROJECT.replace(
-            "\"format_version\":2",
+            "\"format_version\":3",
             "\"format_version\":3,\"format_version\":3",
         );
         assert!(parse_project(duplicate.as_bytes()).is_err());
@@ -5205,7 +5156,7 @@ mod tests {
         let bytes = b"same patch bytes";
         let (bundle_path, module_hash) = static_data_bundle_with_file(bytes);
         let checked = functone_plugin_host::validate_bundle_v3(&bundle_path).unwrap();
-        let bundle = ProjectBundle::V3(Box::new(checked));
+        let bundle = ProjectBundle(Box::new(checked));
         let local_root = std::env::temp_dir().join(format!(
             "functone-pd2b-local-{}-{}",
             std::process::id(),
@@ -5308,7 +5259,7 @@ mod tests {
         manifest["resources"]["max_assets_bytes"] = serde_json::json!(0);
         manifest["data_assets"][0]["max_bytes"] = serde_json::json!(0);
         fs::write(&manifest_path, serde_json::to_vec(&manifest).unwrap()).unwrap();
-        let bundle = ProjectBundle::V3(Box::new(
+        let bundle = ProjectBundle(Box::new(
             functone_plugin_host::validate_bundle_v3(&root).unwrap(),
         ));
         let mut value: serde_json::Value = serde_json::from_str(PROJECT).unwrap();
@@ -5489,7 +5440,7 @@ mod tests {
         assert!(
             parse_project(
                 PROJECT
-                    .replace("\"format_version\":2", "\"format_version\":4")
+                    .replace("\"format_version\":3", "\"format_version\":4")
                     .as_bytes()
             )
             .unwrap_err()
@@ -5779,7 +5730,7 @@ mod tests {
             r#"[{"id":"input","channel_count":2,"channel_layout":"stereo_lr","sample_format":"q4_28_planar_i32_le"}]"#.to_owned()
         };
         let manifest = format!(
-            r#"{{"manifest_version":2,"plugin_id":"org.functone.test.{id}","plugin_version":"1.0.0","abi_version":2,"module":"plugin.wasm","sha256":"{hash}","kind":"{kind}","events":["strike","reset"],"audio":{{"inputs":{inputs},"outputs":[{{"id":"{output}","channel_count":2,"channel_layout":"stereo_lr","sample_format":"q4_28_planar_i32_le"}}]}},"parameters":[],"queries":[],"resources":{{"guest_memory_bytes":4194304,"max_block_frames":{max_block},"max_events_per_block":64,"max_assets_bytes":0}}}}"#,
+            r#"{{"manifest_version":3,"plugin_id":"org.functone.test.{id}","plugin_version":"1.0.0","abi_version":2,"module":"plugin.wasm","sha256":"{hash}","kind":"{kind}","events":["strike","reset"],"audio":{{"inputs":{inputs},"outputs":[{{"id":"{output}","channel_count":2,"channel_layout":"stereo_lr","sample_format":"q4_28_planar_i32_le"}}]}},"parameters":[],"queries":[],"resources":{{"guest_memory_bytes":4194304,"max_block_frames":{max_block},"max_events_per_block":64,"max_assets_bytes":0}},"data_assets":[]}}"#,
             output = if kind == "instrument" {
                 "audio"
             } else {
@@ -5907,7 +5858,8 @@ mod tests {
             }));
         }
         let value = serde_json::json!({
-            "format_version": 2,
+            "format_version": 3,
+            "data_bindings": [],
             "settings": {"sample_rate": 48000, "output_frames": 8192},
             "nodes": nodes,
             "connections": [{"event_node":"events","event_port":"events","instrument_node":"instrument","instrument_port":"events"}],
@@ -6285,7 +6237,8 @@ mod tests {
         .unwrap();
 
         let project = serde_json::json!({
-            "format_version": 2,
+            "format_version": 3,
+            "data_bindings": [],
             "settings": {"sample_rate": 48000, "output_frames": 1024},
             "nodes": [
                 {"type":"event_producer","id":"stereo-events","events":[]},

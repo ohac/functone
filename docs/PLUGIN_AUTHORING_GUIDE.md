@@ -1,7 +1,13 @@
-# Source Plugin Authoring Guide
+# ABI v2 Plugin Authoring Guide
 
-This guide describes the current offline WASM Source Plugin path. A Plugin is
-an explicitly authorized `wasm32-unknown-unknown` bundle. It receives no WASI,
+Current authoring and Bundle validation require Manifest v3. Manifest v1/v2
+and ABI v1 execution are retired. Older ABI v1 examples later in this file
+are retained as migration history only; use `sine-instrument-v2` or
+`parameter-sine-v2` as current examples. See [Manifest v3](PLUGIN_MANIFEST_V3.md).
+
+This guide describes the current offline WASM ABI v2 Instrument, Effect, and
+Resonator path. A Plugin is an explicitly authorized
+`wasm32-unknown-unknown` bundle. It receives no WASI,
 filesystem, network, clock, or operating-system randomness imports. Plugin
 audio is treated as Impure and is not stored in the persistent Sequence
 Renderer Cache.
@@ -105,31 +111,31 @@ x86_64-linux; other package platforms are not verified by that result.
 
 ## Manifest and Parameters
 
-Manifest v1 requires Plugin identity, ABI, module path and SHA-256, kind, audio
-ports, reproducibility declaration, Parameter schema, and capabilities. The
-Host validates the schema and actual Module bytes. Keep the manifest
-reproducibility field honest, but do not expect it to change the Host's
-classification: Project Source Plugins are Impure.
+Manifest v3 requires Plugin identity, ABI, module path and SHA-256, kind, audio
+ports, Parameter schema, capabilities, Resources, and `data_assets`. The Host
+validates the strict schema and actual Module bytes. Keep descriptive
+reproducibility claims honest; Plugin execution remains Impure.
 
 Parameter IDs use lowercase ASCII IDs. Supported static types are `f64`,
 `i64`, `bool`, and UTF-8 `string`. `minimum` and `maximum` are inclusive
 numeric bounds; `max_length` is a byte limit for strings; `default` is a
 typed JSON literal. A required Parameter without a default must be present in
 the Project. The current Host limits a Manifest to 64 Parameters and a string
-to 4096 bytes. Project values must be additional `kind: literal` entries in
-the `plugin_source.parameters` object; Control or Note Field bindings are not
-accepted for Plugin Parameters.
+to 4096 bytes. Project v3 Plugin Node values are resolved and validated before
+Guest Create; Parameters are static for an Instance and are not automated by
+Process Events.
 
-The Host resolves defaults and checks IDs, types, finite values, ranges, and
-string size before Plugin DSP starts. It sends the same static Parameter Table
-to Create and each Process call, then owns and releases the table after that
-export returns. The ABI table is a 24-byte little-endian descriptor per value.
+The Host resolves defaults and checks IDs, types, finite values, ranges,
+allowed values, and string size before Plugin DSP starts. It sends the static
+Parameter Table at Create and releases the transfer buffer when Create
+returns; the Guest must copy any state it needs to retain. The ABI table is a
+24-byte little-endian descriptor per value.
 Numeric payloads are eight-byte aligned; all pointer/length spans are checked.
 Do not treat block boundaries as automation events. Output for the same
 voice-relative frames and configuration must not depend on how contiguous
 Process calls are partitioned.
 
-For discrete parameters, Manifest v1 and v2 may add an optional
+For discrete parameters, current Manifest v3 may add an optional
 `allowed_values` array:
 
 ```json
@@ -226,19 +232,18 @@ functone project render examples/aa2b/parameter-sine-project-v3.json -o paramete
 ```
 
 Each installation is stored below `FUNCTONE_PLUGIN_DIR`, or the platform's
-user data directory. The Manager verifies the Bundle, stages only its Manifest
-and declared WASM module, then publishes the validated copy without replacing
+user data directory. The Manager verifies the Bundle, stages its Manifest,
+declared WASM module, and Manifest-authorized Bundle data files, then publishes the validated copy without replacing
 an existing ID/version. `plugin remove ID --version VERSION` removes one
 version. If multiple versions of an ID are installed, specify `--version` for
 `info`, `verify`, and `path`.
 
-Discovery is version-aware: `plugin list`, installed `info`/`verify`, and
-Native `inspect` validates the declared Manifest schema and reports its kind.
-Manifest v1 bundles may be recognized for migration, but ABI v1 execution has
-been retired. ABI v2 inspection distinguishes declared capabilities from current Host
-executability and performs no Guest DSP calls. `plugin verify` checks content
-integrity rather than runtime behavior. `plugin test` runs ABI v2 Instruments
-only; a Manifest v1 / ABI v1 Bundle is refused for execution. The v2 path uses
+Discovery accepts strict Manifest v3 / ABI v2 only: `plugin list`, installed
+`info`/`verify`, and Native `inspect` reject Manifest v1, v2, and unknown
+versions. ABI v2 inspection distinguishes declared capabilities from current
+Host executability and performs no Guest DSP calls. `plugin verify` checks
+content integrity rather than runtime behavior. `plugin test` runs ABI v2
+Instruments only; any legacy Manifest is refused. The v3 path uses
 one persistent Production Host instance for the full render, takes an optional
 strict Event JSON file, and writes mono PCM24 WAV without replacing an existing
 file:
@@ -263,15 +268,15 @@ functone plugin test ./instrument-bundle \
   -o instrument-test.wav
 ```
 
-This opts into the existing Project v2 Fuel histogram, lifecycle breakdown,
+This opts into the existing Project v3 Fuel histogram, lifecycle breakdown,
 and Host-observed Linear Memory data. Percentiles are bucket estimates; total,
 minimum, maximum, mean, and successful-call counts are Host measurements.
 Without the flag, detailed histogram and Memory sampling are not enabled. JSON
 failure reports still return nonzero and do not publish partial output. Inspect
 and Verify do not run Guest DSP; their capability report separates declared
-Manifest features from current Host, standalone, and Project v2 support.
+Manifest features from current Host, standalone, and Project v3 support.
 
-The event file is an object with an `events` array. Each event uses Project v2
+The event file is an object with an `events` array. Each event uses Project v3
 fields and absolute sample-frame timing, for example:
 
 ```json
@@ -287,7 +292,7 @@ Input is strict JSON: duplicate keys, unknown fields, explicit `null` payloads,
 unsupported event types, duplicate `(absolute_frame, sequence)` pairs, invalid
 Note ID lifecycles, and events at or after the render extent are rejected. The
 Host orders events by absolute frame then sequence and converts them to the
-same ABI v2 Event Records used by Project v2. `all_notes_off` is currently not
+same ABI v2 Event Records used by Project v3. `all_notes_off` is currently not
 accepted by this standalone command. Note On/Off, Strike, Choke, Pedal, and
 Reset are supported when declared by the Manifest. External assets are not
 loaded; a Guest that needs an asset must fail Create rather than receive a
@@ -312,13 +317,13 @@ Stereo explicitly. Output (and Effect/Resonator input) uses planar Q4.28:
 left frames followed by right frames. Effect/Resonator input and output layouts
 must match. Existing Mono constructors remain Mono. CY7c.6c.2 adds
 Manifest-driven Stereo graph processing and channel-aware preflight.
-CY7c.6c.3 exposes Stereo roots through Project v2 Full/Repeat, Node, Stem, and
+CY7c.6c.3 exposes Stereo roots through Project v3 Full/Repeat, Node, Stem, and
 Exact Range rendering. Root mixes retain Project root order, sum L and R
 separately in i64, and saturate once to i32. No layout conversion or automatic
 gain is performed. Mixed Mono/Stereo Stem operations keep each artifact's
 declared channel count. Standalone `plugin test` remains Mono-only.
 
-The standalone renderer is shared with Project v2's scheduler and PCM24 WAV
+The standalone renderer is shared with Project v3's scheduler and PCM24 WAV
 encoder. A public synthetic regression compares Standalone and Project output
 byte-for-byte for each supported block size.
 

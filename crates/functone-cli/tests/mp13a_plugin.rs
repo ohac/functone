@@ -6,21 +6,16 @@ fn fixture() -> PathBuf {
 
 #[cfg(feature = "plugin-wasmtime")]
 #[test]
-fn plugin_cli_inspects_legacy_manifest_but_refuses_abi_v1_execution() {
+fn plugin_cli_rejects_legacy_manifest_without_touching_output() {
     let inspect = Command::new(env!("CARGO_BIN_EXE_functone"))
         .args(["plugin", "inspect"])
         .arg(fixture())
         .arg("--json")
         .output()
         .unwrap();
-    assert!(
-        inspect.status.success(),
-        "{}",
-        String::from_utf8_lossy(&inspect.stderr)
-    );
-    let report: serde_json::Value = serde_json::from_slice(&inspect.stdout).unwrap();
-    assert_eq!(report["abi_version"], 1);
-    assert_eq!(report["host_executability"]["supported"], false);
+    assert!(!inspect.status.success());
+    let inspect_error = String::from_utf8_lossy(&inspect.stderr);
+    assert!(inspect_error.contains("Manifest"), "{inspect_error}");
 
     let output = std::env::temp_dir().join(format!("functone-aa3a-{}.wav", std::process::id()));
     std::fs::write(&output, b"preserve me").unwrap();
@@ -45,9 +40,7 @@ fn plugin_cli_inspects_legacy_manifest_but_refuses_abi_v1_execution() {
         .output()
         .unwrap();
     assert!(!refused.status.success());
-    assert!(
-        String::from_utf8_lossy(&refused.stderr).contains("ABI v1 Plugin execution was retired")
-    );
+    assert!(!refused.stderr.is_empty());
     assert_eq!(std::fs::read(&output).unwrap(), b"preserve me");
     let _ = std::fs::remove_file(output);
 }

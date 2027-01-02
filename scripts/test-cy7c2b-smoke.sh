@@ -16,10 +16,10 @@ mkdir "$bundle"
 cp "$module" "$bundle/module.wasm"
 module_hash=$(sha256sum "$module" | cut -d ' ' -f 1)
 cat > "$bundle/plugin.json" <<MANIFEST
-{"manifest_version":2,"plugin_id":"org.functone.cy7c1.resonator","plugin_version":"0.1.0","abi_version":2,"module":"module.wasm","sha256":"$module_hash","kind":"instrument","events":["note_on","note_off","strike","choke","reset","all_notes_off"],"audio":{"inputs":[],"outputs":[{"id":"audio","channel_count":1,"channel_layout":"mono","sample_format":"q4_28_planar_i32_le"}]},"parameters":[],"queries":[],"resources":{"guest_memory_bytes":16777216,"max_block_frames":4096,"max_events_per_block":1024,"max_assets_bytes":0}}
+{"manifest_version":3,"plugin_id":"org.functone.cy7c1.resonator","plugin_version":"0.2.0","abi_version":2,"module":"module.wasm","sha256":"$module_hash","kind":"instrument","events":["note_on","note_off","strike","choke","reset","all_notes_off"],"audio":{"inputs":[],"outputs":[{"id":"audio","channel_count":1,"channel_layout":"mono","sample_format":"q4_28_planar_i32_le"}]},"parameters":[],"queries":[],"resources":{"guest_memory_bytes":16777216,"max_block_frames":4096,"max_events_per_block":1024,"max_assets_bytes":0},"data_assets":[]}
 MANIFEST
 sed "s/@MODULE_SHA256@/$module_hash/g" \
-  "$repo_root/examples/cy7c2b/stateful_resonator_project_v2.json" > "$work/project.json"
+  "$repo_root/examples/cy7c2b/stateful_resonator_project_v3.json" > "$work/project.json"
 
 binary="$repo_root/target/debug/functone"
 store="$work/plugin-store"
@@ -90,7 +90,7 @@ cmp "$work/full.wav" "$work/stems/resonator.wav"
 
 # CY7c5b connects an Instrument output to the tracked synthetic mono Effect.
 # The Effect Bundle is explicit and its Manifest/Module identity is verified by
-# the same Production Host path used for ordinary Project v2 rendering.
+# the same Production Host path used for ordinary Project v3 rendering.
 audio_bundle="$repo_root/plugins/cy7c5a-audio-probe/bundle"
 audio_id=org.functone.cy7c5a.audio-probe
 python3 - "$work/project.json" "$work/audio-project.json" <<'PY'
@@ -103,7 +103,7 @@ project["nodes"].append({
     "type": "plugin_audio",
     "id": "feedback",
     "plugin_id": "org.functone.cy7c5a.audio-probe",
-    "plugin_version": "0.1.0",
+    "plugin_version": "0.2.0",
     "module_sha256": "9a27894ef6f7a83c43bfc54d92b3b724ea463a2fd5b6f98eda721bc4adc0fc1b",
     "seed": 17,
     "parameters": [],
@@ -112,7 +112,7 @@ project["nodes"].append({
     "type": "plugin_audio",
     "id": "feedback-2",
     "plugin_id": "org.functone.cy7c5a.audio-probe",
-    "plugin_version": "0.1.0",
+    "plugin_version": "0.2.0",
     "module_sha256": "9a27894ef6f7a83c43bfc54d92b3b724ea463a2fd5b6f98eda721bc4adc0fc1b",
     "seed": 18,
     "parameters": [],
@@ -185,7 +185,7 @@ cmp "$work/full.wav" "$work/installed.wav"
 
 # Authorization failure and Fuel exhaustion must not publish or overwrite WAVs.
 sed 's/@MODULE_SHA256@/0000000000000000000000000000000000000000000000000000000000000000/g' \
-  "$repo_root/examples/cy7c2b/stateful_resonator_project_v2.json" > "$work/bad-hash.json"
+  "$repo_root/examples/cy7c2b/stateful_resonator_project_v3.json" > "$work/bad-hash.json"
 printf 'keep-this-output' > "$work/protected.wav"
 if env FUNCTONE_PLUGIN_DIR="$store" "$binary" project render "$work/bad-hash.json" \
   --plugin-bundle "org.functone.cy7c1.resonator=$bundle" -o "$work/protected.wav"; then
@@ -246,7 +246,7 @@ project["nodes"].append({
     "type": "plugin_audio",
     "id": "feedback-side",
     "plugin_id": "org.functone.cy7c5a.audio-probe",
-    "plugin_version": "0.1.0",
+    "plugin_version": "0.2.0",
     "module_sha256": "9a27894ef6f7a83c43bfc54d92b3b724ea463a2fd5b6f98eda721bc4adc0fc1b",
     "seed": 19,
     "parameters": [],
@@ -403,7 +403,7 @@ if env FUNCTONE_PLUGIN_DIR="$store" "$binary" project validate \
   --plugin-bundle "org.functone.cy7c1.resonator=$bundle" \
   --plugin-bundle "$audio_id=$audio_bundle" \
   --limit intermediate_channel_frames=100000; then
-  echo "Project v2 preflight ignored the Host audio-buffer Resource Profile" >&2
+  echo "Project v3 preflight ignored the Host audio-buffer Resource Profile" >&2
   exit 1
 fi
 if env FUNCTONE_PLUGIN_DIR="$store" "$binary" project render \
@@ -411,7 +411,7 @@ if env FUNCTONE_PLUGIN_DIR="$store" "$binary" project render \
   --plugin-bundle "org.functone.cy7c1.resonator=$bundle" \
   --plugin-bundle "$audio_id=$audio_bundle" \
   --limit intermediate_channel_frames=100000 -o "$work/profile-protected.wav"; then
-  echo "Project v2 render ignored the Host audio-buffer Resource Profile" >&2
+  echo "Project v3 render ignored the Host audio-buffer Resource Profile" >&2
   exit 1
 fi
 test "$(cat "$work/profile-protected.wav")" = "keep-profile-output"

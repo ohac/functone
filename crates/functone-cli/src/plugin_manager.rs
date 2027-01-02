@@ -173,19 +173,7 @@ impl Drop for InstallLock {
 }
 
 pub(crate) fn install(source: &Path) -> Result<(), String> {
-    match functone_plugin_host::validate_bundle_versioned(source)
-        .map_err(|error| format!("invalid source Plugin Bundle: {error}"))?
-    {
-        functone_plugin_host::ValidatedBundleVersioned::V1(_) => {
-            install_to(source, &plugin_root()?)
-        }
-        functone_plugin_host::ValidatedBundleVersioned::V2(_) => {
-            install_v2_to(source, &plugin_root()?)
-        }
-        functone_plugin_host::ValidatedBundleVersioned::V3(_) => {
-            install_v3_to(source, &plugin_root()?)
-        }
-    }
+    install_v3_to(source, &plugin_root()?)
 }
 
 fn install_v3_to(source: &Path, root: &Path) -> Result<(), String> {
@@ -342,209 +330,6 @@ fn write_new_bytes(destination: &Path, bytes: &[u8]) -> Result<(), String> {
         .map_err(|error| format!("cannot sync staged Bundle data file: {error}"))
 }
 
-fn install_v2_to(source: &Path, root: &Path) -> Result<(), String> {
-    let bundle = functone_plugin_host::validate_bundle_v2(source)
-        .map_err(|error| format!("invalid source Plugin Bundle: {error}"))?;
-    if let Some(declarative) =
-        registry_entry(&bundle.manifest.plugin_id, &bundle.manifest.plugin_version)?
-    {
-        if declarative.manifest_version != 2
-            || !bundle
-                .module_sha256
-                .eq_ignore_ascii_case(&declarative.module_sha256)
-            || !bundle
-                .manifest_sha256
-                .eq_ignore_ascii_case(&declarative.manifest_sha256)
-        {
-            return Err(format!(
-                "Plugin Store conflict for {} v{}: refusing to install a different local Module or Manifest than the declarative Registry",
-                bundle.manifest.plugin_id, bundle.manifest.plugin_version
-            ));
-        }
-    }
-    ensure_real_directory(root, true)?;
-    let id_dir = root.join(&bundle.manifest.plugin_id);
-    ensure_real_directory(&id_dir, true)?;
-    let destination = installed_path(
-        root,
-        &bundle.manifest.plugin_id,
-        &bundle.manifest.plugin_version,
-    )?;
-    let lock_path = id_dir.join(format!(".install-{}.lock", bundle.manifest.plugin_version));
-    let lock = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&lock_path)
-        .map_err(|error| {
-            if error.kind() == std::io::ErrorKind::AlreadyExists {
-                format!(
-                    "Plugin {} v{} installation is already in progress; retry after it finishes",
-                    bundle.manifest.plugin_id, bundle.manifest.plugin_version
-                )
-            } else {
-                format!("cannot acquire Plugin install lock: {error}")
-            }
-        })?;
-    let _lock = InstallLock(lock_path);
-    drop(lock);
-    match fs::symlink_metadata(&destination) {
-        Ok(_) => {
-            return Err(format!(
-                "Plugin {} v{} already exists; refusing overwrite",
-                bundle.manifest.plugin_id, bundle.manifest.plugin_version
-            ));
-        }
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(error) => return Err(format!("cannot inspect install destination: {error}")),
-    }
-    let staging = StagingDirectory {
-        path: stage_directory(&id_dir)?,
-        published: false,
-    };
-    let module_name = Path::new(&bundle.manifest.module);
-    let staged_module = staging.path.join(module_name);
-    if let Some(parent) = staged_module.parent() {
-        fs::create_dir_all(parent)
-            .map_err(|error| format!("cannot create staged module path: {error}"))?;
-    }
-    copy_new(
-        &bundle.root.join("plugin.json"),
-        &staging.path.join("plugin.json"),
-    )?;
-    copy_new(&bundle.root.join(module_name), &staged_module)?;
-    let checked = functone_plugin_host::validate_bundle_v2(&staging.path)
-        .map_err(|error| format!("staged Plugin verification failed: {error}"))?;
-    if checked.manifest.plugin_id != bundle.manifest.plugin_id
-        || checked.manifest.plugin_version != bundle.manifest.plugin_version
-        || checked.module_sha256 != bundle.module_sha256
-        || checked.manifest_sha256 != bundle.manifest_sha256
-    {
-        return Err("staged Plugin identity changed during installation".into());
-    }
-    fs::rename(&staging.path, &destination)
-        .map_err(|error| format!("cannot publish installed Plugin Bundle: {error}"))?;
-    let mut staging = staging;
-    staging.published = true;
-    println!(
-        "Installed {} v{} at {}",
-        bundle.manifest.plugin_id,
-        bundle.manifest.plugin_version,
-        destination.display()
-    );
-    Ok(())
-}
-
-fn install_to(source: &Path, root: &Path) -> Result<(), String> {
-    let bundle = functone_plugin_host::validate_bundle(source)
-        .map_err(|error| format!("invalid source Plugin Bundle: {error}"))?;
-    if let Some(declarative) =
-        registry_entry(&bundle.manifest.plugin_id, &bundle.manifest.plugin_version)?
-    {
-        if !bundle
-            .module_sha256
-            .eq_ignore_ascii_case(&declarative.module_sha256)
-            || !bundle
-                .manifest_sha256
-                .eq_ignore_ascii_case(&declarative.manifest_sha256)
-        {
-            return Err(format!(
-                "Plugin Store conflict for {} v{}: refusing to install a different local Module or Manifest than the declarative Registry",
-                bundle.manifest.plugin_id, bundle.manifest.plugin_version
-            ));
-        }
-    }
-    ensure_real_directory(root, true)?;
-    let id_dir = root.join(&bundle.manifest.plugin_id);
-    ensure_real_directory(&id_dir, true)?;
-    let destination = installed_path(
-        root,
-        &bundle.manifest.plugin_id,
-        &bundle.manifest.plugin_version,
-    )?;
-    let lock_path = id_dir.join(format!(".install-{}.lock", bundle.manifest.plugin_version));
-    let mut lock = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&lock_path)
-        .map_err(|error| {
-            if error.kind() == std::io::ErrorKind::AlreadyExists {
-                format!(
-                    "Plugin {} v{} installation is already in progress; retry after it finishes",
-                    bundle.manifest.plugin_id, bundle.manifest.plugin_version
-                )
-            } else {
-                format!("cannot acquire Plugin install lock: {error}")
-            }
-        })?;
-    let _lock = InstallLock(lock_path);
-    writeln!(lock, "{}", std::process::id())
-        .map_err(|error| format!("cannot write Plugin install lock: {error}"))?;
-    lock.sync_all()
-        .map_err(|error| format!("cannot sync Plugin install lock: {error}"))?;
-    drop(lock);
-    match fs::symlink_metadata(&destination) {
-        Ok(_) => {
-            let existing =
-                functone_plugin_host::validate_bundle(&destination).map_err(|error| {
-                    format!(
-                        "Plugin {} v{} already exists but is invalid: {error}",
-                        bundle.manifest.plugin_id, bundle.manifest.plugin_version
-                    )
-                })?;
-            return Err(format!(
-                "Plugin {} v{} is already installed (SHA-256 {}); refusing overwrite",
-                bundle.manifest.plugin_id, bundle.manifest.plugin_version, existing.module_sha256
-            ));
-        }
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(error) => return Err(format!("cannot inspect install destination: {error}")),
-    }
-    let staging = StagingDirectory {
-        path: stage_directory(&id_dir)?,
-        published: false,
-    };
-    let module_name = Path::new(&bundle.manifest.module);
-    let staged_module = staging.path.join(module_name);
-    if let Some(parent) = staged_module.parent() {
-        fs::create_dir_all(parent)
-            .map_err(|error| format!("cannot create staged module path: {error}"))?;
-    }
-    copy_new(
-        &bundle.root.join("plugin.json"),
-        &staging.path.join("plugin.json"),
-    )?;
-    copy_new(&bundle.root.join(module_name), &staged_module)?;
-    let checked = functone_plugin_host::validate_bundle(&staging.path)
-        .map_err(|error| format!("staged Plugin verification failed: {error}"))?;
-    if checked.manifest.plugin_id != bundle.manifest.plugin_id
-        || checked.manifest.plugin_version != bundle.manifest.plugin_version
-        || !checked
-            .module_sha256
-            .eq_ignore_ascii_case(&bundle.module_sha256)
-    {
-        return Err("staged Plugin identity changed during installation".into());
-    }
-    fs::rename(&staging.path, &destination).map_err(|error| {
-        if error.kind() == std::io::ErrorKind::AlreadyExists || destination.exists() {
-            format!(
-                "Plugin {} v{} was installed concurrently; refusing overwrite",
-                bundle.manifest.plugin_id, bundle.manifest.plugin_version
-            )
-        } else {
-            format!("cannot publish installed Plugin Bundle: {error}")
-        }
-    })?;
-    let mut staging = staging;
-    staging.published = true;
-    println!(
-        "Installed {} v{} at {}",
-        bundle.manifest.plugin_id,
-        bundle.manifest.plugin_version,
-        destination.display()
-    );
-    Ok(())
-}
-
 fn copy_new(source: &Path, destination: &Path) -> Result<(), String> {
     let metadata = fs::symlink_metadata(source)
         .map_err(|error| format!("cannot inspect Bundle file {}: {error}", source.display()))?;
@@ -570,76 +355,8 @@ fn copy_new(source: &Path, destination: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Resolve and revalidate an ABI v2 bundle. An explicit path has strict
-/// precedence: an identity mismatch never falls back to the installed Store.
-#[cfg(feature = "plugin-wasmtime")]
-pub(crate) fn resolve_v2(
-    root: &Path,
-    id: &str,
-    version: &str,
-    module_sha256: &str,
-    explicit: Option<&Path>,
-) -> Result<functone_plugin_host::ValidatedBundleV2, String> {
-    validate_segment(id, false)?;
-    validate_segment(version, true)?;
-    let validate = |path: &Path| -> Result<functone_plugin_host::ValidatedBundleV2, String> {
-        let bundle = functone_plugin_host::validate_bundle_v2(path)
-            .map_err(|error| format!("invalid ABI v2 Plugin Bundle {}: {error}", path.display()))?;
-        if bundle.manifest.plugin_id != id || bundle.manifest.plugin_version != version {
-            return Err(format!(
-                "ABI v2 Bundle identity mismatch: Project requires {id} v{version}, found {} v{}",
-                bundle.manifest.plugin_id, bundle.manifest.plugin_version
-            ));
-        }
-        if !bundle.module_sha256.eq_ignore_ascii_case(module_sha256) {
-            return Err(format!(
-                "ABI v2 Module SHA-256 mismatch for {id} v{version}: Project requires {module_sha256}, Bundle is {}",
-                bundle.module_sha256
-            ));
-        }
-        Ok(bundle)
-    };
-    if let Some(path) = explicit {
-        return validate(path);
-    }
-
-    let local_path = resolve_local_path(root, id, version)?;
-    let declarative = registry_entry(id, version)?;
-    if let Some(entry) = declarative.as_ref() {
-        if entry.manifest_version != 2 {
-            return Err(format!(
-                "Plugin Registry identity {id} v{version} uses Manifest v{}; ABI v2 resolution requires Manifest v2",
-                entry.manifest_version
-            ));
-        }
-    }
-    match (local_path, declarative) {
-        (Some(local_path), Some(entry)) => {
-            let local = validate(&local_path)?;
-            if !local
-                .module_sha256
-                .eq_ignore_ascii_case(&entry.module_sha256)
-                || !local
-                    .manifest_sha256
-                    .eq_ignore_ascii_case(&entry.manifest_sha256)
-            {
-                return Err(format!(
-                    "Plugin Store conflict for {id} v{version}: local and declarative Module or Manifest hashes differ"
-                ));
-            }
-            validate(&entry.bundle_path)
-        }
-        (Some(path), None) => validate(&path),
-        (None, Some(entry)) => validate(&entry.bundle_path),
-        (None, None) => Err(format!(
-            "ABI v2 Plugin {id} v{version} is not installed or registered"
-        )),
-    }
-}
-
-/// Resolve a Project v2/v3 audio node without weakening Manifest dispatch.
-/// Project v3 may use an ABI v2 Manifest v2 bundle when no static data is
-/// supplied, or a Manifest v3 bundle when static declarations are required.
+/// Resolve and revalidate a Manifest v3 / ABI v2 Bundle. Explicit selection
+/// has strict precedence; identity mismatch never falls back to a Store entry.
 #[cfg(feature = "plugin-wasmtime")]
 pub(crate) fn resolve_project_v3(
     root: &Path,
@@ -647,31 +364,25 @@ pub(crate) fn resolve_project_v3(
     version: &str,
     module_sha256: &str,
     explicit: Option<&Path>,
-) -> Result<functone_plugin_host::ValidatedBundleVersioned, String> {
+) -> Result<functone_plugin_host::ValidatedBundleV3, String> {
     validate_segment(id, false)?;
     validate_segment(version, true)?;
-    let validate = |path: &Path| -> Result<functone_plugin_host::ValidatedBundleVersioned, String> {
-        let bundle = functone_plugin_host::validate_bundle_versioned(path).map_err(|error| {
+    let validate = |path: &Path| -> Result<functone_plugin_host::ValidatedBundleV3, String> {
+        let bundle = functone_plugin_host::validate_bundle_v3(path).map_err(|error| {
             format!(
-                "invalid Project v3 Plugin Bundle {}: {error}",
+                "invalid Manifest v3 Plugin Bundle {}: {error}",
                 path.display()
             )
         })?;
-        let (found_id, found_version, found_module, _, manifest_version) =
-            versioned_bundle_identity(&bundle);
-        if !matches!(manifest_version, 2 | 3) {
+        if bundle.manifest.plugin_id != id || bundle.manifest.plugin_version != version {
             return Err(format!(
-                "Project v3 requires ABI v2 Manifest v2 or v3, found Manifest v{manifest_version}"
+                "Manifest v3 Bundle identity mismatch: Project requires {id} v{version}, found {} v{}",
+                bundle.manifest.plugin_id, bundle.manifest.plugin_version
             ));
         }
-        if found_id != id || found_version != version {
+        if !bundle.module_sha256.eq_ignore_ascii_case(module_sha256) {
             return Err(format!(
-                "Project v3 Plugin identity mismatch: requires {id} v{version}, found {found_id} v{found_version}"
-            ));
-        }
-        if !found_module.eq_ignore_ascii_case(module_sha256) {
-            return Err(format!(
-                "Project v3 Module SHA-256 mismatch for {id} v{version}"
+                "Manifest v3 Module SHA-256 mismatch for {id} v{version}"
             ));
         }
         Ok(bundle)
@@ -682,9 +393,9 @@ pub(crate) fn resolve_project_v3(
     let local_path = resolve_local_path(root, id, version)?;
     let declarative = registry_entry(id, version)?;
     if let Some(entry) = &declarative {
-        if !matches!(entry.manifest_version, 2 | 3) {
+        if entry.manifest_version != 3 {
             return Err(format!(
-                "Plugin Registry identity {id} v{version} uses Manifest v{}; Project v3 requires Manifest v2 or v3",
+                "Plugin Registry identity {id} v{version} uses Manifest v{}; Manifest v3 is required",
                 entry.manifest_version
             ));
         }
@@ -692,15 +403,13 @@ pub(crate) fn resolve_project_v3(
     match (local_path, declarative) {
         (Some(local_path), Some(entry)) => {
             let local = validate(&local_path)?;
-            let (_, _, local_module, local_manifest, local_version) =
-                versioned_bundle_identity(&local);
-            compare_discovery_identity(
+            compare_store_identity(
                 id,
                 version,
-                local_module,
-                local_manifest,
-                local_version,
-                &entry,
+                &local.module_sha256,
+                &local.manifest_sha256,
+                &entry.module_sha256,
+                &entry.manifest_sha256,
             )?;
             validate(&entry.bundle_path)
         }
@@ -758,59 +467,40 @@ fn resolve_for_discovery(
     let declarative = registry_entry(id, version)?;
     match (local, declarative) {
         (Some(local_path), Some(entry)) => {
-            let local_bundle = functone_plugin_host::validate_bundle_versioned(&local_path)
+            let local = functone_plugin_host::validate_bundle_v3(&local_path)
                 .map_err(|error| format!("local Plugin {id} v{version} is invalid: {error}"))?;
-            let (local_id, local_version, local_module, local_manifest, local_manifest_version) =
-                versioned_bundle_identity(&local_bundle);
-            if local_id != id || local_version != version {
+            if local.manifest.plugin_id != id || local.manifest.plugin_version != version {
                 return Err(format!(
                     "installed Plugin directory identity does not match its Manifest: {}",
                     local_path.display()
                 ));
             }
-            compare_discovery_identity(
+            compare_store_identity(
                 id,
                 version,
-                local_module,
-                local_manifest,
-                local_manifest_version,
-                &entry,
+                &local.module_sha256,
+                &local.manifest_sha256,
+                &entry.module_sha256,
+                &entry.manifest_sha256,
             )?;
+            if entry.manifest_version != 3 {
+                return Err(format!(
+                    "Plugin Registry identity {id} v{version} does not use Manifest v3"
+                ));
+            }
             Ok((entry.bundle_path, "declarative"))
         }
         (Some(path), None) => Ok((path, "local")),
-        (None, Some(entry)) => Ok((entry.bundle_path, "declarative")),
+        (None, Some(entry)) if entry.manifest_version == 3 => {
+            Ok((entry.bundle_path, "declarative"))
+        }
+        (None, Some(entry)) => Err(format!(
+            "Plugin Registry identity {id} v{version} uses unsupported Manifest v{}",
+            entry.manifest_version
+        )),
         (None, None) => Err(format!(
             "Plugin {id} v{version} is not installed or registered"
         )),
-    }
-}
-
-fn versioned_bundle_identity(
-    bundle: &functone_plugin_host::ValidatedBundleVersioned,
-) -> (&str, &str, &str, &str, u32) {
-    match bundle {
-        functone_plugin_host::ValidatedBundleVersioned::V1(bundle) => (
-            &bundle.manifest.plugin_id,
-            &bundle.manifest.plugin_version,
-            &bundle.module_sha256,
-            &bundle.manifest_sha256,
-            bundle.manifest.manifest_version,
-        ),
-        functone_plugin_host::ValidatedBundleVersioned::V2(bundle) => (
-            &bundle.manifest.plugin_id,
-            &bundle.manifest.plugin_version,
-            &bundle.module_sha256,
-            &bundle.manifest_sha256,
-            bundle.manifest.manifest_version,
-        ),
-        functone_plugin_host::ValidatedBundleVersioned::V3(bundle) => (
-            &bundle.manifest.plugin_id,
-            &bundle.manifest.plugin_version,
-            &bundle.module_sha256,
-            &bundle.manifest_sha256,
-            bundle.manifest.manifest_version,
-        ),
     }
 }
 
@@ -827,30 +517,6 @@ fn compare_store_identity(
     {
         return Err(format!(
             "Plugin Store conflict for {id} v{version}: local and declarative Module or Manifest hashes differ"
-        ));
-    }
-    Ok(())
-}
-
-fn compare_discovery_identity(
-    id: &str,
-    version: &str,
-    local_module: &str,
-    local_manifest: &str,
-    local_manifest_version: u32,
-    declarative: &crate::plugin_registry::CheckedEntry,
-) -> Result<(), String> {
-    compare_store_identity(
-        id,
-        version,
-        local_module,
-        local_manifest,
-        &declarative.module_sha256,
-        &declarative.manifest_sha256,
-    )?;
-    if local_manifest_version != declarative.manifest_version {
-        return Err(format!(
-            "Plugin Store conflict for {id} v{version}: local and declarative Manifest versions differ"
         ));
     }
     Ok(())
@@ -954,7 +620,7 @@ struct ListedPlugin {
 pub(crate) fn run(args: &[String]) -> Result<(), String> {
     if args.iter().any(|arg| arg == "--help" || arg == "-h") {
         println!(
-            "Plugin commands\n  functone plugin install PATH\n  functone plugin list [--json]\n  functone plugin info ID [--version VERSION] [--json]\n  functone plugin verify ID [--version VERSION] [--json]\n  functone plugin path ID [--version VERSION]\n  functone plugin remove ID --version VERSION\n  functone plugin inspect BUNDLE [--json]\n  functone plugin test BUNDLE [OPTIONS]\nDiscovery validates Manifest v1, v2, or v3 by its explicit manifest_version; unknown versions fail closed. Inspect reports declared capabilities separately from current Host executability and never runs Guest DSP. Manifest v3 declares ABI v2 Create-time static data, but Project v2 and standalone test do not bind those data assets. ABI v1 `plugin test` remains a Source smoke test; ABI v2 `plugin test` runs one persistent Instrument instance with an optional strict Project-v2-shaped Event JSON file, finite block/Fuel settings and PCM24 output. Effects and Resonators are not standalone-testable. Installed bundles are stored below FUNCTONE_PLUGIN_DIR, then XDG_DATA_HOME/functone/plugins on Linux or the platform user data directory. Set FUNCTONE_PLUGIN_REGISTRY to one read-only Nix Store registry JSON; an unset variable preserves local-only resolution. Same-identity paths prefer the declarative bundle after both hashes match. Declarative bundles cannot be removed. Project Source execution uses an explicit --plugin-bundle first, otherwise matching local/declarative bundles; explicit identity mismatch and store conflicts are errors. Tiny builds support management but not execution."
+            "Plugin commands\n  functone plugin install PATH\n  functone plugin list [--json]\n  functone plugin info ID [--version VERSION] [--json]\n  functone plugin verify ID [--version VERSION] [--json]\n  functone plugin path ID [--version VERSION]\n  functone plugin remove ID --version VERSION\n  functone plugin inspect BUNDLE [--json]\n  functone plugin test BUNDLE [OPTIONS]\nDiscovery accepts only strict Manifest v3 / ABI v2 Bundles; Manifest v1/v2 and unknown versions fail closed. Inspect reports declared capabilities separately from current Host executability and never runs Guest DSP. Manifest v3 declares ABI v2 Create-time static data. Project v3 binds those data assets, while standalone test rejects required assets it cannot resolve and runs one persistent Instrument with a strict Event JSON file, finite block/Fuel settings and PCM24 output. Effects and Resonators are not standalone-testable. Installed bundles are stored below FUNCTONE_PLUGIN_DIR, then XDG_DATA_HOME/functone/plugins on Linux or the platform user data directory. Set FUNCTONE_PLUGIN_REGISTRY to one read-only Nix Store registry JSON; an unset variable preserves local-only resolution. Same-identity paths prefer the declarative bundle after both hashes match. Declarative bundles cannot be removed. Project v3 Plugin resolution uses an explicit --plugin-bundle first, otherwise matching local/declarative bundles; explicit identity mismatch and store conflicts are errors. Tiny builds support management but not execution."
         );
         return Ok(());
     }
@@ -989,10 +655,10 @@ fn list(root: &Path, args: &[String]) -> Result<(), String> {
             for id_entry in ids {
                 let id_entry =
                     id_entry.map_err(|error| format!("cannot read Plugin ID entry: {error}"))?;
-                let id_meta = id_entry
+                let meta = id_entry
                     .file_type()
                     .map_err(|error| format!("cannot inspect Plugin ID entry: {error}"))?;
-                if !id_meta.is_dir() || id_meta.is_symlink() {
+                if !meta.is_dir() || meta.is_symlink() {
                     continue;
                 }
                 let id = id_entry.file_name().to_string_lossy().into_owned();
@@ -1004,10 +670,10 @@ fn list(root: &Path, args: &[String]) -> Result<(), String> {
                 {
                     let version_entry = version_entry
                         .map_err(|error| format!("cannot read Plugin version entry: {error}"))?;
-                    let metadata = version_entry
+                    let meta = version_entry
                         .file_type()
                         .map_err(|error| format!("cannot inspect Plugin version entry: {error}"))?;
-                    if !metadata.is_dir() || metadata.is_symlink() {
+                    if !meta.is_dir() || meta.is_symlink() {
                         continue;
                     }
                     let version = version_entry.file_name().to_string_lossy().into_owned();
@@ -1015,62 +681,8 @@ fn list(root: &Path, args: &[String]) -> Result<(), String> {
                         continue;
                     }
                     let path = version_entry.path();
-                    let record = match functone_plugin_host::validate_bundle_versioned(&path) {
-                        Ok(functone_plugin_host::ValidatedBundleVersioned::V1(bundle)) => {
-                            let identity_matches = bundle.manifest.plugin_id == id
-                                && bundle.manifest.plugin_version == version;
-                            ListedPlugin {
-                                id: id.clone(),
-                                version,
-                                manifest_version: Some(bundle.manifest.manifest_version),
-                                abi_version: Some(bundle.manifest.abi_version),
-                                module_sha256: identity_matches.then_some(bundle.module_sha256),
-                                kind: identity_matches.then_some(
-                                    if bundle.manifest.kind
-                                        == functone_plugin_host::PluginKind::Source
-                                    {
-                                        "source"
-                                    } else {
-                                        "effect"
-                                    },
-                                ),
-                                status: if identity_matches {
-                                    "valid"
-                                } else {
-                                    "invalid: directory identity mismatch"
-                                }
-                                .into(),
-                                path: path.display().to_string(),
-                                origin: "local",
-                                manifest_sha256: identity_matches.then_some(bundle.manifest_sha256),
-                            }
-                        }
-                        Ok(functone_plugin_host::ValidatedBundleVersioned::V2(bundle)) => {
-                            let identity_matches = bundle.manifest.plugin_id == id
-                                && bundle.manifest.plugin_version == version;
-                            ListedPlugin {
-                                id: id.clone(),
-                                version,
-                                manifest_version: Some(bundle.manifest.manifest_version),
-                                abi_version: Some(bundle.manifest.abi_version),
-                                module_sha256: identity_matches.then_some(bundle.module_sha256),
-                                kind: identity_matches.then_some(match bundle.manifest.kind {
-                                    functone_plugin_host::PluginKindV2::Instrument => "instrument",
-                                    functone_plugin_host::PluginKindV2::Effect => "effect",
-                                    functone_plugin_host::PluginKindV2::Resonator => "resonator",
-                                }),
-                                status: if identity_matches {
-                                    "valid"
-                                } else {
-                                    "invalid: directory identity mismatch"
-                                }
-                                .into(),
-                                path: path.display().to_string(),
-                                origin: "local",
-                                manifest_sha256: identity_matches.then_some(bundle.manifest_sha256),
-                            }
-                        }
-                        Ok(functone_plugin_host::ValidatedBundleVersioned::V3(bundle)) => {
+                    let record = match functone_plugin_host::validate_bundle_v3(&path) {
+                        Ok(bundle) => {
                             let identity_matches = bundle.manifest.plugin_id == id
                                 && bundle.manifest.plugin_version == version;
                             let data_files_valid = read_v3_bundle_data_files(&bundle).is_ok();
@@ -1081,16 +693,16 @@ fn list(root: &Path, args: &[String]) -> Result<(), String> {
                                 abi_version: Some(bundle.manifest.abi_version),
                                 module_sha256: identity_matches.then_some(bundle.module_sha256),
                                 kind: identity_matches.then_some(match bundle.manifest.kind {
-                                    functone_plugin_host::PluginKindV2::Instrument => "instrument",
-                                    functone_plugin_host::PluginKindV2::Effect => "effect",
-                                    functone_plugin_host::PluginKindV2::Resonator => "resonator",
+                                    functone_plugin_host::PluginKind::Instrument => "instrument",
+                                    functone_plugin_host::PluginKind::Effect => "effect",
+                                    functone_plugin_host::PluginKind::Resonator => "resonator",
                                 }),
-                                status: if identity_matches && data_files_valid {
-                                    "valid"
-                                } else if identity_matches {
+                                status: if !identity_matches {
+                                    "invalid: directory identity mismatch"
+                                } else if !data_files_valid {
                                     "invalid: Manifest v3 Bundle data integrity failure"
                                 } else {
-                                    "invalid: directory identity mismatch"
+                                    "valid"
                                 }
                                 .into(),
                                 path: path.display().to_string(),
@@ -1149,12 +761,12 @@ fn list(root: &Path, args: &[String]) -> Result<(), String> {
     }
     for index in 0..entries.len() {
         for other in index + 1..entries.len() {
-            let same_identity = entries[index].id == entries[other].id
-                && entries[index].version == entries[other].version;
-            let different_origins = entries[index].origin != entries[other].origin;
-            let hashes_differ = entries[index].module_sha256 != entries[other].module_sha256
-                || entries[index].manifest_sha256 != entries[other].manifest_sha256;
-            if same_identity && different_origins && hashes_differ {
+            if entries[index].id == entries[other].id
+                && entries[index].version == entries[other].version
+                && entries[index].origin != entries[other].origin
+                && (entries[index].module_sha256 != entries[other].module_sha256
+                    || entries[index].manifest_sha256 != entries[other].manifest_sha256)
+            {
                 entries[index].status =
                     "conflict: local/declarative hashes differ; unusable".into();
                 entries[other].status =
@@ -1207,265 +819,70 @@ fn inspect_installed(root: &Path, args: &[String]) -> Result<(), String> {
         println!("{}", path.display());
         return Ok(());
     }
-    let bundle = functone_plugin_host::validate_bundle_versioned(&path)
-        .map_err(|error| error.to_string())?;
-    if let functone_plugin_host::ValidatedBundleVersioned::V3(bundle) = &bundle {
-        read_v3_bundle_data_files(bundle)?;
-    }
+    let bundle =
+        functone_plugin_host::validate_bundle_v3(&path).map_err(|error| error.to_string())?;
+    read_v3_bundle_data_files(&bundle)?;
+    let kind = match bundle.manifest.kind {
+        functone_plugin_host::PluginKind::Instrument => "instrument",
+        functone_plugin_host::PluginKind::Effect => "effect",
+        functone_plugin_host::PluginKind::Resonator => "resonator",
+    };
+    let capabilities = crate::project_v2::v2_capability_report(
+        &bundle.manifest,
+        cfg!(feature = "plugin-wasmtime"),
+    );
     if command == "verify" {
-        let (module_sha256, manifest_sha256, manifest_version, abi_version, kind) = match &bundle {
-            functone_plugin_host::ValidatedBundleVersioned::V1(bundle) => (
-                &bundle.module_sha256,
-                &bundle.manifest_sha256,
-                bundle.manifest.manifest_version,
-                bundle.manifest.abi_version,
-                if bundle.manifest.kind == functone_plugin_host::PluginKind::Source {
-                    "source"
-                } else {
-                    "effect"
-                },
-            ),
-            functone_plugin_host::ValidatedBundleVersioned::V2(bundle) => (
-                &bundle.module_sha256,
-                &bundle.manifest_sha256,
-                bundle.manifest.manifest_version,
-                bundle.manifest.abi_version,
-                match bundle.manifest.kind {
-                    functone_plugin_host::PluginKindV2::Instrument => "instrument",
-                    functone_plugin_host::PluginKindV2::Effect => "effect",
-                    functone_plugin_host::PluginKindV2::Resonator => "resonator",
-                },
-            ),
-            functone_plugin_host::ValidatedBundleVersioned::V3(bundle) => (
-                &bundle.module_sha256,
-                &bundle.manifest_sha256,
-                bundle.manifest.manifest_version,
-                bundle.manifest.abi_version,
-                match bundle.manifest.kind {
-                    functone_plugin_host::PluginKindV2::Instrument => "instrument",
-                    functone_plugin_host::PluginKindV2::Effect => "effect",
-                    functone_plugin_host::PluginKindV2::Resonator => "resonator",
-                },
-            ),
-        };
         if json {
-            let mut report = serde_json::json!({"id": id,"version": version,"manifest_version": manifest_version,"abi_version": abi_version,"kind": kind,"valid": true,"module_sha256": module_sha256,"manifest_sha256": manifest_sha256,"origin": origin,"path": path});
-            if let functone_plugin_host::ValidatedBundleVersioned::V2(bundle) = &bundle {
-                report["verification_scope"] = "manifest_and_module_hash_integrity".into();
-                report["module_structure_validated"] = serde_json::Value::Bool(false);
-                report["guest_dsp_executed"] = serde_json::Value::Bool(false);
-                report["capability_executability"] = crate::project_v2::v2_capability_report(
-                    &bundle.manifest,
-                    cfg!(feature = "plugin-wasmtime"),
-                );
-            }
-            if let functone_plugin_host::ValidatedBundleVersioned::V3(bundle) = &bundle {
-                report["verification_scope"] =
-                    "manifest_module_and_bundle_data_hash_integrity".into();
-                report["module_structure_validated"] = serde_json::Value::Bool(false);
-                report["guest_dsp_executed"] = serde_json::Value::Bool(false);
-                report["data_declarations"] = serde_json::to_value(&bundle.manifest.data_assets)
-                    .map_err(|error| error.to_string())?;
-                report["capability_executability"] = serde_json::json!({
-                    "direct_host_api": cfg!(feature = "plugin-wasmtime"),
-                    "project_v2_renderer": false,
-                    "project_v3_renderer": cfg!(feature = "plugin-wasmtime"),
-                    "standalone_test": false,
-                    "reason": "Project v3 supports static data bindings; standalone test does not accept Project data bindings"
-                });
-            }
-            println!("{}", report);
-        } else if matches!(
-            &bundle,
-            functone_plugin_host::ValidatedBundleVersioned::V2(_)
-                | functone_plugin_host::ValidatedBundleVersioned::V3(_)
-        ) {
             println!(
-                "Verified {} v{} (Manifest v{}, ABI v{}, {}, {})\nBundle manifest and file hashes are valid; no WASM structure or Guest DSP execution was performed.",
-                id, version, manifest_version, abi_version, kind, module_sha256
+                "{}",
+                serde_json::json!({"id":id,"version":version,"manifest_version":3,"abi_version":2,"kind":kind,"valid":true,"module_sha256":bundle.module_sha256,"manifest_sha256":bundle.manifest_sha256,"data_declarations":bundle.manifest.data_assets,"origin":origin,"path":path,"verification_scope":"manifest_module_and_bundle_data_hash_integrity","module_structure_validated":false,"guest_dsp_executed":false,"host_executability":capabilities["current_host"],"capability_executability":capabilities,"host_resource_limits":{"max_active_instrument_instances":16,"max_guest_memory_bytes_per_instance":67108864,"max_aggregate_guest_memory_bytes":268435456}})
             );
         } else {
             println!(
-                "Verified {} v{} (Manifest v{}, ABI v{}, {}, {})",
-                id, version, manifest_version, abi_version, kind, module_sha256
+                "Verified {} v{} (Manifest v3, ABI v2, {}, {})\\nBundle manifest, module, and declared data file hashes are valid; Guest DSP was not executed.",
+                id, version, kind, bundle.module_sha256
             );
         }
     } else if command == "info" {
-        match &bundle {
-            functone_plugin_host::ValidatedBundleVersioned::V1(bundle) => {
-                if json {
-                    println!(
-                        "{}",
-                        serde_json::to_string_pretty(&plugin_info_json(
-                            &bundle.manifest,
-                            &bundle.module_sha256,
-                            &bundle.manifest_sha256,
-                            origin,
-                            &path
-                        ))
-                        .map_err(|error| error.to_string())?
-                    );
-                } else {
-                    println!(
-                        "{} v{}\nManifest: v{}\nKind: {:?}\nABI: {}\nModule: {}\nSHA-256: {}\nManifest SHA-256: {}\nOrigin: {}\nPath: {}",
-                        id,
-                        version,
-                        bundle.manifest.manifest_version,
-                        bundle.manifest.kind,
-                        bundle.manifest.abi_version,
-                        bundle.manifest.module,
-                        bundle.module_sha256,
-                        bundle.manifest_sha256,
-                        origin,
-                        path.display()
-                    );
-                }
-            }
-            functone_plugin_host::ValidatedBundleVersioned::V2(bundle) => {
-                let host = v2_host_executability(&bundle.manifest);
-                let capabilities = crate::project_v2::v2_capability_report(
-                    &bundle.manifest,
-                    cfg!(feature = "plugin-wasmtime"),
-                );
-                if json {
-                    let mut value = serde_json::to_value(&bundle.manifest)
-                        .map_err(|error| error.to_string())?;
-                    let object = value
-                        .as_object_mut()
-                        .ok_or("serialized Manifest v2 was not an object")?;
-                    object.insert("module_sha256".into(), bundle.module_sha256.clone().into());
-                    object.insert(
-                        "manifest_sha256".into(),
-                        bundle.manifest_sha256.clone().into(),
-                    );
-                    object.insert("origin".into(), origin.into());
-                    object.insert("bundle_path".into(), path.display().to_string().into());
-                    object.insert("host_executability".into(), host);
-                    object.insert("capability_executability".into(), capabilities.clone());
-                    object.insert(
-                        "host_resource_limits".into(),
-                        serde_json::json!({
-                            "max_active_instrument_instances": functone_plugin_host::MAX_V2_ACTIVE_INSTRUMENTS,
-                            "max_aggregate_guest_memory_bytes": functone_plugin_host::MAX_V2_AGGREGATE_MEMORY_BYTES,
-                            "max_process_frames": functone_plugin_api::v2::MAX_FRAMES
-                        }),
-                    );
-                    println!(
-                        "{}",
-                        serde_json::to_string_pretty(&value).map_err(|error| error.to_string())?
-                    );
-                } else {
-                    println!(
-                        "{} v{}\nManifest: v{}\nKind: {:?}\nABI: {}\nModule: {}\nModule SHA-256: {}\nManifest SHA-256: {}\nPorts: {} input(s), {} output(s)\nDeclared Events: {}\nDeclared Queries: {}\nDeclared Stereo: {}\nCurrent Host supports declared execution contract: {}\nStandalone Instrument Test supported: {}\nProject v2 Renderer supported: {}\nWasmtime execution available in this build: {}\nOrigin: {}\nPath: {}",
-                        id,
-                        version,
-                        bundle.manifest.manifest_version,
-                        bundle.manifest.kind,
-                        bundle.manifest.abi_version,
-                        bundle.manifest.module,
-                        bundle.module_sha256,
-                        bundle.manifest_sha256,
-                        bundle.manifest.audio.inputs.len(),
-                        bundle.manifest.audio.outputs.len(),
-                        bundle.manifest.events.join(", "),
-                        bundle.manifest.queries.join(", "),
-                        bundle
-                            .manifest
-                            .audio
-                            .inputs
-                            .iter()
-                            .chain(&bundle.manifest.audio.outputs)
-                            .any(|port| port.channel_count == 2),
-                        host["supported_by_current_host"],
-                        capabilities["standalone_test"]["supported"],
-                        capabilities["project_v2_renderer"]["supported"],
-                        host["runtime_enabled"],
-                        origin,
-                        path.display()
-                    );
-                }
-            }
-            functone_plugin_host::ValidatedBundleVersioned::V3(bundle) => {
-                let direct_host_api = cfg!(feature = "plugin-wasmtime");
-                if json {
-                    let mut value = serde_json::to_value(&bundle.manifest)
-                        .map_err(|error| error.to_string())?;
-                    let object = value
-                        .as_object_mut()
-                        .ok_or("serialized Manifest v3 was not an object")?;
-                    object.insert("module_sha256".into(), bundle.module_sha256.clone().into());
-                    object.insert(
-                        "manifest_sha256".into(),
-                        bundle.manifest_sha256.clone().into(),
-                    );
-                    object.insert("origin".into(), origin.into());
-                    object.insert("bundle_path".into(), path.display().to_string().into());
-                    object.insert("guest_dsp_executed".into(), false.into());
-                    object.insert(
-                        "host_executability".into(),
-                        serde_json::json!({
-                            "direct_host_api": direct_host_api,
-                            "project_v2_renderer": false,
-                            "project_v3_renderer": direct_host_api,
-                            "standalone_test": false,
-                            "reason": "Project v3 supports static data bindings; standalone test does not accept Project data bindings"
-                        }),
-                    );
-                    println!(
-                        "{}",
-                        serde_json::to_string_pretty(&value).map_err(|error| error.to_string())?
-                    );
-                } else {
-                    println!(
-                        "{} v{}\nManifest: v3\nKind: {:?}\nABI: {}\nModule SHA-256: {}\nManifest SHA-256: {}\nStatic Data Declarations: {}\nDirect Host API: {}\nProject v3 static-data binding: available\nStandalone project-data binding: unsupported\nOrigin: {}\nPath: {}",
-                        id,
-                        version,
-                        bundle.manifest.kind,
-                        bundle.manifest.abi_version,
-                        bundle.module_sha256,
-                        bundle.manifest_sha256,
-                        bundle.manifest.data_assets.len(),
-                        direct_host_api,
-                        origin,
-                        path.display()
-                    );
-                }
-            }
+        if json {
+            let mut value =
+                serde_json::to_value(&bundle.manifest).map_err(|error| error.to_string())?;
+            let object = value
+                .as_object_mut()
+                .ok_or("Manifest JSON was not an object")?;
+            object.insert("module_sha256".into(), bundle.module_sha256.into());
+            object.insert("manifest_sha256".into(), bundle.manifest_sha256.into());
+            object.insert("origin".into(), origin.into());
+            object.insert("bundle_path".into(), path.display().to_string().into());
+            object.insert("guest_dsp_executed".into(), false.into());
+            object.insert(
+                "host_executability".into(),
+                capabilities["current_host"].clone(),
+            );
+            object.insert("capability_executability".into(), capabilities);
+            object.insert("host_resource_limits".into(), serde_json::json!({"max_active_instrument_instances":16,"max_guest_memory_bytes_per_instance":67108864,"max_aggregate_guest_memory_bytes":268435456}));
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&value).map_err(|error| error.to_string())?
+            );
+        } else {
+            println!(
+                "{} v{}\\nManifest: v3\\nKind: {}\\nABI: 2\\nModule: {}\\nModule SHA-256: {}\\nManifest SHA-256: {}\\nStatic Data Declarations: {}\\nOrigin: {}\\nPath: {}",
+                id,
+                version,
+                kind,
+                bundle.manifest.module,
+                bundle.module_sha256,
+                bundle.manifest_sha256,
+                bundle.manifest.data_assets.len(),
+                origin,
+                path.display()
+            );
         }
     } else {
         return Err(format!("unknown installed Plugin command `{command}`"));
     }
     Ok(())
-}
-
-fn v2_host_executability(manifest: &functone_plugin_host::ManifestV2) -> serde_json::Value {
-    let capabilities =
-        crate::project_v2::v2_capability_report(manifest, cfg!(feature = "plugin-wasmtime"));
-    serde_json::json!({
-        "supported_by_current_host": capabilities["current_host"]["supported"],
-        "runtime_enabled": capabilities["current_host"]["runtime_enabled"],
-        "stereo_declared": capabilities["stereo_declared"],
-        "stereo_executable": capabilities["stereo_executable"],
-        "direct_production_host_api": capabilities["direct_production_host_api"].clone(),
-        "reason": capabilities["current_host"]["reason"]
-    })
-}
-
-fn plugin_info_json(
-    manifest: &functone_plugin_host::ManifestV1,
-    module_sha256: &str,
-    manifest_sha256: &str,
-    origin: &str,
-    path: &Path,
-) -> serde_json::Value {
-    let mut value = serde_json::to_value(manifest).unwrap_or(serde_json::Value::Null);
-    if let Some(object) = value.as_object_mut() {
-        object.insert("module_sha256".into(), module_sha256.into());
-        object.insert("manifest_sha256".into(), manifest_sha256.into());
-        object.insert("origin".into(), origin.into());
-        object.insert("bundle_path".into(), path.display().to_string().into());
-    }
-    value
 }
 
 fn parse_version_json(args: &[String]) -> Result<(Option<String>, bool), String> {
@@ -1562,7 +979,7 @@ mod tests {
     }
 
     fn ride_bundle() -> PathBuf {
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../plugins/ride-cymbal/bundle")
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../plugins/sine-instrument-v2/bundle")
     }
 
     #[test]
@@ -1606,55 +1023,6 @@ mod tests {
     }
 
     #[test]
-    fn v2_discovery_requires_matching_local_and_declarative_hashes_and_version() {
-        let module = "a".repeat(64);
-        let manifest = "b".repeat(64);
-        let declarative = crate::plugin_registry::CheckedEntry {
-            bundle_path: PathBuf::from("/nix/store/test-bundle"),
-            module_sha256: module.to_ascii_uppercase(),
-            manifest_sha256: manifest.to_ascii_uppercase(),
-            kind: "instrument",
-            manifest_version: 2,
-            abi_version: 2,
-        };
-        assert!(
-            compare_discovery_identity(
-                "org.test.instrument",
-                "1.0.0",
-                &module,
-                &manifest,
-                2,
-                &declarative
-            )
-            .is_ok()
-        );
-        assert!(
-            compare_discovery_identity(
-                "org.test.instrument",
-                "1.0.0",
-                &module,
-                &"c".repeat(64),
-                2,
-                &declarative
-            )
-            .unwrap_err()
-            .contains("Store conflict")
-        );
-        assert!(
-            compare_discovery_identity(
-                "org.test.instrument",
-                "1.0.0",
-                &module,
-                &manifest,
-                1,
-                &declarative
-            )
-            .unwrap_err()
-            .contains("Manifest versions differ")
-        );
-    }
-
-    #[test]
     fn registry_and_local_versions_share_ambiguity_rules() {
         let versions = ["1.0.0".to_owned(), "2.0.0".to_owned()]
             .into_iter()
@@ -1690,37 +1058,40 @@ mod tests {
     fn installs_lists_verifies_paths_and_removes_versions() {
         let temp = TestDirectory::new();
         let root = temp.0.join("plugins");
-        install_to(&ride_bundle(), &root).unwrap();
-        let path = installed_path(&root, "org.functone.ride-cymbal", "1.0.0").unwrap();
+        install_v3_to(&ride_bundle(), &root).unwrap();
+        let path = installed_path(&root, "org.functone.sine-instrument-v2", "0.1.0").unwrap();
         assert!(path.join("plugin.json").is_file());
-        assert!(path.join("ride-cymbal.wasm").is_file());
+        assert!(path.join("sine-instrument-v2.wasm").is_file());
         assert_eq!(fs::read_dir(&path).unwrap().count(), 2);
         assert!(
-            install_to(&ride_bundle(), &root)
+            install_v3_to(&ride_bundle(), &root)
                 .unwrap_err()
                 .contains("refusing overwrite")
         );
         assert_eq!(
-            fs::read_dir(root.join("org.functone.ride-cymbal"))
+            fs::read_dir(root.join("org.functone.sine-instrument-v2"))
                 .unwrap()
                 .count(),
             1,
             "the failed duplicate install must remove its lock file"
         );
-        let installed = functone_plugin_host::validate_bundle(path).unwrap();
-        assert_eq!(installed.manifest.plugin_id, "org.functone.ride-cymbal");
+        let installed = functone_plugin_host::validate_bundle_v3(path).unwrap();
+        assert_eq!(
+            installed.manifest.plugin_id,
+            "org.functone.sine-instrument-v2"
+        );
         remove(
             &root,
             &[
                 "plugin".into(),
                 "remove".into(),
-                "org.functone.ride-cymbal".into(),
+                "org.functone.sine-instrument-v2".into(),
                 "--version".into(),
-                "1.0.0".into(),
+                "0.1.0".into(),
             ],
         )
         .unwrap();
-        assert!(!root.join("org.functone.ride-cymbal/1.0.0").exists());
+        assert!(!root.join("org.functone.sine-instrument-v2/0.1.0").exists());
     }
 
     #[test]
@@ -1733,7 +1104,7 @@ mod tests {
             let source = source.clone();
             let root = root.clone();
             workers.push(std::thread::spawn(move || {
-                install_to(&source, &root).is_ok()
+                install_v3_to(&source, &root).is_ok()
             }));
         }
         let wins = workers
@@ -1742,7 +1113,7 @@ mod tests {
             .filter(|won| *won)
             .count();
         assert_eq!(wins, 1);
-        let id_dir = root.join("org.functone.ride-cymbal");
+        let id_dir = root.join("org.functone.sine-instrument-v2");
         assert_eq!(fs::read_dir(id_dir).unwrap().count(), 1);
     }
 
@@ -1755,7 +1126,7 @@ mod tests {
         {
             let link = temp.0.join("link");
             std::os::unix::fs::symlink(&real, &link).unwrap();
-            assert!(install_to(&ride_bundle(), &link.join("plugins")).is_err());
+            assert!(install_v3_to(&ride_bundle(), &link.join("plugins")).is_err());
         }
         assert!(installed_path(&real, "../escape", "1.0.0").is_err());
         assert!(installed_path(&real, "org.example.test", "../escape").is_err());
@@ -1766,28 +1137,28 @@ mod tests {
         let temp = TestDirectory::new();
         let root = temp.0.join("plugins");
         let source = ride_bundle();
-        install_to(&source, &root).unwrap();
-        let second = temp.0.join("ride-v2");
+        install_v3_to(&source, &root).unwrap();
+        let second = temp.0.join("sine-v2-new-version");
         fs::create_dir(&second).unwrap();
         let original_manifest = fs::read(source.join("plugin.json")).unwrap();
         let manifest = String::from_utf8(original_manifest).unwrap().replace(
-            "\"plugin_version\": \"1.0.0\"",
-            "\"plugin_version\": \"1.1.0\"",
+            "\"plugin_version\": \"0.1.0\"",
+            "\"plugin_version\": \"0.2.0\"",
         );
         fs::write(second.join("plugin.json"), manifest).unwrap();
         fs::copy(
-            source.join("ride-cymbal.wasm"),
-            second.join("ride-cymbal.wasm"),
+            source.join("sine-instrument-v2.wasm"),
+            second.join("sine-instrument-v2.wasm"),
         )
         .unwrap();
-        install_to(&second, &root).unwrap();
+        install_v3_to(&second, &root).unwrap();
         assert!(
-            choose_version(&root, "org.functone.ride-cymbal", None)
+            choose_version(&root, "org.functone.sine-instrument-v2", None)
                 .unwrap_err()
                 .contains("multiple available versions")
         );
         assert!(
-            installed_path(&root, "org.functone.ride-cymbal", "1.1.0")
+            installed_path(&root, "org.functone.sine-instrument-v2", "0.2.0")
                 .unwrap()
                 .is_dir()
         );
@@ -1797,18 +1168,18 @@ mod tests {
     fn installed_bundle_verification_detects_module_and_manifest_tampering() {
         let temp = TestDirectory::new();
         let root = temp.0.join("plugins");
-        install_to(&ride_bundle(), &root).unwrap();
-        let path = installed_path(&root, "org.functone.ride-cymbal", "1.0.0").unwrap();
-        fs::write(path.join("ride-cymbal.wasm"), b"changed").unwrap();
-        assert!(functone_plugin_host::validate_bundle(&path).is_err());
+        install_v3_to(&ride_bundle(), &root).unwrap();
+        let path = installed_path(&root, "org.functone.sine-instrument-v2", "0.1.0").unwrap();
+        fs::write(path.join("sine-instrument-v2.wasm"), b"changed").unwrap();
+        assert!(functone_plugin_host::validate_bundle_v3(&path).is_err());
         fs::copy(
-            ride_bundle().join("ride-cymbal.wasm"),
-            path.join("ride-cymbal.wasm"),
+            ride_bundle().join("sine-instrument-v2.wasm"),
+            path.join("sine-instrument-v2.wasm"),
         )
         .unwrap();
         let manifest = fs::read_to_string(path.join("plugin.json")).unwrap();
-        fs::write(path.join("plugin.json"), manifest.replace("1.0.0", "2.0.0")).unwrap();
-        let bundle = functone_plugin_host::validate_bundle(&path).unwrap();
+        fs::write(path.join("plugin.json"), manifest.replace("0.1.0", "2.0.0")).unwrap();
+        let bundle = functone_plugin_host::validate_bundle_v3(&path).unwrap();
         assert_eq!(bundle.manifest.plugin_version, "2.0.0");
     }
 
@@ -1819,7 +1190,7 @@ mod tests {
         let incomplete = temp.0.join("incomplete");
         fs::create_dir(&incomplete).unwrap();
         fs::write(incomplete.join("plugin.json"), "{}").unwrap();
-        assert!(install_to(&incomplete, &root).is_err());
+        assert!(install_v3_to(&incomplete, &root).is_err());
         assert!(!root.exists());
 
         let traversal = temp.0.join("traversal");
@@ -1827,10 +1198,10 @@ mod tests {
         let manifest = fs::read_to_string(ride_bundle().join("plugin.json")).unwrap();
         fs::write(
             traversal.join("plugin.json"),
-            manifest.replace("ride-cymbal.wasm", "../ride-cymbal.wasm"),
+            manifest.replace("sine-instrument-v2.wasm", "../sine-instrument-v2.wasm"),
         )
         .unwrap();
-        assert!(install_to(&traversal, &root).is_err());
+        assert!(install_v3_to(&traversal, &root).is_err());
         assert!(!root.exists());
     }
 

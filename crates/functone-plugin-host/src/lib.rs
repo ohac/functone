@@ -4,7 +4,7 @@
 
 #[cfg(feature = "wasmtime")]
 use functone_plugin_api::ParameterValueTypeV1;
-use functone_plugin_api::{MAX_CHANNELS, parameter_value_type_tag};
+use functone_plugin_api::parameter_value_type_tag;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
@@ -45,47 +45,9 @@ pub const MAX_PLUGIN_PARAMETER_STRING_BYTES: usize = 4096;
 /// Bound each enumerated parameter domain so Manifest validation and runtime
 /// diagnostics remain finite even for untrusted Bundles.
 pub const MAX_PLUGIN_PARAMETER_ALLOWED_VALUES: usize = 64;
-/// Legacy Manifest v1 validation remains available for read-only migration
-/// diagnostics until AA3b; it does not select an executable Runtime.
-const MANAGED_ABI_VERSION_V1: u32 = 1;
 #[cfg(feature = "wasmtime")]
 use functone_plugin_api::MAX_PLUGIN_MEMORY_BYTES;
 pub use functone_plugin_api::MAX_PROCESS_BLOCK_FRAMES;
-
-#[derive(Clone, Debug, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
-pub struct ManifestV1 {
-    pub manifest_version: u32,
-    pub plugin_id: String,
-    pub plugin_version: String,
-    pub abi_version: u32,
-    pub module: String,
-    pub sha256: String,
-    pub kind: PluginKind,
-    pub reproducibility: String,
-    pub audio: AudioPorts,
-    pub parameters: Vec<ParameterSchema>,
-    pub capabilities: Vec<String>,
-}
-
-/// Strict Manifest v2. This schema is intentionally separate from Manifest v1:
-/// the same JSON cannot select a different guest ABI implicitly.
-#[derive(Clone, Debug, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
-pub struct ManifestV2 {
-    pub manifest_version: u32,
-    pub plugin_id: String,
-    pub plugin_version: String,
-    pub abi_version: u32,
-    pub module: String,
-    pub sha256: String,
-    pub kind: PluginKindV2,
-    pub events: Vec<String>,
-    pub audio: AudioPortsV2,
-    pub parameters: Vec<ParameterSchema>,
-    pub queries: Vec<String>,
-    pub resources: ResourceRequirementsV2,
-}
 
 /// Manifest v3 adds static Create-time data declarations while retaining ABI
 /// v2's existing wire records. It is deliberately a separate strict schema.
@@ -98,12 +60,12 @@ pub struct ManifestV3 {
     pub abi_version: u32,
     pub module: String,
     pub sha256: String,
-    pub kind: PluginKindV2,
+    pub kind: PluginKind,
     pub events: Vec<String>,
-    pub audio: AudioPortsV2,
+    pub audio: AudioPorts,
     pub parameters: Vec<ParameterSchema>,
     pub queries: Vec<String>,
-    pub resources: ResourceRequirementsV2,
+    pub resources: ResourceRequirements,
     pub data_assets: Vec<StaticDataDeclarationV3>,
 }
 
@@ -143,132 +105,10 @@ where
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, Eq, PartialEq)]
 #[serde(rename_all = "snake_case")]
-pub enum PluginKindV2 {
+pub enum PluginKind {
     Instrument,
     Effect,
     Resonator,
-}
-
-#[derive(Clone, Debug, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
-pub struct AudioPortsV2 {
-    pub inputs: Vec<AudioPortV2>,
-    pub outputs: Vec<AudioPortV2>,
-}
-
-#[derive(Clone, Debug, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
-pub struct AudioPortV2 {
-    pub id: String,
-    pub channel_count: u32,
-    pub channel_layout: String,
-    pub sample_format: String,
-}
-
-#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
-pub struct ResourceRequirementsV2 {
-    /// Guest linear-memory ceiling reserved for one Instrument Store.
-    pub guest_memory_bytes: u32,
-    pub max_block_frames: u32,
-    pub max_events_per_block: u32,
-    pub max_assets_bytes: u32,
-}
-
-#[derive(Clone, Debug)]
-pub struct ValidatedBundleV2 {
-    pub root: PathBuf,
-    pub manifest: ManifestV2,
-    pub manifest_sha256: String,
-    pub module_bytes: Vec<u8>,
-    pub module_sha256: String,
-}
-
-#[derive(Clone, Debug)]
-pub struct ValidatedBundleV3 {
-    pub root: PathBuf,
-    pub manifest: ManifestV3,
-    pub manifest_sha256: String,
-    pub module_sha256: String,
-    /// ABI v2-compatible validated module data, shared with the existing
-    /// Runtime APIs without copying the module byte buffer.
-    pub abi_v2_bundle: ValidatedBundleV2,
-}
-
-impl ValidatedBundleV3 {
-    #[cfg(feature = "wasmtime")]
-    fn abi_v2_view(&self) -> &ValidatedBundleV2 {
-        &self.abi_v2_bundle
-    }
-}
-
-/// A cryptographically and structurally validated Bundle whose Manifest
-/// version was selected explicitly from its bounded `plugin.json` header.
-#[derive(Clone, Debug)]
-pub enum ValidatedBundleVersioned {
-    V1(ValidatedBundle),
-    V2(ValidatedBundleV2),
-    V3(Box<ValidatedBundleV3>),
-}
-
-#[derive(Deserialize)]
-struct ManifestVersionHeader {
-    manifest_version: u32,
-}
-
-/// Detects Manifest v1/v2/v3 using the same bounded, no-symlink Bundle boundary
-/// as the full validators, then dispatches exactly once. A validation failure
-/// never retries the other schema.
-pub fn validate_bundle_versioned(
-    path: impl AsRef<Path>,
-) -> Result<ValidatedBundleVersioned, PluginError> {
-    let path = path.as_ref();
-    match probe_bundle_manifest_version(path)? {
-        1 => validate_bundle(path).map(ValidatedBundleVersioned::V1),
-        2 => validate_bundle_v2(path).map(ValidatedBundleVersioned::V2),
-        3 => validate_bundle_v3(path)
-            .map(Box::new)
-            .map(ValidatedBundleVersioned::V3),
-        version => Err(PluginError::Manifest(format!(
-            "unsupported manifest_version {version}"
-        ))),
-    }
-}
-
-/// Reads only the bounded, non-symlink Manifest header and returns its declared
-/// version. This is a dispatch hint; callers must still run the full matching
-/// Bundle validator before trusting any Manifest content.
-pub fn probe_bundle_manifest_version(path: impl AsRef<Path>) -> Result<u32, PluginError> {
-    let path = path.as_ref();
-    let root_meta = std::fs::symlink_metadata(path)?;
-    if !root_meta.is_dir() || root_meta.file_type().is_symlink() {
-        return Err(PluginError::Manifest(
-            "bundle path must be a directory, not a symlink".into(),
-        ));
-    }
-    let root = path.canonicalize()?;
-    let manifest_path = root.join("plugin.json");
-    let manifest_meta = std::fs::symlink_metadata(&manifest_path)?;
-    if !manifest_meta.is_file() || manifest_meta.file_type().is_symlink() {
-        return Err(PluginError::Manifest(
-            "plugin.json must be a regular file".into(),
-        ));
-    }
-    if manifest_meta.len() > MAX_MANIFEST_BYTES as u64 {
-        return Err(PluginError::Resource("manifest exceeds 64 KiB".into()));
-    }
-    let bytes = read_bounded(&manifest_path, MAX_MANIFEST_BYTES)?;
-    let header: ManifestVersionHeader = serde_json::from_slice(&bytes).map_err(|error| {
-        PluginError::Manifest(format!("invalid manifest version header: {error}"))
-    })?;
-    Ok(header.manifest_version)
-}
-
-#[derive(Clone, Copy, Debug, Deserialize, Serialize, Eq, PartialEq)]
-#[serde(rename_all = "snake_case")]
-pub enum PluginKind {
-    Source,
-    Effect,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -282,7 +122,34 @@ pub struct AudioPorts {
 #[serde(deny_unknown_fields)]
 pub struct AudioPort {
     pub id: String,
-    pub channels: Vec<u32>,
+    pub channel_count: u32,
+    pub channel_layout: String,
+    pub sample_format: String,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct ResourceRequirements {
+    /// Guest linear-memory ceiling reserved for one Instrument Store.
+    pub guest_memory_bytes: u32,
+    pub max_block_frames: u32,
+    pub max_events_per_block: u32,
+    pub max_assets_bytes: u32,
+}
+
+#[derive(Clone, Debug)]
+pub struct ValidatedBundleV3 {
+    pub root: PathBuf,
+    pub manifest: ManifestV3,
+    pub manifest_sha256: String,
+    pub module_bytes: Vec<u8>,
+    pub module_sha256: String,
+}
+
+/// Validates the sole supported Manifest version against one bounded byte
+/// buffer. The exact bytes parsed here are also the Manifest hash input.
+pub fn validate_bundle_v3(path: impl AsRef<Path>) -> Result<ValidatedBundleV3, PluginError> {
+    validate_manifest_v3_bundle(path.as_ref())
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -329,16 +196,6 @@ pub enum PluginParameterValue {
 }
 
 pub type PluginParameterSet = std::collections::BTreeMap<String, PluginParameterValue>;
-
-#[derive(Clone, Debug)]
-pub struct ValidatedBundle {
-    pub root: PathBuf,
-    pub manifest: ManifestV1,
-    /// SHA-256 of the exact Manifest bytes parsed by `validate_bundle`.
-    pub manifest_sha256: String,
-    pub module_bytes: Vec<u8>,
-    pub module_sha256: String,
-}
 
 #[derive(Debug)]
 pub enum PluginError {
@@ -459,7 +316,7 @@ impl AudioChannelLayoutV2 {
 }
 
 #[cfg(feature = "wasmtime")]
-fn port_matches_layout(port: &AudioPortV2, layout: AudioChannelLayoutV2) -> bool {
+fn port_matches_layout(port: &AudioPort, layout: AudioChannelLayoutV2) -> bool {
     port.channel_count == layout.count()
         && port.channel_layout
             == match layout {
@@ -1247,8 +1104,7 @@ fn valid_version(value: &str) -> bool {
     }) && parts.next().is_none()
 }
 
-pub fn validate_bundle(path: impl AsRef<Path>) -> Result<ValidatedBundle, PluginError> {
-    let supplied_root = path.as_ref();
+fn validate_manifest_v3_bundle(supplied_root: &Path) -> Result<ValidatedBundleV3, PluginError> {
     let root_meta = std::fs::symlink_metadata(supplied_root)?;
     if !root_meta.is_dir() || root_meta.file_type().is_symlink() {
         return Err(PluginError::Manifest(
@@ -1268,177 +1124,25 @@ pub fn validate_bundle(path: impl AsRef<Path>) -> Result<ValidatedBundle, Plugin
     }
     let bytes = read_bounded(&manifest_path, MAX_MANIFEST_BYTES)?;
     let manifest_sha256 = format!("{:x}", Sha256::digest(&bytes));
-    let manifest: ManifestV1 =
-        serde_json::from_slice(&bytes).map_err(|e| PluginError::Manifest(e.to_string()))?;
-    if manifest.manifest_version != 1 {
-        return Err(PluginError::Manifest("unsupported manifest_version".into()));
+    let version = parse_manifest_version(&bytes)?;
+    if version != 3 {
+        return Err(PluginError::Manifest(format!(
+            "unsupported manifest_version {version}; only Manifest v3 is supported"
+        )));
     }
-    if manifest.abi_version != MANAGED_ABI_VERSION_V1 {
-        return Err(PluginError::Manifest("unsupported abi_version".into()));
+    let manifest: ManifestV3 =
+        serde_json::from_slice(&bytes).map_err(|error| PluginError::Manifest(error.to_string()))?;
+    debug_assert_eq!(manifest.manifest_version, version);
+    if manifest.abi_version != functone_plugin_api::v2::ABI_VERSION {
+        return Err(PluginError::Manifest(
+            "unsupported abi_version for Manifest v3".into(),
+        ));
     }
     if !valid_id(&manifest.plugin_id) || !valid_version(&manifest.plugin_version) {
         return Err(PluginError::Manifest("invalid plugin id or version".into()));
     }
-    if !matches!(
-        manifest.reproducibility.as_str(),
-        "exact" | "pure" | "impure"
-    ) {
-        return Err(PluginError::Manifest(
-            "invalid reproducibility value".into(),
-        ));
-    }
     if manifest.module.is_empty() {
         return Err(PluginError::Manifest("module path is empty".into()));
-    }
-    let rel = Path::new(&manifest.module);
-    if rel.components().any(|c| !matches!(c, Component::Normal(_))) {
-        return Err(PluginError::Manifest(
-            "module must be a safe bundle-relative path".into(),
-        ));
-    }
-    if manifest.sha256.len() != 64 || !manifest.sha256.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return Err(PluginError::Manifest("sha256 must be 64 hex digits".into()));
-    }
-    check_unique_ids(
-        manifest
-            .audio
-            .inputs
-            .iter()
-            .map(|p| p.id.as_str())
-            .chain(manifest.audio.outputs.iter().map(|p| p.id.as_str())),
-        "port",
-    )?;
-    check_unique_ids(
-        manifest.parameters.iter().map(|p| p.id.as_str()),
-        "parameter",
-    )?;
-    if manifest.parameters.len() > MAX_PLUGIN_PARAMETERS {
-        return Err(PluginError::Resource(
-            "Manifest declares more than 64 Parameters".into(),
-        ));
-    }
-    for p in manifest
-        .audio
-        .inputs
-        .iter()
-        .chain(manifest.audio.outputs.iter())
-    {
-        if !valid_id(&p.id)
-            || p.channels.is_empty()
-            || p.channels.iter().any(|c| *c == 0 || *c > MAX_CHANNELS)
-        {
-            return Err(PluginError::Manifest("invalid audio port".into()));
-        }
-    }
-    for p in &manifest.parameters {
-        if !valid_id(&p.id) || parameter_value_type_tag(&p.value_type).is_none() {
-            return Err(PluginError::Manifest("invalid parameter schema".into()));
-        }
-        validate_parameter_schema(p).map_err(|error| {
-            PluginError::Manifest(format!("invalid parameter schema `{}`: {error}", p.id))
-        })?;
-    }
-    if manifest.capabilities.iter().any(|c| !valid_id(c)) {
-        return Err(PluginError::Manifest("invalid capability id".into()));
-    }
-    if manifest.kind == PluginKind::Source
-        && (!manifest.audio.inputs.is_empty() || manifest.audio.outputs.len() != 1)
-    {
-        return Err(PluginError::Manifest(
-            "source requires no audio inputs and exactly one output".into(),
-        ));
-    }
-    if manifest.kind == PluginKind::Effect
-        && (manifest.audio.inputs.len() != 1 || manifest.audio.outputs.len() != 1)
-    {
-        return Err(PluginError::Manifest(
-            "effect requires exactly one audio input and output".into(),
-        ));
-    }
-    let module_path = root.join(rel);
-    let module_meta = std::fs::symlink_metadata(&module_path)?;
-    if !module_meta.is_file() || module_meta.file_type().is_symlink() {
-        return Err(PluginError::Manifest(
-            "module must be a regular bundle file, not a symlink".into(),
-        ));
-    }
-    let resolved_module_path = module_path.canonicalize()?;
-    if !resolved_module_path.starts_with(&root) {
-        return Err(PluginError::Manifest(
-            "module resolves outside bundle root".into(),
-        ));
-    }
-    let module_meta = std::fs::metadata(&resolved_module_path)?;
-    if !module_meta.is_file() || module_meta.len() > MAX_MODULE_BYTES as u64 {
-        return Err(PluginError::Resource(
-            "module must be a regular file no larger than 32 MiB".into(),
-        ));
-    }
-    let module_bytes = read_bounded(&resolved_module_path, MAX_MODULE_BYTES)?;
-    let module_sha256 = format!("{:x}", Sha256::digest(&module_bytes));
-    if !module_sha256.eq_ignore_ascii_case(&manifest.sha256) {
-        return Err(PluginError::Manifest("module SHA-256 mismatch".into()));
-    }
-    Ok(ValidatedBundle {
-        root,
-        manifest,
-        manifest_sha256,
-        module_bytes,
-        module_sha256,
-    })
-}
-
-/// Reads and validates a strict ABI v2 bundle without instantiating or running
-/// its Guest. This is separate from `validate_bundle`, which remains Manifest
-/// v1-only for compatibility.
-pub fn validate_bundle_v2(path: impl AsRef<Path>) -> Result<ValidatedBundleV2, PluginError> {
-    let supplied_root = path.as_ref();
-    let root_meta = std::fs::symlink_metadata(supplied_root)?;
-    if !root_meta.is_dir() || root_meta.file_type().is_symlink() {
-        return Err(PluginError::Manifest(
-            "v2 bundle path must be a directory, not a symlink".into(),
-        ));
-    }
-    let root = supplied_root.canonicalize()?;
-    let manifest_path = root.join("plugin.json");
-    let manifest_meta = std::fs::symlink_metadata(&manifest_path)?;
-    if !manifest_meta.is_file() || manifest_meta.file_type().is_symlink() {
-        return Err(PluginError::Manifest(
-            "v2 plugin.json must be a regular file".into(),
-        ));
-    }
-    if manifest_meta.len() > MAX_MANIFEST_BYTES as u64 {
-        return Err(PluginError::Resource("v2 manifest exceeds 64 KiB".into()));
-    }
-    let bytes = read_bounded(&manifest_path, MAX_MANIFEST_BYTES)?;
-    let manifest_sha256 = format!("{:x}", Sha256::digest(&bytes));
-    let manifest: ManifestV2 =
-        serde_json::from_slice(&bytes).map_err(|error| PluginError::Manifest(error.to_string()))?;
-    validate_v2_bundle_parts(root, manifest, manifest_sha256)
-}
-
-fn validate_v2_bundle_parts(
-    root: PathBuf,
-    manifest: ManifestV2,
-    manifest_sha256: String,
-) -> Result<ValidatedBundleV2, PluginError> {
-    if manifest.manifest_version != 2 {
-        return Err(PluginError::Manifest(
-            "unsupported manifest_version for ABI v2 bundle".into(),
-        ));
-    }
-    if manifest.abi_version != functone_plugin_api::v2::ABI_VERSION {
-        return Err(PluginError::Manifest(
-            "unsupported abi_version for Manifest v2".into(),
-        ));
-    }
-    if !valid_id(&manifest.plugin_id) || !valid_version(&manifest.plugin_version) {
-        return Err(PluginError::Manifest(
-            "invalid v2 plugin id or version".into(),
-        ));
-    }
-    if manifest.module.is_empty() {
-        return Err(PluginError::Manifest("v2 module path is empty".into()));
     }
     let rel = Path::new(&manifest.module);
     if rel
@@ -1446,18 +1150,18 @@ fn validate_v2_bundle_parts(
         .any(|component| !matches!(component, Component::Normal(_)))
     {
         return Err(PluginError::Manifest(
-            "v2 module must be a safe bundle-relative path".into(),
+            "module must be a safe bundle-relative path".into(),
         ));
     }
     if manifest.sha256.len() != 64 || !manifest.sha256.bytes().all(|byte| byte.is_ascii_hexdigit())
     {
         return Err(PluginError::Manifest(
-            "v2 module sha256 must be 64 hex digits".into(),
+            "module sha256 must be 64 hex digits".into(),
         ));
     }
     if manifest.parameters.len() > MAX_PLUGIN_PARAMETERS {
         return Err(PluginError::Resource(
-            "v2 Manifest declares more than 64 Parameters".into(),
+            "Manifest declares more than 64 Parameters".into(),
         ));
     }
     check_unique_ids(
@@ -1467,17 +1171,17 @@ fn validate_v2_bundle_parts(
             .iter()
             .map(|port| port.id.as_str())
             .chain(manifest.audio.outputs.iter().map(|port| port.id.as_str())),
-        "v2 port",
+        "port",
     )?;
     check_unique_ids(
         manifest
             .parameters
             .iter()
             .map(|parameter| parameter.id.as_str()),
-        "v2 parameter",
+        "parameter",
     )?;
-    check_unique_ids(manifest.events.iter().map(String::as_str), "v2 event")?;
-    check_unique_ids(manifest.queries.iter().map(String::as_str), "v2 query")?;
+    check_unique_ids(manifest.events.iter().map(String::as_str), "event")?;
+    check_unique_ids(manifest.queries.iter().map(String::as_str), "query")?;
     const EVENT_NAMES: &[&str] = &[
         "note_on",
         "note_off",
@@ -1500,7 +1204,7 @@ fn validate_v2_bundle_parts(
             .any(|query| !QUERY_NAMES.contains(&query.as_str()))
     {
         return Err(PluginError::Manifest(
-            "v2 Manifest declares an unknown event or query capability".into(),
+            "Manifest declares an unknown event or query capability".into(),
         ));
     }
     for port in manifest.audio.inputs.iter().chain(&manifest.audio.outputs) {
@@ -1511,16 +1215,16 @@ fn validate_v2_bundle_parts(
             )
             || port.sample_format != "q4_28_planar_i32_le"
         {
-            return Err(PluginError::Manifest("invalid v2 audio port schema".into()));
+            return Err(PluginError::Manifest("invalid audio port schema".into()));
         }
     }
     for parameter in &manifest.parameters {
         if !valid_id(&parameter.id) || parameter_value_type_tag(&parameter.value_type).is_none() {
-            return Err(PluginError::Manifest("invalid v2 parameter schema".into()));
+            return Err(PluginError::Manifest("invalid parameter schema".into()));
         }
         validate_parameter_schema(parameter).map_err(|error| {
             PluginError::Manifest(format!(
-                "invalid v2 parameter schema `{}`: {error}",
+                "invalid parameter schema `{}`: {error}",
                 parameter.id
             ))
         })?;
@@ -1535,75 +1239,7 @@ fn validate_v2_bundle_parts(
         || resource.max_assets_bytes > functone_plugin_api::v2::MAX_ASSET_BYTES
     {
         return Err(PluginError::Resource(
-            "v2 Manifest resource requirements exceed Host limits".into(),
-        ));
-    }
-    let module_path = root.join(rel);
-    let module_meta = std::fs::symlink_metadata(&module_path)?;
-    if !module_meta.is_file() || module_meta.file_type().is_symlink() {
-        return Err(PluginError::Manifest(
-            "v2 module must be a regular bundle file, not a symlink".into(),
-        ));
-    }
-    let resolved = module_path.canonicalize()?;
-    if !resolved.starts_with(&root) {
-        return Err(PluginError::Manifest(
-            "v2 module resolves outside bundle root".into(),
-        ));
-    }
-    let metadata = std::fs::metadata(&resolved)?;
-    if !metadata.is_file() || metadata.len() > MAX_MODULE_BYTES as u64 {
-        return Err(PluginError::Resource(
-            "v2 module must be a regular file no larger than 32 MiB".into(),
-        ));
-    }
-    let module_bytes = read_bounded(&resolved, MAX_MODULE_BYTES)?;
-    let module_sha256 = format!("{:x}", Sha256::digest(&module_bytes));
-    if !module_sha256.eq_ignore_ascii_case(&manifest.sha256) {
-        return Err(PluginError::Manifest("v2 module SHA-256 mismatch".into()));
-    }
-    Ok(ValidatedBundleV2 {
-        root,
-        manifest,
-        manifest_sha256,
-        module_bytes,
-        module_sha256,
-    })
-}
-
-/// Validates an ABI v2 bundle using the strict Manifest v3 static-data schema.
-/// The Create wire contract remains ABI v2 request version 1.
-pub fn validate_bundle_v3(path: impl AsRef<Path>) -> Result<ValidatedBundleV3, PluginError> {
-    let supplied_root = path.as_ref();
-    let root_meta = std::fs::symlink_metadata(supplied_root)?;
-    if !root_meta.is_dir() || root_meta.file_type().is_symlink() {
-        return Err(PluginError::Manifest(
-            "v3 bundle path must be a directory, not a symlink".into(),
-        ));
-    }
-    let root = supplied_root.canonicalize()?;
-    let manifest_path = root.join("plugin.json");
-    let manifest_meta = std::fs::symlink_metadata(&manifest_path)?;
-    if !manifest_meta.is_file() || manifest_meta.file_type().is_symlink() {
-        return Err(PluginError::Manifest(
-            "v3 plugin.json must be a regular file".into(),
-        ));
-    }
-    if manifest_meta.len() > MAX_MANIFEST_BYTES as u64 {
-        return Err(PluginError::Resource("v3 manifest exceeds 64 KiB".into()));
-    }
-    let bytes = read_bounded(&manifest_path, MAX_MANIFEST_BYTES)?;
-    let manifest_sha256 = format!("{:x}", Sha256::digest(&bytes));
-    let manifest: ManifestV3 =
-        serde_json::from_slice(&bytes).map_err(|error| PluginError::Manifest(error.to_string()))?;
-    if manifest.manifest_version != 3 {
-        return Err(PluginError::Manifest(
-            "unsupported manifest_version for ABI v2 bundle".into(),
-        ));
-    }
-    if manifest.abi_version != functone_plugin_api::v2::ABI_VERSION {
-        return Err(PluginError::Manifest(
-            "unsupported abi_version for Manifest v3".into(),
+            "Manifest resource requirements exceed Host limits".into(),
         ));
     }
     validate_static_data_declarations_v3(&manifest)?;
@@ -1614,33 +1250,95 @@ pub fn validate_bundle_v3(path: impl AsRef<Path>) -> Result<ValidatedBundleV3, P
             .is_some_and(|path| path == "plugin.json" || path == manifest.module)
         {
             return Err(PluginError::Manifest(format!(
-                "v3 data asset `{}` bundle_file must be distinct from plugin.json and the Module",
+                "data asset `{}` bundle_file must be distinct from plugin.json and the Module",
                 declaration.id
             )));
         }
     }
-    let common = ManifestV2 {
-        manifest_version: 2,
-        plugin_id: manifest.plugin_id.clone(),
-        plugin_version: manifest.plugin_version.clone(),
-        abi_version: manifest.abi_version,
-        module: manifest.module.clone(),
-        sha256: manifest.sha256.clone(),
-        kind: manifest.kind,
-        events: manifest.events.clone(),
-        audio: manifest.audio.clone(),
-        parameters: manifest.parameters.clone(),
-        queries: manifest.queries.clone(),
-        resources: manifest.resources,
-    };
-    let validated = validate_v2_bundle_parts(root, common, manifest_sha256.clone())?;
+    let module_path = root.join(rel);
+    let module_meta = std::fs::symlink_metadata(&module_path)?;
+    if !module_meta.is_file() || module_meta.file_type().is_symlink() {
+        return Err(PluginError::Manifest(
+            "module must be a regular bundle file, not a symlink".into(),
+        ));
+    }
+    let resolved = module_path.canonicalize()?;
+    if !resolved.starts_with(&root) {
+        return Err(PluginError::Manifest(
+            "module resolves outside bundle root".into(),
+        ));
+    }
+    let metadata = std::fs::metadata(&resolved)?;
+    if !metadata.is_file() || metadata.len() > MAX_MODULE_BYTES as u64 {
+        return Err(PluginError::Resource(
+            "module must be a regular file no larger than 32 MiB".into(),
+        ));
+    }
+    let module_bytes = read_bounded(&resolved, MAX_MODULE_BYTES)?;
+    let module_sha256 = format!("{:x}", Sha256::digest(&module_bytes));
+    if !module_sha256.eq_ignore_ascii_case(&manifest.sha256) {
+        return Err(PluginError::Manifest("module SHA-256 mismatch".into()));
+    }
     Ok(ValidatedBundleV3 {
-        root: validated.root.clone(),
+        root,
         manifest,
         manifest_sha256,
-        module_sha256: validated.module_sha256.clone(),
-        abi_v2_bundle: validated,
+        module_bytes,
+        module_sha256,
     })
+}
+
+/// Reads only the top-level version from an already bounded Manifest byte
+/// buffer. It rejects duplicate top-level keys and does not select a legacy
+/// schema or runtime; the full v3 schema is still parsed from these same bytes.
+fn parse_manifest_version(bytes: &[u8]) -> Result<u32, PluginError> {
+    struct VersionProbe(u32);
+
+    impl<'de> Deserialize<'de> for VersionProbe {
+        fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+        where
+            D: serde::Deserializer<'de>,
+        {
+            struct VersionVisitor;
+
+            impl<'de> serde::de::Visitor<'de> for VersionVisitor {
+                type Value = VersionProbe;
+
+                fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                    formatter.write_str("a Manifest object with one manifest_version field")
+                }
+
+                fn visit_map<M>(self, mut map: M) -> Result<Self::Value, M::Error>
+                where
+                    M: serde::de::MapAccess<'de>,
+                {
+                    let mut keys = std::collections::HashSet::new();
+                    let mut version = None;
+                    while let Some(key) = map.next_key::<String>()? {
+                        if !keys.insert(key.clone()) {
+                            return Err(serde::de::Error::custom(format!(
+                                "duplicate Manifest field `{key}`"
+                            )));
+                        }
+                        if key == "manifest_version" {
+                            version = Some(map.next_value::<u32>()?);
+                        } else {
+                            map.next_value::<serde::de::IgnoredAny>()?;
+                        }
+                    }
+                    version
+                        .map(VersionProbe)
+                        .ok_or_else(|| serde::de::Error::missing_field("manifest_version"))
+                }
+            }
+
+            deserializer.deserialize_map(VersionVisitor)
+        }
+    }
+
+    serde_json::from_slice::<VersionProbe>(bytes)
+        .map(|probe| probe.0)
+        .map_err(|error| PluginError::Manifest(format!("invalid Manifest version: {error}")))
 }
 
 fn validate_static_data_declarations_v3(manifest: &ManifestV3) -> Result<(), PluginError> {
@@ -2233,7 +1931,7 @@ mod parameter_schema_tests {
 }
 
 pub fn resolve_parameters(
-    manifest: &ManifestV1,
+    manifest: &ManifestV3,
     supplied: &PluginParameterSet,
 ) -> Result<Vec<(String, PluginParameterValue)>, PluginError> {
     resolve_parameter_schemas(&manifest.parameters, supplied)
@@ -2585,13 +2283,13 @@ mod runtime {
 
         fn module_v2(
             &self,
-            bundle: &ValidatedBundleV2,
+            bundle: &ValidatedBundleV3,
         ) -> Result<std::sync::Arc<Module>, PluginError> {
             if bundle.manifest.abi_version != functone_plugin_api::v2::ABI_VERSION
-                || bundle.manifest.manifest_version != 2
+                || bundle.manifest.manifest_version != 3
             {
                 return Err(PluginError::Module(
-                    "guest ABI/Manifest v2 version mismatch".into(),
+                    "guest ABI/Manifest v3 version mismatch".into(),
                 ));
             }
             self.module_for(
@@ -2699,7 +2397,7 @@ mod runtime {
 
         pub fn validate_module_structure_v2(
             &self,
-            bundle: &ValidatedBundleV2,
+            bundle: &ValidatedBundleV3,
         ) -> Result<(), PluginError> {
             self.module_v2(bundle).map(|_| ())
         }
@@ -2714,7 +2412,7 @@ mod runtime {
 
         pub fn instantiate_instrument_v2(
             &self,
-            bundle: &ValidatedBundleV2,
+            bundle: &ValidatedBundleV3,
             config: InstrumentCreateConfigV2,
             policy: InstrumentFuelPolicyV2,
         ) -> Result<InstrumentInstanceV2, PluginError> {
@@ -2737,7 +2435,7 @@ mod runtime {
             policy: InstrumentFuelPolicyV2,
         ) -> Result<InstrumentInstanceV2, PluginError> {
             validate_create_assets_v3(bundle, &config.assets)?;
-            self.instantiate_instrument_v2(bundle.abi_v2_view(), config, policy)
+            self.instantiate_instrument_v2(bundle, config, policy)
         }
 
         pub fn instantiate_instrument_v3_with_layout(
@@ -2748,7 +2446,7 @@ mod runtime {
             policy: InstrumentFuelPolicyV2,
         ) -> Result<InstrumentInstanceV2, PluginError> {
             validate_create_assets_v3(bundle, &config.assets)?;
-            self.instantiate_instrument_v2_with_layout(bundle.abi_v2_view(), config, layout, policy)
+            self.instantiate_instrument_v2_with_layout(bundle, config, layout, policy)
         }
 
         pub fn instantiate_instrument_v3_with_layout_and_budget_key(
@@ -2761,11 +2459,7 @@ mod runtime {
         ) -> Result<InstrumentInstanceV2, PluginError> {
             validate_create_assets_v3(bundle, &config.assets)?;
             self.instantiate_instrument_v2_with_layout_and_budget_key(
-                bundle.abi_v2_view(),
-                config,
-                layout,
-                policy,
-                budget_key,
+                bundle, config, layout, policy, budget_key,
             )
         }
 
@@ -2773,7 +2467,7 @@ mod runtime {
         /// Q4.28 output layout. The existing Mono method remains unchanged.
         pub fn instantiate_instrument_v2_with_layout(
             &self,
-            bundle: &ValidatedBundleV2,
+            bundle: &ValidatedBundleV3,
             config: InstrumentCreateConfigV2,
             layout: AudioChannelLayoutV2,
             policy: InstrumentFuelPolicyV2,
@@ -2785,7 +2479,7 @@ mod runtime {
         /// the Node ID so a destroy/re-create cannot replenish its budget.
         pub fn instantiate_instrument_v2_with_budget_key(
             &self,
-            bundle: &ValidatedBundleV2,
+            bundle: &ValidatedBundleV3,
             config: InstrumentCreateConfigV2,
             policy: InstrumentFuelPolicyV2,
             budget_key: &str,
@@ -2802,7 +2496,7 @@ mod runtime {
 
         pub fn instantiate_instrument_v2_with_layout_and_budget_key(
             &self,
-            bundle: &ValidatedBundleV2,
+            bundle: &ValidatedBundleV3,
             config: InstrumentCreateConfigV2,
             layout: AudioChannelLayoutV2,
             policy: InstrumentFuelPolicyV2,
@@ -2817,7 +2511,7 @@ mod runtime {
         /// for Instruments.
         pub fn instantiate_audio_v2(
             &self,
-            bundle: &ValidatedBundleV2,
+            bundle: &ValidatedBundleV3,
             config: InstrumentCreateConfigV2,
             policy: InstrumentFuelPolicyV2,
         ) -> Result<InstrumentInstanceV2, PluginError> {
@@ -2840,7 +2534,7 @@ mod runtime {
             policy: InstrumentFuelPolicyV2,
         ) -> Result<InstrumentInstanceV2, PluginError> {
             validate_create_assets_v3(bundle, &config.assets)?;
-            self.instantiate_audio_v2(bundle.abi_v2_view(), config, policy)
+            self.instantiate_audio_v2(bundle, config, policy)
         }
 
         pub fn instantiate_audio_v3_with_layout(
@@ -2851,7 +2545,7 @@ mod runtime {
             policy: InstrumentFuelPolicyV2,
         ) -> Result<InstrumentInstanceV2, PluginError> {
             validate_create_assets_v3(bundle, &config.assets)?;
-            self.instantiate_audio_v2_with_layout(bundle.abi_v2_view(), config, layout, policy)
+            self.instantiate_audio_v2_with_layout(bundle, config, layout, policy)
         }
 
         pub fn instantiate_audio_v3_with_layout_and_budget_key(
@@ -2864,11 +2558,7 @@ mod runtime {
         ) -> Result<InstrumentInstanceV2, PluginError> {
             validate_create_assets_v3(bundle, &config.assets)?;
             self.instantiate_audio_v2_with_layout_and_budget_key(
-                bundle.abi_v2_view(),
-                config,
-                layout,
-                policy,
-                budget_key,
+                bundle, config, layout, policy, budget_key,
             )
         }
 
@@ -2876,7 +2566,7 @@ mod runtime {
         /// or Stereo planar Q4.28 input/output pair.
         pub fn instantiate_audio_v2_with_layout(
             &self,
-            bundle: &ValidatedBundleV2,
+            bundle: &ValidatedBundleV3,
             config: InstrumentCreateConfigV2,
             layout: AudioChannelLayoutV2,
             policy: InstrumentFuelPolicyV2,
@@ -2887,7 +2577,7 @@ mod runtime {
         /// Audio counterpart to `instantiate_instrument_v2_with_budget_key`.
         pub fn instantiate_audio_v2_with_budget_key(
             &self,
-            bundle: &ValidatedBundleV2,
+            bundle: &ValidatedBundleV3,
             config: InstrumentCreateConfigV2,
             policy: InstrumentFuelPolicyV2,
             budget_key: &str,
@@ -2904,7 +2594,7 @@ mod runtime {
 
         pub fn instantiate_audio_v2_with_layout_and_budget_key(
             &self,
-            bundle: &ValidatedBundleV2,
+            bundle: &ValidatedBundleV3,
             config: InstrumentCreateConfigV2,
             layout: AudioChannelLayoutV2,
             policy: InstrumentFuelPolicyV2,
@@ -3097,7 +2787,7 @@ mod runtime {
         query_export: Option<wasmtime::TypedFunc<(i32, i32), i32>>,
         handle: u32,
         frame_clock: u64,
-        manifest: ManifestV2,
+        manifest: ManifestV3,
         parameters: Vec<(String, PluginParameterValue)>,
         active_notes: std::collections::BTreeSet<u64>,
         fuel_policy: InstrumentFuelPolicyV2,
@@ -3116,13 +2806,13 @@ mod runtime {
     impl InstrumentInstanceV2 {
         fn new(
             runtime: &PluginRuntime,
-            bundle: &ValidatedBundleV2,
+            bundle: &ValidatedBundleV3,
             config: InstrumentCreateConfigV2,
             channel_layout: AudioChannelLayoutV2,
             policy: InstrumentFuelPolicyV2,
             budget_key: Option<&str>,
         ) -> Result<Self, PluginError> {
-            if bundle.manifest.kind != PluginKindV2::Instrument {
+            if bundle.manifest.kind != PluginKind::Instrument {
                 return Err(PluginError::Module(
                     "ABI v2 Production Host currently executes Instrument kind only; Effect/Resonator are unsupported".into(),
                 ));
@@ -3152,7 +2842,7 @@ mod runtime {
 
         fn new_audio(
             runtime: &PluginRuntime,
-            bundle: &ValidatedBundleV2,
+            bundle: &ValidatedBundleV3,
             config: InstrumentCreateConfigV2,
             channel_layout: AudioChannelLayoutV2,
             policy: InstrumentFuelPolicyV2,
@@ -3160,7 +2850,7 @@ mod runtime {
         ) -> Result<Self, PluginError> {
             if !matches!(
                 bundle.manifest.kind,
-                PluginKindV2::Effect | PluginKindV2::Resonator
+                PluginKind::Effect | PluginKind::Resonator
             ) || bundle.manifest.audio.inputs.len() != 1
                 || bundle.manifest.audio.outputs.len() != 1
                 || !port_matches_layout(&bundle.manifest.audio.inputs[0], channel_layout)
@@ -3183,7 +2873,7 @@ mod runtime {
 
         fn new_inner(
             runtime: &PluginRuntime,
-            bundle: &ValidatedBundleV2,
+            bundle: &ValidatedBundleV3,
             config: InstrumentCreateConfigV2,
             channel_layout: AudioChannelLayoutV2,
             policy: InstrumentFuelPolicyV2,
@@ -4515,7 +4205,7 @@ mod runtime {
 #[cfg(feature = "wasmtime")]
 pub use runtime::{InstrumentInstanceV2, PublicPluginRuntime as PluginRuntime};
 
-pub fn validate_module_structure(bundle: &ValidatedBundleV2) -> Result<(), PluginError> {
+pub fn validate_module_structure(bundle: &ValidatedBundleV3) -> Result<(), PluginError> {
     #[cfg(feature = "wasmtime")]
     {
         PluginRuntime::new(PluginFuelLedger::default())?.validate_module_structure_v2(bundle)
@@ -4590,14 +4280,14 @@ mod tests {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/test-sine/bundle");
         let text = std::fs::read_to_string(path.join("plugin.json")).unwrap();
         assert!(
-            serde_json::from_str::<ManifestV1>(&text.replace(
+            serde_json::from_str::<ManifestV3>(&text.replace(
                 "\"abi_version\": 1,",
                 "\"abi_version\": 1,\n  \"surprise\": true,"
             ))
             .is_err()
         );
         assert!(
-            serde_json::from_str::<ManifestV1>(&text.replace(
+            serde_json::from_str::<ManifestV3>(&text.replace(
                 "\"abi_version\": 1,",
                 "\"abi_version\": 1,\n  \"abi_version\": 1,"
             ))
@@ -4613,7 +4303,7 @@ mod tests {
             manifest.replace(&actual_hash, &"00".repeat(32)),
         )
         .unwrap();
-        assert!(validate_bundle_versioned(&root).is_err());
+        assert!(validate_bundle_v3(&root).is_err());
         let _ = std::fs::remove_dir_all(root);
     }
 
@@ -4628,7 +4318,7 @@ mod tests {
         std::fs::write(&external, wasm).unwrap();
         std::fs::remove_file(root.join("plugin.wasm")).unwrap();
         symlink(&external, root.join("plugin.wasm")).unwrap();
-        assert!(validate_bundle_versioned(&root).is_err());
+        assert!(validate_bundle_v3(&root).is_err());
         let _ = std::fs::remove_file(external);
         let _ = std::fs::remove_dir_all(root);
     }
@@ -4657,7 +4347,7 @@ mod tests {
         std::fs::write(root.join("plugin.wasm"), wasm).unwrap();
         let hash = format!("{:x}", Sha256::digest(wasm));
         let manifest = format!(
-            r#"{{"manifest_version":2,"plugin_id":"org.functone.test.{id}","plugin_version":"1.0.0","abi_version":2,"module":"plugin.wasm","sha256":"{hash}","kind":"instrument","events":["note_on","note_off","strike","choke","reset","all_notes_off"],"audio":{{"inputs":[],"outputs":[{{"id":"audio","channel_count":1,"channel_layout":"mono","sample_format":"q4_28_planar_i32_le"}}]}},"parameters":[],"queries":[],"resources":{{"guest_memory_bytes":{memory_bytes},"max_block_frames":4096,"max_events_per_block":1024,"max_assets_bytes":0}}}}"#
+            r#"{{"manifest_version":3,"plugin_id":"org.functone.test.{id}","plugin_version":"1.0.0","abi_version":2,"module":"plugin.wasm","sha256":"{hash}","kind":"instrument","events":["note_on","note_off","strike","choke","reset","all_notes_off"],"audio":{{"inputs":[],"outputs":[{{"id":"audio","channel_count":1,"channel_layout":"mono","sample_format":"q4_28_planar_i32_le"}}]}},"parameters":[],"queries":[],"resources":{{"guest_memory_bytes":{memory_bytes},"max_block_frames":4096,"max_events_per_block":1024,"max_assets_bytes":0}},"data_assets":[]}}"#
         );
         std::fs::write(root.join("plugin.json"), manifest).unwrap();
         root
@@ -4770,7 +4460,7 @@ mod tests {
     fn detailed_v2_diagnostics_observe_memory_growth_and_simultaneous_instances() {
         let wasm = v2_test_guest_with_memory_grow();
         let root = temporary_v2_bundle(&wasm, "diagnostics-memory-growth", 128 * 1024);
-        let bundle = validate_bundle_v2(&root).unwrap();
+        let bundle = validate_bundle_v3(&root).unwrap();
         let ledger = PluginFuelLedger::with_diagnostics(true);
         let runtime = PluginRuntime::new(ledger.clone()).unwrap();
         let mut first = runtime
@@ -4843,7 +4533,7 @@ mod tests {
     fn detailed_diagnostics_do_not_change_process_pcm_or_fuel() {
         let wasm = v2_test_guest("i32.const 0", 1);
         let root = temporary_v2_bundle(&wasm, "diagnostics-transparent", 64 * 1024);
-        let bundle = validate_bundle_v2(&root).unwrap();
+        let bundle = validate_bundle_v3(&root).unwrap();
         let render = |enabled| {
             let ledger = PluginFuelLedger::with_diagnostics(enabled);
             let runtime = PluginRuntime::new(ledger.clone()).unwrap();
@@ -4877,7 +4567,7 @@ mod tests {
             1,
         );
         let root = temporary_v2_bundle(&wasm, "diagnostics-process-trap", 64 * 1024);
-        let bundle = validate_bundle_v2(&root).unwrap();
+        let bundle = validate_bundle_v3(&root).unwrap();
         let ledger = PluginFuelLedger::with_diagnostics(true);
         let runtime = PluginRuntime::new(ledger.clone()).unwrap();
         let mut instance = runtime
@@ -4955,7 +4645,7 @@ mod tests {
         )
         .unwrap();
         let root = temporary_v2_bundle(&wasm, "wrong-guest-abi", 64 * 1024);
-        let bundle = validate_bundle_v2(&root).unwrap();
+        let bundle = validate_bundle_v3(&root).unwrap();
         let runtime = PluginRuntime::new(PluginFuelLedger::default()).unwrap();
         let error = runtime
             .instantiate_instrument_v2(
@@ -4980,7 +4670,7 @@ mod tests {
         std::fs::write(root.join("plugin.wasm"), wasm).unwrap();
         let hash = format!("{:x}", Sha256::digest(wasm));
         let manifest = format!(
-            r#"{{"manifest_version":2,"plugin_id":"org.functone.test.{id}","plugin_version":"1.0.0","abi_version":2,"module":"plugin.wasm","sha256":"{hash}","kind":"{kind}","events":["reset"],"audio":{{"inputs":[{{"id":"in","channel_count":1,"channel_layout":"mono","sample_format":"q4_28_planar_i32_le"}}],"outputs":[{{"id":"out","channel_count":1,"channel_layout":"mono","sample_format":"q4_28_planar_i32_le"}}]}},"parameters":[],"queries":[],"resources":{{"guest_memory_bytes":4194304,"max_block_frames":4096,"max_events_per_block":1024,"max_assets_bytes":0}}}}"#
+            r#"{{"manifest_version":3,"plugin_id":"org.functone.test.{id}","plugin_version":"1.0.0","abi_version":2,"module":"plugin.wasm","sha256":"{hash}","kind":"{kind}","events":["reset"],"audio":{{"inputs":[{{"id":"in","channel_count":1,"channel_layout":"mono","sample_format":"q4_28_planar_i32_le"}}],"outputs":[{{"id":"out","channel_count":1,"channel_layout":"mono","sample_format":"q4_28_planar_i32_le"}}]}},"parameters":[],"queries":[],"resources":{{"guest_memory_bytes":4194304,"max_block_frames":4096,"max_events_per_block":1024,"max_assets_bytes":0}},"data_assets":[]}}"#
         );
         std::fs::write(root.join("plugin.json"), manifest).unwrap();
         root
@@ -5007,7 +4697,7 @@ mod tests {
             format!("[{input}]")
         };
         let manifest = format!(
-            r#"{{"manifest_version":2,"plugin_id":"org.functone.test.{id}","plugin_version":"1.0.0","abi_version":2,"module":"plugin.wasm","sha256":"{hash}","kind":"{kind}","events":["reset"],"audio":{{"inputs":{inputs},"outputs":[{{"id":"out","channel_count":2,"channel_layout":"stereo_lr","sample_format":"q4_28_planar_i32_le"}}]}},"parameters":[],"queries":[],"resources":{{"guest_memory_bytes":4194304,"max_block_frames":4096,"max_events_per_block":1024,"max_assets_bytes":0}}}}"#
+            r#"{{"manifest_version":3,"plugin_id":"org.functone.test.{id}","plugin_version":"1.0.0","abi_version":2,"module":"plugin.wasm","sha256":"{hash}","kind":"{kind}","events":["reset"],"audio":{{"inputs":{inputs},"outputs":[{{"id":"out","channel_count":2,"channel_layout":"stereo_lr","sample_format":"q4_28_planar_i32_le"}}]}},"parameters":[],"queries":[],"resources":{{"guest_memory_bytes":4194304,"max_block_frames":4096,"max_events_per_block":1024,"max_assets_bytes":0}},"data_assets":[]}}"#
         );
         std::fs::write(root.join("plugin.json"), manifest).unwrap();
         root
@@ -5074,7 +4764,7 @@ mod tests {
     fn cy7c6c1_stereo_instrument_is_persistent_planar_and_partition_invariant() {
         let wasm = v2_stereo_guest(false);
         let root = temporary_v2_stereo_bundle(&wasm, "stereo-instrument", "instrument");
-        let bundle = validate_bundle_v2(&root).unwrap();
+        let bundle = validate_bundle_v3(&root).unwrap();
         let mut hashes = std::collections::BTreeSet::new();
         let expected = (0..8192_i32)
             .map(|frame| 100 + frame)
@@ -5142,7 +4832,7 @@ mod tests {
     fn cy7c6c1_stereo_audio_effect_preserves_planar_order_and_input() {
         let wasm = v2_stereo_guest(true);
         let root = temporary_v2_stereo_bundle(&wasm, "stereo-effect", "effect");
-        let bundle = validate_bundle_v2(&root).unwrap();
+        let bundle = validate_bundle_v3(&root).unwrap();
         let runtime = PluginRuntime::new(PluginFuelLedger::default()).unwrap();
         let mut plugin = runtime
             .instantiate_audio_v2_with_layout(
@@ -5173,7 +4863,7 @@ mod tests {
     fn cy7c6c1_stereo_requires_manifest_shape_and_diagnostics_do_not_change_audio_or_fuel() {
         let wasm = v2_stereo_guest(true);
         let root = temporary_v2_stereo_bundle(&wasm, "stereo-shape", "effect");
-        let bundle = validate_bundle_v2(&root).unwrap();
+        let bundle = validate_bundle_v3(&root).unwrap();
         let mono_runtime = PluginRuntime::new(PluginFuelLedger::default()).unwrap();
         assert!(
             mono_runtime
@@ -5192,7 +4882,7 @@ mod tests {
         manifest["audio"]["inputs"][0]["channel_count"] = 1.into();
         manifest["audio"]["inputs"][0]["channel_layout"] = "mono".into();
         std::fs::write(&manifest_path, serde_json::to_vec(&manifest).unwrap()).unwrap();
-        let mismatched = validate_bundle_v2(&mismatched_root).unwrap();
+        let mismatched = validate_bundle_v3(&mismatched_root).unwrap();
         let mismatch_ledger = PluginFuelLedger::default();
         let mismatch_runtime = PluginRuntime::new(mismatch_ledger.clone()).unwrap();
         assert!(
@@ -5237,7 +4927,7 @@ mod tests {
     fn cy7c6c1_mono_api_rejects_stereo_create_before_guest_create() {
         let wasm = v2_stereo_guest(false);
         let root = temporary_v2_stereo_bundle(&wasm, "stereo-mono-reject", "instrument");
-        let bundle = validate_bundle_v2(&root).unwrap();
+        let bundle = validate_bundle_v3(&root).unwrap();
         let ledger = PluginFuelLedger::default();
         let runtime = PluginRuntime::new(ledger.clone()).unwrap();
         assert!(
@@ -5327,7 +5017,7 @@ mod tests {
     fn cy7c5a_mono_audio_input_is_stateful_exact_and_partition_invariant() {
         let wasm = v2_feedback_audio_guest(false);
         let root = temporary_v2_audio_bundle(&wasm, "effect", "effect");
-        let effect = validate_bundle_v2(&root).unwrap();
+        let effect = validate_bundle_v3(&root).unwrap();
         let ledger = PluginFuelLedger::default();
         let runtime = PluginRuntime::new(ledger.clone()).unwrap();
         let invalid_ports_root = temporary_v2_audio_bundle(&wasm, "extra-input", "effect");
@@ -5346,7 +5036,7 @@ mod tests {
             serde_json::to_vec(&invalid_manifest).unwrap(),
         )
         .unwrap();
-        let invalid_ports = validate_bundle_v2(&invalid_ports_root).unwrap();
+        let invalid_ports = validate_bundle_v3(&invalid_ports_root).unwrap();
         assert!(
             runtime
                 .instantiate_audio_v2(
@@ -5438,7 +5128,7 @@ mod tests {
         drop(event_instance);
 
         let resonator_root = temporary_v2_audio_bundle(&wasm, "resonator", "resonator");
-        let resonator = validate_bundle_v2(&resonator_root).unwrap();
+        let resonator = validate_bundle_v3(&resonator_root).unwrap();
         let mut resonator_instance = runtime
             .instantiate_audio_v2(
                 &resonator,
@@ -5490,7 +5180,7 @@ mod tests {
 
         let bad_wasm = v2_feedback_audio_guest(true);
         let bad_root = temporary_v2_audio_bundle(&bad_wasm, "bad-input-desc", "effect");
-        let bad_bundle = validate_bundle_v2(&bad_root).unwrap();
+        let bad_bundle = validate_bundle_v3(&bad_root).unwrap();
         let mut poisoned = runtime
             .instantiate_audio_v2(
                 &bad_bundle,
@@ -5532,7 +5222,7 @@ mod tests {
     fn cy7c5a_standalone_sdk_guest_bundle_runs_as_effect_and_resonator() {
         let bundle_path =
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/cy7c5a-audio-probe/bundle");
-        let effect = validate_bundle_v2(&bundle_path).unwrap();
+        let effect = validate_bundle_v3(&bundle_path).unwrap();
         let ledger = PluginFuelLedger::default();
         let runtime = PluginRuntime::new(ledger.clone()).unwrap();
         runtime.validate_module_structure_v2(&effect).unwrap();
@@ -5578,7 +5268,7 @@ mod tests {
 
         let resonator_root =
             temporary_v2_audio_bundle(&effect.module_bytes, "standalone-resonator", "resonator");
-        let resonator = validate_bundle_v2(&resonator_root).unwrap();
+        let resonator = validate_bundle_v3(&resonator_root).unwrap();
         let mut instance = runtime
             .instantiate_audio_v2(
                 &resonator,
@@ -5615,12 +5305,12 @@ mod tests {
     fn v2_manifest_validation_is_separate_strict_and_hash_checked() {
         let wasm = v2_test_guest("i32.const 0", 1);
         let root = temporary_v2_bundle(&wasm, "strict", 64 * 1024);
-        let bundle = validate_bundle_v2(&root).unwrap();
-        assert_eq!(bundle.manifest.manifest_version, 2);
+        let bundle = validate_bundle_v3(&root).unwrap();
+        assert_eq!(bundle.manifest.manifest_version, 3);
         assert_eq!(bundle.manifest.abi_version, 2);
         assert!(
-            validate_bundle(&root).is_err(),
-            "v1 parser accepted v2 Manifest"
+            validate_bundle_v3(&root).is_ok(),
+            "Manifest v3 validation failed"
         );
         let manifest_path = root.join("plugin.json");
         let original = std::fs::read_to_string(&manifest_path).unwrap();
@@ -5629,20 +5319,20 @@ mod tests {
             original.replace("\"abi_version\":2", "\"abi_version\":1"),
         )
         .unwrap();
-        assert!(validate_bundle_v2(&root).is_err());
+        assert!(validate_bundle_v3(&root).is_err());
         std::fs::write(
             &manifest_path,
             original.replace("\"events\":[", "\"events\":[\"note_on\", "),
         )
         .unwrap();
         assert!(
-            validate_bundle_v2(&root).is_err(),
+            validate_bundle_v3(&root).is_err(),
             "duplicate Event was accepted"
         );
         let runtime = PluginRuntime::new(PluginFuelLedger::default()).unwrap();
         let effect_manifest = original.replace("\"kind\":\"instrument\"", "\"kind\":\"effect\"");
         std::fs::write(&manifest_path, effect_manifest).unwrap();
-        let effect = validate_bundle_v2(&root).unwrap();
+        let effect = validate_bundle_v3(&root).unwrap();
         assert!(
             runtime
                 .instantiate_instrument_v2(
@@ -5657,7 +5347,7 @@ mod tests {
             "\"inputs\":[{\"id\":\"input\",\"channel_count\":1,\"channel_layout\":\"mono\",\"sample_format\":\"q4_28_planar_i32_le\"}]",
         );
         std::fs::write(&manifest_path, audio_input_manifest).unwrap();
-        let input_bundle = validate_bundle_v2(&root).unwrap();
+        let input_bundle = validate_bundle_v3(&root).unwrap();
         assert!(
             runtime
                 .instantiate_instrument_v2(
@@ -5701,13 +5391,10 @@ mod tests {
             ]),
             16,
         );
-        let bundle = validate_bundle_versioned(&root).unwrap();
-        let ValidatedBundleVersioned::V3(bundle) = bundle else {
-            panic!("expected Manifest v3 dispatch");
-        };
+        let bundle = validate_bundle_v3(&root).unwrap();
         assert_eq!(bundle.manifest.abi_version, 2);
         assert_eq!(bundle.manifest.data_assets.len(), 2);
-        assert_eq!(bundle.abi_v2_bundle.module_bytes, wasm);
+        assert_eq!(bundle.module_bytes, wasm);
 
         let runtime = PluginRuntime::new(PluginFuelLedger::default()).unwrap();
         let mut config = v2_create_config();
@@ -6068,27 +5755,47 @@ mod tests {
     }
 
     #[test]
-    fn manifest_v3_dispatch_rejects_unknown_version_and_keeps_v1_v2_strict() {
+    fn manifest_v3_only_accepts_v3_and_rejects_legacy_versions() {
         let wasm = v2_test_guest("i32.const 0", 1);
         let v1_root = temporary_bundle(&wasm, "pd1-v1-compat");
         let v2_root = temporary_v2_bundle(&wasm, "pd1-v2-compat", 64 * 1024);
-        assert!(matches!(
-            validate_bundle_versioned(&v1_root).unwrap(),
-            ValidatedBundleVersioned::V1(_)
-        ));
-        assert!(matches!(
-            validate_bundle_versioned(&v2_root).unwrap(),
-            ValidatedBundleVersioned::V2(_)
-        ));
+        let error = validate_bundle_v3(&v1_root).unwrap_err().to_string();
+        assert!(error.contains("unsupported manifest_version 1"), "{error}");
+        let legacy_v2 = std::fs::read_to_string(v2_root.join("plugin.json"))
+            .unwrap()
+            .replace("\"manifest_version\":3", "\"manifest_version\":2");
+        std::fs::write(v2_root.join("plugin.json"), &legacy_v2).unwrap();
+        let error = validate_bundle_v3(&v2_root).unwrap_err().to_string();
+        assert!(error.contains("only Manifest v3 is supported"), "{error}");
+        std::fs::write(
+            v2_root.join("plugin.json"),
+            legacy_v2.replace("\"manifest_version\":2", "\"manifest_version\":3"),
+        )
+        .unwrap();
         let manifest_path = v2_root.join("plugin.json");
         let original = std::fs::read_to_string(&manifest_path).unwrap();
-        let json = original.replace("\"manifest_version\":2", "\"manifest_version\":4");
+        let json = original.replace("\"manifest_version\":3", "\"manifest_version\":4");
         std::fs::write(&manifest_path, json).unwrap();
-        let error = validate_bundle_versioned(&v2_root).unwrap_err().to_string();
+        let error = validate_bundle_v3(&v2_root).unwrap_err().to_string();
         assert!(error.contains("unsupported manifest_version"), "{error}");
         std::fs::write(&manifest_path, original).unwrap();
         let _ = std::fs::remove_dir_all(v1_root);
         let _ = std::fs::remove_dir_all(v2_root);
+    }
+
+    #[test]
+    fn manifest_version_probe_rejects_missing_wrong_type_and_duplicate_version() {
+        assert_eq!(
+            parse_manifest_version(br#"{"manifest_version":3,"kind":"source"}"#).unwrap(),
+            3
+        );
+        for bytes in [
+            br#"{"kind":"instrument"}"#.as_slice(),
+            br#"{"manifest_version":"3"}"#.as_slice(),
+            br#"{"manifest_version":3,"manifest_version":2}"#.as_slice(),
+        ] {
+            assert!(parse_manifest_version(bytes).is_err());
+        }
     }
 
     #[test]
@@ -6151,7 +5858,7 @@ mod tests {
             "\"parameters\":[{\"id\":\"preset\",\"value_type\":\"string\",\"required\":false,\"default\":\"kit\",\"allowed_values\":[\"kit\",\"maple\"]}]",
         );
         std::fs::write(&manifest_path, manifest).unwrap();
-        let bundle = validate_bundle_v2(&root).unwrap();
+        let bundle = validate_bundle_v3(&root).unwrap();
         let mut config = v2_create_config();
         config
             .parameters
@@ -6173,45 +5880,44 @@ mod tests {
     }
 
     #[test]
-    fn versioned_bundle_validation_dispatches_once_and_rejects_bad_headers() {
+    fn manifest_v3_validation_rejects_bad_headers_without_legacy_dispatch() {
         let wasm = v2_test_guest("i32.const 0", 1);
         let v1_root = temporary_bundle(&wasm, "version-dispatch-v1");
         let v2_root = temporary_v2_bundle(&wasm, "version-dispatch-v2", 64 * 1024);
-        assert!(matches!(
-            validate_bundle_versioned(&v1_root).unwrap(),
-            ValidatedBundleVersioned::V1(_)
-        ));
-        assert!(matches!(
-            validate_bundle_versioned(&v2_root).unwrap(),
-            ValidatedBundleVersioned::V2(_)
-        ));
+        assert!(validate_bundle_v3(&v1_root).is_err());
+        let original = std::fs::read_to_string(v2_root.join("plugin.json")).unwrap();
+        let legacy_manifest = std::fs::read_to_string(v2_root.join("plugin.json"))
+            .unwrap()
+            .replace("\"manifest_version\":3", "\"manifest_version\":2");
+        std::fs::write(v2_root.join("plugin.json"), legacy_manifest).unwrap();
+        assert!(validate_bundle_v3(&v2_root).is_err());
+        std::fs::write(v2_root.join("plugin.json"), &original).unwrap();
 
         let manifest = v2_root.join("plugin.json");
-        let original = std::fs::read_to_string(&manifest).unwrap();
         for (json, expected) in [
             (
-                original.replace("\"manifest_version\":2", "\"manifest_version\":4"),
+                original.replace("\"manifest_version\":3", "\"manifest_version\":4"),
                 "unsupported manifest_version 4",
             ),
             (
-                original.replace("\"manifest_version\":2", "\"manifest_version\":\"2\""),
-                "invalid manifest version header",
+                original.replace("\"manifest_version\":3", "\"manifest_version\":\"3\""),
+                "invalid type",
             ),
             (
-                original.replace("\"manifest_version\":2,", ""),
+                original.replace("\"manifest_version\":3,", ""),
                 "missing field `manifest_version`",
             ),
             (
                 original.replacen(
-                    "\"manifest_version\":2",
-                    "\"manifest_version\":2,\"manifest_version\":2",
+                    "\"manifest_version\":3",
+                    "\"manifest_version\":3,\"manifest_version\":3",
                     1,
                 ),
-                "duplicate field `manifest_version`",
+                "duplicate Manifest field `manifest_version`",
             ),
         ] {
             std::fs::write(&manifest, json).unwrap();
-            let error = validate_bundle_versioned(&v2_root).unwrap_err().to_string();
+            let error = validate_bundle_v3(&v2_root).unwrap_err().to_string();
             assert!(error.contains(expected), "{expected}: {error}");
         }
         std::fs::write(&manifest, original).unwrap();
@@ -6223,7 +5929,7 @@ mod tests {
     fn v2_host_persists_instances_reuses_module_and_accounts_reserved_memory() {
         let wasm = v2_test_guest("i32.const 0", 1);
         let root = temporary_v2_bundle(&wasm, "multi", 16 * 1024 * 1024);
-        let bundle = validate_bundle_v2(&root).unwrap();
+        let bundle = validate_bundle_v3(&root).unwrap();
         let ledger = PluginFuelLedger::default();
         let runtime = PluginRuntime::new(ledger.clone()).unwrap();
         runtime.validate_module_structure_v2(&bundle).unwrap();
@@ -6321,7 +6027,7 @@ mod tests {
             1,
         );
         let root = temporary_v2_bundle(&wasm, "frame-fuel", 4 * 1024 * 1024);
-        let bundle = validate_bundle_v2(&root).unwrap();
+        let bundle = validate_bundle_v3(&root).unwrap();
 
         let default_ledger = PluginFuelLedger::default();
         let runtime = PluginRuntime::new(default_ledger.clone()).unwrap();
@@ -6363,7 +6069,7 @@ mod tests {
     fn v2_host_rejects_memory_overcommit_and_poisoned_guest_does_not_block_other_instances() {
         let too_large_memory = v2_test_guest("i32.const 0", 2);
         let root = temporary_v2_bundle(&too_large_memory, "memory", 64 * 1024);
-        let bundle = validate_bundle_v2(&root).unwrap();
+        let bundle = validate_bundle_v3(&root).unwrap();
         let runtime = PluginRuntime::new(PluginFuelLedger::default()).unwrap();
         assert!(
             runtime
@@ -6378,10 +6084,10 @@ mod tests {
 
         let trapping = v2_test_guest("unreachable", 1);
         let trap_root = temporary_v2_bundle(&trapping, "trap", 64 * 1024);
-        let trapped_bundle = validate_bundle_v2(&trap_root).unwrap();
+        let trapped_bundle = validate_bundle_v3(&trap_root).unwrap();
         let good = v2_test_guest("i32.const 0", 1);
         let good_root = temporary_v2_bundle(&good, "good", 64 * 1024);
-        let good_bundle = validate_bundle_v2(&good_root).unwrap();
+        let good_bundle = validate_bundle_v3(&good_root).unwrap();
         let runtime = PluginRuntime::new(PluginFuelLedger::default()).unwrap();
         let mut bad = runtime
             .instantiate_instrument_v2(
@@ -6407,7 +6113,7 @@ mod tests {
 
         let bad_status_wasm = v2_test_guest("i32.const 99", 1);
         let bad_status_root = temporary_v2_bundle(&bad_status_wasm, "bad-status", 64 * 1024);
-        let bad_status_bundle = validate_bundle_v2(&bad_status_root).unwrap();
+        let bad_status_bundle = validate_bundle_v3(&bad_status_root).unwrap();
         let mut bad_status = runtime
             .instantiate_instrument_v2(
                 &bad_status_bundle,
@@ -6428,10 +6134,10 @@ mod tests {
             1,
         );
         let burn_root = temporary_v2_bundle(&burn, "fuel-burn", 64 * 1024);
-        let burn_bundle = validate_bundle_v2(&burn_root).unwrap();
+        let burn_bundle = validate_bundle_v3(&burn_root).unwrap();
         let good = v2_test_guest("i32.const 0", 1);
         let good_root = temporary_v2_bundle(&good, "after-fuel", 64 * 1024);
-        let good_bundle = validate_bundle_v2(&good_root).unwrap();
+        let good_bundle = validate_bundle_v3(&good_root).unwrap();
         let runtime = PluginRuntime::new(PluginFuelLedger::default()).unwrap();
         let policy = InstrumentFuelPolicyV2 {
             per_call: 50_000,
@@ -6478,7 +6184,7 @@ mod tests {
     fn v2_lifecycle_fuel_is_partitioned_and_reset_event_is_process_fuel() {
         let wasm = v2_test_guest("i32.const 0", 1);
         let root = temporary_v2_bundle(&wasm, "lifecycle-accounting", 64 * 1024);
-        let bundle = validate_bundle_v2(&root).unwrap();
+        let bundle = validate_bundle_v3(&root).unwrap();
         let ledger = PluginFuelLedger::default();
         let runtime = PluginRuntime::new(ledger.clone()).unwrap();
         let mut instance = runtime
@@ -6539,7 +6245,7 @@ mod tests {
             1,
         );
         let create_root = temporary_v2_bundle(&create_wasm, "create-fuel-exhaustion", 64 * 1024);
-        let create_bundle = validate_bundle_v2(&create_root).unwrap();
+        let create_bundle = validate_bundle_v3(&create_root).unwrap();
         let create_ledger = PluginFuelLedger::default();
         let create_runtime = PluginRuntime::new(create_ledger.clone()).unwrap();
         let create_error = match create_runtime.instantiate_instrument_v2(
@@ -6572,7 +6278,7 @@ mod tests {
             1,
         );
         let reset_root = temporary_v2_bundle(&reset_wasm, "reset-fuel-exhaustion", 64 * 1024);
-        let reset_bundle = validate_bundle_v2(&reset_root).unwrap();
+        let reset_bundle = validate_bundle_v3(&reset_root).unwrap();
         let reset_ledger = PluginFuelLedger::default();
         let reset_runtime = PluginRuntime::new(reset_ledger.clone()).unwrap();
         let mut reset_instance = reset_runtime
@@ -6594,7 +6300,7 @@ mod tests {
             1,
         );
         let destroy_root = temporary_v2_bundle(&destroy_wasm, "destroy-fuel-exhaustion", 64 * 1024);
-        let destroy_bundle = validate_bundle_v2(&destroy_root).unwrap();
+        let destroy_bundle = validate_bundle_v3(&destroy_root).unwrap();
         let destroy_ledger = PluginFuelLedger::default();
         let destroy_runtime = PluginRuntime::new(destroy_ledger.clone()).unwrap();
         let mut destroy_instance = destroy_runtime
@@ -6615,7 +6321,7 @@ mod tests {
     fn v2_recreate_does_not_refill_instrument_or_project_budget() {
         let wasm = v2_test_guest("i32.const 0", 1);
         let root = temporary_v2_bundle(&wasm, "recreate-budget", 64 * 1024);
-        let bundle = validate_bundle_v2(&root).unwrap();
+        let bundle = validate_bundle_v3(&root).unwrap();
 
         let instrument_ledger = PluginFuelLedger::default();
         let instrument_runtime = PluginRuntime::new(instrument_ledger.clone()).unwrap();
@@ -6711,7 +6417,7 @@ mod tests {
             1,
         );
         let output_root = temporary_v2_bundle(&overwrite_descriptor, "bad-output", 64 * 1024);
-        let bundle = validate_bundle_v2(&output_root).unwrap();
+        let bundle = validate_bundle_v3(&output_root).unwrap();
         let runtime = PluginRuntime::new(PluginFuelLedger::default()).unwrap();
         let mut bad = runtime
             .instantiate_instrument_v2(
@@ -6731,7 +6437,7 @@ mod tests {
 
         let wasm = v2_test_guest("i32.const 0", 1);
         let root = temporary_v2_bundle(&wasm, "bad-event", 64 * 1024);
-        let bundle = validate_bundle_v2(&root).unwrap();
+        let bundle = validate_bundle_v3(&root).unwrap();
         let mut instance = runtime
             .instantiate_instrument_v2(
                 &bundle,
@@ -6781,7 +6487,7 @@ mod tests {
         )
         .unwrap();
         let overlap_root = temporary_v2_bundle(&overlapping, "overlap", 64 * 1024);
-        let overlap_bundle = validate_bundle_v2(&overlap_root).unwrap();
+        let overlap_bundle = validate_bundle_v3(&overlap_root).unwrap();
         let mut overlap_instance = runtime
             .instantiate_instrument_v2(
                 &overlap_bundle,
@@ -6801,7 +6507,7 @@ mod tests {
         let wasm = v2_test_guest("i32.const 0", 1);
         let reservation = MAX_V2_AGGREGATE_MEMORY_BYTES / MAX_V2_ACTIVE_INSTRUMENTS as u32;
         let root = temporary_v2_bundle(&wasm, "active-cap", reservation);
-        let bundle = validate_bundle_v2(&root).unwrap();
+        let bundle = validate_bundle_v3(&root).unwrap();
         let runtime = PluginRuntime::new(PluginFuelLedger::default()).unwrap();
         let mut active = Vec::new();
         for _ in 0..MAX_V2_ACTIVE_INSTRUMENTS {
@@ -6849,7 +6555,7 @@ mod tests {
             manifest.replace("\"max_assets_bytes\":0", "\"max_assets_bytes\":1024"),
         )
         .unwrap();
-        let bundle = validate_bundle_v2(&root).unwrap();
+        let bundle = validate_bundle_v3(&root).unwrap();
         let runtime = PluginRuntime::new(PluginFuelLedger::default()).unwrap();
         let mut config = v2_create_config();
         config.assets.push(InstrumentAssetV2 {

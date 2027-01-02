@@ -1,7 +1,7 @@
 use functone_plugin_api::v2::{Event, EventType};
 use functone_plugin_host::{
     InstrumentCreateConfigV2, InstrumentFuelPolicyV2, PluginFuelLedger, PluginParameterSet,
-    PluginRuntime, validate_bundle_v2,
+    PluginRuntime, validate_bundle_v3,
 };
 use sha2::{Digest, Sha256};
 use std::{
@@ -30,7 +30,7 @@ fn bundle(module: &[u8]) -> Result<TemporaryBundle, String> {
     fs::write(root.join("module.wasm"), module).map_err(|error| error.to_string())?;
     let hash = format!("{:x}", Sha256::digest(module));
     let manifest = format!(
-        r#"{{"manifest_version":2,"plugin_id":"org.functone.cy7c1.resonator","plugin_version":"0.1.0","abi_version":2,"module":"module.wasm","sha256":"{hash}","kind":"instrument","events":["note_on","note_off","strike","choke","reset","all_notes_off"],"audio":{{"inputs":[],"outputs":[{{"id":"audio","channel_count":1,"channel_layout":"mono","sample_format":"q4_28_planar_i32_le"}}]}},"parameters":[],"queries":[],"resources":{{"guest_memory_bytes":16777216,"max_block_frames":4096,"max_events_per_block":1024,"max_assets_bytes":0}}}}"#
+        r#"{{"manifest_version":3,"plugin_id":"org.functone.cy7c1.resonator","plugin_version":"0.2.0","abi_version":2,"module":"module.wasm","sha256":"{hash}","kind":"instrument","events":["note_on","note_off","strike","choke","reset","all_notes_off"],"audio":{{"inputs":[],"outputs":[{{"id":"audio","channel_count":1,"channel_layout":"mono","sample_format":"q4_28_planar_i32_le"}}]}},"parameters":[],"queries":[],"resources":{{"guest_memory_bytes":16777216,"max_block_frames":4096,"max_events_per_block":1024,"max_assets_bytes":0}},"data_assets":[]}}"#
     );
     fs::write(root.join("plugin.json"), manifest).map_err(|error| error.to_string())?;
     Ok(TemporaryBundle(root))
@@ -72,7 +72,7 @@ fn note_on(offset: u32, id: u64) -> Event {
 
 fn process_sequence(
     runtime: &PluginRuntime,
-    bundle: &functone_plugin_host::ValidatedBundleV2,
+    bundle: &functone_plugin_host::ValidatedBundleV3,
     block_size: u32,
 ) -> Result<Vec<i32>, String> {
     let mut instance = runtime
@@ -103,7 +103,7 @@ fn process_sequence(
 
 pub(super) fn verify(module_bytes: &[u8]) -> Result<String, String> {
     let bundle_root = bundle(module_bytes)?;
-    let validated = validate_bundle_v2(&bundle_root.0).map_err(|error| error.to_string())?;
+    let validated = validate_bundle_v3(&bundle_root.0).map_err(|error| error.to_string())?;
     let ledger = PluginFuelLedger::default();
     let runtime = PluginRuntime::new(ledger.clone()).map_err(|error| error.to_string())?;
     runtime

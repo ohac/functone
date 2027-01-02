@@ -1,4 +1,4 @@
-"""Build the pedal probe and exercise Project v2 through production Wasmtime."""
+"""Build the pedal probe and exercise Project v3 through production Wasmtime."""
 import hashlib
 import json
 import os
@@ -23,7 +23,7 @@ def build(work):
     (work / "project.json").write_text(project.replace("@MODULE_SHA256@", digest))
     for block in BLOCKS:
         manifest = {
-            "manifest_version": 2, "abi_version": 2, "kind": "instrument",
+            "manifest_version": 3, "abi_version": 2, "kind": "instrument",
             "plugin_id": PLUGIN, "plugin_version": "0.1.0",
             "module": "module.wasm", "sha256": digest,
             "events": ["pedal", "strike", "reset"], "queries": [], "parameters": [],
@@ -32,6 +32,7 @@ def build(work):
                  "sample_format": "q4_28_planar_i32_le"}]},
             "resources": {"guest_memory_bytes": 16777216, "max_block_frames": block,
                           "max_events_per_block": 1024, "max_assets_bytes": 0},
+            "data_assets": [],
         }
         bundle = work / str(block)
         bundle.mkdir()

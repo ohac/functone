@@ -22,7 +22,7 @@ operations preserve each target's declared Mono or Stereo layout.
 Sources may fan out, while Plugin inputs remain single-source;
 `outputs[].nodes` selects and mixes final render roots. Channel shape and
 channel-aware Host buffer cost are checked before Guest creation. See the
-[Project Format v2 guide](docs/PROJECT_FORMAT_V2.md),
+[Project v3 static data guide](docs/PD2A_INLINE_DATA_BINDING.md),
 [CY7c.5b completion record](docs/CY7C5B_COMPLETION.md), and
 [CY7c.6c completion record](docs/CY7C6C_COMPLETION.md). The synthetic
 resonator smoke test builds its Guest into a temporary directory and uses an
@@ -32,7 +32,7 @@ isolated Plugin Store; it also runs the tracked mono Audio Probe Effect:
 nix develop -c sh scripts/test-cy7c2b-smoke.sh
 ```
 
-Project v2 supports [Pedal steps and linear ramps](docs/PROJECT_FORMAT_V2.md#pedal-events-cy7c4a)
+Project v3 supports [Pedal steps and linear ramps](docs/CY7C4A_COMPLETION.md)
 for Instruments declaring `pedal`. Run the production Host probe with
 `nix develop -c python3 scripts/test-cy7c4a.py`.
 
@@ -45,8 +45,11 @@ Exact Range renders. See the [PD2a guide](docs/PD2A_INLINE_DATA_BINDING.md) and
 
 The forward Plugin contract is ABI v2 with Manifest v3, and frame-based
 Project v3 is the standard Engine Project foundation. The Engine executes ABI
-v2 Plugins only. ABI v1 bundles may still be inspected or managed during
-migration, but cannot run; `plugin_source` Projects are rejected explicitly.
+v2 Plugins with Manifest v3 only. Manifest v1/v2 Bundles are rejected by
+current discovery and runtime commands; Project v2 Plugin nodes and retired
+`plugin_source` Projects are rejected explicitly. Project v1/v2 parsing for
+non-Plugin legacy functionality remains until AA3c. See the
+[Manifest v3 migration guide](PLUGIN_MANIFEST_V3.md).
 Read the [forward contract](docs/AA2_FORWARD_ARCHITECTURE_CONTRACT.md),
 [AA2a results](docs/AA2A_COMPLETION.md), or run
 `nix develop -c bash scripts/test-aa2a-sine.sh` for the Production Host

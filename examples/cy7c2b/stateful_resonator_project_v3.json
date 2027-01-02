@@ -1,0 +1,110 @@
+{
+  "format_version": 3,
+  "settings": {
+    "sample_rate": 48000,
+    "output_frames": 96000
+  },
+  "nodes": [
+    {
+      "type": "event_producer",
+      "id": "strikes",
+      "events": [
+        {
+          "absolute_frame": 0,
+          "sequence": 0,
+          "event_type": "note_on",
+          "note_id": 1,
+          "frequency_hz": 440.0,
+          "velocity": 0.8
+        },
+        {
+          "absolute_frame": 0,
+          "sequence": 1,
+          "event_type": "strike",
+          "intensity": 0.9
+        },
+        {
+          "absolute_frame": 16384,
+          "sequence": 2,
+          "event_type": "strike",
+          "intensity": 0.6
+        },
+        {
+          "absolute_frame": 24000,
+          "sequence": 3,
+          "event_type": "note_off",
+          "note_id": 1
+        },
+        {
+          "absolute_frame": 48000,
+          "sequence": 4,
+          "event_type": "choke"
+        },
+        {
+          "absolute_frame": 72000,
+          "sequence": 5,
+          "event_type": "reset"
+        }
+      ]
+    },
+    {
+      "type": "event_producer",
+      "id": "quiet-events",
+      "events": []
+    },
+    {
+      "type": "plugin_instrument",
+      "id": "resonator",
+      "plugin_id": "org.functone.cy7c1.resonator",
+      "plugin_version": "0.2.0",
+      "module_sha256": "@MODULE_SHA256@",
+      "seed": 77,
+      "parameters": []
+    },
+    {
+      "type": "plugin_instrument",
+      "id": "isolated-quiet",
+      "plugin_id": "org.functone.cy7c1.resonator",
+      "plugin_version": "0.2.0",
+      "module_sha256": "@MODULE_SHA256@",
+      "seed": 77,
+      "parameters": []
+    }
+  ],
+  "connections": [
+    {
+      "event_node": "strikes",
+      "event_port": "events",
+      "instrument_node": "resonator",
+      "instrument_port": "events"
+    },
+    {
+      "event_node": "quiet-events",
+      "event_port": "events",
+      "instrument_node": "isolated-quiet",
+      "instrument_port": "events"
+    }
+  ],
+  "outputs": [
+    {
+      "id": "audio",
+      "nodes": [
+        "resonator"
+      ]
+    },
+    {
+      "id": "both",
+      "nodes": [
+        "isolated-quiet",
+        "resonator"
+      ]
+    },
+    {
+      "id": "quiet",
+      "nodes": [
+        "isolated-quiet"
+      ]
+    }
+  ],
+  "data_bindings": []
+}

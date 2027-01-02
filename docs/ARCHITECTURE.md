@@ -11,9 +11,10 @@ Plugin outputs stay Impure and do not use the Persistent Sequence Renderer
 Cache.
 
 ABI v1 Source runtime and the Project `plugin_source` operation were retired
-in AA3a. Manifest v1 Bundle parsing remains temporarily available to Plugin
-Manager/inspection code through AA3b, but that management path cannot execute
-Guest DSP.
+in AA3a. AA3b consolidated Plugin Bundle parsing and discovery to strict
+Manifest v3 / ABI v2; Manifest v1/v2 external bundles are rejected. Project
+v1/v2 non-Plugin parsing remains until AA3c, while Project v2 Plugin nodes are
+explicitly rejected.
 
 PM1/PM2 add an offline local Bundle Manager in the Native CLI. Project
 resolution checks an explicitly supplied Bundle first and otherwise resolves
@@ -942,6 +943,10 @@ benchmark and exact-key limits are documented in
 [`AI5B3_COMPLETION.md`](AI5B3_COMPLETION.md).
 
 ## Architecture alignment and retirement direction (AA1)
+
+This section records the AA1 pre-cutover plan. AA3b has since made Manifest v3
+the sole current Plugin Manifest and rejects v1/v2 Bundles; AA3c remains
+responsible for retiring Project v1/v2 readers.
 
 AA1 selects ABI v2 and Manifest v3 as the forward Plugin contracts, and
 Project v3 as the forward low-level frame-based Plugin graph document. ABI v1,

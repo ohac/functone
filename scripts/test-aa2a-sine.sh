@@ -20,7 +20,7 @@ printf '%s\n' "$inspect" | python3 -c '
 import json,sys
 m=json.load(sys.stdin)
 assert m["manifest_version"] == 3 and m["abi_version"] == 2
-assert m["kind"] == "instrument" and m["data_assets"] == []
+assert m["kind"] == "instrument" and m["asset_requirements"] == []
 assert m["audio"]["outputs"][0]["channel_layout"] == "mono"
 '
 FUNCTONE_PLUGIN_DIR="$store" "$binary" plugin install "$bundle"

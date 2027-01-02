@@ -21,7 +21,7 @@ import json,sys
 m=json.load(sys.stdin)
 assert m["manifest_version"] == 3 and m["abi_version"] == 2
 assert m["plugin_id"] == "org.functone.parameter-sine-v2"
-assert m["kind"] == "instrument" and m["data_assets"] == []
+assert m["kind"] == "instrument" and m["asset_requirements"] == []
 assert m["audio"]["outputs"][0]["channel_layout"] == "mono"
 p={v["id"]:v for v in m["parameters"]}
 assert p["partial_count"]["required"] and (p["partial_count"]["minimum"],p["partial_count"]["maximum"]) == (1,2)

@@ -20,14 +20,12 @@ pub fn run(args: &[String]) -> Result<(), String> {
 
 #[cfg(feature = "plugin-wasmtime")]
 fn run_enabled(args: &[String]) -> Result<(), String> {
-    use functone_plugin_host::{ValidatedBundleVersioned, validate_bundle_versioned};
-
     let Some(subcommand) = args.get(1).map(String::as_str) else {
         return Err("usage: functone plugin <inspect|test> BUNDLE [OPTIONS]".into());
     };
-    if args.iter().any(|a| a == "--help" || a == "-h") {
+    if args.iter().any(|arg| arg == "--help" || arg == "-h") {
         println!(
-            "Native WASM plugin commands\n  functone plugin inspect BUNDLE [--json]\n  functone plugin test BUNDLE --sample-rate HZ --frames N [--events FILE.json] [--seed N] [--plugin-block-frames N] [--plugin-fuel-per-call N] [--plugin-fuel-per-note N] [--plugin-fuel-total N] [-o OUTPUT.wav] [--plugin-diagnostics --json]  # ABI v2 Instrument\nABI v2 accepts Block Sizes 256/512/1024/2048/4096 and clamps to the Manifest maximum. Its default Create/Reset/Destroy/Alloc budget is 10M; Process uses 10M plus 2.5M per actual Process frame, capped at 1B. Explicit `--plugin-fuel-per-call` selects a fixed budget for all ABI v2 Guest calls. Instance and Project totals remain finite. Its Event File is a strict {{\"events\":[...]}} JSON object using Project v2 event fields. ABI v2 Effects and Resonators do not have a standalone test. `--plugin-diagnostics` requires `--json` and opts into bounded Fuel percentiles and Host-observed Linear Memory. JSON failures remain nonzero and include structured codes. Inspect recognizes Manifest v1/v2/v3 and validates executable v2 WASM structure without running Guest DSP. ABI v1 bundles remain manageable but cannot execute; `plugin_source` Projects are rejected. Project v3 supports Manifest-declared mono and `stereo_lr` Graph execution. Fuel is an instruction budget, not a timeout. Bundles are explicit directories containing plugin.json and the declared module."
+            "Native WASM plugin commands\\n  functone plugin inspect BUNDLE [--json]\\n  functone plugin test BUNDLE --sample-rate HZ --frames N [--events FILE.json] [--seed N] [--plugin-block-frames N] [--plugin-fuel-per-call N] [--plugin-fuel-per-note N] [--plugin-fuel-total N] [-o OUTPUT.wav] [--plugin-diagnostics --json]  # Manifest v3 / ABI v2 Instrument\\nOnly strict Manifest v3 Bundles are accepted. Project v3 supports declared data bindings; standalone test rejects required data assets because it has no data-source option. Effects and Resonators are not standalone-testable. Inspect validates Manifest, Module structure, and declared Bundle data without Guest DSP. Fuel is an instruction budget, not a timeout."
         );
         return Ok(());
     }
@@ -35,14 +33,12 @@ fn run_enabled(args: &[String]) -> Result<(), String> {
         .get(2)
         .ok_or_else(|| "plugin bundle path is required".to_string())?;
     let json = args.iter().any(|arg| arg == "--json");
-    let manifest_v2_hint = subcommand == "test"
-        && json
-        && functone_plugin_host::probe_bundle_manifest_version(bundle_path).ok() == Some(2);
-    match validate_bundle_versioned(bundle_path) {
-        Err(error) if subcommand == "test" && json && manifest_v2_hint => {
+    let bundle = match functone_plugin_host::validate_bundle_v3(bundle_path) {
+        Ok(bundle) => bundle,
+        Err(error) if subcommand == "test" && json => {
             let mut report: serde_json::Value =
                 serde_json::from_str(&crate::project_v2::failure_report(&error.to_string()))
-                    .map_err(|parse_error| parse_error.to_string())?;
+                    .map_err(|e| e.to_string())?;
             if let Some(object) = report.as_object_mut() {
                 object.remove("project_format_version");
                 object.insert(
@@ -50,224 +46,71 @@ fn run_enabled(args: &[String]) -> Result<(), String> {
                     standalone_failure_code(&error.to_string()).into(),
                 );
                 object.insert("stage".into(), "bundle_validation".into());
-                object.insert("manifest_version".into(), 2.into());
+                object.insert("manifest_version".into(), serde_json::Value::Null);
                 object.insert("abi_version".into(), serde_json::Value::Null);
             }
             println!("{report}");
-            Err("ABI v2 plugin test Bundle validation failed; see JSON report".into())
+            return Err("Plugin Test Bundle validation failed; see JSON report".into());
         }
-        Err(error) => Err(error.to_string()),
-        Ok(bundle) => match bundle {
-            ValidatedBundleVersioned::V1(bundle) => {
-                if subcommand == "test" {
-                    return Err(
-                        "ABI v1 Plugin execution was retired; use an ABI v2 Instrument Bundle"
-                            .into(),
-                    );
-                }
-                if subcommand != "inspect" {
-                    return Err(format!("unknown plugin command `{subcommand}`"));
-                }
-                if args.len() > 4 || args.iter().skip(3).any(|arg| arg != "--json") {
-                    return Err("unexpected plugin inspect option".into());
-                }
-                let manifest = &bundle.manifest;
-                let report = serde_json::json!({
-                    "plugin_id": manifest.plugin_id, "plugin_version": manifest.plugin_version,
-                    "manifest_version": manifest.manifest_version, "abi_version": manifest.abi_version,
-                    "kind": manifest.kind, "module": manifest.module,
-                    "module_sha256": bundle.module_sha256, "manifest_sha256": bundle.manifest_sha256,
-                    "parameters": manifest.parameters, "capabilities": manifest.capabilities,
-                    "manifest_valid": true, "module_structure_valid": null,
-                    "guest_dsp_executed": false,
-                    "host_executability": {"supported": false, "reason": "ABI v1 Runtime retired"}
-                });
-                if json {
-                    println!(
-                        "{}",
-                        serde_json::to_string_pretty(&report).map_err(|error| error.to_string())?
-                    );
-                } else {
-                    println!(
-                        "{} v{} (Manifest v1, ABI v1)\nManifest valid; execution unavailable because ABI v1 Runtime is retired.",
-                        manifest.plugin_id, manifest.plugin_version
-                    );
-                }
-                Ok(())
-            }
-            ValidatedBundleVersioned::V2(bundle) if subcommand == "test" => {
-                run_v2_standalone_test(args, bundle_path, &bundle)
-            }
-            ValidatedBundleVersioned::V2(bundle) => {
-                if subcommand != "inspect" {
-                    return Err(format!("unknown plugin command `{subcommand}`"));
-                }
-                if args.len() > 4 || args.iter().skip(3).any(|arg| arg != "--json") {
-                    return Err("unexpected plugin inspect option".into());
-                }
-                let runtime = functone_plugin_host::PluginRuntime::new(
-                    functone_plugin_host::PluginFuelLedger::default(),
-                )
-                .map_err(|error| format!("cannot initialize Plugin validator: {error}"))?;
-                runtime
-                    .validate_module_structure_v2(&bundle)
-                    .map_err(|error| format!("ABI v2 Module structure is invalid: {error}"))?;
-                let manifest = &bundle.manifest;
-                let stereo_declared = manifest
-                    .audio
-                    .inputs
-                    .iter()
-                    .chain(&manifest.audio.outputs)
-                    .any(|port| port.channel_count == 2);
-                let mono_capability = manifest
-                    .audio
-                    .inputs
-                    .iter()
-                    .chain(&manifest.audio.outputs)
-                    .all(|port| {
-                        port.channel_count == 1
-                            && port.channel_layout == "mono"
-                            && port.sample_format == "q4_28_planar_i32_le"
-                    });
-                let mut capabilities = crate::project_v2::v2_capability_report(
-                    manifest,
-                    cfg!(feature = "plugin-wasmtime"),
-                );
-                capabilities["module_structure_validated"] = serde_json::Value::Bool(true);
-                let host_supported = capabilities["current_host"]["port_contract_supported"]
-                    .as_bool()
-                    .unwrap_or(false);
-                let report = serde_json::json!({
-                    "plugin_id": manifest.plugin_id,
-                    "plugin_version": manifest.plugin_version,
-                    "manifest_version": manifest.manifest_version,
-                    "abi_version": manifest.abi_version,
-                    "kind": manifest.kind,
-                    "module": manifest.module,
-                    "module_sha256": bundle.module_sha256,
-                    "manifest_sha256": bundle.manifest_sha256,
-                    "audio": manifest.audio,
-                    "mono_capability": mono_capability,
-                    "stereo_capability": stereo_declared,
-                    "resources": manifest.resources,
-                    "host_resource_limits": {
-                        "max_active_instrument_instances": functone_plugin_host::MAX_V2_ACTIVE_INSTRUMENTS,
-                        "max_aggregate_guest_memory_bytes": functone_plugin_host::MAX_V2_AGGREGATE_MEMORY_BYTES,
-                        "max_process_frames": functone_plugin_api::v2::MAX_FRAMES
-                    },
-                    "parameters": manifest.parameters,
-                    "event_capabilities": manifest.events,
-                    "audio_input_capabilities": manifest.audio.inputs,
-                    "audio_output_capabilities": manifest.audio.outputs,
-                    "query_capabilities": manifest.queries,
-                    "asset_requirements": {"max_assets_bytes": manifest.resources.max_assets_bytes},
-                    "host_executability": capabilities["current_host"].clone(),
-                    "capability_executability": capabilities.clone(),
-                    "manifest_valid": true,
-                    "module_structure_valid": true,
-                    "guest_dsp_executed": false,
-                    "wasm_structure_validated": true
-                });
-                if json {
-                    println!(
-                        "{}",
-                        serde_json::to_string_pretty(&report).map_err(|error| error.to_string())?
-                    );
-                } else {
-                    println!(
-                        "{} v{} (Manifest v{}, ABI v{}, {:?})\nWASM module verified: {}\nPorts: {} input(s), {} output(s)\nEvents: {}\nQueries: {}\nCurrent Host port contract supported: {}\nStandalone Test supported: {}\nProject v2 Renderer supported: {}\nStereo declared/executable: {}/false",
-                        manifest.plugin_id,
-                        manifest.plugin_version,
-                        manifest.manifest_version,
-                        manifest.abi_version,
-                        manifest.kind,
-                        bundle.module_sha256,
-                        manifest.audio.inputs.len(),
-                        manifest.audio.outputs.len(),
-                        manifest.events.join(", "),
-                        manifest.queries.join(", "),
-                        host_supported,
-                        capabilities["standalone_test"]["supported"],
-                        capabilities["project_v2_renderer"]["supported"],
-                        stereo_declared
-                    );
-                }
-                Ok(())
-            }
-            ValidatedBundleVersioned::V3(_bundle) if subcommand == "test" => {
-                Err(
-                    "Manifest v3 Bundle is valid, but Standalone Test does not accept Project static data bindings; use Project v3 Validate/Render with the required data sources".into(),
-                )
-            }
-            ValidatedBundleVersioned::V3(bundle) => {
-                if subcommand != "inspect" {
-                    return Err(format!("unknown plugin command `{subcommand}`"));
-                }
-                if args.len() > 4 || args.iter().skip(3).any(|arg| arg != "--json") {
-                    return Err("unexpected plugin inspect option".into());
-                }
-                let runtime = functone_plugin_host::PluginRuntime::new(
-                    functone_plugin_host::PluginFuelLedger::default(),
-                )
-                .map_err(|error| format!("cannot initialize Plugin validator: {error}"))?;
-                runtime
-                    .validate_module_structure_v2(&bundle.abi_v2_bundle)
-                    .map_err(|error| format!("ABI v2 Module structure is invalid: {error}"))?;
-                crate::plugin_manager::read_v3_bundle_data_files(&bundle)?;
-                let manifest = &bundle.manifest;
-                let report = serde_json::json!({
-                    "plugin_id": manifest.plugin_id,
-                    "plugin_version": manifest.plugin_version,
-                    "manifest_version": 3,
-                    "abi_version": manifest.abi_version,
-                    "kind": manifest.kind,
-                    "module": manifest.module,
-                    "module_sha256": bundle.module_sha256,
-                    "manifest_sha256": bundle.manifest_sha256,
-                    "audio": manifest.audio,
-                    "resources": manifest.resources,
-                    "parameters": manifest.parameters,
-                    "event_capabilities": manifest.events,
-                    "query_capabilities": manifest.queries,
-                    "data_assets": manifest.data_assets,
-                    "manifest_valid": true,
-                    "module_structure_valid": true,
-                    "guest_dsp_executed": false,
-                    "host_executability": {
-                        "runtime_enabled": cfg!(feature = "plugin-wasmtime"),
-                        "direct_instrument_api": cfg!(feature = "plugin-wasmtime"),
-                        "project_v2_renderer": false,
-                        "project_v3_renderer": cfg!(feature = "plugin-wasmtime"),
-                        "standalone_test": false,
-                        "reason": "Project v3 binds Manifest v3 data; standalone test does not accept Project data bindings"
-                    }
-                });
-                if json {
-                    println!(
-                        "{}",
-                        serde_json::to_string_pretty(&report).map_err(|error| error.to_string())?
-                    );
-                } else {
-                    println!(
-                        "{} v{} (Manifest v3, ABI v2, {:?})\nModule SHA-256: {}\nStatic data declarations: {}\nModule structure and declared Bundle data files valid; Guest DSP not executed. Project v3 supports inline and authorized file bindings; standalone test does not.",
-                        manifest.plugin_id,
-                        manifest.plugin_version,
-                        manifest.kind,
-                        bundle.module_sha256,
-                        manifest.data_assets.len()
-                    );
-                }
-                Ok(())
-            }
-        },
+        Err(error) => return Err(error.to_string()),
+    };
+    if subcommand == "test" {
+        return run_v2_standalone_test(args, bundle_path, &bundle);
     }
+    if subcommand != "inspect" {
+        return Err(format!("unknown plugin command `{subcommand}`"));
+    }
+    if args.len() > 4 || args.iter().skip(3).any(|arg| arg != "--json") {
+        return Err("unexpected plugin inspect option".into());
+    }
+    let runtime =
+        functone_plugin_host::PluginRuntime::new(functone_plugin_host::PluginFuelLedger::default())
+            .map_err(|error| format!("cannot initialize Plugin validator: {error}"))?;
+    runtime
+        .validate_module_structure_v2(&bundle)
+        .map_err(|error| format!("ABI v2 Module structure is invalid: {error}"))?;
+    crate::plugin_manager::read_v3_bundle_data_files(&bundle)?;
+    let manifest = &bundle.manifest;
+    let stereo = manifest
+        .audio
+        .inputs
+        .iter()
+        .chain(&manifest.audio.outputs)
+        .any(|port| port.channel_count == 2);
+    let executable = crate::project_v2::v2_capability_report(manifest, true);
+    let report = serde_json::json!({
+        "plugin_id": manifest.plugin_id, "plugin_version": manifest.plugin_version,
+        "manifest_version": 3, "abi_version": 2, "kind": manifest.kind,
+        "module": manifest.module, "module_sha256": bundle.module_sha256,
+        "manifest_sha256": bundle.manifest_sha256, "audio": manifest.audio,
+        "mono_capability": !stereo, "stereo_capability": stereo,
+        "resources": manifest.resources, "parameters": manifest.parameters,
+        "event_capabilities": manifest.events, "audio_input_capabilities": manifest.audio.inputs,
+        "audio_output_capabilities": manifest.audio.outputs, "query_capabilities": manifest.queries,
+        "asset_requirements": manifest.data_assets, "host_executability": executable["current_host"],
+        "capability_executability": executable, "manifest_valid": true,
+        "module_structure_valid": true, "guest_dsp_executed": false,
+        "host_resource_limits": {"max_active_instrument_instances":16,"max_guest_memory_bytes_per_instance":67108864,"max_aggregate_guest_memory_bytes":268435456}
+    });
+    if json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?
+        );
+    } else {
+        println!(
+            "{} v{} (Manifest v3, ABI v2, {:?})\\nModule structure and declared Bundle data are valid; Guest DSP was not executed.\\nStereo declared: {}",
+            manifest.plugin_id, manifest.plugin_version, manifest.kind, stereo
+        );
+    }
+    Ok(())
 }
 
 #[cfg(feature = "plugin-wasmtime")]
 fn run_v2_standalone_test(
     args: &[String],
     bundle_path: &str,
-    bundle: &functone_plugin_host::ValidatedBundleV2,
+    bundle: &functone_plugin_host::ValidatedBundleV3,
 ) -> Result<(), String> {
     let json_requested = args.iter().any(|arg| arg == "--json");
     let result = run_v2_standalone_test_inner(args, bundle_path, bundle);
@@ -340,7 +183,7 @@ fn run_v2_standalone_test(
 fn run_v2_standalone_test_inner(
     args: &[String],
     bundle_path: &str,
-    bundle: &functone_plugin_host::ValidatedBundleV2,
+    bundle: &functone_plugin_host::ValidatedBundleV3,
 ) -> Result<(), String> {
     use std::path::{Path, PathBuf};
     let mut sample_rate = None;
@@ -441,13 +284,13 @@ fn run_v2_standalone_test_inner(
         return Err("--frames must be in 1..=8000000".into());
     }
     fuel.validate().map_err(|error| error.to_string())?;
-    if bundle.manifest.kind != functone_plugin_host::PluginKindV2::Instrument {
+    if bundle.manifest.kind != functone_plugin_host::PluginKind::Instrument {
         return Err(format!(
             "ABI v2 {} Bundle {} v{} is recognized, but standalone test supports Instrument only",
             match bundle.manifest.kind {
-                functone_plugin_host::PluginKindV2::Effect => "Effect",
-                functone_plugin_host::PluginKindV2::Resonator => "Resonator",
-                functone_plugin_host::PluginKindV2::Instrument => unreachable!(),
+                functone_plugin_host::PluginKind::Effect => "Effect",
+                functone_plugin_host::PluginKind::Resonator => "Resonator",
+                functone_plugin_host::PluginKind::Instrument => unreachable!(),
             },
             bundle.manifest.plugin_id,
             bundle.manifest.plugin_version

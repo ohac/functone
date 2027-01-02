@@ -221,55 +221,26 @@ fn validate_store_path_lexical(path: &Path) -> Result<(), String> {
 pub(crate) fn checked(entry: &RegistryEntry) -> Result<CheckedEntry, String> {
     let path = PathBuf::from(&entry.bundle);
     validate_store_path(&path)?;
-    match functone_plugin_host::validate_bundle_versioned(&path).map_err(|error| {
+    let bundle = functone_plugin_host::validate_bundle_v3(&path).map_err(|error| {
         format!(
             "declarative Plugin {} v{} is invalid: {error}",
             entry.id, entry.version
         )
-    })? {
-        functone_plugin_host::ValidatedBundleVersioned::V1(bundle) => checked_hashes(
-            entry,
-            &bundle.manifest.plugin_id,
-            &bundle.manifest.plugin_version,
-            &bundle.module_sha256,
-            &bundle.manifest_sha256,
-            if bundle.manifest.kind == functone_plugin_host::PluginKind::Source {
-                "source"
-            } else {
-                "effect"
-            },
-            (1, bundle.manifest.abi_version),
-        ),
-        functone_plugin_host::ValidatedBundleVersioned::V2(bundle) => checked_hashes(
-            entry,
-            &bundle.manifest.plugin_id,
-            &bundle.manifest.plugin_version,
-            &bundle.module_sha256,
-            &bundle.manifest_sha256,
-            match bundle.manifest.kind {
-                functone_plugin_host::PluginKindV2::Instrument => "instrument",
-                functone_plugin_host::PluginKindV2::Effect => "effect",
-                functone_plugin_host::PluginKindV2::Resonator => "resonator",
-            },
-            (2, bundle.manifest.abi_version),
-        ),
-        functone_plugin_host::ValidatedBundleVersioned::V3(bundle) => {
-            crate::plugin_manager::read_v3_bundle_data_files(&bundle)?;
-            checked_hashes(
-                entry,
-                &bundle.manifest.plugin_id,
-                &bundle.manifest.plugin_version,
-                &bundle.module_sha256,
-                &bundle.manifest_sha256,
-                match bundle.manifest.kind {
-                    functone_plugin_host::PluginKindV2::Instrument => "instrument",
-                    functone_plugin_host::PluginKindV2::Effect => "effect",
-                    functone_plugin_host::PluginKindV2::Resonator => "resonator",
-                },
-                (3, bundle.manifest.abi_version),
-            )
-        }
-    }
+    })?;
+    crate::plugin_manager::read_v3_bundle_data_files(&bundle)?;
+    checked_hashes(
+        entry,
+        &bundle.manifest.plugin_id,
+        &bundle.manifest.plugin_version,
+        &bundle.module_sha256,
+        &bundle.manifest_sha256,
+        match bundle.manifest.kind {
+            functone_plugin_host::PluginKind::Instrument => "instrument",
+            functone_plugin_host::PluginKind::Effect => "effect",
+            functone_plugin_host::PluginKind::Resonator => "resonator",
+        },
+        (3, bundle.manifest.abi_version),
+    )
 }
 
 fn checked_hashes(
@@ -281,6 +252,12 @@ fn checked_hashes(
     kind: &'static str,
     (manifest_version, abi_version): (u32, u32),
 ) -> Result<CheckedEntry, String> {
+    if manifest_version != 3 || abi_version != functone_plugin_api::v2::ABI_VERSION {
+        return Err(format!(
+            "Registry identity {} v{} must use Manifest v3 and ABI v2",
+            entry.id, entry.version
+        ));
+    }
     if id != entry.id || version != entry.version {
         return Err(format!(
             "Registry identity mismatch for {} v{}: Bundle Manifest is {} v{}",
