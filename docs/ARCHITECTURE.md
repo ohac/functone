@@ -12,9 +12,11 @@ Cache.
 
 ABI v1 Source runtime and the Project `plugin_source` operation were retired
 in AA3a. AA3b consolidated Plugin Bundle parsing and discovery to strict
-Manifest v3 / ABI v2; Manifest v1/v2 external bundles are rejected. Project
-v1/v2 non-Plugin parsing remains until AA3c, while Project v2 Plugin nodes are
-explicitly rejected.
+Manifest v3 / ABI v2; Manifest v1/v2 external bundles are rejected. AA3c.1
+made Project v3 the only current stateful Engine Project input and removed the
+Project v2 parser and conversion path. Project v1 remains temporarily on its
+legacy non-Plugin path until AA3c.2. Project v2 and unknown versions fail
+closed; there is no conversion or fallback.
 
 PM1/PM2 add an offline local Bundle Manager in the Native CLI. Project
 resolution checks an explicitly supplied Bundle first and otherwise resolves
@@ -23,7 +25,12 @@ digest. Explicit mismatch does not fall back. Project JSON remains declarative
 and cannot install or download Bundles. Bundle management does not require the
 Wasmtime execution feature.
 
-## Project data and serialization policy (M5.1)
+## Historical Project data and serialization policy (M5.1)
+
+This section records the separate M5.1 design history, not the current Engine
+Project wire contract. The current frame-based Project v3 contract is in
+[`PROJECT_FORMAT_V3.md`](PROJECT_FORMAT_V3.md); the M5.1 high-level music
+authoring model is not a second Engine Project format.
 
 The project layer is a portable typed Project Data Model. Its sole
 standard serialization is declarative JSON shared by Native and WASM; the
@@ -944,9 +951,10 @@ benchmark and exact-key limits are documented in
 
 ## Architecture alignment and retirement direction (AA1)
 
-This section records the AA1 pre-cutover plan. AA3b has since made Manifest v3
-the sole current Plugin Manifest and rejects v1/v2 Bundles; AA3c remains
-responsible for retiring Project v1/v2 readers.
+This section records the AA1 pre-cutover decision. AA3b made Manifest v3 the
+sole current Plugin Manifest. AA3c.1 made Project v3 the only current stateful
+Engine Project format and retired Project v2; Project v1 removal remains in
+AA3c.2.
 
 AA1 selects ABI v2 and Manifest v3 as the forward Plugin contracts, and
 Project v3 as the forward low-level frame-based Plugin graph document. ABI v1,
@@ -957,11 +965,10 @@ deterministic numeric behavior, bounded resources, authorization, and safe
 failure. A separate SDK may own beats, tempo maps, tracks, arrangements, and
 lower them into canonical frame-based Project v3.
 
-There is a version-boundary question to settle before implementation: current
-CLI Project v3 is the strict Project v2 Plugin graph plus static data, while
-the M5.1 Project Model design describes a different future aggregate document.
-AA2 must select one authoritative Project v3 schema and avoid reusing a
-version number for incompatible JSON. AA1 makes no Production changes and
-marks no later stage complete. The migration inventory, UP-01–10 dispositions,
-and gates are recorded in the
+The version-boundary question is resolved: current CLI Project v3 is the
+authoritative strict frame-based Plugin graph plus static data. The M5.1
+Project Model is historical high-level authoring design material, not another
+wire format. AA1 itself made no Production changes; later-stage completion is
+recorded separately. The migration inventory, UP-01–10 dispositions, and
+gates are recorded in the
 [AA1 Architecture Audit](AA1_ARCHITECTURE_AUDIT.md).

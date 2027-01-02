@@ -13,15 +13,15 @@ I/O; recording is a separate tool.
 
 See [architecture](docs/ARCHITECTURE.md), [decisions](docs/DECISIONS.md), [reproducibility](docs/REPRODUCIBILITY.md), [open questions](docs/OPEN_QUESTIONS.md), and [roadmap](docs/ROADMAP.md).
 
-Project Format v2 adds a restricted persistent Instrument Event timeline for
-ABI v2 WASM Plugins. It is separate from the existing v1 format. Mono graphs
-support Full/Exact Range/Node/Stem rendering. Manifest-driven Stereo graph
-processing now reaches public Full/Repeat, Node, Stem, and Exact Range renders.
-Stereo roots mix per channel with deterministic wide accumulation, and Stem
-operations preserve each target's declared Mono or Stereo layout.
-Sources may fan out, while Plugin inputs remain single-source;
-`outputs[].nodes` selects and mixes final render roots. Channel shape and
-channel-aware Host buffer cost are checked before Guest creation. See the
+Project v3 is the sole current Engine Project format for stateful Plugin
+graphs. Project v2 is rejected; Project v1 remains temporarily available only
+through its legacy non-Plugin path until AA3c.2. Mono and Stereo graphs support
+Full/Exact Range/Node/Stem rendering. Manifest-driven Stereo roots mix per
+channel with deterministic wide accumulation, and Stem operations preserve
+each target's declared layout. Sources may fan out, while Plugin inputs remain
+single-source; `outputs[].nodes` selects and mixes final render roots. Channel
+shape and Host buffer cost are checked before Guest creation. See the
+[Project v3 wire contract](docs/PROJECT_FORMAT_V3.md),
 [Project v3 static data guide](docs/PD2A_INLINE_DATA_BINDING.md),
 [CY7c.5b completion record](docs/CY7C5B_COMPLETION.md), and
 [CY7c.6c completion record](docs/CY7C6C_COMPLETION.md). The synthetic
@@ -46,9 +46,9 @@ Exact Range renders. See the [PD2a guide](docs/PD2A_INLINE_DATA_BINDING.md) and
 The forward Plugin contract is ABI v2 with Manifest v3, and frame-based
 Project v3 is the standard Engine Project foundation. The Engine executes ABI
 v2 Plugins with Manifest v3 only. Manifest v1/v2 Bundles are rejected by
-current discovery and runtime commands; Project v2 Plugin nodes and retired
-`plugin_source` Projects are rejected explicitly. Project v1/v2 parsing for
-non-Plugin legacy functionality remains until AA3c. See the
+current discovery and runtime commands; Project v2 is rejected explicitly,
+as are retired `plugin_source` Projects. Project v1 parsing for
+legacy functionality remains until AA3c. See the
 [Manifest v3 migration guide](PLUGIN_MANIFEST_V3.md).
 Read the [forward contract](docs/AA2_FORWARD_ARCHITECTURE_CONTRACT.md),
 [AA2a results](docs/AA2A_COMPLETION.md), or run

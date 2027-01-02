@@ -827,7 +827,7 @@ fn inspect_installed(root: &Path, args: &[String]) -> Result<(), String> {
         functone_plugin_host::PluginKind::Effect => "effect",
         functone_plugin_host::PluginKind::Resonator => "resonator",
     };
-    let capabilities = crate::project_v2::v2_capability_report(
+    let capabilities = crate::project_v3::v3_capability_report(
         &bundle.manifest,
         cfg!(feature = "plugin-wasmtime"),
     );

@@ -1,5 +1,11 @@
 # Project Format v2 — Stateful Instrument Subset
 
+> Historical contract. Project v2 is no longer accepted by the current Engine
+> as of AA3c.1. Its details are retained for historical comparison only.
+> Current wire format and validation are documented in
+> [PROJECT_FORMAT_V3.md](PROJECT_FORMAT_V3.md). Project v1 remains temporarily
+> accepted through its legacy path until AA3c.2.
+
 CY7c.2b adds a separate, strict `format_version: 2` reader for finite event
 projects. It does not alter the Project v1 parser, model, or renderer. Unknown
 versions, unknown fields, duplicate object fields, wrong types, unsupported

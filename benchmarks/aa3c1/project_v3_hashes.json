@@ -1,0 +1,30 @@
+{
+  "suite": "AA3c.1 Project v3 canonical baseline",
+  "source_revision": "e4ebb8c486bee4867988b08afafe4eff2e56bf34",
+  "sample_rate_hz": 48000,
+  "render_frames": 48000,
+  "channels": 1,
+  "pcm_format": "pcm24",
+  "cases": [
+    {
+      "id": "C01",
+      "project_template": "examples/aa2a/sine-instrument-project-v3.json",
+      "plugin_id": "org.functone.sine-instrument-v2",
+      "plugin_version": "0.1.0",
+      "manifest_sha256": "98b34bcb0d687bfff681875dbfea9801dcfd47b241085921d1dfcdf30c7e177b",
+      "module_sha256": "380b34adcfe7c4f54f71053ba5eee3a2e03e286fe345a2944a2548a2fcc255e5",
+      "wav_sha256": "83921e186692e554edbc7fb3338fd0672cec38057b586005a48e20caf5f94430",
+      "wav_bytes": 144044
+    },
+    {
+      "id": "C02",
+      "project_template": "examples/aa2b/parameter-sine-project-v3.json",
+      "plugin_id": "org.functone.parameter-sine-v2",
+      "plugin_version": "0.1.0",
+      "manifest_sha256": "ff872609b90dc08d6bf6240f02a49e9a6915e53ba7fa41a55ce6c2640a8c68c2",
+      "module_sha256": "9e6fa336866aeefabdaa2ea2146e1bc7d7b594c77525e52f8ec3f34af90e5a62",
+      "wav_sha256": "194203cc8ac86fd2ac3291e08cdb976b7202a098069f36fadc2ee525198ac544",
+      "wav_bytes": 144044
+    }
+  ]
+}

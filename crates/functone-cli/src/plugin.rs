@@ -37,7 +37,7 @@ fn run_enabled(args: &[String]) -> Result<(), String> {
         Ok(bundle) => bundle,
         Err(error) if subcommand == "test" && json => {
             let mut report: serde_json::Value =
-                serde_json::from_str(&crate::project_v2::failure_report(&error.to_string()))
+                serde_json::from_str(&crate::project_v3::failure_report(&error.to_string()))
                     .map_err(|e| e.to_string())?;
             if let Some(object) = report.as_object_mut() {
                 object.remove("project_format_version");
@@ -77,7 +77,7 @@ fn run_enabled(args: &[String]) -> Result<(), String> {
         .iter()
         .chain(&manifest.audio.outputs)
         .any(|port| port.channel_count == 2);
-    let executable = crate::project_v2::v2_capability_report(manifest, true);
+    let executable = crate::project_v3::v3_capability_report(manifest, true);
     let report = serde_json::json!({
         "plugin_id": manifest.plugin_id, "plugin_version": manifest.plugin_version,
         "manifest_version": 3, "abi_version": 2, "kind": manifest.kind,
@@ -118,7 +118,7 @@ fn run_v2_standalone_test(
         Ok(()) => Ok(()),
         Err(error) if json_requested => {
             let mut report: serde_json::Value =
-                serde_json::from_str(&crate::project_v2::failure_report(&error))
+                serde_json::from_str(&crate::project_v3::failure_report(&error))
                     .map_err(|parse_error| parse_error.to_string())?;
             let object = report
                 .as_object_mut()
@@ -296,10 +296,10 @@ fn run_v2_standalone_test_inner(
             bundle.manifest.plugin_version
         ));
     }
-    crate::project_v2::render_standalone_instrument_test(
+    crate::project_v3::render_standalone_instrument_test(
         Path::new(bundle_path),
         bundle,
-        crate::project_v2::StandaloneInstrumentTestConfig {
+        crate::project_v3::StandaloneInstrumentTestConfig {
             sample_rate_hz: sample_rate,
             frames,
             events_path: events_path.as_deref(),
