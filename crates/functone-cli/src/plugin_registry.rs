@@ -253,19 +253,22 @@ pub(crate) fn checked(entry: &RegistryEntry) -> Result<CheckedEntry, String> {
             },
             (2, bundle.manifest.abi_version),
         ),
-        functone_plugin_host::ValidatedBundleVersioned::V3(bundle) => checked_hashes(
-            entry,
-            &bundle.manifest.plugin_id,
-            &bundle.manifest.plugin_version,
-            &bundle.module_sha256,
-            &bundle.manifest_sha256,
-            match bundle.manifest.kind {
-                functone_plugin_host::PluginKindV2::Instrument => "instrument",
-                functone_plugin_host::PluginKindV2::Effect => "effect",
-                functone_plugin_host::PluginKindV2::Resonator => "resonator",
-            },
-            (3, bundle.manifest.abi_version),
-        ),
+        functone_plugin_host::ValidatedBundleVersioned::V3(bundle) => {
+            crate::plugin_manager::read_v3_bundle_data_files(&bundle)?;
+            checked_hashes(
+                entry,
+                &bundle.manifest.plugin_id,
+                &bundle.manifest.plugin_version,
+                &bundle.module_sha256,
+                &bundle.manifest_sha256,
+                match bundle.manifest.kind {
+                    functone_plugin_host::PluginKindV2::Instrument => "instrument",
+                    functone_plugin_host::PluginKindV2::Effect => "effect",
+                    functone_plugin_host::PluginKindV2::Resonator => "resonator",
+                },
+                (3, bundle.manifest.abi_version),
+            )
+        }
     }
 }
 

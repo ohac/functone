@@ -101,17 +101,22 @@ Use the existing `functone-plugin-sdk::v2::decode_create_request` to read the
 same Asset Descriptor table. SDK Asset views borrow the Create-call Guest
 memory; do not retain those borrowed slices after Create. A Plugin that needs
 to retain data must make a bounded Guest-owned copy. Asset changes require a
-new Create/Instance. The Host does not expose a filesystem path or load a file
-from Project JSON in PD1.
+new Create/Instance. Guest code never receives a filesystem path.
 
 The Native CLI can inspect and verify Manifest v3 Bundles and the Plugin
-Manager can install/list/info them. Verify checks Manifest and Module hashes,
-not Guest behavior. The direct ABI v2 Host API validates and supplies declared
-Assets. Project v3 can bind small inline UTF-8 or Base64 Data to ABI v2
-Manifest v3 Nodes; Project v1/v2 remain unchanged. Standalone `plugin test`
-does not load Project static Data. PD2a has no file or network reads. See the
-[PD1 contract](PD1_STATIC_DATA_CONTRACT.md) and
-[PD2a binding contract](PD2A_INLINE_DATA_BINDING.md).
+Manager can install/list/info them. Verify checks Manifest, Module, and
+declared Bundle data-file hashes, not Guest behavior. The direct ABI v2 Host
+API validates and supplies declared Assets. Project v3 can bind inline
+UTF-8/Base64 data, explicitly authorized local files, and Manifest-declared
+Bundle files to ABI v2 Manifest v3 Nodes; Project v1/v2 remain unchanged.
+Local files require `--plugin-data-root DIR` on Validate, Render, or Stems
+Render. Paths are relative to that explicit root, opened without following
+symlinks, bounded before and during reading, then pinned as immutable bytes
+before Guest Create. Bundle files require a Manifest SHA-256 pin and are copied
+and checked by Plugin Manager installation. Standalone `plugin test` does not
+take Project data bindings. See the [PD1 contract](PD1_STATIC_DATA_CONTRACT.md),
+[PD2a binding contract](PD2A_INLINE_DATA_BINDING.md), and
+[PD2b file binding contract](PD2B_FILE_DATA_BINDING.md).
 
 ## Add a Project Source
 

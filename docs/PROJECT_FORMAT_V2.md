@@ -364,7 +364,7 @@ JSON overhead. Diagnostics do not issue additional Guest calls, and Validate
 reports that diagnostics were requested while explicitly reporting that no
 Guest DSP diagnostics were collected.
 
-## Project Format v3 static data bindings (PD2a)
+## Project Format v3 static data bindings (PD2a / PD2b)
 
 Project v3 is an additive strict schema that retains every Project v2 graph
 field and uses the same validated internal model and Scheduler. Only the
@@ -374,18 +374,45 @@ Project v3 accepts ABI v2 Manifest v2 bundles when no data is bound, while any
 actual static Data binding requires a Manifest v3 declaration. No v3 bundle is
 validated by pretending it is a Manifest v2 bundle.
 
-Each binding has `node_id`, `asset_id`, `encoding` (`utf8` or `base64`),
-`payload`, and optional `sha256` over decoded bytes. UTF-8 is passed byte for
-byte. Base64 is strictly decoded with canonical padding. JSON objects are not
-payloads, and the Host does not interpret or normalize plugin data. Kind,
-format, media type, required status, and per-asset limits always come from the
-verified Manifest v3. Unknown fields, duplicate keys/Node-asset pairs,
-undeclared assets, empty bytes, invalid hashes, and bounds violations are
-rejected before Guest Create.
+Inline bindings have `node_id`, `asset_id`, `encoding` (`utf8` or `base64`),
+`payload`, and optional `sha256` over decoded bytes. File bindings instead use
+`source: {"type":"local_file","path":"..."}` or
+`source: {"type":"bundle_file","path":"..."}` and may include `sha256`.
+Exactly one source form is allowed. UTF-8 is passed byte for byte; Base64 is
+strictly decoded with canonical padding. File paths are portable relative
+paths. Local files require the operation's explicit `--plugin-data-root DIR`;
+Bundle files must exactly match a `bundle_file` declared by the selected
+Manifest v3. JSON objects are not payloads, and the Host does not interpret or
+normalize plugin data. Kind, format, media type, required status, and per-asset
+limits always come from the verified Manifest v3. Unknown fields, duplicate
+keys/Node-asset pairs, undeclared assets, invalid hashes, and bounds violations
+are rejected before Guest Create. Empty payloads are legal when the Manifest
+allows zero bytes; Required means presence, not nonempty content.
+
+Example local-file binding:
+
+```json
+{"node_id":"fm","asset_id":"patch","source":{"type":"local_file","path":"patches/fm.bin"},"sha256":"<optional decoded-byte SHA-256>"}
+```
+
+Example Bundle-file binding:
+
+```json
+{"node_id":"fm","asset_id":"patch","source":{"type":"bundle_file","path":"data/fm.bin"}}
+```
+
+The latter path must be declared by the Manifest with a mandatory SHA-256 pin.
+The Manifest authenticates the declaration and Module; the CLI separately
+checks the raw file bytes against the Manifest pin. `plugin install` copies
+declared data files into its staged Bundle and verifies them before atomic
+publication. Inspect, Info, Verify, List, and Project resolution report or
+reject missing or mismatched Bundle data without running Guest DSP.
 
 Inline data is bounded by the 16 MiB Project JSON limit, 12 MiB encoded
 aggregate, 64 binding/Asset count, 16 MiB ABI decoded aggregate, 64 MiB
-checked transient encoded/decoded-copy reservation, and Manifest limits. Files
-and network sources are not accepted. See
-[PD2a inline data contract](PD2A_INLINE_DATA_BINDING.md)
-for the schema, identity, migration example and PD2b file authorization work.
+checked transient encoded/decoded-copy reservation, and Manifest limits. File
+sources are bounded before and during reads; decoded Asset bytes count against
+the same ABI, Manifest, and transient-memory budgets. Bytes are resolved once
+before Create and retained as immutable Host buffers for all render paths.
+See [PD2a inline data contract](PD2A_INLINE_DATA_BINDING.md) and
+[PD2b file data contract](PD2B_FILE_DATA_BINDING.md).

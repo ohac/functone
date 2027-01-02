@@ -119,6 +119,14 @@ pub struct StaticDataDeclarationV3 {
     pub format_version: u32,
     pub required: bool,
     pub max_bytes: u32,
+    /// Optional immutable file shipped inside the authenticated Bundle.
+    /// The file must be SHA-256-pinned by `sha256`.
+    #[serde(
+        default,
+        deserialize_with = "deserialize_optional_non_null_string",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub bundle_file: Option<String>,
     #[serde(
         default,
         deserialize_with = "deserialize_optional_non_null_string",
@@ -1630,6 +1638,18 @@ pub fn validate_bundle_v3(path: impl AsRef<Path>) -> Result<ValidatedBundleV3, P
         ));
     }
     validate_static_data_declarations_v3(&manifest)?;
+    for declaration in &manifest.data_assets {
+        if declaration
+            .bundle_file
+            .as_deref()
+            .is_some_and(|path| path == "plugin.json" || path == manifest.module)
+        {
+            return Err(PluginError::Manifest(format!(
+                "v3 data asset `{}` bundle_file must be distinct from plugin.json and the Module",
+                declaration.id
+            )));
+        }
+    }
     let common = ManifestV2 {
         manifest_version: 2,
         plugin_id: manifest.plugin_id.clone(),
@@ -1688,6 +1708,20 @@ fn validate_static_data_declarations_v3(manifest: &ManifestV3) -> Result<(), Plu
                 asset.id
             )));
         }
+        if let Some(path) = &asset.bundle_file {
+            validate_bundle_data_path(path).map_err(|error| {
+                PluginError::Manifest(format!(
+                    "v3 data asset `{}` has invalid bundle_file: {error}",
+                    asset.id
+                ))
+            })?;
+            if asset.sha256.is_none() {
+                return Err(PluginError::Manifest(format!(
+                    "v3 data asset `{}` bundle_file requires a SHA-256 pin",
+                    asset.id
+                )));
+            }
+        }
         if let Some(hash) = &asset.sha256 {
             if hash.len() != 64 || !hash.bytes().all(|byte| byte.is_ascii_hexdigit()) {
                 return Err(PluginError::Manifest(format!(
@@ -1705,6 +1739,23 @@ fn validate_static_data_declarations_v3(manifest: &ManifestV3) -> Result<(), Plu
             "v3 data declaration maxima total {declared_max_bytes} bytes, exceeding resources.max_assets_bytes {}",
             manifest.resources.max_assets_bytes
         )));
+    }
+    Ok(())
+}
+
+fn validate_bundle_data_path(path: &str) -> Result<(), String> {
+    if path.is_empty() || path.len() > 4096 || path.contains('\\') || path.contains('\0') {
+        return Err("must be a nonempty portable relative path under 4096 bytes".into());
+    }
+    if Path::new(path).is_absolute()
+        || Path::new(path)
+            .components()
+            .any(|part| !matches!(part, Component::Normal(_)))
+        || path
+            .split('/')
+            .any(|part| part.is_empty() || part == "." || part == ".." || part.contains(':'))
+    {
+        return Err("must contain only normal relative path components".into());
     }
     Ok(())
 }
@@ -6406,6 +6457,56 @@ mod tests {
                 }]),
                 8,
                 "invalid v3 static data declaration",
+            ),
+            (
+                serde_json::json!([{
+                    "id":"patch", "name":"Primary Patch", "kind":7,
+                    "media_type":"application/octet-stream", "format":"test_blob",
+                    "format_version":1, "required":true, "max_bytes":8,
+                    "bundle_file":"../escape.bin", "sha256":"00".repeat(32)
+                }]),
+                8,
+                "invalid bundle_file",
+            ),
+            (
+                serde_json::json!([{
+                    "id":"patch", "name":"Primary Patch", "kind":7,
+                    "media_type":"application/octet-stream", "format":"test_blob",
+                    "format_version":1, "required":true, "max_bytes":8,
+                    "bundle_file":"C:/outside.bin", "sha256":"00".repeat(32)
+                }]),
+                8,
+                "invalid bundle_file",
+            ),
+            (
+                serde_json::json!([{
+                    "id":"patch", "name":"Primary Patch", "kind":7,
+                    "media_type":"application/octet-stream", "format":"test_blob",
+                    "format_version":1, "required":true, "max_bytes":8,
+                    "bundle_file":"plugin.wasm", "sha256":"00".repeat(32)
+                }]),
+                8,
+                "must be distinct from plugin.json and the Module",
+            ),
+            (
+                serde_json::json!([{
+                    "id":"patch", "name":"Primary Patch", "kind":7,
+                    "media_type":"application/octet-stream", "format":"test_blob",
+                    "format_version":1, "required":true, "max_bytes":8,
+                    "bundle_file":"data/patch.bin"
+                }]),
+                8,
+                "bundle_file requires a SHA-256 pin",
+            ),
+            (
+                serde_json::json!([{
+                    "id":"patch", "name":"Primary Patch", "kind":7,
+                    "media_type":"application/octet-stream", "format":"test_blob",
+                    "format_version":1, "required":true, "max_bytes":8,
+                    "bundle_file":null
+                }]),
+                8,
+                "invalid type",
             ),
         ];
         for (index, (declarations, max_bytes, expected)) in bad_manifests.into_iter().enumerate() {

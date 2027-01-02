@@ -24,13 +24,17 @@ Project v3 contains the Project v2 graph fields and an optional top-level
 UTF-8 bytes. Base64 uses strict canonical RFC 4648 alphabet and padding. JSON
 objects are not accepted as payloads: the Host never canonicalizes, parses, or
 serializes plugin-specific data. For binary data use Base64. The optional hash
-is lowercase or uppercase hexadecimal SHA-256 over the decoded bytes.
+is lowercase or uppercase hexadecimal SHA-256 over the decoded bytes. Empty
+UTF-8 and Base64 payloads are valid when their Manifest declaration allows
+zero bytes. Required means that the binding exists; a present empty Asset is
+distinct from a missing Asset.
 
 The Plugin Node and `asset_id` must match a Manifest v3 `data_assets` entry.
 Numeric kind, media type, format, format version, required status and byte
 limits come only from the Manifest. A Project cannot override them. Duplicate
-Node/asset pairs, undeclared IDs, empty payloads, hash mismatch, and missing
-required declarations are rejected before Guest Create.
+Node/asset pairs, undeclared IDs, hash mismatch, and missing required
+declarations are rejected before Guest Create. See the
+[PD2b file binding contract](PD2B_FILE_DATA_BINDING.md) for file sources.
 
 ## Bounds and resolution order
 
@@ -86,7 +90,5 @@ The short binding-only form is:
 }
 ```
 
-PD2a does not load local files, Bundle data files, or network resources. PD2b
-must define file selection authorization, symlink/path policy, license-aware
-data resolution, and how content hashes are pinned before it adds those
-sources. External data cannot be named by an arbitrary Project path in PD2a.
+PD2a inline source forms remain valid in PD2b. File sources are additive and
+do not change inline payload bytes or the ABI v2 Create Asset layout.

@@ -157,6 +157,8 @@ fn v3_static_data_manifest_is_discovered_installed_and_reported() {
         serde_json::from_slice(&fs::read(&manifest_path).unwrap()).unwrap();
     manifest["manifest_version"] = serde_json::json!(3);
     manifest["resources"]["max_assets_bytes"] = serde_json::json!(8);
+    fs::create_dir(bundle.join("data")).unwrap();
+    fs::write(bundle.join("data/patch.bin"), b"bytes").unwrap();
     manifest["data_assets"] = serde_json::json!([{
         "id":"patch",
         "name":"Default Patch",
@@ -165,7 +167,9 @@ fn v3_static_data_manifest_is_discovered_installed_and_reported() {
         "format":"fm_patch",
         "format_version":1,
         "required":true,
-        "max_bytes":8
+        "max_bytes":8,
+        "bundle_file":"data/patch.bin",
+        "sha256":format!("{:x}", Sha256::digest(b"bytes"))
     }]);
     fs::write(
         &manifest_path,
@@ -188,6 +192,7 @@ fn v3_static_data_manifest_is_discovered_installed_and_reported() {
         assert_eq!(inspected["manifest_version"], 3);
         assert_eq!(inspected["data_assets"][0]["id"], "patch");
         assert_eq!(inspected["guest_dsp_executed"], false);
+        assert_eq!(inspected["host_executability"]["project_v3_renderer"], true);
         assert_eq!(
             inspected["host_executability"]["project_v2_renderer"],
             false
@@ -207,6 +212,10 @@ fn v3_static_data_manifest_is_discovered_installed_and_reported() {
     assert_eq!(listed[0]["abi_version"], 2);
     assert_eq!(listed[0]["kind"], "effect");
     assert_eq!(listed[0]["status"], "valid");
+    let installed_data = root
+        .join("org.test.discovery-effect")
+        .join("1.0.0/data/patch.bin");
+    assert_eq!(fs::read(installed_data).unwrap(), b"bytes");
 
     let info = run(
         &root,
@@ -218,6 +227,10 @@ fn v3_static_data_manifest_is_discovered_installed_and_reported() {
     assert_eq!(info["data_assets"][0]["id"], "patch");
     assert_eq!(info["guest_dsp_executed"], false);
     assert_eq!(info["host_executability"]["project_v2_renderer"], false);
+    assert_eq!(
+        info["host_executability"]["project_v3_renderer"],
+        cfg!(feature = "plugin-wasmtime")
+    );
 
     let verified = run(
         &root,
@@ -228,7 +241,7 @@ fn v3_static_data_manifest_is_discovered_installed_and_reported() {
     assert_eq!(verified["manifest_version"], 3);
     assert_eq!(
         verified["verification_scope"],
-        "manifest_and_module_hash_integrity"
+        "manifest_module_and_bundle_data_hash_integrity"
     );
     assert_eq!(verified["data_declarations"][0]["id"], "patch");
     assert_eq!(verified["guest_dsp_executed"], false);

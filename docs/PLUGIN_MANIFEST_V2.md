@@ -151,6 +151,7 @@ needs no static data. A declaration has these fields:
   "format_version": 1,
   "required": true,
   "max_bytes": 1048576,
+  "bundle_file": "data/patch.bin",
   "sha256": "<optional 64-hex digest>"
 }
 ```
@@ -164,20 +165,27 @@ an identity key. At most 64 declarations are accepted. The checked sum of
 `max_bytes` must not exceed `resources.max_assets_bytes`, which remains capped
 at 16 MiB. A zero-byte payload is legal when it satisfies the declaration.
 
-`sha256`, when present, is the expected digest of the raw byte payload. The
-Host always computes the descriptor digest; it checks a declared expected
-digest before Guest Create. The Host does not parse a payload to determine its
-media type or format. The declaration associates those values with an ID; the
-Guest owns format-specific validation. The ABI v2 32-byte Asset Descriptor has
-only numeric kind, not media type or format fields.
+`sha256`, when present, is the expected digest of the raw byte payload. When
+`bundle_file` is present, `sha256` is mandatory and pins the raw file bytes.
+The Bundle path must be a portable relative path with no traversal or symlink
+components. The Host always computes the descriptor digest; it checks a
+declared expected digest before Guest Create. The Host does not parse a payload
+to determine its media type or format. The declaration associates those values
+with an ID; the Guest owns format-specific validation. The ABI v2 32-byte
+Asset Descriptor has only numeric kind, not media type or format fields.
 
 The Create-time ABI table remains the same 64-byte ABI v2 request and
 32-byte Asset Descriptor. `plugin inspect --json` reports `data_assets`;
 `plugin info --json` reports the declarations from an installed/registered
-v3 Bundle. `plugin verify` checks Manifest and Module integrity only; it does
-not run Guest DSP. Project v2 and standalone `plugin test` do not resolve or
-bind v3 static data and report that limitation. Direct Host API Create can
-validate and pass a caller-supplied Asset set.
+v3 Bundle. Inspect, Info, List, and Verify also check every declared Bundle
+data file for bounded regular-file access and raw SHA-256 integrity; they do
+not run Guest DSP. Project v3 may bind inline data, explicitly authorized local
+files, or declared Bundle files. Local files require `--plugin-data-root DIR`
+on Validate, Render, or Stems Render. The Host reads each file once before
+Create, checks the bounded size and applicable SHA-256, then passes those
+pinned bytes through the unchanged ABI v2 Create Asset table. Standalone
+`plugin test` still does not accept Project data bindings. Direct Host API
+Create can validate and pass a caller-supplied Asset set.
 
 ## Discovery and inspection
 
@@ -186,7 +194,8 @@ bounded regular `plugin.json` file, decode the required integer
 `manifest_version`, and dispatch once to the matching strict v1, v2, or v3
 validator. Unknown, missing, mistyped, or duplicate version fields fail
 closed. A v2 parse or hash failure never retries as v1, and vice versa.
-Validation checks Bundle and Module hashes but does not execute Guest DSP.
+Validation checks Bundle and Module hashes; v3 CLI discovery also verifies
+declared data files. None of these commands executes Guest DSP.
 
 `plugin inspect --json` presents the Manifest's declared ports, event/query
 capabilities, parameters, and resource requirements along with a separate

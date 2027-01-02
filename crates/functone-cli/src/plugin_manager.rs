@@ -1,3 +1,4 @@
+use sha2::Digest;
 use std::{
     fs::{self, OpenOptions},
     io::Write,
@@ -190,6 +191,7 @@ pub(crate) fn install(source: &Path) -> Result<(), String> {
 fn install_v3_to(source: &Path, root: &Path) -> Result<(), String> {
     let bundle = functone_plugin_host::validate_bundle_v3(source)
         .map_err(|error| format!("invalid source Plugin Bundle: {error}"))?;
+    let bundle_data_files = read_v3_bundle_data_files(&bundle)?;
     if let Some(declarative) =
         registry_entry(&bundle.manifest.plugin_id, &bundle.manifest.plugin_version)?
     {
@@ -257,6 +259,14 @@ fn install_v3_to(source: &Path, root: &Path) -> Result<(), String> {
         &staging.path.join("plugin.json"),
     )?;
     copy_new(&bundle.root.join(module_name), &staged_module)?;
+    for (relative, bytes) in &bundle_data_files {
+        let staged = staging.path.join(relative);
+        if let Some(parent) = staged.parent() {
+            fs::create_dir_all(parent)
+                .map_err(|error| format!("cannot create staged Bundle data directory: {error}"))?;
+        }
+        write_new_bytes(&staged, bytes)?;
+    }
     let checked = functone_plugin_host::validate_bundle_v3(&staging.path)
         .map_err(|error| format!("staged Plugin verification failed: {error}"))?;
     if checked.manifest.plugin_id != bundle.manifest.plugin_id
@@ -266,6 +276,7 @@ fn install_v3_to(source: &Path, root: &Path) -> Result<(), String> {
     {
         return Err("staged Plugin identity changed during installation".into());
     }
+    read_v3_bundle_data_files(&checked)?;
     fs::rename(&staging.path, &destination)
         .map_err(|error| format!("cannot publish installed Plugin Bundle: {error}"))?;
     let mut staging = staging;
@@ -275,6 +286,60 @@ fn install_v3_to(source: &Path, root: &Path) -> Result<(), String> {
         bundle.manifest.plugin_id, bundle.manifest.plugin_version
     );
     Ok(())
+}
+
+pub(crate) fn read_v3_bundle_data_files(
+    bundle: &functone_plugin_host::ValidatedBundleV3,
+) -> Result<Vec<(String, Vec<u8>)>, String> {
+    let mut total = 0usize;
+    let mut files = Vec::new();
+    for declaration in &bundle.manifest.data_assets {
+        let Some(relative) = &declaration.bundle_file else {
+            continue;
+        };
+        let remaining = (bundle.manifest.resources.max_assets_bytes as usize)
+            .min(functone_plugin_api::v2::MAX_ASSET_BYTES as usize)
+            .checked_sub(total)
+            .ok_or("Bundle static data exceeds aggregate byte limit")?;
+        let bytes = crate::plugin_data::read_bounded_regular_file(
+            &bundle.root,
+            relative,
+            remaining.min(declaration.max_bytes as usize),
+        )
+        .map_err(|error| format!("invalid Manifest v3 Bundle data file: {error}"))?;
+        let actual = format!("{:x}", sha2::Sha256::digest(&bytes));
+        let expected = declaration.sha256.as_deref().ok_or_else(|| {
+            format!(
+                "Bundle data `{}` is missing its Manifest hash",
+                declaration.id
+            )
+        })?;
+        if !actual.eq_ignore_ascii_case(expected) {
+            return Err(format!(
+                "Bundle data `{}` SHA-256 does not match Manifest",
+                declaration.id
+            ));
+        }
+        total = total
+            .checked_add(bytes.len())
+            .ok_or("Bundle static data byte count overflow")?;
+        files.push((relative.clone(), bytes));
+    }
+    Ok(files)
+}
+
+fn write_new_bytes(destination: &Path, bytes: &[u8]) -> Result<(), String> {
+    let mut output = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(destination)
+        .map_err(|error| format!("cannot create staged Bundle data file: {error}"))?;
+    output
+        .write_all(bytes)
+        .map_err(|error| format!("cannot stage Bundle data file: {error}"))?;
+    output
+        .sync_all()
+        .map_err(|error| format!("cannot sync staged Bundle data file: {error}"))
 }
 
 fn install_v2_to(source: &Path, root: &Path) -> Result<(), String> {
@@ -1093,6 +1158,7 @@ fn list(root: &Path, args: &[String]) -> Result<(), String> {
                         Ok(functone_plugin_host::ValidatedBundleVersioned::V3(bundle)) => {
                             let identity_matches = bundle.manifest.plugin_id == id
                                 && bundle.manifest.plugin_version == version;
+                            let data_files_valid = read_v3_bundle_data_files(&bundle).is_ok();
                             ListedPlugin {
                                 id: id.clone(),
                                 version,
@@ -1104,8 +1170,10 @@ fn list(root: &Path, args: &[String]) -> Result<(), String> {
                                     functone_plugin_host::PluginKindV2::Effect => "effect",
                                     functone_plugin_host::PluginKindV2::Resonator => "resonator",
                                 }),
-                                status: if identity_matches {
+                                status: if identity_matches && data_files_valid {
                                     "valid"
+                                } else if identity_matches {
+                                    "invalid: Manifest v3 Bundle data integrity failure"
                                 } else {
                                     "invalid: directory identity mismatch"
                                 }
@@ -1226,6 +1294,9 @@ fn inspect_installed(root: &Path, args: &[String]) -> Result<(), String> {
     }
     let bundle = functone_plugin_host::validate_bundle_versioned(&path)
         .map_err(|error| error.to_string())?;
+    if let functone_plugin_host::ValidatedBundleVersioned::V3(bundle) = &bundle {
+        read_v3_bundle_data_files(bundle)?;
+    }
     if command == "verify" {
         let (module_sha256, manifest_sha256, manifest_version, abi_version, kind) = match &bundle {
             functone_plugin_host::ValidatedBundleVersioned::V1(bundle) => (
@@ -1274,7 +1345,8 @@ fn inspect_installed(root: &Path, args: &[String]) -> Result<(), String> {
                 );
             }
             if let functone_plugin_host::ValidatedBundleVersioned::V3(bundle) = &bundle {
-                report["verification_scope"] = "manifest_and_module_hash_integrity".into();
+                report["verification_scope"] =
+                    "manifest_module_and_bundle_data_hash_integrity".into();
                 report["module_structure_validated"] = serde_json::Value::Bool(false);
                 report["guest_dsp_executed"] = serde_json::Value::Bool(false);
                 report["data_declarations"] = serde_json::to_value(&bundle.manifest.data_assets)
@@ -1282,8 +1354,9 @@ fn inspect_installed(root: &Path, args: &[String]) -> Result<(), String> {
                 report["capability_executability"] = serde_json::json!({
                     "direct_host_api": cfg!(feature = "plugin-wasmtime"),
                     "project_v2_renderer": false,
+                    "project_v3_renderer": cfg!(feature = "plugin-wasmtime"),
                     "standalone_test": false,
-                    "reason": "Manifest v3 static data is not bound by Project v2 or standalone test"
+                    "reason": "Project v3 supports static data bindings; standalone test does not accept Project data bindings"
                 });
             }
             println!("{}", report);
@@ -1418,8 +1491,9 @@ fn inspect_installed(root: &Path, args: &[String]) -> Result<(), String> {
                         serde_json::json!({
                             "direct_host_api": direct_host_api,
                             "project_v2_renderer": false,
+                            "project_v3_renderer": direct_host_api,
                             "standalone_test": false,
-                            "reason": "Manifest v3 static data is not bound by Project v2 or standalone test"
+                            "reason": "Project v3 supports static data bindings; standalone test does not accept Project data bindings"
                         }),
                     );
                     println!(
@@ -1428,7 +1502,7 @@ fn inspect_installed(root: &Path, args: &[String]) -> Result<(), String> {
                     );
                 } else {
                     println!(
-                        "{} v{}\nManifest: v3\nKind: {:?}\nABI: {}\nModule SHA-256: {}\nManifest SHA-256: {}\nStatic Data Declarations: {}\nDirect Host API: {}\nProject v2 binding: unsupported (PD2)\nStandalone test binding: unsupported\nOrigin: {}\nPath: {}",
+                        "{} v{}\nManifest: v3\nKind: {:?}\nABI: {}\nModule SHA-256: {}\nManifest SHA-256: {}\nStatic Data Declarations: {}\nDirect Host API: {}\nProject v3 static-data binding: available\nStandalone project-data binding: unsupported\nOrigin: {}\nPath: {}",
                         id,
                         version,
                         bundle.manifest.kind,

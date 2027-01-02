@@ -539,7 +539,7 @@ fn run_enabled(args: &[String]) -> Result<(), String> {
             }
             ValidatedBundleVersioned::V3(_bundle) if subcommand == "test" => {
                 return Err(
-                    "Manifest v3 Bundle is valid, but Standalone Test does not accept static data bindings; use the direct ABI v2 Host API or wait for PD2".into(),
+                    "Manifest v3 Bundle is valid, but Standalone Test does not accept Project static data bindings; use Project v3 Validate/Render with the required data sources".into(),
                 );
             }
             ValidatedBundleVersioned::V3(bundle) => {
@@ -556,6 +556,7 @@ fn run_enabled(args: &[String]) -> Result<(), String> {
                 runtime
                     .validate_module_structure_v2(&bundle.abi_v2_bundle)
                     .map_err(|error| format!("ABI v2 Module structure is invalid: {error}"))?;
+                crate::plugin_manager::read_v3_bundle_data_files(&bundle)?;
                 let manifest = &bundle.manifest;
                 let report = serde_json::json!({
                     "plugin_id": manifest.plugin_id,
@@ -579,8 +580,9 @@ fn run_enabled(args: &[String]) -> Result<(), String> {
                         "runtime_enabled": cfg!(feature = "plugin-wasmtime"),
                         "direct_instrument_api": cfg!(feature = "plugin-wasmtime"),
                         "project_v2_renderer": false,
+                        "project_v3_renderer": cfg!(feature = "plugin-wasmtime"),
                         "standalone_test": false,
-                        "reason": "Project v2 and standalone test do not bind Manifest v3 static data"
+                        "reason": "Project v3 binds Manifest v3 data; standalone test does not accept Project data bindings"
                     }
                 });
                 if json {
@@ -590,7 +592,7 @@ fn run_enabled(args: &[String]) -> Result<(), String> {
                     );
                 } else {
                     println!(
-                        "{} v{} (Manifest v3, ABI v2, {:?})\nModule SHA-256: {}\nStatic data declarations: {}\nModule structure valid; Guest DSP not executed. Project v2 and standalone data binding are unsupported pending PD2.",
+                        "{} v{} (Manifest v3, ABI v2, {:?})\nModule SHA-256: {}\nStatic data declarations: {}\nModule structure and declared Bundle data files valid; Guest DSP not executed. Project v3 supports inline and authorized file bindings; standalone test does not.",
                         manifest.plugin_id,
                         manifest.plugin_version,
                         manifest.kind,

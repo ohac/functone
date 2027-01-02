@@ -281,3 +281,13 @@ or built.
   needed to keep the Registry and its Bundle references reachable.
 - Plugin Effects, Persistent Plugin Cache, other Plugin formats, and changes
   to the Plugin ABI remain out of scope.
+
+## PD2b Manifest v3 Bundle data files
+
+Manifest v3 declarations may pin a relative `bundle_file` with a raw-byte
+SHA-256. Current Plugin Manager Install copies declared files into the staged
+Bundle and checks their digest before atomic publication. List, Info, Verify,
+Inspect, and PM5 Registry resolution reject missing or mismatched declared
+files without Guest DSP. Project v3 file bindings use the selected Bundle
+root and bounded no-follow resolver; they do not cause arbitrary path lookup.
+See [`PD2B_FILE_DATA_BINDING.md`](PD2B_FILE_DATA_BINDING.md).
