@@ -1,0 +1,33 @@
+{
+  "manifest_version": 3,
+  "plugin_id": "org.functone.parameter-sine-v2",
+  "plugin_version": "0.1.0",
+  "abi_version": 2,
+  "module": "parameter-sine-v2.wasm",
+  "sha256": "9e6fa336866aeefabdaa2ea2146e1bc7d7b594c77525e52f8ec3f34af90e5a62",
+  "kind": "instrument",
+  "events": ["note_on", "note_off", "reset"],
+  "audio": {
+    "inputs": [],
+    "outputs": [{
+      "id": "audio",
+      "channel_count": 1,
+      "channel_layout": "mono",
+      "sample_format": "q4_28_planar_i32_le"
+    }]
+  },
+  "parameters": [
+    {"id":"partial_count","value_type":"i64","required":true,"minimum":1,"maximum":2},
+    {"id":"brightness","value_type":"f64","required":false,"minimum":0.0,"maximum":1.0,"default":0.5},
+    {"id":"include_second","value_type":"bool","required":false,"default":true},
+    {"id":"style","value_type":"string","required":false,"max_length":16,"default":"bright","allowed_values":["bright","warm"]}
+  ],
+  "queries": [],
+  "resources": {
+    "guest_memory_bytes": 4194304,
+    "max_block_frames": 4096,
+    "max_events_per_block": 64,
+    "max_assets_bytes": 0
+  },
+  "data_assets": []
+}

@@ -1,0 +1,37 @@
+{
+  "format_version": 3,
+  "settings": {
+    "sample_rate": 48000,
+    "output_frames": 48000
+  },
+  "nodes": [
+    {
+      "type": "event_producer",
+      "id": "notes",
+      "events": [
+        {"absolute_frame":0,"sequence":0,"event_type":"note_on","note_id":201,"frequency_hz":375.0,"velocity":0.7},
+        {"absolute_frame":12000,"sequence":0,"event_type":"note_on","note_id":202,"frequency_hz":375.0,"velocity":0.35},
+        {"absolute_frame":24000,"sequence":0,"event_type":"note_off","note_id":201},
+        {"absolute_frame":30000,"sequence":0,"event_type":"note_off","note_id":202},
+        {"absolute_frame":36000,"sequence":0,"event_type":"reset"},
+        {"absolute_frame":36000,"sequence":1,"event_type":"note_on","note_id":203,"frequency_hz":375.0,"velocity":0.5},
+        {"absolute_frame":47999,"sequence":0,"event_type":"note_off","note_id":203}
+      ]
+    },
+    {
+      "type": "plugin_instrument",
+      "id": "parameter-sine",
+      "plugin_id": "org.functone.parameter-sine-v2",
+      "plugin_version": "0.1.0",
+      "module_sha256": "@MODULE_SHA256@",
+      "seed": 90210,
+      "parameters": [
+        {"id":"partial_count","value":2}
+      ]
+    }
+  ],
+  "connections": [
+    {"event_node":"notes","event_port":"events","instrument_node":"parameter-sine","instrument_port":"events"}
+  ],
+  "outputs": [{"id":"audio","nodes":["parameter-sine"]}]
+}

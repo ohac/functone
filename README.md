@@ -52,6 +52,14 @@ legacy v1 fixtures. Read the [forward contract](docs/AA2_FORWARD_ARCHITECTURE_CO
 integration checks. Build the Bundle alone with
 `nix develop -c sh plugins/sine-instrument-v2/build.sh`.
 
+AA2b adds `plugins/parameter-sine-v2`, a separate ABI v2 / Manifest v3
+Instrument whose static `partial_count`, `brightness`, `include_second`, and
+`style` values are validated by the Host and decoded once by the Guest at
+Create. Its Project v3 example and reproducible schema, render, and acoustic
+checks are in
+[`docs/AA2B_COMPLETION.md`](docs/AA2B_COMPLETION.md):
+`nix develop -c bash scripts/test-aa2b-parameter-sine.sh`.
+
 For AI-assisted composition, start with the [AI Quickstart](docs/AI_QUICKSTART.md), then use the [AI Authoring Guide](docs/AI_AUTHORING_GUIDE.md) and [AI workflow](docs/AI_WORKFLOW.md).
 The generic [Functone Agent Skill](skills/functone/SKILL.md) packages these discovery, authoring, validation, and delivery practices for compatible agent tooling.
 The [`ipa-vocalise-formant-arrangement` example](examples/authoring/ipa_vocalise_formant_arrangement.json) combines static IPA vowels, generated formant transitions, accompaniment, and a padded Stereo FDN tail.

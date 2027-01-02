@@ -202,14 +202,14 @@ musical-time authoring and lowers to integer-frame Engine inputs. See the
 | AA1 — Architecture Alignment & Legacy Retirement Design | Audit current/ftsdk architecture and decide migration direction | CY7c and ftsdk SDK1c handoff | Complete (design only) |
 | AA2 — ABI v2 Standardization & Minimal Plugin Migration | Adopt forward contracts, migrate sine fixtures, then review packaging and the removal gate | AA1; PD2c integration review | In progress |
 | AA2a — Forward Contract & ABI v2 Sine Instrument | Adopt the v2/v3 forward contract and verify an independent 32-Voice ABI v2 Sine through Production Host and Project v3 | AA1; PD2c | Complete |
-| AA2b — Parameterized ABI v2 Instrument | Migrate `parameter-sine`; verify typed static Parameters, defaults, required/ranges, and `allowed_values` | AA2a | Not started |
+| AA2b — Parameterized ABI v2 Instrument | Migrate `parameter-sine`; verify typed static Parameters, defaults, required/ranges, and `allowed_values` | AA2a | Complete |
 | AA2c — Packaging, Integration & Legacy Removal Readiness | Review new Bundle distribution, ABI v2 consistency, retained legacy tests, and explicit AA3 start gates | AA2b; release/version policy | Not started |
 | AA3 — Legacy Runtime Removal | Remove v1 Plugin runtime and v1/v2 Project paths from current main after migration gates | AA2c; public cutover decision | Not started |
 | AA4 — Portable Public API | Public portable Project v3 / Manifest v3 validation, Registry lookup and stable resource descriptors | AA2 schema; AA3 supported-version boundary | Not started |
 | AA5 — Audio Graph Integration | Explicit Engine graph operations, aligned with AG1 numeric and resource contracts | AA4; AG1 decisions | Not started |
 | AA6 — SDK Alignment & Handoff | Move ftsdk to public v3 APIs, remove old mirrors, approve SDK1d restart | AA3, AA4, AA5 | Not started |
 
-AA2a is complete; AA2b/AA2c remain not started. ABI v1 and Project v1/v2 are
+AA2a and AA2b are complete; AA2c remains not started. ABI v1 and Project v1/v2 are
 retained during AA2. The candidate v0.2.0 legacy and v0.3.0 streamlined
 release convention is not adopted as a package change or release in this
 milestone. CL1 remains an independent separate-process tool design; CL2

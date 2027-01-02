@@ -35,6 +35,50 @@ Its `@MODULE_SHA256@` marker is replaced by the smoke script after the Bundle
 is built. The script uses a temporary Plugin Store and temporary rendered
 files. The v1 `test-sine` Bundle remains separate and unchanged.
 
+## ABI v2 static Parameters
+
+`plugins/parameter-sine-v2` is a separate persistent Instrument Bundle. It
+uses ABI v2 and Manifest v3 with `data_assets: []`; it does not replace the
+ABI v1 `parameter-sine` Source or the unparameterized AA2a Instrument. The
+Host resolves Manifest defaults, required fields, exact types, numeric bounds,
+string byte length, and `allowed_values` before Create. The Guest independently
+decodes the existing ABI v2 Parameter Table and checks its IDs, types, and
+value domains during Create. It stores the resolved values for Process and
+Reset; it never reads a Parameter Table during Process and does not implement
+automation.
+
+The parameter contract is:
+
+| ID | Type | Required | Default | Constraint |
+|---|---|---:|---|---|
+| `partial_count` | `i64` | yes | none | 1–2 |
+| `brightness` | `f64` | no | 0.5 | 0–1 inclusive |
+| `include_second` | `bool` | no | `true` | Boolean |
+| `style` | `string` | no | `bright` | max 16 UTF-8 bytes; `bright` or `warm` |
+
+The second harmonic is included only when `partial_count == 2`,
+`include_second` is true, and `2 × frequency < sample_rate / 2`; at or above
+Nyquist it is omitted. The second-partial multiplier is
+`brightness × 0.5` for `bright` or `brightness × 0.35` for `warm`. Each Voice
+contributes the resulting waveform times its velocity and 0.45 gain. Voices
+are summed in stable slot order and quantized once with the shared Q4.28
+quantizer. Seed and Note ID determine each Voice's initial phase without a
+mutable random stream.
+
+Build and inspect the Bundle, then run the Production Host integration suite:
+
+```sh
+nix develop -c sh plugins/parameter-sine-v2/build.sh
+functone plugin inspect plugins/parameter-sine-v2/bundle --json
+nix develop -c bash scripts/test-aa2b-parameter-sine.sh
+```
+
+The Project example is
+[`examples/aa2b/parameter-sine-project-v3.json`](../examples/aa2b/parameter-sine-project-v3.json).
+Its Module hash marker is filled by the smoke test. See the
+[AA2b completion record](AA2B_COMPLETION.md) for objective DFT results,
+Identity scope, and regression evidence.
+
 ## Start from the parameterized example
 
 `plugins/parameter-sine` is a standalone Cargo project. It is not a member of
