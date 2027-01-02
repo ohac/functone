@@ -196,17 +196,19 @@ provisional and dependencies are explicit.
 | Candidate | Scope | Depends on | Planning status |
 |---|---|---|---|
 | PD1 — Plugin Static Data Contract | Declare typed, bounded static Plugin data and validate direct Create Asset sets over the existing ABI v2 table | CY7c complete; no ABI v1 changes | Complete |
-| PD2 — Project/Bundle Data Binding | Add a bounded offline Host-side way to resolve declared data into Create assets, with content identity and licensing controls | PD1 | Not started |
+| PD2a — Project Static Data Binding: Inline Data | Bind bounded inline UTF-8/Base64 payloads from strict Project v3 to Manifest v3 ABI v2 Create Assets | PD1 | Complete |
+| PD2b — Authorized File Data Binding | Add explicit offline file/Bundle-data selection, path/symlink authorization, content pinning, and license-aware policy | PD2a | Not started |
 | AG1 — Explicit Audio Graph Utility Nodes | Explicit channel conversion, gain/pan, and deterministic Mix nodes, staged as documented in the audio graph plan | CY7c complete; channel policy decisions | Plan recorded; not started |
 | CL1 — External CLAP Discovery and Instrument Worker | Separate-process native CLAP discovery/descriptor/parameter and bounded offline Instrument proof of concept | Independent tool boundary and platform policy | Plan recorded; not started |
 | CL2 — External CLAP Audio/State Integration | Effects, audio input/output, state, latency/tail and broader offline processing | CL1 | Not started |
 | v0.2.0 Release Readiness | Resolve version/support scope, changelog/examples, tested artifact matrix, and release checks | Current main and candidate plans reviewed | Preflight recorded; release not authorized |
 
-PD1 is complete: Manifest v3 declares data and the direct Host API validates
-Create Assets without changing ABI v2 records. Project binding and file
-resolution remain PD2. AG1 channel/gain nodes can be designed independently;
-external PCM input should wait for PD2. CL1 can proceed as an isolated tool
-design without changing the WASM Host. CL2 waits for a tested CL1 process
+PD1 and PD2a are complete: Manifest v3 declares data, the direct Host API
+validates Create Assets without changing ABI v2 records, and Project v3 binds
+bounded inline UTF-8/Base64 bytes to the existing Create path. Local-file and
+Bundle-file resolution remain PD2b. AG1 channel/gain nodes can be designed
+independently; external PCM input should wait for PD2b. CL1 can proceed as an
+isolated tool design without changing the WASM Host. CL2 waits for a tested CL1 process
 boundary. v0.2.0 publication
 must wait for release-readiness decisions and is not implied by these plans.
 See [Plugin Data ABI preflight](PLUGIN_DATA_ABI_PREFLIGHT.md), [Audio Graph

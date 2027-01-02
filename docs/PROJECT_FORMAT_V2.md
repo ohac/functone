@@ -363,3 +363,29 @@ Project and Node (520 counter bytes each), excluding Rust allocator/map and
 JSON overhead. Diagnostics do not issue additional Guest calls, and Validate
 reports that diagnostics were requested while explicitly reporting that no
 Guest DSP diagnostics were collected.
+
+## Project Format v3 static data bindings (PD2a)
+
+Project v3 is an additive strict schema that retains every Project v2 graph
+field and uses the same validated internal model and Scheduler. Only the
+top-level `format_version` changes from `2` to `3`, and `data_bindings` may be
+added. Manifest Version, Project Version, and ABI Version are independent:
+Project v3 accepts ABI v2 Manifest v2 bundles when no data is bound, while any
+actual static Data binding requires a Manifest v3 declaration. No v3 bundle is
+validated by pretending it is a Manifest v2 bundle.
+
+Each binding has `node_id`, `asset_id`, `encoding` (`utf8` or `base64`),
+`payload`, and optional `sha256` over decoded bytes. UTF-8 is passed byte for
+byte. Base64 is strictly decoded with canonical padding. JSON objects are not
+payloads, and the Host does not interpret or normalize plugin data. Kind,
+format, media type, required status, and per-asset limits always come from the
+verified Manifest v3. Unknown fields, duplicate keys/Node-asset pairs,
+undeclared assets, empty bytes, invalid hashes, and bounds violations are
+rejected before Guest Create.
+
+Inline data is bounded by the 16 MiB Project JSON limit, 12 MiB encoded
+aggregate, 64 binding/Asset count, 16 MiB ABI decoded aggregate, 64 MiB
+checked transient encoded/decoded-copy reservation, and Manifest limits. Files
+and network sources are not accepted. See
+[PD2a inline data contract](PD2A_INLINE_DATA_BINDING.md)
+for the schema, identity, migration example and PD2b file authorization work.

@@ -610,6 +610,81 @@ pub(crate) fn resolve_v2(
     }
 }
 
+/// Resolve a Project v2/v3 audio node without weakening Manifest dispatch.
+/// Project v3 may use an ABI v2 Manifest v2 bundle when no static data is
+/// supplied, or a Manifest v3 bundle when static declarations are required.
+#[cfg(feature = "plugin-wasmtime")]
+pub(crate) fn resolve_project_v3(
+    root: &Path,
+    id: &str,
+    version: &str,
+    module_sha256: &str,
+    explicit: Option<&Path>,
+) -> Result<functone_plugin_host::ValidatedBundleVersioned, String> {
+    validate_segment(id, false)?;
+    validate_segment(version, true)?;
+    let validate = |path: &Path| -> Result<functone_plugin_host::ValidatedBundleVersioned, String> {
+        let bundle = functone_plugin_host::validate_bundle_versioned(path).map_err(|error| {
+            format!(
+                "invalid Project v3 Plugin Bundle {}: {error}",
+                path.display()
+            )
+        })?;
+        let (found_id, found_version, found_module, _, manifest_version) =
+            versioned_bundle_identity(&bundle);
+        if !matches!(manifest_version, 2 | 3) {
+            return Err(format!(
+                "Project v3 requires ABI v2 Manifest v2 or v3, found Manifest v{manifest_version}"
+            ));
+        }
+        if found_id != id || found_version != version {
+            return Err(format!(
+                "Project v3 Plugin identity mismatch: requires {id} v{version}, found {found_id} v{found_version}"
+            ));
+        }
+        if !found_module.eq_ignore_ascii_case(module_sha256) {
+            return Err(format!(
+                "Project v3 Module SHA-256 mismatch for {id} v{version}"
+            ));
+        }
+        Ok(bundle)
+    };
+    if let Some(path) = explicit {
+        return validate(path);
+    }
+    let local_path = resolve_local_path(root, id, version)?;
+    let declarative = registry_entry(id, version)?;
+    if let Some(entry) = &declarative {
+        if !matches!(entry.manifest_version, 2 | 3) {
+            return Err(format!(
+                "Plugin Registry identity {id} v{version} uses Manifest v{}; Project v3 requires Manifest v2 or v3",
+                entry.manifest_version
+            ));
+        }
+    }
+    match (local_path, declarative) {
+        (Some(local_path), Some(entry)) => {
+            let local = validate(&local_path)?;
+            let (_, _, local_module, local_manifest, local_version) =
+                versioned_bundle_identity(&local);
+            compare_discovery_identity(
+                id,
+                version,
+                local_module,
+                local_manifest,
+                local_version,
+                &entry,
+            )?;
+            validate(&entry.bundle_path)
+        }
+        (Some(path), None) => validate(&path),
+        (None, Some(entry)) => validate(&entry.bundle_path),
+        (None, None) => Err(format!(
+            "Project v3 Plugin {id} v{version} is not installed or registered"
+        )),
+    }
+}
+
 fn resolve_local_path(root: &Path, id: &str, version: &str) -> Result<Option<PathBuf>, String> {
     match fs::symlink_metadata(root) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),

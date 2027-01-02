@@ -41,6 +41,49 @@ struct ProjectV2 {
     outputs: Vec<OutputV2>,
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ProjectV3 {
+    format_version: u32,
+    settings: SettingsV2,
+    nodes: Vec<NodeV2>,
+    connections: Vec<ConnectionV2>,
+    #[serde(default)]
+    audio_connections: Vec<AudioConnectionV2>,
+    outputs: Vec<OutputV2>,
+    #[serde(default)]
+    data_bindings: Vec<InlineDataBindingV3>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct InlineDataBindingV3 {
+    node_id: String,
+    asset_id: String,
+    encoding: InlineDataEncodingV3,
+    payload: String,
+    #[serde(default, deserialize_with = "deserialize_optional_binding_hash")]
+    sha256: Option<String>,
+}
+
+fn deserialize_optional_binding_hash<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    String::deserialize(deserializer).map(Some)
+}
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum InlineDataEncodingV3 {
+    Utf8,
+    Base64,
+}
+
+const MAX_INLINE_ENCODED_BYTES: usize = 12 * 1024 * 1024;
+const MAX_INLINE_BINDINGS: usize = 64;
+const MAX_INLINE_TRANSIENT_BYTES: usize = 64 * 1024 * 1024;
+
 #[derive(Deserialize)]
 struct VersionProbe {
     format_version: u32,
@@ -228,6 +271,114 @@ fn present_value<'de, T: Deserialize<'de>, D: serde::Deserializer<'de>>(
     T::deserialize(deserializer).map(Some)
 }
 
+fn decode_base64_bounded(input: &str, limit: usize) -> Result<Vec<u8>, String> {
+    let encoded = input.as_bytes();
+    let decoded_len = base64_decoded_size(input)?;
+    if decoded_len == 0 || decoded_len > limit {
+        return Err("Base64 decoded Data is empty or exceeds its size limit".into());
+    }
+    let mut output = Vec::new();
+    output
+        .try_reserve_exact(decoded_len)
+        .map_err(|_| "cannot allocate bounded Base64 Data")?;
+    for (group_index, chunk) in encoded.chunks_exact(4).enumerate() {
+        let last = group_index + 1 == encoded.len() / 4;
+        let a = base64_value(chunk[0]).ok_or("Base64 Data contains an invalid character")?;
+        let b = base64_value(chunk[1]).ok_or("Base64 Data contains an invalid character")?;
+        let c = if chunk[2] == b'=' {
+            0
+        } else {
+            base64_value(chunk[2]).ok_or("Base64 Data contains an invalid character")?
+        };
+        let d = if chunk[3] == b'=' {
+            0
+        } else {
+            base64_value(chunk[3]).ok_or("Base64 Data contains an invalid character")?
+        };
+        if (!last && chunk[3] == b'=')
+            || (chunk[2] == b'=' && chunk[3] != b'=')
+            || (chunk[2] == b'=' && b & 0x0f != 0)
+            || (chunk[3] == b'=' && chunk[2] != b'=' && c & 0x03 != 0)
+        {
+            return Err("Base64 Data has non-canonical padding".into());
+        }
+        output.push((a << 2) | (b >> 4));
+        if chunk[2] != b'=' {
+            output.push((b << 4) | (c >> 2));
+        }
+        if chunk[3] != b'=' {
+            output.push((c << 6) | d);
+        }
+    }
+    if output.len() != decoded_len {
+        return Err("Base64 decoded size mismatch".into());
+    }
+    Ok(output)
+}
+
+fn base64_decoded_size(input: &str) -> Result<usize, String> {
+    let encoded = input.as_bytes();
+    if encoded.len() > MAX_INLINE_ENCODED_BYTES || encoded.len() % 4 != 0 {
+        return Err("Base64 Data has invalid length or exceeds the inline limit".into());
+    }
+    let padding = encoded
+        .iter()
+        .rev()
+        .take_while(|byte| **byte == b'=')
+        .count();
+    if padding > 2 {
+        return Err("Base64 Data has invalid padding".into());
+    }
+    encoded
+        .len()
+        .checked_div(4)
+        .and_then(|groups| groups.checked_mul(3))
+        .and_then(|bytes| bytes.checked_sub(padding))
+        .ok_or_else(|| "Base64 decoded size overflow".to_owned())
+}
+
+fn decode_inline_payload(binding: &InlineDataBindingV3) -> Result<Vec<u8>, String> {
+    let payload = match binding.encoding {
+        InlineDataEncodingV3::Utf8 => {
+            let mut bytes = Vec::new();
+            bytes
+                .try_reserve_exact(binding.payload.len())
+                .map_err(|_| "cannot allocate bounded UTF-8 Data")?;
+            bytes.extend_from_slice(binding.payload.as_bytes());
+            bytes
+        }
+        InlineDataEncodingV3::Base64 => {
+            decode_base64_bounded(&binding.payload, MAX_INLINE_ENCODED_BYTES)?
+        }
+    };
+    if payload.is_empty() {
+        return Err(format!("Data binding `{}` is empty", binding.asset_id));
+    }
+    let actual = format!("{:x}", Sha256::digest(&payload));
+    if binding
+        .sha256
+        .as_ref()
+        .is_some_and(|expected| !expected.eq_ignore_ascii_case(&actual))
+    {
+        return Err(format!(
+            "Data binding `{}` SHA-256 mismatch",
+            binding.asset_id
+        ));
+    }
+    Ok(payload)
+}
+
+fn base64_value(byte: u8) -> Option<u8> {
+    match byte {
+        b'A'..=b'Z' => Some(byte - b'A'),
+        b'a'..=b'z' => Some(byte - b'a' + 26),
+        b'0'..=b'9' => Some(byte - b'0' + 52),
+        b'+' => Some(62),
+        b'/' => Some(63),
+        _ => None,
+    }
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ConnectionV2 {
@@ -282,12 +433,177 @@ struct AudioPluginV2 {
 
 #[derive(Debug)]
 struct ValidatedProjectV2 {
+    format_version: u32,
     settings: SettingsV2,
     producers: BTreeMap<String, ProducerV2>,
     instruments: BTreeMap<String, InstrumentV2>,
     audio_plugins: BTreeMap<String, AudioPluginV2>,
     audio_order: Vec<String>,
     outputs: BTreeMap<String, Vec<String>>,
+    data_bindings: BTreeMap<String, Vec<InlineDataBindingV3>>,
+}
+
+#[cfg(feature = "plugin-wasmtime")]
+enum ProjectBundle {
+    V2(Box<functone_plugin_host::ValidatedBundleV2>),
+    V3(Box<functone_plugin_host::ValidatedBundleV3>),
+}
+
+#[cfg(feature = "plugin-wasmtime")]
+impl ProjectBundle {
+    fn manifest(&self) -> &functone_plugin_host::ManifestV2 {
+        match self {
+            Self::V2(bundle) => &bundle.manifest,
+            Self::V3(bundle) => &bundle.abi_v2_bundle.manifest,
+        }
+    }
+
+    fn validate_assets(
+        &self,
+        assets: &[functone_plugin_host::InstrumentAssetV2],
+    ) -> Result<(), String> {
+        match self {
+            Self::V2(_) if assets.is_empty() => Ok(()),
+            Self::V2(_) => Err("static Data bindings require an ABI v2 Manifest v3 bundle".into()),
+            Self::V3(bundle) => functone_plugin_host::validate_create_assets_v3(bundle, assets)
+                .map_err(|error| error.to_string()),
+        }
+    }
+
+    fn create_identity(
+        &self,
+        assets: &[functone_plugin_host::InstrumentAssetV2],
+    ) -> Option<String> {
+        let Self::V3(bundle) = self else {
+            return None;
+        };
+        let mut sorted = assets.iter().collect::<Vec<_>>();
+        sorted.sort_by(|left, right| left.id.cmp(&right.id));
+        let mut digest = Sha256::new();
+        digest.update(bundle.manifest_sha256.as_bytes());
+        digest.update(bundle.module_sha256.as_bytes());
+        for asset in sorted {
+            digest.update((asset.id.len() as u64).to_le_bytes());
+            digest.update(asset.id.as_bytes());
+            digest.update(asset.kind.to_le_bytes());
+            digest.update(Sha256::digest(&asset.bytes));
+        }
+        Some(format!("{:x}", digest.finalize()))
+    }
+
+    fn assets(
+        &self,
+        bindings: &[InlineDataBindingV3],
+    ) -> Result<Vec<functone_plugin_host::InstrumentAssetV2>, String> {
+        match self {
+            Self::V2(_) if !bindings.is_empty() => {
+                Err("static Data bindings require an ABI v2 Manifest v3 bundle".into())
+            }
+            Self::V2(_) => Ok(Vec::new()),
+            Self::V3(bundle) => bindings
+                .iter()
+                .map(|binding| {
+                    let declaration = bundle
+                        .manifest
+                        .data_assets
+                        .iter()
+                        .find(|item| item.id == binding.asset_id)
+                        .ok_or_else(|| {
+                            format!(
+                                "Node data binding `{}` is not declared by Manifest v3",
+                                binding.asset_id
+                            )
+                        })?;
+                    Ok(functone_plugin_host::InstrumentAssetV2 {
+                        id: binding.asset_id.clone(),
+                        kind: declaration.kind,
+                        bytes: decode_inline_payload(binding)?,
+                    })
+                })
+                .collect(),
+        }
+    }
+
+    fn instantiate(
+        &self,
+        runtime: &functone_plugin_host::PluginRuntime,
+        is_instrument: bool,
+        config: functone_plugin_host::InstrumentCreateConfigV2,
+        layout: functone_plugin_host::AudioChannelLayoutV2,
+        fuel: functone_plugin_host::InstrumentFuelPolicyV2,
+        budget_key: &str,
+    ) -> Result<functone_plugin_host::InstrumentInstanceV2, functone_plugin_host::PluginError> {
+        match self {
+            Self::V2(bundle) if is_instrument => runtime
+                .instantiate_instrument_v2_with_layout_and_budget_key(
+                    bundle, config, layout, fuel, budget_key,
+                ),
+            Self::V2(bundle) => runtime.instantiate_audio_v2_with_layout_and_budget_key(
+                bundle, config, layout, fuel, budget_key,
+            ),
+            Self::V3(bundle) if is_instrument => runtime
+                .instantiate_instrument_v3_with_layout_and_budget_key(
+                    bundle, config, layout, fuel, budget_key,
+                ),
+            Self::V3(bundle) => runtime.instantiate_audio_v3_with_layout_and_budget_key(
+                bundle, config, layout, fuel, budget_key,
+            ),
+        }
+    }
+}
+
+#[cfg(feature = "plugin-wasmtime")]
+fn resolve_project_bundle(
+    project: &ValidatedProjectV2,
+    id: &str,
+    plugin_id: &str,
+    version: &str,
+    module_sha256: &str,
+    explicit: Option<&Path>,
+) -> Result<ProjectBundle, String> {
+    if project.format_version == 2 {
+        return crate::plugin_manager::resolve_v2(
+            &crate::plugin_manager::plugin_root()?,
+            plugin_id,
+            version,
+            module_sha256,
+            explicit,
+        )
+        .map(|bundle| ProjectBundle::V2(Box::new(bundle)));
+    }
+    match crate::plugin_manager::resolve_project_v3(
+        &crate::plugin_manager::plugin_root()?,
+        plugin_id,
+        version,
+        module_sha256,
+        explicit,
+    )? {
+        functone_plugin_host::ValidatedBundleVersioned::V2(bundle) => {
+            Ok(ProjectBundle::V2(Box::new(bundle)))
+        }
+        functone_plugin_host::ValidatedBundleVersioned::V3(bundle) => {
+            let bindings = project
+                .data_bindings
+                .get(id)
+                .map(Vec::as_slice)
+                .unwrap_or(&[]);
+            if bindings.iter().any(|binding| {
+                !bundle
+                    .manifest
+                    .data_assets
+                    .iter()
+                    .any(|item| item.id == binding.asset_id)
+            }) {
+                return Err(format!(
+                    "Node `{id}` binds Data not declared by Manifest v3"
+                ));
+            }
+            Ok(ProjectBundle::V3(bundle))
+        }
+        functone_plugin_host::ValidatedBundleVersioned::V1(_) => {
+            Err("Project v3 does not support ABI v1 Plugin Bundles".into())
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -319,6 +635,7 @@ struct RenderStatsV2 {
     requested_block_frames: Option<u32>,
     effective_block_frames: u32,
     manifest_limited_block_frames: bool,
+    create_identity: BTreeMap<String, String>,
 }
 
 pub(crate) fn is_v2_file(path: &Path) -> Result<bool, String> {
@@ -360,7 +677,7 @@ fn read_limited(path: &Path) -> Result<Vec<u8>, String> {
         .map_err(|error| format!("cannot read Project `{}`: {error}", path.display()))?;
     if bytes.len() as u64 > MAX_PROJECT_BYTES {
         return Err(format!(
-            "Project exceeds the v2 {MAX_PROJECT_BYTES} byte input limit"
+            "Project exceeds the {MAX_PROJECT_BYTES} byte JSON input limit"
         ));
     }
     Ok(bytes)
@@ -368,15 +685,114 @@ fn read_limited(path: &Path) -> Result<Vec<u8>, String> {
 
 fn parse_project(bytes: &[u8]) -> Result<ValidatedProjectV2, String> {
     if bytes.len() as u64 > MAX_PROJECT_BYTES {
-        return Err("Project exceeds the 16 MiB v2 input limit".into());
+        return Err("Project exceeds the 16 MiB JSON input limit".into());
     }
-    let project: ProjectV2 = serde_json::from_slice(bytes)
-        .map_err(|error| format!("Project v2 parser error: {error}"))?;
-    if project.format_version != 2 {
-        return Err(format!(
-            "unsupported Project format_version {}; expected 2",
-            project.format_version
-        ));
+    let probe: VersionProbe =
+        serde_json::from_slice(bytes).map_err(|error| format!("Project parser error: {error}"))?;
+    let (project, data_bindings) = match probe.format_version {
+        2 => {
+            let project: ProjectV2 = serde_json::from_slice(bytes)
+                .map_err(|error| format!("Project v2 parser error: {error}"))?;
+            if project.format_version != 2 {
+                return Err(format!(
+                    "unsupported Project format_version {}; expected 2",
+                    project.format_version
+                ));
+            }
+            (project, Vec::new())
+        }
+        3 => {
+            reject_duplicate_json_keys(bytes)?;
+            let project: ProjectV3 = serde_json::from_slice(bytes)
+                .map_err(|error| format!("Project v3 parser error: {error}"))?;
+            if project.format_version != 3 {
+                return Err("Project v3 format_version must be 3".into());
+            }
+            if project.data_bindings.len() > MAX_INLINE_BINDINGS {
+                return Err(format!(
+                    "Project v3 exceeds {MAX_INLINE_BINDINGS} inline Data bindings"
+                ));
+            }
+            let common = ProjectV2 {
+                format_version: 2,
+                settings: project.settings,
+                nodes: project.nodes,
+                connections: project.connections,
+                audio_connections: project.audio_connections,
+                outputs: project.outputs,
+            };
+            (common, project.data_bindings)
+        }
+        version => {
+            return Err(format!(
+                "unsupported Project format_version {version}; expected 2 or 3"
+            ));
+        }
+    };
+    let format_version = probe.format_version;
+    let mut resolved_bindings: BTreeMap<String, Vec<InlineDataBindingV3>> = BTreeMap::new();
+    let mut binding_keys = BTreeSet::new();
+    let mut encoded_bytes = 0usize;
+    let mut decoded_bytes = 0usize;
+    for binding in data_bindings {
+        validate_id(&binding.node_id, "data binding node")?;
+        validate_id(&binding.asset_id, "data asset")?;
+        if !binding_keys.insert((binding.node_id.clone(), binding.asset_id.clone())) {
+            return Err(format!(
+                "duplicate Data binding for Node `{}` asset `{}`",
+                binding.node_id, binding.asset_id
+            ));
+        }
+        if let Some(hash) = &binding.sha256 {
+            if hash.len() != 64 || !hash.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+                return Err(format!(
+                    "Data binding `{}` has invalid sha256",
+                    binding.asset_id
+                ));
+            }
+        }
+        let payload_size = binding.payload.len();
+        encoded_bytes = encoded_bytes
+            .checked_add(payload_size)
+            .ok_or("inline encoded Data size overflow")?;
+        if encoded_bytes > MAX_INLINE_ENCODED_BYTES {
+            return Err(format!(
+                "Project v3 encoded inline Data exceeds {MAX_INLINE_ENCODED_BYTES} bytes"
+            ));
+        }
+        let decoded_size = match binding.encoding {
+            InlineDataEncodingV3::Utf8 => binding.payload.len(),
+            InlineDataEncodingV3::Base64 => base64_decoded_size(&binding.payload)?,
+        };
+        if decoded_size == 0 {
+            return Err(format!("Data binding `{}` is empty", binding.asset_id));
+        }
+        decoded_bytes = decoded_bytes
+            .checked_add(decoded_size)
+            .ok_or("inline decoded Data size overflow")?;
+        if decoded_bytes > functone_plugin_api::v2::MAX_ASSET_BYTES as usize {
+            return Err("Project v3 decoded inline Data exceeds 16 MiB aggregate limit".into());
+        }
+        if encoded_bytes
+            .checked_add(
+                decoded_bytes
+                    .checked_mul(3)
+                    .ok_or("inline decoded Data reservation overflow")?,
+            )
+            .ok_or("inline encoded/decoded Data size overflow")?
+            > MAX_INLINE_TRANSIENT_BYTES
+        {
+            return Err(format!(
+                "Project v3 encoded and decoded inline Data plus Host Create copies exceed the {MAX_INLINE_TRANSIENT_BYTES} byte transient-memory budget"
+            ));
+        }
+        resolved_bindings
+            .entry(binding.node_id.clone())
+            .or_default()
+            .push(binding);
+    }
+    for values in resolved_bindings.values_mut() {
+        values.sort_by(|left, right| left.asset_id.cmp(&right.asset_id));
     }
     if !(8_000..=384_000).contains(&project.settings.sample_rate) {
         return Err("$.settings.sample_rate must be in 8000..=384000".into());
@@ -543,6 +959,13 @@ fn parse_project(bytes: &[u8]) -> Result<ValidatedProjectV2, String> {
             "Project v2 requires at least one source Instrument and at most 16 audio Plugin Nodes"
                 .into(),
         );
+    }
+    for node_id in resolved_bindings.keys() {
+        if !instruments.contains_key(node_id) && !audio_plugins.contains_key(node_id) {
+            return Err(format!(
+                "Data binding references missing or non-Plugin Node `{node_id}`"
+            ));
+        }
     }
     let project_event_count = producers
         .values()
@@ -712,12 +1135,14 @@ fn parse_project(bytes: &[u8]) -> Result<ValidatedProjectV2, String> {
         }
     }
     Ok(ValidatedProjectV2 {
+        format_version,
         settings: project.settings,
         producers,
         instruments,
         audio_plugins,
         audio_order,
         outputs,
+        data_bindings: resolved_bindings,
     })
 }
 
@@ -980,6 +1405,7 @@ pub(crate) fn render_standalone_instrument_test(
     let producer_id = "standalone_events".to_owned();
     let instrument_id = "standalone_instrument".to_owned();
     let project = ValidatedProjectV2 {
+        format_version: 2,
         settings: SettingsV2 {
             sample_rate: sample_rate_hz,
             output_frames: frames,
@@ -1005,6 +1431,7 @@ pub(crate) fn render_standalone_instrument_test(
         audio_plugins: BTreeMap::new(),
         audio_order: vec![instrument_id.clone()],
         outputs: BTreeMap::from([("audio".to_owned(), vec![instrument_id.clone()])]),
+        data_bindings: BTreeMap::new(),
     };
     let explicit = BTreeMap::from([(bundle.manifest.plugin_id.clone(), bundle_path.to_owned())]);
     let started = Instant::now();
@@ -1349,6 +1776,7 @@ pub(crate) fn render_if_v2(rest: &[String]) -> Result<Option<()>, String> {
     if !is_v2_file(&path)? {
         return Ok(None);
     }
+    let format_version = project_format_version(&path).unwrap_or(2);
     match render_command(rest) {
         Ok(()) => Ok(Some(())),
         Err(error)
@@ -1356,7 +1784,7 @@ pub(crate) fn render_if_v2(rest: &[String]) -> Result<Option<()>, String> {
                 .iter()
                 .any(|arg| arg == "--json" || arg == "--plugin-diagnostics") =>
         {
-            println!("{}", failure_report(&error));
+            println!("{}", failure_report_version(&error, format_version));
             Err("Project v2 render failed; see JSON report".into())
         }
         Err(error) => Err(error),
@@ -1368,6 +1796,7 @@ pub(crate) fn validate_if_v2(rest: &[String]) -> Result<Option<()>, String> {
     if !is_v2_file(&path)? {
         return Ok(None);
     }
+    let format_version = project_format_version(&path).unwrap_or(2);
     match validate_command(rest) {
         Ok(()) => Ok(Some(())),
         Err(error)
@@ -1375,7 +1804,7 @@ pub(crate) fn validate_if_v2(rest: &[String]) -> Result<Option<()>, String> {
                 .iter()
                 .any(|arg| arg == "--json" || arg == "--plugin-diagnostics") =>
         {
-            println!("{}", failure_report(&error));
+            println!("{}", failure_report_version(&error, format_version));
             Err("Project v2 validation failed; see JSON report".into())
         }
         Err(error) => Err(error),
@@ -1383,6 +1812,17 @@ pub(crate) fn validate_if_v2(rest: &[String]) -> Result<Option<()>, String> {
 }
 
 pub(crate) fn failure_report(message: &str) -> String {
+    failure_report_version(message, 2)
+}
+
+fn project_format_version(path: &Path) -> Option<u32> {
+    let bytes = read_limited(path).ok()?;
+    serde_json::from_slice::<VersionProbe>(&bytes)
+        .ok()
+        .map(|probe| probe.format_version)
+}
+
+fn failure_report_version(message: &str, format_version: u32) -> String {
     let (message_without_execution, execution_diagnostics) = message
         .split_once(";PLUGIN_EXECUTION_DIAGNOSTICS=")
         .map_or((message, None), |(plain, json)| (plain, Some(json)));
@@ -1421,7 +1861,8 @@ pub(crate) fn failure_report(message: &str) -> String {
             format!(",\"plugin_execution_diagnostics\":{json}")
         });
     format!(
-        "{{\"project_format_version\":2,\"status\":\"error\",\"code\":{},\"message\":{}{}{}}}",
+        "{{\"project_format_version\":{},\"status\":\"error\",\"code\":{},\"message\":{}{}{}}}",
+        format_version,
         q(code),
         q(plain_message),
         diagnostic,
@@ -1859,7 +2300,7 @@ fn render_graph_target(
     targets: &[String],
     context: RenderGraphContext<'_>,
 ) -> Result<RenderedV2, String> {
-    use functone_plugin_host::{AudioChannelLayoutV2, InstrumentInstanceV2, ValidatedBundleV2};
+    use functone_plugin_host::{AudioChannelLayoutV2, InstrumentInstanceV2};
 
     let RenderGraphContext {
         rate,
@@ -1878,7 +2319,7 @@ fn render_graph_target(
         id: String,
         producer: Option<String>,
         input: Option<String>,
-        bundle: ValidatedBundleV2,
+        bundle: ProjectBundle,
         instance: InstrumentInstanceV2,
         layout: AudioChannelLayoutV2,
     }
@@ -1887,6 +2328,7 @@ fn render_graph_target(
     let ordered = audio_dependency_order(project, targets)?;
     let mut specs = Vec::with_capacity(ordered.len());
     let mut node_layouts = BTreeMap::new();
+    let mut create_identity = BTreeMap::new();
     let mut memory_reservation = 0u64;
     let requested_ceiling = requested_block_frames.unwrap_or(MAX_BLOCK as u32);
     let mut scheduler_block = requested_ceiling.min(MAX_BLOCK as u32);
@@ -1918,18 +2360,14 @@ fn render_graph_target(
                 )
             };
         let path = explicit.get(plugin_id).map(PathBuf::as_path);
-        let bundle = crate::plugin_manager::resolve_v2(
-            &crate::plugin_manager::plugin_root()?,
-            plugin_id,
-            plugin_version,
-            module_sha256,
-            path,
-        )?;
+        let bundle =
+            resolve_project_bundle(project, id, plugin_id, plugin_version, module_sha256, path)?;
+        let manifest = bundle.manifest();
         let values = parameter_values(parameters)?;
         let layout = if producer.is_some() {
-            validate_runtime_contract(&bundle.manifest, id)?
+            validate_runtime_contract(manifest, id)?
         } else {
-            validate_audio_runtime_contract(&bundle.manifest, id)?
+            validate_audio_runtime_contract(manifest, id)?
         };
         if let Some(source) = input.as_ref() {
             let source_layout = node_layouts
@@ -1944,15 +2382,18 @@ fn render_graph_target(
         }
         node_layouts.insert(id.clone(), layout);
         runtime
-            .validate_module_structure_v2(&bundle)
+            .validate_module_structure_v2(match &bundle {
+                ProjectBundle::V2(b) => b.as_ref(),
+                ProjectBundle::V3(b) => &b.abi_v2_bundle,
+            })
             .map_err(|error| format!("Module Structure Error at Node `{id}`: {error}"))?;
-        validate_parameters(&bundle.manifest.parameters, &values)
+        validate_parameters(&manifest.parameters, &values)
             .map_err(|error| format!("Node `{id}` Parameters: {error}"))?;
         if let Some(producer_id) = producer {
             for event in &project.producers[producer_id].events {
                 let name = event.event_type.as_str();
                 if !bundle
-                    .manifest
+                    .manifest()
                     .events
                     .iter()
                     .any(|declared| declared == name)
@@ -1964,10 +2405,23 @@ fn render_graph_target(
                 }
             }
         }
+        let assets = bundle.assets(
+            project
+                .data_bindings
+                .get(id)
+                .map(Vec::as_slice)
+                .unwrap_or(&[]),
+        )?;
+        bundle
+            .validate_assets(&assets)
+            .map_err(|error| format!("Node `{id}` Create Data: {error}"))?;
+        if let Some(identity) = bundle.create_identity(&assets) {
+            create_identity.insert(id.clone(), identity);
+        }
         memory_reservation = memory_reservation
-            .checked_add(bundle.manifest.resources.guest_memory_bytes as u64)
+            .checked_add(manifest.resources.guest_memory_bytes as u64)
             .ok_or("Guest memory reservation overflow")?;
-        scheduler_block = scheduler_block.min(bundle.manifest.resources.max_block_frames);
+        scheduler_block = scheduler_block.min(manifest.resources.max_block_frames);
         specs.push((
             id.clone(),
             producer.map(str::to_owned),
@@ -1976,6 +2430,7 @@ fn render_graph_target(
             bundle,
             values,
             layout,
+            assets,
         ));
     }
     if memory_reservation > 256 * 1024 * 1024 {
@@ -2041,7 +2496,7 @@ fn render_graph_target(
             "Resource limit exceeded: Project v2 needs {estimated_calls} Process calls; limit is 1000000"
         ));
     }
-    for (node_id, producer_id, _, _, bundle, _, _) in &specs {
+    for (node_id, producer_id, _, _, bundle, _, _, _) in &specs {
         let Some(producer_id) = producer_id else {
             continue;
         };
@@ -2053,7 +2508,7 @@ fn render_graph_target(
                 .min(extent);
             let first = events.partition_point(|event| event.absolute_frame < current);
             let last = events.partition_point(|event| event.absolute_frame < end);
-            if last - first > bundle.manifest.resources.max_events_per_block as usize {
+            if last - first > bundle.manifest().resources.max_events_per_block as usize {
                 return Err(format!(
                     "Resource limit exceeded: Node `{node_id}` has too many Events in block [{current},{end})"
                 ));
@@ -2069,26 +2524,21 @@ fn render_graph_target(
         requested_block_frames,
         effective_block_frames: scheduler_block,
         manifest_limited_block_frames,
+        create_identity,
         ..RenderStatsV2::default()
     };
     let mut prepared = Vec::with_capacity(specs.len());
-    for (id, producer_id, input, seed, bundle, values, layout) in specs {
+    for (id, producer_id, input, seed, bundle, values, layout, assets) in specs {
         let config = functone_plugin_host::InstrumentCreateConfigV2 {
             sample_rate_hz: rate.get(),
             maximum_block_frames: scheduler_block,
             instance_seed: seed,
             parameters: values,
-            assets: Vec::new(),
+            assets,
         };
         let fuel_before = ledger.snapshot();
-        let create_result = if producer_id.is_some() {
-            runtime.instantiate_instrument_v2_with_layout_and_budget_key(
-                &bundle, config, layout, fuel, &id,
-            )
-        } else {
-            runtime
-                .instantiate_audio_v2_with_layout_and_budget_key(&bundle, config, layout, fuel, &id)
-        };
+        let create_result =
+            bundle.instantiate(runtime, producer_id.is_some(), config, layout, fuel, &id);
         let instance = create_result.map_err(|error| {
             format!(
                 "Plugin Node `{id}` Create failed: {}",
@@ -2141,7 +2591,7 @@ fn render_graph_target(
             } else {
                 Vec::new()
             };
-            if events.len() > node.bundle.manifest.resources.max_events_per_block as usize {
+            if events.len() > node.bundle.manifest().resources.max_events_per_block as usize {
                 return Err(format!(
                     "Resource limit exceeded: Node `{}` Event count in block [{current},{block_end}) exceeds Manifest limit",
                     node.id
@@ -2560,6 +3010,14 @@ fn hex_sha256(bytes: &[u8]) -> String {
     out
 }
 
+fn data_identity_field(stats: &RenderStatsV2, node_id: &str) -> String {
+    stats
+        .create_identity
+        .get(node_id)
+        .map(|hash| format!(",\"create_identity_sha256\":{}", q(hash)))
+        .unwrap_or_default()
+}
+
 struct RenderReportV2<'a> {
     path: &'a Path,
     hash: &'a str,
@@ -2595,21 +3053,23 @@ fn success_report(
         .values()
         .map(|node| {
             format!(
-                "{{\"node_id\":{},\"kind\":\"instrument\",\"plugin_id\":{},\"plugin_version\":{},\"module_sha256\":{}}}",
+                "{{\"node_id\":{},\"kind\":\"instrument\",\"plugin_id\":{},\"plugin_version\":{},\"module_sha256\":{}{}}}",
                 q(&node.id),
                 q(&node.plugin_id),
                 q(&node.plugin_version),
-                q(&node.module_sha256)
+                q(&node.module_sha256),
+                data_identity_field(stats, &node.id)
             )
         })
         .collect();
     plugins.extend(project.audio_plugins.values().map(|node| {
         format!(
-            "{{\"node_id\":{},\"kind\":\"audio_plugin\",\"plugin_id\":{},\"plugin_version\":{},\"module_sha256\":{}}}",
+            "{{\"node_id\":{},\"kind\":\"audio_plugin\",\"plugin_id\":{},\"plugin_version\":{},\"module_sha256\":{}{}}}",
             q(&node.id),
             q(&node.plugin_id),
             q(&node.plugin_version),
-            q(&node.module_sha256)
+            q(&node.module_sha256),
+            data_identity_field(stats, &node.id)
         )
     }));
     let plugins = plugins.join(",");
@@ -2649,7 +3109,8 @@ fn success_report(
         .collect::<Vec<_>>()
         .join(",");
     format!(
-        "{{\"project_format_version\":2,\"status\":\"success\",\"plugins\":[{plugins}],\"events_processed\":{},\"process_calls\":{},\"instance_count\":{},\"guest_memory_reservation_bytes\":{},\"module_cache_hits\":{},\"module_cache_misses\":{},\"requested_plugin_block_frames\":{},\"effective_plugin_block_frames\":{},\"manifest_limited_plugin_block_frames\":{},\"fuel_policy\":{{\"per_call\":{},\"per_instrument\":{},\"per_project\":{},\"mode\":{},\"explicit_per_call_override\":{},\"base_per_call\":{},\"process_fuel_per_frame\":{},\"effective_max_process_call\":{},\"hard_per_call_ceiling\":{}}},\"fuel\":{},\"instrument_fuel\":[{instrument_fuel}],\"render_frames\":{frames},\"channels\":{channels},\"sample_rate\":{rate},\"wav_path\":{},\"wav_sha256\":{},\"elapsed_ms\":{elapsed_ms:.3}}}",
+        "{{\"project_format_version\":{},\"status\":\"success\",\"plugins\":[{plugins}],\"events_processed\":{},\"process_calls\":{},\"instance_count\":{},\"guest_memory_reservation_bytes\":{},\"module_cache_hits\":{},\"module_cache_misses\":{},\"requested_plugin_block_frames\":{},\"effective_plugin_block_frames\":{},\"manifest_limited_plugin_block_frames\":{},\"fuel_policy\":{{\"per_call\":{},\"per_instrument\":{},\"per_project\":{},\"mode\":{},\"explicit_per_call_override\":{},\"base_per_call\":{},\"process_fuel_per_frame\":{},\"effective_max_process_call\":{},\"hard_per_call_ceiling\":{}}},\"fuel\":{},\"instrument_fuel\":[{instrument_fuel}],\"render_frames\":{frames},\"channels\":{channels},\"sample_rate\":{rate},\"wav_path\":{},\"wav_sha256\":{},\"elapsed_ms\":{elapsed_ms:.3}}}",
+        project.format_version,
         stats.events_processed,
         stats.process_calls,
         stats.instance_count,
@@ -2985,27 +3446,42 @@ pub(crate) fn validate_command(rest: &[String]) -> Result<(), String> {
         let mut node_layouts = BTreeMap::new();
         let selected_nodes = selected_order.iter().collect::<BTreeSet<_>>();
         for node in project.instruments.values() {
-            let bundle = crate::plugin_manager::resolve_v2(
-                &crate::plugin_manager::plugin_root()?,
+            let bundle = resolve_project_bundle(
+                &project,
+                &node.id,
                 &node.plugin_id,
                 &node.plugin_version,
                 &node.module_sha256,
                 bundles.get(&node.plugin_id).map(PathBuf::as_path),
             )?;
-            let layout = validate_runtime_contract(&bundle.manifest, &node.id)?;
+            let manifest = bundle.manifest();
+            let layout = validate_runtime_contract(manifest, &node.id)?;
             node_layouts.insert(node.id.clone(), layout);
             runtime
-                .validate_module_structure_v2(&bundle)
+                .validate_module_structure_v2(match &bundle {
+                    ProjectBundle::V2(b) => b,
+                    ProjectBundle::V3(b) => &b.abi_v2_bundle,
+                })
                 .map_err(|error| {
                     format!("Module Structure Error at Node `{}`: {error}", node.id)
                 })?;
             let values = parameter_values(&node.parameters)?;
-            validate_parameters(&bundle.manifest.parameters, &values)
+            validate_parameters(&manifest.parameters, &values)
                 .map_err(|error| format!("Node `{}` Parameters: {error}", node.id))?;
+            let assets = bundle.assets(
+                project
+                    .data_bindings
+                    .get(&node.id)
+                    .map(Vec::as_slice)
+                    .unwrap_or(&[]),
+            )?;
+            bundle
+                .validate_assets(&assets)
+                .map_err(|error| format!("Node `{}` Create Data: {error}", node.id))?;
             let producer = &project.producers[&node.producer];
             for event in &producer.events {
                 if !bundle
-                    .manifest
+                    .manifest()
                     .events
                     .iter()
                     .any(|declared| declared == &event.event_type)
@@ -3016,7 +3492,7 @@ pub(crate) fn validate_command(rest: &[String]) -> Result<(), String> {
                     ));
                 }
             }
-            let block = u64::from(bundle.manifest.resources.max_block_frames.min(4096));
+            let block = u64::from(manifest.resources.max_block_frames.min(4096));
             if block == 0 {
                 return Err(format!(
                     "Resource Limit: Node `{}` has a zero Process block limit",
@@ -3032,7 +3508,7 @@ pub(crate) fn validate_command(rest: &[String]) -> Result<(), String> {
                     .events
                     .partition_point(|event| event.absolute_frame < end);
                 let events_in_block = last - first;
-                if events_in_block > bundle.manifest.resources.max_events_per_block as usize {
+                if events_in_block > manifest.resources.max_events_per_block as usize {
                     return Err(format!(
                         "Resource Limit: Node `{}` has {events_in_block} Events in block starting at frame {start}, above the Manifest limit",
                         node.id
@@ -3041,34 +3517,49 @@ pub(crate) fn validate_command(rest: &[String]) -> Result<(), String> {
             }
             if selected_nodes.contains(&node.id) {
                 memory = memory
-                    .checked_add(bundle.manifest.resources.guest_memory_bytes as u64)
+                    .checked_add(manifest.resources.guest_memory_bytes as u64)
                     .ok_or("Guest Memory reservation overflow")?;
-                minimum_block = minimum_block.min(bundle.manifest.resources.max_block_frames);
+                minimum_block = minimum_block.min(manifest.resources.max_block_frames);
             }
         }
         for node in project.audio_plugins.values() {
-            let bundle = crate::plugin_manager::resolve_v2(
-                &crate::plugin_manager::plugin_root()?,
+            let bundle = resolve_project_bundle(
+                &project,
+                &node.id,
                 &node.plugin_id,
                 &node.plugin_version,
                 &node.module_sha256,
                 bundles.get(&node.plugin_id).map(PathBuf::as_path),
             )?;
-            let layout = validate_audio_runtime_contract(&bundle.manifest, &node.id)?;
+            let manifest = bundle.manifest();
+            let layout = validate_audio_runtime_contract(manifest, &node.id)?;
             node_layouts.insert(node.id.clone(), layout);
             runtime
-                .validate_module_structure_v2(&bundle)
+                .validate_module_structure_v2(match &bundle {
+                    ProjectBundle::V2(b) => b,
+                    ProjectBundle::V3(b) => &b.abi_v2_bundle,
+                })
                 .map_err(|error| {
                     format!("Module Structure Error at Node `{}`: {error}", node.id)
                 })?;
             let values = parameter_values(&node.parameters)?;
-            validate_parameters(&bundle.manifest.parameters, &values)
+            validate_parameters(&manifest.parameters, &values)
                 .map_err(|error| format!("Node `{}` Parameters: {error}", node.id))?;
+            let assets = bundle.assets(
+                project
+                    .data_bindings
+                    .get(&node.id)
+                    .map(Vec::as_slice)
+                    .unwrap_or(&[]),
+            )?;
+            bundle
+                .validate_assets(&assets)
+                .map_err(|error| format!("Node `{}` Create Data: {error}", node.id))?;
             if selected_nodes.contains(&node.id) {
                 memory = memory
-                    .checked_add(bundle.manifest.resources.guest_memory_bytes as u64)
+                    .checked_add(manifest.resources.guest_memory_bytes as u64)
                     .ok_or("Guest Memory reservation overflow")?;
-                minimum_block = minimum_block.min(bundle.manifest.resources.max_block_frames);
+                minimum_block = minimum_block.min(manifest.resources.max_block_frames);
             }
         }
         for node in project.audio_plugins.values() {
@@ -3149,7 +3640,8 @@ pub(crate) fn validate_command(rest: &[String]) -> Result<(), String> {
         }
         if options.json || options.plugin_diagnostics {
             println!(
-                "{{\"project_format_version\":2,\"status\":\"success\",\"guest_dsp_executed\":false,\"plugin_diagnostics_requested\":{},\"plugin_dsp_diagnostics_collected\":false,\"instrument_count\":{},\"audio_plugin_count\":{},\"event_count\":{},\"guest_memory_reservation_bytes\":{},\"host_audio_channel_frames_estimate\":{host_audio_frames},\"target_channel_count\":{},\"graph_stereo_supported\":true,\"public_stereo_render_supported\":{},\"process_calls_estimate\":{calls},\"requested_plugin_block_frames\":{},\"effective_plugin_block_frames\":{},\"manifest_limited_plugin_block_frames\":{manifest_limited},\"fuel_policy\":{{\"per_call\":{},\"per_instrument\":{},\"per_project\":{},\"mode\":{},\"explicit_per_call_override\":{},\"base_per_call\":{},\"process_fuel_per_frame\":{},\"effective_max_process_call\":{},\"hard_per_call_ceiling\":{}}}}}",
+                "{{\"project_format_version\":{},\"status\":\"success\",\"guest_dsp_executed\":false,\"plugin_diagnostics_requested\":{},\"plugin_dsp_diagnostics_collected\":false,\"instrument_count\":{},\"audio_plugin_count\":{},\"event_count\":{},\"guest_memory_reservation_bytes\":{},\"host_audio_channel_frames_estimate\":{host_audio_frames},\"target_channel_count\":{},\"graph_stereo_supported\":true,\"public_stereo_render_supported\":{},\"process_calls_estimate\":{calls},\"requested_plugin_block_frames\":{},\"effective_plugin_block_frames\":{},\"manifest_limited_plugin_block_frames\":{manifest_limited},\"fuel_policy\":{{\"per_call\":{},\"per_instrument\":{},\"per_project\":{},\"mode\":{},\"explicit_per_call_override\":{},\"base_per_call\":{},\"process_fuel_per_frame\":{},\"effective_max_process_call\":{},\"hard_per_call_ceiling\":{}}}}}",
+                project.format_version,
                 options.plugin_diagnostics,
                 project.instruments.len(),
                 project.audio_plugins.len(),
@@ -3379,26 +3871,41 @@ fn render_stems_v2(args: &[String]) -> Result<(), String> {
             let mut node_layouts = BTreeMap::new();
             let mut node_resources = BTreeMap::new();
             for node in project.instruments.values() {
-                let bundle = crate::plugin_manager::resolve_v2(
-                    &crate::plugin_manager::plugin_root()?,
+                let bundle = resolve_project_bundle(
+                    &project,
+                    &node.id,
                     &node.plugin_id,
                     &node.plugin_version,
                     &node.module_sha256,
                     bundles.get(&node.plugin_id).map(PathBuf::as_path),
                 )?;
-                let layout = validate_runtime_contract(&bundle.manifest, &node.id)?;
+                let manifest = bundle.manifest();
+                let layout = validate_runtime_contract(manifest, &node.id)?;
                 node_layouts.insert(node.id.clone(), layout);
                 runtime
-                    .validate_module_structure_v2(&bundle)
+                    .validate_module_structure_v2(match &bundle {
+                        ProjectBundle::V2(b) => b,
+                        ProjectBundle::V3(b) => &b.abi_v2_bundle,
+                    })
                     .map_err(|error| {
                         format!("Module Structure Error at Node `{}`: {error}", node.id)
                     })?;
                 let parameters = parameter_values(&node.parameters)?;
-                validate_parameters(&bundle.manifest.parameters, &parameters)
+                validate_parameters(&manifest.parameters, &parameters)
                     .map_err(|error| format!("Node `{}` Parameters: {error}", node.id))?;
+                let assets = bundle.assets(
+                    project
+                        .data_bindings
+                        .get(&node.id)
+                        .map(Vec::as_slice)
+                        .unwrap_or(&[]),
+                )?;
+                bundle
+                    .validate_assets(&assets)
+                    .map_err(|error| format!("Node `{}` Create Data: {error}", node.id))?;
                 for event in &project.producers[&node.producer].events {
                     if !bundle
-                        .manifest
+                        .manifest()
                         .events
                         .iter()
                         .any(|name| name == &event.event_type)
@@ -3412,36 +3919,51 @@ fn render_stems_v2(args: &[String]) -> Result<(), String> {
                 node_resources.insert(
                     node.id.clone(),
                     (
-                        bundle.manifest.resources.guest_memory_bytes,
-                        bundle.manifest.resources.max_block_frames,
-                        bundle.manifest.resources.max_events_per_block,
+                        manifest.resources.guest_memory_bytes,
+                        manifest.resources.max_block_frames,
+                        manifest.resources.max_events_per_block,
                     ),
                 );
             }
             for node in project.audio_plugins.values() {
-                let bundle = crate::plugin_manager::resolve_v2(
-                    &crate::plugin_manager::plugin_root()?,
+                let bundle = resolve_project_bundle(
+                    &project,
+                    &node.id,
                     &node.plugin_id,
                     &node.plugin_version,
                     &node.module_sha256,
                     bundles.get(&node.plugin_id).map(PathBuf::as_path),
                 )?;
-                let layout = validate_audio_runtime_contract(&bundle.manifest, &node.id)?;
+                let manifest = bundle.manifest();
+                let layout = validate_audio_runtime_contract(manifest, &node.id)?;
                 node_layouts.insert(node.id.clone(), layout);
                 runtime
-                    .validate_module_structure_v2(&bundle)
+                    .validate_module_structure_v2(match &bundle {
+                        ProjectBundle::V2(b) => b,
+                        ProjectBundle::V3(b) => &b.abi_v2_bundle,
+                    })
                     .map_err(|error| {
                         format!("Module Structure Error at Node `{}`: {error}", node.id)
                     })?;
                 let parameters = parameter_values(&node.parameters)?;
-                validate_parameters(&bundle.manifest.parameters, &parameters)
+                validate_parameters(&manifest.parameters, &parameters)
                     .map_err(|error| format!("Node `{}` Parameters: {error}", node.id))?;
+                let assets = bundle.assets(
+                    project
+                        .data_bindings
+                        .get(&node.id)
+                        .map(Vec::as_slice)
+                        .unwrap_or(&[]),
+                )?;
+                bundle
+                    .validate_assets(&assets)
+                    .map_err(|error| format!("Node `{}` Create Data: {error}", node.id))?;
                 node_resources.insert(
                     node.id.clone(),
                     (
-                        bundle.manifest.resources.guest_memory_bytes,
-                        bundle.manifest.resources.max_block_frames,
-                        bundle.manifest.resources.max_events_per_block,
+                        manifest.resources.guest_memory_bytes,
+                        manifest.resources.max_block_frames,
+                        manifest.resources.max_events_per_block,
                     ),
                 );
             }
@@ -3651,7 +4173,8 @@ fn render_stems_v2(args: &[String]) -> Result<(), String> {
                 records.push(format!("{{\"id\":{},\"node_id\":{},\"file\":{},\"sha256\":{},\"frames\":{},\"channels\":{channels},\"pcm_format\":{},\"bytes\":{}}}",q(node_id),q(node_id),q(&file),q(&hex_sha256(&wav)),rendered.audio.frame_count(),q(pcm_format),wav.len()));
             }
             let manifest = format!(
-                "{{\"stem_manifest_version\":2,\"project_format_version\":2,\"sample_rate\":{},\"stems\":[{}]}}",
+                "{{\"stem_manifest_version\":2,\"project_format_version\":{},\"sample_rate\":{},\"stems\":[{}]}}",
+                project.format_version,
                 rate.get(),
                 records.join(",")
             );
@@ -3661,7 +4184,8 @@ fn render_stems_v2(args: &[String]) -> Result<(), String> {
             fs::rename(&stage, &output_dir)
                 .map_err(|error| format!("cannot publish Stem directory: {error}"))?;
             report = Some(format!(
-                "{{\"project_format_version\":2,\"status\":\"success\",\"plugin_diagnostics_enabled\":{},\"events_processed\":{total_events},\"process_calls\":{},\"instance_count\":{},\"guest_memory_reservation_bytes\":{memory_reservation},\"requested_plugin_block_frames\":{},\"effective_plugin_block_frames\":{},\"manifest_limited_plugin_block_frames\":{manifest_limited},\"fuel_policy\":{{\"per_call\":{},\"per_instrument\":{},\"per_project\":{},\"mode\":{},\"explicit_per_call_override\":{},\"base_per_call\":{},\"process_fuel_per_frame\":{},\"effective_max_process_call\":{},\"hard_per_call_ceiling\":{}}},\"fuel_total_consumed\":{},\"fuel\":{},\"instrument_fuel\":[{}],\"module_cache_hits\":{},\"module_cache_misses\":{},\"render_frames_per_stem\":{},\"sample_rate\":{},\"elapsed_ms\":{:.3},\"stems\":[{}]}}",
+                "{{\"project_format_version\":{},\"status\":\"success\",\"plugin_diagnostics_enabled\":{},\"events_processed\":{total_events},\"process_calls\":{},\"instance_count\":{},\"guest_memory_reservation_bytes\":{memory_reservation},\"requested_plugin_block_frames\":{},\"effective_plugin_block_frames\":{},\"manifest_limited_plugin_block_frames\":{manifest_limited},\"fuel_policy\":{{\"per_call\":{},\"per_instrument\":{},\"per_project\":{},\"mode\":{},\"explicit_per_call_override\":{},\"base_per_call\":{},\"process_fuel_per_frame\":{},\"effective_max_process_call\":{},\"hard_per_call_ceiling\":{}}},\"fuel_total_consumed\":{},\"fuel\":{},\"instrument_fuel\":[{}],\"module_cache_hits\":{},\"module_cache_misses\":{},\"render_frames_per_stem\":{},\"sample_rate\":{},\"elapsed_ms\":{:.3},\"stems\":[{}]}}",
+                project.format_version,
                 plugin_diagnostics,
                 fuel_usage.process_call_count,
                 total_instances,
@@ -3763,6 +4287,402 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    #[test]
+    fn project_v3_inline_data_is_strict_bounded_and_hash_checked() {
+        let mut value: serde_json::Value = serde_json::from_str(PROJECT).unwrap();
+        value["format_version"] = serde_json::json!(3);
+        value["data_bindings"] = serde_json::json!([{
+            "node_id":"ride", "asset_id":"patch", "encoding":"utf8",
+            "payload":"operators=4;ratio=2.0"
+        }]);
+        value["data_bindings"][0]["sha256"] = serde_json::Value::Null;
+        assert!(parse_project(&serde_json::to_vec(&value).unwrap()).is_err());
+        value["data_bindings"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("sha256");
+        value["data_bindings"][0]["payload"] = serde_json::json!("");
+        assert!(
+            parse_project(&serde_json::to_vec(&value).unwrap())
+                .unwrap_err()
+                .contains("empty")
+        );
+        value["data_bindings"][0]["payload"] = serde_json::json!("operators=4;ratio=2.0");
+        let project = parse_project(&serde_json::to_vec(&value).unwrap()).unwrap();
+        assert_eq!(project.format_version, 3);
+        let binding = &project.data_bindings["ride"][0];
+        assert_eq!(binding.payload, "operators=4;ratio=2.0");
+        assert_eq!(
+            hex_sha256(&decode_inline_payload(binding).unwrap()),
+            hex_sha256(b"operators=4;ratio=2.0")
+        );
+
+        value["data_bindings"][0]["sha256"] = serde_json::json!("00".repeat(32));
+        let wrong_hash = parse_project(&serde_json::to_vec(&value).unwrap()).unwrap();
+        assert!(
+            decode_inline_payload(&wrong_hash.data_bindings["ride"][0])
+                .unwrap_err()
+                .contains("SHA-256 mismatch")
+        );
+
+        value["data_bindings"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("sha256");
+        value["data_bindings"][0]["encoding"] = serde_json::json!("base64");
+        value["data_bindings"][0]["payload"] = serde_json::json!("AQID");
+        let binary = parse_project(&serde_json::to_vec(&value).unwrap()).unwrap();
+        assert_eq!(
+            decode_inline_payload(&binary.data_bindings["ride"][0]).unwrap(),
+            [1, 2, 3]
+        );
+        for invalid in ["A===", "AQ=Z", "AQID!", "AB=="] {
+            value["data_bindings"][0]["payload"] = serde_json::json!(invalid);
+            let rejected = parse_project(&serde_json::to_vec(&value).unwrap())
+                .map(|project| decode_inline_payload(&project.data_bindings["ride"][0]).is_err())
+                .unwrap_or(true);
+            assert!(rejected, "accepted {invalid}");
+        }
+        value["data_bindings"][0]["payload"] = serde_json::json!("AQID");
+        let duplicate_binding = value["data_bindings"][0].clone();
+        value["data_bindings"]
+            .as_array_mut()
+            .unwrap()
+            .push(duplicate_binding);
+        assert!(
+            parse_project(&serde_json::to_vec(&value).unwrap())
+                .unwrap_err()
+                .contains("duplicate Data binding")
+        );
+    }
+
+    #[test]
+    fn project_versions_and_duplicate_keys_are_rejected_without_changing_v2() {
+        let mut value: serde_json::Value = serde_json::from_str(PROJECT).unwrap();
+        value["format_version"] = serde_json::json!(3);
+        value["data_bindings"] = serde_json::json!([]);
+        value["unexpected"] = serde_json::json!(true);
+        assert!(
+            parse_project(&serde_json::to_vec(&value).unwrap())
+                .unwrap_err()
+                .contains("unknown field")
+        );
+        let mut v2_with_binding: serde_json::Value = serde_json::from_str(PROJECT).unwrap();
+        v2_with_binding["data_bindings"] = serde_json::json!([]);
+        assert!(parse_project(&serde_json::to_vec(&v2_with_binding).unwrap()).is_err());
+        let duplicate = PROJECT.replace(
+            "\"format_version\":2",
+            "\"format_version\":3,\"format_version\":3",
+        );
+        assert!(parse_project(duplicate.as_bytes()).is_err());
+        let mut unsupported: serde_json::Value = serde_json::from_str(PROJECT).unwrap();
+        unsupported["format_version"] = serde_json::json!(4);
+        assert!(
+            parse_project(&serde_json::to_vec(&unsupported).unwrap())
+                .unwrap_err()
+                .contains("expected 2 or 3")
+        );
+    }
+
+    #[test]
+    fn strict_base64_decoder_enforces_canonical_padding_and_bounds() {
+        assert_eq!(decode_base64_bounded("YQ==", 4).unwrap(), b"a");
+        assert_eq!(decode_base64_bounded("YWI=", 4).unwrap(), b"ab");
+        assert!(decode_base64_bounded("YQ==", 0).is_err());
+        assert!(decode_base64_bounded("YQ", 4).is_err());
+        assert!(decode_base64_bounded("YR==", 4).is_err());
+    }
+
+    #[cfg(feature = "plugin-wasmtime")]
+    fn static_data_guest() -> Vec<u8> {
+        wat::parse_str(r#"(module
+          (memory (export "memory") 8)
+          (global $heap (mut i32) (i32.const 1024))
+          (global $level (mut i32) (i32.const 0))
+          (func (export "functone_abi_version") (result i32) i32.const 2)
+          (func (export "functone_alloc") (param $size i32) (param $align i32) (result i32) (local $ptr i32)
+            global.get $heap local.get $align i32.const 1 i32.sub i32.add
+            local.get $align i32.const 1 i32.sub i32.const -1 i32.xor i32.and
+            local.tee $ptr local.get $size i32.add global.set $heap local.get $ptr)
+          (func (export "functone_dealloc") (param i32 i32 i32) (result i32) i32.const 0)
+          (func (export "functone_v2_instrument_create") (param $req i32) (param i32) (result i32)
+            local.get $req i32.load offset=48 i32.load offset=16 i32.load8_u global.set $level i32.const 77)
+          (func (export "functone_v2_process") (param $req i32) (param i32) (result i32)
+            (local $index i32) (local $frames i32) (local $output i32)
+            local.get $req i32.load offset=28 local.set $frames
+            local.get $req i32.load offset=48 i32.load offset=16 local.set $output
+            i32.const 0 local.set $index
+            block $done loop $samples
+              local.get $index local.get $frames i32.ge_u br_if $done
+              local.get $output local.get $index i32.const 4 i32.mul i32.add global.get $level i32.store
+              local.get $index i32.const 1 i32.add local.set $index br $samples
+            end end i32.const 0)
+          (func (export "functone_v2_reset") (param i32 i32) (result i32) i32.const 0)
+          (func (export "functone_v2_instrument_destroy") (param i32 i32) (result i32) i32.const 0))"#).unwrap()
+    }
+
+    #[cfg(feature = "plugin-wasmtime")]
+    fn static_data_bundle() -> (PathBuf, String) {
+        use sha2::{Digest, Sha256};
+        let root = std::env::temp_dir().join(format!(
+            "functone-pd2a-{}-{}",
+            std::process::id(),
+            started_id()
+        ));
+        fs::create_dir(&root).unwrap();
+        let wasm = static_data_guest();
+        fs::write(root.join("plugin.wasm"), &wasm).unwrap();
+        let module_hash = format!("{:x}", Sha256::digest(&wasm));
+        let manifest = format!(
+            r#"{{"manifest_version":3,"plugin_id":"org.functone.test.static-data","plugin_version":"1.0.0","abi_version":2,"module":"plugin.wasm","sha256":"{module_hash}","kind":"instrument","events":["strike"],"audio":{{"inputs":[],"outputs":[{{"id":"audio","channel_count":1,"channel_layout":"mono","sample_format":"q4_28_planar_i32_le"}}]}},"parameters":[],"queries":[],"resources":{{"guest_memory_bytes":4194304,"max_block_frames":4096,"max_events_per_block":16,"max_assets_bytes":1024}},"data_assets":[{{"id":"patch","name":"Patch","kind":17,"media_type":"text/plain","format":"fm_patch","format_version":1,"required":true,"max_bytes":64}}]}}"#
+        );
+        fs::write(root.join("plugin.json"), manifest).unwrap();
+        (root, module_hash)
+    }
+
+    #[cfg(feature = "plugin-wasmtime")]
+    fn static_data_project(module_hash: &str, payload: &str) -> ValidatedProjectV2 {
+        let value = serde_json::json!({
+            "format_version": 3,
+            "settings": {"sample_rate": 48000, "output_frames": 96},
+            "nodes": [
+                {"type":"event_producer","id":"events","events":[]},
+                {"type":"plugin_instrument","id":"fm","plugin_id":"org.functone.test.static-data","plugin_version":"1.0.0","module_sha256":module_hash,"seed":9}
+            ],
+            "connections":[{"event_node":"events","event_port":"events","instrument_node":"fm","instrument_port":"events"}],
+            "outputs":[{"id":"audio","nodes":["fm"]}],
+            "data_bindings":[{"node_id":"fm","asset_id":"patch","encoding":"utf8","payload":payload}]
+        });
+        parse_project(&serde_json::to_vec(&value).unwrap()).unwrap()
+    }
+
+    #[cfg(feature = "plugin-wasmtime")]
+    #[test]
+    fn project_v3_static_data_reaches_guest_and_all_scheduler_ranges_reuse_identity() {
+        use functone_core::SampleRate;
+        let (bundle_path, module_hash) = static_data_bundle();
+        let explicit = BTreeMap::from([(
+            "org.functone.test.static-data".to_owned(),
+            bundle_path.clone(),
+        )]);
+        let project_a = static_data_project(&module_hash, "A");
+        let project_a_repeat = static_data_project(&module_hash, "A");
+        let project_b = static_data_project(&module_hash, "B");
+        let render =
+            |project: &ValidatedProjectV2, range: Option<(u64, u64)>, diagnostics: bool| {
+                render_target(
+                    project,
+                    &["fm".to_owned()],
+                    RenderTargetConfigV2 {
+                        rate: SampleRate::new(48000).unwrap(),
+                        extent: range.map_or(96, |(_, end)| end),
+                        range,
+                        output_format: PcmFormat::Pcm24,
+                        explicit: &explicit,
+                        fuel: functone_plugin_host::InstrumentFuelPolicyV2::default(),
+                        intermediate_channel_frame_limit: 1_000_000,
+                        requested_block_frames: Some(256),
+                        plugin_diagnostics: diagnostics,
+                    },
+                )
+                .unwrap()
+            };
+        let a_render = render(&project_a, None, false);
+        let a = &a_render.audio;
+        let repeat = render(&project_a_repeat, None, false);
+        let b_render = render(&project_b, None, false);
+        assert_eq!(a.channel(0), repeat.audio.channel(0));
+        assert_ne!(a.channel(0), b_render.audio.channel(0));
+        let range = render(&project_a, Some((16, 48)), false);
+        assert_eq!(
+            range.audio.channel(0).unwrap(),
+            &a.channel(0).unwrap()[16..48]
+        );
+        let with_diagnostics = render(&project_a, None, true);
+        assert_eq!(a.channel(0), with_diagnostics.audio.channel(0));
+        assert_eq!(
+            a_render.stats.fuel.as_ref().unwrap().total_consumed,
+            with_diagnostics.stats.fuel.as_ref().unwrap().total_consumed
+        );
+        assert!(data_identity_field(&a_render.stats, "fm").contains("create_identity_sha256"));
+        assert_ne!(
+            a_render.stats.create_identity["fm"],
+            b_render.stats.create_identity["fm"]
+        );
+
+        let expected_pcm24 =
+            encode_wav(a, SampleRate::new(48000).unwrap(), PcmFormat::Pcm24).unwrap();
+        let expected_pcm16 =
+            encode_wav(a, SampleRate::new(48000).unwrap(), PcmFormat::Pcm16).unwrap();
+        assert_ne!(expected_pcm24.len(), expected_pcm16.len());
+        let project_file =
+            std::env::temp_dir().join(format!("functone-pd2a-{}-project.json", started_id()));
+        let stems_dir = std::env::temp_dir().join(format!("functone-pd2a-{}-stems", started_id()));
+        let source = serde_json::json!({
+            "format_version": 3, "settings":{"sample_rate":48000,"output_frames":96},
+            "nodes":[{"type":"event_producer","id":"events","events":[]},{"type":"plugin_instrument","id":"fm","plugin_id":"org.functone.test.static-data","plugin_version":"1.0.0","module_sha256":module_hash,"seed":9}],
+            "connections":[{"event_node":"events","event_port":"events","instrument_node":"fm","instrument_port":"events"}],
+            "outputs":[{"id":"audio","nodes":["fm"]}],
+            "data_bindings":[{"node_id":"fm","asset_id":"patch","encoding":"utf8","payload":"A"}]
+        });
+        fs::write(&project_file, serde_json::to_vec(&source).unwrap()).unwrap();
+        let full_path =
+            std::env::temp_dir().join(format!("functone-pd2a-{}-full.wav", started_id()));
+        let repeat_path =
+            std::env::temp_dir().join(format!("functone-pd2a-{}-repeat.wav", started_id()));
+        let node_path =
+            std::env::temp_dir().join(format!("functone-pd2a-{}-node.wav", started_id()));
+        let range_path =
+            std::env::temp_dir().join(format!("functone-pd2a-{}-range.wav", started_id()));
+        let bundle_arg = format!("org.functone.test.static-data={}", bundle_path.display());
+        let render_args = |output: &Path, extra: &[&str]| {
+            let mut args = vec![project_file.display().to_string()];
+            args.extend(extra.iter().map(|value| (*value).to_owned()));
+            args.extend([
+                "--plugin-bundle".into(),
+                bundle_arg.clone(),
+                "-o".into(),
+                output.display().to_string(),
+            ]);
+            args
+        };
+        render_command(&render_args(&full_path, &[])).unwrap();
+        render_command(&render_args(&repeat_path, &[])).unwrap();
+        render_command(&render_args(
+            &node_path,
+            &["--node", "fm", "--port", "audio"],
+        ))
+        .unwrap();
+        render_command(&render_args(&range_path, &["--range", "16f:48f"])).unwrap();
+        let full_bytes = fs::read(&full_path).unwrap();
+        assert_eq!(fs::read(&repeat_path).unwrap(), full_bytes);
+        assert_eq!(fs::read(&node_path).unwrap(), full_bytes);
+        let ranged_audio = render(&project_a, Some((16, 48)), false).audio;
+        assert_eq!(
+            fs::read(&range_path).unwrap(),
+            encode_wav(
+                &ranged_audio,
+                SampleRate::new(48000).unwrap(),
+                PcmFormat::Pcm24
+            )
+            .unwrap()
+        );
+        validate_command(&[
+            project_file.display().to_string(),
+            "--plugin-bundle".into(),
+            format!("org.functone.test.static-data={}", bundle_path.display()),
+            "--json".into(),
+        ])
+        .unwrap();
+        render_stems_v2(&[
+            "stems".into(),
+            "render".into(),
+            project_file.display().to_string(),
+            "--output-dir".into(),
+            stems_dir.display().to_string(),
+            "--plugin-bundle".into(),
+            format!("org.functone.test.static-data={}", bundle_path.display()),
+            "--json".into(),
+        ])
+        .unwrap();
+        assert_eq!(fs::read(stems_dir.join("fm.wav")).unwrap(), expected_pcm24);
+        let stem_manifest: serde_json::Value =
+            serde_json::from_slice(&fs::read(stems_dir.join("manifest.json")).unwrap()).unwrap();
+        assert_eq!(stem_manifest["project_format_version"], 3);
+        let _ = fs::remove_dir_all(stems_dir);
+
+        let missing_path =
+            std::env::temp_dir().join(format!("functone-pd2a-{}-missing.json", started_id()));
+        let missing_project = serde_json::json!({
+            "format_version": 3, "settings":{"sample_rate":48000,"output_frames":96},
+            "nodes":[{"type":"event_producer","id":"events","events":[]},{"type":"plugin_instrument","id":"fm","plugin_id":"org.functone.test.static-data","plugin_version":"1.0.0","module_sha256":module_hash,"seed":9}],
+            "connections":[{"event_node":"events","event_port":"events","instrument_node":"fm","instrument_port":"events"}],
+            "outputs":[{"id":"audio","nodes":["fm"]}], "data_bindings":[]
+        });
+        fs::write(&missing_path, serde_json::to_vec(&missing_project).unwrap()).unwrap();
+        let error = validate_command(&[
+            missing_path.display().to_string(),
+            "--plugin-bundle".into(),
+            format!("org.functone.test.static-data={}", bundle_path.display()),
+        ])
+        .unwrap_err();
+        assert!(error.contains("missing required data asset `patch`"));
+        let protected_output =
+            std::env::temp_dir().join(format!("functone-pd2a-{}-protected.wav", started_id()));
+        fs::write(&protected_output, b"existing output").unwrap();
+        assert!(
+            render_command(&[
+                missing_path.display().to_string(),
+                "--plugin-bundle".into(),
+                bundle_arg,
+                "-o".into(),
+                protected_output.display().to_string(),
+            ])
+            .is_err()
+        );
+        assert_eq!(fs::read(&protected_output).unwrap(), b"existing output");
+        let _ = fs::remove_file(missing_path);
+        for path in [
+            full_path,
+            repeat_path,
+            node_path,
+            range_path,
+            protected_output,
+        ] {
+            let _ = fs::remove_file(path);
+        }
+        let _ = fs::remove_file(project_file);
+
+        let stereo_path =
+            std::env::temp_dir().join(format!("functone-pd2a-{}-stereo", started_id()));
+        fs::create_dir(&stereo_path).unwrap();
+        fs::copy(
+            bundle_path.join("plugin.wasm"),
+            stereo_path.join("plugin.wasm"),
+        )
+        .unwrap();
+        let stereo_manifest = fs::read_to_string(bundle_path.join("plugin.json"))
+            .unwrap()
+            .replace("\"channel_count\":1", "\"channel_count\":2")
+            .replace(
+                "\"channel_layout\":\"mono\"",
+                "\"channel_layout\":\"stereo_lr\"",
+            );
+        fs::write(stereo_path.join("plugin.json"), stereo_manifest).unwrap();
+        let stereo_explicit = BTreeMap::from([(
+            "org.functone.test.static-data".to_owned(),
+            stereo_path.clone(),
+        )]);
+        let stereo = render_target(
+            &project_a,
+            &["fm".to_owned()],
+            RenderTargetConfigV2 {
+                rate: SampleRate::new(48000).unwrap(),
+                extent: 96,
+                range: None,
+                output_format: PcmFormat::Pcm24,
+                explicit: &stereo_explicit,
+                fuel: functone_plugin_host::InstrumentFuelPolicyV2::default(),
+                intermediate_channel_frame_limit: 1_000_000,
+                requested_block_frames: Some(256),
+                plugin_diagnostics: false,
+            },
+        )
+        .unwrap();
+        assert_eq!(stereo.audio.channel_count(), 2);
+        assert_eq!(stereo.audio.channel(0), a.channel(0));
+        assert!(
+            stereo
+                .audio
+                .channel(1)
+                .unwrap()
+                .iter()
+                .all(|sample| *sample == functone_core::Sample::SILENCE)
+        );
+        let _ = fs::remove_dir_all(stereo_path);
+        let _ = fs::remove_dir_all(bundle_path);
     }
 
     #[test]
@@ -3929,11 +4849,11 @@ mod tests {
         assert!(
             parse_project(
                 PROJECT
-                    .replace("\"format_version\":2", "\"format_version\":3")
+                    .replace("\"format_version\":2", "\"format_version\":4")
                     .as_bytes()
             )
             .unwrap_err()
-            .contains("expected 2")
+            .contains("expected 2 or 3")
         );
         assert!(
             parse_project(

@@ -107,9 +107,11 @@ from Project JSON in PD1.
 The Native CLI can inspect and verify Manifest v3 Bundles and the Plugin
 Manager can install/list/info them. Verify checks Manifest and Module hashes,
 not Guest behavior. The direct ABI v2 Host API validates and supplies declared
-Assets. Project v2 and Standalone `plugin test` do not bind Manifest v3 Assets
-yet; Project/file resolution is PD2. Older Hosts reject Manifest v3 rather
-than parsing it as v2. See [PD1's normative contract](PD1_STATIC_DATA_CONTRACT.md).
+Assets. Project v3 can bind small inline UTF-8 or Base64 Data to ABI v2
+Manifest v3 Nodes; Project v1/v2 remain unchanged. Standalone `plugin test`
+does not load Project static Data. PD2a has no file or network reads. See the
+[PD1 contract](PD1_STATIC_DATA_CONTRACT.md) and
+[PD2a binding contract](PD2A_INLINE_DATA_BINDING.md).
 
 ## Add a Project Source
 

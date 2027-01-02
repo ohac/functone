@@ -36,6 +36,10 @@ Project v2 supports [Pedal steps and linear ramps](docs/PROJECT_FORMAT_V2.md#ped
 for Instruments declaring `pedal`. Run the production Host probe with
 `nix develop -c python3 scripts/test-cy7c4a.py`.
 
+Project v3 adds bounded inline UTF-8/Base64 static data for Manifest v3 ABI v2
+Plugins; it does not read project-selected files. See the
+[PD2a guide](docs/PD2A_INLINE_DATA_BINDING.md).
+
 For AI-assisted composition, start with the [AI Quickstart](docs/AI_QUICKSTART.md), then use the [AI Authoring Guide](docs/AI_AUTHORING_GUIDE.md) and [AI workflow](docs/AI_WORKFLOW.md).
 The generic [Functone Agent Skill](skills/functone/SKILL.md) packages these discovery, authoring, validation, and delivery practices for compatible agent tooling.
 The [`ipa-vocalise-formant-arrangement` example](examples/authoring/ipa_vocalise_formant_arrangement.json) combines static IPA vowels, generated formant transitions, accompaniment, and a padded Stereo FDN tail.

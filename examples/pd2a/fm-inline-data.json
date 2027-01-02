@@ -1,0 +1,51 @@
+{
+  "format_version": 3,
+  "settings": {
+    "sample_rate": 48000,
+    "output_frames": 48000
+  },
+  "nodes": [
+    {
+      "type": "event_producer",
+      "id": "events",
+      "events": [
+        {
+          "absolute_frame": 0,
+          "sequence": 0,
+          "event_type": "strike",
+          "intensity": 0.8
+        }
+      ]
+    },
+    {
+      "type": "plugin_instrument",
+      "id": "fm",
+      "plugin_id": "org.functone.example.fm-patch",
+      "plugin_version": "1.0.0",
+      "module_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "seed": 1
+    }
+  ],
+  "connections": [
+    {
+      "event_node": "events",
+      "event_port": "events",
+      "instrument_node": "fm",
+      "instrument_port": "events"
+    }
+  ],
+  "outputs": [
+    {
+      "id": "audio",
+      "nodes": ["fm"]
+    }
+  ],
+  "data_bindings": [
+    {
+      "node_id": "fm",
+      "asset_id": "patch",
+      "encoding": "utf8",
+      "payload": "operators=4;algorithm=2;ratio=2.0"
+    }
+  ]
+}

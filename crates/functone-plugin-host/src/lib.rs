@@ -2764,6 +2764,24 @@ mod runtime {
             self.instantiate_instrument_v2_with_layout(bundle.abi_v2_view(), config, layout, policy)
         }
 
+        pub fn instantiate_instrument_v3_with_layout_and_budget_key(
+            &self,
+            bundle: &ValidatedBundleV3,
+            config: InstrumentCreateConfigV2,
+            layout: AudioChannelLayoutV2,
+            policy: InstrumentFuelPolicyV2,
+            budget_key: &str,
+        ) -> Result<InstrumentInstanceV2, PluginError> {
+            validate_create_assets_v3(bundle, &config.assets)?;
+            self.instantiate_instrument_v2_with_layout_and_budget_key(
+                bundle.abi_v2_view(),
+                config,
+                layout,
+                policy,
+                budget_key,
+            )
+        }
+
         /// Instantiates an inputless v2 Instrument using the requested planar
         /// Q4.28 output layout. The existing Mono method remains unchanged.
         pub fn instantiate_instrument_v2_with_layout(
@@ -2847,6 +2865,24 @@ mod runtime {
         ) -> Result<InstrumentInstanceV2, PluginError> {
             validate_create_assets_v3(bundle, &config.assets)?;
             self.instantiate_audio_v2_with_layout(bundle.abi_v2_view(), config, layout, policy)
+        }
+
+        pub fn instantiate_audio_v3_with_layout_and_budget_key(
+            &self,
+            bundle: &ValidatedBundleV3,
+            config: InstrumentCreateConfigV2,
+            layout: AudioChannelLayoutV2,
+            policy: InstrumentFuelPolicyV2,
+            budget_key: &str,
+        ) -> Result<InstrumentInstanceV2, PluginError> {
+            validate_create_assets_v3(bundle, &config.assets)?;
+            self.instantiate_audio_v2_with_layout_and_budget_key(
+                bundle.abi_v2_view(),
+                config,
+                layout,
+                policy,
+                budget_key,
+            )
         }
 
         /// Instantiates an ABI v2 Effect or Resonator with one matching Mono
